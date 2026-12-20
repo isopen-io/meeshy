@@ -327,8 +327,9 @@ final class MessageRowOfferLawTests: XCTestCase {
     /// le glissé, le double toucher et le menu d'appui long (témoin ci-dessus).
     func test_quickReactionBar_carriesNoActionDoor_theRowDoorsReadTheOffer() throws {
         let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+MessageRow.swift"))
-        XCTAssertFalse(row.contains("QuickReactionActionsRow"), "la barre ne redouble pas les portes du message")
-        XCTAssertTrue(row.contains("return quickReactionEmojiStrip(messageId: messageId, emojis: topReactions)"))
+        let bar = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationLayers/ConversationQuickReactionLayer.swift"))
+        XCTAssertFalse(row.contains("QuickReactionActionsRow") || bar.contains("QuickReactionActionsRow"), "la barre ne redouble pas les portes du message")
+        XCTAssertTrue(bar.contains("EmojiReactionPicker("), "la barre ne porte que ses emojis")
         XCTAssertTrue(row.contains("guard MessageRowOffer.of(msg, authority: menuAuthority).canReply else { return }"),
                       "« Répondre » lit toujours le verdict de la loi")
         XCTAssertFalse(row.contains("viewModel.messages[$0].isForwardable"), "aucune porte ne relit la seule loi de sortie")

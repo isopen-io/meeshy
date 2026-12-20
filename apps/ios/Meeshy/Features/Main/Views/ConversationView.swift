@@ -510,7 +510,7 @@ struct ConversationView: View {
             scrollState: $scrollState,
             overlayState: $overlayState,
             showScript: { readingModeController.select(.script) },
-            reply: { triggerReply(for: $0) }, menuAuthority: { menuAuthority }, presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1.windowFrame, riverFace: $1.face) },
+            reply: { triggerReply(for: $0) }, menuAuthority: { menuAuthority }, presentMenu: { longPressDispatcher.handle($0, cellFrame: $1.windowFrame, pieceId: nil, riverFace: $1.face) },
             openViewOnce: { openViewOnce(messageId: $0) },
             openMedia: openMediaFullscreen
         )
@@ -572,7 +572,7 @@ struct ConversationView: View {
             messageActions: messageActions,
             actions: ConversationMessageListActions(
                 toggleSelection: { toggleMessageSelection($0) },
-                presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2) },
+                presentMenu: { longPressDispatcher.handle($0, cellFrame: $1, pieceId: $2, riverFace: nil) },
                 openMedia: openMediaFullscreen,
                 openViewOnce: { openViewOnce(messageId: $0) },
                 focalPlace: { makeFocalFullscreenPlace($0, messageId: $1) },

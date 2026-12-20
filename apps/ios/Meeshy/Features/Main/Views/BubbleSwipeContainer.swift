@@ -417,7 +417,9 @@ private struct ConditionalBubbleLongPress: ViewModifier {
                         // pas au DÉBUT de l'appui, pour ne jamais baisser le
                         // clavier sur un appui annulé — ce geste-ci a atteint
                         // sa durée, le menu s'ouvre à coup sûr.
-                        MessageMenuKeyboard.dismiss()
+                        // Bêta des gestes (#25117) : l'appui long répond et lève
+                        // le clavier ; il ne le baisse donc pas d'abord.
+                        if MessageLongPressRoute.keyboardYields(betaEnabled: MessageGestureBetaFlag.isOn) { MessageMenuKeyboard.dismiss() }
                         action()
                     }
             )

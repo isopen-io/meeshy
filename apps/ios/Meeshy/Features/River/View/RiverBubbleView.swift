@@ -201,7 +201,7 @@ struct RiverBubbleView: View, Equatable {
             LongPressGesture(minimumDuration: MessagePressClaim.rowMinimumDuration, maximumDistance: 6).onEnded { _ in
                 guard let onLongPress, !MessagePressClaim.isClaimed() else { return }
                 HapticFeedback.medium()
-                MessageMenuKeyboard.dismiss()
+                if MessageLongPressRoute.keyboardYields(betaEnabled: MessageGestureBetaFlag.isOn) { MessageMenuKeyboard.dismiss() }
                 onLongPress(content.bubble.messageId)
             },
             including: onLongPress == nil ? .subviews : .all

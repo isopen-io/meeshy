@@ -25,6 +25,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationLayers/ConversationHeaderCallButton.swift",
         views + "ConversationHelperViews.swift",
         views + "ConversationView+MessageRow.swift",
+        views + "ConversationLayers/ConversationQuickReactionLayer.swift",
         views + "ConversationView+MessageListLayer.swift",
         views + "ConversationView+ErrorBanner.swift",
         views + "ConversationLayers/ConversationBodyStage.swift",
@@ -107,14 +108,17 @@ final class ConversationFilKitGuardTests: XCTestCase {
     /// long, au glissé et aux actions VoiceOver.
     func test_quickReactionBar_carriesNoDeadActionRow() throws {
         XCTAssertFalse(try source(Self.views + "ConversationView+MessageRow.swift").contains("QuickReactionActionsRow"))
+        XCTAssertFalse(try source(Self.views + "ConversationLayers/ConversationQuickReactionLayer.swift").contains("QuickReactionActionsRow"))
         XCTAssertFalse(try source(Self.views + "ConversationOverlayState.swift").contains("emojiOnlyMode"))
     }
 
     func test_quickReactionBar_sitsBesideTheBubble_notCentered() throws {
-        let row = try source(Self.views + "ConversationView+MessageRow.swift")
-        XCTAssertTrue(row.contains("QuickReactionBarPlacement.horizontal("), "la barre lit la loi de placement horizontal")
-        XCTAssertFalse(row.contains(".frame(maxWidth: .infinity, alignment: .center)"), "la barre ne se centre plus sur l'écran")
-        XCTAssertTrue(row.contains(".accessibilityAction { closeReactionBar() }"), "le fond qui ferme la barre garde son action VoiceOver")
+        let bar = try source(Self.views + "ConversationLayers/ConversationQuickReactionLayer.swift")
+        XCTAssertTrue(bar.contains("QuickReactionBarPlacement.horizontal("), "la barre lit la loi de placement horizontal")
+        XCTAssertFalse(bar.contains(".frame(maxWidth: .infinity, alignment: .center)"), "la barre ne se centre plus sur l'écran")
+        XCTAssertTrue(bar.contains(".accessibilityAction { onClose() }"), "le fond qui ferme la barre garde son action VoiceOver")
+        XCTAssertTrue(try source(Self.views + "ConversationView+MessageRow.swift").contains("onClose: { closeReactionBar() }"),
+                      "fermer la barre passe par l'unique fermeture de l'hôte")
     }
 
     func test_searchResultsBanner_isKitGlass_andStaysOutOfTheTouch() throws {
