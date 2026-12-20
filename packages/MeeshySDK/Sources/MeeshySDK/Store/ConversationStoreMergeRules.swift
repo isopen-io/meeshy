@@ -77,7 +77,7 @@ enum ConversationStoreMergeRules {
                 // Posé AVANT les champs ci-dessous, qui reposent ce que ce
                 // payload-ci porte vraiment.
                 if case .replaced(.some(let id)) = event.lastMessage {
-                    conv.adoptLastMessage(id: id)
+                    let namesAnotherMessage = conv.adoptLastMessage(id: id)
                     // L'épingle fait partie de ce que `adoptLastMessage` vient
                     // de remettre à neutre, et c'est le seul de ces champs que
                     // le payload PORTE vraiment — les trois émetteurs la hissent
@@ -92,7 +92,11 @@ enum ConversationStoreMergeRules {
                     // Même règle, au même endroit, que le chemin jumeau de
                     // `ConversationListViewModel` — et c'est le seul point du
                     // groupe d'aperçu où les deux fusions divergeaient.
-                    conv.lastMessageLocation = event.location
+                    //
+                    // Pour le MÊME message, une clé `location` absente ne dit
+                    // rien du lieu (les émetteurs l'omettent, jamais `null`) :
+                    // l'effacer rendait la ligne d'une position muette (#25185).
+                    if namesAnotherMessage || event.location != nil { conv.lastMessageLocation = event.location }
                     changed = true
                 }
                 if let v = event.lastMessagePreview { conv.lastMessagePreview = v.meeshyPreviewTruncated; changed = true }

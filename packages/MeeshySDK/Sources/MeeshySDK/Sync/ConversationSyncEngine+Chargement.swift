@@ -418,6 +418,7 @@ extension ConversationSyncEngine {
     /// (`SyncWatermark.advancedAfterDeltaPage`).
     @discardableResult
     public func syncSinceLastCheckpoint() async -> Bool {
+        await ConversationListMuteRow.repair(for: self)
         let outcome = await deltaSyncCore()
         // Réconciliation complète, chaînée APRÈS le delta (hors du garde
         // `isSyncing` que le corps tient). Deux raisons de la déclencher, une

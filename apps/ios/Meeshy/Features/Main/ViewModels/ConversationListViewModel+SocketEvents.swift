@@ -198,11 +198,13 @@ extension ConversationListViewModel {
             // unique » du message supprimé. Muet quand l'identité
             // ne change pas : à l'édition et à la traduction, ces
             // champs restent vrais.
-            row.adoptLastMessage(id: msgId)
+            let namesAnotherMessage = row.adoptLastMessage(id: msgId)
             // Écrite AVEC l'id (chemin message-driven) et jamais
             // seule : `nil` efface la pastille du message précédent
-            // quand un texte le remplace au même horodatage.
-            row.lastMessageLocation = event.location
+            // quand un texte le remplace au même horodatage. Pour le
+            // MÊME message, une clé `location` absente ne dit rien du
+            // lieu : l'effacer rendait la ligne muette (#25185).
+            if namesAnotherMessage || event.location != nil { row.lastMessageLocation = event.location }
         }
         if let preview = event.lastMessagePreview {
             row.lastMessagePreview = preview.meeshyPreviewTruncated
