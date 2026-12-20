@@ -378,9 +378,10 @@ final class LiveLocationAlsoInConversationsTests: XCTestCase {
         let row = try String(contentsOf: root.appendingPathComponent(
             "Meeshy/Features/SharedLocation/ProfileShareLocationRow.swift"), encoding: .utf8)
         XCTAssertTrue(sheet.contains("sharedLocation.share.alsoInConversations"), "l'interrupteur est dans les réglages")
-        XCTAssertTrue(sheet.contains("postLiveCards(to: sent)"), "les cartes partent après le partage abouti")
+        XCTAssertTrue(sheet.contains("postLiveCards(to: sent, conversationOnly:"), "les cartes partent après le partage abouti")
         XCTAssertTrue(sheet.contains("isFixedPoint: false"))
-        XCTAssertTrue(sheet.contains("LiveLocationPeopleLinks.shared.stop(for: only.userId)"), "Arrêter, dans la feuille")
+        XCTAssertTrue(sheet.contains("await stop(with: only.userId)"), "Arrêter, dans la feuille")
+        XCTAssertTrue(sheet.contains("LiveLocationPeopleLinks.shared.stop(for: userId)"), "Arrêter, dans la feuille")
         XCTAssertTrue(row.contains("LiveLocationPeopleLinks.shared.stop(for: userId)"), "Arrêter, sur la fiche")
     }
 }
