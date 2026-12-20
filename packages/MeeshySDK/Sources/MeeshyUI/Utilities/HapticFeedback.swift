@@ -37,68 +37,60 @@ import UIKit
 /// allocate and tear down a fresh `UIImpactFeedbackGenerator` on every
 /// call. `prepare()` is invoked before each event so the engine stays
 /// warm — without it the very first tap feels missing.
+/// **Deux voix, et deux seulement** (directive porteur, #25178) : l'impact DOUX, celui qui valide le code
+/// du Kernel, pour tout ce qui réussit, se déclenche ou franchit un seuil ; la vibration d'ÉCHEC du système pour une
+/// erreur ou un refus. Les noms d'appel (`light`, `medium`, `success`…) restent, ils disent l'intention du site ;
+/// ce qu'ils jouent se lit ici, dans `HapticSignature.of(_:)`, et nulle part ailleurs.
+public nonisolated enum HapticSignature: Equatable, Sendable {
+    case soft
+    case failure
+
+    public enum Intent: CaseIterable, Sendable {
+        case light, medium, heavy, rigid, soft, success, warning, error
+    }
+
+    public static func of(_ intent: Intent) -> HapticSignature {
+        switch intent {
+        case .error, .warning: return .failure
+        case .light, .medium, .heavy, .rigid, .soft, .success: return .soft
+        }
+    }
+}
+
 public struct HapticFeedback {
 
     #if canImport(UIKit) && os(iOS)
-    @MainActor private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
-    @MainActor private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
-    @MainActor private static let heavyGenerator = UIImpactFeedbackGenerator(style: .heavy)
-    @MainActor private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
     @MainActor private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     @MainActor private static let notificationGenerator = UINotificationFeedbackGenerator()
     #endif
 
     @MainActor
-    public static func light() {
+    public static func play(_ intent: HapticSignature.Intent) {
         #if canImport(UIKit) && os(iOS)
-        lightGenerator.prepare()
-        lightGenerator.impactOccurred()
+        switch HapticSignature.of(intent) {
+        case .soft:
+            softGenerator.prepare()
+            softGenerator.impactOccurred()
+        case .failure:
+            notificationGenerator.prepare()
+            notificationGenerator.notificationOccurred(.error)
+        }
         #endif
     }
 
-    @MainActor
-    public static func medium() {
-        #if canImport(UIKit) && os(iOS)
-        mediumGenerator.prepare()
-        mediumGenerator.impactOccurred()
-        #endif
-    }
-
-    @MainActor
-    public static func heavy() {
-        #if canImport(UIKit) && os(iOS)
-        heavyGenerator.prepare()
-        heavyGenerator.impactOccurred()
-        #endif
-    }
-
-    @MainActor
-    public static func rigid() {
-        #if canImport(UIKit) && os(iOS)
-        rigidGenerator.prepare()
-        rigidGenerator.impactOccurred()
-        #endif
-    }
-
-    @MainActor
-    public static func soft() {
-        #if canImport(UIKit) && os(iOS)
-        softGenerator.prepare()
-        softGenerator.impactOccurred()
-        #endif
-    }
+    @MainActor public static func light() { play(.light) }
+    @MainActor public static func medium() { play(.medium) }
+    @MainActor public static func heavy() { play(.heavy) }
+    @MainActor public static func rigid() { play(.rigid) }
+    @MainActor public static func soft() { play(.soft) }
+    @MainActor public static func success() { play(.success) }
+    @MainActor public static func warning() { play(.warning) }
+    @MainActor public static func error() { play(.error) }
 
     #if canImport(UIKit) && os(iOS)
     @MainActor
     public static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        switch style {
-        case .light: light()
-        case .medium: medium()
-        case .heavy: heavy()
-        case .rigid: rigid()
-        case .soft: soft()
-        @unknown default: medium()
-        }
+        play(.soft)
     }
 
     @MainActor
@@ -111,28 +103,4 @@ public struct HapticFeedback {
         }
     }
     #endif
-
-    @MainActor
-    public static func success() {
-        #if canImport(UIKit) && os(iOS)
-        notificationGenerator.prepare()
-        notificationGenerator.notificationOccurred(.success)
-        #endif
-    }
-
-    @MainActor
-    public static func warning() {
-        #if canImport(UIKit) && os(iOS)
-        notificationGenerator.prepare()
-        notificationGenerator.notificationOccurred(.warning)
-        #endif
-    }
-
-    @MainActor
-    public static func error() {
-        #if canImport(UIKit) && os(iOS)
-        notificationGenerator.prepare()
-        notificationGenerator.notificationOccurred(.error)
-        #endif
-    }
 }

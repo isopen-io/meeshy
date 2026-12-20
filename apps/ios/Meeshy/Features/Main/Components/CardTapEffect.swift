@@ -63,6 +63,8 @@ struct CardFrankTap: ViewModifier {
     let onOpen: () -> Void
     var isEnabled: Bool = true
     @State private var gate = CardTapGate()
+    /// La carte qui s'enfonce autour (`ElasticPress`) ouvre APRÈS son rebond (#25176) ; sans elle, aussitôt.
+    @Environment(\.cardBounce) private var bounce
 
     func body(content: Content) -> some View {
         content
@@ -74,7 +76,8 @@ struct CardFrankTap: ViewModifier {
             )
             .onTapGesture {
                 guard isEnabled, gate.tapOpens(at: Date()) else { return }
-                onOpen()
+                guard let bounce else { return onOpen() }
+                bounce.run(onOpen)
             }
             .accessibilityAddTraits(isEnabled ? .isButton : [])
             .accessibilityAction {
@@ -84,7 +87,8 @@ struct CardFrankTap: ViewModifier {
     }
 }
 
-/// **Le point d'entrée** : `.modifier(OpensCard { … })` — la vue répond au toucher comme la carte d'une publication.
+/// **Le point d'entrée** : `.modifier(OpensCard { … })` — la vue répond au toucher comme la carte d'une publication :
+/// elle s'enfonce, rebondit, puis ouvre (#25176). Le toucher vit DANS la carte qui s'enfonce, pour lire son rebond.
 /// `isEnabled` faux ⇒ ni enfoncement ni ouverture, l'identité de la vue restant la même. Un modificateur nommé
 /// plutôt qu'une extension de `View`, déjà hors budget de cohésion.
 struct OpensCard: ViewModifier {
@@ -98,20 +102,21 @@ struct OpensCard: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(ElasticPress(isEnabled: isEnabled))
             .modifier(CardFrankTap(onOpen: onOpen, isEnabled: isEnabled))
+            .modifier(ElasticPress(isEnabled: isEnabled))
     }
 }
 
 /// La même réponse pour la carte d'un lieu du SDK, dont la vignette porte son propre toucher : la face se touche
-/// par-dessus (`LocationCardFaceTarget`), toute la carte s'enfonce.
+/// par-dessus (`LocationCardFaceTarget`), toute la carte s'enfonce. La face vit DANS la carte qui s'enfonce : posée
+/// par-dessus elle, elle prenait le toucher sans que la carte le voie, et la carte de lieu ne rebondissait pas (#25176).
 struct OpensLocationCard: ViewModifier {
     let onOpen: () -> Void
 
     func body(content: Content) -> some View {
         content
-            .modifier(ElasticPress())
             .overlay(alignment: .top) { LocationCardFaceTarget(onOpen: onOpen) }
+            .modifier(ElasticPress())
     }
 }
 

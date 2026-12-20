@@ -270,4 +270,21 @@ final class RecentMediaGridLawsTests: XCTestCase {
     func test_search_monthNamesFollowTheLocale() {
         XCTAssertEqual(match("may 2025", locale: "en_US"), .period(start: day(2025, 5), end: day(2025, 6)))
     }
+
+    /// « [ ] », entre − et +, ramène la taille d'origine ; il se tait quand on y est déjà.
+    func test_density_standard_isOfferedOnlyAwayFromIt() {
+        XCTAssertFalse(RecentMediaDensity.offersStandard(RecentMediaDensity.standard))
+        XCTAssertTrue(RecentMediaDensity.offersStandard(1))
+        XCTAssertTrue(RecentMediaDensity.offersStandard(8))
+    }
+
+    @MainActor
+    func test_session_showStandardImages_returnsToTheOriginalDensity_andKeepsIt() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "recent-media-standard-\(UUID().uuidString)"))
+        let session = RecentMediaGridSession(defaults: defaults)
+        session.setColumns(7)
+        session.showStandardImages()
+        XCTAssertEqual(session.columns, RecentMediaDensity.standard)
+        XCTAssertEqual(RecentMediaGridSession(defaults: defaults).columns, RecentMediaDensity.standard)
+    }
 }

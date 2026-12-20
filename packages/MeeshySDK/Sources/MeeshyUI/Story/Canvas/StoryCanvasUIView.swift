@@ -753,6 +753,7 @@ public final class StoryCanvasUIView: UIView {
         observeAppLifecycle()
         observeMuteNotifications()
         observeStoryPlayerNotifications()
+        observeObjectPulse()
         wireBackgroundPlayerAttach()
         // Single-owner audio registry: registering the reader mixer lets a
         // second reader surface (viewer + composer preview mounted together)

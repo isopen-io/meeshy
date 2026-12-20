@@ -40,3 +40,18 @@ struct StoryReaderSceneTapTargets: View {
         }
     }
 }
+
+/// **Un objet actionnable d'une scène lue rebondit, PUIS ouvre** (#25176) : la carte de lieu, la position en direct,
+/// l'adresse, le lien, la carte de post. La couche de l'objet rebondit dans le canvas (`StoryCanvasObjectPulse`) et
+/// ce qu'il ouvre part au sommet du rebond ; sous « Réduire les animations », rien ne bouge et l'ouverture part aussitôt.
+enum StorySceneObjectTap {
+    @MainActor
+    static func bounceThenOpen(objectId: String, reduceMotion: Bool, open: @escaping () -> Void) {
+        guard !reduceMotion else { return open() }
+        StoryCanvasObjectPulse.request(objectId: objectId)
+        Task { @MainActor in
+            guard await cancellableSleep(for: .milliseconds(Int(StoryCanvasObjectPulse.openDelay * 1000))) else { return }
+            open()
+        }
+    }
+}

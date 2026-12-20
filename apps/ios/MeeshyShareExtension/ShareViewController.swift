@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 /// **« Envoyer avec Meeshy » — l'extension de partage monte L'ÉCRAN UNIQUE**
 /// (#10947, planche `docs/product/partage-unique/planche-partage-unique.html`,
@@ -205,7 +206,7 @@ final class ShareViewController: UIViewController {
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             label.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         ])
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        HapticFeedback.success()
         UIAccessibility.post(notification: .announcement, argument: title)
         _ = await cancellableSleep(for: .milliseconds(900))
     }

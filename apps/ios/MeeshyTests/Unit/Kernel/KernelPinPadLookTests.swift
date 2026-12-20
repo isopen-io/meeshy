@@ -137,4 +137,11 @@ final class KernelPinPadLookTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(KernelPinPadLook.lastDotBeat, .milliseconds(150))
         XCTAssertLessThanOrEqual(KernelPinPadLook.lastDotBeat, .milliseconds(300))
     }
+
+    /// Une touche rebondit au relâché (#25176), sauf sous « Réduire les animations ».
+    func test_keyMotion_bounces_unlessMotionIsReduced() {
+        XCTAssertNotNil(KernelPinPadLook.keyMotion(pressed: false, reduceMotion: false))
+        XCTAssertNotNil(KernelPinPadLook.keyMotion(pressed: true, reduceMotion: false))
+        XCTAssertNil(KernelPinPadLook.keyMotion(pressed: false, reduceMotion: true))
+    }
 }
