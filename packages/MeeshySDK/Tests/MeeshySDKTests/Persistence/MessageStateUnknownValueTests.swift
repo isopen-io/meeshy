@@ -27,7 +27,7 @@ final class MessageStateUnknownValueTests: XCTestCase {
         try await actor.insertOptimistic(
             MessageRecordFactory.make(localId: localId, conversationId: conversationId)
         )
-        try dbQueue.write { db in
+        try await dbQueue.write { db in
             try db.execute(
                 sql: "UPDATE messages SET state = ? WHERE localId = ?",
                 arguments: [Self.neverShipped, localId]
@@ -75,7 +75,7 @@ final class MessageStateUnknownValueTests: XCTestCase {
         try await graveUnknownState(localId: "m_future", conversationId: "conv_future")
         _ = try actor.messages(for: "conv_future", limit: 10)
 
-        let onDisk = try dbQueue.read { db in
+        let onDisk = try await dbQueue.read { db in
             try String.fetchOne(db, sql: "SELECT state FROM messages WHERE localId = 'm_future'")
         }
 
@@ -91,7 +91,7 @@ final class MessageStateUnknownValueTests: XCTestCase {
             try await actor.insertOptimistic(
                 MessageRecordFactory.make(localId: localId, conversationId: "conv_roundtrip")
             )
-            try dbQueue.write { db in
+            try await dbQueue.write { db in
                 try db.execute(sql: "UPDATE messages SET state = ? WHERE localId = ?",
                                arguments: [state.rawValue, localId])
             }

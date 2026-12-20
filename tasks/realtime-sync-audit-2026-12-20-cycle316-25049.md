@@ -78,7 +78,7 @@ n'est pas une migration.
 - ADR `2026-12-20-une-valeur-d-enum-persiste-inconnue-se-replie-a-la-lecture-elle-ne-purge-pas-25049.md`
   + son entrée dans `decisions.md`.
 
-### Mesures (arbre fusionné avec `dev` `59081eb4a35`, directive #18654)
+### Mesures (arbre fusionné avec `dev` `baee15c1445`, directive #18654)
 
 | gate | résultat |
 |---|---|
@@ -93,7 +93,7 @@ Le journal a failli coûter un rouge : le premier jet écrivait
 déjà — **un logger neuf aurait été une catégorie de plus pour une ligne
 qu'on lit avec celles des messages.**
 
-### Le verdict, sous `PR_CI_GEL`
+### Le verdict, sous `PR_CI_GEL` — et l'ordre que ce cycle a payé pour apprendre
 
 `CI / iOS / iOS SDK` ont conclu **`skipped`** sur la PR #25057, comme sur les
 quatre autres PR ouvertes du dépôt : la CI des PR est gelée, et `skipped` n'est
@@ -102,6 +102,29 @@ branche — **une seule fois, après avoir ARRÊTÉ l'arbre**, parce que le grou
 concurrence porte `cancel-in-progress` hors de `dev` et que la poussée suivante
 détruirait le verdict (leçon du 2026-12-19, lot #24770). Ce rapport est donc
 écrit et poussé AVANT le dispatch, pas après.
+
+**Et c'est là que ce cycle s'est trompé d'arbre.** Le premier dispatch (03:03,
+trois workflows) portait sur une base de 02:59. Les runners Mac ont mis
+**90 minutes** à venir — cinq runs plus anciens devant — et pendant ce temps
+`dev` a pris **17 commits**, dont la PR #25048, qui écrivait le voisinage
+immédiat du lot. Même verts, ces runs n'auraient rien prouvé de l'arbre que la
+PR allait fusionner. À 04:31, une autre session a annulé une volée de runs iOS
+pour libérer les Mac au profit de `dev` : mes deux runs macOS sont partis avec,
+`cancelled` sur la compilation et **`failure` sur leur agrégateur** — la forme
+exacte d'un lot cassé, pour une cause qui ne lui appartient pas.
+
+> **L'ordre n'est pas « geler, dispatcher, puis fusionner `dev` » mais
+> « fusionner `dev`, geler, dispatcher ».** #18654 dit QUEL arbre prouver,
+> #24770 dit COMBIEN de fois ; jouer la seconde sans la première paie un verdict
+> complet pour un arbre hypothétique. Le signe se mesure :
+> `git rev-list --left-right --count HEAD...origin/dev` rend un nombre à droite
+> au moment de dispatcher. Leçon :
+> `tasks/lessons/2026-12-20-un-dispatch-lance-avant-la-fusion-de-dev-prouve-un-arbre-que-la-pr-ne-fusionnera-pas.md`.
+
+Le verdict retenu porte donc sur l'arbre FUSIONNÉ (`dev` `baee15c1445`) : `CI`
+était verte sur la base précédente (18 jobs verts, 8 sautés, dont
+« Gardes iOS (texte, ubuntu) » et « Gardes du dépôt »), et le dispatch final
+rejoue ce qui compte sur l'arbre qui fusionnera.
 
 ### Dimensions
 
