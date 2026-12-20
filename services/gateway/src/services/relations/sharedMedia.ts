@@ -90,6 +90,7 @@ const SHARED_MEDIA_SELECT = {
   fileUrl: true,
   thumbnailUrl: true,
   thumbHash: true,
+  imageVariants: true,
   duration: true,
   width: true,
   height: true,
@@ -117,6 +118,7 @@ type SharedMediaRow = {
   fileUrl: string;
   thumbnailUrl: string | null;
   thumbHash: string | null;
+  imageVariants?: unknown;
   duration: number | null;
   width: number | null;
   height: number | null;
@@ -139,6 +141,35 @@ type SharedMediaRow = {
 
 type SharedMediaCountRow = Pick<SharedMediaRow, 'messageId' | 'mimeType' | 'isEncrypted' | 'isViewOnce' | 'isBlurred' | 'effectFlags' | 'message'>;
 
+/** #25225 — une variante responsive telle que la bulle la charge (et la met en cache) : largeur et adresse servies. */
+export type SharedImageVariant = {
+  readonly width: number;
+  readonly url: string;
+  readonly height?: number;
+  readonly size?: number;
+  readonly format?: string;
+};
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** Seules les variantes à largeur et adresse valides partent ; une colonne absente ou mal formée sert `null`. */
+export const servedImageVariants = (raw: unknown): readonly SharedImageVariant[] | null => {
+  if (!Array.isArray(raw)) return null;
+  const variants = raw.flatMap((entry: unknown): SharedImageVariant[] => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { width, url, height, size, format } = entry as Record<string, unknown>;
+    if (!isFiniteNumber(width) || typeof url !== 'string' || url.length === 0) return [];
+    return [{
+      width,
+      url,
+      ...(isFiniteNumber(height) ? { height } : {}),
+      ...(isFiniteNumber(size) ? { size } : {}),
+      ...(typeof format === 'string' ? { format } : {}),
+    }];
+  });
+  return variants.length > 0 ? variants : null;
+};
+
 export type SharedMediaItem = {
   readonly id: string;
   readonly kind: SharedAttachmentKind;
@@ -150,6 +181,7 @@ export type SharedMediaItem = {
   readonly fileUrl: string;
   readonly thumbnailUrl: string | null;
   readonly thumbHash: string | null;
+  readonly imageVariants: readonly SharedImageVariant[] | null;
   readonly duration: number | null;
   readonly width: number | null;
   readonly height: number | null;
@@ -251,6 +283,7 @@ const itemOf = (row: SharedMediaRow): SharedMediaItem => ({
   fileUrl: row.fileUrl,
   thumbnailUrl: row.thumbnailUrl ?? null,
   thumbHash: row.thumbHash ?? null,
+  imageVariants: servedImageVariants(row.imageVariants),
   duration: row.duration ?? null,
   width: row.width ?? null,
   height: row.height ?? null,
