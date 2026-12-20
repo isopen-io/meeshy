@@ -56,13 +56,7 @@ enum BubbleLocationFootnoteCopy {
     }
 
     static func duration(minutes: Int, locale: Locale) -> String {
-        let formatter = DateComponentsFormatter()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = locale
-        formatter.calendar = calendar
-        formatter.allowedUnits = minutes >= 60 ? [.hour, .minute] : [.minute]
-        formatter.unitsStyle = .abbreviated
-        return formatter.string(from: TimeInterval(minutes * 60)) ?? "\(minutes) min"
+        MediaFormat.duration(TimeInterval(minutes * 60), style: .approximateAbbreviated, locale: locale)
     }
 
     static var live: String {
