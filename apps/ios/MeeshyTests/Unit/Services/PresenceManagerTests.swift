@@ -154,6 +154,7 @@ final class PresenceManagerTests: XCTestCase {
         "MeeshyUI/Community/CommunityJoinRequestsSection.swift": "demande d'entrée — `APICommunityJoinRequest` ne porte aucune présence servie (non-membre)",
         "SharedLocation/Map/LocationMapPinsLayer.swift": "fond du badge d'une épingle — l'épingle porte déjà la présence servie, l'avatar complet ne la redouble pas (#21325)",
         "Contacts/FriendSuggestionCard.swift": "suggestion d'ami — `FriendSuggestion` ne porte aucune présence, par contrat (#21314)",
+        "Main/Views/Bubble/BubbleLocationFootnote.swift": "épingle d'une carte de position — le visage y désigne un LIEU, pas une disponibilité ; `BubbleLocationSender` ne porte aucune présence servie, et l'épingle est hors toucher et hors VoiceOver (#25010, même raison que `LocationMapPinsLayer`)",
     ]
 
     func test_everyPeerAvatar_passesTheServedPresence_orIsNamedWithItsReason() throws {
