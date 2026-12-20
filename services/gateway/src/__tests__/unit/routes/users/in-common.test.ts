@@ -152,6 +152,7 @@ const attachment = (conversationId: string, mimeType: string, extra: AnyRow = {}
 };
 
 const participant = (userId: string, conversationId: string): AnyRow => ({
+  id: `p-${userId}-${conversationId}`,
   userId,
   conversationId,
   isActive: true,
@@ -511,6 +512,35 @@ describe('les médias des conversations partagées', () => {
     await build();
     const items = (await get(T, '?parts=media')).body.data.parts.media.items as AnyRow[];
     expect(items[0]?.imageVariants).toEqual([{ width: 320, url: 'https://cdn/v/320.webp' }]);
+  });
+
+  it('un fichier scellé au repos ne sort que signé : chaque adresse pour le participant du LECTEUR (#25225)', async () => {
+    mediaStore();
+    process.env.ATTACHMENT_URL_SIGNING_KEY = Buffer.alloc(32, 7).toString('base64');
+    store.attachments = [attachment('k1', 'image/jpeg', {
+      fileUrl: '2026/12/k1/a.jpg',
+      thumbnailUrl: '2026/12/k1/a_thumb.webp',
+      imageVariants: [{ width: 640, url: '2026/12/k1/a_640w.webp' }],
+    })];
+    try {
+      await build();
+      const [item] = (await get(T, '?parts=media')).body.data.parts.media.items as AnyRow[];
+      const addresses = [item?.fileUrl, item?.thumbnailUrl, item?.imageVariants?.[0]?.url] as string[];
+      expect(addresses.every((url) => url.startsWith('/api/v1/attachments/signed/'))).toBe(true);
+      expect(addresses.every((url) => url.includes(`.p-${V}-k1.`))).toBe(true);
+      expect(addresses.some((url) => url.includes(`p-${T}-`))).toBe(false);
+      expect(item?.fileUrl).toContain(encodeURIComponent('2026/12/k1/a.jpg'));
+    } finally {
+      delete process.env.ATTACHMENT_URL_SIGNING_KEY;
+    }
+  });
+
+  it('sans clé de signature, les adresses partent telles qu’elles sont stockées', async () => {
+    mediaStore();
+    store.attachments = [attachment('k1', 'image/jpeg', { fileUrl: '2026/12/k1/a.jpg' })];
+    await build();
+    const [item] = (await get(T, '?parts=media')).body.data.parts.media.items as AnyRow[];
+    expect(item?.fileUrl).toBe('2026/12/k1/a.jpg');
   });
 
   it('filtre par type et pagine', async () => {
