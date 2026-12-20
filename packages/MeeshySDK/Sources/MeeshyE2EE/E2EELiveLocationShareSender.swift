@@ -74,7 +74,9 @@ public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
 ///
 /// À l'arrêt, les Sender Keys de cet appareil pour le partage s'effacent AVANT que l'arrêt ne parte : un arrêt perdu
 /// laisse des destinataires qui attendent, jamais une clé qui scelle encore. L'arrêt est relu en tête de chaque tour de
-/// `send` (#25041) : un arrêt survenu pendant un relais refusé ne laisse partir aucune clé.
+/// `send` (#25041) : un arrêt survenu pendant un relais refusé ne laisse partir aucune clé. Il est DURABLE (#25066) : le
+/// coffre pose une pierre tombale à la place de la marque d'époque, et un émetteur neuf sur le même partage, après une
+/// relance, ne tire plus aucun numéro (`shareStopped`) et rend `.skipped(.ended)`.
 ///
 /// Un numéro d'époque ne sert qu'une fois (#24992) : il est tiré du coffre à CHAQUE tentative (`nextEpoch`), donc au-dessus
 /// de tout ce qu'une instance précédente ou une remise échouée a consommé. Une clé dont la remise a échoué s'efface, et
@@ -213,7 +215,7 @@ public actor E2EELiveLocationShareSender {
         isStopped = true
         current = nil
         next = nil
-        try senderKeys.forget(shareId: share.shareId, of: author)
+        try senderKeys.stop(shareId: share.shareId, of: author, window: share.window)
         let at = milliseconds()
         guard at <= share.window.expiresAt + E2EELiveLocationContract.clockToleranceMs else { return }
         let stop = E2EELiveLocationStop(header: header(at: at), shareId: share.shareId)
@@ -248,7 +250,8 @@ public actor E2EELiveLocationShareSender {
     }
 
     /// Un numéro pris par un autre émetteur entre `nextEpoch` et la distribution (`epochAlreadyUsed`) est transitoire :
-    /// le point est sauté et le suivant tire un numéro neuf, après le délai. Tout autre échec remonte.
+    /// le point est sauté et le suivant tire un numéro neuf, après le délai. Un partage arrêté au coffre (`shareStopped`,
+    /// #25066) arrête cet émetteur. Tout autre échec remonte.
     private func rotate() async throws -> Bool {
         let changed = membersChanged
         membersChanged = false
@@ -257,7 +260,7 @@ public actor E2EELiveLocationShareSender {
         do {
             current = try await attemptDistribution(keeping: current?.key)
             return true
-        } catch E2EELiveLocationSenderKeyError.epochAlreadyUsed {
+        } catch E2EELiveLocationSenderKeyError.epochAlreadyUsed, E2EELiveLocationSenderKeyError.shareStopped {
             membersChanged = membersChanged || changed
             return false
         } catch {
@@ -271,6 +274,9 @@ public actor E2EELiveLocationShareSender {
     private func attemptDistribution(keeping sealing: E2EELiveLocationEpochKey?) async throws -> Epoch? {
         do {
             return try await distribute(keeping: sealing)
+        } catch E2EELiveLocationSenderKeyError.shareStopped {
+            isStopped = true
+            throw E2EELiveLocationSenderKeyError.shareStopped
         } catch {
             backoff.failed(at: milliseconds())
             throw error
@@ -317,7 +323,7 @@ public actor E2EELiveLocationShareSender {
     private func ended() throws -> E2EELiveLocationSendOutcome {
         current = nil
         next = nil
-        try senderKeys.forget(shareId: share.shareId, of: author)
+        try senderKeys.stop(shareId: share.shareId, of: author, window: share.window)
         return .skipped(.ended)
     }
 

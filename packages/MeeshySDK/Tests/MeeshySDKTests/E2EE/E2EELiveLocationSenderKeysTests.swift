@@ -350,26 +350,47 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertEqual(try relaunched.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author), 0, "le plafond est par partage")
     }
 
-    func test_theEpochMark_isErasedWithItsShare_andAfterTheRetention() throws {
+    private func keys(of device: Device, at instant: Int64) -> E2EELiveLocationSenderKeys {
+        E2EELiveLocationSenderKeys(
+            local: device.test.address, store: device.test.store, vault: device.test.vault, lock: device.test.lock,
+            now: { Date(timeIntervalSince1970: Double(instant) / 1000) }
+        )
+    }
+
+    /// #25066 (constat M2) : l'arrêt d'un partage remplace sa marque d'époque par une pierre tombale, qui fait refuser
+    /// `nextEpoch` et `distribution` (`shareStopped`), relance comprise, au moins jusqu'à `expiresAt + clockToleranceMs`
+    /// et jusqu'au terme de la marque qu'elle remplace. Effacer les clés d'un partage ne libère plus son numéro. Réécrit :
+    /// l'ancien témoin voulait que l'arrêt efface la marque, ce qui laissait une instance relancée repartir à 0.
+    func test_theStopOfAShare_buriesItsEpochMark_andRefusesItsNumbering_untilItsTerm() throws {
         let window = LiveLocationTestShare.window()
-        let later = Date(timeIntervalSince1970: Double(window.expiresAt + E2EELiveLocationContract.keyRetentionMs + 1) / 1000)
+        let term = window.expiresAt + E2EELiveLocationContract.keyRetentionMs
         let aliceIPhone = try device(alice, 3)
         let author = LiveLocationTestShare.author(alice, 3)
         for shareId in [LiveLocationTestShare.shareId, LiveLocationTestShare.otherShareId] {
             let epoch = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), shareId: shareId, window: window)
             _ = try aliceIPhone.keys.distribution(for: epoch, keeping: nil)
         }
-        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone).count, 2)
+        try aliceIPhone.keys.forget(shareId: LiveLocationTestShare.otherShareId, of: author)
+        XCTAssertEqual(try aliceIPhone.keys.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author), 1, "effacer les clés ne libère pas le numéro")
 
-        try aliceIPhone.keys.forget(shareId: LiveLocationTestShare.shareId, of: author)
-        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone).count, 1, "l'arrêt efface la marque de son partage, et d'elle seule")
-        let aliceLater = E2EELiveLocationSenderKeys(
-            local: aliceIPhone.test.address, store: aliceIPhone.test.store, vault: aliceIPhone.test.vault, lock: aliceIPhone.test.lock,
-            now: { later }
-        )
-        try aliceLater.purgeExpired()
+        try aliceIPhone.keys.stop(shareId: LiveLocationTestShare.shareId, of: author, window: window)
+        try aliceIPhone.keys.stop(shareId: LiveLocationTestShare.shareId, of: author, window: window)
+        let relaunched = keys(of: aliceIPhone, at: window.expiresAt + E2EELiveLocationContract.clockToleranceMs)
+        try relaunched.purgeExpired()
 
-        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone), [])
+        XCTAssertThrowsError(try relaunched.nextEpoch(of: LiveLocationTestShare.shareId, by: author)) { error in
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .shareStopped)
+        }
+        let fresh = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: 5, window: window)
+        XCTAssertThrowsError(try relaunched.distribution(for: fresh, keeping: nil)) { error in
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .shareStopped)
+        }
+        XCTAssertEqual(try rows(.senderKey, of: aliceIPhone), [], "l'arrêt efface les clés, et aucune clé neuve ne naît sous la pierre")
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone).count, 2, "la marque de l'autre partage, et une seule pierre")
+        XCTAssertEqual(try relaunched.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author), 1, "l'arrêt ne touche que son partage")
+
+        try keys(of: aliceIPhone, at: term + 1).purgeExpired()
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone), [], "marque et pierre s'effacent à leur terme")
     }
 
     /// #25003 (constat R6) : une marque illisible ne s'efface plus (repli ouvert : la numérotation repartait des seuls
@@ -394,8 +415,10 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         }
         XCTAssertEqual(try rows(.senderKey, of: aliceIPhone).count, 1, "aucune clé neuve sous un arrêt")
         try aliceIPhone.keys.purgeExpired()
-        try aliceIPhone.keys.forget(shareId: LiveLocationTestShare.otherShareId, of: author)
-        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone), [unreadable], "l'arrêt reste, l'arrêt d'un partage efface encore sa marque")
+        try aliceIPhone.keys.stop(shareId: LiveLocationTestShare.otherShareId, of: author, window: window)
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone).count, 2, "l'arrêt de la numérotation reste, la marque devient une pierre")
+        XCTAssertTrue(try rows(.liveLocationEpochMark, of: aliceIPhone).contains(unreadable))
+        XCTAssertEqual(try rows(.senderKey, of: aliceIPhone), [], "l'arrêt d'un partage efface ses clés sous un arrêt de la numérotation")
         XCTAssertThrowsError(try aliceIPhone.keys.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author))
 
         let over = Date().addingTimeInterval(Double(E2EELiveLocationSenderKeys.numberingHaltMs + 60_000) / 1000)
@@ -408,9 +431,9 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertEqual(try aliceLater.nextEpoch(of: LiveLocationTestShare.shareId, by: author), 0)
     }
 
-    /// #25003 : le format de la marque d'époque est FIGÉ. Une marque écrite par une version antérieure se relit, un arrêt
-    /// ne se lit jamais comme une marque, et une marque n'écrit que ses six champs. Mutation qui le fait tomber : un champ
-    /// renommé, ou un champ obligatoire ajouté (toutes les marques au coffre deviendraient des arrêts).
+    /// #25003, #25066 : le format de la marque d'époque est FIGÉ. Une marque écrite par une version antérieure se relit,
+    /// un arrêt ou une pierre tombale ne se lit jamais comme une marque, et chacun n'écrit que ses champs. Mutation qui le
+    /// fait tomber : un champ renommé, ou un champ obligatoire ajouté (toutes les marques au coffre deviendraient des arrêts).
     func test_theEpochMarkFormat_isFrozen() throws {
         let recorded = Data(#"{"conversationId":"conv1","userId":"a1a1a1a1a1a1a1a1a1a1a1a1","deviceId":3,"shareId":"q1w2e3r4t5y6u7i8o9p0AQ","epoch":7,"erasedAfter":1790000000000}"#.utf8)
         let mark = E2EELiveLocationEpochMark(
@@ -422,6 +445,14 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertNil(E2EELiveLocationMarkRecord(decoding: Data(#"{"epoch":7}"#.utf8)))
         let written = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(mark)) as? [String: Any]
         XCTAssertEqual(written.map { Set($0.keys) } ?? [], ["conversationId", "userId", "deviceId", "shareId", "epoch", "erasedAfter"])
+
+        let buried = Data(#"{"conversationId":"conv1","userId":"a1a1a1a1a1a1a1a1a1a1a1a1","deviceId":3,"shareId":"q1w2e3r4t5y6u7i8o9p0AQ","stoppedUntil":1790000000000}"#.utf8)
+        let tombstone = E2EELiveLocationShareTombstone(
+            conversationId: "conv1", userId: alice, deviceId: 3, shareId: LiveLocationTestShare.shareId, stoppedUntil: 1_790_000_000_000
+        )
+        XCTAssertEqual(E2EELiveLocationMarkRecord(decoding: buried), E2EELiveLocationMarkRecord.stopped(tombstone))
+        let writtenTombstone = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(tombstone)) as? [String: Any]
+        XCTAssertEqual(writtenTombstone.map { Set($0.keys) } ?? [], ["conversationId", "userId", "deviceId", "shareId", "stoppedUntil"])
     }
 
     func test_aDistributionIdThatIsNotALowercaseUUIDv4_isRefusedBeforeAnyKeyIsCreated() throws {

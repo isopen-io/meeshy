@@ -30,6 +30,8 @@ public enum E2EELiveLocationSenderKeyError: Error, Equatable {
     case numberingHalted
     /// Un numéro d'époque au-delà du plafond du partage (`E2EELiveLocationEpochPolicy.maxEpochsPerShare`, #25065).
     case shareExhausted
+    /// Le partage a été arrêté sur cet appareil (#25066) : sa pierre tombale refuse tout numéro, même après une relance.
+    case shareStopped
 }
 
 /// Ce qu'une Sender Key de position en direct laisse au coffre À CÔTÉ de sa ligne `senderKey` : son auteur, son
@@ -64,6 +66,22 @@ struct E2EELiveLocationEpochMark: Codable, Equatable, Sendable {
     }
 }
 
+/// Ce qui remplace au coffre la marque d'époque d'un partage ARRÊTÉ (#25066, constat M2 de l'audit de #25002). Effacer
+/// la marque à l'arrêt laissait une instance relancée repartir à l'époque 0 et à la `seq` 0 ; la pierre tombale fait
+/// refuser tout numéro de ce partage (`shareStopped`) jusqu'à `stoppedUntil`, la fin de la fenêtre plus la durée de garde :
+/// au-delà, le partage est fini et l'émetteur ne scelle plus rien pour lui.
+struct E2EELiveLocationShareTombstone: Codable, Equatable, Sendable {
+    let conversationId: String
+    let userId: String
+    let deviceId: UInt32
+    let shareId: String
+    let stoppedUntil: Int64
+
+    var author: LiveLocationAuthor {
+        LiveLocationAuthor(conversationId: conversationId, userId: userId, deviceId: deviceId)
+    }
+}
+
 /// Ce qui remplace au coffre une marque d'époque ILLISIBLE (#25003, constat R6 de l'audit de #24992). Effacer la marque
 /// était un repli ouvert : la numérotation repartait des seuls baux, et un numéro déjà consommé pouvait resservir. La
 /// marque illisible ne dit ni son auteur ni son partage, donc la numérotation de TOUS les partages de l'appareil s'arrête
@@ -78,13 +96,15 @@ struct E2EELiveLocationNumberingHalt: Codable, Equatable, Sendable {
 /// Chaque Sender Key, la sienne comme celle d'un autre, porte un BAIL (`liveLocationKeyLease`) : elle s'efface à l'arrêt
 /// de son partage et à l'échéance du partage plus la durée de garde. L'émetteur ne garde que l'époque sous laquelle il
 /// scelle et la neuve (#25001). Un destinataire garde une époque jusqu'au premier point admis sous une plus récente, et
-/// au plus `E2EELiveLocationEpochPolicy.receiverEpochsKept` par partage, borne dure (#25000, #25041). Une clé saisie après son effacement ne lit plus
-/// rien de la trajectoire (une fois le journal de la base reporté et tronqué : `E2EERecordVaultProviding.compact`).
+/// au plus `E2EELiveLocationEpochPolicy.receiverEpochsKept` par partage, borne dure (#25000, #25041). Une clé saisie
+/// après son effacement ne lit plus rien de la trajectoire (une fois le journal de la base reporté et tronqué :
+/// `E2EERecordVaultProviding.compact`).
 ///
 /// Les numéros d'époque d'un partage de CET appareil ne servent qu'une fois (#24992) : `nextEpoch` rend le numéro au-dessus
 /// de tout ce qui a été consommé, `distribution(for:keeping:)` refuse un numéro déjà consommé et le consomme, et la
 /// marque (`liveLocationEpochMark`) survit à l'effacement de la clé et à la relance de l'app. Une marque illisible arrête
-/// la numérotation (`numberingHalted`) au lieu de s'effacer (#25003).
+/// la numérotation (`numberingHalted`) au lieu de s'effacer (#25003). À l'arrêt d'un partage, sa marque devient une
+/// pierre tombale (`stop`), qui refuse tout numéro de ce partage (`shareStopped`) jusqu'à son terme (#25066).
 ///
 /// Spécification : libsignal `group_cipher` (`group_encrypt`, `group_decrypt`,
 /// `process_sender_key_distribution_message`) ; conception révisée de #24660 (une clé par époque, effacée à l'arrêt).
@@ -106,7 +126,8 @@ public protocol E2EELiveLocationSenderKeysProviding: Sendable {
     func process(_ key: E2EELiveLocationKey, in transaction: any E2EERecordTransaction) throws
     /// Ouvre un point scellé sous la Sender Key de `author`.
     func open(_ sealed: Data, from author: LiveLocationAuthor) throws -> Data
-    /// Efface les Sender Keys d'un partage de `author`.
+    /// Efface les Sender Keys d'un partage de `author`. Sa marque d'époque reste : seul `stop` la remplace, et la purge
+    /// l'efface à son terme (#25066).
     func forget(shareId: String, of author: LiveLocationAuthor) throws
     /// Efface UNE Sender Key de `author` et son bail : une clé dont la remise a échoué, ou qui ne sert plus. Son numéro
     /// d'époque reste consommé.
@@ -116,6 +137,10 @@ public protocol E2EELiveLocationSenderKeysProviding: Sendable {
     func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws
     /// Efface, dans une transaction déjà ouverte, les Sender Keys d'un partage de `author`.
     func forget(shareId: String, of author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws
+    /// Arrête un partage de CET appareil (#25066) : efface ses Sender Keys et remplace sa marque d'époque par une pierre
+    /// tombale, dans une même transaction. Jusqu'à `window.expiresAt + keyRetentionMs`, `nextEpoch` et `distribution`
+    /// lèvent `shareStopped` pour ce partage, même sous une instance relancée. Rejouable.
+    func stop(shareId: String, of author: LiveLocationAuthor, window: E2EELiveLocationWindow) throws
     /// Efface les Sender Keys dont le partage est fini depuis plus que la durée de garde.
     func purgeExpired() throws
 }
@@ -158,6 +183,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         let at = milliseconds()
         try ensureNumbering(at: at)
         return try underLock { (transaction: any E2EERecordTransaction) throws -> UInt32? in
+            try Self.ensureOpen(shareId, of: author, at: at, in: transaction)
             guard let highest = try Self.highestEpoch(of: shareId, by: author, at: at, in: transaction) else { return 0 }
             return highest < E2EELiveLocationEpochPolicy.maxEpochsPerShare - 1 ? highest + 1 : nil
         }
@@ -230,8 +256,17 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         for (row, lease) in try Self.leases(in: transaction) where lease.author == author && lease.shareId == shareId {
             try Self.erase(row, in: transaction)
         }
-        for (row, mark) in try Self.marks(at: milliseconds(), in: transaction) where mark.author == author && mark.shareId == shareId {
-            try transaction.remove(.liveLocationEpochMark, row)
+    }
+
+    public func stop(shareId: String, of author: LiveLocationAuthor, window: E2EELiveLocationWindow) throws {
+        let at = milliseconds()
+        let tombstone = E2EELiveLocationShareTombstone(
+            conversationId: author.conversationId, userId: author.userId, deviceId: author.deviceId, shareId: shareId,
+            stoppedUntil: window.expiresAt + E2EELiveLocationContract.keyRetentionMs
+        )
+        try underLock { (transaction: any E2EERecordTransaction) throws -> Void in
+            try forget(shareId: shareId, of: author, in: transaction)
+            try Self.bury(tombstone, at: at, in: transaction)
         }
     }
 
@@ -321,6 +356,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
     /// Refuse un numéro déjà consommé, puis le consomme : une seule marque par partage, réécrite à chaque numéro.
     private static func consume(_ lease: E2EELiveLocationKeyLease, at now: Int64, in transaction: any E2EERecordTransaction) throws {
         try ensureNumbering(at: now, in: transaction)
+        try ensureOpen(lease.shareId, of: lease.author, at: now, in: transaction)
         guard lease.epoch < E2EELiveLocationEpochPolicy.maxEpochsPerShare else { throw E2EELiveLocationSenderKeyError.shareExhausted }
         let highest = try highestEpoch(of: lease.shareId, by: lease.author, at: now, in: transaction)
         if let highest, lease.epoch <= highest { throw E2EELiveLocationSenderKeyError.epochAlreadyUsed }
@@ -334,6 +370,34 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         )
         let row = existing.first?.row ?? UUID().uuidString.lowercased()
         try transaction.save(try JSONEncoder().encode(mark), as: .liveLocationEpochMark, row)
+    }
+
+    /// Remplace la marque d'un partage par sa pierre tombale, à sa place : une seule ligne par partage, dont le terme ne
+    /// recule jamais.
+    private static func bury(_ tombstone: E2EELiveLocationShareTombstone, at now: Int64, in transaction: any E2EERecordTransaction) throws {
+        let existing = try markRecords(at: now, in: transaction).filter { $0.record.concerns(tombstone.shareId, of: tombstone.author) }
+        let until = existing.reduce(tombstone.stoppedUntil) { latest, entry in
+            guard case .stopped(let buried) = entry.record else { return latest }
+            return max(latest, buried.stoppedUntil)
+        }
+        for (stale, _) in existing.dropFirst() {
+            try transaction.remove(.liveLocationEpochMark, stale)
+        }
+        let kept = E2EELiveLocationShareTombstone(
+            conversationId: tombstone.conversationId, userId: tombstone.userId, deviceId: tombstone.deviceId,
+            shareId: tombstone.shareId, stoppedUntil: until
+        )
+        let row = existing.first?.row ?? UUID().uuidString.lowercased()
+        try transaction.save(try JSONEncoder().encode(kept), as: .liveLocationEpochMark, row)
+    }
+
+    /// Lève `shareStopped` tant que la pierre tombale du partage tient.
+    private static func ensureOpen(_ shareId: String, of author: LiveLocationAuthor, at now: Int64, in transaction: any E2EERecordTransaction) throws {
+        let stopped = try markRecords(at: now, in: transaction).contains { entry in
+            guard case .stopped(let tombstone) = entry.record, tombstone.author == author, tombstone.shareId == shareId else { return false }
+            return now <= tombstone.stoppedUntil
+        }
+        if stopped { throw E2EELiveLocationSenderKeyError.shareStopped }
     }
 
     /// Lève `numberingHalted` tant qu'un arrêt de la numérotation court.
@@ -355,8 +419,8 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         }
     }
 
-    /// Les lignes `liveLocationEpochMark` : des marques, et des arrêts de la numérotation. Une ligne illisible devient un
-    /// arrêt, réécrit à sa place : jamais effacée, elle ne laisse aucun numéro resservir (#25003).
+    /// Les lignes `liveLocationEpochMark` : des marques, des pierres tombales et des arrêts de la numérotation. Une ligne
+    /// illisible devient un arrêt, réécrit à sa place : jamais effacée, elle ne laisse aucun numéro resservir (#25003).
     private static func markRecords(
         at now: Int64, in transaction: any E2EERecordTransaction
     ) throws -> [(row: String, record: E2EELiveLocationMarkRecord)] {
@@ -401,15 +465,20 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
     }
 }
 
-/// Une ligne `liveLocationEpochMark` lisible : une marque d'époque, ou un arrêt de la numérotation. Les deux formes sont
-/// disjointes : une marque n'a pas `haltedUntil`, un arrêt n'a aucun champ d'une marque.
+/// Une ligne `liveLocationEpochMark` lisible : une marque d'époque, une pierre tombale ou un arrêt de la numérotation.
+/// Les trois formes sont disjointes : une marque a `epoch` et `erasedAfter`, une pierre `stoppedUntil`, un arrêt
+/// `haltedUntil` seul. Une version antérieure à #25066 lit une pierre comme une ligne illisible, donc comme un arrêt de
+/// la numérotation : le repli reste fermé.
 enum E2EELiveLocationMarkRecord: Equatable, Sendable {
     case mark(E2EELiveLocationEpochMark)
+    case stopped(E2EELiveLocationShareTombstone)
     case halt(E2EELiveLocationNumberingHalt)
 
     init?(decoding data: Data) {
         if let mark = try? JSONDecoder().decode(E2EELiveLocationEpochMark.self, from: data) {
             self = .mark(mark)
+        } else if let tombstone = try? JSONDecoder().decode(E2EELiveLocationShareTombstone.self, from: data) {
+            self = .stopped(tombstone)
         } else if let halt = try? JSONDecoder().decode(E2EELiveLocationNumberingHalt.self, from: data) {
             self = .halt(halt)
         } else {
@@ -420,7 +489,17 @@ enum E2EELiveLocationMarkRecord: Equatable, Sendable {
     func isOver(at now: Int64) -> Bool {
         switch self {
         case .mark(let mark): now > mark.erasedAfter
+        case .stopped(let tombstone): now > tombstone.stoppedUntil
         case .halt(let halt): now > halt.haltedUntil
+        }
+    }
+
+    /// La marque ou la pierre d'un partage de `author` ; jamais un arrêt de la numérotation, qui ne dit ni l'un ni l'autre.
+    func concerns(_ shareId: String, of author: LiveLocationAuthor) -> Bool {
+        switch self {
+        case .mark(let mark): mark.author == author && mark.shareId == shareId
+        case .stopped(let tombstone): tombstone.author == author && tombstone.shareId == shareId
+        case .halt: false
         }
     }
 }

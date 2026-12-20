@@ -145,6 +145,9 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws {
             try real.forget(shareId: shareId, of: author, before: epoch)
         }
+        func stop(shareId: String, of author: LiveLocationAuthor, window: E2EELiveLocationWindow) throws {
+            try real.stop(shareId: shareId, of: author, window: window)
+        }
         func purgeExpired() throws { try real.purgeExpired() }
     }
 
@@ -460,6 +463,30 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         _ = try await registry.sender(for: longer, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
         let held = await registry.count
         XCTAssertEqual(held, 1, "le partage fini est oublié, la demande suivante ouvre une entrée neuve")
+    }
+
+    /// #25066 (constat M2) : l'arrêt d'un partage est durable. Après un arrêt puis une relance (un registre neuf, donc un
+    /// émetteur neuf sur le même coffre), aucune clé ne part pour ce partage. Mutation qui le fait tomber : l'arrêt qui
+    /// efface la marque d'époque (l'ancien `forget(shareId:of:)`) ; l'instance relancée repart à l'époque 0 et met une
+    /// clé sur le fil, que Bob ne refuse que tant qu'il se souvient de l'arrêt.
+    func test_aShareStoppedThenRelaunched_neverPutsAKeyOnTheWireAgain() async throws {
+        let bench = try makeBench()
+        let first = bench.sender()
+        _ = try await send(bench, by: first)
+        try await first.stop()
+        XCTAssertEqual(bench.bob.keysDelivered, 1)
+
+        for _ in 0..<2 {
+            bench.move(by: Self.retryDelay)
+            let relaunched = try await E2EELiveLocationSenderRegistry(now: bench.date)
+                .sender(for: share, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+            let outcome = try await relaunched.send(Bench.fix)
+            XCTAssertEqual(outcome, .skipped(.ended))
+        }
+
+        XCTAssertEqual(bench.bob.keysDelivered, 1, "aucune clé ne part après l'arrêt, même sous un émetteur neuf")
+        XCTAssertEqual(try bench.aliceRows(.senderKey), [])
+        XCTAssertEqual(try bench.aliceRows(.liveLocationEpochMark).count, 1, "la pierre tombale reste au coffre")
     }
 
     /// #25065 : un partage qui a tiré son plafond de numéros ne distribue plus rien, même sous une instance neuve. Mutation

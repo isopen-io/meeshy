@@ -69,6 +69,9 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         }
         func forget(shareId: String, of author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws {}
         func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws {}
+        func stop(shareId: String, of author: LiveLocationAuthor, window: E2EELiveLocationWindow) throws {
+            journal.append("stop-share:\(author.userId).\(author.deviceId):\(shareId):\(window.expiresAt)")
+        }
         func purgeExpired() throws {}
     }
 
@@ -174,6 +177,9 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
     }
 
     private let fix = E2EELiveLocationFix(latitude: 48.8566, longitude: 2.3522)
+
+    /// L'arrêt au coffre : les clés du partage s'effacent et sa pierre tombale tient jusqu'au terme de sa fenêtre (#25066).
+    private var stopShare: String { "stop-share:\(alice).3:\(LiveLocationTestShare.shareId):\(window.expiresAt)" }
 
     private func keys(_ bench: Bench) -> [E2EELiveLocationKey] {
         bench.courier.signals.compactMap { signal in
@@ -477,7 +483,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
         try await bench.sender.stop()
 
-        XCTAssertEqual(Array(bench.journal.all.suffix(2)), ["forget:\(alice).3:\(LiveLocationTestShare.shareId)", "stop"])
+        XCTAssertEqual(Array(bench.journal.all.suffix(2)), [stopShare, "stop"], "la pierre tombale est posée avant que l'arrêt ne parte")
         guard case .stop(let stop) = bench.courier.signals.last else { return XCTFail("aucun arrêt remis") }
         XCTAssertEqual(stop.shareId, LiveLocationTestShare.shareId)
         let after = try await bench.sender.send(fix)
@@ -492,7 +498,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
         try await bench.sender.stop()
 
-        XCTAssertEqual(bench.journal.all.last, "forget:\(alice).3:\(LiveLocationTestShare.shareId)")
+        XCTAssertEqual(bench.journal.all.last, stopShare)
         XCTAssertFalse(bench.courier.signals.contains { if case .stop = $0 { return true } else { return false } })
     }
 
