@@ -1,5 +1,7 @@
 /**
- * LE FANTÔME GLOBAL DE POSITION (#19203) — « masque ma position pour tous, Sang compris ».
+ * LE FANTÔME GLOBAL DE POSITION (#19203) — « masque ma position pour tous, sauf pour le Sang qui tient
+ * le verrou » (#25222, décision porteur du 2026-12-20 : accord au palier à la version courante, Sang
+ * réel, aucun blocage, protection C7 appliquée ; juge unique `globalGhostSparedAmong`).
  * UN champ, `User.locationGhostAt` : nul = visible, daté = en fantôme depuis cette date. Ce
  * module en est le SEUL écrivain : `PUT /me/location/ghost` (hors drapeau Sang) et le réglage
  * global de `PUT /me/location/blood-settings` (sous drapeau, rétrocompatible) y passent.
@@ -10,7 +12,10 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { LocationGhostState } from '@meeshy/shared/types/shared-location';
 import { isDeclaredMinor, minorProtectedBetween } from '@meeshy/shared/utils/age';
+import { readersSparedByGlobalGhost, type VeilDb } from '../bloodLocation/bloodLocationVeil';
 import { bloodProximityRetractorOf } from '../bloodLocation/bloodProximityRetraction';
+import { amisAcceptes } from '../friendship';
+import { teamPeerCandidates } from '../relations/teamPeers';
 import {
   reflectSharedLocationGhost,
   replaySharedLocationBatteryOf,
@@ -18,7 +23,19 @@ import {
   type SharedLocationRelayDeps,
 } from './sharedLocationRelay';
 
-export type LocationGhostDb = Pick<PrismaClient, 'user'> & Partial<Pick<PrismaClient, 'relationFeatureSetting' | 'notification'>>;
+export type LocationGhostDb = Pick<PrismaClient, 'user'> & Partial<Pick<PrismaClient, 'relationFeatureSetting' | 'notification' | 'userRelation' | 'friendRequest'>>;
+
+/** Le juge du verrou exige les liens et les réglages par personne ; une base qui ne les porte pas n'épargne personne. */
+function veilOf(db: LocationGhostDb): VeilDb | null {
+  const { relationFeatureSetting, userRelation, friendRequest } = db;
+  return relationFeatureSetting && userRelation && friendRequest ? { user: db.user, relationFeatureSetting, userRelation, friendRequest } : null;
+}
+
+/** Les lecteurs chez qui l'entrée en fantôme ne retire rien : ceux que le fantôme n'atteint pas (#25222). */
+export async function readersKeptAtGhostEntry(db: LocationGhostDb, userId: string): Promise<readonly string[]> {
+  const veil = veilOf(db);
+  return veil ? [...(await readersSparedByGlobalGhost(veil, userId))] : [];
+}
 
 export type LocationGhostWrite = { readonly state: LocationGhostState; readonly change: LocationGhostChange };
 
@@ -26,6 +43,16 @@ const stateOf = (ghostAt: Date | null): LocationGhostState => ({ ghost: ghostAt 
 
 const ghostAtOf = async (db: LocationGhostDb, userId: string): Promise<Date | null> =>
   (await db.user.findUnique({ where: { id: userId }, select: { locationGhostAt: true } }))?.locationGhostAt ?? null;
+
+/**
+ * Ceux à qui l'entrée en fantôme fait oublier la position partagée (#24979) : chaque ami accepté et chaque
+ * collègue de l'équipe (#24988), sauf le Sang qui tient le verrou, que le fantôme n'atteint pas (#25222).
+ */
+export async function ghostEntryForgetAudience(db: VeilDb, emitterId: string): Promise<readonly string[]> {
+  const [friends, colleagues, kept] = await Promise.all([amisAcceptes(db, emitterId), teamPeerCandidates(db, emitterId), readersSparedByGlobalGhost(db, emitterId)]);
+  const spared = new Set([...kept].map((id) => id.toLowerCase()));
+  return [...new Set([...friends, ...colleagues])].filter((id) => !spared.has(id.toLowerCase()));
+}
 
 /**
  * Un mineur déclaré qui se met en fantôme global efface ses accords au palier envers les Sangs face
@@ -46,15 +73,17 @@ async function minorGhostRevokesBundles(db: LocationGhostDb, userId: string): Pr
 }
 
 /**
- * L'entrée en fantôme retire d'abord, chez chacun de mes Sangs, les alertes « tout près » qui me
- * nomment (#20697) : elles disaient où j'étais. Le retrait passe AVANT l'écriture — une panne lève,
+ * L'entrée en fantôme retire d'abord, chez chacun de mes Sangs que le fantôme atteint (tous sauf ceux
+ * qui tiennent le verrou, #25222), les alertes « tout près » qui me nomment (#20697) : elles disaient
+ * où j'étais. Le retrait passe AVANT l'écriture — une panne lève,
  * le compte n'est pas en fantôme, et le rejeu (qui n'est pas « inchangé ») le solde. Il se rejoue APRÈS
  * l'écriture : une alerte jugée juste avant le fantôme et insérée entre les deux est rattrapée.
  */
 export async function writeLocationGhost(db: LocationGhostDb, userId: string, ghost: boolean, at: Date): Promise<LocationGhostWrite> {
   const current = await ghostAtOf(db, userId);
   if ((current !== null) === ghost) return { state: stateOf(current), change: 'unchanged' };
-  const retract = ghost && db.notification ? () => bloodProximityRetractorOf({ notification: db.notification! })({ kind: 'named', ownerId: userId }) : null;
+  const except = ghost && db.notification ? await readersKeptAtGhostEntry(db, userId) : [];
+  const retract = ghost && db.notification ? () => bloodProximityRetractorOf({ notification: db.notification! })({ kind: 'named', ownerId: userId, except }) : null;
   if (retract) await retract();
   const next = ghost ? at : null;
   await db.user.updateMany({ where: { id: userId }, data: { locationGhostAt: next } });

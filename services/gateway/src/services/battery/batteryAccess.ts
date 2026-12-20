@@ -19,6 +19,7 @@ import {
 } from '@meeshy/shared/types/battery';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { resolveEmitterConsent } from '@meeshy/shared/utils/relation-emitter-consent';
+import { globalGhostSparedAmong } from '../bloodLocation/bloodLocationVeil';
 import { comptesAuMoins, liensStockesAuMoins } from '../friendship';
 import { pairAccessAmong, type PairAccessDb, type PairAccessSubject } from '../relations/pairAccess';
 import { bloodBundleAcceptedOf, relationPairConsentFor, type PairStoredConsent, type StoredConsentFeature } from '../relations/relationConsent';
@@ -49,7 +50,8 @@ type Params = {
    * L'accord de batterie des partages de position en cours (#19204) : pour chaque émetteur
    * (minuscules), les lecteurs (minuscules) à qui son partage l'accorde. Il vaut consentement de
    * l'émetteur pour `device.battery` seulement — la loi reste le plafond, la coupure globale ferme,
-   * et le fantôme global (#19203), qui met le partage en pause, met sa batterie en pause aussi.
+   * et le fantôme global (#19203), qui met le partage en pause, met sa batterie en pause aussi — sauf
+   * pour le Sang qui tient le verrou, que le fantôme n'atteint pas (#25222, `globalGhostSparedAmong`).
    */
   readonly sharedGrants?: ReadonlyMap<string, ReadonlySet<string>>;
 };
@@ -98,6 +100,16 @@ const grantedBySharedLocation = (params: Params, feature: StoredConsentFeature, 
   params.sharedGrants?.get(emitterOf(params, otherId).toLowerCase())?.has(readerOf(params, otherId).toLowerCase()) === true;
 
 /**
+ * Ceux que le fantôme global n'atteint pas, lus seulement quand un partage accorde la batterie : une
+ * condition qui ne dépend pas du fantôme, donc qui ne dit rien de lui au nombre de lectures.
+ */
+function sharedGrantsSpared(prisma: BatteryDb, params: Params, feature: StoredConsentFeature): Promise<ReadonlySet<string>> {
+  const granting = feature === 'device.battery' && [...(params.sharedGrants?.values() ?? [])].some((readers) => readers.size > 0);
+  if (!granting) return Promise.resolve(new Set());
+  return globalGhostSparedAmong(prisma, { subjectId: params.subjectId, subjectIs: params.subjectIs === 'target' ? 'owner' : 'reader', otherIds: params.otherIds });
+}
+
+/**
  * L'accès de chaque autre personne : `allowed` dit ce que la loi ET l'émetteur ouvrent,
  * `receive` ce que le lecteur veut. Une personne absente de la carte n'a rien.
  */
@@ -107,10 +119,11 @@ export async function batteryAccessAmong(prisma: BatteryDb, params: Params): Pro
   if (!params.subjectId || otherIds.length === 0) return new Map();
   const scoped: Params = { ...params, otherIds };
 
-  const [accounts, stored, modes] = await Promise.all([
+  const [accounts, stored, modes, spared] = await Promise.all([
     accountsOf(prisma, [params.subjectId, ...otherIds]),
     storedConsents(prisma, scoped, feature),
     receiveModes(prisma, scoped),
+    sharedGrantsSpared(prisma, scoped, feature),
   ]);
   const realLevels = new Map<string, RelationLevel>();
   const law = await pairAccessAmong(prisma, {
@@ -123,7 +136,8 @@ export async function batteryAccessAmong(prisma: BatteryDb, params: Params): Pro
       realLevels.set(id, ages.realLevel);
       const emitter = accounts.get(emitterOf(scoped, id));
       const globallyDisabled = Boolean(emitter?.batterySharingDisabledAt);
-      if (!globallyDisabled && emitter?.locationGhostAt == null && grantedBySharedLocation(scoped, feature, id)) return 'granted';
+      const ghosted = emitter?.locationGhostAt != null && !spared.has(id);
+      if (!globallyDisabled && !ghosted && grantedBySharedLocation(scoped, feature, id)) return 'granted';
       const pair = stored.get(id);
       return resolveEmitterConsent({ feature, stored: pair?.stored ?? null, effectiveLevel, realLevel: ages.realLevel, globallyDisabled, bloodBundleAccepted: pair?.bloodBundleAccepted === true });
     },
