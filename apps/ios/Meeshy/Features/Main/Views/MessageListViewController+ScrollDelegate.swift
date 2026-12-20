@@ -22,8 +22,8 @@ extension MessageListViewController: UICollectionViewDelegate {
         willDisplay cell: UICollectionViewCell,
         forItemAt indexPath: IndexPath
     ) {
-        arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath),
-                           escorting: arrivalEscort(above: indexPath, in: collectionView))
+        arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath), escorting: arrivalEscort(above: indexPath, in: collectionView),
+                           estimate: currentRowHeightEstimate, viewportHeight: collectionView.bounds.height)
         applyFocalPerspectiveOnCellDisplay()
         guard rendersThread, let serverId = serverMessageId(at: indexPath) else { return }
         let now = Self.nowMs()

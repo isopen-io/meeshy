@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        {
+          "androidName": "settings_media_autosave_photos",
+          "status": "android-only"
+        },
+        {
+          "androidName": "settings_media_autosave_videos",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

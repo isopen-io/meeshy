@@ -32,6 +32,32 @@ un Sang sur quatre destinataires donnait `1 sur 1`. Les deux clients comparent
 > dénominateur reste l'audience entière. Sinon « tous » veut dire « tous ceux
 > que je vois », et le client l'affiche comme « tous ».
 
+### Ce que le contre-audit a corrigé dans ces deux leçons
+
+Les deux énoncés ci-dessus étaient trop larges, et la correction écrite sur leur
+foi a cassé autre chose.
+
+- **La première ne vaut que pour une dérivation calculée À LA LECTURE.** La
+  cascade « lu ⇒ remis » ÉCRIT l'heure de la lecture comme heure de remise au
+  moment où le pair lit : cette dérivation-là est persistée, et aucun masque
+  posé à la lecture ne la précède. Elle reste ouverte (#25242).
+- **La seconde a une borne : un lecteur qui n'a RIEN à compter garde un
+  dénominateur nul.** La correction posait l'audience entière pour tout lecteur
+  fantôme. Sans Sang dans la conversation, il recevait alors `0 sur 4`, que les
+  clients affichent « personne n'a lu » — ce que #25170 interdit — et une
+  préférence illisible faisait retomber la coche d'un lecteur ordinaire à
+  « envoyé », là où `0 sur 0` est ignoré. Six témoins de #25170 le disaient ;
+  ils n'étaient pas dans les suites rejouées après la correction. La règle
+  tient donc en deux cas : sans Sang, tout vaut zéro ; avec un Sang, le
+  dénominateur est l'audience entière.
+
+> **Une correction d'audit se rejoue sur les témoins de la DÉCISION qu'elle
+> touche, pas sur ceux du défaut qu'elle ferme.** Les témoins du défaut étaient
+> verts ; ceux de la décision du porteur étaient rouges, dans un autre fichier.
+> Et la correction n'avait été posée que sur un des deux sites qui portent le
+> dénominateur (les résumés, pas la fiche) : devant un calcul corrigé, chercher
+> ses JUMEAUX par ce qu'il calcule, comme pour le masque.
+
 C'est la question du Prisme, cycle 123, sur une garde de confidentialité :
 *que part-il À CÔTÉ de ce que je viens de garder ?* Ici, ce qui part à côté ne
 se trouve pas dans la charge. Il se trouve dans le CALCUL.

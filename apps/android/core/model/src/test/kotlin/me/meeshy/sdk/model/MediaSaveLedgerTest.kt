@@ -110,4 +110,61 @@ class MediaSaveLedgerTest {
         store.record("c", "3")
         assertThat(store.snapshot().keys).containsExactly("b", "c").inOrder()
     }
+
+    @Test
+    fun aCopyAskedFor_isWrittenEvenThoughTheMediaIsAlreadyThere_andTheFirstEntryStaysTheRecordedOne() = runTest {
+        val gallery = Gallery()
+        val store = InMemoryMediaSaveLedgerStore()
+        val ledger = MediaSaveLedger(store, gallery.probe)
+        ledger.saveOnce("fp") { gallery.write() }
+
+        val outcome = ledger.saveOnce("fp", entry = null, request = GallerySaveRequest.COPY) {
+            MediaStoreWrite.Written(gallery.write())
+        }
+
+        assertThat(outcome).isEqualTo(MediaSaveOutcome.SAVED)
+        assertThat(gallery.writes).isEqualTo(2)
+        assertThat(store.uriFor("fp")).isEqualTo("content://media/external/images/media/1")
+    }
+
+    @Test
+    fun aCopyAskedFor_ignoresTheNameLookupAndTheRenamedWrite() = runTest {
+        val gallery = Gallery()
+        val named = GalleryEntryName(displayName = "meeshy-ab.jpg", relativePath = "Pictures/Meeshy")
+        val ledger = MediaSaveLedger(
+            InMemoryMediaSaveLedgerStore(),
+            gallery.probe,
+            lookup = MediaStoreNameLookup { "content://media/external/images/media/9" },
+        )
+
+        val outcome = ledger.saveOnce("fp", entry = named, request = GallerySaveRequest.COPY) {
+            MediaStoreWrite.Written(gallery.write())
+        }
+
+        assertThat(outcome).isEqualTo(MediaSaveOutcome.SAVED)
+        assertThat(gallery.writes).isEqualTo(1)
+    }
+
+    @Test
+    fun withoutACopyRequest_theSecondSaveStillWritesNothing_andTheLedgerSaysWhereTheMediaIs() = runTest {
+        val gallery = Gallery()
+        val ledger = MediaSaveLedger(InMemoryMediaSaveLedgerStore(), gallery.probe)
+        ledger.saveOnce("fp") { gallery.write() }
+
+        assertThat(ledger.saveOnce("fp", entry = null, request = GallerySaveRequest.IF_ABSENT) { MediaStoreWrite.Written(gallery.write()) })
+            .isEqualTo(MediaSaveOutcome.ALREADY_PRESENT)
+        assertThat(gallery.writes).isEqualTo(1)
+        assertThat(ledger.existingUri("fp")).isEqualTo("content://media/external/images/media/1")
+        assertThat(ledger.existingUri("other")).isNull()
+    }
+
+    @Test
+    fun existingUri_forgetsAMediaTheUserDeleted() = runTest {
+        val gallery = Gallery()
+        val ledger = MediaSaveLedger(InMemoryMediaSaveLedgerStore(), gallery.probe)
+        ledger.saveOnce("fp") { gallery.write() }
+        gallery.present.clear()
+
+        assertThat(ledger.existingUri("fp")).isNull()
+    }
 }

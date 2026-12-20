@@ -65,9 +65,9 @@ Constats qui pèsent sur la conception :
   (#19203), écrit par `services/sharedLocation/locationGhost.ts` seul, servi par
   `PUT /me/location/ghost`, et présenté sur la face Actions du profil iOS
   (#19469, « Mode fantôme — masque ma position pour tous, Sang compris »).
-  Ce libellé est périmé : depuis #20361 la position continue reste servie à un
-  Sang qui tient le verrou, et le porteur l'a redit le 2026-12-20 pour toute
-  émission de position (§ 3.3, #25222).
+  Ce libellé reste VRAI tant qu'aucun client ne recueille l'accord au palier
+  du Sang (#20362) : le serveur n'épargne qu'un Sang qui tient le verrou, et
+  personne ne peut encore le tenir (§ 3.3, #25222).
 
 ## 3. La loi proposée
 
@@ -140,14 +140,21 @@ coupés, éteint quand aucun ne l'est, « Partiel : n sur 7 » sinon. Le serveur
 **Le fantôme avec masquage de position coupe toute émission de position pour
 tous, SAUF pour les Sangs** (décision porteur du 2026-12-20, #25213). C'est la
 même règle que pour les traces : le mode fantôme ne s'applique pas au Sang
-(#25217). La rangée « Ma position » du bloc le dit (« Coupée, seul votre cercle
-de Sang la voit encore »). Le serveur l'applique déjà à la position continue
-(#20361), pour un Sang qui TIENT LE VERROU (accord au pacte à la version
-courante, Sang réel, aucun blocage) ; les portes qui coupaient encore « Sang
-compris » — partage temporaire, « Tu es où ? », disponibilité aux appels,
-batterie — et les libellés des trois clients sont l'affaire de #25222, sous le
-même verrou. Aucun client ne recueille encore l'accord au pacte (#20362) : tant
-que le rituel ne le montre pas, la position masquée n'atteint personne.
+(#25217). Le serveur l'applique à un Sang qui TIENT LE VERROU (accord au pacte
+à la version courante, Sang réel, aucun blocage) : la position continue depuis
+#20361, et le partage temporaire, « Tu es où ? », la disponibilité aux appels et
+la batterie par #25222. Aucun client ne recueille encore l'accord au pacte
+(#20362) : tant que le rituel ne le montre pas, la position masquée n'atteint
+personne.
+
+**Les textes suivent ce que le serveur FAIT, pas ce que le code autorise**
+(audit adversarial de #25222, 2026-12-20). Tant que l'accord n'est recueilli par
+aucun client, la rangée « Ma position » dit « Coupée, personne ne la voit,
+cercle de Sang compris », et les conditions d'utilisation disent la condition
+(« ne continue de la recevoir que si vous avez accepté, pour elle, tout ce que
+le Sang ouvre »). Les libellés « sauf mon Sang » des trois clients partent avec
+le lot qui recueille l'accord, et une garde de source refuse que l'un arrive
+sans l'autre.
 
 **Un mineur du Sang suit les règles du Sang** (décision porteur du 2026-12-20,
 #25223). Les six traces l'appliquent dès #25217 : elles ne reposent pas sur un

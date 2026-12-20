@@ -2344,6 +2344,28 @@ final class ConversationListViewModelTests: XCTestCase {
                      "Un texte qui remplace la position doit EFFACER la pastille du message précédent — c'est l'atomicité de la facette")
     }
 
+    /// #25185 — un payload qui nomme le MÊME message sans clé `location` ne dit
+    /// rien du lieu. L'effacer laissait « Talkie Un : » et plus rien, puisque
+    /// l'aperçu d'une position est vide par construction.
+    func test_conversationUpdatedEvent_sameMessageWithoutLocation_keepsThePin() async throws {
+        let messageSocket = MockMessageSocket()
+        let (sut, _, _, _, _, _, _) = makeSUT(messageSocket: messageSocket)
+        var conv = makeConversation(id: "loc3", lastMessageAt: Date(timeIntervalSince1970: 9_000))
+        conv.lastMessageId = "m-loc"
+        conv.lastMessagePreview = ""
+        conv.lastMessageLocation = SharedPlace(latitude: 48.853, longitude: 2.3499, name: "Notre-Dame de Paris")
+        sut.setConversations([conv])
+
+        messageSocket.conversationUpdated.send(makeConversationUpdatedEvent(
+            conversationId: "loc3", lastMessageAt: Date(timeIntervalSince1970: 9_000),
+            lastMessage: .replaced("m-loc")))
+
+        try await Task.sleep(nanoseconds: 80_000_000)
+
+        XCTAssertEqual(sut.conversations.first?.lastMessageLocation?.name, "Notre-Dame de Paris",
+                       "le même message, sans lieu dans le payload, garde son épingle : sinon la ligne devient muette")
+    }
+
     // MARK: - conversation:updated : Prisme Linguistique de la ligne
 
     /// Une ÉDITION arrive à horodatage ÉGAL — pas de bump, c'est la branche

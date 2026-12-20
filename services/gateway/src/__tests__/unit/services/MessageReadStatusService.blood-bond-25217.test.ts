@@ -104,13 +104,13 @@ describe('le Sang face au mode fantôme, côté service (#25217)', () => {
   });
 
   describe('la fiche « qui a vu »', () => {
-    it('un lecteur fantôme reçoit quand même son Sang, compte lui seul, et la cause reste dite', async () => {
+    it('un lecteur fantôme reçoit quand même son Sang, compte lui seul sur toute l’audience, et la cause reste dite', async () => {
       const { service } = makeService({ [AUTHOR_U]: GHOST });
       const sheet = await service.getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
       expect(sheet.readBy.map((row) => row.participantId)).toEqual([SANG_P]);
       expect(sheet.receivedBy.map((row) => row.participantId)).toEqual([SANG_P]);
       expect({ totalMembers: sheet.totalMembers, receivedCount: sheet.receivedCount, readCount: sheet.readCount }).toEqual({
-        totalMembers: 1,
+        totalMembers: 2,
         receivedCount: 1,
         readCount: 1,
       });
@@ -150,7 +150,7 @@ describe('le Sang face au mode fantôme, côté service (#25217)', () => {
 
     it('un lecteur fantôme sans Sang dans la conversation compte zéro', async () => {
       expect(await summaryFor({ [AUTHOR_U]: GHOST }, AUTHOR_U, { sang: false })).toEqual({
-        totalMembers: 2,
+        totalMembers: 0,
         receivedCount: 0,
         readCount: 0,
         deliveredToAllAt: null,

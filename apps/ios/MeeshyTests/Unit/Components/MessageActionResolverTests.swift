@@ -1113,7 +1113,11 @@ final class MessageExitOfferTests: XCTestCase {
         XCTAssertEqual(host.components(separatedBy: "MessageExitTransport.copyFromMenu(msg,in:viewModel)").count - 1, 2)
         XCTAssertTrue(try source("Services/MessageExitTransport.swift").contains("ifcopyDisplayed(message,in:viewModel){done()}"))
         XCTAssertEqual(host.components(separatedBy: "MessageExitTransport.save(msg,through:mediaSaveCoordinator)").count - 1, 2)
-        XCTAssertTrue(host.contains("onShare:{ifMessageExitTransport.mayShare(msg){overlayState.shareMessage=msg}}"))
+        // #25184 — « Partager » n'ouvre sa feuille que s'il a quelque chose à emporter, et ce
+        // qu'il emporte passe d'abord par la loi de sortie du message.
+        XCTAssertTrue(host.contains("onShare:{ifshareOutPayload(of:msg)!=nil{overlayState.shareMessage=msg}}"))
+        XCTAssertTrue(try source("Services/MessageExitTransport.swift")
+            .contains("MessageShareOutPayload?{guardmayShare(message)else{returnnil}"))
     }
 
     /// #11224 — la Rivière n'a plus de menu à elle : sa copie est celle du menu

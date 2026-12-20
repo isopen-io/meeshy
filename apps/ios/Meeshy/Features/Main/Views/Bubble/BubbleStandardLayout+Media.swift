@@ -387,7 +387,9 @@ fileprivate struct BubbleGridCell: View {
         .onTapGesture(perform: handleTap)
         .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { handleTap() }
         .overlay(alignment: downloadPlacement.alignment) { downloadBadgeOverlay }
+        .overlay(alignment: uploadAlignment) { uploadBadgeOverlay }
         .overlay(alignment: .bottomLeading) { reactionsBadge }
+        .overlay(alignment: .topLeading) { inPhoneMark }
         // #9907 — l'appui long n'ouvre plus le sélecteur : il ouvre l'aperçu
         // de CETTE pièce, dont le menu porte la réaction. Le double tap
         // ci-dessus reste le chemin court vers le sélecteur.
@@ -466,6 +468,8 @@ fileprivate struct BubbleGridCell: View {
         // photo voisine ; en HAUT à gauche, le bas portant la barre de lecture
         // et les contrôles du lecteur.
         .overlay(alignment: .topLeading) { reactionsBadge }
+        .overlay(alignment: uploadAlignment) { uploadBadgeOverlay }
+        .overlay(alignment: .topTrailing) { inPhoneMark }
         // Recette du 2026-10-10 : sans geste à elle, le double tap d'une vidéo
         // tombait sur celui de la cellule et ouvrait le menu d'édition du
         // message. Il ouvre le sélecteur de CETTE pièce, comme la photo.
@@ -559,6 +563,27 @@ fileprivate struct BubbleGridCell: View {
             }
             .accessibilityLabel(Text(String(localized: "bubble.media.a11y.viewCount", defaultValue: "\(attachment.viewOnceCount) vues", bundle: .main)))
         }
+    }
+
+    /// #25138 — l'anneau d'ENVOI de cette pièce : la même vue que le
+    /// téléchargement, à la même place, sauf sur la case qui porte le lecteur.
+    private var uploadAlignment: Alignment {
+        MediaTileDownloadPlacement.uploadAlignment(surface: .bubbleGrid, overflowCount: overflowCount,
+                                                   hostsVideoPlayer: attachment.type == .video && videoPresentation.hostsPlayer)
+    }
+
+    private var uploadBadgeOverlay: some View {
+        PieceUploadBadge(
+            attachment: attachment,
+            accentColor: contactColor,
+            messageDeliveryStatus: messageDeliveryStatus,
+            layout: MediaTileDownloadPlacement.uploadLayout(overflowCount: overflowCount)
+        )
+    }
+
+    private var inPhoneMark: some View {
+        PieceInPhoneMark(attachmentId: attachment.id,
+                         isHiddenByProtection: attachmentIsProtected)
     }
 
     @ViewBuilder

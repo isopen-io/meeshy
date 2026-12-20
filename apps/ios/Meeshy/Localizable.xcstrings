@@ -56019,6 +56019,194 @@
         }
       }
     },
+    "media.save.alreadyInPhone.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الوسيط موجود بالفعل في الصور. لم يُحفظ أي شيء مرتين."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Medium ist bereits in Fotos. Es wurde nichts doppelt gesichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This media is already in Photos. Nothing was saved twice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este contenido ya está en Fotos. No se ha guardado nada dos veces."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce média est déjà dans Photos. Rien n'a été enregistré en double."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo contenuto è già in Foto. Niente è stato salvato due volte."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta mídia já está no Fotos. Nada foi salvo em duplicidade."
+          }
+        }
+      }
+    },
+    "media.save.alreadyInPhone.saveCopy": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ نسخة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie sichern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar una copia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer une copie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva una copia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar uma cópia"
+          }
+        }
+      }
+    },
+    "media.save.alreadyInPhone.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موجود بالفعل في هاتفك"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits auf deinem Telefon"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on your phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya está en tu teléfono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà dans votre téléphone"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Già sul tuo telefono"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Já está no seu telefone"
+          }
+        }
+      }
+    },
+    "media.save.alreadyInPhone.viewInPhotos": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض في الصور"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Fotos ansehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View in Photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver en Fotos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir dans Photos"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vedi in Foto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver no Fotos"
+          }
+        }
+      }
+    },
     "media.save.alreadyInPhotos": {
       "extractionState": "manual",
       "localizations": {
@@ -264686,6 +264874,53 @@
         }
       }
     },
+    "media.tile.inPhone.a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في هاتفك"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf deinem Telefon"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On your phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tu teléfono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans votre téléphone"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sul tuo telefono"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No seu telefone"
+          }
+        }
+      }
+    },
     "media_hub.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -267408,6 +267643,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salvar em Fotos"
+          }
+        }
+      }
+    },
+    "settings.media.autosave.photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصور المستلمة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfangene Fotos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos recibidas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos reçues"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto ricevute"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos recebidas"
+          }
+        }
+      }
+    },
+    "settings.media.autosave.videos": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفيديوهات المستلمة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfangene Videos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received videos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeos recibidos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vidéos reçues"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video ricevuti"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeos recebidos"
           }
         }
       }
@@ -425333,6 +425662,194 @@
         }
       }
     },
+    "piece.transfer.send.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إلغاء الإرسال"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senden abgebrochen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending cancelled"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envío cancelado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi annulé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invio annullato"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envio cancelado"
+          }
+        }
+      }
+    },
+    "piece.transfer.send.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء الإرسال"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senden abbrechen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel sending"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar envío"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler l'envoi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annulla l'invio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar envio"
+          }
+        }
+      }
+    },
+    "piece.transfer.send.preparing": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تحضير الإرسال"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senden wird vorbereitet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing to send"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el envío"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparation de l'envoi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparazione dell'invio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando o envio"
+          }
+        }
+      }
+    },
+    "piece.transfer.download.inFlight": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ التنزيل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird heruntergeladen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargement en cours"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download in corso"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando"
+          }
+        }
+      }
+    },
     "composer.gallery.deselect": {
       "extractionState": "manual",
       "localizations": {
@@ -426091,43 +426608,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ما تحجبه عن الآخرين لن يصلك منهم أيضًا. داخل دائرة الدم لا يُحجب شيء."
+            "value": "ما تحجبه عن الآخرين لن يصلك منهم أيضًا. آثارك تبقى متبادلة بينك وبين دائرة الدم."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was du zurückhältst, erhältst du auch von anderen nicht mehr. In deinem Kreis „Blut“ wird nichts zurückgehalten."
+            "value": "Was du zurückhältst, erhältst du auch von anderen nicht mehr. Deine Spuren gehen trotzdem zwischen dir und deinem Kreis „Blut“ hin und her."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What you hold back, you no longer receive from others. Within your Blood circle, nothing is held back."
+            "value": "What you hold back, you no longer receive from others. Your traces still pass between you and your Blood circle."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que no compartes, tampoco lo recibes de los demás. En tu círculo de Sangre no se oculta nada."
+            "value": "Lo que no compartes, tampoco lo recibes de los demás. Tus rastros siguen pasando entre tú y tu círculo de Sangre."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce que vous retenez, vous ne le recevez plus des autres. Dans votre cercle de Sang, rien n'est retenu."
+            "value": "Ce que vous retenez, vous ne le recevez plus des autres. Vos traces passent quand même entre vous et votre cercle de Sang."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ciò che non condividi, non lo ricevi più dagli altri. Nella tua cerchia di Sangue non si nasconde nulla."
+            "value": "Ciò che non condividi, non lo ricevi più dagli altri. Le tue tracce passano comunque tra te e la tua cerchia di Sangue."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O que você não compartilha, também deixa de receber dos outros. No seu círculo de Sangue, nada é ocultado."
+            "value": "O que você não compartilha, também deixa de receber dos outros. Seus rastros continuam passando entre você e o seu círculo de Sangue."
           }
         }
       }
@@ -426937,43 +427454,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "عند إيقافه، لا يراه إلا دائرة الدم."
+            "value": "عند إيقافه، لا يراه أحد، ولا حتى دائرة الدم."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausgeschaltet sieht ihn nur noch dein Kreis „Blut“."
+            "value": "Ausgeschaltet sieht ihn niemand mehr, auch dein Kreis „Blut“ nicht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When off, only your Blood circle still sees it."
+            "value": "When off, nobody sees it, Blood circle included."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desactivada, solo tu círculo de Sangre la sigue viendo."
+            "value": "Desactivada, nadie la ve, círculo de Sangre incluido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coupée, seul votre cercle de Sang la voit encore."
+            "value": "Coupée, personne ne la voit, cercle de Sang compris."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disattivata, solo la tua cerchia di Sangue la vede ancora."
+            "value": "Disattivata, nessuno la vede, cerchia di Sangue compresa."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desativada, só o seu círculo de Sangue ainda a vê."
+            "value": "Desativada, ninguém a vê, nem o seu círculo de Sangue."
           }
         }
       }

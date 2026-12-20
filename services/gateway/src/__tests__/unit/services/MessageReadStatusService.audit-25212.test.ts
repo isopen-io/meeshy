@@ -123,23 +123,17 @@ describe('une lecture tue ne repart pas par l’heure de remise (#25121)', () =>
     expect(sheet.receivedBy.map((r) => r.receivedAt.toISOString())).toEqual([DELIVERED_AT.toISOString()]);
   });
 
-  it('le repli « lu ⇒ reçu » tient pour qui a le droit de voir la lecture', async () => {
-    const shared = world({ parties: [AUTHOR, BOB], frozen: [frozenRead(BOB)] });
-    const blood = world({
-      parties: [AUTHOR, BOB],
-      privacy: readHidden,
-      relations: [sangRelation(AUTHOR.u, BOB.u)],
-      frozen: [frozenRead(BOB)],
-    });
+  it.each([
+    ['le pair partage sa lecture', () => world({ parties: [AUTHOR, BOB], frozen: [frozenRead(BOB)] })],
+    [
+      'le pair la tait, mais le lecteur est son Sang',
+      () => world({ parties: [AUTHOR, BOB], privacy: readHidden, relations: [sangRelation(AUTHOR.u, BOB.u)], frozen: [frozenRead(BOB)] }),
+    ],
+  ] as const)('le repli « lu ⇒ reçu » tient pour qui a le droit de voir la lecture : %s', async (_label, build) => {
+    const sheet = await build().getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR.u });
 
-    const sheets = await Promise.all(
-      [shared, blood].map((service) => service.getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR.u })),
-    );
-
-    sheets.forEach((sheet) => {
-      expect(sheet.readBy.map((r) => r.participantId)).toEqual([BOB.p]);
-      expect(sheet.receivedBy.map((r) => r.receivedAt.toISOString())).toEqual([READ_AT.toISOString()]);
-    });
+    expect(sheet.readBy.map((r) => r.participantId)).toEqual([BOB.p]);
+    expect(sheet.receivedBy.map((r) => r.receivedAt.toISOString())).toEqual([READ_AT.toISOString()]);
   });
 });
 
@@ -188,5 +182,38 @@ describe('« à tous » veut dire toute l’audience (#25217)', () => {
     const summary = (await service.getConversationReadStatuses(CONVERSATION, [MESSAGE], null, { viewerUserId: AUTHOR.u })).get(MESSAGE);
 
     expect(summary).toEqual({ totalMembers: 1, receivedCount: 1, readCount: 1, deliveredToAllAt: READ_AT, readByAllAt: READ_AT });
+  });
+
+  it('la fiche d’un auteur fantôme garde le dénominateur de toute l’audience, comme le résumé', async () => {
+    const service = world({
+      parties: [AUTHOR, SANG, ...others],
+      privacy: ghost,
+      relations: [sangRelation(AUTHOR.u, SANG.u)],
+      frozen: [fullRead(SANG)],
+    });
+
+    const sheet = await service.getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR.u });
+
+    expect({ totalMembers: sheet.totalMembers, receivedCount: sheet.receivedCount, readCount: sheet.readCount }).toEqual({
+      totalMembers: 4,
+      receivedCount: 1,
+      readCount: 1,
+    });
+    expect(sheet.readBy.map((r) => r.participantId)).toEqual([SANG.p]);
+  });
+
+  it('c’est la REMISE retenue qui élargit le dénominateur, pas la lecture retenue', async () => {
+    const service = world({
+      parties: [AUTHOR, SANG, others[0]],
+      privacy: {
+        [AUTHOR.u]: { showDeliveryReceipts: true, showReadReceipts: false },
+        [others[0].u]: { showDeliveryReceipts: false, showReadReceipts: false },
+      },
+      frozen: [fullRead(SANG), fullRead(others[0])],
+    });
+
+    const summary = (await service.getConversationReadStatuses(CONVERSATION, [MESSAGE], null, { viewerUserId: AUTHOR.u })).get(MESSAGE);
+
+    expect(summary).toEqual({ totalMembers: 1, receivedCount: 1, readCount: 0, deliveredToAllAt: READ_AT, readByAllAt: null });
   });
 });

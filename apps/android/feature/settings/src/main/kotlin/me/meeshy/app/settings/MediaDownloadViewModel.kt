@@ -9,9 +9,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.media.CaptureSavePolicyStore
+import me.meeshy.sdk.media.GalleryAutoSaveStore
+import me.meeshy.sdk.media.InMemoryGalleryAutoSaveStore
 import me.meeshy.sdk.media.MediaDownloadPreferencesStore
 import me.meeshy.sdk.media.OutgoingPhotoLocationStore
 import me.meeshy.sdk.model.AutoDownloadPolicy
+import me.meeshy.sdk.model.GalleryAutoSaveSettings
 import me.meeshy.sdk.model.MediaDownloadPreferences
 import me.meeshy.sdk.model.MediaKind
 import me.meeshy.sdk.model.PrivacyPreferences
@@ -27,6 +30,8 @@ data class MediaDownloadUiState(
     val keepsPhotoLocation: Boolean = OutgoingPhotoLocationStore.STANDARD,
     /** `privacy.saveMediaToGallery` (#14640) : la préférence SERVEUR, la même que Réglages › Confidentialité. */
     val savesMediaToGallery: Boolean = PrivacyPreferences().saveMediaToGallery,
+    /** #25143 : l'enregistrement automatique se règle par type, coupé par défaut. */
+    val autoSave: GalleryAutoSaveSettings = GalleryAutoSaveSettings(),
 )
 
 /**
@@ -43,6 +48,7 @@ class MediaDownloadViewModel @Inject constructor(
     private val captureStore: CaptureSavePolicyStore,
     private val locationStore: OutgoingPhotoLocationStore,
     private val privacy: PrivacyToggleWriter,
+    private val galleryAutoSave: GalleryAutoSaveStore = InMemoryGalleryAutoSaveStore(),
 ) : ViewModel() {
 
     val state: StateFlow<MediaDownloadUiState> =
@@ -51,12 +57,14 @@ class MediaDownloadViewModel @Inject constructor(
             captureStore.policy,
             locationStore.keepsLocation,
             privacy.preferences,
-        ) { prefs, capture, keepsLocation, privacyPrefs ->
+            galleryAutoSave.settings,
+        ) { prefs, capture, keepsLocation, privacyPrefs, autoSave ->
             MediaDownloadUiState(
                 preferences = prefs,
                 capturePolicy = capture,
                 keepsPhotoLocation = keepsLocation,
                 savesMediaToGallery = privacyPrefs.saveMediaToGallery,
+                autoSave = GalleryAutoSaveSettings.resolve(autoSave, privacyPrefs.saveMediaToGallery),
             )
         }
             .stateIn(
@@ -67,6 +75,10 @@ class MediaDownloadViewModel @Inject constructor(
                     capturePolicy = captureStore.policy.value,
                     keepsPhotoLocation = locationStore.keepsLocation.value,
                     savesMediaToGallery = privacy.preferences.value.saveMediaToGallery,
+                    autoSave = GalleryAutoSaveSettings.resolve(
+                        galleryAutoSave.settings.value,
+                        privacy.preferences.value.saveMediaToGallery,
+                    ),
                 ),
             )
 
@@ -102,6 +114,20 @@ class MediaDownloadViewModel @Inject constructor(
     /** Réglages › Médias › « Enregistrer dans la galerie » : la même préférence serveur que Confidentialité (#14640). */
     fun setSaveMediaToGallery(enabled: Boolean) {
         viewModelScope.launch { privacy.set(PrivacyToggle.SAVE_MEDIA_TO_GALLERY, enabled) }
+    }
+
+    /**
+     * Réglages › Médias › « Enregistrer les photos / vidéos reçues » (#25143) : le choix de ce type, et
+     * `privacy.saveMediaToGallery` — le même interrupteur côté serveur — suit : actif tant qu'un type l'est.
+     */
+    fun setAutoSave(kind: MediaKind, enabled: Boolean) {
+        viewModelScope.launch {
+            val current = GalleryAutoSaveSettings.resolve(galleryAutoSave.settings.value, privacy.preferences.value.saveMediaToGallery)
+            val next = current.withKind(kind, enabled)
+            if (next == current && galleryAutoSave.settings.value != null) return@launch
+            galleryAutoSave.set(next)
+            privacy.set(PrivacyToggle.SAVE_MEDIA_TO_GALLERY, next.serverSwitch)
+        }
     }
 
     /** Réglages › Médias › « Conserver le lieu des photos » : désactivé par défaut, comme iOS (#11247). */

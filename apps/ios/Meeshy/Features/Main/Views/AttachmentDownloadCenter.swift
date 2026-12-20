@@ -43,7 +43,7 @@ final class AttachmentDownloadCenter {
     static let shared = AttachmentDownloadCenter()
 
     enum CacheStoreKind: Sendable {
-        case audio, image, video
+        case audio, image, video, document
     }
 
     /// Les retours haptiques qu'un téléchargement MANUEL produit. Injectés
@@ -142,6 +142,17 @@ final class AttachmentDownloadCenter {
         } onCancel: {
             Task { @MainActor in self.resumeEndWaiter(key: key, id: id, with: nil) }
         }
+    }
+
+    /// Lance (ou rejoint) le téléchargement de `urlString` et attend sa fin :
+    /// `true` finie, `false` échouée ou annulée, `nil` si rien n'était en cours.
+    /// Le départ et l'inscription de l'attente se font dans le même pas
+    /// MainActor : aucune fin ne peut passer entre les deux.
+    func downloadAndWait(urlString: String, cacheStore: CacheStoreKind) async -> Bool? {
+        start(urlString: urlString, expectedSize: 0, cacheStore: cacheStore, origin: .automatic)
+        guard let event = await awaitEnd(of: Self.key(for: urlString)) else { return nil }
+        if case .finished = event { return true }
+        return false
     }
 
     /// Le nombre de passes qui attendent la fin de `key`.
@@ -300,6 +311,7 @@ final class AttachmentDownloadCenter {
             case .audio: store = await CacheCoordinator.shared.audio
             case .image: store = await CacheCoordinator.shared.images
             case .video: store = await CacheCoordinator.shared.video
+            case .document: store = DocumentDownloadStore.store
             }
 
             // Le cache local fait FOI : un média déjà sur disque (téléchargé
@@ -380,6 +392,8 @@ extension AttachmentDownloadCenter {
             return CacheCoordinator.audioLocalFileURL(for: key) != nil
         case .video:
             return CacheCoordinator.videoLocalFileURL(for: key) != nil
+        case .document:
+            return DocumentDownloadStore.store.cachedFileURL(for: key) != nil
         case .image:
             return CacheCoordinator.imageLocalFileURL(for: key) != nil
                 || DiskCacheStore.hasAnyCachedImageVariant(for: key)
@@ -421,7 +435,9 @@ extension AttachmentDownloadCenter {
             return isOnDevice(urlString: attachment.fileUrl, kind: .audio, stat: stat, fileExists: fileExists)
         case .video:
             return isOnDevice(urlString: attachment.fileUrl, kind: .video, stat: stat, fileExists: fileExists)
-        case .file, .location:
+        case .file:
+            return isOnDevice(urlString: attachment.fileUrl, kind: .document, stat: stat, fileExists: fileExists)
+        case .location:
             return false
         }
     }
@@ -619,7 +635,8 @@ final class AttachmentDownloader: ObservableObject {
         case .audio: cached = await CacheCoordinator.shared.audio.isCached(resolved)
         case .video: cached = await CacheCoordinator.shared.video.isCached(resolved)
         case .image: cached = await CacheCoordinator.shared.images.isCached(resolved)
-        case .file, .location: cached = false
+        case .file: cached = await DocumentDownloadStore.store.isCached(resolved)
+        case .location: cached = false
         }
         if cached { isCached = true }
     }
@@ -640,6 +657,22 @@ final class AttachmentDownloader: ObservableObject {
             cacheStore: store,
             origin: origin
         )
+    }
+
+    /// Le fichier d'une carte document, rangé dans le cache des documents.
+    func startDocument(attachment: MessageAttachment, origin: MediaDownloadOrigin) {
+        startDownloadFlow(
+            urlString: attachment.fileUrl,
+            expectedSize: Int64(attachment.fileSize),
+            cacheStore: .document,
+            origin: origin
+        )
+    }
+
+    /// L'image que le fil rapatrie de lui-même : par le centre, donc visible
+    /// sur la pièce comme tout téléchargement, au lieu d'un chargement muet.
+    func startAutomaticImage(urlString: String, expectedSize: Int64) {
+        startDownloadFlow(urlString: urlString, expectedSize: expectedSize, cacheStore: .image, origin: .automatic)
     }
 
     /// Download a translated audio (HTTPS URL distinct from the original

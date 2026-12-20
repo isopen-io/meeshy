@@ -87,6 +87,7 @@ internal fun BubbleImageGrid(
                     thumbHash = image.thumbHash,
                     contentScale = ContentScale.Fit,
                 )
+                PieceUploadOverlay(image.attachmentId)
                 TileReactions(image.reactionLabel)
             }
         }
@@ -164,6 +165,7 @@ private fun BubbleImageCell(
             modifier = Modifier.fillMaxSize(),
             thumbHash = image.thumbHash,
         )
+        PieceUploadOverlay(image.attachmentId)
         if (hiddenCount == 0) TileReactions(image.reactionLabel)
         if (hiddenCount > 0) {
             val hiddenLabel = pluralStringResource(R.plurals.bubble_hidden_images, hiddenCount, hiddenCount)

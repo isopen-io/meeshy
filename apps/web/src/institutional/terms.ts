@@ -161,8 +161,8 @@ export const PAGE_TERMS: ContentPage = {
           kind: 'paragraphes',
           body: [
             "Le Sang est le cercle le plus proche de Meeshy. Vous y entrez à deux, par un accord que chacun donne. Entrer dans un cercle de Sang implique d'accepter toute ouverture et tout partage avec les personnes de ce cercle. Les paragraphes ci-dessous disent ce que cela change, et chaque partage que Meeshy ajoute au Sang est nommé dans ces conditions avant de s'appliquer.",
-            "Le mode fantôme ne s'applique pas à votre cercle de Sang. Même si vous les avez coupés, une personne de votre Sang reçoit vos accusés de remise, vos accusés de lecture, vos vues de stories, votre présence dans la conversation, votre indicateur de frappe et les médias que vous avez consultés, et vous recevez les siens. Cela vaut quel que soit votre âge.",
-            "Si vous masquez votre position, seules les personnes de votre cercle de Sang peuvent encore la recevoir.",
+            "Le mode fantôme ne retient aucune de vos traces dans votre cercle de Sang. Même si vous les avez coupées, une personne de votre Sang reçoit vos accusés de remise, vos accusés de lecture, vos vues de stories, votre présence dans la conversation, votre indicateur de frappe et les médias que vous avez consultés, et vous recevez les siens. Cela vaut quel que soit votre âge.",
+            "Si vous masquez votre position, elle est coupée pour tout le monde. Une personne de votre cercle de Sang ne continue de la recevoir que si vous avez accepté, pour elle, tout ce que le Sang ouvre.",
             "Si vous ne voulez pas de ce partage avec une personne, ne rejoignez pas de cercle de Sang avec elle, ou faites-la redescendre de cercle, de Sang à Proche par exemple : vos réglages s'appliquent de nouveau à elle. La bloquer ferme tout.",
             "Personne ne doit vous obliger à entrer dans un cercle de Sang ni à y rester. Si quelqu'un vous y pousse, ou se sert de ce partage pour vous surveiller, faites-le redescendre de cercle et signalez-le. Le Sang n'est pas un lien de parenté : Meeshy ne vérifie ni l'identité des personnes ni le lien entre elles.",
           ],

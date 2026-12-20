@@ -3,8 +3,8 @@ import MeeshySDK
 @testable import Meeshy
 
 /// #25125 — les mots du bloc « Mode fantôme » de Confidentialité : l'interrupteur unique pose les six traces et la
-/// position. Le Sang n'est pas concerné (#25217) : l'orientation le dit, et la rangée de la position dit que le
-/// cercle de Sang la voit encore (#25213).
+/// position. Les traces passent quand même dans le Sang (#25217) : l'orientation le dit. La position est coupée
+/// pour tous, Sang compris, tant que l'accord au palier n'est recueilli par aucun client (#20362, #25222).
 @MainActor
 final class GhostModeCopyTests: XCTestCase {
 
@@ -35,15 +35,18 @@ final class GhostModeCopyTests: XCTestCase {
 
     // MARK: - Le Sang n'est pas concerné
 
-    func test_positionRow_saysTheBloodCircleStillSeesIt_inEachLanguage() throws {
+    func test_positionRow_saysNobodySeesIt_bloodCircleIncluded_inEachLanguage() throws {
         for code in Self.languages {
             let table = try bundle(code)
             let blood = String(localized: "circles.level.blood", defaultValue: "Sang", bundle: table)
             XCTAssertTrue(
                 GhostModeCopy.locationSummary(bundle: table).contains(blood),
-                "« \(code) » : la rangée de la position ne dit pas que le \(blood) la voit encore"
+                "« \(code) » : la rangée de la position ne nomme pas le \(blood)"
             )
         }
+        let french = GhostModeCopy.locationSummary(bundle: try bundle("fr"))
+        XCTAssertTrue(french.contains("personne") && french.contains("compris"), french)
+        XCTAssertFalse(french.contains("encore"), "la rangée promet que le Sang voit encore la position : \(french)")
     }
 
     func test_stateOn_saysThePositionIsMasked_notOnlyTheTraces() throws {
@@ -63,7 +66,7 @@ final class GhostModeCopyTests: XCTestCase {
             XCTAssertFalse(blood.isEmpty, code)
             XCTAssertTrue(
                 GhostModeCopy.orientation(bundle: table).contains(blood),
-                "« \(code) » : l'orientation ne dit pas que le \(blood) n'est pas concerné"
+                "« \(code) » : l'orientation ne dit pas que les traces passent dans le \(blood)"
             )
         }
     }

@@ -100,6 +100,8 @@ export async function downloadFile(params: {
   }
 
   const reader = response.body.getReader();
+  /* Une fonction : l'état du signal change PENDANT une lecture, aucun rétrécissement de type ne tient. */
+  const isAborted = (): boolean => params.signal?.aborted === true;
   const abortListener = (): void => {
     void reader.cancel().catch(() => {});
   };
@@ -113,7 +115,11 @@ export async function downloadFile(params: {
         return { status: 'cancelled' };
       }
       const { done, value } = await reader.read();
-      if (done) break;
+      /* Annuler ferme le lecteur : sa lecture en attente rend alors `done`, et ce flux TRONQUÉ ne doit pas passer pour un fichier entier (#25141). */
+      if (done) {
+        if (isAborted()) return { status: 'cancelled' };
+        break;
+      }
       if (value !== undefined) {
         chunks.push(value);
         received += value.byteLength;

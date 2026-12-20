@@ -37,3 +37,24 @@ autorisation calculée n'a aucun demandeur.
 - Dire « le code l'autorise, aucun parcours ne le déclenche » quand c'est le
   cas. Les deux moitiés sont des faits distincts.
 - Rectifier dans le compte rendu suivant, en nommant la phrase fausse.
+
+### Et la suite, mesurée le même jour : j'ai écrit la leçon et laissé le libellé
+
+Cette leçon était écrite, et le lot portait encore trois textes qui disaient
+l'inverse à l'utilisateur : la rangée « Ma position » (« seul votre cercle de
+Sang la voit encore »), une phrase des conditions d'utilisation, et dans le lot
+suivant « Me voient », le sous-titre du profil et le rituel. L'audit adversarial
+de #25222 les a rendus BLOQUANTS : un texte contractuel décrivait un traitement
+de position que le serveur ne fait pour personne.
+
+> **Une leçon sur « le code l'autorise, aucun parcours ne le déclenche » vaut
+> d'abord pour les TEXTES que le même lot écrit.** Le compte rendu disait vrai,
+> le README disait vrai, et l'écran disait faux. Après toute rectification
+> faite au porteur, chercher la phrase fausse partout où elle a été recopiée :
+> libellés, conditions d'utilisation, doc-comments, corps de PR.
+
+Règle retenue : un libellé qui annonce un partage part avec le lot qui rend ce
+partage possible pour un utilisateur, jamais avec celui qui ouvre la porte côté
+serveur. Entre les deux, le texte dit ce qui est vrai aujourd'hui, et une garde
+de source lie les deux lots.
+
