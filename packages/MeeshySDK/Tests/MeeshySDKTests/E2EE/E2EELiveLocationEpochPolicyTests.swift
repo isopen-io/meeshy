@@ -72,4 +72,15 @@ struct E2EELiveLocationEpochPolicyTests {
         #expect(Policy.leadMs < Policy.maxAgeMs)
         #expect(Policy.leadIterations < Policy.maxIterations)
     }
+
+    /// #25000 : au-delà de la borne, la plus ancienne (celle que l'auteur scelle encore) et la plus récente restent ;
+    /// celles du milieu partent d'abord. Mutation qui le fait tomber : l'éviction des plus anciennes.
+    @Test func onOverflow_theOldestStays_andTheOnesInTheMiddleLeaveFirst() {
+        #expect(Policy.evictedOnOverflow([0, 1], room: 2) == [Int]())
+        #expect(Policy.evictedOnOverflow([0, 1, 2], room: 2) == [1])
+        #expect(Policy.evictedOnOverflow([0, 1, 2, 3], room: 2) == [1, 2])
+        #expect(Policy.evictedOnOverflow([0, 1, 2], room: 1) == [1, 2])
+        #expect(Policy.evictedOnOverflow([0, 1], room: 0) == [0, 1])
+        #expect(Policy.receiverEpochsKept == 3)
+    }
 }

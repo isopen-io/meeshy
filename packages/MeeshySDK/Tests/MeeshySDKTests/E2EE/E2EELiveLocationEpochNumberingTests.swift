@@ -88,6 +88,45 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         func probe() async throws -> E2EELiveLocationRelayAvailability { .offered }
     }
 
+    // MARK: - Le coffre d'Alice, dont un effacement échoue
+
+    /// Le VRAI coffre d'Alice, dont le prochain `forget(distributionId:)` lève (une base tenue par la NSE au-delà de son
+    /// délai, un disque plein) : tout le reste lui est délégué tel quel.
+    private final class ForgetFailsOnce: E2EELiveLocationSenderKeysProviding, @unchecked Sendable {
+        private let real: E2EELiveLocationSenderKeys
+        private let lock = NSLock()
+        private var armed = false
+
+        init(_ real: E2EELiveLocationSenderKeys) { self.real = real }
+
+        func failNextForget() { lock.withLock { armed = true } }
+
+        func forget(distributionId: String, of author: LiveLocationAuthor) throws {
+            let fails = lock.withLock { () -> Bool in
+                defer { armed = false }
+                return armed
+            }
+            if fails { throw CocoaError(.fileWriteOutOfSpace) }
+            try real.forget(distributionId: distributionId, of: author)
+        }
+
+        func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? { try real.nextEpoch(of: shareId, by: author) }
+        func distribution(for epoch: E2EELiveLocationEpochKey, keeping sealing: E2EELiveLocationEpochKey?) throws -> Data {
+            try real.distribution(for: epoch, keeping: sealing)
+        }
+        func seal(_ padded: Data, under distributionId: String) throws -> Data { try real.seal(padded, under: distributionId) }
+        func process(_ key: E2EELiveLocationKey, in transaction: any E2EERecordTransaction) throws { try real.process(key, in: transaction) }
+        func open(_ sealed: Data, from author: LiveLocationAuthor) throws -> Data { try real.open(sealed, from: author) }
+        func forget(shareId: String, of author: LiveLocationAuthor) throws { try real.forget(shareId: shareId, of: author) }
+        func forget(shareId: String, of author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws {
+            try real.forget(shareId: shareId, of: author, in: transaction)
+        }
+        func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws {
+            try real.forget(shareId: shareId, of: author, before: epoch)
+        }
+        func purgeExpired() throws { try real.purgeExpired() }
+    }
+
     // MARK: - Le banc
 
     private struct Bench {
@@ -103,16 +142,19 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
             return { Date(timeIntervalSince1970: Double(clock.withLock { $0 }) / 1000) }
         }
 
+        func keys() -> E2EELiveLocationSenderKeys {
+            E2EELiveLocationSenderKeys(local: alice.address, store: alice.store, vault: alice.vault, lock: alice.lock, now: date)
+        }
+
         /// Une instance de l'émetteur sur le coffre d'Alice : en créer une seconde, c'est relancer l'app.
-        func sender() -> E2EELiveLocationShareSender {
-            let keys = E2EELiveLocationSenderKeys(local: alice.address, store: alice.store, vault: alice.vault, lock: alice.lock, now: date)
-            return E2EELiveLocationShareSender(
+        func sender(keys: (any E2EELiveLocationSenderKeysProviding)? = nil) -> E2EELiveLocationShareSender {
+            E2EELiveLocationShareSender(
                 share: E2EELiveLocationShare(
                     conversationId: LiveLocationTestShare.conversation, peerUserId: E2EELiveLocationEpochNumberingTests.bob,
                     shareId: LiveLocationTestShare.shareId, window: E2EELiveLocationEpochNumberingTests.window
                 ),
                 local: E2EELocalDevice(userId: E2EELiveLocationEpochNumberingTests.alice, deviceId: E2EELiveLocationEpochNumberingTests.aliceDevice, registrationId: 1234),
-                senderKeys: keys, courier: bob, points: bob, now: date
+                senderKeys: keys ?? self.keys(), courier: bob, points: bob, now: date
             )
         }
 
@@ -129,6 +171,10 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
 
         func aliceRows(_ kind: E2EERecordKind) throws -> [String] {
             try alice.vault.read { try $0.keys(of: kind) }
+        }
+
+        func bobRows(_ kind: E2EERecordKind) throws -> [String] {
+            try bob.device.vault.read { try $0.keys(of: kind) }
         }
     }
 
@@ -171,8 +217,8 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(reception, .admitted(expected), "le premier point de l'instance relancée s'ouvre chez Bob")
     }
 
-    /// Mutations qui le font tomber : une clé ratée qui reste au coffre (le bail suivant évince alors l'époque 0, que
-    /// l'émetteur scelle encore, et le point 3 lève), ou un numéro réutilisé (Bob lierait 1, jamais 2).
+    /// Mutations qui le font tomber : une clé ratée qui reste au coffre jusqu'au bail suivant (deux clés au lieu d'une),
+    /// ou un numéro réutilisé (Bob lierait 1, jamais 2).
     func test_aNextKeyLostBeforeBob_isErased_theCurrentEpochKeepsSealing_andTheRetryTakesAFreshNumber() async throws {
         let bench = try makeBench()
         let sender = bench.sender()
@@ -196,9 +242,12 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(underNext, .admitted(expectedNext), "les points de l'époque reprise s'ouvrent chez Bob")
     }
 
-    /// Le cas mobile ordinaire : la passerelle a accepté la clé, la réponse s'est perdue. Mutation qui le fait tomber :
-    /// un numéro réutilisé. La nouvelle tentative reprendrait 1 sous un autre `distributionId` : Bob la refuserait
-    /// (`staleEpoch`) et ne lirait aucun point de l'époque promue.
+    /// Le cas mobile ordinaire : la passerelle a accepté la clé, la réponse s'est perdue. Mutations qui le font tomber :
+    /// un numéro réutilisé (la nouvelle tentative reprendrait 1 sous un autre `distributionId`, Bob la refuserait en
+    /// `staleEpoch` et ne lirait aucun point de l'époque promue) ; et, depuis #25000, un destinataire qui évince l'époque 0
+    /// dès qu'une troisième clé arrive, avant qu'aucun point ne soit admis sous une plus récente (le point 3, scellé
+    /// sous 0 pendant le préavis, serait refusé en `unboundDistribution`). Le premier point sous l'époque promue efface
+    /// chez Bob les clés qui la précèdent.
     func test_aNextKeyThatReachedBobButWhoseDeliveryThrew_isNeverReplacedUnderTheSameNumber() async throws {
         let bench = try makeBench()
         let sender = bench.sender()
@@ -210,16 +259,46 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(failed, .sent(recipients: 1))
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1], "Bob a lié la clé dont l'émetteur croit la remise ratée")
 
-        let (retried, duringLead, _) = try await send(bench, by: sender, seq: 3)
+        let (retried, duringLead, expectedDuring) = try await send(bench, by: sender, seq: 3)
         XCTAssertEqual(retried, .sent(recipients: 1), "l'émetteur scelle encore sous l'époque courante")
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1, 2], "la nouvelle tentative prend un numéro que Bob n'a jamais vu")
-        XCTAssertEqual(duringLead, .refused(.unboundDistribution),
-                       "résidu connu, #25000 : Bob a délié l'époque 0 que l'émetteur scelle encore pendant le préavis ; ce témoin passe à .admitted avec son correctif")
+        XCTAssertEqual(duringLead, .admitted(expectedDuring), "Bob lit encore l'époque 0 que l'émetteur scelle pendant le préavis")
+        XCTAssertEqual(try bench.bobRows(.senderKey).count, 3, "aucun point n'est encore admis sous une époque plus récente")
 
         bench.move(by: E2EELiveLocationEpochPolicy.leadMs)
         let (promoted, underNext, expectedNext) = try await send(bench, by: sender, seq: 4)
         XCTAssertEqual(promoted, .sent(recipients: 1))
         XCTAssertEqual(underNext, .admitted(expectedNext), "les points de l'époque reprise s'ouvrent chez Bob")
+        XCTAssertEqual(try bench.bobRows(.senderKey).count, 1, "le premier point sous l'époque 2 efface chez Bob les clés 0 et 1")
+    }
+
+    /// #25001 : l'effacement de la clé ratée lève, et l'émetteur scelle encore. Mutation qui le fait tomber : un bail neuf
+    /// qui ne sait pas sous quelle époque l'émetteur scelle (l'ancien `keep()` gardait la plus récente des anciennes, la
+    /// clé 1 jamais servie, et évinçait la 0 : le point 3 levait, et l'émetteur restait muet jusqu'à l'âge de l'époque).
+    func test_aFailedKeyWhoseErasureThrew_neverEvictsTheEpochTheSenderStillSealsUnder() async throws {
+        let bench = try makeBench()
+        let keys = ForgetFailsOnce(bench.keys())
+        let sender = bench.sender(keys: keys)
+        _ = try await send(bench, by: sender, seq: 1)
+        bench.move(by: Self.aboutToAge)
+        bench.bob.fail(.lostBeforeBob)
+        keys.failNextForget()
+
+        let (failed, duringFailure, expectedDuring) = try await send(bench, by: sender, seq: 2)
+        XCTAssertEqual(failed, .sent(recipients: 1))
+        XCTAssertEqual(duringFailure, .admitted(expectedDuring))
+        XCTAssertEqual(try bench.aliceRows(.senderKey).count, 2, "l'effacement de la clé ratée a levé : elle reste au coffre")
+
+        let (retried, afterRetry, expectedAfter) = try await send(bench, by: sender, seq: 3)
+        XCTAssertEqual(retried, .sent(recipients: 1), "le bail neuf n'évince pas l'époque que l'émetteur scelle encore")
+        XCTAssertEqual(afterRetry, .admitted(expectedAfter))
+        XCTAssertEqual(try bench.aliceRows(.senderKey).count, 2, "la clé jamais servie s'efface dans la transaction du bail neuf")
+        XCTAssertEqual(bench.bob.boundEpochs, [0, 2])
+
+        bench.move(by: E2EELiveLocationEpochPolicy.leadMs)
+        let (promoted, underNext, expectedNext) = try await send(bench, by: sender, seq: 4)
+        XCTAssertEqual(promoted, .sent(recipients: 1))
+        XCTAssertEqual(underNext, .admitted(expectedNext))
     }
 
     /// Mutation qui le fait tomber : une clé de premier point ratée qui reste au coffre, ou un numéro réutilisé.

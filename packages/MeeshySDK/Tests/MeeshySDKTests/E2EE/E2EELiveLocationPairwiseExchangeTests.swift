@@ -71,7 +71,7 @@ final class E2EELiveLocationPairwiseExchangeTests: XCTestCase {
     /// Alice distribue l'époque 0 de son partage et la remet par paire à chaque appareil de la conversation.
     private func deliverKey(_ bench: Bench, epoch: UInt32 = 0) async throws -> (E2EELiveLocationKey, E2EELiveLocationAudience) {
         let epochKey = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: epoch, window: bench.window)
-        let distribution = try bench.aliceIPhone.senderKeys.distribution(for: epochKey)
+        let distribution = try bench.aliceIPhone.senderKeys.distribution(for: epochKey, keeping: nil)
         let key = LiveLocationTestShare.key(alice, bench.aliceDevice, distribution: distribution, epochKey: epochKey)
         let audience = try await bench.courier.deliver(.key(key), conversationId: LiveLocationTestShare.conversation, to: bob)
         return (key, audience)
