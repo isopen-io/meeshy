@@ -39,7 +39,9 @@ private struct ImageManagerBox: @unchecked Sendable { let manager: PHImageManage
 /// selection extended) instead of showing a stale grid.
 @MainActor
 final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
-    @Published private(set) var assets: [PHAsset] = []
+    /// Toute la pellicule de la portée (#25155), sans plafond : une requête
+    /// paresseuse dont la grille ne lit que les rangs qu'elle montre.
+    @Published private(set) var assets: RecentMediaRoll = .empty
     @Published private(set) var status: PHAuthorizationStatus
 
     nonisolated static let signposter = OSSignposter(subsystem: "me.meeshy.app", category: .pointsOfInterest)
@@ -48,14 +50,13 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// défiler sont préparées d'avance (`startCachingImages`) et relâchées à
     /// sa sortie — une cellule qui apparaît trouve son image déjà prête.
     private let imageManager = PHCachingImageManager()
-    private var cachedIds: [String] = []
+    private var cachedAssets: [PHAsset] = []
     private var cachedPixelSide: CGFloat = 0
 
     private let fetcher: any RecentMediaHeadFetching
     private let authorizationStatus: () -> PHAuthorizationStatus
-    private var fetchLimit = RecentMediaStrip.headSampleCount
     /// La portée de la grille (puce fixe ou collection, #22445) ; en changer
-    /// relit la tête depuis la première page.
+    /// relit sa pellicule.
     private(set) var scope: RecentMediaScope = .filter(.all)
     /// La lecture en cours ; une demande qui arrive pendant elle est
     /// COALESCÉE en une seule relecture à sa fin.
@@ -89,48 +90,15 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// un prompt sans contexte, souvent refusé définitivement. Tant que l'accès
     /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
     /// appelle `requestAccess()`.
-    func load(limit: Int = RecentMediaStrip.headSampleCount, filter: RecentMediaFilter = .all) {
-        load(limit: limit, scope: .filter(filter))
+    func load(filter: RecentMediaFilter = .all) {
+        load(scope: .filter(filter))
     }
 
-    func load(limit: Int = RecentMediaStrip.headSampleCount, scope: RecentMediaScope) {
-        if scope != self.scope {
-            self.scope = scope
-            anchor = nil
-            fetchLimit = limit
-        }
-        // Une tête déjà étendue (`extendIfNeeded`) garde sa profondeur à la réouverture.
-        fetchLimit = max(fetchLimit, limit)
+    func load(scope: RecentMediaScope) {
+        self.scope = scope
         isActive = true
         refreshStatus()
         guard !needsAuthorization else { return }
-        revalidate()
-    }
-
-    /// La dernière tuile paraît : la tête s'étend d'une page tant que la
-    /// photothèque en a encore (`RecentMediaPaging`), par le même chemin hors
-    /// du fil principal que `load()`.
-    func extendIfNeeded() {
-        guard isActive, !needsAuthorization,
-              let next = RecentMediaPaging.nextLimit(current: fetchLimit, loaded: assets.count) else { return }
-        fetchLimit = next
-        revalidate()
-    }
-
-    /// La fenêtre de la grille commence au premier média créé avant cette
-    /// date (le saut de la poignée de la Galerie, #22445) ; `nil`, la tête.
-    private(set) var anchor: Date?
-
-    /// Un mois tiré sur la poignée que la tête ne porte pas : la grille relit
-    /// une FENÊTRE qui commence à lui — une page, puis les pages suivantes au
-    /// défilement, jamais au-delà de `RecentMediaPaging.ceiling`. Une
-    /// photothèque de 30 000 médias ne fait donc jamais créer plus de 400
-    /// `PHAsset`, et un glissé qui survole vingt mois ne lit que vingt pages
-    /// (coalescées par `revalidate`). `nil` revient à la tête.
-    func anchor(before date: Date?) {
-        guard isActive, !needsAuthorization, date != anchor else { return }
-        anchor = date
-        fetchLimit = RecentMediaStrip.headSampleCount
         revalidate()
     }
 
@@ -140,15 +108,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     func suspend() {
         isActive = false
         needsRefetch = false
-        // Une fenêtre tirée vers le passé ne survit pas à la fermeture : la
-        // réouverture repart de la tête, sur une page.
-        if anchor != nil {
-            anchor = nil
-            fetchLimit = RecentMediaStrip.headSampleCount
-        }
         stopObservingLibrary()
         imageManager.stopCachingImagesForAllAssets()
-        cachedIds = []
+        cachedAssets = []
         cachedPixelSide = 0
     }
 
@@ -195,13 +157,11 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
             return
         }
         let fetcher = self.fetcher
-        let limit = fetchLimit
         let scope = self.scope
-        let before = anchor
         headFetch = Task(priority: .userInitiated) { [weak self] in
-            let head = await Self.readHead(using: fetcher, limit: limit, scope: scope, before: before)
+            let roll = await Self.readRoll(using: fetcher, scope: scope)
             guard let self else { return }
-            self.apply(head)
+            self.apply(roll)
             self.headFetch = nil
             guard self.isActive, self.needsRefetch else { return }
             self.needsRefetch = false
@@ -210,25 +170,27 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     }
 
     /// `@concurrent` : la lecture quitte le MainActor pour l'exécuteur
-    /// global ; la tête rendue est une région neuve (`sending`), remise au
+    /// global ; la pellicule rendue est une région neuve (`sending`), remise au
     /// MainActor sans copie ni boîte.
     @concurrent
-    nonisolated private static func readHead(using fetcher: any RecentMediaHeadFetching, limit: Int,
-                                             scope: RecentMediaScope, before: Date?) async -> sending [PHAsset] {
+    nonisolated private static func readRoll(using fetcher: any RecentMediaHeadFetching,
+                                             scope: RecentMediaScope) async -> sending RecentMediaRoll {
         let interval = signposter.beginInterval("RecentMedia.headFetch")
         defer { signposter.endInterval("RecentMedia.headFetch", interval) }
-        return fetcher.fetchHead(limit: limit, scope: scope, before: before)
+        return fetcher.roll(scope: scope)
     }
 
-    private func apply(_ fetched: [PHAsset]) {
+    /// Une pellicule revalidée qui porte les mêmes médias ne republie rien :
+    /// rouvrir (+) ne recompose pas la grille. Sinon elle remplace la précédente.
+    private func apply(_ roll: RecentMediaRoll) {
         let signposter = Self.signposter
         let interval = signposter.beginInterval("RecentMedia.headApply")
         defer { signposter.endInterval("RecentMedia.headApply", interval) }
         if isActive { observeLibrary() }
-        guard fetched.map(\.localIdentifier) != assets.map(\.localIdentifier) else { return }
+        guard !roll.carriesSameMedia(as: assets) else { return }
         imageManager.stopCachingImagesForAllAssets()
-        cachedIds = []
-        assets = fetched
+        cachedAssets = []
+        assets = roll
     }
 
     private func observeLibrary() {
@@ -243,10 +205,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         PHPhotoLibrary.shared().unregisterChangeObserver(self)
     }
 
-    /// Any library change re-runs the tiny head fetch (≤ `fetchLimit` assets).
-    /// The `PHChange` payload is deliberately not diffed: it is non-Sendable
-    /// (this callback arrives off the main actor) and an unconditional refetch
-    /// of 40 records is cheaper than shipping change details across isolation.
+    /// Any library change re-runs the lazy roll fetch (a count, no asset is
+    /// created). The `PHChange` payload is deliberately not diffed: it is
+    /// non-Sendable (this callback arrives off the main actor).
     nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {
         Task { @MainActor [weak self] in
             self?.libraryDidChange()
@@ -340,18 +301,18 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
 
     /// Fait glisser la fenêtre préparée autour de la cellule qui vient
     /// d'apparaître : ce qui y entre est mis en cache, ce qui en sort relâché.
-    func cacheThumbnails(around assetId: String, pixelSide: CGFloat) {
+    /// Seuls les rangs de la fenêtre sont lus dans la pellicule.
+    func cacheThumbnails(aroundRank rank: Int, columns: Int, pixelSide: CGFloat) {
         guard pixelSide > 0 else { return }
         if pixelSide != cachedPixelSide {
             imageManager.stopCachingImagesForAllAssets()
-            cachedIds = []
+            cachedAssets = []
             cachedPixelSide = pixelSide
         }
-        let ids = assets.map(\.localIdentifier)
-        let window = RecentMediaCachingWindow.ids(around: assetId, in: ids, columns: RecentMediaStrip.columnCount)
-        let delta = RecentMediaCachingWindow.delta(from: cachedIds, to: window)
-        cachedIds = window
-        let byId = Dictionary(assets.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
+        let window = RecentMediaCachingWindow.ranks(around: rank, count: assets.count, columns: columns).map { assets[$0] }
+        let delta = RecentMediaCachingWindow.delta(from: cachedAssets.map(\.localIdentifier), to: window.map(\.localIdentifier))
+        let byId = Dictionary((cachedAssets + window).map { ($0.localIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
+        cachedAssets = window
         let size = CGSize(width: pixelSide, height: pixelSide)
         let options = Self.thumbnailRequestOptions()
         let started = delta.start.compactMap { byId[$0] }

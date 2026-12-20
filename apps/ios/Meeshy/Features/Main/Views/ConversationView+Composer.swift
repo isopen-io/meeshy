@@ -151,6 +151,7 @@ extension ConversationView {
             onRecentMediaEdit: recentMediaEditDoor(allowance),
             onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
             recentAttachedAssetIds: composerState.attachedLibraryAssetIds,
+            awaitHostPreparations: { [preparing = $composerState.preparingAttachments] in await PreparationTracking.awaitAll(preparing) },
             onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
             ephemeralChoice: $viewModel.composerEphemeralChoice, hideEphemeral: isEditing,
             isBlurEnabled: $viewModel.composerBlurEnabled,

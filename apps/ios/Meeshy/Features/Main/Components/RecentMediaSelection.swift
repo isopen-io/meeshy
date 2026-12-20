@@ -64,6 +64,18 @@ nonisolated struct RecentMediaSelection: Equatable {
         isActive = false
         ids = []
     }
+
+    /// **Le cercle (o) d'une tuile** (#25154) : il ne joint rien. Hors sélection,
+    /// il y entre avec ce média ; en sélection, il le bascule. Rend `false`
+    /// quand le toucher est refusé (plafond atteint).
+    @discardableResult
+    mutating func tapCircle(_ id: String) -> Bool {
+        guard isActive else {
+            begin(with: id)
+            return ids.contains(id)
+        }
+        return toggle(id)
+    }
 }
 
 /// **Ce qu'« Ajouter au Kernel » laisse de la sélection** (G5, #22800). Seule
@@ -108,29 +120,16 @@ nonisolated enum RecentMediaKernelKeepDelivery: Equatable {
     }
 }
 
-/// **La tête des récents se lit par pages** (#22694) : la grande hauteur du
-/// panneau montre vite la dernière tuile ; la tête s'étend alors d'une page,
-/// seulement si la précédente était pleine (il en reste), jamais au-delà du
-/// plafond — au-delà, « Toute la photothèque ».
-nonisolated enum RecentMediaPaging {
-    static let step = RecentMediaStrip.headSampleCount
-    static let ceiling = 400
-
-    static func nextLimit(current: Int, loaded: Int) -> Int? {
-        guard loaded >= current, current < ceiling else { return nil }
-        return min(current + step, ceiling)
-    }
-}
-
 /// **Ce qui coiffe la grille** (#23181, qui retire « Sélectionner » comme #22581 le demandait) : rien hors
-/// sélection — la grille commence en haut, sous les puces du panneau. Pendant une sélection (entrée par l'appui
-/// long « Sélectionner » d'une tuile), sa barre : Annuler · Kernel · Ajouter (n). En feuille, le verbe de l'hôte
-/// la remplace. `body` rend exactement un cas de cette loi.
+/// sélection — la grille commence en haut, sous les puces du panneau. Pendant une sélection (entrée par le cercle
+/// d'une tuile ou l'appui long « Sélectionner »), sa bande (`RecentMediaGridBand`) — sauf quand le panneau la pose
+/// déjà au-dessus de ses puces (#25154, `servesBand`). En feuille, le verbe de l'hôte la remplace. `body` rend
+/// exactement un cas de cette loi.
 nonisolated enum RecentMediaStripHeader: Equatable {
     case none
     case selectionBar
 
-    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool) -> RecentMediaStripHeader {
-        !confirmsWithHostVerb && selectionActive ? .selectionBar : .none
+    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool, servesBand: Bool = false) -> RecentMediaStripHeader {
+        !confirmsWithHostVerb && selectionActive && !servesBand ? .selectionBar : .none
     }
 }
