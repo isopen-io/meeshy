@@ -5131,3 +5131,25 @@ socket jusqu'au client.
 4. #23569 et #23558 attendent une décision produit.
 5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 158 — 2026-12-20 (#25046 : la transcription du traducteur refuse en 400 fixe un base64 illisible et un format hors liste, la tâche de téléchargement TTS est retenue)
+
+- **Base** : `origin/dev` @ `6dbd09f66`, refusionnée avant la PR (`84565fdd2`, aucun commit de `dev` ne touche `services/translator`). **Branche** : `claude/determined-volta-19p5jz`. `lot-libre.mjs 25046 --chemins audio_api.py tts_models_api.py` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 157 est fusionnée et #25045 est fermée. `dev-verte` est VERT (`78af9fe7`).
+- **Livré** :
+  - `audio_api.py`, route `POST /audio/transcriptions` : `audio_format` est validé AVANT le `try` contre `ACCEPTED_AUDIO_FORMATS` (`voice_profile_handler.py`, une seule liste pour le traducteur), en minuscules ; hors liste ⇒ 400 « Unsupported audio_format ». Il était interpolé dans le chemin du fichier temporaire (`../outputs/evil` sortait d'`UPLOAD_DIR`). `audio_base64` est décodé strict (`validate=True`, espaces tolérés) avant le `try` ; illisible ⇒ 400 « Invalid audio_base64 », `from None`, rien du contenu dans la réponse ni le journal. Branche morte `if not audio_format` et `except HTTPException: raise` retirés.
+  - `tts_models_api.py` : la tâche de téléchargement d'arrière-plan est gardée dans `BACKGROUND_DOWNLOAD_TASKS` et retirée par `add_done_callback`.
+  - Compatibilité : aucun appelant de la route dans le dépôt (grep TS/Swift/Kotlin/Python ; la passerelle passe par ZMQ pour l'audio). La liste est celle du profil vocal, donc flac/opus/aac/mp4/caf/3gp restent admis (réserve R3 de la QA, soldée dans le lot).
+- **Tests** : `test_transcription_input_validation.py` (30), `test_tts_background_download_task_is_retained.py` (2), `test_transcription_base64_is_strict.py` (5, QA). Rouge `ca4743609` (14 failed, 12 passed), vert `fef56fa56` ; formats du profil rouge `7 failed`, vert. Rejoué par l'orchestrateur : 103 passed (fastapi 0.162.5) et 121 passed (fastapi 0.128.0, versions `uv.lock`, avec `test_service_token_hardening`).
+- **QA** (`qa-regression`) : **favorable avec réserves**. 10 mutations, toutes tuées après le témoin QA. 15 suites voisines : 362 verts sous 0.128 ; sous 0.162 un rouge préexistant (#24958). R1 (fusion de `dev`) faite. R4 : un base64 fait d'espaces écrit un fichier vide et rend 500, comme avant.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #25046.
+1. Vérifier si `audio_format` reçu par ZMQ est interpolé dans un chemin côté traducteur (piste de l'agent, non vérifiée) ; ouvrir l'issue si oui.
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites). #21466/#21458 (même FastAPI en CI et dans l'image).
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
