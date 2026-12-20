@@ -33,6 +33,10 @@ struct StickerSheetDestination {
     /// La conversation l'offre ; la scène d'un composer non — partir vers Réglages y
     /// laisserait la composition derrière une couverture.
     var leadsToVitrine = false
+    /// La feuille pose-t-elle des LIENS (#25072) ? Seule une scène de post, de réel ou de story le fait :
+    /// un lien y devient un sticker qu'on déplace, et qui s'ouvre à la lecture. La conversation garde ses
+    /// liens dans le texte.
+    var posesSceneLinks = false
     /// Un sticker choisi ici peut-il rejoindre la bibliothèque du SERVEUR (#23150) ? Interrogée AU MOMENT de
     /// l'envoi, jamais au rendu de la feuille ; non par défaut : seule une destination qui sait que le serveur peut
     /// lire ce qu'on y pose l'autorise — jamais une conversation chiffrée de bout en bout, ni une conversation que
@@ -122,6 +126,13 @@ struct MeeshyStickerSheet: View {
 
     /// Les packs installés servis à la vue, là où la destination sait envoyer une référence et qu'au moins un
     /// pack est sur l'étagère ; sinon `nil`, et la feuille garde ses sources d'hier.
+    /// Le titre d'une adresse, lu par le cache des aperçus de l'app (#25072).
+    private var sceneLinkPreview: StickerSceneLinkPreview {
+        StickerSceneLinkPreview { url in
+            await LinkPreviewStore.shared.resolvedMetadata(for: url.absoluteString)?.title
+        }
+    }
+
     private var revisionShelf: StickerRevisionShelf? {
         guard let onReference = destination.onReference, let shelf = installedShelf.shelf, !shelf.packs.isEmpty
         else { return nil }
@@ -142,6 +153,7 @@ struct MeeshyStickerSheet: View {
             .storyStickerLibraryProvided()
             .stickerNearbyPlacesProvided()
             .stickerSheetDieCut(destination.diesCut)
+            .stickerSceneLinksProvided(destination.posesSceneLinks ? sceneLinkPreview : nil)
             .meeStickersProvided { choose(.mee($0)) }
             .meeInstantsProvided { choose(.instant($0, slots: $1, live: $2)) }
             .stickerVivantsProvided { choose(.vivant($0, slots: $1)) }

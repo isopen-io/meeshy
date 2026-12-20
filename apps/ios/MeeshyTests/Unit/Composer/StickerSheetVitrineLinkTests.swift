@@ -31,7 +31,7 @@ final class StickerSheetVitrineLinkTests: XCTestCase {
         let pickers = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
         XCTAssertTrue(pickers.contains("wiring: .scene(pose:"), "la scène monte le panneau d'ajout câblé pour elle (#22700)")
         let scene = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerAddPanelView.swift"))
-        XCTAssertTrue(scene.contains("StickerSheetDestination(diesCut: false)"))
+        XCTAssertTrue(scene.contains("StickerSheetDestination(diesCut: false, posesSceneLinks: true)"))
         XCTAssertFalse(scene.contains("leadsToVitrine: true"))
         XCTAssertFalse(pickers.contains("leadsToVitrine: true"))
     }

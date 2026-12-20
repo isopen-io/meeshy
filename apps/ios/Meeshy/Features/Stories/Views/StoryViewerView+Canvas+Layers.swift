@@ -32,29 +32,28 @@ extension StoryCardView {
         }
     }
 
-    /// Layer 6.6 — cibles de tap des pastilles de lieu.
+    /// Layer 6.6 — cibles de tap de la scène : pastilles de lieu et liens (#25072).
     @ViewBuilder
-    var locationTapLayer: some View {
-        // === Layer 6.6: Location badge tap targets ===
+    var sceneTapLayer: some View {
+        // === Layer 6.6: Scene tap targets ===
         // Au-dessus du gesture overlay (même règle que les chips audio) :
-        // le tap d'une pastille de lieu ouvre la carte au lieu de
-        // naviguer. Réplique le cadrage EXACT du canvas visible (frame
-        // `canvasFitSize` + scale/offset carte, même ressort) pour que
-        // les cibles tombent sur les badges dessinés par
-        // `StoryLocationLayer` — la zone vient de `badgeFrame`, la mesure
-        // partagée avec le rendu.
-        if let story = currentStory,
-           let locations = story.storyEffects?.locationObjects,
-           !locations.isEmpty {
-            StoryLocationReaderTapOverlay(locations: locations, onTap: { place in
+        // le tap d'une pastille de lieu ouvre la carte, celui d'un lien
+        // ouvre sa page, au lieu de naviguer. Réplique le cadrage EXACT du
+        // canvas visible (frame `canvasFitSize` + scale/offset carte, même
+        // ressort) pour que les cibles tombent sur ce que la scène dessine.
+        if let effects = currentStory?.storyEffects {
+            let targets = StoryReaderSceneTapTargets(effects: effects, onPlace: { place in
                 pauseTimer()
                 readerFullscreenPlace = StoryReaderPlaceWrapper(place: place)
-            })
-            .frame(width: canvasFitSize.width, height: canvasFitSize.height)
-            .scaleEffect(readerCanvasFraming.scale)
-            .offset(y: readerCanvasFraming.offset.height)
-            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: canvasIsExpanded)
-            .storyFocusFade(readerDecorationsShown)
+            }, onOpenLink: { pauseTimer() })
+            if targets.hasTargets {
+                targets
+                    .frame(width: canvasFitSize.width, height: canvasFitSize.height)
+                    .scaleEffect(readerCanvasFraming.scale)
+                    .offset(y: readerCanvasFraming.offset.height)
+                    .animation(.spring(response: 0.42, dampingFraction: 0.84), value: canvasIsExpanded)
+                    .storyFocusFade(readerDecorationsShown)
+            }
         }
     }
 

@@ -33,5 +33,5 @@ export const lazySharedLocationCache: SharedLocationCache = {
   hold: (key, entries, args) => kv().hold(key, entries, args),
   heldAt: (key, members) => kv().heldAt(key, members),
   unhold: (key, members) => kv().unhold(key, members),
-  swap: (key, expected, next) => kv().swap(key, expected, next),
+  swap: (key, expected, next, options) => kv().swap(key, expected, next, options),
 };

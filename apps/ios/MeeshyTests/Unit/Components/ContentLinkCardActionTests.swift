@@ -11,20 +11,20 @@ final class ContentLinkCardActionTests: XCTestCase {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     func test_tapGate_francTap_opens() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
 
         XCTAssertTrue(gate.tapOpens(at: Self.now))
     }
 
     func test_tapGate_pressHeldToTheLongPressDelay_opensNothingAtRelease() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
         gate.held(at: Self.now)
 
         XCTAssertFalse(gate.tapOpens(at: Self.now.addingTimeInterval(1.2)))
     }
 
     func test_tapGate_theHoldIsConsumed_theNextFrancTapOpens() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
         gate.held(at: Self.now)
         _ = gate.tapOpens(at: Self.now.addingTimeInterval(0.6))
 
@@ -32,15 +32,15 @@ final class ContentLinkCardActionTests: XCTestCase {
     }
 
     func test_tapGate_aStaleHoldNeverSwallowsALaterTap() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
         gate.held(at: Self.now)
 
-        XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(ContentLinkCardTapGate.staleAfter + 1)))
+        XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(CardTapGate.staleAfter + 1)))
     }
 
     func test_tapGate_holdsNoLongerThanTheShortestLongPressOfTheThread() {
-        XCTAssertEqual(ContentLinkCardTapGate.holdDuration, MessagePressClaim.pieceMinimumDuration)
-        XCTAssertLessThan(ContentLinkCardTapGate.holdDuration, MessagePressClaim.rowMinimumDuration)
+        XCTAssertEqual(CardTapGate.holdDuration, MessagePressClaim.pieceMinimumDuration)
+        XCTAssertLessThan(CardTapGate.holdDuration, MessagePressClaim.rowMinimumDuration)
     }
 
     func test_card_mediaTapsGoThroughTheGate_andTheCaptionNoLongerNavigates() throws {

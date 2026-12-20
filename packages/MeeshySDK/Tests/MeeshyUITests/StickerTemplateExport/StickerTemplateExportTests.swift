@@ -77,6 +77,9 @@ final class StickerTemplateExportTests: XCTestCase {
         StickerSlotFiller.minuteSlot: "47",
         StickerSlotFiller.dateSlot: "1 septembre 2026",
         StickerSlotFiller.textSlot: "Bon anniversaire",
+        SceneLink.urlSlot: "https://lien.test/a",
+        SceneLink.titleSlot: "Page du jour",
+        SceneLink.hostSlot: "exemple.org",
     ]
 
     private let géométrie = CanvasGeometry(renderSize: CGSize(width: 402, height: 715))
@@ -316,7 +319,8 @@ final class StickerTemplateExportTests: XCTestCase {
         let racine = URL(fileURLWithPath: dossier, isDirectory: true)
         try FileManager.default.createDirectory(at: racine.appendingPathComponent(langue), withIntermediateDirectories: true)
         let gabarits = StickerTemplateCatalog.all
-        XCTAssertEqual(gabarits.count, 200)
+        // 200 décorations, la carte de lieu et les deux liens (#25072).
+        XCTAssertEqual(gabarits.count, 203)
 
         let exportés = try gabarits.map { gabarit -> ExportedTemplate in
             let rendu = try render(gabarit)
