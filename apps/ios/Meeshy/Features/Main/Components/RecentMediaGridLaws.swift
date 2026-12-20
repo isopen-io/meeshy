@@ -30,6 +30,9 @@ nonisolated enum RecentMediaDensity {
 
     static func offersFewer(_ columns: Int) -> Bool { columns > range.lowerBound }
 
+    /// « [ ] » ramène la taille d'origine ; il ne fait rien quand on y est déjà.
+    static func offersStandard(_ columns: Int) -> Bool { columns != standard }
+
     /// **Le pincement, par paliers** : écarter les doigts de ×2 divise les
     /// colonnes par deux, les rapprocher les multiplie. Le palier se lit à
     /// chaque instant du geste (progressif) ; revenu à l'échelle de départ, le

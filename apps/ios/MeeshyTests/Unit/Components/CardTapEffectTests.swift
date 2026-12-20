@@ -118,4 +118,32 @@ final class CardTapEffectTests: XCTestCase {
         XCTAssertTrue(conversation.contains("CardTapEffect.opensConversationCard(model.actions)"))
         XCTAssertTrue(profile.contains("OpensCard {"))
     }
+
+    // MARK: - Rebondir, puis ouvrir (#25176)
+
+    /// Le toucher vit DANS la carte qui s'enfonce : posé par-dessus elle (la face d'une carte de lieu), il prenait le
+    /// doigt sans que la carte le voie, et la carte ne rebondissait pas.
+    func test_theTapLivesInsideThePress_soTheCardSeesIt() throws {
+        let effect = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
+        let opensCard = try XCTUnwrap(effect.range(of: "struct OpensCard"))
+        let card = String(effect[opensCard.upperBound...])
+        let tap = try XCTUnwrap(card.range(of: "CardFrankTap(onOpen: onOpen, isEnabled: isEnabled)"))
+        let press = try XCTUnwrap(card.range(of: "ElasticPress(isEnabled: isEnabled)"))
+        XCTAssertLessThan(tap.lowerBound, press.lowerBound, "le toucher est posé avant la pression qui l'enveloppe")
+
+        let opensLocation = try XCTUnwrap(effect.range(of: "struct OpensLocationCard"))
+        let location = String(effect[opensLocation.upperBound...])
+        let face = try XCTUnwrap(location.range(of: "LocationCardFaceTarget(onOpen: onOpen)"))
+        let locationPress = try XCTUnwrap(location.range(of: "ElasticPress()"))
+        XCTAssertLessThan(face.lowerBound, locationPress.lowerBound, "la face de la carte de lieu vit dans sa pression")
+    }
+
+    /// Le toucher franc confie son ouverture au rebond de la carte qui l'enveloppe.
+    func test_theFrancTap_opensThroughTheBounceOfItsCard() throws {
+        let effect = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
+        XCTAssertTrue(effect.contains("@Environment(\\.cardBounce)"))
+        XCTAssertTrue(effect.contains("bounce.run(onOpen)"))
+    }
 }

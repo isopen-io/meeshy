@@ -278,6 +278,12 @@ nonisolated enum KernelPinPadLook {
 
     /// Le ressort `morph` de K26 ; son fondu court sous réduction.
     static func motion(reduceMotion: Bool) -> Animation? { MeeshyMotion.animation(.morph, reduce: reduceMotion) }
+
+    /// La touche s'enfonce vite et REBONDIT au relâché (#25176) : le ressort des cartes, qui dépasse avant de se
+    /// poser, même après un toucher bref. Sous « Réduire les animations », elle ne bouge pas.
+    static func keyMotion(pressed: Bool, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : ElasticPressLaw.settle(pressed: pressed)
+    }
 }
 
 /// Une touche du pavé, en verre liquide du kit (#25157), s'enfonce sous le doigt et rebondit en le quittant.
@@ -294,7 +300,7 @@ private struct KernelPinKeyStyle: ButtonStyle {
                 }
             }
             .scaleEffect(KernelPinPadLook.keyScale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
-            .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: configuration.isPressed)
+            .animation(KernelPinPadLook.keyMotion(pressed: configuration.isPressed, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 

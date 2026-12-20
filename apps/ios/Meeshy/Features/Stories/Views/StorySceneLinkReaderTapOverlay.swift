@@ -19,6 +19,12 @@ struct StorySceneLinkReaderTapOverlay: View {
     @Environment(\.openURL) private var openURL
 
     private static let minimumTouchSide: CGFloat = 44
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -26,7 +32,9 @@ struct StorySceneLinkReaderTapOverlay: View {
                 let frame = StorySceneLinkFrame.frame(for: link.sticker, canvasSize: geo.size)
                 Button {
                     onOpen()
-                    openURL(link.url)
+                    StorySceneObjectTap.bounceThenOpen(objectId: link.id, reduceMotion: reduceMotion) {
+                        openURL(link.url)
+                    }
                 } label: {
                     Color.clear
                         .frame(width: max(frame.width, Self.minimumTouchSide),

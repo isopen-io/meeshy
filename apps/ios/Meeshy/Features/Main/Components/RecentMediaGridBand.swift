@@ -15,9 +15,10 @@ struct RecentMediaGridBandWiring {
     var collections: [ComposerGalleryCollection]
 }
 
-/// **La bande de la Galerie**, juste au-dessus des puces de filtre : un champ
-/// de recherche (« mai 2025 », « vidéos », un album), la densité − / +, et en
-/// sélection le compte avec ses options. Une rangée quand elle tient, deux sinon.
+/// **La bande de la Galerie**, juste au-dessus des puces de filtre (directive porteur, #25154) :
+/// `[ (−) [ ] (+) ]` la densité et son retour à la taille d'origine, à gauche ; le champ de recherche
+/// (« mai 2025 », « vidéos », un album) ; puis, en sélection, `[ Envoyer (n) | ⌄ ]` à sa droite, le chevron du
+/// bouton portant les autres actions (Kernel, annuler). Une rangée quand elle tient, deux sinon.
 struct RecentMediaGridBand: View {
     let wiring: RecentMediaGridBandWiring
     @ObservedObject var session: RecentMediaGridSession
@@ -48,14 +49,14 @@ struct RecentMediaGridBand: View {
         if RecentMediaBandLaw.shows(selectionActive: session.selection.isActive, expanded: wiring.expanded || searchFocused) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: MeeshySpacing.sm) {
-                    search
                     density
+                    search
                     if session.selection.isActive { selectionControls }
                 }
                 VStack(spacing: MeeshySpacing.xs) {
                     HStack(spacing: MeeshySpacing.sm) {
-                        search
                         density
+                        search
                     }
                     if session.selection.isActive {
                         HStack(spacing: MeeshySpacing.sm) {
@@ -108,6 +109,7 @@ struct RecentMediaGridBand: View {
             densityButton("minus", label: Self.fewerImagesLabel, enabled: RecentMediaDensity.offersFewer(session.columns)) {
                 session.showFewerImages()
             }
+            standardDensityButton
             densityButton("plus", label: Self.moreImagesLabel, enabled: RecentMediaDensity.offersMore(session.columns)) {
                 session.showMoreImages()
             }
@@ -115,6 +117,25 @@ struct RecentMediaGridBand: View {
         .meeshyGlass(in: Capsule(), isInteractive: true)
         .accessibilityElement(children: .contain)
         .accessibilityValue(String(localized: "composer.gallery.density.value", defaultValue: "\(session.columns) par rangée", bundle: .main))
+    }
+
+    static var standardImagesLabel: String {
+        String(localized: "composer.gallery.density.standard", defaultValue: "Taille d'origine", bundle: .main)
+    }
+
+    /// « [ ] », entre − et + : la taille d'origine, quatre par rangée. Il reste à sa place quand on y est déjà.
+    private var standardDensityButton: some View {
+        let enabled = RecentMediaDensity.offersStandard(session.columns)
+        return Button { session.showStandardImages() } label: {
+            Text(verbatim: "[ ]")
+                .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold, design: .monospaced))
+                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.4))
+                .frame(width: 36, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(Self.standardImagesLabel)
     }
 
     /// Au bout de la plage, le bouton reste à sa place et ne fait rien : la densité, elle, existe toujours.
@@ -138,42 +159,45 @@ struct RecentMediaGridBand: View {
         .disabled(!options.isEnabled(option))
     }
 
+    /// `[ Envoyer (n) | ⌄ ]` : le bouton envoie, son chevron porte les autres actions. Un seul bouton, deux zones.
     private var selectionControls: some View {
-        HStack(spacing: MeeshySpacing.xs) {
+        HStack(spacing: 0) {
+            Button { ask(options.primary) } label: {
+                HStack(spacing: MeeshySpacing.xs) {
+                    if session.isBusy { ProgressView().tint(.white).scaleEffect(0.7) }
+                    Text(title(options.primary))
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
+                        .lineLimit(1)
+                }
+                .padding(.leading, MeeshySpacing.md)
+                .padding(.trailing, MeeshySpacing.sm)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!options.isEnabled(options.primary))
+            .accessibilityIdentifier("composer.gallery.selection.primary")
+            Rectangle()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 1, height: 22)
+                .accessibilityHidden(true)
             Menu {
                 // Candidat de `ViewThatFits` : les entrées se construisent dans le `body` et le `ForEach` ne fait que
                 // les relire (`asyncRenderRowContent`), sans quoi iOS 26 l'appellerait sur le rendu asynchrone (#25173).
                 ForEach(options.options.filter { $0 != options.primary }.map { AsyncRenderRow(id: $0, content: menuEntry($0)) },
                         content: asyncRenderRowContent)
             } label: {
-                HStack(spacing: MeeshySpacing.xxs) {
-                    Text(session.selection.count, format: .number)
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    Image(systemName: "chevron.down")
-                        .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                }
-                    .foregroundStyle(Color.primary)
-                    .padding(.horizontal, MeeshySpacing.smPlus)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .meeshyGlass(in: Capsule(), isInteractive: true)
+                Image(systemName: "chevron.down")
+                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .bold))
+                    .frame(width: 40, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(String(localized: "composer.gallery.selection.options", defaultValue: "\(session.selection.count) sélectionnés, options", bundle: .main))
-            Button { ask(options.primary) } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    if session.isBusy { ProgressView().tint(.white).scaleEffect(0.7) }
-                    Text(title(options.primary))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
-                }
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, MeeshySpacing.md)
-                .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
-            .disabled(!options.isEnabled(options.primary))
-            .opacity(options.isEnabled(options.primary) ? 1 : 0.5)
-            .accessibilityIdentifier("composer.gallery.selection.primary")
+            .accessibilityIdentifier("composer.gallery.selection.more")
         }
+        .foregroundStyle(Color.white)
+        .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
+        .opacity(options.isEnabled(options.primary) ? 1 : 0.5)
     }
 
     private func ask(_ option: RecentMediaSelectionOption) {
