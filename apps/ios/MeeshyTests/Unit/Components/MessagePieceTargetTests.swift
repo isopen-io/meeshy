@@ -286,7 +286,7 @@ final class MessagePieceTargetTests: XCTestCase {
             return XCTFail("`videoBody` introuvable — le témoin ne mesure plus rien")
         }
         let video = bulles[start.upperBound..<end.lowerBound]
-        XCTAssertTrue(video.contains("QuickReactionDoubleTap(isEnabled: canReactPerImage)"))
+        XCTAssertTrue(video.contains("QuickReactionDoubleTap(isEnabled: canReactPerImage, piece: offersPiecePreview ? attachment.id : nil)"))
         XCTAssertTrue(video.contains("AttachmentReactionPickerOverlay(isPresented: $showReactionPicker)"))
     }
 

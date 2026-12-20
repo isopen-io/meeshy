@@ -47,7 +47,7 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
 const mockShouldShowReadReceipts = jest.fn<any>();
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
-    shouldShowReadReceipts: mockShouldShowReadReceipts,
+    readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: mockShouldShowReadReceipts,
   })),
 }));
 
@@ -521,6 +521,27 @@ describe('#4349 critère 3 — les gardes communes', () => {
     });
     expect(atReadCap.statusCode).toBe(200);
     expect(atReadCap.json().data.detail).toBe('summary');
+  });
+
+  it('`detail=people` déclare le LECTEUR aux deux gardes — réciprocité du mode fantôme (#25120)', async () => {
+    mockGetMessageStatusDetails.mockResolvedValue({
+      statuses: [
+        { participantId: PARTICIPANT_ID, displayName: 'Alice', avatar: null, deliveredAt: null, receivedAt: null, readAt: null, readDevice: null },
+      ],
+      pagination: { total: 1, limit: 20, offset: 0, hasMore: false },
+    });
+    mockPrisma.participant.findMany.mockResolvedValue([{ id: PARTICIPANT_ID, userId: USER_ID }]);
+    mockFilterReadReceiptVisible.mockResolvedValue([{ id: PARTICIPANT_ID, userId: USER_ID }]);
+    const app = await buildApp();
+
+    await app.inject({
+      method: 'GET',
+      url: `/conversations/${CONVERSATION_ID}/receipts?messageIds=${MESSAGE_ID}&detail=people`,
+      headers: AUTH,
+    });
+
+    expect(mockGetMessageStatusDetails).toHaveBeenCalledWith(MESSAGE_ID, expect.objectContaining({ viewerUserId: USER_ID }));
+    expect(mockFilterReadReceiptVisible).toHaveBeenCalledWith(expect.any(Array), { viewerUserId: USER_ID });
   });
 
   it('`detail=people` passe SYSTÉMATIQUEMENT par filterReadReceiptVisible', async () => {

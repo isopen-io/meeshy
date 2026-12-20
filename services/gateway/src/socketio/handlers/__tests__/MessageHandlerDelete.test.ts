@@ -232,7 +232,7 @@ function makeReadStatusService() {
 
 function makePrivacyService() {
   return {
-    shouldShowReadReceipts: jest.fn() as jest.Mock<any>,
+    readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn() as jest.Mock<any>,
     getPreferencesForUsers: jest.fn() as jest.Mock<any>,
   };
 }

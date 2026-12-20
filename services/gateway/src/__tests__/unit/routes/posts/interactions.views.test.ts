@@ -63,6 +63,12 @@ import {
 } from './interactions.harness';
 import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
+// #25120 — le viewer d'une story annonce sa vue s'il la partage : préférences par défaut.
+const defaultTracePreferences = () => ({
+  userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+  userPreference: { findMany: jest.fn<any>().mockResolvedValue([]) },
+});
+
 describe('POST /posts/:id/view — unauthenticated', () => {
   it('returns 401 when no auth context', async () => {
     const app = await buildApp({ authenticated: false });
@@ -310,6 +316,7 @@ describe('POST /posts/:id/impression — on a repost, credits the root impressio
   it('résout les racines en UNE passe par lot (aucun findUnique) et crédite la racine une fois', async () => {
     const ROOT_ID = '507f1f77bcf86cd799439077';
     const prisma = {
+      ...defaultTracePreferences(),
       postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), createMany: jest.fn<any>().mockResolvedValue({ count: 1 }) },
       post: {
         updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
@@ -334,6 +341,7 @@ describe('POST /posts/:id/impression — on a repost, credits the root impressio
 
   it('non-repost post: no root credit attempted, no standalone findUnique either', async () => {
     const prisma = {
+      ...defaultTracePreferences(),
       postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), createMany: jest.fn<any>().mockResolvedValue({ count: 1 }) },
       post: {
         updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
@@ -356,6 +364,7 @@ describe('POST /posts/:id/impression — on a repost, credits the root impressio
 describe('POST /posts/:id/impression — service error', () => {
   it('returns 500 when prisma.postImpression.create throws', async () => {
     const prisma = {
+      ...defaultTracePreferences(),
       postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), create: jest.fn<any>().mockRejectedValue(new Error('DB error')) },
       post: { update: jest.fn<any>().mockResolvedValue({}), findFirst: aclAwareFindFirst() },
     };
@@ -403,6 +412,7 @@ describe('POST /posts/impressions/batch — 2 reposts of the same original credi
     const REPOST_A = '507f1f77bcf86cd799439078';
     const REPOST_B = '507f1f77bcf86cd799439079';
     const prisma = {
+      ...defaultTracePreferences(),
       postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), createMany: jest.fn<any>().mockResolvedValue({ count: 2 }) },
       post: {
         updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
@@ -458,6 +468,7 @@ describe('POST /posts/impressions/batch — sous le plafond, rien ne se perd', (
   it('enregistre les SOIXANTE entrées d’un lot que le schéma accepte', async () => {
     const postIds = Array.from({ length: 60 }, (_, i) => `507f1f77bcf86cd7994390${i.toString().padStart(2, '0')}`);
     const prisma = {
+      ...defaultTracePreferences(),
       postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }),
         createMany: jest.fn<any>().mockResolvedValue({ count: 60 }),
       },
@@ -477,6 +488,7 @@ describe('POST /posts/impressions/batch — sous le plafond, rien ne se perd', (
 describe('POST /posts/impressions/batch — service error', () => {
   it('returns 500 when createMany throws', async () => {
     const prisma = {
+      ...defaultTracePreferences(),
       postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), createMany: jest.fn<any>().mockRejectedValue(new Error('DB error')) },
       post: {
         updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
@@ -576,6 +588,7 @@ describe('POST /posts/:id/view — un acteur SANS pseudo diffuse la charge anony
     mockGetPostById.mockResolvedValueOnce({ id: POST_ID, type: 'STORY', authorId: 'other-author', viewCount: 3 });
     const app = Fastify({ logger: false });
     const prisma = {
+      ...defaultTracePreferences(),
       postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), create: jest.fn<any>().mockResolvedValue({}), createMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
       // Audience déclarée PUBLIC (cf. `interactions-audience.test.ts`).
       post: {
@@ -704,6 +717,7 @@ describe('POST /posts/impressions/batch — caps at IMPRESSION_BATCH_CAP (100) e
   // lot au-delà de 100 (que le schéma refuserait s'il l'atteignait) est borné à
   // 100 ; en deçà, chaque id admis est enregistré.
   const makePrismaDouble = () => ({
+    ...defaultTracePreferences(),
     postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), createMany: jest.fn<any>().mockResolvedValue({ count: 100 }) },
     post: {
       updateMany: jest.fn<any>().mockResolvedValue({ count: 100 }),

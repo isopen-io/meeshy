@@ -381,7 +381,7 @@ fileprivate struct BubbleGridCell: View {
         // paie Messages sur ses propres photos. Si le porteur juge ce délai
         // trop cher devant l'ouverture d'un média, c'est CE modificateur qu'on
         // retire — le geste de la bulle, lui, ne coûte rien.
-        .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
+        .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage, piece: offersPiecePreview ? attachment.id : nil) {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .onTapGesture(perform: handleTap)
@@ -469,7 +469,7 @@ fileprivate struct BubbleGridCell: View {
         // Recette du 2026-10-10 : sans geste à elle, le double tap d'une vidéo
         // tombait sur celui de la cellule et ouvrait le menu d'édition du
         // message. Il ouvre le sélecteur de CETTE pièce, comme la photo.
-        .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
+        .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage, piece: offersPiecePreview ? attachment.id : nil) {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))

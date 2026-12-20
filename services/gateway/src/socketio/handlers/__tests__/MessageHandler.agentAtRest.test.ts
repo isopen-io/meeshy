@@ -170,7 +170,7 @@ const makeWorld = (encryptionMode: string | null, shape: SavedShape = SERVED_CLE
       markMessagesAsReceived: async () => undefined,
       getLatestMessageSummary: async () => null,
     },
-    privacyPreferencesService: { shouldShowReadReceipts: async () => true, getPreferencesForUsers: async () => new Map() },
+    privacyPreferencesService: { readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: async () => true, getPreferencesForUsers: async () => new Map() },
   } as unknown as MessageHandlerDependencies;
   const socket = { id: 'socket-1', emit: () => true, broadcast: { to: () => ({ emit: () => true }) } } as unknown as Socket;
   return { handler: new MessageHandler(deps), socket, sendEvent };

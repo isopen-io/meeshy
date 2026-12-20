@@ -10,13 +10,19 @@
  *
  * Les personnes au-delà de `NAMED_VIEWERS_SCAN_CAP` vues ne sont jugées ni
  * nommées : le nombre agrégé les compte.
+ *
+ * Mode fantôme (#25120) : sur une STORY, un viewer qui tait `showStoryViews`
+ * n'est pas nommé tant qu'il n'y a pas réagi, et un auteur qui la tait ne voit
+ * nommés que ceux qui ont interagi (`storyViewersNamable`). Sa vue reste
+ * comptée dans `publicViewCount` (décision ouverte #25128).
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { pairAccessAmong, type PairAccessDb } from '../relations/pairAccess';
+import { storyViewersNamable, type StoryViewTraceDb } from '../traces/storyViewTrace';
 
 export const NAMED_VIEWERS_SCAN_CAP = 2_000;
 
-export type NamedViewersDb = PairAccessDb & Pick<PrismaClient, 'postView'>;
+export type NamedViewersDb = PairAccessDb & StoryViewTraceDb & Pick<PrismaClient, 'postView'>;
 
 type ViewsWhere = { readonly postId: string; readonly viewedAt?: { readonly gte: Date } };
 
@@ -27,7 +33,7 @@ export type NamedViewsScope = {
 
 export async function namedViewsScope(
   prisma: NamedViewersDb,
-  post: { readonly authorId: string },
+  post: { readonly authorId: string; readonly type?: string | null },
   where: ViewsWhere,
 ): Promise<NamedViewsScope> {
   const [rows, total] = await Promise.all([
@@ -36,6 +42,7 @@ export async function namedViewsScope(
   ]);
   const ids = [...new Set(rows.map((row) => row.userId))];
   const verdicts = await pairAccessAmong(prisma, { feature: 'views.identity', subjectId: post.authorId, otherIds: ids, subjectIs: 'viewer' });
-  const named = ids.filter((id) => verdicts.get(id)?.allowed === true);
-  return { where: { ...where, userId: { in: named } }, publicViewCount: Math.max(0, total - named.length) };
+  const allowed = ids.filter((id) => verdicts.get(id)?.allowed === true);
+  const named = post.type === 'STORY' ? await storyViewersNamable(prisma, { id: where.postId, authorId: post.authorId }, allowed) : allowed;
+  return { where: { ...where, userId: { in: [...named] } }, publicViewCount: Math.max(0, total - named.length) };
 }

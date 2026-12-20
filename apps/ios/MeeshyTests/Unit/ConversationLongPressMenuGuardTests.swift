@@ -325,9 +325,11 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     func test_customLongPressSite_callsPresentLongPressMenu() throws {
         let host = try source("Features/Main/Views/ConversationView.swift")
         let list = try source("Features/Main/Views/ConversationView+MessageListLayer.swift")
+        let gestures = try source("Features/Main/Views/ConversationView+MessageGestures.swift")
         XCTAssertTrue(
             list.contains("actions.presentMenu(msg, cellFrame, nil)")
-                && host.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2) }"),
+                && host.contains("presentMenu: { longPressDispatcher.handle($0, cellFrame: $1, pieceId: $2, riverFace: nil) }")
+                && gestures.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2, riverFace: $3) }"),
             "Le site du longpress custom (la couche de la liste) doit appeler `presentLongPressMenu(for:cellFrame:)` "
                 + "de l'hôte avec le frame reçu du callback — point d'entrée unique."
         )

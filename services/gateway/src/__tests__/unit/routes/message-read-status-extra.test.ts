@@ -45,7 +45,7 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
 const mockShouldShowReadReceipts = jest.fn();
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
-    shouldShowReadReceipts: mockShouldShowReadReceipts
+    readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: mockShouldShowReadReceipts
   }))
 }));
 

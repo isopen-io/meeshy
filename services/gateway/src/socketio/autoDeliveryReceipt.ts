@@ -29,6 +29,7 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import type { SocketUser } from './utils/socket-helpers';
 import type { MeeshyIOServer } from './typed-socket';
@@ -189,7 +190,7 @@ conversationId: string
   const firstAckerIndex = results.findIndex(
     (result, index) =>
       result.status === 'fulfilled' &&
-      preferences.get(presenceKey(onlineRecipients[index]))?.showReadReceipts === true
+      sharesTrace(preferences.get(presenceKey(onlineRecipients[index])), 'read')
   );
   if (firstAckerIndex === -1) {
     handlerLogger.debug('auto-deliver receipt not broadcast', {

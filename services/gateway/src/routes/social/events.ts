@@ -21,6 +21,7 @@ import {
 import { incrementPostCounters } from '../../services/posts/postCounters';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
+import { partySharesTrace } from '../../services/traces/traceSharing';
 import { sendSuccess, sendBadRequest, sendForbidden, sendInternalError, sendError } from '../../utils/response';
 import {
   SOCIAL_EVENTS_SCHEMA_VERSION,
@@ -215,6 +216,11 @@ async function applyViews(
      DÉJÀ enregistrée » plus bas. Un `undefined` vaut alors `null`, donc le
      silence, jamais la diffusion. */
   const separated = await deps.fastify.socialEvents?.separationAroundActor?.(actor.userId) ?? null;
+  /* Mode fantôme (#25120) : une vue dont le viewer tait `showStoryViews` ne
+     s'ANNONCE pas — « quelqu'un vient de regarder », à la seconde, est la trace
+     même. Résolu ici, avant la première écriture, pour la même raison d'ordre
+     que la séparation ; fermé sur l'échec. La vue reste enregistrée et comptée. */
+  const announcesStoryView = await partySharesTrace(deps.prisma, { userId: actor.userId }, 'storyView');
 
   let recorded = 0;
   for (const event of events) {
@@ -238,7 +244,7 @@ async function applyViews(
           enhancedLogger.warn('[POST /social/events]: mark post notifications as read failed', { err }));
     }
 
-    await broadcastStoryViewed(deps, event.postId, actor, separated);
+    if (announcesStoryView) await broadcastStoryViewed(deps, event.postId, actor, separated);
   }
   return recorded;
 }

@@ -185,8 +185,10 @@ final class MessageMenuFollowupsTests: XCTestCase {
         XCTAssertTrue(layer.contains("presentMenu(msg, pressed)"), "la couche Rivière présente le menu par l'hôte, avec la bulle pressée")
         XCTAssertTrue(layer.contains("overlayState.longPressEnabled"), "mêmes gardes que la liste")
         let host = try source("Features/Main/Views/ConversationView.swift")
-        XCTAssertTrue(host.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1.windowFrame, riverFace: $1.face) }"),
-                      "la Rivière ouvre le menu par `presentLongPressMenu`, le point d'entrée unique, à la place de la bulle (#12630)")
+        let gestures = try source("Features/Main/Views/ConversationView+MessageGestures.swift")
+        XCTAssertTrue(host.contains("presentMenu: { longPressDispatcher.handle($0, cellFrame: $1.windowFrame, pieceId: nil, riverFace: $1.face) }")
+                        && gestures.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2, riverFace: $3) }"),
+                      "la Rivière ouvre le menu par `presentLongPressMenu`, le point d'entrée unique, à la place de la bulle (#12630), via l'aiguillage de l'appui long (#25117)")
     }
 
     func test_river_isReadableWithoutTheLongPress_byVoiceOver() throws {

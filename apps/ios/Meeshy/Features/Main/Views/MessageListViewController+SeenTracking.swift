@@ -141,7 +141,7 @@ extension MessageListViewController {
         // La vitrine (#9810) ouvre le menu unifié par CE gestionnaire, celui de l'appui long d'une bulle.
         VitrineRendu.shared.listeDeMessagesAffichee { [weak self] messageId in
             guard let self else { return }
-            self.onLongPress?(messageId, self.cellFrameInWindow(messageId: messageId))
+            MessagePressIntent.asMenu { self.onLongPress?(messageId, self.cellFrameInWindow(messageId: messageId)) }
         }
         #endif
         seenTimer?.invalidate()

@@ -284,7 +284,9 @@ final class RiverOverlayPreviewTests: XCTestCase {
         XCTAssertTrue(stream.contains("paneFrame: frames[messageId]"), "L'hôte lit le cadre publié de la bulle pressée.")
         XCTAssertTrue(stream.contains("paneInWindow: paneAnchor.frame"), "…et le convertit par l'origine du pane dans la fenêtre.")
         let host = try source("Meeshy/Features/Main/Views/ConversationView.swift")
-        XCTAssertTrue(host.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1.windowFrame, riverFace: $1.face) }"),
+        let gestures = try source("Meeshy/Features/Main/Views/ConversationView+MessageGestures.swift")
+        XCTAssertTrue(host.contains("presentMenu: { longPressDispatcher.handle($0, cellFrame: $1.windowFrame, pieceId: nil, riverFace: $1.face) }")
+                        && gestures.contains("riverFace: $3) }"),
                       "La Rivière ouvre le menu à la place de la bulle, avec sa face.")
         let layer = try source("Meeshy/Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift")
         XCTAssertTrue(layer.contains(".environment(\\.riverOverlayFace, overlayState.overlayRiverFace)"),

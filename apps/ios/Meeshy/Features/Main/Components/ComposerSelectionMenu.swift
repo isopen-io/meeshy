@@ -12,6 +12,12 @@ import MeeshySDK
 /// un sous-menu « Mise en forme » (Gras · Italique · Souligné · Barré), posé
 /// juste après Couper / Copier / Coller, comme le « BIU » d'une vue de texte riche.
 ///
+/// **Sous iOS 26, UIKit pose la question par la forme À PLAGES**,
+/// `textView(_:editMenuForTextInRanges:suggestedActions:)` (#25145). Le relais
+/// transmet à SwiftUI ce qu'il ne traite pas : s'il ne répondait qu'à la forme
+/// à plage unique et que SwiftUI répondait à l'autre, « Mise en forme »
+/// n'apparaissait jamais. Il répond donc aux deux.
+///
 /// **Ce qu'il ne faut pas refaire** : rendre `nil` depuis ce crochet ne retire
 /// pas le menu système — `nil` EST « le menu standard » (WWDC22, *Adopt
 /// desktop-class editing interactions*). Le premier relais le croyait, présentait
@@ -31,6 +37,12 @@ nonisolated enum ComposerSelectionMenuLaw {
     /// sinon en fin de menu.
     static func formatInsertionIndex(groupIdentifiers: [String?], after anchor: String) -> Int {
         groupIdentifiers.firstIndex(of: anchor).map { $0 + 1 } ?? groupIdentifiers.count
+    }
+
+    /// « Mise en forme » ne s'offre que sur du texte sélectionné : le curseur seul garde le menu du système tel quel.
+    /// Sous iOS 26, la question arrive avec PLUSIEURS plages (`editMenuForTextInRanges`, #25145).
+    static func offersFormat(for ranges: [NSRange]) -> Bool {
+        ranges.contains { $0.length > 0 }
     }
 
     /// `nil` si la sélection est vide ou ne désigne pas ce texte.
@@ -82,8 +94,10 @@ struct ComposerSelectionMenu: UIViewRepresentable {
 
     func updateUIView(_ uiView: ProbeView, context: Context) {}
 
+    /// Le relais se repose à chaque mise en page : si SwiftUI a remis son propre délégué sur la vue de texte, le
+    /// menu perdait « Mise en forme » sans que rien ne le dise (#25145).
     final class ProbeView: UIView {
-        private var installed = false
+        private weak var textView: UITextView?
         nonisolated deinit {}
 
         override func didMoveToWindow() {
@@ -94,13 +108,13 @@ struct ComposerSelectionMenu: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            if !installed { install() }
+            install()
         }
 
         private func install() {
-            guard !installed, let textView = ComposerFieldTextViewLocator.locate(from: self) else { return }
-            installed = true
-            ComposerSelectionMenuRelay.attach(to: textView)
+            guard let found = textView ?? ComposerFieldTextViewLocator.locate(from: self) else { return }
+            textView = found
+            ComposerSelectionMenuRelay.attach(to: found)
         }
     }
 }
@@ -118,17 +132,27 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate {
     /// dans une boîte à référence faible posée en objet associé, dont la lecture est atomique.
     nonisolated private static let originalKey = Selector(("composerSelectionMenuOriginalDelegate"))
 
-    /// Pose le relais sur la vue de texte, une seule fois.
+    /// Pose le relais sur la vue de texte — un seul par vue — et le remet en place si un autre délégué l'a
+    /// remplacé depuis.
     static func attach(to textView: UITextView) {
-        guard objc_getAssociatedObject(textView, &associationKey) == nil else { return }
+        if let relay = objc_getAssociatedObject(textView, &associationKey) as? ComposerSelectionMenuRelay {
+            return relay.interpose()
+        }
         let relay = ComposerSelectionMenuRelay(textView: textView)
         objc_setAssociatedObject(textView, &associationKey, relay, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     private init(textView: UITextView) {
         self.textView = textView
-        let existing = textView.delegate
         super.init()
+        interpose()
+    }
+
+    /// Le délégué en place devient celui à qui l'on transmet, et le relais prend sa place. Sans effet si le relais
+    /// est déjà le délégué.
+    private func interpose() {
+        guard let textView, textView.delegate !== self else { return }
+        let existing = textView.delegate
         objc_setAssociatedObject(self, unsafeBitCast(Self.originalKey, to: UnsafeRawPointer.self),
                                  OriginalDelegateBox(existing is ComposerSelectionMenuRelay ? nil : existing),
                                  .OBJC_ASSOCIATION_RETAIN)
@@ -161,7 +185,24 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate {
                   editMenuForTextIn range: NSRange,
                   suggestedActions: [UIMenuElement]) -> UIMenu? {
         let base = (original as? UITextViewDelegate)?.textView?(textView, editMenuForTextIn: range, suggestedActions: suggestedActions)
-        guard range.length > 0 else { return base }
+        return enriched(base, suggestedActions: suggestedActions, ranges: [range])
+    }
+
+    /// La forme d'iOS 26 (#25145). Le délégué d'origine est consulté par la même forme s'il y répond, sinon par
+    /// la forme à plage unique, sur la première plage.
+    @available(iOS 26.0, *)
+    func textView(_ textView: UITextView,
+                  editMenuForTextInRanges ranges: [NSValue],
+                  suggestedActions: [UIMenuElement]) -> UIMenu? {
+        let delegate = original as? UITextViewDelegate
+        let plain = ranges.map(\.rangeValue)
+        let base = delegate?.textView?(textView, editMenuForTextInRanges: ranges, suggestedActions: suggestedActions)
+            ?? plain.first.flatMap { delegate?.textView?(textView, editMenuForTextIn: $0, suggestedActions: suggestedActions) }
+        return enriched(base, suggestedActions: suggestedActions, ranges: plain)
+    }
+
+    private func enriched(_ base: UIMenu?, suggestedActions: [UIMenuElement], ranges: [NSRange]) -> UIMenu? {
+        guard ComposerSelectionMenuLaw.offersFormat(for: ranges) else { return base }
         var children = base?.children ?? suggestedActions
         let index = ComposerSelectionMenuLaw.formatInsertionIndex(groupIdentifiers: children.map { ($0 as? UIMenu)?.identifier.rawValue },
                                                                   after: UIMenu.Identifier.standardEdit.rawValue)
