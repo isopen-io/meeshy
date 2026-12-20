@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Image
@@ -52,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.settings.R
 import me.meeshy.sdk.model.AutoDownloadPolicy
+import me.meeshy.sdk.model.GalleryAutoSaveSettings
 import me.meeshy.sdk.model.MediaKind
 import me.meeshy.sdk.model.composer.capture.CaptureRenderedSaveMode
 import me.meeshy.ui.component.MeeshyInfoNote
@@ -92,8 +92,8 @@ fun MediaDownloadScreen(
                     .fillMaxWidth(),
             ) {
                 GallerySection(
-                    savesToGallery = state.savesMediaToGallery,
-                    onSavesToGallery = viewModel::setSaveMediaToGallery,
+                    autoSave = state.autoSave,
+                    onAutoSave = viewModel::setAutoSave,
                     noteHost = noteHost,
                 )
                 MediaKindSection(
@@ -330,7 +330,7 @@ internal fun CaptureToggleRow(
 
 /** « Galerie » (#14640) : la préférence serveur `privacy.saveMediaToGallery`, la même que Réglages › Confidentialité. */
 @Composable
-private fun GallerySection(savesToGallery: Boolean, onSavesToGallery: (Boolean) -> Unit, noteHost: NoteHost) {
+private fun GallerySection(autoSave: GalleryAutoSaveSettings, onAutoSave: (MediaKind, Boolean) -> Unit, noteHost: NoteHost) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -351,15 +351,21 @@ private fun GallerySection(savesToGallery: Boolean, onSavesToGallery: (Boolean) 
             )
         }
         CaptureToggleRow(
-            icon = Icons.Filled.Download,
-            title = stringResource(R.string.settings_media_autosave_title),
-            checked = savesToGallery,
-            onCheckedChange = onSavesToGallery,
+            icon = Icons.Filled.Image,
+            title = stringResource(R.string.settings_media_autosave_photos),
+            checked = autoSave.photos,
+            onCheckedChange = { onAutoSave(MediaKind.IMAGE, it) },
             note = MeeshyInfoNote(
                 question = stringResource(R.string.settings_media_autosave_question),
                 text = stringResource(R.string.settings_media_autosave_note),
             ),
             noteHost = noteHost,
+        )
+        CaptureToggleRow(
+            icon = Icons.Filled.Videocam,
+            title = stringResource(R.string.settings_media_autosave_videos),
+            checked = autoSave.videos,
+            onCheckedChange = { onAutoSave(MediaKind.VIDEO, it) },
         )
     }
 }
