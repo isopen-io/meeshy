@@ -244,22 +244,12 @@ extension ConversationView {
     private func launchAttachmentSend(_ batch: AttachmentSendBatch) {
         let upload = UUID()
         let bubbles = batch.mediaGroupSends.map(\.tempId)
-        let progress = viewModel.collaborators.uploadProgress
-        let libraryAssetLinks = composerState.libraryAssetLinks
         composerState.uploads.begin(upload, mediaIds: Set(batch.mediaFiles.keys))
-        let runner = AttachmentSendRunner(host: viewModel, callbacks: AttachmentSendCallbacks(
+        let runner = AttachmentSendRunner(host: viewModel, callbacks: .reporting(
+            to: viewModel.collaborators.uploadProgress,
+            libraryAssetLinks: composerState.libraryAssetLinks,
             restorePlace: { place, sent in restorePlaceTile(place, sent: sent) },
-            setProgress: { tempId, sent, total in progress.report(sent: sent, total: total, for: tempId) },
-            abortUpload: { settleUpload(upload, bubbles: bubbles) },
-            setPieceProgress: { tempId, piece, sent, total in
-                progress.report(piece: piece, sent: sent, total: total, for: tempId)
-            },
-            offerCancel: { tempId, cancel in progress.offerCancel(for: tempId, cancel) },
-            linkOrigins: { serverIds in
-                SentMediaOriginLedger.shared.link(
-                    GallerySaveLaw.originLinks(serverIdsByLocalId: serverIds, libraryAssetLinks: libraryAssetLinks)
-                )
-            }
+            abortUpload: { settleUpload(upload, bubbles: bubbles) }
         ))
         Task {
             defer { Task { @MainActor in settleUpload(upload, bubbles: bubbles) } }

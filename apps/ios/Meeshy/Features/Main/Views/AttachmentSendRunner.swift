@@ -52,6 +52,31 @@ struct AttachmentSendCallbacks {
     var linkOrigins: @MainActor (_ serverIdsByLocalId: [String: String]) -> Void = { _ in }
 }
 
+extension AttachmentSendCallbacks {
+    /// Les rappels d'un envoi dont la progression, l'annulation et les origines de galerie vont au magasin partagé.
+    static func reporting(
+        to progress: MessageUploadProgressStore,
+        libraryAssetLinks: [String: String],
+        restorePlace: @escaping @MainActor (SharedPlace?, Bool) -> Void,
+        abortUpload: @escaping @MainActor () -> Void
+    ) -> AttachmentSendCallbacks {
+        AttachmentSendCallbacks(
+            restorePlace: restorePlace,
+            setProgress: { tempId, sent, total in progress.report(sent: sent, total: total, for: tempId) },
+            abortUpload: abortUpload,
+            setPieceProgress: { tempId, piece, sent, total in
+                progress.report(piece: piece, sent: sent, total: total, for: tempId)
+            },
+            offerCancel: { tempId, cancel in progress.offerCancel(for: tempId, cancel) },
+            linkOrigins: { serverIds in
+                SentMediaOriginLedger.shared.link(
+                    GallerySaveLaw.originLinks(serverIdsByLocalId: serverIds, libraryAssetLinks: libraryAssetLinks)
+                )
+            }
+        )
+    }
+}
+
 @MainActor
 protocol AttachmentSendRunning {
     func run(_ batch: AttachmentSendBatch) async
