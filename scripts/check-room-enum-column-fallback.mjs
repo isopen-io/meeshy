@@ -185,46 +185,132 @@ const describe = (offender, root) =>
   `${offender.column ? `la colonne « ${offender.column} »` : 'une valeur du site'} ` +
   `(${offender.entities.join(', ')}) : cette conversion LÈVE sur une valeur inconnue.`;
 
-export const audit = (root) => {
-  const files = walk(join(root, ANDROID_ROOT)).filter((file) => !TEST_PATH.test(file));
-  const entities = entitiesOf(files);
-  const sites = readSitesOf(files, entities);
-  const offenders = offendersOf(files, entities);
+export const audit = (root, files = walk(join(root, ANDROID_ROOT)).filter((file) => !TEST_PATH.test(file)), read = (f) => readFileSync(f, 'utf8')) => {
+  const entities = entitiesOf(files, read);
+  const sites = readSitesOf(files, entities, read);
+  const offenders = offendersOf(files, entities, read);
   const columns = [...entities.values()].reduce((total, entity) => total + entity.columns.length, 0);
   return { files, entities, sites, offenders, columns };
 };
 
 const exemptionKey = (entry) => `${entry.file}#${entry.receiver}`;
 
-const main = () => {
-  const root = process.cwd();
-  const { files, entities, sites, offenders, columns } = audit(root);
+/**
+ * Le verdict, séparé de l'affichage pour que l'auto-test l'exerce : la vacuité du relevé, les exemptions
+ * mortes et les contrevenants sont TROIS rouges distincts, et le premier est celui qu'un relevé muet rendrait
+ * vert sans lui.
+ */
+export const verdict = ({ files, entities, sites, offenders, columns }, exemptions = EXEMPTIONS, root = '') => {
   const empty = [];
   if (files.length === 0) empty.push('aucun fichier Kotlin lu');
   if (entities.size === 0) empty.push('aucune entité Room relevée');
   if (columns === 0) empty.push('aucune colonne relevée');
   if (sites.length === 0) empty.push('aucun site de lecture relevé');
   if (empty.length > 0) {
-    console.error(`ECHEC — relevé VIDE (${empty.join(' ; ')}) : un relevé vide rend zéro contrevenant, et zéro contrevenant a la forme d'une autorisation.`);
-    process.exit(1);
+    return {
+      ok: false,
+      errors: [`relevé VIDE (${empty.join(' ; ')}) : un relevé vide rend zéro contrevenant, et zéro contrevenant a la forme d'une autorisation.`],
+    };
   }
 
   const alive = new Set();
   const flagged = offenders.filter((offender) => {
-    const exemption = EXEMPTIONS.find((entry) => relative(root, offender.file) === entry.file && offender.receiver === entry.receiver);
+    const exemption = exemptions.find((entry) => relative(root, offender.file) === entry.file && offender.receiver === entry.receiver);
     if (exemption) alive.add(exemptionKey(exemption));
     return !exemption;
   });
-  const dead = EXEMPTIONS.filter((entry) => !alive.has(exemptionKey(entry)));
+  const dead = exemptions.filter((entry) => !alive.has(exemptionKey(entry)));
 
-  console.log(`Relevé : ${files.length} fichiers Kotlin, ${entities.size} entités Room, ${columns} colonnes, ${sites.length} sites de lecture.`);
-  if (dead.length > 0) {
-    console.error(`ECHEC — ${dead.length} exemption(s) morte(s) : ${dead.map(exemptionKey).join(', ')}. Une exemption qui ne couvre plus rien se retire.`);
+  const errors = [];
+  if (dead.length > 0) errors.push(`${dead.length} exemption(s) morte(s) : ${dead.map(exemptionKey).join(', ')}. Une exemption qui ne couvre plus rien se retire.`);
+  if (flagged.length > 0) {
+    errors.push(`${flagged.length} conversion(s) qui lève(nt) sur une colonne persistée :\n${flagged.map((offender) => `  ${describe(offender, root)}`).join('\n')}`);
+  }
+  return { ok: errors.length === 0, errors, flagged };
+};
+
+const FIXTURES = {
+  entity: `
+@Entity(tableName = "outbox", indices = [Index("lane")])
+public data class OutboxEntity(
+    @PrimaryKey val cmid: String,
+    val state: String,
+    @ColumnInfo(name = "kind") val kindColumn: String,
+)
+`,
+  offender: `
+public val OutboxEntity.stateEnum: OutboxState
+    get() = OutboxState.valueOf(state)
+`,
+  offenderThroughLet: `
+    private fun decode(row: OutboxEntity): Thing {
+        return Thing(state = row.state?.let { OutboxState.valueOf(it) })
+    }
+`,
+  compliant: `
+public val OutboxEntity.stateEnum: OutboxState
+    get() = OutboxState.fromDiskValue(state) ?: OutboxState.EXHAUSTED
+`,
+  notAnEnum: `
+    private fun ageOf(row: OutboxEntity): Int = Integer.valueOf(row.state)
+`,
+  awayFromAnyRow: `
+    private fun parse(raw: String): OutboxState = OutboxState.valueOf(raw)
+`,
+};
+
+const selfTest = () => {
+  const failures = [];
+  const expect = (label, condition) => { if (!condition) failures.push(label); };
+  const corpus = (bodies) => {
+    const files = ['Entity.kt', ...bodies.map((_, index) => `Site${index}.kt`)];
+    const texts = { 'Entity.kt': FIXTURES.entity, ...Object.fromEntries(bodies.map((body, index) => [`Site${index}.kt`, body])) };
+    return audit('', files, (file) => texts[file]);
+  };
+
+  const base = corpus([FIXTURES.compliant]);
+  expect("l'entité et ses colonnes se dérivent (@ColumnInfo fait foi)", base.entities.get('OutboxEntity')?.columns.join(',') === 'cmid,state,kind');
+  expect('un site de lecture se dérive du receveur', base.sites.length >= 1);
+  expect('un repli déclaré ne rougit pas', verdict(base).ok);
+
+  const raw = corpus([FIXTURES.offender]);
+  expect('une conversion qui lève sur une colonne rougit', !verdict(raw).ok);
+  expect('et la garde NOMME la colonne', verdict(raw).flagged?.[0]?.column === 'state');
+
+  const bound = corpus([FIXTURES.offenderThroughLet]);
+  expect("une conversion liée par `?.let` rougit aussi", !verdict(bound).ok);
+  expect('et sa colonne est nommée', verdict(bound).flagged?.[0]?.column === 'state');
+
+  expect("`Integer.valueOf` ne lève pas sur une valeur inconnue : hors règle", verdict(corpus([FIXTURES.notAnEnum])).ok);
+  expect('et ce corpus-là a bien un site de lecture (sans quoi le vert viendrait de la vacuité)', corpus([FIXTURES.notAnEnum]).sites.length >= 1);
+  // Le site compliant tient la non-vacuité : sans lui, c'est le relevé VIDE qui rougirait, pas la règle.
+  expect("une conversion hors de tout site de lecture est hors règle", verdict(corpus([FIXTURES.compliant, FIXTURES.awayFromAnyRow])).ok);
+
+  const noEntity = audit('', ['Site.kt'], () => FIXTURES.offender);
+  expect('un corpus sans entité rougit (non-vacuité)', !verdict(noEntity).ok);
+  expect('un corpus vide rougit (non-vacuité)', !verdict(audit('', [], () => '')).ok);
+
+  const deadExemption = verdict(base, [{ file: 'Nowhere.kt', receiver: 'OutboxState', reason: 'plus rien' }]);
+  expect('une exemption morte rougit', !deadExemption.ok);
+  const liveExemption = verdict(raw, [{ file: 'Site0.kt', receiver: 'OutboxState', reason: 'témoin' }], '');
+  expect('une exemption vivante couvre son site', liveExemption.ok);
+
+  if (failures.length > 0) {
+    console.error(`ECHEC — auto-test : ${failures.length} propriété(s) non tenue(s) :`);
+    for (const failure of failures) console.error(`  ${failure}`);
     process.exit(1);
   }
-  if (flagged.length > 0) {
-    console.error(`ECHEC — ${flagged.length} conversion(s) qui lève(nt) sur une colonne persistée :`);
-    for (const offender of flagged) console.error(`  ${describe(offender, root)}`);
+  console.log('OK — auto-test : la dérivation, la non-vacuité et les exemptions sont tenues.');
+};
+
+const main = () => {
+  if (process.argv.includes('--self-test')) return selfTest();
+  const root = process.cwd();
+  const report = audit(root);
+  console.log(`Relevé : ${report.files.length} fichiers Kotlin, ${report.entities.size} entités Room, ${report.columns} colonnes, ${report.sites.length} sites de lecture.`);
+  const { ok, errors } = verdict(report, EXEMPTIONS, root);
+  if (!ok) {
+    for (const error of errors) console.error(`ECHEC — ${error}`);
     console.error("\nRemède : un repli de lecture (`fromDiskValue` rendant `null`, puis une valeur qui ne prend aucune initiative) ou une purge déclarée.");
     process.exit(1);
   }

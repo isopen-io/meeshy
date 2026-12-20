@@ -35,6 +35,7 @@ on:
       # Le client OPAQUE natif de My Kernel se construit dans :core:kernel (#21489).
       - 'packages/KernelOpaque/**'
       - 'scripts/check-verbosity-native.mjs'
+      - 'scripts/check-room-enum-column-fallback.mjs'
       - 'scripts/verbosity-native-budgets.json'
       - 'apps/ios/Meeshy/Localizable.xcstrings'
       - 'apps/ios/Meeshy/InfoPlist.xcstrings'
@@ -71,6 +72,7 @@ on:
       - '.github/workflows/android.yml'
       # Le client OPAQUE natif de My Kernel se construit dans :core:kernel (#21489).
       - 'packages/KernelOpaque/**'
+      - 'scripts/check-room-enum-column-fallback.mjs'
       - 'apps/ios/Meeshy/Localizable.xcstrings'
       - 'apps/ios/Meeshy/InfoPlist.xcstrings'
       - 'packages/MeeshySDK/Sources/MeeshyUI/Resources/Localizable.xcstrings'
@@ -262,6 +264,11 @@ jobs:
       # les catalogues iOS. Pur Node, aucun SDK Android requis.
       - name: Cliquet du texte natif (épure)
         run: node --test scripts/__tests__/check-verbosity-native.test.mjs && node scripts/check-verbosity-native.mjs
+
+      # #25089 — toute lecture d'une colonne Room en enum a son repli : la liste des sites se DÉRIVE des
+      # entités `@Entity` et de leurs colonnes, aucune n'est nommée dans la garde. Pur Node, aucun SDK requis.
+      - name: Repli des colonnes Room lues en enum
+        run: node scripts/check-room-enum-column-fallback.mjs --self-test && node scripts/check-room-enum-column-fallback.mjs
 
       # #13404 — témoins du contrôle de la release minifiée (job release-r8 ci-dessous). Pur Python.
       - name: Témoins du contrôle R8
