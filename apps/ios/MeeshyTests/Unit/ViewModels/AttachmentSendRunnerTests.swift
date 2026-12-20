@@ -128,7 +128,10 @@ final class AttachmentSendRunnerTests: XCTestCase {
     private let place = SharedPlace(latitude: 48.85, longitude: 2.35, name: "Paris")
     private let failureToast = "Échec de l'envoi de la pièce jointe"
 
-    private func makeSUT(online: Bool = true, hasSession: Bool = true, localFilePoll: Duration = .seconds(5)) -> Fixture {
+    private func makeSUT(
+        online: Bool = true, hasSession: Bool = true, localFilePoll: Duration = .seconds(5),
+        linkOrigins: @escaping @MainActor ([String: String]) -> Void = { _ in }
+    ) -> Fixture {
         let journal = Journal()
         let host = MockAttachmentSendHost(journal: journal)
         let uploader = MockMediaGroupUploader(journal: journal)
@@ -144,7 +147,11 @@ final class AttachmentSendRunnerTests: XCTestCase {
             callbacks: AttachmentSendCallbacks(
                 restorePlace: { _, sent in journal.add("restorePlace:\(sent)") },
                 setProgress: { _, _, _ in },
-                abortUpload: { journal.add("abort") }
+                abortUpload: { journal.add("abort") },
+                linkOrigins: { serverIds in
+                    journal.add("origins:\(serverIds.keys.sorted().joined(separator: ","))")
+                    linkOrigins(serverIds)
+                }
             ),
             network: network,
             uploadSession: { _ in hasSession ? session : nil },
@@ -190,6 +197,50 @@ final class AttachmentSendRunnerTests: XCTestCase {
             replyToId: relation.replyToId, protection: protection, language: "fr",
             currentUserId: "me", guestAllowedKinds: [.image]
         )
+    }
+
+    func test_run_uploadedGroup_linksLibraryPiecesToTheirServerIdsBeforeSending() async throws {
+        let suite = "AttachmentSendRunnerTests.origins.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let ledger = SentMediaOriginLedger(defaults: defaults)
+        let libraryAssetLinks = ["a1": "asset-A", "elsewhere": "asset-Z"]
+        let fx = makeSUT(linkOrigins: { serverIds in
+            ledger.link(GallerySaveLaw.originLinks(serverIdsByLocalId: serverIds, libraryAssetLinks: libraryAssetLinks))
+        })
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1", "a2"])]))
+
+        XCTAssertEqual(fx.journal.entries, ["upload:t1", "origins:a1,a2", "send:t1", "succeeded"])
+        XCTAssertEqual(ledger.originAssetId(forAttachment: "srv_a1"), "asset-A")
+        XCTAssertNil(ledger.originAssetId(forAttachment: "srv_a2"))
+        XCTAssertNil(ledger.originAssetId(forAttachment: "a1"))
+    }
+
+    func test_run_eachGroup_linksOnlyItsOwnPieces() async {
+        var linked: [[String: String]] = []
+        let fx = makeSUT(linkOrigins: { linked.append($0) })
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"]), send("t2", attachmentIds: ["b1"])]))
+
+        XCTAssertEqual(linked, [["a1": "srv_a1"], ["b1": "srv_b1"]])
+    }
+
+    func test_run_failedUpload_linksNoOrigin() async {
+        let fx = makeSUT()
+        fx.uploader.failures["t1"] = UploadBoom()
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"])]))
+
+        XCTAssertFalse(fx.journal.entries.contains { $0.hasPrefix("origins:") })
+    }
+
+    func test_run_offline_linksNoOrigin() async {
+        let fx = makeSUT(online: false)
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"])]))
+
+        XCTAssertFalse(fx.journal.entries.contains { $0.hasPrefix("origins:") })
     }
 
     func test_run_uploadsGroupsInPlanOrder_andSendsEachWithItsTempId() async {

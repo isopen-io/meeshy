@@ -49,6 +49,7 @@ struct AttachmentSendCallbacks {
     var setPieceProgress: @MainActor (_ tempId: String, _ piece: String, _ sent: Int64, _ total: Int64) -> Void = { _, _, _, _ in }
     /// Offre le chemin d'annulation d'une bulle qui monte, puis le retire (`nil`).
     var offerCancel: @MainActor (_ tempId: String, _ cancel: (@MainActor () -> Void)?) -> Void = { _, _ in }
+    var linkOrigins: @MainActor (_ serverIdsByLocalId: [String: String]) -> Void = { _ in }
 }
 
 @MainActor
@@ -75,6 +76,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
     /// Les bulles dont l'auteur a annulé l'envoi en touchant l'anneau d'une pièce (#25138).
     private var withdrawn: Set<String> = []
     private var uploads: [String: Task<UploadedMediaGroup, any Error>] = [:]
+    private var promotions: [String: [String: String]] = [:]
 
     init(
         host: any AttachmentSendHosting,
@@ -213,6 +215,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         }
         do {
             let uploaded = try await cancellableUpload(send, in: batch, session: session)
+            linkOrigins(of: send.tempId, uploaded: uploaded)
             return await host.send(OutgoingMessage(
                 conversationId: ConversationID(host.conversationId),
                 content: send.group.messageContent,
@@ -243,11 +246,22 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         )
         let host = self.host
         let transcriber = self.transcriber
-        return try await session.uploader.upload(send, items: items, currentUserId: batch.currentUserId) { localId, serverId in
+        var promoted: [String: String] = [:]
+        let uploaded = try await session.uploader.upload(send, items: items, currentUserId: batch.currentUserId) { localId, serverId in
+            promoted[localId] = serverId
             guard let transcription = transcriptions[localId] else { return }
             host.messageTranscriptionsByAttachment[serverId] = transcription.rekeyed(attachmentId: serverId)
             transcriber.discard(attachmentId: localId)
         }
+        promotions[send.tempId] = promoted
+        return uploaded
+    }
+
+    private func linkOrigins(of tempId: String, uploaded: UploadedMediaGroup) {
+        let sent = Set(uploaded.ids)
+        let serverIdsByLocalId = (promotions.removeValue(forKey: tempId) ?? [:]).filter { sent.contains($0.value) }
+        guard !serverIdsByLocalId.isEmpty else { return }
+        callbacks.linkOrigins(serverIdsByLocalId)
     }
 
     /// Attente bornée par le budget d'ENVOI, jamais par le plafond du moteur : au-delà, le
