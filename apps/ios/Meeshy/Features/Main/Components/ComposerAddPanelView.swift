@@ -62,7 +62,8 @@ extension ComposerAddPanelWiring {
         ComposerAddPanelWiring(
             wired: ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: recent != nil, file: true, sources: false,
                                            contact: false, poll: false, location: false, emoji: true, sticker: true),
-            stickers: StickerSheetDestination(diesCut: false) { pose($0) }.receivingReferences { pose(.reference($0)) },
+            stickers: StickerSheetDestination(diesCut: false, posesSceneLinks: true) { pose($0) }
+                .receivingReferences { pose(.reference($0)) },
             emoji: { pose(.emoji($0)) },
             door: { tab in if let source = sceneSource(for: tab) { open(source) } },
             recentPick: recent

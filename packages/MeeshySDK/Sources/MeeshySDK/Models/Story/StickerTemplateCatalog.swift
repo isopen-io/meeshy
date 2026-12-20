@@ -56,10 +56,10 @@ public enum StickerTemplateCatalog {
     /// Ce que la décoration ANCRE à une donnée du monde : un lieu, une heure,
     /// une date, un temps qu'il fait, les mots de l'auteur.
     private static let ancrées: [StickerTemplate] =
-        location + locationMore
+        location + locationMore + locationCard
         + time + timeExtra
         + love + loveExtra
-        + weather + text
+        + weather + text + link
 
     /// Ce qu'elle dit d'une HUMEUR ou d'une intention — rien à remplir, le
     /// gabarit porte son sens entier.

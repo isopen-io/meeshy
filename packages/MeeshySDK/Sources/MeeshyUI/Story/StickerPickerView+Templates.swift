@@ -112,6 +112,8 @@ extension StickerPickerView {
             // Sans mots, rien à poser : la grille est désactivée, ceci est la
             // ceinture.
             if family == .text, (slots[StickerSlotFiller.textSlot] ?? "").isEmpty { return }
+            // Un lien ne se pose qu'avec une adresse qui n'ouvre que le web (#25072).
+            if family == .link, SceneLink.safeURL(slots[SceneLink.urlSlot]) == nil { return }
             usage.noteUse(.template(gabarit))
             onTemplateSelected(gabarit, slots)
             return
@@ -142,6 +144,8 @@ extension StickerPickerView {
             return [:]
         case .text:
             return [StickerSlotFiller.textSlot: typedStickerTextTrimmed]
+        case .link:
+            return linkSlots
         case .location:
             // **Un SPÉCIMEN quand aucun lieu n'est encore connu**.
             // `[:]` rendait dix cadres vides — le dessinateur mesure sur son
@@ -369,7 +373,9 @@ extension StickerPickerView {
                                           slots: [String: String]) -> String {
         // Une VALEUR (« 14:32 ») comme une PROSE (« Bon anniversaire ») se
         // disent : les deux sont ce que la décoration montre.
+        // L'adresse d'un lien ne se dit pas : son titre et son hôte le nomment.
         let valeurs = template.slots
+            .filter { $0.name != SceneLink.urlSlot }
             .compactMap { slots[$0.name] }
             .filter { !$0.isEmpty }
         let nom = templateName(template.id)
