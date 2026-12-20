@@ -128,7 +128,11 @@ final class AttachmentSendRunnerTests: XCTestCase {
     private let place = SharedPlace(latitude: 48.85, longitude: 2.35, name: "Paris")
     private let failureToast = "Échec de l'envoi de la pièce jointe"
 
-    private func makeSUT(online: Bool = true, hasSession: Bool = true, localFilePoll: Duration = .seconds(5)) -> Fixture {
+    private func makeSUT(
+        online: Bool = true, hasSession: Bool = true, localFilePoll: Duration = .seconds(5),
+        journalsOrigins: Bool = false,
+        linkOrigins: @escaping @MainActor ([String: String]) -> Void = { _ in }
+    ) -> Fixture {
         let journal = Journal()
         let host = MockAttachmentSendHost(journal: journal)
         let uploader = MockMediaGroupUploader(journal: journal)
@@ -144,7 +148,11 @@ final class AttachmentSendRunnerTests: XCTestCase {
             callbacks: AttachmentSendCallbacks(
                 restorePlace: { _, sent in journal.add("restorePlace:\(sent)") },
                 setProgress: { _, _, _ in },
-                abortUpload: { journal.add("abort") }
+                abortUpload: { journal.add("abort") },
+                linkOrigins: { serverIds in
+                    if journalsOrigins { journal.add("origins:\(serverIds.keys.sorted().joined(separator: ","))") }
+                    linkOrigins(serverIds)
+                }
             ),
             network: network,
             uploadSession: { _ in hasSession ? session : nil },
@@ -190,6 +198,50 @@ final class AttachmentSendRunnerTests: XCTestCase {
             replyToId: relation.replyToId, protection: protection, language: "fr",
             currentUserId: "me", guestAllowedKinds: [.image]
         )
+    }
+
+    func test_run_uploadedGroup_linksLibraryPiecesToTheirServerIdsBeforeSending() async throws {
+        let suite = "AttachmentSendRunnerTests.origins.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let ledger = SentMediaOriginLedger(defaults: defaults)
+        let libraryAssetLinks = ["a1": "asset-A", "elsewhere": "asset-Z"]
+        let fx = makeSUT(journalsOrigins: true, linkOrigins: { serverIds in
+            ledger.link(GallerySaveLaw.originLinks(serverIdsByLocalId: serverIds, libraryAssetLinks: libraryAssetLinks))
+        })
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1", "a2"])]))
+
+        XCTAssertEqual(fx.journal.entries, ["upload:t1", "origins:a1,a2", "send:t1", "succeeded"])
+        XCTAssertEqual(ledger.originAssetId(forAttachment: "srv_a1"), "asset-A")
+        XCTAssertNil(ledger.originAssetId(forAttachment: "srv_a2"))
+        XCTAssertNil(ledger.originAssetId(forAttachment: "a1"))
+    }
+
+    func test_run_eachGroup_linksOnlyItsOwnPieces() async {
+        var linked: [[String: String]] = []
+        let fx = makeSUT(linkOrigins: { linked.append($0) })
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"]), send("t2", attachmentIds: ["b1"])]))
+
+        XCTAssertEqual(linked, [["a1": "srv_a1"], ["b1": "srv_b1"]])
+    }
+
+    func test_run_failedUpload_linksNoOrigin() async {
+        let fx = makeSUT(journalsOrigins: true)
+        fx.uploader.failures["t1"] = UploadBoom()
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"])]))
+
+        XCTAssertFalse(fx.journal.entries.contains { $0.hasPrefix("origins:") })
+    }
+
+    func test_run_offline_linksNoOrigin() async {
+        let fx = makeSUT(online: false, journalsOrigins: true)
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"])]))
+
+        XCTAssertFalse(fx.journal.entries.contains { $0.hasPrefix("origins:") })
     }
 
     func test_run_uploadsGroupsInPlanOrder_andSendsEachWithItsTempId() async {
@@ -655,5 +707,231 @@ extension AttachmentSendRunnerTests {
 
         let removed = await waitUntilGone(url)
         XCTAssertTrue(removed)
+    }
+}
+
+// MARK: - Toucher l'anneau d'une pièce annule l'envoi de sa bulle (#25138)
+
+/// Un téléversement qui ne finit que si on l'annule : il rend alors l'erreur que `URLSession`
+/// rend pour une requête annulée, qui n'est PAS `CancellationError`.
+@MainActor
+private final class HangingUploader: MediaGroupUploading {
+    var onStart: @MainActor () -> Void = {}
+    private(set) var wasCancelled = false
+
+    func upload(
+        _ send: OutgoingMediaGroup,
+        items: [MediaGroupUploadItem],
+        currentUserId: String,
+        didPromote: @MainActor (String, String) -> Void
+    ) async throws -> UploadedMediaGroup {
+        onStart()
+        while !Task.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000) }
+        wasCancelled = true
+        throw URLError(.cancelled)
+    }
+}
+
+/// Publie, pendant la montée, une ligne étiquetée par pièce du groupe.
+@MainActor
+private final class PieceEmittingUploader: MediaGroupUploading {
+    let subject: PassthroughSubject<UploadQueueProgress, Never>
+    let sentByPiece: [Int64]
+
+    init(subject: PassthroughSubject<UploadQueueProgress, Never>, sentByPiece: [Int64]) {
+        self.subject = subject
+        self.sentByPiece = sentByPiece
+    }
+
+    func upload(
+        _ send: OutgoingMediaGroup,
+        items: [MediaGroupUploadItem],
+        currentUserId: String,
+        didPromote: @MainActor (String, String) -> Void
+    ) async throws -> UploadedMediaGroup {
+        let files = zip(items, sentByPiece).map { item, sent in
+            FileUploadProgress(
+                fileId: item.attachmentId, fileName: item.attachmentId, fileSize: 100, status: .uploading,
+                percentage: Double(sent), bytesUploaded: sent, error: nil, attachmentId: nil,
+                tag: PieceTransferLaw.uploadKey(ofFile: item.fileURL)
+            )
+        }
+        let uploaded = sentByPiece.reduce(0, +)
+        subject.send(UploadQueueProgress(
+            files: files, totalFiles: items.count, completedFiles: 0,
+            totalBytes: Int64(items.count) * 100, uploadedBytes: uploaded, globalPercentage: 0
+        ))
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        return UploadedMediaGroup(ids: [], attachments: [])
+    }
+}
+
+@MainActor
+private final class CancelOffers {
+    var handlers: [String: @MainActor () -> Void] = [:]
+    var log: [String] = []
+
+    func record(_ tempId: String, _ cancel: (@MainActor () -> Void)?) {
+        handlers[tempId] = cancel
+        log.append("\(cancel == nil ? "withdraw" : "offer"):\(tempId)")
+    }
+
+    func touchRing(of tempId: String) { handlers[tempId]?() }
+}
+
+extension AttachmentSendRunnerTests {
+
+    private struct CancelFixture {
+        let runner: AttachmentSendRunner
+        let host: MockAttachmentSendHost
+        let offers: CancelOffers
+        let journal: Journal
+    }
+
+    private func cancelSUT(uploader: any MediaGroupUploading) -> CancelFixture {
+        let journal = Journal()
+        let host = MockAttachmentSendHost(journal: journal)
+        let offers = CancelOffers()
+        let runner = AttachmentSendRunner(
+            host: host,
+            callbacks: AttachmentSendCallbacks(
+                restorePlace: { _, _ in },
+                setProgress: { _, _, _ in },
+                abortUpload: {},
+                offerCancel: { tempId, cancel in offers.record(tempId, cancel) }
+            ),
+            network: FakeNetworkMonitor(isOnline: true),
+            uploadSession: { _ in
+                AttachmentUploadSession(
+                    uploader: uploader,
+                    progress: Empty<UploadQueueProgress, Never>(completeImmediately: false).eraseToAnyPublisher()
+                )
+            },
+            outbox: { _, _ in MockAttachmentGroupQueue(journal: journal) },
+            transcriber: FakeVoiceTranscriber(),
+            feedback: SpyFeedback(journal: journal)
+        )
+        return CancelFixture(runner: runner, host: host, offers: offers, journal: journal)
+    }
+
+    /// LE témoin de l'annulation : l'envoi s'arrête, la bulle rejoint « non envoyé » par le
+    /// chemin des envois échoués, et rien ne la renvoie tout seul.
+    func test_run_ringTouchedWhileUploading_stopsTheUpload_andLeavesTheBubbleUnsent() async {
+        let uploader = HangingUploader()
+        let fx = cancelSUT(uploader: uploader)
+        uploader.onStart = { fx.offers.touchRing(of: "t1") }
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"])]))
+
+        XCTAssertTrue(uploader.wasCancelled)
+        XCTAssertEqual(fx.journal.entries, ["markFailed:t1:\(PieceTransferCopy.sendCancelled)"],
+                       "ni file durable, ni échec enregistré, ni toast : l'auteur a choisi")
+        XCTAssertTrue(fx.host.sent.isEmpty)
+        XCTAssertNil(fx.offers.handlers["t1"], "une bulle annulée n'offre plus d'annulation")
+    }
+
+    /// Une bulle du lot annulée AVANT son tour ne monte jamais ; les autres partent.
+    func test_run_ringTouchedBeforeItsTurn_skipsThatBubble_andSendsTheOthers() async {
+        let journal = Journal()
+        let fx = cancelSUT(uploader: MockMediaGroupUploader(journal: journal))
+        fx.host.acceptsSend = { outgoing in
+            if outgoing.reusedClientMessageId?.rawValue == "t1" { fx.offers.touchRing(of: "t2") }
+            return true
+        }
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a"]), send("t2", attachmentIds: ["b"])]))
+
+        XCTAssertEqual(journal.entries, ["upload:t1"])
+        XCTAssertEqual(fx.host.sent.map { $0.reusedClientMessageId?.rawValue }, ["t1"])
+        XCTAssertEqual(fx.journal.entries, ["send:t1", "markFailed:t2:\(PieceTransferCopy.sendCancelled)", "succeeded"])
+    }
+
+    /// Une fois le message remis au serveur, l'anneau n'annule plus rien.
+    func test_run_messageHandedToTheServer_noLongerOffersCancel() async {
+        let fx = cancelSUT(uploader: MockMediaGroupUploader(journal: Journal()))
+        fx.host.acceptsSend = { _ in
+            fx.offers.log.append("send")
+            return true
+        }
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a"])]))
+
+        XCTAssertEqual(Array(fx.offers.log.prefix(3)), ["offer:t1", "withdraw:t1", "send"])
+        XCTAssertNil(fx.offers.handlers["t1"])
+    }
+
+    /// Un vrai échec dans le même lot garde son toast : seul un lot ENTIÈREMENT annulé se tait.
+    func test_run_oneBubbleCancelledAndOneFailed_stillTellsTheFailure() async {
+        let journal = Journal()
+        let uploader = MockMediaGroupUploader(journal: journal)
+        uploader.failures["t1"] = UploadBoom()
+        let fx = cancelSUT(uploader: uploader)
+        let queue = MockAttachmentGroupQueue(journal: fx.journal)
+        queue.requeueResult = false
+        let runner = AttachmentSendRunner(
+            host: fx.host,
+            callbacks: AttachmentSendCallbacks(
+                restorePlace: { _, _ in }, setProgress: { _, _, _ in }, abortUpload: {},
+                offerCancel: { tempId, cancel in
+                    fx.offers.handlers[tempId] = cancel
+                    if tempId == "t2", cancel != nil { cancel?() }
+                }
+            ),
+            network: FakeNetworkMonitor(isOnline: true),
+            uploadSession: { _ in
+                AttachmentUploadSession(
+                    uploader: uploader,
+                    progress: Empty<UploadQueueProgress, Never>(completeImmediately: false).eraseToAnyPublisher()
+                )
+            },
+            outbox: { _, _ in queue },
+            transcriber: FakeVoiceTranscriber(),
+            feedback: SpyFeedback(journal: fx.journal)
+        )
+
+        await runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a"]), send("t2", attachmentIds: ["b"])]))
+
+        XCTAssertTrue(fx.journal.entries.contains("recordFailure:t1"))
+        XCTAssertTrue(fx.journal.entries.contains("markFailed:t2:\(PieceTransferCopy.sendCancelled)"))
+        XCTAssertEqual(Array(fx.journal.entries.suffix(2)), ["failed", "toast:Échec de l'envoi de la pièce jointe"])
+    }
+
+    /// Dans une grille, chaque pièce reçoit SES octets, sous la clé de son fichier local.
+    func test_run_taggedTransportLines_reachEachPieceOfTheBubble() async throws {
+        let store = MessageUploadProgressStore()
+        store.begin(["t_grid"])
+        let subject = PassthroughSubject<UploadQueueProgress, Never>()
+        let journal = Journal()
+        let runner = AttachmentSendRunner(
+            host: MockAttachmentSendHost(journal: journal),
+            callbacks: AttachmentSendCallbacks(
+                restorePlace: { _, _ in },
+                setProgress: { tempId, sent, total in store.report(sent: sent, total: total, for: tempId) },
+                abortUpload: {},
+                setPieceProgress: { tempId, piece, sent, total in
+                    store.report(piece: piece, sent: sent, total: total, for: tempId)
+                }
+            ),
+            network: FakeNetworkMonitor(isOnline: true),
+            uploadSession: { _ in
+                AttachmentUploadSession(
+                    uploader: PieceEmittingUploader(subject: subject, sentByPiece: [70, 20]),
+                    progress: subject.eraseToAnyPublisher()
+                )
+            },
+            outbox: { _, _ in MockAttachmentGroupQueue(journal: journal) },
+            transcriber: FakeVoiceTranscriber(),
+            feedback: SpyFeedback(journal: journal)
+        )
+        let batch = makeBatch(sends: [send("t_grid", attachmentIds: ["p1", "p2"])])
+
+        await runner.run(batch)
+
+        let bubble = try XCTUnwrap(store.progress(for: "t_grid"))
+        let first = PieceTransferLaw.uploadKey(ofFile: try XCTUnwrap(batch.mediaFiles["p1"]))
+        let second = PieceTransferLaw.uploadKey(ofFile: try XCTUnwrap(batch.mediaFiles["p2"]))
+        XCTAssertEqual(bubble.piece(for: first).bytes, TransferBytes(done: 70, total: 100))
+        XCTAssertEqual(bubble.piece(for: second).bytes, TransferBytes(done: 20, total: 100))
+        XCTAssertEqual(bubble.bytes, TransferBytes(done: 90, total: 200))
     }
 }

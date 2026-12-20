@@ -36,6 +36,19 @@ final class ConversationMediaHandler {
         Array(messages.suffix(30).filter { !$0.attachments.isEmpty && !$0.holdsViewOnce })
     }
 
+    /// Le plein format d'une image ou d'un audio part par le registre des
+    /// téléchargements (#25139) : la pièce qui le montre porte son anneau, et
+    /// une surface qui le demande ensuite rejoint ce transfert au lieu d'en ouvrir un second.
+    private static func prefetchThroughCenter(
+        _ urlString: String,
+        size: Int64,
+        kind: AttachmentDownloadCenter.CacheStoreKind
+    ) async {
+        await MainActor.run {
+            AttachmentDownloadCenter.shared.prefetch(urlString: urlString, expectedSize: size, cacheStore: kind)
+        }
+    }
+
     func prefetchRecentMedia() {
         inFlightTask?.cancel()
         let snapshot = Self.prefetchCandidates(state.messages)
@@ -73,7 +86,8 @@ final class ConversationMediaHandler {
                             }
                             if !attachment.fileUrl.isEmpty,
                                let resolved = MeeshyConfig.resolveMediaURL(attachment.fileUrl)?.absoluteString {
-                                group.addTask { _ = await imageStore.image(for: resolved) }
+                                let size = Int64(attachment.fileSize)
+                                group.addTask { await Self.prefetchThroughCenter(resolved, size: size, kind: .image) }
                             }
                         case .video:
                             guard allowVideo || isSmall(attachment) else { continue }
@@ -88,7 +102,8 @@ final class ConversationMediaHandler {
                             guard allowAudio else { continue }
                             if !attachment.fileUrl.isEmpty,
                                let resolved = MeeshyConfig.resolveMediaURL(attachment.fileUrl)?.absoluteString {
-                                group.addTask { _ = try? await CacheCoordinator.shared.audio.data(for: resolved) }
+                                let size = Int64(attachment.fileSize)
+                                group.addTask { await Self.prefetchThroughCenter(resolved, size: size, kind: .audio) }
                             }
                         default:
                             break

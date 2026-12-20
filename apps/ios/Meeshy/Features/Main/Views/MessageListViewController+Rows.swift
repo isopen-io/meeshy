@@ -205,7 +205,7 @@ extension MessageListViewController {
         isFirstInGroup: Bool
     ) -> FocalRowInput {
         let record = store.message(for: localId)
-        let isOptimistic = record.map { MessageListViewController.optimisticStates.contains($0.state) } ?? false
+        let isOptimistic = record.map { MessageSendLanding.dimsRow(state: $0.state) } ?? false
         let isMine = message.isMe
         let senderId = message.senderId
         let languageSelection = inputs.languageSelection

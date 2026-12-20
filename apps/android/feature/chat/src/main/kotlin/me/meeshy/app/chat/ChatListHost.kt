@@ -120,6 +120,7 @@ internal fun ChatListHost(
     }
     // Script / Focal : la rangée plate d'iOS (`FocalRow`) ; Bulles, Résumé, Rivière : la bulle.
     val flatRows = ThreadRowMux.rendering(host.readingMode?.state?.mode) == ThreadRowRendering.Flat
+    val threadSettle = remember(listState) { ThreadSettleState(listState) }
     val scope = rememberCoroutineScope()
     // Async OpenGraph link previews: one screen-scoped store dedupes fetches across bubbles and
     // dies with the screen (its cache is discarded on logout/leave — nothing leaks to the next
@@ -188,9 +189,14 @@ internal fun ChatListHost(
             orientation = orientation,
         )
         if (isOwnMessage || nearBottom) {
-            listState.animateScrollToItem(
-                ChatScrollGeometry.bottomIndex(listItems.lastIndex, orientation),
-            )
+            val bottom = ChatScrollGeometry.bottomIndex(listItems.lastIndex, orientation)
+            // #25181 — un message arrivé en temps réel se cale par la pose : le fil le rejoint d'un coup.
+            if (threadSettle.landsArrival) {
+                listState.scrollToItem(bottom)
+                threadSettle.remeasured()
+            } else {
+                listState.animateScrollToItem(bottom)
+            }
         }
     }
 
@@ -568,6 +574,8 @@ internal fun ChatListHost(
                     modifier = Modifier.weight(1f),
                     topInset = listTopInset,
                     bottomInset = bottomInset + typingReserve,
+                    settle = threadSettle,
+                    flatRows = flatRows,
                 ) { item ->
                     val row: @Composable (Boolean, Float) -> Unit = { elected, scale -> ChatListRow(
                         item = item,

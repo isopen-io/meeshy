@@ -43,7 +43,6 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyGlassButtonFace
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyGlassTone
-import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.component.viewer.VideoFirstFrameExtractor
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshyContentTransform
@@ -146,12 +145,15 @@ internal fun VideoPoster(video: BubbleVideo) {
     }
 }
 
-private enum class VideoBadgeFace { Play, Downloading, Failed, Idle }
+private enum class VideoBadgeFace { Play, Transferring, Failed, Idle }
 
 /**
  * L'état de la vidéo, au centre du poster : le disque lecture de verre du kit, l'anneau de téléchargement du kit, ou la
  * pastille « à télécharger » / « indisponible ». Un état remplace l'autre par le rebond Meeshy. Décoratif : la bulle
  * entière est le bouton nommé. La case d'une grille le monte aussi, en [size] réduite sur une demi-hauteur.
+ *
+ * **Une vidéo qui PART montre l'anneau d'envoi, pas Play** (#25140) : les octets en vol de son téléversement se lisent
+ * ICI ([rememberPieceUpload]), si bien que seul ce badge recompose pendant l'envoi — jamais la bulle ni le poster.
  */
 @Composable
 internal fun BoxScope.VideoStateBadge(
@@ -160,10 +162,12 @@ internal fun BoxScope.VideoStateBadge(
     size: MeeshyGlassButtonSize = MeeshyGlassButtonSize.S44,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val upload = rememberPieceUpload(video.attachmentId)
+    val shown = if (upload != null) PieceBadge.Uploading(upload.sent, upload.total) else badge
     val face = when {
-        video.isOnDevice || badge is PieceBadge.None || badge is PieceBadge.Ready || badge is PieceBadge.Sealed -> VideoBadgeFace.Play
-        badge is PieceBadge.Downloading -> VideoBadgeFace.Downloading
-        badge is PieceBadge.Failed -> VideoBadgeFace.Failed
+        shown is PieceBadge.Uploading || shown is PieceBadge.Downloading -> VideoBadgeFace.Transferring
+        video.isOnDevice || shown is PieceBadge.None || shown is PieceBadge.Ready || shown is PieceBadge.Sealed -> VideoBadgeFace.Play
+        shown is PieceBadge.Failed -> VideoBadgeFace.Failed
         else -> VideoBadgeFace.Idle
     }
     AnimatedContent(
@@ -172,27 +176,21 @@ internal fun BoxScope.VideoStateBadge(
         transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
         contentAlignment = Alignment.Center,
         label = "bubbleVideoStateBadge",
-    ) { shown ->
-        when (shown) {
+    ) { faceShown ->
+        when (faceShown) {
             VideoBadgeFace.Play -> MeeshyGlassButtonFace(
                 icon = MeeshyIcons.Play,
                 size = size,
                 tone = MeeshyGlassTone.Deep,
                 modifier = Modifier.clearAndSetSemantics { },
             )
-            VideoBadgeFace.Downloading -> {
-                val percent = (badge as? PieceBadge.Downloading)?.percent
-                MeeshyProgressRing(
-                    progress = percent?.let { it / 100f },
-                    label = null,
-                    diameter = size.diameterDp.dp,
-                    sweeps = percent == null,
-                    scrim = true,
-                    tone = MeeshyGlassTone.Deep,
-                )
-            }
+            VideoBadgeFace.Transferring -> PieceTransferRing(
+                badge = shown,
+                diameter = size.diameterDp.dp,
+                showsBytes = size == MeeshyGlassButtonSize.S44,
+            )
             VideoBadgeFace.Failed -> VideoBadgePill(stringResource(R.string.media_video_unavailable_retry))
-            VideoBadgeFace.Idle -> VideoBadgePill("↓ " + ((badge as? PieceBadge.Idle)?.sizeBytes?.let { formatFileSize(it) } ?: ""))
+            VideoBadgeFace.Idle -> VideoBadgePill("↓ " + ((shown as? PieceBadge.Idle)?.sizeBytes?.let { formatFileSize(it) } ?: ""))
         }
     }
 }

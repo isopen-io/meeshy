@@ -63,7 +63,8 @@ extension MessageListViewController {
             lastConversationStartFingerprint = startFingerprint
         }
         reconfigureVisibleItems(itemsToReconfigure, in: &snapshot)
-        arrivalMotion.arm(previous: previousSnapshotCount == 0 ? [] : previousItems, newestFirst: messageItems, store: store)
+        arrivalMotion.arm(previous: previousSnapshotCount == 0 ? [] : previousItems, newestFirst: messageItems, store: store,
+                          landing: MessageSendLanding.Site(senderId: currentUserId, list: collectionView, usesFlatRow: readingMode.usesFlatRow))
         let shouldAutoScroll = noteArrival(messageItems: messageItems, previousItems: previousItems, showTyping: showTyping)
         PerfSignpost.signposter.endInterval("snapshot.build", _buildState)
         // ROULEAU: aucune animation d'insertion ni de suppression; seule l'entrée du dernier arrivé se joue sur SA cellule (#11223).
@@ -115,19 +116,21 @@ extension MessageListViewController {
             && previousSnapshotCount > 0
             && newestItem != previousNewestItem
             && newestItem.map { !previousItems.contains($0) } ?? false
-        let typingJustAppeared = showTyping && !previouslyShowedTyping
-        let isGestureOrMomentumActive = collectionView.isDragging
-            || collectionView.isDecelerating
-            || collectionView.isTracking
-        // Jamais de `scrollToBottom` pendant un geste ni un momentum : il tuerait la décélération.
-        let shouldAutoScroll = (hasGenuinelyNewMessages || typingJustAppeared)
-            && isCurrentlyNearBottom
-            && !isGestureOrMomentumActive
-        let newestIsOwnMessage: Bool = {
-            guard case .message(let localId) = newestItem,
-                  let record = store.message(for: localId) else { return false }
-            return record.senderId == currentUserId
+        let newestRecord: MessageRecord? = {
+            guard case .message(let localId) = newestItem else { return nil }
+            return store.message(for: localId)
         }()
+        let newestIsOwnMessage = newestRecord?.senderId == currentUserId
+        let shouldAutoScroll = MessageSendLanding.followsThread(
+            arrived: hasGenuinelyNewMessages,
+            typingAppeared: showTyping && !previouslyShowedTyping,
+            isLocalSend: newestRecord.map {
+                MessageSendLanding.isLocalSend(senderId: $0.senderId, viewerId: currentUserId, state: $0.state)
+            } ?? false,
+            isNearBottom: isCurrentlyNearBottom,
+            isFingerDown: collectionView.isTracking,
+            isCoasting: collectionView.isDragging || collectionView.isDecelerating
+        )
         if hasGenuinelyNewMessages && !isCurrentlyNearBottom && !newestIsOwnMessage {
             pendingUnreadCount += delta
             onNewMessagesBadge?(pendingUnreadCount)

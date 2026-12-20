@@ -31,6 +31,9 @@ struct BubbleAttachmentView: View {
     var onOpenVideo: ((MessageAttachment) -> Void)? = nil
     /// #13622 — ce que la conversation permet à une carte de visite de résoudre.
     var contactCardScope: ContactCardResolutionScope = .unknown
+    /// L'accusé du message qui porte la pièce : un document encore local dit
+    /// sur sa carte qu'il monte ou qu'il a échoué (#25138).
+    var messageDeliveryStatus: Message.DeliveryStatus = .sent
 
     var body: some View {
         switch attachment.type {
@@ -95,24 +98,8 @@ struct BubbleAttachmentView: View {
             // Une vCard n'est pas un document : c'est une carte de visite
             // (#8101). Testée AVANT la détection de code, qui lirait le
             // `text/vcard` comme du texte brut.
-            if attachment.isContactCard {
-                ContactCardView(attachment: attachment, isMe: isMe, accentHex: accentHex, scope: contactCardScope)
-                    .equatable()
-            } else if let lang = CodeLanguage.detect(fileName: attachment.originalName, mimeType: attachment.mimeType) {
-                CodeViewerView(
-                    attachment: attachment,
-                    language: lang,
-                    context: .messageBubble,
-                    accentColor: accentHex
-                )
-            } else {
-                DocumentViewerView(
-                    attachment: attachment,
-                    context: .messageBubble,
-                    accentColor: accentHex,
-                    isMe: isMe
-                )
-            }
+            fileCard.modifier(PieceUploadOverlay(attachment: attachment, accentColor: accentHex, deliveryStatus: messageDeliveryStatus))
+                .modifier(PieceDownloadOverlay(attachment: attachment, accentColor: accentHex, enabled: isDocumentCard))
 
         case .location:
             // Rendu unique (Task 14): `SharedPlace` reste le
@@ -136,6 +123,33 @@ struct BubbleAttachmentView: View {
                     }
                 )
             }
+        }
+    }
+
+    private var isDocumentCard: Bool {
+        !attachment.isContactCard
+            && CodeLanguage.detect(fileName: attachment.originalName, mimeType: attachment.mimeType) == nil
+    }
+
+    @ViewBuilder
+    private var fileCard: some View {
+        if attachment.isContactCard {
+            ContactCardView(attachment: attachment, isMe: isMe, accentHex: accentHex, scope: contactCardScope)
+                .equatable()
+        } else if let lang = CodeLanguage.detect(fileName: attachment.originalName, mimeType: attachment.mimeType) {
+            CodeViewerView(
+                attachment: attachment,
+                language: lang,
+                context: .messageBubble,
+                accentColor: accentHex
+            )
+        } else {
+            DocumentViewerView(
+                attachment: attachment,
+                context: .messageBubble,
+                accentColor: accentHex,
+                isMe: isMe
+            )
         }
     }
 }

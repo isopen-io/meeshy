@@ -67,6 +67,7 @@ import me.meeshy.ui.component.bubble.BubblePolicyImage
 import me.meeshy.ui.component.bubble.BubbleVideo
 import me.meeshy.ui.component.bubble.LocalBubbleFileTransfers
 import me.meeshy.ui.component.bubble.MediaConsumptionProgressBar
+import me.meeshy.ui.component.bubble.PieceUploadOverlay
 import me.meeshy.ui.component.bubble.VideoStateBadge
 import me.meeshy.ui.component.bubble.VideoPoster
 import me.meeshy.ui.component.bubble.bubbleImageContentDescription
@@ -280,6 +281,9 @@ private fun FocalGridCell(
             exit = meeshyReducedFadeOut(),
         ) {
             lastVeil.shown?.let { FocalCellVeilOverlay(it) }
+        }
+        if (visual is FocalVisual.Photo && protection == FocalMediaProtectionState.None) {
+            PieceUploadOverlay(visual.attachmentId)
         }
         if (visual is FocalVisual.Clip && protection == FocalMediaProtectionState.None && showsBadges) {
             VideoStateBadge(

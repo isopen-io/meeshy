@@ -64,6 +64,7 @@ struct MediaSaveFlowModifier: ViewModifier {
                     .ignoresSafeArea()
             }
             .modifier(KernelKeepFlowModifier(coordinator: coordinator))
+            .modifier(AlreadyInPhoneFlowModifier(coordinator: coordinator))
             .overlay(alignment: .center) {
                 // Préparer un média marqué n'est pas instantané : graver le
                 // filigrane dans une vidéo la ré-encode. Sans cet indicateur,
@@ -80,8 +81,7 @@ struct MediaSaveFlowModifier: ViewModifier {
                 case .saved(let destination):
                     FeedbackToastManager.shared.showSuccess(savedMessage(for: destination))
                 case .alreadyInPhotoLibrary:
-                    FeedbackToastManager.shared.showSuccess(
-                        NSLocalizedString("media.save.alreadyInPhotos", value: "Déjà dans la photothèque", comment: ""))
+                    break
                 case .failed(let message):
                     FeedbackToastManager.shared.showError(message)
                 case nil:
@@ -223,7 +223,8 @@ struct SavableMediaFullscreen<Content: View>: View {
             origin: .transmitted,
             remoteURLString: attachment.fileUrl.isEmpty ? (attachment.thumbnailUrl ?? "") : attachment.fileUrl,
             suggestedFileName: attachment.originalName.isEmpty ? nil : attachment.originalName,
-            attachmentId: attachment.id.isEmpty ? nil : attachment.id
+            attachmentId: attachment.id.isEmpty ? nil : attachment.id,
+            thumbnailURLString: attachment.thumbnailUrl
         ))
     }
 }

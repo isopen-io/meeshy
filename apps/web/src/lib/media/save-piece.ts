@@ -5,6 +5,9 @@ import { currentGallerySaver } from '@/lib/gallery/gallery-saver';
 import { saveToGallery } from '@/lib/gallery/save-to-gallery';
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { browserFileDeliveryHost } from '@/lib/media/file-delivery-host';
+import type { StoreApi } from 'zustand/vanilla';
+import { downloadProgressStore, type DownloadProgressState } from './download-progress';
+import type { DownloadFileDeps } from './download-file';
 
 /**
  * ENREGISTRER UNE PIÈCE (#6303 ; extrait de `viewer-media-actions.tsx` au
@@ -17,6 +20,7 @@ export type NoticeKey = Extract<
   | 'media.viewer.saved'
   | 'media.viewer.already_saved'
   | 'media.viewer.save_failed'
+  | 'media.viewer.save_cancelled'
   | 'media.viewer.offline'
   | 'media.viewer.retry'
   | 'media.viewer.react_failed'
@@ -27,20 +31,40 @@ export type NoticeKey = Extract<
 type Fetched = { readonly status: 'ready'; readonly blob: Blob; readonly fileName: string } | { readonly status: 'failed'; readonly notice: NoticeKey };
 
 /** Ce qu'il faut d'un média pour l'enregistrer : une pièce de message, ou le média d'une publication ou d'une story (#21307). */
-export type SavableMedia = Pick<Attachment, 'id' | 'fileUrl' | 'mimeType' | 'originalName'>;
+export type SavableMedia = Pick<Attachment, 'id' | 'fileUrl' | 'mimeType' | 'originalName'> & { readonly fileSize?: number };
 
-export async function fetchPiece(attachment: SavableMedia): Promise<Fetched> {
+export type FetchPieceOptions = {
+  /** La progression que la tuile lit (#25141) — le store de l'application par défaut. */
+  readonly progress?: StoreApi<DownloadProgressState>;
+  readonly deps?: DownloadFileDeps;
+};
+
+/**
+ * Le téléchargement s'inscrit, pièce par pièce, dans le store que la tuile lit,
+ * avec l'annulation de SA pièce (#25141) : toucher l'anneau sur le contenu
+ * arrête le flux (`signal` de `downloadFile`), sans rien enregistrer.
+ */
+export async function fetchPiece(attachment: SavableMedia, options: FetchPieceOptions = {}): Promise<Fetched> {
   const { downloadFile } = await import('@/lib/media/download-file');
-  const result = await downloadFile({
-    url: attachmentSrc(attachment.fileUrl),
-    fallbackMediaId: attachment.id,
-    deps: { fetchImpl: (input, init) => fetch(input, init), credential: currentCredential },
-    onProgress: () => undefined,
-  });
-  if (result.status === 'ready') {
-    return { status: 'ready', blob: result.blob, fileName: attachment.originalName !== '' ? attachment.originalName : result.fileName };
+  const progress = options.progress ?? downloadProgressStore;
+  const controller = new AbortController();
+  progress.getState().begin(attachment.id, { total: attachment.fileSize ?? 0, cancel: () => controller.abort() });
+  try {
+    const result = await downloadFile({
+      url: attachmentSrc(attachment.fileUrl),
+      fallbackMediaId: attachment.id,
+      deps: options.deps ?? { fetchImpl: (input, init) => fetch(input, init), credential: currentCredential },
+      signal: controller.signal,
+      onProgress: (ratio) => progress.getState().report(attachment.id, ratio),
+    });
+    if (result.status === 'ready') {
+      return { status: 'ready', blob: result.blob, fileName: attachment.originalName !== '' ? attachment.originalName : result.fileName };
+    }
+    if (result.status === 'cancelled') return { status: 'failed', notice: 'media.viewer.save_cancelled' };
+    return { status: 'failed', notice: result.status === 'offline' ? 'media.viewer.offline' : 'media.viewer.save_failed' };
+  } finally {
+    progress.getState().end(attachment.id);
   }
-  return { status: 'failed', notice: result.status === 'offline' ? 'media.viewer.offline' : 'media.viewer.save_failed' };
 }
 
 export async function savePiece(attachment: SavableMedia): Promise<NoticeKey> {

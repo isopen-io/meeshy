@@ -22,6 +22,8 @@ import type { SharedPlace } from './shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { entriesOf, type OutboxState } from './outbox-store';
 import type { SendProgressState } from './send-progress';
+import type { MountedPieces } from './mounted-pieces';
+import { cancellableUpload } from './send-cancel';
 import { uploadPending } from './upload-pending';
 import type { UploadBatchLimits } from './upload-batches';
 import type { TextOrigin } from './paste-route';
@@ -47,6 +49,7 @@ export type SendDeps = ConversationsDeps & {
 
 export type ResumableUploader = (params: PendingProvenance & {
   readonly file: File;
+  readonly signal?: AbortSignal;
   readonly onProgress?: (fraction: number) => void;
 }) => Promise<ApiResult<{ readonly attachmentId: string }>>;
 
@@ -57,6 +60,8 @@ export type SendTransfer = {
   readonly checkpoints?: TusCheckpointStore | null;
   /** Injectable par les témoins ; `uploadMessageAttachment` en production. */
   readonly resumable?: ResumableUploader;
+  /** Les pièces déjà montées d'un envoi interrompu, que le réessai ne renvoie pas (#25141). */
+  readonly mounted?: MountedPieces;
 };
 
 export type Draft = {
@@ -270,8 +275,14 @@ async function uploadPhase(params: {
   if (upload.attachmentIds !== undefined) return upload.attachmentIds;
   if (upload.files.length === 0) return [];
 
-  const pending = await (deps.prepare ?? browserImagePreparer).prepareUploads(upload.files);
-  const uploaded = await uploadPending({ deps, pending, clientMessageId: message.clientMessageId });
+  const uploaded = await cancellableUpload(message.clientMessageId, async (signal) =>
+    uploadPending({
+      deps,
+      pending: await (deps.prepare ?? browserImagePreparer).prepareUploads(upload.files),
+      clientMessageId: message.clientMessageId,
+      signal,
+    }),
+  );
   deps.transfer?.progress.getState().clear(message.clientMessageId);
   if (!uploaded.ok) {
     deps.outbox.getState().markFailed(conversationId, message.clientMessageId, uploaded.failure);
