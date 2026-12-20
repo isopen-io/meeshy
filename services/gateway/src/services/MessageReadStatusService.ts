@@ -1642,7 +1642,7 @@ export class MessageReadStatusService {
   async getMessageReadStatus(
     messageId: string,
     conversationId: string,
-    options: { readonly viewerUserId?: string | null } = {}
+    options: { readonly viewerUserId: string | null }
   ): Promise<{
     messageId: string;
     totalMembers: number;
