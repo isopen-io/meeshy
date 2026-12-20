@@ -1,9 +1,9 @@
-# Un cliquet transverse ne se reconnaît ni à son SUJET, ni au LANGAGE de son dossier
+## Un cliquet transverse ne se reconnaît ni à son SUJET, ni au LANGAGE de son dossier
 
 **Date** : 2026-12-20 · **Lot** : #25058 (cycle 317 de la routine) ·
 **Coût** : un run de CI complet rendu ROUGE, et deux runs iOS sur Mac perdus avec lui.
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 Le lot livrait du Swift (`packages/MeeshySDK`), un script Node
 (`scripts/check-grdb-enum-column-fallback.mjs`), une étape de workflow, et un
@@ -20,7 +20,7 @@ La CI a rendu **rouge** sur
 fichier de `decisions/` doit commencer par `## ` et ne porter **qu'un seul**
 titre `## `. Mon ADR commençait par `# ` et portait huit `##`.
 
-## Pourquoi le raisonnement était faux
+### Pourquoi le raisonnement était faux
 
 Le `CLAUDE.md` racine le dit déjà, et je l'avais lu :
 
@@ -44,7 +44,7 @@ Le signal juste n'était donc pas « quel langage j'écris » mais **« quels
 fichiers mon diff touche, et qui les INVENTORIE ? »** — et personne ne peut
 répondre à cela de tête : c'est la raison d'être de la commande.
 
-## La règle pour la prochaine fois
+### La règle pour la prochaine fois
 
 **Jouer `gates-transverses.mjs` pour les TROIS zones dès qu'un diff ajoute ou
 renomme un fichier, quel qu'en soit le type** — y compris un `.md`, un `.json`,
@@ -57,3 +57,10 @@ avoir gelé l'arbre (leçon du cycle 316). **Un rouge trouvé après le dispatch
 coûte donc pas un rouge : il coûte la volée entière**, dont deux runs iOS qui
 attendaient un runner Mac depuis quarante minutes. Les cliquets transverses se
 jouent AVANT le gel, avec les gardes de domaine, jamais après.
+
+### Post-scriptum : cette leçon a elle-même rougi le cliquet
+
+Le fichier que vous lisez a été écrit avec un titre `#` et des sections `##`, et
+a fait tomber **le même cliquet**, sur l'autre paire qu'il garde
+(`tasks/lessons.md` / `tasks/lessons/`). Écrire la leçon ne l'applique pas :
+la relire contre son propre diff est une étape.
