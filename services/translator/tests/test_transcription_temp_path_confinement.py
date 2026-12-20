@@ -208,3 +208,20 @@ async def test_logs_carry_neither_temp_path_nor_raw_audio_format(
     assert "transcription_temp" not in caplog.text
     assert logged_path.name not in caplog.text
     assert str(temp_root) not in caplog.text
+
+
+@pytest.mark.parametrize("source", SOURCES, ids=SOURCE_IDS)
+async def test_a_temp_name_resolving_outside_the_folder_is_refused_and_published_as_an_error(
+    transcription_service, temp_root, source, monkeypatch
+):
+    escaping = SimpleNamespace(uuid4=lambda: SimpleNamespace(hex="/../../escape"))
+    monkeypatch.setattr(transcription_module, "uuid", escaping)
+    (temp_root / "transcription_temp" / "trans_").mkdir(parents=True)
+
+    socket = await _run({"taskId": "t-guard", "audioFormat": "wav", **source})
+
+    assert not (temp_root / "escape.wav").exists()
+    assert transcription_service.calls == []
+    assert socket.sent == [
+        {**socket.sent[0], "type": "transcription_error", "taskId": "t-guard", "errorCode": "transcription_failed"}
+    ]
