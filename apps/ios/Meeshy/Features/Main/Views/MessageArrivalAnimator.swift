@@ -74,15 +74,40 @@ struct MessageArrivalAnimator {
     /// l'entrée. L'animation est ADDITIVE sur la seule translation : une pose
     /// de layout en plein vol ne la coupe pas, et elle ne touche ni la hauteur
     /// ni l'offset.
+    ///
+    /// **La course est la hauteur FINALE de l'arrivée** (#25132) : `estimate` est
+    /// la hauteur que le layout suppose avant la mesure, `viewportHeight` celle
+    /// de la fenêtre du fil (`MessageArrivalMotion.escortShift`).
     mutating func play(on cell: UICollectionViewCell, item: MessageListItem?,
-                       escorting neighbors: [UICollectionViewCell] = [], now: Date = Date()) {
+                       escorting neighbors: [UICollectionViewCell] = [],
+                       estimate: CGFloat = 0, viewportHeight: CGFloat = 0, now: Date = Date()) {
         guard let armed = pending, item == armed.item else { return }
         pending = nil
         guard MessageArrivalMotion.playsOnDisplay(armedAt: armed.armedAt, now: now) else { return }
         cell.layer.add(Self.entrance(), forKey: Self.animationKey)
-        let shift = cell.bounds.height
+        let escorted = neighbors.filter { $0 !== cell }
+        guard !escorted.isEmpty else { return }
+        let shift = MessageArrivalMotion.escortShift(
+            displayedHeight: cell.bounds.height,
+            estimatedHeight: estimate,
+            viewportHeight: viewportHeight,
+            fittedHeight: { Self.fittedHeight(of: cell) }
+        )
         guard shift > 0 else { return }
-        neighbors.filter { $0 !== cell }.forEach { $0.layer.add(Self.escort(shift: shift), forKey: Self.escortKey) }
+        escorted.forEach { $0.layer.add(Self.escort(shift: shift), forKey: Self.escortKey) }
+    }
+
+    /// La hauteur que le contenu de la cellule demande à SA largeur — la mesure
+    /// qu'UIKit prend pour le self-sizing, lue sur la cellule réelle : ni jumelle
+    /// hors écran, ni cache à périmer quand la largeur ou le mode change.
+    private static func fittedHeight(of cell: UICollectionViewCell) -> CGFloat {
+        let width = cell.bounds.width
+        guard width > 0 else { return 0 }
+        return cell.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
     }
 
     /// Le fil est renversé : une voisine qu'on vient de pousser VERS LE HAUT de
