@@ -13,7 +13,7 @@ import type { PendingAttachment } from '@/lib/send/attachments';
 import { NO_PROTECTION, type ComposeProtection } from '@/lib/send/compose-protection';
 import type { SharedPlace } from '@/lib/send/shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
-import { confirmedCountOf, entriesOf, outboxStore } from '@/lib/send/outbox-store';
+import { confirmedCountOf, entriesOf, outboxStore, shownDeliveryOf } from '@/lib/send/outbox-store';
 import { sendFailureReason } from '@/lib/send/failure-reason';
 import { plaintextWithheld } from '@/lib/send/served-regime';
 import type { Draft } from '@/lib/send/perform-send';
@@ -118,8 +118,10 @@ export function useSend(params: {
   const pending = useMemo(() => entries.map((entry) => entry.message), [entries]);
 
   const deliveryOf = useCallback(
-    (messageId: string): LocalDelivery | undefined =>
-      entries.find((entry) => entry.message.id === messageId)?.delivery,
+    (messageId: string): LocalDelivery | undefined => {
+      const entry = entries.find((e) => e.message.id === messageId);
+      return entry === undefined ? undefined : shownDeliveryOf(entry);
+    },
     [entries],
   );
   const startedAtOf = useCallback(
@@ -210,7 +212,7 @@ export function useSend(params: {
   );
 
   const failedCount = useMemo(
-    () => entries.reduce((count, entry) => (entry.delivery === 'failed' ? count + 1 : count), 0),
+    () => entries.reduce((count, entry) => (shownDeliveryOf(entry) === 'failed' ? count + 1 : count), 0),
     [entries],
   );
   const confirmedCount = useStore(outboxStore, (s) => confirmedCountOf(s, conversationId));
@@ -229,7 +231,7 @@ export function useSend(params: {
          celle-ci était restée EN DUR, en français. La cause aussi (#7740). */
       const language = currentInterfaceLanguage();
       const reason = sendFailureReason(
-        [...entries].reverse().find((entry) => entry.delivery === 'failed')?.lastError,
+        [...entries].reverse().find((entry) => shownDeliveryOf(entry) === 'failed')?.lastError,
         language,
       );
       announce(

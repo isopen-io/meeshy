@@ -30,6 +30,7 @@ import { Glyph } from './glyph';
 import { MaskedAttachment } from './masked-attachment';
 import { MediaDownloadPill, mediaAskLabel, useMediaAsk } from './media-download-ask';
 import { ServedPicture } from './served-picture';
+import { PieceTransfer, type TransferPlacement } from './transfer-badge';
 import { VideoTile } from './video-tile';
 import { useAttachmentMasked } from './view-once-opened';
 
@@ -57,6 +58,7 @@ export function ImageTile({
   fallbackLanguage,
   onOpen,
   isMine = false,
+  transfer,
 }: {
   readonly attachment: Attachment;
   readonly languages: readonly string[];
@@ -65,6 +67,8 @@ export function ImageTile({
   readonly onOpen?: () => void;
   /** Le média est le mien : il ne se « télécharge » jamais (#25136). */
   readonly isMine?: boolean;
+  /** OÙ se lit l'envoi / l'enregistrement de cette pièce (#25141) — absent ⇒ la tuile n'en porte pas (la grille pose le sien sur ses cases). */
+  readonly transfer?: TransferPlacement;
 }) {
   const described = electDescription({ attachment, readerLanguages: languages, displayLanguage, fallbackLanguage });
   const hasDimensions = attachment.width !== undefined && attachment.height !== undefined;
@@ -147,6 +151,7 @@ export function ImageTile({
         img
       )}
       <AttachmentReactionBadge attachment={attachment} />
+      {transfer === undefined ? null : <PieceTransfer attachmentId={attachment.id} placement={transfer} />}
     </figure>
   );
 }
@@ -249,13 +254,15 @@ export const MediaGrid = memo(function MediaGrid({
   const openable = (attachment: Attachment, index: number) =>
     maskedTap !== 'none' && typeof attachment.fileUrl === 'string' && attachment.fileUrl !== '' ? { onOpen: () => onOpen(index) } : {};
   const tap = maskedTap === 'reveal' ? 'reveal' : 'open';
+  /* LE TRANSFERT SE LIT SUR LA TUILE (#25141) : centré en bulle, dans le coin en rangée plate (Focal/Script). */
+  const transferPlace: TransferPlacement = frame === 'tiles' ? 'corner' : 'center';
   if (items.length === 0) return null;
 
   if (items.length === 1) {
     const only = items[0]!;
     if (maskedAttachment(only)) return <MaskedAttachment attachment={only} tap={tap} {...openable(only, 0)} />;
     if (kindOf(only) === 'video') {
-      return <VideoTile attachment={only} solo onExpand={() => onOpen(0)} />;
+      return <VideoTile attachment={only} solo onExpand={() => onOpen(0)} transfer={transferPlace} />;
     }
     return (
       <ImageTile
@@ -264,6 +271,7 @@ export const MediaGrid = memo(function MediaGrid({
         fallbackLanguage={fallbackLanguage}
         onOpen={() => onOpen(0)}
         isMine={isMine}
+        transfer={transferPlace}
         {...(displayLanguage !== undefined ? { displayLanguage } : {})}
       />
     );
@@ -317,6 +325,7 @@ export const MediaGrid = memo(function MediaGrid({
       return (
         <div key={cellKeys[index]} className={CELL_CLASS[frame]} {...cellShape(index)}>
           <VideoTile attachment={attachment} solo={false} onExpand={() => onOpen(index)} />
+          <PieceTransfer attachmentId={attachment.id} placement={transferPlace} />
           {overflowCount > 0 ? <OverflowVeil count={overflowCount} total={items.length} index={index} onOpen={onOpen} /> : null}
         </div>
       );
@@ -333,6 +342,7 @@ export const MediaGrid = memo(function MediaGrid({
           {...(displayLanguage !== undefined ? { displayLanguage } : {})}
         />
         <AttachmentReactionBadge attachment={attachment} />
+        <PieceTransfer attachmentId={attachment.id} placement={transferPlace} />
         {overflowCount > 0 ? <OverflowVeil count={overflowCount} total={items.length} index={index} onOpen={onOpen} /> : null}
       </div>
     );

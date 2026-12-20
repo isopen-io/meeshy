@@ -77,7 +77,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
             row.components(separatedBy: ".opacity(input.isFocused ? 0 : 1)").count - 1, 3,
             "en-tête, ligne basse (drapeaux + réactions) ET colonne méta s'effacent en focus — la bande du bas les remplace"
         )
-        XCTAssertTrue(row.contains("BubbleDeliveryCheck(status: status, isOffline: false, tint: metaTint, readTint: readTint)"), "la coche d'état de réception dans la chip de date")
+        XCTAssertTrue(row.contains("BubbleDeliveryCheck(status: status, isOffline: !NetworkMonitor.shared.isOnline, tint: metaTint, readTint: readTint)"), "la coche d'état de réception dans la chip de date")
     }
 
     /// Hors focus, une TÊTE DE GROUPE doit dater son message par le bas comme

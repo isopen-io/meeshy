@@ -84,9 +84,9 @@ struct FocalRow: View {
         // contenu n'en prend : le contenu reste collé en HAUT, ses espaces
         // internes intacts — jamais centré ni étiré dans le vide.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // Envoi optimiste (matrice §5) : 0,7 d'opacité tant que le gateway
-        // n'a pas accusé. La rangée possède son opacité — `cell.alpha` n'a
-        // pas d'autre écrivain.
+        // 0,7 d'opacité tant que le message ATTEND de partir (`MessageSendLanding.dimsRow`,
+        // #25133) ; en vol, la ligne méta le dit. La rangée possède son opacité —
+        // `cell.alpha` n'a pas d'autre écrivain.
         .opacity(input.isOptimistic ? 0.7 : 1)
         // L'accusé du serveur se fond, il ne claque pas (#24827).
         .meeshyMotion(.morph, value: input.isOptimistic)
@@ -233,6 +233,21 @@ struct FocalRow: View {
         FocalFocusChrome(input: input, actions: actions, focusLift: focusLift)
     }
 
+    /// #25179 — les drapeaux qu'un groupe cède à CE message y paraissent sur
+    /// place, à la fin du geste (`GroupFlagArrival`).
+    private var bottomLine: some View {
+        Group {
+            if mountsBottomLine {
+                flagAndReactionsRow
+                    // En focus, la bande du cadre remplace visuellement cette
+                    // ligne — qui garde sa place (hauteur stable).
+                    .opacity(input.isFocused ? 0 : 1)
+                    .transition(GroupFlagArrival.transition)
+            }
+        }
+        .modifier(GroupFlagArrival(messageId: content.messageId, carriesFlags: input.carriesGroupLanguageFlags))
+    }
+
     /// La PREMIÈRE colonne — la bulle elle-même. La méta vit dans l'autre
     /// colonne, et la ligne basse est conditionnelle.
     @ViewBuilder
@@ -311,12 +326,7 @@ struct FocalRow: View {
             // Pas de réserve sous le texte d'un élu sans ligne basse : la bande ne
             // chevauche pas la dernière ligne, elle se pose ENTIÈRE sous le contenu.
             // La rangée ne change donc pas du tout de hauteur à l'élection.
-            if mountsBottomLine {
-                flagAndReactionsRow
-                    // En focus, la bande du cadre remplace visuellement cette
-                    // ligne — qui garde sa place (hauteur stable).
-                    .opacity(input.isFocused ? 0 : 1)
-            }
+            bottomLine
         }
         // L'effet se pose ICI : AVANT l'étirement ci-dessous, donc sur la
         // largeur NATURELLE du contenu. Posé après, il épouserait la laisse et
@@ -635,7 +645,8 @@ struct FocalRow: View {
                                                      avatarURL: input.senderAvatarURL, accentColor: input.senderColorHex,
                                                      ring: input.senderRing),
                 sentAt: input.sentAt,
-                onShareFile: actions.onShareFile
+                onShareFile: actions.onShareFile,
+                messageDeliveryStatus: content.meta.deliveryStatus ?? .sent
             )
         }
     }

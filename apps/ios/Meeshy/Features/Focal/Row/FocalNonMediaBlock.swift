@@ -68,6 +68,8 @@ struct FocalNonMediaBlock: View, Equatable {
     var locationSender: BubbleLocationSender? = nil
     var sentAt: Date? = nil
     var onShareFile: ((URL) -> Void)? = nil
+    /// L'accusé de la rangée : une pièce encore locale dit sur elle-même qu'elle monte ou a échoué (#25138).
+    var messageDeliveryStatus: Message.DeliveryStatus = .sent
 
     /// Présence d'un lieu, quel que soit le canal (nouveau `location` ou
     /// label de transition `hasSharedPlace` du site d'appel historique).
@@ -76,6 +78,8 @@ struct FocalNonMediaBlock: View, Equatable {
     static func == (lhs: FocalNonMediaBlock, rhs: FocalNonMediaBlock) -> Bool {
         lhs.showsPlace == rhs.showsPlace
             && lhs.items.map(\.id) == rhs.items.map(\.id)
+            && lhs.items.map(\.fileUrl) == rhs.items.map(\.fileUrl)
+            && lhs.messageDeliveryStatus == rhs.messageDeliveryStatus
             && lhs.isDark == rhs.isDark
             && lhs.contactCardScope == rhs.contactCardScope
             && lhs.accentHex == rhs.accentHex
@@ -123,7 +127,8 @@ struct FocalNonMediaBlock: View, Equatable {
                             name: tapped.originalName.isEmpty ? nil : tapped.originalName
                         ))
                     },
-                    contactCardScope: contactCardScope
+                    contactCardScope: contactCardScope,
+                    messageDeliveryStatus: messageDeliveryStatus
                 )
             }
         }

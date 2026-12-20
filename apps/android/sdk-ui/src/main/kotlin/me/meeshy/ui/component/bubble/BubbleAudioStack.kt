@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -15,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import java.time.Instant
 import me.meeshy.sdk.model.AudioPlayerChrome
 import me.meeshy.sdk.model.LanguageData
@@ -73,6 +75,13 @@ public fun BubbleAudioStack(
                         autoRevealTranscription = autoRevealTranscription,
                         receivedAtEpochMs = receivedAtEpochMs,
                     )
+                    PieceUploadOverlay(
+                        attachmentId = audio.attachmentId,
+                        modifier = Modifier.padding(start = MeeshySpacing.sm),
+                        diameter = VOICE_RING_DIAMETER,
+                        alignment = Alignment.CenterStart,
+                        showsBytes = false,
+                    )
                 }
             }
         }
@@ -120,3 +129,5 @@ public object BubbleVoiceStackFooter {
         }
     }
 }
+
+private val VOICE_RING_DIAMETER = 36.dp

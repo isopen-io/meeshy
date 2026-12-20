@@ -147,6 +147,7 @@ import me.meeshy.sdk.chrome.FloatingButtonPositionStore
 import me.meeshy.sdk.media.MediaDownloadPreferencesStore
 import me.meeshy.sdk.media.NetworkConditionMonitor
 import me.meeshy.ui.component.bubble.BubbleMediaAutoDownload
+import me.meeshy.ui.component.viewer.AlreadyInPhoneHost
 import me.meeshy.ui.component.bubble.LocalBubbleMediaAutoDownload
 
 @AndroidEntryPoint
@@ -488,6 +489,7 @@ class MainActivity : ComponentActivity() {
                             }
                             // La modale « X demande si tu as la charge » et le snackbar de la réponse : des fenêtres seules.
                             BatteryAskHost()
+                            AlreadyInPhoneHost()
                         }
                     }
                 }

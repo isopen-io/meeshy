@@ -89,8 +89,8 @@ extension MessageListViewController {
                 MessageRowGrouping.candidate(of: message),
                 localId: localId, prep: lastSnapshotPrep, store: store
             ),
-            carriesGroupLanguageFlags: MessageGroupFlagCarrier.carries(localId: localId, prep: lastSnapshotPrep,
-                store: store, viewModel: conversationViewModel, currentUserId: currentUserId),
+            carriesGroupLanguageFlags: arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: MessageGroupFlagCarrier.carries(
+                localId: localId, prep: lastSnapshotPrep, store: store, viewModel: conversationViewModel, currentUserId: currentUserId)),
             hasTimebasedMedia: message.attachments.contains { AttachmentKind(mimeType: $0.mimeType).hasTimebasedTrack },
             voiceConsentMissing: vm?.voiceConsentMissing ?? false, isUnencrypted: UnencryptedMessageGate.isUnencrypted(message, in: vm)
         )

@@ -60,6 +60,7 @@ extension FocalRow {
                     translationDoor
                 }
                 .padding(.vertical, -FocalMetrics.Row.flagLineTuck)
+                .transition(GroupFlagArrival.transition)
             }
             if mountsReactions {
                 BubbleReactionsOverlay(
@@ -75,6 +76,7 @@ extension FocalRow {
                     onShowReactions: actions.onShowReactions
                 )
                 .equatable()
+                .animation(nil, value: input.carriesGroupLanguageFlags)
             }
 
             // Ni `Spacer` ni méta : la ligne se rétracte sur ce

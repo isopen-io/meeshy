@@ -329,13 +329,11 @@ final class MessageListViewController: UIViewController {
 
     // MARK: - Mode de lecture rendu (Script/bulles)
 
-    /// Mode de lecture réellement rendu. Décision de l'orchestrateur,
-    /// clampée par `ReadingModeController` : `.focal` n'atteint jamais cet hôte
-    /// (il n'y a pas de pass de perspective).
-    /// Deux rendus : `.bubbles` et la rangée plate
-    /// uniforme (`usesFlatRow` — Script). Un changement de mode re-registre
-    /// toutes les cellules (bulle ↔ rangée plate) et recale les estimations
-    /// de hauteur du layout.
+    /// Mode de lecture réellement rendu, décidé par l'orchestrateur. Deux
+    /// rendus : `.bubbles` et la rangée plate uniforme (`usesFlatRow` — Focal
+    /// ET Script, que cet hôte reçoit tous deux). Un changement de mode
+    /// re-registre toutes les cellules (bulle ↔ rangée plate) et recale les
+    /// estimations de hauteur du layout.
     /// Message EN FOCUS (Focal) — l'élu de la ligne, avec hystérésis ; porte
     /// la carte teintée accent. Mis à jour par la passe, jamais par un événement.
     var focalFocusedLocalId: String?
@@ -413,11 +411,6 @@ final class MessageListViewController: UIViewController {
             }
         }
     }
-    /// États non encore accusés par le gateway — « message en vol ». Rendu
-    /// à 0,7 d'opacité PAR LA RANGÉE PLATE (`FocalRowInput.isOptimistic` —
-    /// depuis le retrait du pass, la rangée possède son opacité).
-    static let optimisticStates: Set<MessageState> = [.draft, .queued, .sending]
-
     /// Estimations de layout — voir `configureCollectionView` pour le
     /// raisonnement. Rangée plate : en-tête + une ligne de texte + marges.
     /// Bulle : la valeur historique, inchangée.

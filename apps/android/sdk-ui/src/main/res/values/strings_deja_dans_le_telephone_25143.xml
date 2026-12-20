@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_duplicate_title">Already on your phone</string>
+    <string name="gallery_duplicate_message">This media is already in your gallery. Nothing was added.</string>
+    <string name="gallery_duplicate_view">View</string>
+    <string name="gallery_duplicate_copy">Save a copy</string>
+    <string name="gallery_duplicate_copy_saved">Copy saved</string>
+    <string name="gallery_duplicate_copy_failed">Couldn\'t save a copy</string>
+</resources>

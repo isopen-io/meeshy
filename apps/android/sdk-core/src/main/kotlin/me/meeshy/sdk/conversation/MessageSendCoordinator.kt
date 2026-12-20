@@ -107,7 +107,7 @@ internal class MessageSendCoordinator(
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
         origin: ContentOrigin? = null,
-        beforeQueueing: suspend () -> Unit = {},
+        beforeQueueing: (suspend () -> Unit)? = null,
     ): String = enqueueOptimistic(
         conversationId = conversationId,
         content = content,
@@ -155,7 +155,7 @@ internal class MessageSendCoordinator(
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
         origin: ContentOrigin? = null,
-        beforeQueueing: suspend () -> Unit = {},
+        beforeQueueing: (suspend () -> Unit)? = null,
     ): QueuedSend {
         require(clientMessageId == null || OutboxIds.isValidCid(clientMessageId)) { "clientMessageId must be a cid_ id" }
         val cid = clientMessageId ?: OutboxIds.cid()
@@ -226,7 +226,7 @@ internal class MessageSendCoordinator(
         )
         stager.stage(optimistic, now)
         try {
-            beforeQueueing()
+            beforeQueueing?.invoke()
             val queued = outboxRepository.tryEnqueue(
                 OutboxMutation(
                     kind = OutboxKind.SEND_MESSAGE,
