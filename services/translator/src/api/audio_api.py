@@ -25,6 +25,11 @@ from utils.voice_cache_guard import INVALID_USER_ID_DETAIL, VoiceCacheIdRejected
 
 logger = logging.getLogger(__name__)
 
+TRANSCRIPTION_FAILED_DETAIL = "Transcription failed"
+TTS_FAILED_DETAIL = "Speech synthesis failed"
+VOICE_REGISTRATION_FAILED_DETAIL = "Voice registration failed"
+VOICE_MESSAGE_FAILED_DETAIL = "Voice message processing failed"
+
 
 def _admitted_id(raw: str) -> str:
     try:
@@ -215,8 +220,8 @@ def create_audio_router(
         except HTTPException:
             raise
         except Exception as e:
-            logger.error(f"Erreur transcription: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur transcription: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=TRANSCRIPTION_FAILED_DETAIL)
 
         finally:
             if temp_path and temp_path.exists():
@@ -282,7 +287,7 @@ def create_audio_router(
                         user_id=voice_id
                     )
                 except Exception as e:
-                    logger.warning(f"Impossible de charger le modèle de voix: {e}")
+                    logger.warning(f"[TRANSLATOR] Impossible de charger le modèle de voix: {type(e).__name__}")
 
             # Synthétiser
             if voice_model:
@@ -307,8 +312,8 @@ def create_audio_router(
             )
 
         except Exception as e:
-            logger.error(f"Erreur TTS: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur TTS: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=TTS_FAILED_DETAIL)
 
     # ─────────────────────────────────────────────────────
     # ENDPOINT: Enregistrement de voix utilisateur
@@ -351,8 +356,8 @@ def create_audio_router(
             )
 
         except Exception as e:
-            logger.error(f"Erreur enregistrement voix: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur enregistrement voix: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=VOICE_REGISTRATION_FAILED_DETAIL)
 
         finally:
             if temp_path and temp_path.exists():
@@ -447,11 +452,11 @@ def create_audio_router(
                 processing_time_ms=result.processing_time_ms
             )
 
+        except HTTPException:
+            raise
         except Exception as e:
-            logger.error(f"Erreur pipeline audio: {e}")
-            import traceback
-            traceback.print_exc()
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur pipeline audio: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=VOICE_MESSAGE_FAILED_DETAIL)
 
         finally:
             # Note: On garde le fichier temp car il pourrait être utilisé

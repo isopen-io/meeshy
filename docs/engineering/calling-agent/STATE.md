@@ -5083,3 +5083,27 @@ socket jusqu'au client.
 4. #23569 et #23558 attendent une décision produit.
 5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 156 — 2026-12-19 (#24996 : les 500 des routes audio et TTS du traducteur servent un detail fixe, le journal le seul type)
+
+- **Base** : `origin/dev` @ `8c7f40e0a` (contenue, rien à refusionner avant la PR). **Branche** : `claude/determined-volta-1t9wvf`. `lot-libre.mjs 24996 --chemins audio_api.py tts_models_api.py` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 155 (#25006) est fusionnée et #24959 est fermée.
+- **Livré** :
+  - `audio_api.py` : transcription, `/tts`, `/register-voice` et `/voice-message` servent un detail fixe (constantes `*_FAILED_DETAIL`) et ne journalisent que `type(e).__name__` ; l'avertissement du modèle de voix aussi ; `traceback.print_exc()` retiré ; `except HTTPException: raise` ajouté à `/voice-message`.
+  - `tts_models_api.py` : téléchargement (synchrone et tâche d'arrière-plan) et bascule de modèle, même règle ; `except HTTPException: raise` ajouté.
+  - Changement visible : trois 500 internes (« Translation failed for language: X », « Failed to download model X », « Failed to switch to model: X ») perdent leur préfixe « 500: ». Aucun appelant dans le dépôt (la passerelle passe par ZMQ pour l'audio).
+  - `test_17::test_switch_model_exception` exigeait la fuite (`"GPU out of memory" in detail`) : il exige désormais le detail fixe.
+- **Tests** : `test_audio_tts_routes_serve_fixed_500.py`, 15 témoins (sentinelle absente de la réponse, de `caplog` et de stderr ; 400/404 de validation gardées). Rouge `c03abfedb` (9 failed, 4 passed), vert `4d9de34fd`, témoins QA `34f922fe8`. Rejoué par l'orchestrateur : 74 passed (lot + test_17 + test_10 + voice_message).
+- **QA** (`qa-regression`) : **favorable avec réserves**. 17 mutations, 16 tuées après ajout de deux témoins (tâche d'arrière-plan, refus du backend) ; le survivant garde une branche morte. 12 suites voisines : 327 verts, 1 rouge préexistant (#24958). Ordre inversé : 58 verts.
+- **Issues ouvertes** : **#25045** (exceptions hors `try` : uvicorn journalise la trace, aucun gestionnaire global), **#25046** (base64 invalide ⇒ 500 au lieu de 400, validation `audio_format` morte, tâche de téléchargement sans référence).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24996.
+1. #25045 (gestionnaire d'exception global du traducteur), puis #25046.
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites).
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
