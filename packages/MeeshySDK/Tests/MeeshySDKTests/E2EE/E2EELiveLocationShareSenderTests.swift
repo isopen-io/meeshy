@@ -69,6 +69,9 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         }
         func forget(shareId: String, of author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws {}
         func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws {}
+        func stop(shareId: String, of author: LiveLocationAuthor, window: E2EELiveLocationWindow) throws {
+            journal.append("stop-share:\(author.userId).\(author.deviceId):\(shareId):\(window.expiresAt)")
+        }
         func purgeExpired() throws {}
     }
 
@@ -121,11 +124,20 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         private let lock = NSLock()
         private var mismatches = 0
         private var requests: [E2EELiveLocationPointRequestBody] = []
+        private var duringRelay: (@Sendable () async -> Void)?
 
         func refuse(times: Int) { lock.withLock { mismatches = times } }
         var relayed: [E2EELiveLocationPointRequestBody] { lock.withLock { requests } }
+        /// Ce qui se passe PENDANT le prochain relais : l'émetteur est suspendu, son acteur reste ouvert.
+        func duringNextRelay(_ action: @escaping @Sendable () async -> Void) { lock.withLock { duringRelay = action } }
 
         func relay(_ point: E2EELiveLocationPointRequestBody, conversationId: String) async throws -> E2EELiveLocationPointReceipt {
+            if let action = lock.withLock({ () -> (@Sendable () async -> Void)? in
+                defer { duringRelay = nil }
+                return duringRelay
+            }) {
+                await action()
+            }
             let refuses = lock.withLock { () -> Bool in
                 requests.append(point)
                 guard mismatches > 0 else { return false }
@@ -165,6 +177,9 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
     }
 
     private let fix = E2EELiveLocationFix(latitude: 48.8566, longitude: 2.3522)
+
+    /// L'arrêt au coffre : les clés du partage s'effacent et sa pierre tombale tient jusqu'au terme de sa fenêtre (#25066).
+    private var stopShare: String { "stop-share:\(alice).3:\(LiveLocationTestShare.shareId):\(window.expiresAt)" }
 
     private func keys(_ bench: Bench) -> [E2EELiveLocationKey] {
         bench.courier.signals.compactMap { signal in
@@ -301,8 +316,11 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertEqual(bench.journal.all.last, "seal:\(distributed[1].distributionId)")
     }
 
+    /// Un 409 sous une clé qu'un point a déjà traversée dit qu'un appareil a changé : la clé tourne et le point repart une
+    /// fois. Réécrit pour #25065 : le premier point passe d'abord, sans quoi le 409 compterait comme une distribution ratée.
     func test_aSesameRefusalOfThePoint_rotatesTheKey_andResendsTheSamePointOnce() async throws {
         let bench = makeBench()
+        _ = try await bench.sender.send(fix)
         bench.points.refuse(times: 1)
 
         let outcome = try await bench.sender.send(fix)
@@ -310,17 +328,82 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertEqual(outcome, .sent(recipients: 1))
         let distributed = keys(bench).map(\.distributionId)
         XCTAssertEqual(distributed.count, 2)
-        XCTAssertEqual(bench.points.relayed.map(\.body), distributed.map { Data("sealed:\($0)".utf8).base64EncodedString() })
+        guard distributed.count == 2 else { return }
+        let expected = [distributed[0], distributed[0], distributed[1]].map { Data("sealed:\($0)".utf8).base64EncodedString() }
+        XCTAssertEqual(bench.points.relayed.map(\.body), expected)
     }
 
+    /// Réécrit pour #25065 : le premier point passe d'abord, puis le relais refuse le second, et la clé tournée aussi.
     func test_aSesameRefusalThatPersists_skipsThePoint() async throws {
         let bench = makeBench()
+        _ = try await bench.sender.send(fix)
         bench.points.refuse(times: 5)
 
         let outcome = try await bench.sender.send(fix)
 
         XCTAssertEqual(outcome, .skipped(.audienceUnresolved))
-        XCTAssertEqual(bench.points.relayed.count, 2)
+        XCTAssertEqual(bench.points.relayed.count, 3)
+        XCTAssertEqual(keys(bench).count, 2)
+    }
+
+    /// #25065 (constat M1) : un 409 sous une clé qu'aucun point n'a encore traversée compte comme une distribution ratée.
+    /// Le point est sauté (`awaitingKey`), jamais scellé sous la clé à remplacer, et la clé suivante attend le délai.
+    /// Mutation qui le fait tomber : une remise de clé réussie qui remet le délai à zéro (l'ancien `backoff.succeeded()`),
+    /// la seconde clé partirait aussitôt.
+    func test_aSesameRefusalUnderAKeyNoPointHasCrossed_countsAsAFailedDistribution() async throws {
+        let bench = makeBench()
+        bench.points.refuse(times: 1)
+
+        let refused = try await bench.sender.send(fix)
+        XCTAssertEqual(refused, .skipped(.awaitingKey))
+        XCTAssertEqual(keys(bench).count, 1)
+        XCTAssertEqual(bench.points.relayed.count, 1)
+
+        bench.move(to: bench.now + E2EELiveLocationDistributionBackoff.firstDelayMs)
+        let outcome = try await bench.sender.send(fix)
+        XCTAssertEqual(outcome, .sent(recipients: 1))
+        XCTAssertEqual(keys(bench).count, 2)
+    }
+
+    /// #25065 (constat M1) : un relais qui rend 409 à CHAQUE point ne force plus une clé par point. Mutation qui le fait
+    /// tomber : le délai remis à zéro par chaque remise de clé réussie (60 tentatives en 30 points), ou un point scellé
+    /// sous une clé déjà refusée.
+    func test_thirtyPointsUnderARelayThatAlwaysRefuses_distributeAtMostSixKeys() async throws {
+        for relayedFirst in [false, true] {
+            let bench = makeBench()
+            if relayedFirst { _ = try await bench.sender.send(fix) }
+            let before = bench.journal.all.count
+            bench.points.refuse(times: 1_000)
+            var outcomes: [E2EELiveLocationSendOutcome] = []
+            for second in Int64(1)...30 {
+                bench.move(to: Self.start + 1_000 + second * 1_000)
+                outcomes.append(try await bench.sender.send(fix))
+            }
+
+            XCTAssertLessThanOrEqual(bench.courier.keyAttempts, 6, "relayé d'abord : \(relayedFirst)")
+            XCTAssertFalse(outcomes.contains(.sent(recipients: 1)))
+            let seals = bench.journal.all.dropFirst(before).filter { $0.hasPrefix("seal:") }
+            XCTAssertEqual(Set(seals).count, seals.count, "jamais deux points sous une même clé refusée")
+        }
+    }
+
+    /// #25041 (constat F5) : un arrêt survenu pendant un relais refusé en 409 ne distribue aucune clé. Le premier point a
+    /// été relayé sous la clé 0, donc le délai ne retient pas la rotation qui suit le 409. Mutation qui le fait tomber :
+    /// `isStopped` testé après `settleEpoch()` seulement (l'ancienne boucle) ; la rotation voit `current == nil` et
+    /// distribue une clé après l'arrêt.
+    func test_aStopWhileARefusedPointIsInFlight_distributesNoKeyAfterTheStop() async throws {
+        let bench = makeBench()
+        _ = try await bench.sender.send(fix)
+        let sender = bench.sender
+        bench.points.refuse(times: 1)
+        bench.points.duringNextRelay { try? await sender.stop() }
+
+        let outcome = try await bench.sender.send(fix)
+
+        XCTAssertEqual(outcome, .skipped(.ended))
+        XCTAssertEqual(keys(bench).count, 1, "aucune clé ne part après l'arrêt")
+        XCTAssertEqual(bench.points.relayed.count, 2, "le point refusé ne repart pas")
+        XCTAssertTrue(bench.courier.signals.contains { if case .stop = $0 { return true } else { return false } })
     }
 
     func test_aKeyThatCouldNotBeDelivered_sealsNoPoint() async throws {
@@ -400,7 +483,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
         try await bench.sender.stop()
 
-        XCTAssertEqual(Array(bench.journal.all.suffix(2)), ["forget:\(alice).3:\(LiveLocationTestShare.shareId)", "stop"])
+        XCTAssertEqual(Array(bench.journal.all.suffix(2)), [stopShare, "stop"], "la pierre tombale est posée avant que l'arrêt ne parte")
         guard case .stop(let stop) = bench.courier.signals.last else { return XCTFail("aucun arrêt remis") }
         XCTAssertEqual(stop.shareId, LiveLocationTestShare.shareId)
         let after = try await bench.sender.send(fix)
@@ -415,7 +498,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
         try await bench.sender.stop()
 
-        XCTAssertEqual(bench.journal.all.last, "forget:\(alice).3:\(LiveLocationTestShare.shareId)")
+        XCTAssertEqual(bench.journal.all.last, stopShare)
         XCTAssertFalse(bench.courier.signals.contains { if case .stop = $0 { return true } else { return false } })
     }
 

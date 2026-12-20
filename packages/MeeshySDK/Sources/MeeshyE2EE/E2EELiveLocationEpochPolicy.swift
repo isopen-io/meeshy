@@ -53,6 +53,11 @@ public enum E2EELiveLocationEpochPolicy {
     public static let maxIterations = 3_600
     public static let leadMs: Int64 = 2 * 60_000
     public static let leadIterations = 240
+    /// Les numéros d'époque qu'un partage tire au plus, remises ratées et relances comprises (#25065). Un partage de 8 h
+    /// tourne une fois par heure, et le délai entre deux distributions ratées plafonne à 64 s : moins de 600 numéros.
+    /// Au-delà, le partage ne distribue plus rien : chaque clé laissant une marque de signal chez le destinataire, un
+    /// partage n'y en laisse jamais plus que ce nombre.
+    public static let maxEpochsPerShare: UInt32 = 1_024
 
     public static func decide(
         current: E2EELiveLocationEpochUsage?,
@@ -110,5 +115,15 @@ public enum E2EELiveLocationEpochPolicy {
         guard older.count > room else { return [] }
         guard room > 0 else { return older }
         return Array(older[1..<(older.count - room + 1)])
+    }
+
+    /// Ce qu'une clé neuve évince parmi TOUTES les époques gardées de son partage (`kept`, de la plus ancienne à la plus
+    /// récente, sans elle), quand il n'en reste de place que pour `room`. La borne est DURE (#25041, constat F4) : une clé
+    /// qui arrive sous toutes les gardées (`arrivingFirst`, un auteur qui rejoue des numéros bas après la relance du
+    /// registre) n'a aucune plus ancienne à protéger, et ce sont les plus basses des gardées qui partent. Sinon, la règle
+    /// de `evictedOnOverflow`.
+    static func evictedOnArrival<Element>(_ kept: [Element], arrivingFirst: Bool, room: Int) -> [Element] {
+        guard arrivingFirst else { return evictedOnOverflow(kept, room: room) }
+        return Array(kept.prefix(max(kept.count - max(room, 0), 0)))
     }
 }

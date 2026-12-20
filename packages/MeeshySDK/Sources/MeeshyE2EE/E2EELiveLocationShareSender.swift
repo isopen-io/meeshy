@@ -48,14 +48,16 @@ public struct E2EELiveLocationFix: Equatable, Sendable {
 public enum E2EELiveLocationSkip: Equatable, Sendable {
     /// Le point ne peut pas partir (hors contrat, ou au-delà du palier) : le suivant le remplace.
     case unpreparable
-    /// Le partage est arrêté, ou sa fenêtre est passée.
+    /// Le partage est arrêté, sa fenêtre est passée, ou il a tiré tous ses numéros d'époque
+    /// (`E2EELiveLocationEpochPolicy.maxEpochsPerShare`) : aucun point ne partira plus.
     case ended
     /// Un autre point est en cours de remise : celui-ci est sauté, le suivant le remplace.
     case busy
     /// La liste d'appareils a encore changé après une rotation : le point est sauté, le suivant réessaie.
     case audienceUnresolved
-    /// Aucune clé ne peut sceller ce point : la dernière distribution a échoué et la suivante attend son délai, ou un
-    /// autre émetteur a pris le numéro tiré (`epochAlreadyUsed`). Un point suivant réessaie (#25003).
+    /// Aucune clé ne peut sceller ce point : la dernière distribution a échoué (remise ratée, ou 409 sous une clé
+    /// qu'aucun point n'avait traversée, #25065) et la suivante attend son délai, ou un autre émetteur a pris le numéro
+    /// tiré (`epochAlreadyUsed`). Un point suivant réessaie (#25003).
     case awaitingKey
 }
 
@@ -71,7 +73,10 @@ public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
 /// tourne aussitôt et le point repart une fois sous la nouvelle.
 ///
 /// À l'arrêt, les Sender Keys de cet appareil pour le partage s'effacent AVANT que l'arrêt ne parte : un arrêt perdu
-/// laisse des destinataires qui attendent, jamais une clé qui scelle encore.
+/// laisse des destinataires qui attendent, jamais une clé qui scelle encore. L'arrêt est relu en tête de chaque tour de
+/// `send` (#25041) : un arrêt survenu pendant un relais refusé ne laisse partir aucune clé. Il est DURABLE (#25066) : le
+/// coffre pose une pierre tombale à la place de la marque d'époque, et un émetteur neuf sur le même partage, après une
+/// relance, ne tire plus aucun numéro (`shareStopped`) et rend `.skipped(.ended)`.
 ///
 /// Un numéro d'époque ne sert qu'une fois (#24992) : il est tiré du coffre à CHAQUE tentative (`nextEpoch`), donc au-dessus
 /// de tout ce qu'une instance précédente ou une remise échouée a consommé. Une clé dont la remise a échoué s'efface, et
@@ -87,7 +92,9 @@ public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
 ///
 /// Deux tentatives de distribution sont séparées par un délai exponentiel (`E2EELiveLocationDistributionBackoff`,
 /// #25003) : pendant ce délai, un préavis scelle encore sous l'époque courante, et une rotation saute le point
-/// (`awaitingKey`) sans jamais le sceller sous une clé à remplacer.
+/// (`awaitingKey`) sans jamais le sceller sous une clé à remplacer. Une distribution n'a abouti, pour le délai, qu'une
+/// fois un point relayé sous sa clé (#25065) : un relais qui rend 409 à chaque point ne force donc plus une clé par
+/// point. Un partage ne tire jamais plus de `E2EELiveLocationEpochPolicy.maxEpochsPerShare` numéros, relances comprises.
 ///
 /// Un changement de membres se relève et se remet à zéro AVANT la remise de la clé neuve (#24997) : un changement noté
 /// pendant cette remise fait tourner de nouveau avant qu'aucun point ne soit scellé sous une clé dont l'audience le
@@ -97,6 +104,8 @@ public actor E2EELiveLocationShareSender {
         let key: E2EELiveLocationEpochKey
         var usage: E2EELiveLocationEpochUsage
         let audience: E2EELiveLocationAudience
+        /// Un point relayé sous cette clé : sa distribution a abouti, au sens du délai (#25065).
+        var proven = false
     }
 
     private let share: E2EELiveLocationShare
@@ -155,27 +164,48 @@ public actor E2EELiveLocationShareSender {
         isSending = true
         defer { isSending = false }
         for _ in 0..<2 {
-            guard try await settleEpoch() else { return .skipped(.awaitingKey) }
             guard !isStopped else { return try ended() }
+            let settled = try await settleEpoch()
+            guard !isStopped else { return try ended() }
+            guard settled else { return .skipped(.awaitingKey) }
             guard !membersChanged else { continue }
-            guard var epoch = current else { return .skipped(.ended) }
-            guard let sequence = E2EELiveLocationEpochPolicy.sequence(epoch: epoch.usage.epoch, sealedPoints: epoch.usage.sealedPoints),
-                  let padded = clear(fix, sequence: sequence) else { return .skipped(.unpreparable) }
-            let sealed = try senderKeys.seal(padded, under: epoch.key.distributionId)
-            lastSequence = sequence
-            epoch.usage = E2EELiveLocationEpochUsage(
-                epoch: epoch.usage.epoch, distributedAt: epoch.usage.distributedAt, sealedPoints: epoch.usage.sealedPoints + 1
-            )
-            current = epoch
-            let request = E2EELiveLocationPointRequestBody(senderDeviceId: local.deviceId, sealed: sealed, audience: epoch.audience)
-            do {
-                let receipt = try await points.relay(request, conversationId: share.conversationId)
-                return .sent(recipients: receipt.recipients)
-            } catch is E2EEDevicesMismatch {
-                membersChanged = true
-            }
+            guard let epoch = current else { return .skipped(.ended) }
+            if let outcome = try await sealAndRelay(fix, under: epoch) { return outcome }
         }
         return .skipped(.audienceUnresolved)
+    }
+
+    /// Scelle le point sous `sealing` et le relaie ; `nil` sur un 409 Sesame, et le tour suivant fait tourner la clé. Un
+    /// 409 sous une clé qu'aucun point n'a encore traversée compte comme une distribution ratée (#25065) : la passerelle
+    /// vient d'accepter la clé pour cette audience, puis la refuse.
+    private func sealAndRelay(_ fix: E2EELiveLocationFix, under sealing: Epoch) async throws -> E2EELiveLocationSendOutcome? {
+        var epoch = sealing
+        guard let sequence = E2EELiveLocationEpochPolicy.sequence(epoch: epoch.usage.epoch, sealedPoints: epoch.usage.sealedPoints),
+              let padded = clear(fix, sequence: sequence) else { return .skipped(.unpreparable) }
+        let sealed = try senderKeys.seal(padded, under: epoch.key.distributionId)
+        lastSequence = sequence
+        epoch.usage = E2EELiveLocationEpochUsage(
+            epoch: epoch.usage.epoch, distributedAt: epoch.usage.distributedAt, sealedPoints: epoch.usage.sealedPoints + 1
+        )
+        current = epoch
+        let request = E2EELiveLocationPointRequestBody(senderDeviceId: local.deviceId, sealed: sealed, audience: epoch.audience)
+        do {
+            let receipt = try await points.relay(request, conversationId: share.conversationId)
+            prove(epoch.key)
+            return .sent(recipients: receipt.recipients)
+        } catch is E2EEDevicesMismatch {
+            if !epoch.proven { backoff.failed(at: milliseconds()) }
+            membersChanged = true
+            return nil
+        }
+    }
+
+    /// Le premier point relayé sous une clé la prouve : le délai entre deux distributions repart de zéro.
+    private func prove(_ key: E2EELiveLocationEpochKey) {
+        guard var epoch = current, epoch.key == key, !epoch.proven else { return }
+        epoch.proven = true
+        current = epoch
+        backoff.succeeded()
     }
 
     /// Arrête le partage : efface les clés de cet appareil, puis remet l'arrêt à chaque appareil. Rejouable : un arrêt
@@ -185,7 +215,7 @@ public actor E2EELiveLocationShareSender {
         isStopped = true
         current = nil
         next = nil
-        try senderKeys.forget(shareId: share.shareId, of: author)
+        try senderKeys.stop(shareId: share.shareId, of: author, window: share.window)
         let at = milliseconds()
         guard at <= share.window.expiresAt + E2EELiveLocationContract.clockToleranceMs else { return }
         let stop = E2EELiveLocationStop(header: header(at: at), shareId: share.shareId)
@@ -220,7 +250,8 @@ public actor E2EELiveLocationShareSender {
     }
 
     /// Un numéro pris par un autre émetteur entre `nextEpoch` et la distribution (`epochAlreadyUsed`) est transitoire :
-    /// le point est sauté et le suivant tire un numéro neuf, après le délai. Tout autre échec remonte.
+    /// le point est sauté et le suivant tire un numéro neuf, après le délai. Un partage arrêté au coffre (`shareStopped`,
+    /// #25066) arrête cet émetteur. Tout autre échec remonte.
     private func rotate() async throws -> Bool {
         let changed = membersChanged
         membersChanged = false
@@ -229,7 +260,7 @@ public actor E2EELiveLocationShareSender {
         do {
             current = try await attemptDistribution(keeping: current?.key)
             return true
-        } catch E2EELiveLocationSenderKeyError.epochAlreadyUsed {
+        } catch E2EELiveLocationSenderKeyError.epochAlreadyUsed, E2EELiveLocationSenderKeyError.shareStopped {
             membersChanged = membersChanged || changed
             return false
         } catch {
@@ -238,19 +269,22 @@ public actor E2EELiveLocationShareSender {
         }
     }
 
-    /// Une distribution, comptée par le délai entre deux tentatives : un échec l'allonge, un succès le remet à zéro.
+    /// Une distribution, comptée par le délai entre deux tentatives : un échec de remise l'allonge. Une remise réussie
+    /// ne le remet pas à zéro : seul un point relayé sous la clé le fait (`prove`, #25065).
     private func attemptDistribution(keeping sealing: E2EELiveLocationEpochKey?) async throws -> Epoch? {
         do {
-            let epoch = try await distribute(keeping: sealing)
-            backoff.succeeded()
-            return epoch
+            return try await distribute(keeping: sealing)
+        } catch E2EELiveLocationSenderKeyError.shareStopped {
+            isStopped = true
+            throw E2EELiveLocationSenderKeyError.shareStopped
         } catch {
             backoff.failed(at: milliseconds())
             throw error
         }
     }
 
-    /// Une époque neuve, sous un numéro jamais servi ; `nil` au-delà de `UInt32.max`, et le partage ne scelle plus rien.
+    /// Une époque neuve, sous un numéro jamais servi ; `nil` au-delà du plafond du partage
+    /// (`E2EELiveLocationEpochPolicy.maxEpochsPerShare`), et le partage ne scelle plus rien.
     /// Une clé dont la remise a échoué s'efface avant que l'erreur ne remonte ; son numéro reste consommé.
     private func distribute(keeping sealing: E2EELiveLocationEpochKey?) async throws -> Epoch? {
         guard let number = try senderKeys.nextEpoch(of: share.shareId, by: author) else { return nil }
@@ -285,11 +319,11 @@ public actor E2EELiveLocationShareSender {
         }
     }
 
-    /// Un arrêt survenu pendant une remise : la clé qu'elle a pu créer s'efface aussi.
+    /// Un arrêt survenu pendant une remise ou un relais : la clé qu'une remise a pu créer s'efface aussi.
     private func ended() throws -> E2EELiveLocationSendOutcome {
         current = nil
         next = nil
-        try senderKeys.forget(shareId: share.shareId, of: author)
+        try senderKeys.stop(shareId: share.shareId, of: author, window: share.window)
         return .skipped(.ended)
     }
 

@@ -12,7 +12,7 @@ public enum E2EELiveLocationSenderRegistryError: Error, Equatable {
 ///
 /// `E2EELiveLocationShareSender` ne se construit pas hors du SDK : l'app le demande ici. Deux demandes du même partage
 /// rendent la même instance ; un partage arrêté reste arrêté jusqu'à la fin de sa fenêtre (tolérance comprise), puis
-/// son entrée s'oublie.
+/// son entrée s'oublie. Au-delà d'une relance, c'est la pierre tombale du coffre qui le garde arrêté (#25066).
 ///
 /// Le registre tient une table EN MÉMOIRE, et hors du SDK seul `shared` se construit : l'unicité vaut par processus.
 /// Seul le processus de l'app émet : la NSE et toute autre extension n'appellent jamais ce registre. Une relance de

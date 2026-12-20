@@ -34,6 +34,7 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         private let lock = NSLock()
         private var faults: [Fault] = []
         private var keyReceptions: [E2EELiveLocationPairwiseReception?] = []
+        private var keysSent = 0
         private var pointReceptions: [E2EELiveLocationPointReception] = []
 
         init(device: E2EETestDevice, now: @escaping @Sendable () -> Date) {
@@ -57,9 +58,14 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         }
 
         var lastPoint: E2EELiveLocationPointReception? { lock.withLock { pointReceptions.last } }
+        /// Les clés qu'Alice a mises sur le fil, perdues ou refusées par Bob comprises : ce qui QUITTE son appareil.
+        var keysDelivered: Int { lock.withLock { keysSent } }
 
         func deliver(_ signal: E2EELiveLocationSignal, conversationId: String, to peerUserId: String) async throws -> E2EELiveLocationAudience {
-            let fault = lock.withLock { () -> Fault? in faults.isEmpty ? nil : faults.removeFirst() }
+            let fault = lock.withLock { () -> Fault? in
+                if case .key = signal { keysSent += 1 }
+                return faults.isEmpty ? nil : faults.removeFirst()
+            }
             if fault == .lostBeforeBob { throw URLError(.notConnectedToInternet) }
             let plaintext = try signal.encoded()
             let origin = E2EELiveLocationOrigin(
@@ -138,6 +144,9 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         }
         func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws {
             try real.forget(shareId: shareId, of: author, before: epoch)
+        }
+        func stop(shareId: String, of author: LiveLocationAuthor, window: E2EELiveLocationWindow) throws {
+            try real.stop(shareId: shareId, of: author, window: window)
         }
         func purgeExpired() throws { try real.purgeExpired() }
     }
@@ -454,6 +463,47 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         _ = try await registry.sender(for: longer, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
         let held = await registry.count
         XCTAssertEqual(held, 1, "le partage fini est oublié, la demande suivante ouvre une entrée neuve")
+    }
+
+    /// #25066 (constat M2) : l'arrêt d'un partage est durable. Après un arrêt puis une relance (un registre neuf, donc un
+    /// émetteur neuf sur le même coffre), aucune clé ne part pour ce partage. Mutation qui le fait tomber : l'arrêt qui
+    /// efface la marque d'époque (l'ancien `forget(shareId:of:)`) ; l'instance relancée repart à l'époque 0 et met une
+    /// clé sur le fil, que Bob ne refuse que tant qu'il se souvient de l'arrêt.
+    func test_aShareStoppedThenRelaunched_neverPutsAKeyOnTheWireAgain() async throws {
+        let bench = try makeBench()
+        let first = bench.sender()
+        _ = try await send(bench, by: first)
+        try await first.stop()
+        XCTAssertEqual(bench.bob.keysDelivered, 1)
+
+        for _ in 0..<2 {
+            bench.move(by: Self.retryDelay)
+            let relaunched = try await E2EELiveLocationSenderRegistry(now: bench.date)
+                .sender(for: share, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+            let outcome = try await relaunched.send(Bench.fix)
+            XCTAssertEqual(outcome, .skipped(.ended))
+        }
+
+        XCTAssertEqual(bench.bob.keysDelivered, 1, "aucune clé ne part après l'arrêt, même sous un émetteur neuf")
+        XCTAssertEqual(try bench.aliceRows(.senderKey), [])
+        XCTAssertEqual(try bench.aliceRows(.liveLocationEpochMark).count, 1, "la pierre tombale reste au coffre")
+    }
+
+    /// #25065 : un partage qui a tiré son plafond de numéros ne distribue plus rien, même sous une instance neuve. Mutation
+    /// qui le fait tomber : aucun plafond (la clé `maxEpochsPerShare` partirait vers Bob).
+    func test_aShareThatReachedItsEpochCap_distributesNoKey_andEnds() async throws {
+        let bench = try makeBench()
+        let last = LiveLocationTestShare.epochKey(
+            distributionId: LiveLocationTestShare.distributionId(), epoch: E2EELiveLocationEpochPolicy.maxEpochsPerShare - 1, window: Self.window
+        )
+        _ = try bench.keys().distribution(for: last, keeping: nil)
+        let sender = bench.sender()
+
+        let outcome = try await sender.send(Bench.fix)
+
+        XCTAssertEqual(outcome, .skipped(.ended))
+        XCTAssertEqual(bench.bob.keysDelivered, 0)
+        XCTAssertNil(bench.bob.lastPoint)
     }
 
     /// #25003 (constat R6) : une marque d'époque illisible arrête la distribution (repli fermé). Le partage ne tire plus
