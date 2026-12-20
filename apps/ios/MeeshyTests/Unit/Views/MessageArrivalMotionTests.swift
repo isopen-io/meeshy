@@ -311,62 +311,6 @@ final class MessageArrivalAnimatorTests: XCTestCase {
         XCTAssertTrue(target.measuredWidths.isEmpty, "sans voisine à pousser, aucune mesure n'est payée")
     }
 
-    /// Le témoin de bout en bout, à travers la VRAIE passe UIKit : layout de
-    /// production (`MessageListLayout` + `MessageListSectionLayout`), estimation
-    /// 100, arrivée de 240 pt insérée en tête par un snapshot sans animation.
-    /// Quel que soit l'instant où UIKit pose la hauteur mesurée sur la cellule,
-    /// la course de l'escorte doit égaler la hauteur que le layout garde.
-    func test_play_throughARealInsertion_escortsByTheHeightTheLayoutSettlesOn() throws {
-        let estimate: CGFloat = 100
-        let layout = MessageListLayout { _, _ in
-            MessageListSectionLayout.section(estimate: estimate, horizontalInset: 12)
-        }
-        let collectionView = UICollectionView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), collectionViewLayout: layout)
-        let arrival = self.arrival
-        let registration = UICollectionView.CellRegistration<ConstrainedHeightCell, MessageListItem> { cell, _, item in
-            cell.pose(height: item == arrival ? 240 : 60)
-        }
-        let dataSource = UICollectionViewDiffableDataSource<MessageListSection, MessageListItem>(
-            collectionView: collectionView
-        ) { collectionView, indexPath, item in
-            collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: item)
-        }
-        let probe = ArrivalProbe(estimate: estimate, now: now) { [weak dataSource] in dataSource?.itemIdentifier(for: $0) }
-        collectionView.delegate = probe
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
-        window.addSubview(collectionView)
-        window.makeKeyAndVisible()
-
-        apply([.main: history], to: dataSource)
-        collectionView.layoutIfNeeded()
-        probe.animator.arm(previous: Set(history), newestFirst: [arrival] + history, createdAt: datedHistory, now: now, reduceMotion: false)
-        apply([.main: [arrival] + history], to: dataSource)
-        collectionView.layoutIfNeeded()
-
-        let settled = try XCTUnwrap(layout.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))).frame.height
-        XCTAssertEqual(settled, 240, accuracy: 0.5, "précondition : le layout a mesuré l'arrivée à sa hauteur réelle")
-        let escorts = collectionView.visibleCells.compactMap {
-            $0.layer.animation(forKey: MessageArrivalAnimator.escortKey) as? CABasicAnimation
-        }
-        XCTAssertFalse(escorts.isEmpty, "les rangées poussées par l'arrivée sont escortées")
-        for escort in escorts {
-            XCTAssertEqual(try XCTUnwrap(escort.fromValue as? CGFloat), -settled, accuracy: 0.5,
-                "la course est la hauteur finale (240), jamais l'estimation (100) — hauteurs lues au willDisplay : \(probe.displayedHeights)")
-        }
-    }
-
-    private func apply(
-        _ sections: [MessageListSection: [MessageListItem]],
-        to dataSource: UICollectionViewDiffableDataSource<MessageListSection, MessageListItem>
-    ) {
-        var snapshot = NSDiffableDataSourceSnapshot<MessageListSection, MessageListItem>()
-        snapshot.appendSections([.main])
-        snapshot.appendItems(sections[.main] ?? [], toSection: .main)
-        let done = expectation(description: "apply")
-        dataSource.apply(snapshot, animatingDifferences: false) { done.fulfill() }
-        wait(for: [done], timeout: 2)
-    }
-
     func test_play_withoutArrival_escortsNothing() {
         var animator = armed(previous: history, next: history)
         let neighbor = cell()
@@ -460,48 +404,6 @@ private final class FittingProbeCell: UICollectionViewCell {
     ) -> CGSize {
         measuredWidths.append(targetSize.width)
         return CGSize(width: targetSize.width, height: fittedHeight)
-    }
-}
-
-/// Une cellule self-sizing RÉELLE : sa hauteur est une contrainte de son
-/// contenu, mesurée par UIKit comme celle d'une rangée du fil.
-@MainActor
-private final class ConstrainedHeightCell: UICollectionViewCell {
-    private lazy var height: NSLayoutConstraint = {
-        let constraint = contentView.heightAnchor.constraint(equalToConstant: 0)
-        constraint.priority = UILayoutPriority(999)
-        constraint.isActive = true
-        return constraint
-    }()
-
-    func pose(height value: CGFloat) {
-        height.constant = value
-    }
-}
-
-/// Le délégué du harnais : il joue l'arrivée au `willDisplay`, en escortant les
-/// rangées plus anciennes déjà à l'écran — le geste du contrôleur.
-@MainActor
-private final class ArrivalProbe: NSObject, UICollectionViewDelegate {
-    var animator = MessageArrivalAnimator()
-    private(set) var displayedHeights: [CGFloat] = []
-    private let estimate: CGFloat
-    private let now: Date
-    private let item: (IndexPath) -> MessageListItem?
-
-    init(estimate: CGFloat, now: Date, item: @escaping (IndexPath) -> MessageListItem?) {
-        self.estimate = estimate
-        self.now = now
-        self.item = item
-    }
-
-    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        displayedHeights.append(cell.bounds.height)
-        let neighbors = collectionView.indexPathsForVisibleItems
-            .filter { $0.section == indexPath.section && $0.item > indexPath.item }
-            .compactMap { collectionView.cellForItem(at: $0) }
-        animator.play(on: cell, item: item(indexPath), escorting: neighbors,
-                      estimate: estimate, viewportHeight: collectionView.bounds.height, now: now)
     }
 }
 

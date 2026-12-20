@@ -130,6 +130,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
 
     private func makeSUT(
         online: Bool = true, hasSession: Bool = true, localFilePoll: Duration = .seconds(5),
+        journalsOrigins: Bool = false,
         linkOrigins: @escaping @MainActor ([String: String]) -> Void = { _ in }
     ) -> Fixture {
         let journal = Journal()
@@ -149,7 +150,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
                 setProgress: { _, _, _ in },
                 abortUpload: { journal.add("abort") },
                 linkOrigins: { serverIds in
-                    journal.add("origins:\(serverIds.keys.sorted().joined(separator: ","))")
+                    if journalsOrigins { journal.add("origins:\(serverIds.keys.sorted().joined(separator: ","))") }
                     linkOrigins(serverIds)
                 }
             ),
@@ -205,7 +206,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let ledger = SentMediaOriginLedger(defaults: defaults)
         let libraryAssetLinks = ["a1": "asset-A", "elsewhere": "asset-Z"]
-        let fx = makeSUT(linkOrigins: { serverIds in
+        let fx = makeSUT(journalsOrigins: true, linkOrigins: { serverIds in
             ledger.link(GallerySaveLaw.originLinks(serverIdsByLocalId: serverIds, libraryAssetLinks: libraryAssetLinks))
         })
 
@@ -227,7 +228,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
     }
 
     func test_run_failedUpload_linksNoOrigin() async {
-        let fx = makeSUT()
+        let fx = makeSUT(journalsOrigins: true)
         fx.uploader.failures["t1"] = UploadBoom()
 
         await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"])]))
@@ -236,7 +237,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
     }
 
     func test_run_offline_linksNoOrigin() async {
-        let fx = makeSUT(online: false)
+        let fx = makeSUT(online: false, journalsOrigins: true)
 
         await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a1"])]))
 
