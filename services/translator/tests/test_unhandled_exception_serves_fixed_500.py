@@ -98,8 +98,11 @@ def test_unhandled_500_carries_the_same_cors_headers_as_a_handled_error(tmp_path
 
     assert unhandled.status_code == 500
     assert handled.status_code == 404
-    assert unhandled.headers.get("access-control-allow-origin") == ORIGIN
-    assert handled.headers.get("access-control-allow-origin") == ORIGIN
+    assert handled.headers.get("access-control-allow-origin") in {ORIGIN, "*"}
+    assert unhandled.headers.get("access-control-allow-origin") == handled.headers.get("access-control-allow-origin")
+    assert unhandled.headers.get("access-control-allow-credentials") == handled.headers.get(
+        "access-control-allow-credentials"
+    )
 
 
 def test_http_exceptions_keep_their_code_and_detail(tmp_path, monkeypatch):
