@@ -107,7 +107,7 @@ describe('les résumés d’accusés sous le mode fantôme (#25121)', () => {
 
     it('un auteur qui tait sa lecture ne lit pas, par le compteur, la lecture de son pair', async () => {
       const row = await summaryFor(DIRECT, { [AUTHOR_U]: { showReadReceipts: false } }, AUTHOR_U);
-      expect(row).toEqual({ totalMembers: 0, receivedCount: 0, readCount: 0, deliveredToAllAt: null, readByAllAt: null });
+      expect(row).toEqual({ totalMembers: 1, receivedCount: 0, readCount: 0, deliveredToAllAt: null, readByAllAt: null });
     });
 
     it('un auteur qui partage sa remise mais tait sa lecture lit la remise de son pair, pas sa lecture', async () => {
@@ -122,7 +122,7 @@ describe('les résumés d’accusés sous le mode fantôme (#25121)', () => {
 
     it('préférences ILLISIBLES : le résumé retient tout, il ne publie rien sur la foi d’un incident', async () => {
       const row = await summaryFor(DIRECT, {}, AUTHOR_U, { preferencesFail: true });
-      expect(row).toEqual({ totalMembers: 0, receivedCount: 0, readCount: 0, deliveredToAllAt: null, readByAllAt: null });
+      expect(row).toEqual({ totalMembers: 1, receivedCount: 0, readCount: 0, deliveredToAllAt: null, readByAllAt: null });
     });
   });
 
@@ -131,9 +131,9 @@ describe('les résumés d’accusés sous le mode fantôme (#25121)', () => {
       expect(await summaryFor(GROUP, {}, AUTHOR_U)).toMatchObject({ totalMembers: 3, receivedCount: 3, readCount: 3, readByAllAt: READ_AT });
     });
 
-    it('un lecteur qui tait ses accusés ne reçoit aucun compteur', async () => {
+    it('un lecteur qui tait ses accusés ne reçoit aucun compteur : seule l’audience entière reste au dénominateur', async () => {
       const row = await summaryFor(GROUP, { [BOB_U]: { showReadReceipts: false } }, BOB_U);
-      expect(row).toEqual({ totalMembers: 0, receivedCount: 0, readCount: 0, deliveredToAllAt: null, readByAllAt: null });
+      expect(row).toEqual({ totalMembers: 3, receivedCount: 0, readCount: 0, deliveredToAllAt: null, readByAllAt: null });
     });
 
     it('un membre qui ne tait que sa lecture reste dans le numérateur de remise, pas dans celui de lecture', async () => {
@@ -157,7 +157,7 @@ describe('les résumés d’accusés sous le mode fantôme (#25121)', () => {
     it('le rattrapage d’un lecteur qui tait ses accusés ne porte aucun compteur', async () => {
       const svc = new MessageReadStatusService(makePrisma(DIRECT, { [AUTHOR_U]: { showReadReceipts: false } }) as never);
       expect(await svc.getLatestMessageSummary(CONVERSATION, { viewerUserId: AUTHOR_U })).toEqual({
-        totalMembers: 0,
+        totalMembers: 1,
         deliveredCount: 0,
         readCount: 0,
         messageId: MESSAGE,

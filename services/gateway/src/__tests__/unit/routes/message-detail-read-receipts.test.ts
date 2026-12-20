@@ -273,7 +273,7 @@ describe('GET /messages/:messageId — les compteurs sous le mode fantôme (#251
     expect(await fetchReceiptSummary({ optedOutUserIds: [SENDER_USER_ID] })).toEqual({
       deliveredCount: 0,
       readCount: 0,
-      recipientCount: 0,
+      recipientCount: 2,
     });
   });
 

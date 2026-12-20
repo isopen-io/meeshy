@@ -16,6 +16,15 @@
  * Le Sang n'est pas un fantôme (#25217) : un compteur est le nombre d'entrées
  * COMPTABLES pour ce lecteur (`readerTraceGate`). Un lecteur fantôme ne compte
  * que ses Sangs (0 s'il n'en a pas), un sujet fantôme est compté pour eux.
+ *
+ * Audit du lot (#25212) :
+ * - Une lecture TUE n'alimente pas la remise. « On ne lit pas ce qu'on n'a pas
+ *   reçu » fait de la lecture le dernier repli de la réception : ce repli ne
+ *   reçoit que la lecture SERVIE à ce lecteur, sinon son instant sort sous le
+ *   nom « remis à ».
+ * - « À tous » veut dire toute l'audience. Pour un lecteur qui retient sa
+ *   remise, le dénominateur reste l'audience entière : ses Sangs sont comptés,
+ *   et « lu par mes Sangs » ne se lit jamais « lu par tous ».
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { readerTraceGate, type ReaderTraceDb } from '../traces/traceSharing';
@@ -53,6 +62,7 @@ type SummaryFrozen = { participantId: string; deliveredAt: Date | null; received
 export type SummaryTraceGate = {
   readonly deliveryWithheld: ReadonlySet<string>;
   readonly readWithheld: ReadonlySet<string>;
+  readonly readerWithholdsDelivery: boolean;
 };
 
 const SUMMARY_TRACES = ['delivery', 'read'] as const;
@@ -65,7 +75,11 @@ export async function summaryTraceGate(
   const gate = await readerTraceGate(prisma, viewerUserId, participants.map((p) => p.userId), SUMMARY_TRACES);
   const withheldParticipants = (kind: (typeof SUMMARY_TRACES)[number]) =>
     new Set(participants.filter((p) => !gate.countable(kind, p.userId)).map((p) => p.id));
-  return { deliveryWithheld: withheldParticipants('delivery'), readWithheld: withheldParticipants('read') };
+  return {
+    deliveryWithheld: withheldParticipants('delivery'),
+    readWithheld: withheldParticipants('read'),
+    readerWithholdsDelivery: !gate.readerShares('delivery'),
+  };
 }
 
 const latest = (dates: ReadonlyArray<Date>): Date | null =>
@@ -80,21 +94,21 @@ export function summarizeMessage(params: {
 }): ReadStatusSummaryRow {
   const { message, activeParticipantIds, gate, cursors, frozen } = params;
 
-  const audience = new Set(
-    [...activeParticipantIds].filter((id) => id !== message.senderId && !gate.deliveryWithheld.has(id)),
-  );
+  const recipients = [...activeParticipantIds].filter((id) => id !== message.senderId);
+  const audience = new Set(recipients.filter((id) => !gate.deliveryWithheld.has(id)));
   const evaluated = [...new Set([...cursors.keys(), ...(frozen?.keys() ?? [])])].filter((id) => audience.has(id));
   const cutover = getExactReadTrackingCutover();
 
   const traces = evaluated.map((participantId) => {
     const cursor = cursors.get(participantId);
     const entry = frozen?.get(participantId);
-    const readAt = resolveReadAt({
+    const trueReadAt = resolveReadAt({
       frozenReadAt: entry?.readAt ?? null,
       cursorLastReadAt: cursor?.lastReadAt ?? null,
       messageCreatedAt: message.createdAt,
       cutover,
     });
+    const readAt = gate.readWithheld.has(participantId) ? null : trueReadAt;
     const receivedAt = resolveReceivedAt({
       frozenReceivedAt: entry?.receivedAt ?? null,
       frozenDeliveredAt: entry?.deliveredAt ?? null,
@@ -105,12 +119,12 @@ export function summarizeMessage(params: {
       }),
       readAt,
     });
-    return { participantId, readAt: gate.readWithheld.has(participantId) ? null : readAt, receivedAt };
+    return { participantId, readAt, receivedAt };
   });
 
   const received = traces.flatMap((t) => (t.receivedAt ? [t.receivedAt] : []));
   const read = traces.flatMap((t) => (t.readAt ? [t.readAt] : []));
-  const totalMembers = audience.size;
+  const totalMembers = gate.readerWithholdsDelivery ? recipients.length : audience.size;
   return {
     totalMembers,
     receivedCount: received.length,

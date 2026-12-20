@@ -178,15 +178,15 @@ describe('read-status:updated — le résumé d’une room servie au titre du Sa
     privacy: { [SANG.user]: GHOST },
   };
 
-  it('groupe : le lecteur fantôme lié ne reçoit que le compte de ses Sangs, un membre ordinaire l’éventail inchangé', async () => {
+  it('groupe : le lecteur fantôme lié ne reçoit que le compte de ses Sangs sur l’audience entière, un membre ordinaire l’éventail inchangé', async () => {
     const { receivedBy } = await broadcast({ ...GROUP, type: 'read' });
-    expect(receivedBy(SANG)).toEqual([{ totalMembers: 1, deliveredCount: 1, readCount: 1 }]);
+    expect(receivedBy(SANG)).toEqual([{ totalMembers: 3, deliveredCount: 1, readCount: 1 }]);
     expect(receivedBy(SENDER)).toEqual([{ totalMembers: 2, deliveredCount: 2, readCount: 2 }]);
   });
 
   it('groupe, accusé de REMISE : le lecteur fantôme lié ne reçoit que la remise de ses Sangs', async () => {
     const { receivedBy } = await broadcast({ ...GROUP, type: 'received' });
-    expect(receivedBy(SANG)).toEqual([{ totalMembers: 1, deliveredCount: 1, readCount: 0 }]);
+    expect(receivedBy(SANG)).toEqual([{ totalMembers: 3, deliveredCount: 1, readCount: 0 }]);
     expect(receivedBy(SENDER)).toEqual([{ totalMembers: 2, deliveredCount: 2, readCount: 0 }]);
   });
 

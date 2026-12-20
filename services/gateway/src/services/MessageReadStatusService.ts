@@ -1802,18 +1802,18 @@ export class MessageReadStatusService {
           messageCreatedAt: message.createdAt,
           cutover: getExactReadTrackingCutover(),
         });
-        // « On ne lit pas ce qu'on n'a pas reçu » — la lecture est le
-        // DERNIER repli de la réception. Sans elle, un participant qui
-        // marque lu sans accusé de livraison comptait comme lecteur sans
-        // compter comme destinataire : `Distribué 0` en face de `Lu 2`.
+        // « On ne lit pas ce qu'on n'a pas reçu » — la lecture est le DERNIER
+        // repli de la réception (sinon `Distribué 0` en face de `Lu 2`). Il ne
+        // reçoit que la lecture SERVIE : tue à ce lecteur, son instant sortirait
+        // sous le nom « reçu à » (audit #25212).
+        const readServed = !readOptedOut.has(participantId);
+        const readAt = readServed ? trueReadAt : null;
         const receivedAt = resolveReceivedAt({
           frozenReceivedAt: frozen?.receivedAt ?? null,
           frozenDeliveredAt: frozen?.deliveredAt ?? null,
           cursorDeliveredAt: cursorDelivered,
-          readAt: trueReadAt,
+          readAt,
         });
-        const readServed = !readOptedOut.has(participantId);
-        const readAt = readServed ? trueReadAt : null;
         const readDevice = readServed ? frozen?.readDevice ?? null : null;
 
         if (filter === "delivered" && !deliveredAt) continue;

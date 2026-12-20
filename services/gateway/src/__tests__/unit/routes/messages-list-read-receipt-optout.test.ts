@@ -294,7 +294,7 @@ describe('GET /conversations/:id/messages — les compteurs sous le mode fantôm
     expect(await fetchReceiptSummary([SENDER_USER_ID])).toEqual({
       deliveredCount: 0,
       readCount: 0,
-      recipientCount: 0,
+      recipientCount: 2,
     });
   });
 

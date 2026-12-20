@@ -112,7 +112,7 @@ describe('GET /conversations/:id/status — les compteurs sous le mode fantôme 
     expect(await fetchSummary(DIRECT, { [SENDER_U]: { showReadReceipts: false } })).toEqual({
       deliveredCount: 0,
       readCount: 0,
-      recipientCount: 0,
+      recipientCount: 1,
     });
   });
 

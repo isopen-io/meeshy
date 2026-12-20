@@ -213,12 +213,15 @@ export async function readMessageReadStatus(
     if (!participant) return [];
     const cursor = cursorByParticipant.get(participantId);
     const frozen = frozenByParticipant.get(participantId);
-    const readAt = resolveReadAt({
+    const trueReadAt = resolveReadAt({
       frozenReadAt: frozen?.readAt ?? null,
       cursorLastReadAt: cursor?.lastReadAt ?? null,
       messageCreatedAt: message.createdAt,
       cutover,
     });
+    // Une lecture TUE à ce lecteur n'alimente pas la remise : le repli « lu ⇒
+    // reçu » servirait son instant sous le nom « remis à » (audit #25212).
+    const readAt = visible('read')(participant) ? trueReadAt : null;
     const receivedAt = resolveReceivedAt({
       frozenReceivedAt: frozen?.receivedAt ?? null,
       frozenDeliveredAt: frozen?.deliveredAt ?? null,

@@ -138,19 +138,19 @@ describe('le Sang face au mode fantôme, côté service (#25217)', () => {
     const summaryFor = async (privacy: WorldPrivacy, viewerUserId: string, options: { readonly sang?: boolean } = {}) =>
       (await makeService(privacy, options).service.getConversationReadStatuses(CONVERSATION, [MESSAGE], null, { viewerUserId })).get(MESSAGE);
 
-    it('un lecteur fantôme compte ses seuls Sangs', async () => {
+    it('un lecteur fantôme compte ses seuls Sangs, sans rien affirmer « à tous » tant qu’ils ne sont pas toute l’audience', async () => {
       expect(await summaryFor({ [AUTHOR_U]: GHOST }, AUTHOR_U)).toEqual({
-        totalMembers: 1,
+        totalMembers: 2,
         receivedCount: 1,
         readCount: 1,
-        deliveredToAllAt: DELIVERED_AT,
-        readByAllAt: READ_AT,
+        deliveredToAllAt: null,
+        readByAllAt: null,
       });
     });
 
     it('un lecteur fantôme sans Sang dans la conversation compte zéro', async () => {
       expect(await summaryFor({ [AUTHOR_U]: GHOST }, AUTHOR_U, { sang: false })).toEqual({
-        totalMembers: 0,
+        totalMembers: 2,
         receivedCount: 0,
         readCount: 0,
         deliveredToAllAt: null,
