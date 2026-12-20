@@ -35,9 +35,6 @@ struct StorySceneLinkReaderTapOverlay: View {
                 }
                 .position(x: frame.midX, y: frame.midY)
                 .accessibilityLabel(Self.label(for: link))
-                .accessibilityHint(String(localized: "story.link.open.hint",
-                                          defaultValue: "Ouvre le lien",
-                                          bundle: .main))
                 .accessibilityAddTraits(.isLink)
             }
         }
