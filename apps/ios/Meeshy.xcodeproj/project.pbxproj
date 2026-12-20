@@ -1882,7 +1882,6 @@
 		51F000639623DAF2328C427D /* PublicationConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A68D61648506854C7867F9 /* PublicationConfirmation.swift */; };
 		520031F7AE463BBD3ECE7694 /* UnifiedMapDensityLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C633A746DA8F9811FAAA412 /* UnifiedMapDensityLoader.swift */; };
 		5215182B80B51926057CFCE0 /* CallCaptureControllerFramesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0219AC3A46D2786439035F9C /* CallCaptureControllerFramesTests.swift */; };
-		5223121C6B1A3A0CF4DE7D26 /* ComposerFormatBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFDF12E01C56648653E81F9D /* ComposerFormatBar.swift */; };
 		523219510BBAFB6B2E3927F4 /* BubbleStandardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867F7A4CB879D7390F12F046 /* BubbleStandardLayout.swift */; };
 		523DB9E1B5E4AD3674A5DD1A /* CoordinatedAudioPlayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8BAE28E0058B017DB1E89C /* CoordinatedAudioPlayerTests.swift */; };
 		5261F5D34C5088ADE242EE4B /* CallPiPPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 155223AC7A4693B5E3B07EBA /* CallPiPPolicy.swift */; };
@@ -11102,7 +11101,6 @@
 		EFD1D13BA3964004591DD52A /* ProfileBatteryViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileBatteryViewModelTests.swift; sourceTree = "<group>"; };
 		EFD60165E36B323982CB9E5C /* LocationMapPinsLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationMapPinsLayer.swift; sourceTree = "<group>"; };
 		EFDDC57189AD6BCC146A9695 /* CommentTargetHunter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentTargetHunter.swift; sourceTree = "<group>"; };
-		EFDF12E01C56648653E81F9D /* ComposerFormatBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerFormatBar.swift; sourceTree = "<group>"; };
 		EFE18B6E7520123E19D73270 /* P2PWebRTCClient+Fallback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "P2PWebRTCClient+Fallback.swift"; sourceTree = "<group>"; };
 		EFE504219038FB735A406BD8 /* CallAppStateObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAppStateObserver.swift; sourceTree = "<group>"; };
 		EFE71EAD2F0C92565A2F2CAC /* LocalTimeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeViews.swift; sourceTree = "<group>"; };
@@ -12863,7 +12861,6 @@
 				6929E653E85C18C4BF4D22B4 /* ComposerFieldBand.swift */,
 				C3400C4D8F00DAF82BB0F303 /* ComposerFilesPage.swift */,
 				AC65D87F8E0CB83C3D8C02D9 /* ComposerFilesShelf.swift */,
-				EFDF12E01C56648653E81F9D /* ComposerFormatBar.swift */,
 				E851FFA87D0655D1C6E79DD1 /* ComposerGalleryCollection.swift */,
 				8B5A6CD0442D63E0E4C9F1F5 /* ComposerGalleryCollectionCard.swift */,
 				07C4348683676F5FDC1B970C /* ComposerGalleryDateMarks.swift */,
@@ -20262,7 +20259,6 @@
 				17D46F68AFC91F4B7F5ADDD2 /* ComposerFloatingSocle.swift in Sources */,
 				0DC3D4C91014BA8FD9D0395A /* ComposerForegroundSound.swift in Sources */,
 				B31BE0560D7B39A033E9102C /* ComposerFormatAvailability.swift in Sources */,
-				5223121C6B1A3A0CF4DE7D26 /* ComposerFormatBar.swift in Sources */,
 				1381D1064D1D5342606FBF2A /* ComposerFormatState.swift in Sources */,
 				DF8EDB509667517A17D38DFB /* ComposerFormatVariant.swift in Sources */,
 				41AD3EBA1FDBC8BE25F66BF9 /* ComposerFrameBand.swift in Sources */,
