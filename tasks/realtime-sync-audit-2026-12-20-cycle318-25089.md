@@ -86,7 +86,16 @@ par le balayage des lignes rassises.
 | critère de fin, prouvé en l'introduisant | **ROUGE** sur une colonne d'enum neuve lue sans repli, la garde nommant « lane » |
 | `check-feature-edges.sh`, `check-verbosity-native.mjs` | **verts** |
 | `check-ci-summary-coverage`, `check-ci-build-order`, `check-tracked-symlinks`, `check-beta-skip-conflict` | **verts** |
-| compilation Kotlin + `testDebugUnitTest` | **CI seule** — `dl.google.com` refusé par le proxy des conteneurs |
+| compilation Kotlin + `testDebugUnitTest` | **VERTS** — run 50605212775 (`workflow_dispatch` sur la tête de la branche, `dev` `74cd01cd7` contenu) : « Android (assemble + unit tests) », « Release minifiée (R8) », « Graphe des modules Android » (qui joue la garde neuve), « Room schema lock », et les trois cliquets de génération |
+
+La CI des PR est gelée (`PR_CI_GEL` : le run `pull_request` du même sha a conclu
+`skipped`, comme sur les autres PR ouvertes), donc la preuve passe par un
+`workflow_dispatch` — **une seule fois, sur un arbre qui CONTIENT déjà la tête de
+`dev`** (leçon du 2026-12-20, lot #24770 et son correctif d'ordre) : le groupe de
+concurrence porte `cancel-in-progress` hors de `dev`, donc une poussée pendant le
+run détruirait le verdict. Les seules poussées faites après ce verdict sont des
+DOCUMENTS (`tasks/`), que les `paths` d'`android.yml` ne déclenchent pas : l'arbre
+de code jugé est celui qui fusionne.
 
 **La non-vacuité a failli être prouvée à l'envers.** Le premier auto-test
 attendait qu'une conversion « hors de tout site de lecture » rende VERT ; elle le
@@ -111,4 +120,11 @@ dans la pastille de synchronisation et hors de toute purge, pendant que
 `stateEnum` la dit épuisée. Les deux lectures d'une même colonne divergent, et
 le remède (`state IN ('PENDING','INFLIGHT')`, qui ne réécrit rien et dit la même
 chose pour toute valeur connue) touche une quinzaine de requêtes d'un DAO qu'un
-conteneur ne compile pas — il se livre seul.
+conteneur ne compile pas — il se livre seul. **C'est #25109.**
+
+Deux autres issues sont nées du même relevé, en balayant les autres clients :
+**#25110** (le web — une entrée illisible du coffre de comptes effaçait TOUS les
+comptes de l'appareil et leurs sessions gardées ; prolongement direct de cette
+propriété sur le troisième client) et la leçon
+`tasks/lessons/2026-12-20-chercher-la-forme-que-la-plateforme-de-reference-donne-au-risque-rend-rien-a-corriger.md`,
+qui dit pourquoi un relevé mené sur la FORME du risque rend « rien à corriger ».
