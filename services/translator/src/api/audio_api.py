@@ -22,6 +22,7 @@ from api.service_auth import require_service_token
 from utils.audio_file_guard import find_served_audio_file
 from utils.served_audio_response import ServedAudioResponse
 from utils.served_audio_root import SERVED_AUDIO_SUBDIRS, served_audio_root
+from services.voice_profile_handler import ACCEPTED_AUDIO_FORMATS
 from utils.voice_cache_guard import INVALID_USER_ID_DETAIL, VoiceCacheIdRejected, guard_voice_cache_id
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ VOICE_REGISTRATION_FAILED_DETAIL = "Voice registration failed"
 VOICE_MESSAGE_FAILED_DETAIL = "Voice message processing failed"
 INVALID_AUDIO_BASE64_DETAIL = "Invalid audio_base64"
 INVALID_AUDIO_FORMAT_DETAIL = "Unsupported audio_format"
-ALLOWED_BASE64_AUDIO_FORMATS = frozenset({"wav", "mp3", "ogg", "webm", "m4a"})
+ALLOWED_BASE64_AUDIO_FORMATS = ACCEPTED_AUDIO_FORMATS
 
 
 def _admitted_audio_format(raw: Optional[str]) -> str:
