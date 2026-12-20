@@ -81,19 +81,17 @@ struct StickerLinkField: View {
                                        defaultValue: "Adresse du lien", bundle: .module))
     }
 
+    /// `PasteButton` du système, jamais un bouton qui lirait le presse-papier :
+    /// l'accès est accordé sans la bannière « Coller depuis … », le bouton se
+    /// désactive quand il n'y a rien à coller, et son libellé est déjà traduit.
     private var linkPasteButton: some View {
-        Button {
-            if let copied = UIPasteboard.general.string { typed = copied }
-        } label: {
-            Image(systemName: "doc.on.clipboard")
-                .font(MeeshyFont.relative(15, weight: .semibold))
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.primary.opacity(0.06)))
-                .contentShape(Circle())
+        PasteButton(payloadType: String.self) { copied in
+            guard let first = copied.first else { return }
+            Task { @MainActor in typed = first }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "sticker.link.paste",
-                                   defaultValue: "Coller l'adresse", bundle: .module))
+        .labelStyle(.iconOnly)
+        .buttonBorderShape(.capsule)
+        .frame(minHeight: 44)
     }
 
     /// Une adresse qui change efface l'ancien titre : la carte ne nomme
