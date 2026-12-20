@@ -148,6 +148,34 @@ mesure le confirme : le corpus est passé de **595 à 596 enums** à rawValue
 scalaire. Le verdict, lui, n'a pas bougé (3 colonnes, 11 records) — ce qui est
 la seule raison pour laquelle ce défaut n'a coûté que de la relecture.
 
+### Le quatrième défaut, trouvé par la CI — et le seul qui ait coûté un cycle
+
+Le premier dispatch a rendu `CI` **rouge** sur
+`journal-one-file-per-entry-guard` : un fichier de `decisions/` commence par
+`## ` et n'en porte **qu'un**. Mon ADR commençait par `# ` et en portait huit.
+Les deux runs iOS, qui attendaient un runner Mac depuis quarante minutes, sont
+partis `cancelled` avec la volée.
+
+J'avais sauté `node scripts/ci/gates-transverses.mjs` en raisonnant « mon diff
+ne touche ni la passerelle, ni le web, ni `shared` ». C'était **vrai**, et sans
+rapport.
+
+> **Un cliquet se range par le dossier qui l'EXÉCUTE, jamais par le corpus qu'il
+> LIT.** Celui-ci vit sous `services/gateway/src/__tests__/`, il est écrit en
+> TypeScript, il tourne avec la suite de la passerelle — et il n'inventorie
+> aucun TypeScript : il parcourt les six paires `decisions.md` / `decisions/`
+> du dépôt, qui sont du MARKDOWN. Le `CLAUDE.md` prévient qu'un cliquet
+> transverse ne se reconnaît pas à son SUJET ; il faut y ajouter **ni à son
+> LANGAGE**.
+
+Joué après coup sur les trois zones : `gateway` rend **3 (partiel)** — les
+seuls rouges sont les trois suites de la famille documentée (`ExifStrip` ×2,
+`avif-variants`), dont les binaires manquent au conteneur ; `shared` et `web`
+rendent **0** (1 064 témoins web, 8 066 assertions).
+
+Leçon :
+`tasks/lessons/2026-12-20-un-cliquet-transverse-ne-se-reconnait-pas-a-son-sujet-ni-a-son-langage.md`.
+
 ### Dimensions
 
 **9** (compatibilité — un appareil qui a gravé une valeur partie garde ses

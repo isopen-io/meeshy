@@ -1,6 +1,6 @@
-# 2026-12-20 — Le repli neutre d'un enum qui GOUVERNE une action n'est pas celui d'un enum qui DÉCORE, et l'ensemble des colonnes concernées se DÉRIVE (#25058)
+## 2026-12-20 — Le repli neutre d'un enum qui GOUVERNE une action n'est pas celui d'un enum qui DÉCORE, et l'ensemble des colonnes concernées se DÉRIVE (#25058)
 
-## Contexte
+**Contexte**
 
 #24931 a donné à `outbox.kind` la propriété « une valeur inconnue de ce build
 n'emporte pas ses voisines », par une **purge**. #25049 l'a donnée à
@@ -14,9 +14,9 @@ corrigés à la main ne font pas une propriété : ils font une liste de deux, e
 énumération porte toujours une seconde affirmation — « ce sont LES sites » — que
 personne ne vérifie (leçon 261).
 
-## Décision
+**Décision**
 
-### 1. L'ensemble se dérive, et le remède se déclare
+**1. L'ensemble se dérive, et le remède se déclare**
 
 `scripts/check-grdb-enum-column-fallback.mjs` (job « Gardes iOS (texte,
 ubuntu) ») croise les types conformes à `FetchableRecord` — c'est lui qui fait
@@ -38,7 +38,7 @@ choix soit écrit. C'est l'ADR de #25049 rendue mécanique, pas remplacée.
 Une colonne **optionnelle** n'est pas visée : elle rend `nil` sur une valeur
 inconnue, ce qui est déjà un repli.
 
-### 2. Ce que le relevé a trouvé
+**2. Ce que le relevé a trouvé**
 
 3 colonnes sur 11 records et 595 enums : `messages.state` (repli, #25049),
 `outbox.kind` (purge, #24931) et **`outbox.status`** — la troisième, qui ne
@@ -55,7 +55,7 @@ Le fichier avait pourtant le bon réflexe une couche plus bas :
 illisible ne coûte QUE sa ligne. Le statut se décodait un cran plus haut, dans le
 `fetchAll`, où la tolérance par ligne n'existe pas.
 
-### 3. Le repli d'`OutboxStatus` est `.failed` — l'opposé de celui de `MessageState`
+**3. Le repli d'`OutboxStatus` est `.failed` — l'opposé de celui de `MessageState`**
 
 > **`MessageState` DÉCORE une bulle ; `OutboxStatus` GOUVERNE un envoi.** Le
 > repli neutre d'un enum qui décore est celui qui affirme le MOINS (`.sent` :
@@ -73,7 +73,7 @@ illisible ne coûte QUE sa ligne. Le statut se décodait un cran plus haut, dans
 `.failed` laisse la ligne en place, la montre à l'auteur, et n'avance que sur son
 geste. C'est déjà le choix fait pour une ligne `.inflight` orpheline (#13824).
 
-## Alternatives rejetées
+**Alternatives rejetées**
 
 - **Une sonde Swift générique par `Mirror(reflecting:)`**, telle que l'issue la
   proposait. `Mirror` exige une INSTANCE, pas un type, et Swift n'énumère pas
@@ -95,7 +95,7 @@ geste. C'est déjà le choix fait pour une ligne `.inflight` orpheline (#13824).
   BRUTE, la valeur inconnue ne répond à aucun des deux : la ligne devient
   **lisible**, ni envoyable ni balayable.
 
-## Conséquences
+**Conséquences**
 
 - Ajouter à un record GRDB une colonne d'enum non optionnelle sans repli ni purge
   déclarée fait rougir une garde, **et la garde nomme la colonne**.
@@ -106,7 +106,7 @@ geste. C'est déjà le choix fait pour une ligne `.inflight` orpheline (#13824).
   relevé vide rend zéro contrevenant, et zéro contrevenant a la forme d'une
   autorisation.
 
-## Preuve
+**Preuve**
 
 `node scripts/check-grdb-enum-column-fallback.mjs --self-test` (12 propriétés de
 dérivation, dont « un seul des deux chemins de décodage fermé ⇒ rouge » et la
