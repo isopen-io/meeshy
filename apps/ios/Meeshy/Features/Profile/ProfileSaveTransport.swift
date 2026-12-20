@@ -24,14 +24,6 @@ nonisolated struct ProfileSaveTransport {
 
     /// La couture : ce qui remet la charge à la file. Injectée pour qu'un
     /// témoin éprouve la composition sans base SQLite.
-    ///
-    /// `@concurrent` est OBLIGATOIRE (#8182) : sous
-    /// `NonisolatedNonsendingByDefault`, un typealias de fonction `async` sans
-    /// isolement écrit devient `nonisolated(nonsending)`, et la première
-    /// demande de métadonnées de ce type saute à 0 sur iOS 16 et 17, dont le
-    /// runtime n'a pas `_swift_getExtendedFunctionTypeMetadata`. La fermeture
-    /// est `@Sendable` dans un type `nonisolated`, donc `@concurrent` est aussi
-    /// l'isolement JUSTE, pas seulement celui qui compile.
     typealias Enqueue = @concurrent @Sendable (UpdateProfilePayload) async throws -> Void
 
     private let enqueue: Enqueue

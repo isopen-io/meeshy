@@ -50,13 +50,13 @@ enum BubbleLocationFootnoteCopy {
                date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)))
     }
 
-    /// La durée vient de `LiveLocationShareCopy`, qui l'épelle déjà pour l'offre
-    /// de partage : le pied et l'offre disent la MÊME durée, et une seule
-    /// formulation existe (#13131 — une durée passe par `MediaFormat.duration`,
-    /// jamais par un formateur local).
     static func remaining(minutes: Int, locale: Locale) -> String {
         String(format: String(localized: "location.card.remaining", defaultValue: "encore %@", bundle: .main),
-               LiveLocationShareCopy.duration(minutes: minutes, locale: locale))
+               duration(minutes: minutes, locale: locale))
+    }
+
+    static func duration(minutes: Int, locale: Locale) -> String {
+        MediaFormat.duration(TimeInterval(minutes * 60), style: .approximateAbbreviated, locale: locale)
     }
 
     static var live: String {
