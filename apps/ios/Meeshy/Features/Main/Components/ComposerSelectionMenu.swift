@@ -1,4 +1,3 @@
-import os
 import SwiftUI
 import UIKit
 import MeeshySDK
@@ -91,7 +90,7 @@ struct ComposerSelectionMenu: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil else { return }
-            Task { @MainActor [weak self] in self?.install() }
+            Task { [weak self] in self?.install() }
         }
 
         override func layoutSubviews() {
@@ -114,14 +113,15 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
     private weak var textView: UITextView?
     /// Gras · Italique · Souligné · Barré : seulement là où le texte se rend en markdown (le champ du composer).
     private var offersEmphasis = false
-    private nonisolated struct OriginalDelegate { weak var value: UITextViewDelegate? }
-    private let original: OSAllocatedUnfairLock<OriginalDelegate>
     private lazy var interaction = UIEditMenuInteraction(delegate: self)
     private var suggested: [UIMenuElement] = []
     private var targetRect: CGRect = .zero
     private var isPresenting = false
 
     private static var associationKey: UInt8 = 0
+    /// Le délégué d'origine se lit hors de l'acteur principal (`responds(to:)`, `forwardingTarget(for:)`) : il vit
+    /// dans une boîte à référence faible posée en objet associé, dont la lecture est atomique.
+    nonisolated private static let originalKey = Selector(("composerSelectionMenuOriginalDelegate"))
 
     /// Pose le relais sur la vue de texte, une seule fois ; un second appel ne fait que mettre les emphases à jour.
     @discardableResult
@@ -143,8 +143,10 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
     private init(textView: UITextView) {
         self.textView = textView
         let existing = textView.delegate
-        self.original = OSAllocatedUnfairLock(uncheckedState: OriginalDelegate(value: existing is ComposerSelectionMenuRelay ? nil : existing))
         super.init()
+        objc_setAssociatedObject(self, unsafeBitCast(Self.originalKey, to: UnsafeRawPointer.self),
+                                 OriginalDelegateBox(existing is ComposerSelectionMenuRelay ? nil : existing),
+                                 .OBJC_ASSOCIATION_RETAIN)
         textView.addInteraction(interaction)
         textView.delegate = self
     }
@@ -153,12 +155,17 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
 
     // MARK: - Transmission au délégué d'origine
 
+    nonisolated private var original: NSObjectProtocol? {
+        let box = objc_getAssociatedObject(self, unsafeBitCast(Self.originalKey, to: UnsafeRawPointer.self))
+        return (box as? OriginalDelegateBox)?.delegate
+    }
+
     nonisolated override func responds(to aSelector: Selector!) -> Bool {
-        super.responds(to: aSelector) || original.withLockUnchecked { $0.value?.responds(to: aSelector) ?? false }
+        super.responds(to: aSelector) || (original?.responds(to: aSelector) ?? false)
     }
 
     nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
-        if let target = original.withLockUnchecked({ $0.value }), target.responds(to: aSelector) { return target }
+        if let original, original.responds(to: aSelector) { return original }
         return super.forwardingTarget(for: aSelector)
     }
 
@@ -170,7 +177,7 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
         guard range.length > 0 else { return UIMenu(children: suggestedActions) }
         guard !isPresenting else { return nil }
         suggested = suggestedActions
-        Task { @MainActor [weak self] in self?.present() }
+        Task { [weak self] in self?.present() }
         return nil
     }
 
@@ -228,10 +235,19 @@ enum ComposerSelectionMenuInstaller {
     static func start() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: .main) { note in
+            guard let textView = note.object as? UITextView else { return }
             MainActor.assumeIsolated {
-                guard let textView = note.object as? UITextView else { return }
                 ComposerSelectionMenuRelay.attach(to: textView, offersEmphasis: false)
             }
         }
+    }
+}
+
+/// Le délégué que SwiftUI avait posé sur le champ, gardé faiblement : le relais lui transmet ce qu'il ne traite pas.
+nonisolated final class OriginalDelegateBox: NSObject {
+    weak var delegate: NSObjectProtocol?
+
+    init(_ delegate: NSObjectProtocol?) {
+        self.delegate = delegate
     }
 }
