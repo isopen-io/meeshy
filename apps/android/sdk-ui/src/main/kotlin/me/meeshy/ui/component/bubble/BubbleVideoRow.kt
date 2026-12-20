@@ -38,6 +38,7 @@ import me.meeshy.sdk.model.media.VideoDisplayAspectCache
 import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.ui.R
+import me.meeshy.ui.component.media.rememberThumbHashPainter
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyGlassButtonFace
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
@@ -131,7 +132,17 @@ internal fun VideoPoster(video: BubbleVideo) {
         }
         frame?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     } else if (video.thumbnailUrl != null) {
-        AsyncImage(model = video.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        AsyncImage(
+            model = video.thumbnailUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            placeholder = rememberThumbHashPainter(video.thumbHash),
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        rememberThumbHashPainter(video.thumbHash)?.let { hash ->
+            Image(painter = hash, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 

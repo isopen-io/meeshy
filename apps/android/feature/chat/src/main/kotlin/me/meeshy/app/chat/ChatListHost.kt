@@ -174,7 +174,7 @@ internal fun ChatListHost(
     // Auto-scroll on a new message only when the user is already at the
     // bottom — or when the message is their own. Reading history must never
     // be yanked down; the scroll-to-bottom control covers that case.
-    LaunchedEffect(state.messages.lastOrNull()?.messageId) {
+    LaunchedEffect(state.messages.lastOrNull()?.let { ChatScrollGeometry.arrivalKey(it.clientMessageId, it.messageId) }) {
         // A window anchored on an old message does not end at the present: its last row is no arrival.
         if (listItems.isEmpty() || host.landing.hasMoreNewer) return@LaunchedEffect
         val isOwnMessage = state.messages.lastOrNull()?.isOutgoing == true

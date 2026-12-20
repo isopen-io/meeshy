@@ -648,7 +648,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     /* #9294 — l'adresse qui nomme un message (`?message=`) ouvre le fil sur lui, par le saut de la citation. */
     anchorMessageId: preview === undefined ? threadAnchorOf(route?.search) : null,
     onAnchor: jump.requestJump,
-    followTail: threadData.around.target === null,
+    followTail: threadData.around.target === null, nearBottom: chrome.nearBottom, viewerId: viewer.id ?? '',
   });
 
   /**

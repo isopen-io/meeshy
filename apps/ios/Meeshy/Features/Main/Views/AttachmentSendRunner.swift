@@ -66,6 +66,8 @@ final class AttachmentSendRunner: AttachmentSendRunning {
     private let outboxFor: @MainActor (AttachmentSendBatch, String) -> any AttachmentGroupQueueing
     private let transcriber: any VoiceNoteLocalTranscribing
     private let feedback: any AttachmentSendFeedbackGiving
+    private let localFilePoll: Duration
+    private let localFileCeiling: Duration
 
     init(
         host: any AttachmentSendHosting,
@@ -81,8 +83,12 @@ final class AttachmentSendRunner: AttachmentSendRunning {
             )
         },
         transcriber: any VoiceNoteLocalTranscribing = VoiceNoteLocalTranscriber.shared,
-        feedback: any AttachmentSendFeedbackGiving = LiveAttachmentSendFeedback()
+        feedback: any AttachmentSendFeedbackGiving = LiveAttachmentSendFeedback(),
+        localFilePoll: Duration = .seconds(5),
+        localFileCeiling: Duration = .seconds(1800)
     ) {
+        self.localFilePoll = localFilePoll
+        self.localFileCeiling = localFileCeiling
         self.host = host
         self.callbacks = callbacks
         self.network = network
@@ -258,8 +264,23 @@ final class AttachmentSendRunner: AttachmentSendRunning {
 
     private func cleanUp(_ batch: AttachmentSendBatch) {
         let urls = batch.cleanupURLs()
-        for url in urls.visual { try? FileManager.default.removeItem(at: url) }
+        if !urls.visual.isEmpty { removeOnceRowsLeaveLocal(urls.visual, tempIds: batch.mediaGroupSends.map(\.tempId)) }
         if !urls.audio.isEmpty { removeAfterRetention(urls.audio) }
+    }
+
+    /// La ligne optimiste d'une photo ou d'une vidéo pointe `file://` jusqu'à l'écho serveur : le
+    /// fichier reste tant qu'une ligne du lot le pointe (ou jusqu'au plafond, pour un envoi resté hors ligne).
+    private func removeOnceRowsLeaveLocal(_ urls: [URL], tempIds: [String]) {
+        let poll = localFilePoll
+        let ceiling = localFileCeiling
+        Task { @MainActor [weak host = self.host] in
+            var waited: Duration = .zero
+            while waited < ceiling, let host, tempIds.contains(where: { host.optimisticRowPointsToLocalFile(tempId: $0) }) {
+                guard await cancellableSleep(for: poll) else { break }
+                waited += poll
+            }
+            for url in urls { try? FileManager.default.removeItem(at: url) }
+        }
     }
 
     private func removeAfterRetention(_ urls: [URL]) {

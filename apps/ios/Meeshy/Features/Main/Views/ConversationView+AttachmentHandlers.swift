@@ -234,6 +234,7 @@ extension ConversationView {
             storyReplyToId: carriesReply ? intent.route.storyReplyToId : nil,
             replyReference: carriesReply ? intent.route.storyReference : nil,
             originalLanguage: intent.language,
+            location: intent.place,
             protection: intent.protection
         )
     }
