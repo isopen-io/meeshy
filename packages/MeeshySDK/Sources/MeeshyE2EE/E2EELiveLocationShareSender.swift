@@ -54,6 +54,9 @@ public enum E2EELiveLocationSkip: Equatable, Sendable {
     case busy
     /// La liste d'appareils a encore changé après une rotation : le point est sauté, le suivant réessaie.
     case audienceUnresolved
+    /// Aucune clé ne peut sceller ce point : la dernière distribution a échoué et la suivante attend son délai, ou un
+    /// autre émetteur a pris le numéro tiré (`epochAlreadyUsed`). Un point suivant réessaie (#25003).
+    case awaitingKey
 }
 
 public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
@@ -82,6 +85,10 @@ public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
 /// Chaque distribution DÉCLARE l'époque sous laquelle l'émetteur scelle encore (#25001) : le coffre ne l'évince jamais,
 /// même si l'effacement d'une clé ratée a échoué avant.
 ///
+/// Deux tentatives de distribution sont séparées par un délai exponentiel (`E2EELiveLocationDistributionBackoff`,
+/// #25003) : pendant ce délai, un préavis scelle encore sous l'époque courante, et une rotation saute le point
+/// (`awaitingKey`) sans jamais le sceller sous une clé à remplacer.
+///
 /// Un changement de membres se relève et se remet à zéro AVANT la remise de la clé neuve (#24997) : un changement noté
 /// pendant cette remise fait tourner de nouveau avant qu'aucun point ne soit scellé sous une clé dont l'audience le
 /// précède. Une rotation dont la remise échoue garde le changement pour le point suivant.
@@ -104,10 +111,12 @@ public actor E2EELiveLocationShareSender {
     private var membersChanged = false
     private var isStopped = false
     private var isSending = false
+    private var backoff = E2EELiveLocationDistributionBackoff()
     /// La `seq` du dernier point scellé, pour l'observation et les tests.
     private(set) var lastSequence: Int64?
 
-    public init(
+    /// Interne : l'app demande l'émetteur à `E2EELiveLocationSenderRegistry`, qui n'en tient qu'un par partage (#25003).
+    init(
         share: E2EELiveLocationShare,
         local: E2EELocalDevice,
         senderKeys: any E2EELiveLocationSenderKeysProviding,
@@ -146,7 +155,7 @@ public actor E2EELiveLocationShareSender {
         isSending = true
         defer { isSending = false }
         for _ in 0..<2 {
-            try await settleEpoch()
+            guard try await settleEpoch() else { return .skipped(.awaitingKey) }
             guard !isStopped else { return try ended() }
             guard !membersChanged else { continue }
             guard var epoch = current else { return .skipped(.ended) }
@@ -185,35 +194,58 @@ public actor E2EELiveLocationShareSender {
 
     // MARK: - Les époques
 
-    private func settleEpoch() async throws {
+    /// `false` quand aucune clé ne peut sceller le point : la rotation attend son délai, ou son numéro a été pris.
+    private func settleEpoch() async throws -> Bool {
         let at = milliseconds()
         switch E2EELiveLocationEpochPolicy.decide(current: current?.usage, next: next?.usage, membersChanged: membersChanged, now: at) {
         case .seal:
-            return
+            return true
         case .promoteNext:
             current = next
             next = nil
+            return true
         case .distributeNext:
+            guard backoff.allowsAttempt(at: at) else { return true }
             do {
-                next = try await distribute(keeping: current?.key)
+                next = try await attemptDistribution(keeping: current?.key)
             } catch {
                 let failure = String(reflecting: type(of: error))
                 liveLocationLog.error("live-location: next epoch key not delivered (\(failure, privacy: .public)); the current epoch keeps sealing")
             }
+            return true
         case .rotate:
-            try await rotate()
+            guard backoff.allowsAttempt(at: at) else { return false }
+            return try await rotate()
         }
     }
 
-    private func rotate() async throws {
+    /// Un numéro pris par un autre émetteur entre `nextEpoch` et la distribution (`epochAlreadyUsed`) est transitoire :
+    /// le point est sauté et le suivant tire un numéro neuf, après le délai. Tout autre échec remonte.
+    private func rotate() async throws -> Bool {
         let changed = membersChanged
         membersChanged = false
         if let dropped = next { retire(dropped.key) }
         next = nil
         do {
-            current = try await distribute(keeping: current?.key)
+            current = try await attemptDistribution(keeping: current?.key)
+            return true
+        } catch E2EELiveLocationSenderKeyError.epochAlreadyUsed {
+            membersChanged = membersChanged || changed
+            return false
         } catch {
             membersChanged = membersChanged || changed
+            throw error
+        }
+    }
+
+    /// Une distribution, comptée par le délai entre deux tentatives : un échec l'allonge, un succès le remet à zéro.
+    private func attemptDistribution(keeping sealing: E2EELiveLocationEpochKey?) async throws -> Epoch? {
+        do {
+            let epoch = try await distribute(keeping: sealing)
+            backoff.succeeded()
+            return epoch
+        } catch {
+            backoff.failed(at: milliseconds())
             throw error
         }
     }

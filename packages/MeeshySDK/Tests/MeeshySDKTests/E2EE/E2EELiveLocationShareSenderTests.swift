@@ -76,6 +76,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         let journal: Journal
         private let lock = NSLock()
         private var failures = 0
+        private var keyTries = 0
         private var delivered: [E2EELiveLocationSignal] = []
         private var duringKey: (@Sendable () async -> Void)?
         static let audience = E2EELiveLocationAudience(
@@ -85,13 +86,16 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
         init(journal: Journal) { self.journal = journal }
 
-        func failNext() { lock.withLock { failures += 1 } }
+        func failNext(times: Int = 1) { lock.withLock { failures += times } }
+        /// Les remises de clé tentées, échouées comprises.
+        var keyAttempts: Int { lock.withLock { keyTries } }
         /// Ce qui se passe PENDANT la remise de la prochaine clé : l'émetteur est suspendu, son acteur reste ouvert.
         func duringNextKey(_ action: @escaping @Sendable () async -> Void) { lock.withLock { duringKey = action } }
         var signals: [E2EELiveLocationSignal] { lock.withLock { delivered } }
 
         func deliver(_ signal: E2EELiveLocationSignal, conversationId: String, to peerUserId: String) async throws -> E2EELiveLocationAudience {
             let fails = lock.withLock { () -> Bool in
+                if case .key = signal { keyTries += 1 }
                 guard failures > 0 else { return false }
                 failures -= 1
                 return true
@@ -284,6 +288,10 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         } catch {
             XCTAssertEqual(bench.points.relayed.count, 1)
         }
+        let deferred = try await bench.sender.send(fix)
+        XCTAssertEqual(deferred, .skipped(.awaitingKey), "pendant le délai, aucun point ne part sous la clé que l'appareil retiré lit encore")
+        XCTAssertEqual(bench.points.relayed.count, 1)
+        bench.move(to: bench.now + E2EELiveLocationDistributionBackoff.firstDelayMs)
         let outcome = try await bench.sender.send(fix)
 
         XCTAssertEqual(outcome, .sent(recipients: 1))
@@ -326,8 +334,64 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
             XCTAssertTrue(bench.points.relayed.isEmpty)
             XCTAssertFalse(bench.journal.all.contains { $0.hasPrefix("seal:") })
         }
+        let deferred = try await bench.sender.send(fix)
+        XCTAssertEqual(deferred, .skipped(.awaitingKey), "le point suivant attend le délai avant de redistribuer")
+        XCTAssertEqual(bench.courier.keyAttempts, 1)
+        bench.move(to: bench.now + E2EELiveLocationDistributionBackoff.firstDelayMs)
         let next = try await bench.sender.send(fix)
-        XCTAssertEqual(next, .sent(recipients: 1), "le point suivant redistribue")
+        XCTAssertEqual(next, .sent(recipients: 1), "le point d'après le délai redistribue")
+    }
+
+    /// #25003 (constat R5) : une remise de clé ratée n'est retentée qu'après un délai qui double à chaque échec, mesuré
+    /// sur l'horloge injectée. Un succès remet le délai à zéro. Mutation qui le fait tomber : une tentative à chaque point
+    /// (31 remises en 30 s au lieu de 5), ou un délai qui ne revient pas au premier palier après un succès.
+    func test_failedKeyDistributions_areRetriedAfterADelayThatDoubles_andASuccessResetsIt() async throws {
+        let bench = makeBench()
+        bench.courier.failNext(times: 4)
+        var attemptedAt: [Int64] = []
+        var outcomes: [E2EELiveLocationSendOutcome] = []
+        for second in Int64(0)...30 {
+            bench.move(to: Self.start + 1_000 + second * 1_000)
+            let before = bench.courier.keyAttempts
+            outcomes.append((try? await bench.sender.send(fix)) ?? .skipped(.audienceUnresolved))
+            if bench.courier.keyAttempts > before { attemptedAt.append(second) }
+        }
+        XCTAssertEqual(attemptedAt, [0, 2, 6, 14, 30])
+        XCTAssertEqual(outcomes.last, .sent(recipients: 1))
+        XCTAssertEqual(bench.points.relayed.count, 1, "aucun point ne part sans clé")
+
+        await bench.sender.noteMembersChanged()
+        bench.courier.failNext()
+        bench.move(to: bench.now + 1_000)
+        _ = try? await bench.sender.send(fix)
+        bench.move(to: bench.now + 1_000)
+        let during = try await bench.sender.send(fix)
+        bench.move(to: bench.now + 1_000)
+        let after = try await bench.sender.send(fix)
+        XCTAssertEqual(during, .skipped(.awaitingKey))
+        XCTAssertEqual(after, .sent(recipients: 1), "après un succès, le délai repart du premier palier")
+        XCTAssertEqual(bench.courier.keyAttempts, 7)
+    }
+
+    /// #25003 : pendant le préavis, une clé suivante ratée n'est retentée qu'après le délai, et chaque point part encore
+    /// sous l'époque courante. Mutation qui le fait tomber : le délai ignoré sur la branche `distributeNext`.
+    func test_aNextKeyThatFailsDuringTheLead_isRetriedAfterTheDelay_whileEveryPointStillLeaves() async throws {
+        let bench = makeBench()
+        _ = try await bench.sender.send(fix)
+        let first = try XCTUnwrap(keys(bench).first)
+        let lead = bench.now + E2EELiveLocationEpochPolicy.maxAgeMs - E2EELiveLocationEpochPolicy.leadMs
+        bench.courier.failNext(times: 2)
+        var attemptedAt: [Int64] = []
+        for second in Int64(0)...6 {
+            bench.move(to: lead + second * 1_000)
+            let before = bench.courier.keyAttempts
+            let outcome = try await bench.sender.send(fix)
+            XCTAssertEqual(outcome, .sent(recipients: 1))
+            XCTAssertEqual(bench.journal.all.last, "seal:\(first.distributionId)")
+            if bench.courier.keyAttempts > before { attemptedAt.append(second) }
+        }
+        XCTAssertEqual(attemptedAt, [0, 2, 6])
+        XCTAssertEqual(keys(bench).map(\.epoch), [0, 3])
     }
 
     func test_stop_forgetsTheKeysBeforeTheStopLeaves_andNothingIsSentAfter() async throws {

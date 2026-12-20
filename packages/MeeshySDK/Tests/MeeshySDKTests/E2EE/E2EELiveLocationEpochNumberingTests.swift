@@ -18,6 +18,7 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
     private static let aliceDevice: UInt32 = 3
     private static let window = E2EELiveLocationWindow(startedAt: start, expiresAt: start + 4 * 3_600_000)
     private static let aboutToAge = E2EELiveLocationEpochPolicy.maxAgeMs - E2EELiveLocationEpochPolicy.leadMs
+    private static let retryDelay = E2EELiveLocationDistributionBackoff.firstDelayMs
 
     // MARK: - Bob, au bout du fil
 
@@ -88,18 +89,21 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         func probe() async throws -> E2EELiveLocationRelayAvailability { .offered }
     }
 
-    // MARK: - Le coffre d'Alice, dont un effacement échoue
+    // MARK: - Le coffre d'Alice, dont un effacement échoue ou dont un numéro est pris
 
-    /// Le VRAI coffre d'Alice, dont le prochain `forget(distributionId:)` lève (une base tenue par la NSE au-delà de son
-    /// délai, un disque plein) : tout le reste lui est délégué tel quel.
-    private final class ForgetFailsOnce: E2EELiveLocationSenderKeysProviding, @unchecked Sendable {
+    /// Le VRAI coffre d'Alice, avec deux pannes à armer : le prochain `forget(distributionId:)` lève (une base tenue par
+    /// la NSE au-delà de son délai, un disque plein), ou la prochaine distribution trouve son numéro déjà pris par une
+    /// autre instance, entre `nextEpoch` et elle. Tout le reste lui est délégué tel quel.
+    private final class FaultyKeys: E2EELiveLocationSenderKeysProviding, @unchecked Sendable {
         private let real: E2EELiveLocationSenderKeys
         private let lock = NSLock()
         private var armed = false
+        private var contended = false
 
         init(_ real: E2EELiveLocationSenderKeys) { self.real = real }
 
         func failNextForget() { lock.withLock { armed = true } }
+        func contendNextDistribution() { lock.withLock { contended = true } }
 
         func forget(distributionId: String, of author: LiveLocationAuthor) throws {
             let fails = lock.withLock { () -> Bool in
@@ -112,7 +116,18 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
 
         func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? { try real.nextEpoch(of: shareId, by: author) }
         func distribution(for epoch: E2EELiveLocationEpochKey, keeping sealing: E2EELiveLocationEpochKey?) throws -> Data {
-            try real.distribution(for: epoch, keeping: sealing)
+            let contends = lock.withLock { () -> Bool in
+                defer { contended = false }
+                return contended
+            }
+            if contends {
+                let rival = E2EELiveLocationEpochKey(
+                    conversationId: epoch.conversationId, shareId: epoch.shareId,
+                    distributionId: UUID().uuidString.lowercased(), epoch: epoch.epoch, window: epoch.window
+                )
+                _ = try real.distribution(for: rival, keeping: nil)
+            }
+            return try real.distribution(for: epoch, keeping: sealing)
         }
         func seal(_ padded: Data, under distributionId: String) throws -> Data { try real.seal(padded, under: distributionId) }
         func process(_ key: E2EELiveLocationKey, in transaction: any E2EERecordTransaction) throws { try real.process(key, in: transaction) }
@@ -261,6 +276,12 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(duringFailure, .admitted(expectedDuring))
         XCTAssertEqual(try bench.aliceRows(.senderKey).count, 1, "la clé dont la remise a échoué est effacée")
 
+        let (held, underCurrent, expectedHeld) = try await send(bench, by: sender)
+        XCTAssertEqual(held, .sent(recipients: 1))
+        XCTAssertEqual(underCurrent, .admitted(expectedHeld))
+        XCTAssertEqual(bench.bob.boundEpochs, [0], "aucune nouvelle clé avant le délai qui suit l'échec (#25003)")
+
+        bench.move(by: Self.retryDelay)
         let (retried, afterRetry, expectedAfter) = try await send(bench, by: sender)
         XCTAssertEqual(retried, .sent(recipients: 1), "l'époque courante a survécu au bail de la nouvelle tentative")
         XCTAssertEqual(afterRetry, .admitted(expectedAfter))
@@ -289,6 +310,7 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(failed, .sent(recipients: 1))
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1], "Bob a lié la clé dont l'émetteur croit la remise ratée")
 
+        bench.move(by: Self.retryDelay)
         let (retried, duringLead, expectedDuring) = try await send(bench, by: sender)
         XCTAssertEqual(retried, .sent(recipients: 1), "l'émetteur scelle encore sous l'époque courante")
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1, 2], "la nouvelle tentative prend un numéro que Bob n'a jamais vu")
@@ -307,7 +329,7 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
     /// clé 1 jamais servie, et évinçait la 0 : le point 3 levait, et l'émetteur restait muet jusqu'à l'âge de l'époque).
     func test_aFailedKeyWhoseErasureThrew_neverEvictsTheEpochTheSenderStillSealsUnder() async throws {
         let bench = try makeBench()
-        let keys = ForgetFailsOnce(bench.keys())
+        let keys = FaultyKeys(bench.keys())
         let sender = bench.sender(keys: keys)
         _ = try await send(bench, by: sender)
         bench.move(by: Self.aboutToAge)
@@ -319,6 +341,7 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(duringFailure, .admitted(expectedDuring))
         XCTAssertEqual(try bench.aliceRows(.senderKey).count, 2, "l'effacement de la clé ratée a levé : elle reste au coffre")
 
+        bench.move(by: Self.retryDelay)
         let (retried, afterRetry, expectedAfter) = try await send(bench, by: sender)
         XCTAssertEqual(retried, .sent(recipients: 1), "le bail neuf n'évince pas l'époque que l'émetteur scelle encore")
         XCTAssertEqual(afterRetry, .admitted(expectedAfter))
@@ -343,11 +366,115 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         } catch {
             XCTAssertEqual(try bench.aliceRows(.senderKey), [], "la clé dont la remise a échoué est effacée")
         }
+        bench.move(by: Self.retryDelay)
         let (outcome, reception, expected) = try await send(bench, by: sender)
 
         XCTAssertEqual(outcome, .sent(recipients: 1))
         XCTAssertEqual(reception, .admitted(expected))
         XCTAssertEqual(bench.bob.boundEpochs, [1])
         XCTAssertEqual(try bench.aliceRows(.senderKey).count, 1)
+    }
+
+    // MARK: - Un seul émetteur, un numéro pris, une marque illisible (#25003)
+
+    /// `epochAlreadyUsed` est transitoire : un numéro pris par une autre instance entre `nextEpoch` et la distribution
+    /// saute le point, et le suivant tire un numéro neuf. Mutation qui le fait tomber : le refus qui remonte de `send`
+    /// (le partage s'arrêterait sur une course qu'aucune faute n'a causée).
+    func test_anEpochNumberTakenBetweenItsDrawAndItsDistribution_skipsThePoint_andTheNextPointTakesAFreshNumber() async throws {
+        let bench = try makeBench()
+        let keys = FaultyKeys(bench.keys())
+        let sender = bench.sender(keys: keys)
+        keys.contendNextDistribution()
+
+        let contended = try await sender.send(Bench.fix)
+        XCTAssertEqual(contended, .skipped(.awaitingKey))
+        XCTAssertEqual(bench.bob.boundEpochs, [], "aucune clé n'est partie sous le numéro pris")
+
+        bench.move(by: Self.retryDelay)
+        let (outcome, reception, expected) = try await send(bench, by: sender)
+        XCTAssertEqual(outcome, .sent(recipients: 1))
+        XCTAssertEqual(reception, .admitted(expected))
+        XCTAssertEqual(bench.bob.boundEpochs, [1], "le point suivant prend un numéro au-dessus de celui qui a été pris")
+    }
+
+    private var share: E2EELiveLocationShare {
+        E2EELiveLocationShare(
+            conversationId: LiveLocationTestShare.conversation, peerUserId: Self.bob, shareId: LiveLocationTestShare.shareId, window: Self.window
+        )
+    }
+
+    private var local: E2EELocalDevice { E2EELocalDevice(userId: Self.alice, deviceId: Self.aliceDevice, registrationId: 1234) }
+
+    /// Un seul émetteur par (appareil, partage), constat R4 de #24992 et F2 de #24997. Deux producteurs du même partage
+    /// reçoivent la même instance, et Bob lit chacun de leurs points. Mutation qui la fait tomber : un registre qui rend
+    /// une instance neuve à chaque demande. La première clé de la seconde, qui ne scelle sous rien, efface au coffre la
+    /// clé de la première, et le troisième point lève.
+    func test_twoProducersOfTheSameShare_getOneSender_andBobReadsEveryPointOfBoth() async throws {
+        let bench = try makeBench()
+        let registry = E2EELiveLocationSenderRegistry(now: bench.date)
+        let first = try await registry.sender(for: share, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+        let second = try await registry.sender(for: share, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+        XCTAssertTrue(first === second, "un seul émetteur par appareil et par partage")
+
+        for producer in [first, second, first] {
+            bench.move(by: 1_000)
+            let (outcome, reception, expected) = try await send(bench, by: producer)
+            XCTAssertEqual(outcome, .sent(recipients: 1))
+            XCTAssertEqual(reception, .admitted(expected))
+        }
+        XCTAssertEqual(bench.bob.boundEpochs, [0], "une seule clé pour les deux producteurs")
+    }
+
+    /// Le registre refuse le même partage sous une autre fenêtre, garde arrêté un partage arrêté tant que sa fenêtre
+    /// court, et oublie un partage fini. Mutations qui le font tomber : une entrée remplacée par une demande divergente,
+    /// ou un partage arrêté qui repart sous un émetteur neuf.
+    func test_theRegistry_refusesAConflictingShare_keepsAStoppedShareStopped_andForgetsAnEndedOne() async throws {
+        let bench = try makeBench()
+        let registry = E2EELiveLocationSenderRegistry(now: bench.date)
+        let sender = try await registry.sender(for: share, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+        let longer = E2EELiveLocationShare(
+            conversationId: share.conversationId, peerUserId: share.peerUserId, shareId: share.shareId,
+            window: E2EELiveLocationWindow(startedAt: Self.window.startedAt, expiresAt: Self.window.expiresAt + 60_000)
+        )
+        do {
+            _ = try await registry.sender(for: longer, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+            XCTFail("le même partage sous une autre fenêtre est refusé")
+        } catch {
+            XCTAssertEqual(error as? E2EELiveLocationSenderRegistryError, .conflictingShare)
+        }
+
+        _ = try await send(bench, by: sender)
+        try await sender.stop()
+        let again = try await registry.sender(for: share, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+        let afterStop = try await again.send(Bench.fix)
+        XCTAssertTrue(again === sender)
+        XCTAssertEqual(afterStop, .skipped(.ended), "un partage arrêté ne repart pas sous un émetteur neuf")
+
+        bench.move(by: Self.window.expiresAt + E2EELiveLocationContract.clockToleranceMs + 1 - bench.now)
+        _ = try await registry.sender(for: longer, local: local, senderKeys: bench.keys(), courier: bench.bob, points: bench.bob)
+        let held = await registry.count
+        XCTAssertEqual(held, 1, "le partage fini est oublié, la demande suivante ouvre une entrée neuve")
+    }
+
+    /// #25003 (constat R6) : une marque d'époque illisible arrête la distribution (repli fermé). Le partage ne tire plus
+    /// aucun numéro, aucune clé ne part, aucun point n'est scellé. Mutation qui le fait tomber : la marque illisible
+    /// effacée (l'ancien repli ouvert), qui laisse la numérotation repartir des seuls baux.
+    func test_anUnreadableEpochMark_stopsTheShareFromDistributing() async throws {
+        let bench = try makeBench()
+        try bench.alice.vault.write { transaction in
+            try transaction.save(Data(#"{"epochNumber":4}"#.utf8), as: .liveLocationEpochMark, UUID().uuidString.lowercased())
+        }
+        let sender = bench.sender()
+
+        do {
+            _ = try await sender.send(Bench.fix)
+            XCTFail("une marque illisible ne laisse partir aucune clé")
+        } catch {
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .numberingHalted)
+        }
+        XCTAssertEqual(bench.bob.boundEpochs, [])
+        XCTAssertEqual(try bench.aliceRows(.senderKey), [])
+        XCTAssertNil(bench.bob.lastPoint)
+        XCTAssertEqual(try bench.aliceRows(.liveLocationEpochMark).count, 1, "la ligne illisible n'est pas effacée")
     }
 }

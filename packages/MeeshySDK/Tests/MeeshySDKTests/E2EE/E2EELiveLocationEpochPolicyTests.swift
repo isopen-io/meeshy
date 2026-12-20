@@ -88,6 +88,26 @@ struct E2EELiveLocationEpochPolicyTests {
         #expect(Policy.sequence(epoch: 0, sealedPoints: -1) == nil)
     }
 
+    /// #25003 (constat R5) : le délai entre deux tentatives de distribution part de 2 s, double à chaque échec, plafonne à
+    /// 64 s, ne se prolonge pas quand l'horloge recule, et repart du premier palier après un succès.
+    @Test func theDistributionBackoff_doublesFromTwoSeconds_capsAtSixtyFour_andASuccessResetsIt() {
+        var backoff = E2EELiveLocationDistributionBackoff()
+        #expect(backoff.allowsAttempt(at: Self.start))
+        var delays: [Int64] = []
+        for _ in 0..<8 {
+            backoff.failed(at: Self.start)
+            delays.append(backoff.delayMs)
+        }
+        #expect(delays == [2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 64_000, 64_000])
+        #expect(!backoff.allowsAttempt(at: Self.start + 63_999))
+        #expect(backoff.allowsAttempt(at: Self.start + 64_000))
+        #expect(backoff.allowsAttempt(at: Self.start - 1), "une horloge qui recule ne prolonge pas l'attente")
+        backoff.succeeded()
+        #expect(backoff.allowsAttempt(at: Self.start))
+        backoff.failed(at: Self.start)
+        #expect(backoff.delayMs == 2_000)
+    }
+
     /// #25000 : au-delà de la borne, la plus ancienne (celle que l'auteur scelle encore) et la plus récente restent ;
     /// celles du milieu partent d'abord. Mutation qui le fait tomber : l'éviction des plus anciennes.
     @Test func onOverflow_theOldestStays_andTheOnesInTheMiddleLeaveFirst() {
