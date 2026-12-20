@@ -317,6 +317,17 @@ struct FocalGridCell: View {
                 )
             }
         }
+        // #25138 — l'anneau d'ENVOI de cette pièce, le même qu'en Bulles.
+        .overlay(alignment: MediaTileDownloadPlacement.uploadAlignment(
+            surface: .focalGrid, overflowCount: slot.overflowCount,
+            hostsVideoPlayer: attachment.type == .video && videoPresentation.hostsPlayer)) {
+            PieceUploadBadge(
+                attachment: attachment,
+                accentColor: accentHex,
+                messageDeliveryStatus: messageDeliveryStatus,
+                layout: MediaTileDownloadPlacement.uploadLayout(overflowCount: slot.overflowCount)
+            )
+        }
         .overlay(alignment: .topTrailing) { viewOnceBadge }
         .overlay(alignment: .bottomLeading) { reactionsBadge }
         .modifier(MessagePieceLongPress(attachmentId: attachment.id,

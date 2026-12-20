@@ -45,6 +45,10 @@ struct AttachmentSendCallbacks {
     /// Les octets téléversés d'UNE bulle, par son tempId (#14702, #16275).
     let setProgress: @MainActor (_ tempId: String, _ sent: Int64, _ total: Int64) -> Void
     let abortUpload: @MainActor () -> Void
+    /// Les octets d'UNE pièce d'une bulle, sous la clé de son fichier local (#25138).
+    var setPieceProgress: @MainActor (_ tempId: String, _ piece: String, _ sent: Int64, _ total: Int64) -> Void = { _, _, _, _ in }
+    /// Offre le chemin d'annulation d'une bulle qui monte, puis le retire (`nil`).
+    var offerCancel: @MainActor (_ tempId: String, _ cancel: (@MainActor () -> Void)?) -> Void = { _, _ in }
 }
 
 @MainActor
@@ -68,6 +72,9 @@ final class AttachmentSendRunner: AttachmentSendRunning {
     private let feedback: any AttachmentSendFeedbackGiving
     private let localFilePoll: Duration
     private let localFileCeiling: Duration
+    /// Les bulles dont l'auteur a annulé l'envoi en touchant l'anneau d'une pièce (#25138).
+    private var withdrawn: Set<String> = []
+    private var uploads: [String: Task<UploadedMediaGroup, any Error>] = [:]
 
     init(
         host: any AttachmentSendHosting,
@@ -110,11 +117,13 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         }
         let outbox = outboxFor(batch, host.conversationId)
         var anySuccess = false
+        batch.mediaGroupSends.forEach { offerCancel(of: $0.tempId) }
         for (index, send) in batch.mediaGroupSends.enumerated() {
             let ownSession = index == 0 ? firstSession : uploadSession(batch)
             let progress = ownSession.map { observeProgress(of: $0, for: send.tempId) }
             if await sendGroup(send, in: batch, session: ownSession ?? firstSession, outbox: outbox) { anySuccess = true }
             progress?.cancel()
+            callbacks.offerCancel(send.tempId, nil)
         }
         if await sendTrailing(batch) { anySuccess = true }
         finish(batch, anySuccess: anySuccess)
@@ -130,10 +139,66 @@ final class AttachmentSendRunner: AttachmentSendRunning {
     /// ne lit jamais la progression d'une autre (#14702).
     private func observeProgress(of session: AttachmentUploadSession, for tempId: String) -> AnyCancellable {
         let setProgress = callbacks.setProgress
+        let setPieceProgress = callbacks.setPieceProgress
         return session.progress
             .receive(on: DispatchQueue.main)
-            .sink { progress in setProgress(tempId, progress.uploadedBytes, progress.totalBytes) }
+            .sink { progress in
+                setProgress(tempId, progress.uploadedBytes, progress.totalBytes)
+                PieceUploadTick.pieces(in: progress.files).forEach {
+                    setPieceProgress(tempId, $0.key, $0.sent, $0.total)
+                }
+            }
     }
+
+    // MARK: - Annulation (#25138)
+
+    /// Toucher l'anneau d'une pièce annule l'envoi de SA bulle : tant que le message n'est
+    /// pas remis au serveur, la bulle peut encore devenir « non envoyé ».
+    private func offerCancel(of tempId: String) {
+        callbacks.offerCancel(tempId) { [weak self] in self?.withdraw(tempId) }
+    }
+
+    private func withdraw(_ tempId: String) {
+        guard withdrawn.insert(tempId).inserted else { return }
+        callbacks.offerCancel(tempId, nil)
+        uploads[tempId]?.cancel()
+    }
+
+    /// La bulle annulée rejoint l'état des envois échoués — « non envoyé », réessai possible —
+    /// sans passer par la file durable, qui la renverrait toute seule.
+    private func settleWithdrawn(_ send: OutgoingMediaGroup) async -> Bool {
+        await host.markOptimisticMediaFailed(tempId: send.tempId, reason: PieceTransferCopy.sendCancelled)
+        return false
+    }
+
+    /// Le téléversement d'un groupe, tenu par une tâche que l'annulation peut atteindre. Passé
+    /// ce point, le message part : l'annulation n'est plus offerte.
+    private func cancellableUpload(
+        _ send: OutgoingMediaGroup,
+        in batch: AttachmentSendBatch,
+        session: AttachmentUploadSession
+    ) async throws -> UploadedMediaGroup {
+        let tempId = send.tempId
+        let upload = Task { try await self.uploadGroup(send, in: batch, session: session) }
+        uploads[tempId] = upload
+        defer { uploads[tempId] = nil }
+        let uploaded = try await withTaskCancellationHandler {
+            try await upload.value
+        } onCancel: {
+            upload.cancel()
+        }
+        guard !withdrawn.contains(tempId) else { throw CancellationError() }
+        callbacks.offerCancel(tempId, nil)
+        return uploaded
+    }
+
+    private func wasOnlyWithdrawn(_ batch: AttachmentSendBatch) -> Bool {
+        batch.textGroup == nil && batch.place == nil
+            && !batch.mediaGroupSends.isEmpty
+            && batch.mediaGroupSends.allSatisfy { withdrawn.contains($0.tempId) }
+    }
+
+    // MARK: - Envoi d'un groupe
 
     private func sendGroup(
         _ send: OutgoingMediaGroup,
@@ -141,12 +206,13 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         session: AttachmentUploadSession,
         outbox: any AttachmentGroupQueueing
     ) async -> Bool {
+        if withdrawn.contains(send.tempId) { return await settleWithdrawn(send) }
         if !network.isOnline {
             guard !send.carriesKernelPiece else { return await refuseKernelPieceOffline(send) }
             return await outbox.enqueueOffline(send, mediaFiles: batch.mediaFiles)
         }
         do {
-            let uploaded = try await uploadGroup(send, in: batch, session: session)
+            let uploaded = try await cancellableUpload(send, in: batch, session: session)
             return await host.send(OutgoingMessage(
                 conversationId: ConversationID(host.conversationId),
                 content: send.group.messageContent,
@@ -161,6 +227,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
                 origin: batch.textOrigin
             )).isAccepted
         } catch {
+            if withdrawn.contains(send.tempId) { return await settleWithdrawn(send) }
             return await handleGroupFailure(error, send: send, in: batch, outbox: outbox)
         }
     }
@@ -258,6 +325,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
             feedback.sendSucceeded()
             return
         }
+        guard !wasOnlyWithdrawn(batch) else { return }
         feedback.sendFailed()
         feedback.showError(Self.failureToast)
     }

@@ -249,7 +249,11 @@ extension ConversationView {
         let runner = AttachmentSendRunner(host: viewModel, callbacks: AttachmentSendCallbacks(
             restorePlace: { place, sent in restorePlaceTile(place, sent: sent) },
             setProgress: { tempId, sent, total in progress.report(sent: sent, total: total, for: tempId) },
-            abortUpload: { settleUpload(upload, bubbles: bubbles) }
+            abortUpload: { settleUpload(upload, bubbles: bubbles) },
+            setPieceProgress: { tempId, piece, sent, total in
+                progress.report(piece: piece, sent: sent, total: total, for: tempId)
+            },
+            offerCancel: { tempId, cancel in progress.offerCancel(for: tempId, cancel) }
         ))
         Task {
             defer { Task { @MainActor in settleUpload(upload, bubbles: bubbles) } }

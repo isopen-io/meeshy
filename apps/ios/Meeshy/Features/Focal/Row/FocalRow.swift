@@ -635,7 +635,8 @@ struct FocalRow: View {
                                                      avatarURL: input.senderAvatarURL, accentColor: input.senderColorHex,
                                                      ring: input.senderRing),
                 sentAt: input.sentAt,
-                onShareFile: actions.onShareFile
+                onShareFile: actions.onShareFile,
+                messageDeliveryStatus: content.meta.deliveryStatus ?? .sent
             )
         }
     }
