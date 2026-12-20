@@ -5107,3 +5107,27 @@ socket jusqu'au client.
 4. #23569 et #23558 attendent une décision produit.
 5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 157 — 2026-12-20 (#25045 : toute exception non gérée d'une route HTTP du traducteur sert une 500 au detail fixe, le journal le seul type)
+
+- **Base** : `origin/dev` @ `7b415041c`, refusionnée avant la PR (`59081eb4a`, aucun commit de `dev` ne touche `services/translator`). **Branche** : `claude/determined-volta-dkaaib`. `lot-libre.mjs 25045` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 156 (#25047) est fusionnée et #24996 est fermée. `dev-verte` est VERT (`c6cdb1b1`).
+- **Livré** :
+  - `services/translator/src/api/fixed_500.py` (nouveau, 50 lignes) : middleware ASGI pur `FixedServerErrorMiddleware`. Il attrape toute `Exception` d'une requête `http`, journalise `type(e).__name__` sans `exc_info`, sert `500 {"detail": "Internal server error"}` si la réponse n'a pas commencé, et ne relève jamais. Websockets et lifespan passent tels quels.
+  - `translation_api.py` (+4) : le middleware est posé juste avant CORS, donc à l'intérieur de lui (la 500 garde ses en-têtes CORS, ce qui n'était pas le cas avant) et à l'extérieur d'`ExceptionMiddleware` (les HTTPException gardent code et detail).
+  - Pourquoi pas `add_exception_handler(Exception)` : mesuré, `ServerErrorMiddleware` sert la réponse puis RE-LÈVE, et uvicorn journalise la trace avec le message (mutation M8 : 5 rouges).
+  - Il couvre les routeurs montés après la construction par `main.py` (voice, tts_models) : c'est l'unique app HTTP du service.
+- **Tests** : `test_unhandled_exception_serves_fixed_500.py`, 8 témoins (3 routes réelles hors `try` : `/v1/audio/stats`, `/v1/tts/models/{name}/download`, `/v1/tts/stats` ; CORS ; HTTPException 404/400/418 ; 422 ; route réussie ; échec en plein flux). Rouge `84408f538` (5 failed, 3 passed), vert `9a6de808d`, témoin CORS rendu indépendant de la version de Starlette `f450e70b1` (QA). Rejoué par l'orchestrateur sur l'arbre fusionné : 116 passed (lot + test_audio_tts_routes + test_23 + test_17).
+- **QA** (`qa-regression`) : **favorable avec réserves**. Joué sous fastapi 0.162.5 (`requirements.txt`, image) ET 0.128.0 (`uv.lock`, CI) : 16 suites voisines vertes sous 0.128 (436), un rouge préexistant sous 0.162 (#24958). 11 mutations, toutes tuées. Sous uvicorn réel, la sentinelle est absente de toute la sortie. La passerelle ne lit jamais le corps d'une 500 du traducteur.
+- **Réserve** : la CI et l'image ne testent pas la même FastAPI. C'est ce qui masquait un témoin rouge en CI. Déjà suivi par #21466 et #21458, aucune issue nouvelle.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #25045.
+1. #25046 (base64 invalide ⇒ 400, validation morte, tâche de téléchargement sans référence).
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites). #21466/#21458 (même FastAPI en CI et dans l'image) rendraient #24958 visible en CI.
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
