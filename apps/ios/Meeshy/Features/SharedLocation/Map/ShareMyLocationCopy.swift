@@ -161,3 +161,4 @@ enum ShareMyLocationCopy {
         }
         return String(format: String(localized: "locationMap.share.visibleWithin", defaultValue: "%1$@ te verra dans un rayon d'environ %2$@", bundle: .main), name, radius)
     }
+}
