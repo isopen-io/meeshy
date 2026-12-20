@@ -33,21 +33,33 @@ public nonisolated enum StoryCanvasObjectPulse {
     }
 }
 
-extension StoryCanvasUIView {
-    func observeObjectPulse() {
-        NotificationCenter.default.addObserver(self, selector: #selector(handleObjectPulse(_:)),
+/// **La couche qui porte les objets du canvas**, et le seul site du rebond : elle écoute la demande et rebondit la
+/// sous-couche qui porte le nom de l'objet. Un objet absent de ce canvas n'en reçoit aucun.
+final class StoryCanvasItemsLayer: CALayer {
+    // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466) → double-free au démontage hors d'une tâche.
+    nonisolated deinit {}
+
+    override nonisolated init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(handlePulse(_:)),
                                                name: StoryCanvasObjectPulse.notification, object: nil)
     }
 
-    @objc func handleObjectPulse(_ note: Notification) {
-        guard let id = note.userInfo?[StoryCanvasObjectPulse.objectIdKey] as? String else { return }
-        pulseObject(id: id)
+    override nonisolated init(layer: Any) { super.init(layer: layer) }
+
+    @available(*, unavailable)
+    required nonisolated init?(coder: NSCoder) {
+        fatalError("StoryCanvasItemsLayer does not support NSCoder")
     }
 
-    /// Le rebond se pose sur la couche qui porte le nom de l'objet ; un objet absent de ce canvas n'en reçoit aucun.
+    @objc private func handlePulse(_ note: Notification) {
+        guard let id = note.userInfo?[StoryCanvasObjectPulse.objectIdKey] as? String else { return }
+        pulse(objectId: id)
+    }
+
     @discardableResult
-    func pulseObject(id: String) -> Bool {
-        guard let couche = itemsContainer.sublayers?.first(where: { $0.name == id }) else { return false }
+    func pulse(objectId id: String) -> Bool {
+        guard let couche = sublayers?.first(where: { $0.name == id }) else { return false }
         couche.add(StoryCanvasObjectPulse.bounce(), forKey: StoryCanvasObjectPulse.animationKey)
         return true
     }

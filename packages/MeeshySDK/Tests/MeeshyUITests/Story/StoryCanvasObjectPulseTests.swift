@@ -29,7 +29,7 @@ final class StoryCanvasObjectPulseTests: XCTestCase {
     func test_unObjetDemande_rebonditSurSaCouche() {
         let vue = canvas()
         let couche = posedLayer("lieu-1", in: vue)
-        XCTAssertTrue(vue.pulseObject(id: "lieu-1"))
+        XCTAssertTrue(vue.itemsContainer.pulse(objectId: "lieu-1"))
         XCTAssertNotNil(couche.animation(forKey: StoryCanvasObjectPulse.animationKey))
     }
 
@@ -43,7 +43,7 @@ final class StoryCanvasObjectPulseTests: XCTestCase {
     func test_unObjetAbsent_neRebonditNulle_part() {
         let vue = canvas()
         let autre = posedLayer("autre", in: vue)
-        XCTAssertFalse(vue.pulseObject(id: "absent"))
+        XCTAssertFalse(vue.itemsContainer.pulse(objectId: "absent"))
         XCTAssertNil(autre.animation(forKey: StoryCanvasObjectPulse.animationKey))
     }
 

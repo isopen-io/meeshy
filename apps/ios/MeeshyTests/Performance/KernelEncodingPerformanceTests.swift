@@ -67,7 +67,7 @@ final class KernelEncodingPerformanceTests: XCTestCase {
 
     /// L'affiche d'une vidéo de quelques Mio, servie par tranches.
     func test_poster_ofAVideo() throws {
-        let movie = try produced { try await KernelVideoPosterTests.movie(side: 256, frames: 90, bitRate: 24_000_000) }
+        let movie = try produced { try await KernelNoiseMovie.make(side: 256, frames: 90, bitRate: 24_000_000) }
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric()], options: Self.options()) {
             XCTAssertNotNil(try? produced { await KernelVideoPoster.make(from: movie, mimeType: "video/mp4") })
         }
