@@ -181,40 +181,6 @@ final class MutationPayloadsTests: XCTestCase {
         XCTAssertEqual(decoded, original)
     }
 
-    // MARK: - CreateConversationPayload (Phase C)
-
-    func test_createConversationPayload_encoding_directType() throws {
-        let payload = CreateConversationPayload(
-            clientMutationId: "cmid_00000000-0000-4000-8000-000000000010",
-            type: "direct",
-            title: nil,
-            participantIds: ["u-1", "u-2"]
-        )
-        let data = try encoder.encode(payload)
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(object["type"] as? String, "direct")
-        XCTAssertEqual(object["participantIds"] as? [String], ["u-1", "u-2"])
-        // Swift's default synthesized Codable conformance OMITS nil
-        // optionals from the JSON output — so `title` is absent when nil
-        // rather than serialized as `null`. The gateway treats absent and
-        // null identically for an optional field, so this is fine ; we
-        // assert the absence here to lock the wire shape.
-        XCTAssertNil(object["title"], "Expected nil title to be omitted from JSON output")
-    }
-
-    func test_createConversationPayload_encoding_withTitle() throws {
-        let payload = CreateConversationPayload(
-            clientMutationId: "cmid_00000000-0000-4000-8000-000000000013",
-            type: "group",
-            title: "Team chat",
-            participantIds: ["u-1", "u-2", "u-3"]
-        )
-        let data = try encoder.encode(payload)
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(object["title"] as? String, "Team chat")
-        XCTAssertEqual(object["type"] as? String, "group")
-    }
-
     // MARK: - UpdateConversationPayload (Phase C)
 
     func test_updateConversationPayload_roundtrip_partialFields() throws {

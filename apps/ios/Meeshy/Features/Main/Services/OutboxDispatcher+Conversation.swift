@@ -138,7 +138,7 @@ extension OutboxDispatcher {
                 )
 
             // Decode the envelope loosely as a dictionary (same pattern as
-            // `dispatchUpdateProfile` / `dispatchCreateConversation` above).
+            // `dispatchUpdateProfile` above).
             // The mark-read response `data` carries a string `message` field,
             // so the previous `[String: Int]` decode threw a DecodingError on
             // an otherwise-successful 2xx — the read receipt looked like a
@@ -156,34 +156,6 @@ extension OutboxDispatcher {
         } catch let MeeshyError.server(statusCode, _) where statusCode == 404 {
             logger.warning("markAsRead 404 for conversation \(payload.conversationId, privacy: .public) — conversation gone, accepting as success")
         }
-    }
-
-    /// `POST /conversations` — the gateway accepts the canonical
-    /// `{ type, title?, participantIds }` shape. The route does not yet
-    /// wrap through `MutationLog`, so the cmid is sent on a best-effort
-    /// basis (gateway middleware records it but `withMutationLog` is not
-    /// yet invoked) — a future gateway upgrade picks the dedup up for
-    /// free without an iOS-side change.
-    func dispatchCreateConversation(_ record: OutboxRecord) async throws {
-        let payload = try decodePayload(record, as: CreateConversationPayload.self)
-        struct CreateConversationBody: Encodable {
-            let type: String
-            let title: String?
-            let participantIds: [String]
-        }
-        let body = CreateConversationBody(
-            type: payload.type,
-            title: payload.title,
-            participantIds: payload.participantIds
-        )
-        let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-            ConversationsEndpoint.root,
-            method: "POST",
-            body: try JSONEncoder().encode(body),
-            queryItems: nil,
-            headers: ["X-Client-Mutation-Id": payload.clientMutationId]
-        )
-        logger.info("createConversation dispatched cmid=\(payload.clientMutationId, privacy: .public)")
     }
 
     /// `PUT /conversations/:id` — the gateway accepts a partial update
