@@ -44,6 +44,9 @@ final class RecentMediaGridSession: ObservableObject {
     /// « Moins d'images » : une colonne de moins, jusqu'à l'image par rangée.
     func showFewerImages() { setColumns(RecentMediaDensity.fewer(columns)) }
 
+    /// « [ ] » : la densité d'origine, quatre par rangée.
+    func showStandardImages() { setColumns(RecentMediaDensity.standard) }
+
     func ask(_ option: RecentMediaSelectionOption) {
         request = RecentMediaSelectionRequest(option: option, token: (request?.token ?? 0) + 1)
     }

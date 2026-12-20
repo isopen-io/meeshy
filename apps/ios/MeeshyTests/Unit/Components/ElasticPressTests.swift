@@ -64,4 +64,27 @@ final class ElasticPressTests: XCTestCase {
         XCTAssertFalse(source.contains(".highPriorityGesture("))
         XCTAssertFalse(source.contains(".onTapGesture"))
     }
+
+    // MARK: - Rebondir, puis ouvrir (#25176)
+
+    /// L'ouverture part au sommet du dépassement, après l'instant où la carte reste enfoncée, et sous le seuil de
+    /// 300 ms d'une action.
+    func test_openDelay_waitsForTheBounce_underTheActionBudget() {
+        let delay = ElasticPressLaw.openDelay(reduceMotion: false)
+        XCTAssertGreaterThan(delay, ElasticPressLaw.tapHold)
+        XCTAssertGreaterThanOrEqual(delay - ElasticPressLaw.tapHold, ElasticPressLaw.releaseResponse / 2)
+        XCTAssertLessThan(delay, 0.3)
+    }
+
+    func test_openDelay_underReduceMotion_opensAtOnce() {
+        XCTAssertEqual(ElasticPressLaw.openDelay(reduceMotion: true), 0)
+    }
+
+    /// La carte qui s'enfonce pose le rebond pour ce qu'elle contient ; éteinte, elle n'en pose aucun.
+    func test_thePress_offersItsBounceToWhatItWraps() throws {
+        let press = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Components/ElasticPress.swift"))
+        XCTAssertTrue(press.contains(".environment(\\.cardBounce, isEnabled ? CardBounceAction(run: bounceThenOpen) : nil)"))
+        XCTAssertTrue(press.contains("isPressed || isBouncing"))
+    }
 }
