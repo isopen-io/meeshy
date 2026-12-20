@@ -181,6 +181,9 @@ export function isNotificationTypeEnabled(
       return prefs.locationShareEnabled !== false;
     case 'blood_proximity':
       return prefs.bloodProximityEnabled !== false;
+    case 'wellbeing_ask':
+    case 'wellbeing_answered':
+      return prefs.bringEnabled !== false;
     case 'game_duo_invited':
     case 'game_duo_accepted':
     case 'game_league_result':
