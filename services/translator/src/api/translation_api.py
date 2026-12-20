@@ -11,6 +11,7 @@ import logging
 import asyncio
 
 # Import du health router
+from api.fixed_500 import FixedServerErrorMiddleware
 from api.health import health_router, set_services
 from api.service_auth import require_service_token, warn_if_service_token_unusable
 from config.message_limits import can_translate_message, MessageLimits
@@ -102,6 +103,9 @@ class TranslationAPI:
         )
 
         warn_if_service_token_unusable()
+
+        # #25045 — ajouté AVANT CORS, donc à l'intérieur : la 500 fixe garde les en-têtes CORS.
+        self.app.add_middleware(FixedServerErrorMiddleware)
 
         # Configuration CORS
         self.app.add_middleware(
