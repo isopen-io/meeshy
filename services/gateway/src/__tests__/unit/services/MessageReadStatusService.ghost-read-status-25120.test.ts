@@ -47,6 +47,8 @@ function makePrisma(privacyByUser: Record<string, Privacy>, options: FixtureOpti
   ];
   const statusEntries = [ALICE_P, GUEST_P, AUTHOR_P].map((participantId) => ({
     participantId,
+    attachmentId: ATTACHMENT,
+    viewedLanguages: ['fr'],
     viewedAt: readAt,
     downloadedAt: null,
     listenedAt: readAt,
@@ -168,12 +170,12 @@ describe('getMessageReadStatus sous le mode fantôme (#25120)', () => {
     expect(ids(res.readBy)).toContain(ALICE_P);
   });
 
-  it('réciprocité : un lecteur qui tait sa lecture ne voit que sa propre ligne, compteurs compris', async () => {
+  it('réciprocité : un lecteur qui tait sa lecture ne voit que sa propre ligne, et aucun compteur (#25170)', async () => {
     const res = await svc({ [ALICE_U]: { showReadReceipts: false } }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: ALICE_U });
     expect(ids(res.readBy)).toEqual([ALICE_P]);
     expect(ids(res.receivedBy)).toEqual([ALICE_P]);
     expect(ids(res.notSeenBy)).toEqual([]);
-    expect(res).toMatchObject({ totalMembers: 1, readCount: 1, receivedCount: 1, notSeenCount: 0 });
+    expect(res).toMatchObject({ totalMembers: 0, readCount: 0, receivedCount: 0, notSeenCount: 0 });
     expect(res.attachmentConsumption.flatMap((a) => ids(a.participants))).toEqual([ALICE_P]);
   });
 
@@ -187,5 +189,87 @@ describe('getMessageReadStatus sous le mode fantôme (#25120)', () => {
     const res = await svc({}).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
     expect(ids(res.readBy).sort()).toEqual([ALICE_P, GUEST_P].sort());
     expect(res.totalMembers).toBe(2);
+  });
+});
+
+describe('getMessageReadStatus : « qui a vu » s’affiche, les compteurs ne parviennent pas à qui se tait (#25170)', () => {
+  const CUTOVER_ENV = 'EXACT_READ_TRACKING_SINCE';
+  const cutoverOfThisRunner = process.env[CUTOVER_ENV];
+  beforeEach(() => {
+    clearPrivacyPreferencesCache();
+    delete process.env[CUTOVER_ENV];
+  });
+  afterAll(() => {
+    if (cutoverOfThisRunner !== undefined) process.env[CUTOVER_ENV] = cutoverOfThisRunner;
+  });
+  const svc = (privacy: Record<string, Privacy>, opts: FixtureOptions = {}) => serviceOn(makePrisma(privacy, opts));
+  const ids = (rows: ReadonlyArray<{ participantId: string }>) => rows.map((r) => r.participantId);
+  const counters = (res: { totalMembers: number; receivedCount: number; readCount: number; notSeenCount: number }) => ({
+    totalMembers: res.totalMembers,
+    receivedCount: res.receivedCount,
+    readCount: res.readCount,
+    notSeenCount: res.notSeenCount,
+  });
+
+  it('un lecteur qui tait sa lecture ne reçoit pas un « lu par tous » fabriqué', async () => {
+    const res = await svc({ [ALICE_U]: { showReadReceipts: false } }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: ALICE_U });
+    expect(res.totalMembers > 0 && res.readCount >= res.totalMembers).toBe(false);
+  });
+
+  it('rien de retenu : `withheldForViewer` est vide et les compteurs sont servis', async () => {
+    const res = await svc({}, { frozenEntries: true }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
+    expect(res.withheldForViewer).toEqual([]);
+    expect(counters(res)).toEqual({ totalMembers: 2, receivedCount: 2, readCount: 2, notSeenCount: 0 });
+    expect(res.languageBreakdown).toEqual([{ language: 'fr', count: 2 }]);
+  });
+
+  it('destinataire qui tait sa lecture : sa ligne reste, chaque compteur et chaque répartition valent zéro, la cause est dite', async () => {
+    const res = await svc({ [ALICE_U]: { showReadReceipts: false } }, { frozenEntries: true })
+      .getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: ALICE_U });
+    expect(res.withheldForViewer).toEqual(['delivery', 'read', 'mediaConsumption']);
+    expect(counters(res)).toEqual({ totalMembers: 0, receivedCount: 0, readCount: 0, notSeenCount: 0 });
+    expect(ids(res.readBy)).toEqual([ALICE_P]);
+    expect(ids(res.receivedBy)).toEqual([ALICE_P]);
+    expect(res.languageBreakdown).toEqual([]);
+    expect(res.attachmentConsumption.map((a) => a.languageBreakdown)).toEqual([[]]);
+    expect(res.attachmentConsumption.flatMap((a) => ids(a.participants))).toEqual([ALICE_P]);
+  });
+
+  it('auteur qui tait ses accusés, sur son propre message : tout vaut zéro, ni « personne n’a lu » ni « tout le monde a reçu » ne se déduit', async () => {
+    const res = await svc({ [AUTHOR_U]: { showReadReceipts: false } }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
+    expect(res.withheldForViewer).toEqual(['delivery', 'read', 'mediaConsumption']);
+    expect(counters(res)).toEqual({ totalMembers: 0, receivedCount: 0, readCount: 0, notSeenCount: 0 });
+    expect([...res.readBy, ...res.receivedBy, ...res.notSeenBy]).toEqual([]);
+  });
+
+  it('lecteur qui partage sa remise mais tait sa lecture : la remise des autres reste servie, pas leur lecture', async () => {
+    const res = await svc({ [ALICE_U]: { showDeliveryReceipts: true, showReadReceipts: false } })
+      .getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: ALICE_U });
+    expect(res.withheldForViewer).toEqual(['read', 'mediaConsumption']);
+    expect(ids(res.receivedBy).sort()).toEqual([ALICE_P, GUEST_P].sort());
+    expect(ids(res.readBy)).toEqual([ALICE_P]);
+    expect(counters(res)).toEqual({ totalMembers: 2, receivedCount: 2, readCount: 0, notSeenCount: 0 });
+  });
+
+  it('lecteur qui ne tait que sa consommation de média : les accusés restent comptés, la répartition des médias non', async () => {
+    const res = await svc({ [ALICE_U]: { showMediaConsumption: false } }, { frozenEntries: true })
+      .getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: ALICE_U });
+    expect(res.withheldForViewer).toEqual(['mediaConsumption']);
+    expect(counters(res)).toEqual({ totalMembers: 2, receivedCount: 2, readCount: 2, notSeenCount: 0 });
+    expect(res.attachmentConsumption.map((a) => a.languageBreakdown)).toEqual([[]]);
+  });
+
+  it('préférences du lecteur ILLISIBLES : tout est retenu, et la réponse le dit', async () => {
+    const res = await svc({}, { preferencesFail: true }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: ALICE_U });
+    expect(res.withheldForViewer).toEqual(['delivery', 'read', 'mediaConsumption']);
+    expect(counters(res)).toEqual({ totalMembers: 0, receivedCount: 0, readCount: 0, notSeenCount: 0 });
+  });
+
+  it('séparation remise / lecture du SUJET : une participante qui ne tait que sa lecture reste dans « Distribué » (#25121)', async () => {
+    const res = await svc({ [ALICE_U]: { showDeliveryReceipts: true, showReadReceipts: false } })
+      .getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
+    expect(ids(res.receivedBy).sort()).toEqual([ALICE_P, GUEST_P].sort());
+    expect(ids(res.readBy)).toEqual([GUEST_P]);
+    expect(counters(res)).toEqual({ totalMembers: 2, receivedCount: 2, readCount: 1, notSeenCount: 0 });
   });
 });

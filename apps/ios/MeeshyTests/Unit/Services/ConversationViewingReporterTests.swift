@@ -34,6 +34,9 @@ final class ConversationViewingReporterTests: XCTestCase {
     private func makeSUT(
         isForeground: Bool = true,
         reconnections: PassthroughSubject<Void, Never> = PassthroughSubject<Void, Never>(),
+        sharesPresence: Bool = true,
+        sharing: PassthroughSubject<Bool, Never> = PassthroughSubject<Bool, Never>(),
+        isBloodThread: @escaping (String) -> Bool = { _ in false },
         now: @escaping () -> Date = Date.init,
         isBusy: @escaping () -> Bool = { false }
     ) -> (sut: ConversationViewingReporter, emitter: SpyViewingEmitter, connection: PassthroughSubject<Bool, Never>) {
@@ -44,10 +47,78 @@ final class ConversationViewingReporterTests: XCTestCase {
             connection: connection.eraseToAnyPublisher(),
             reconnections: reconnections.eraseToAnyPublisher(),
             isForeground: isForeground,
+            sharesPresence: sharesPresence,
+            sharing: sharing.eraseToAnyPublisher(),
+            isBloodThread: isBloodThread,
             now: now,
             isBusy: isBusy
         )
         return (sut, emitter, connection)
+    }
+
+    // MARK: - Mode fantôme : présence en conversation retenue (#25125)
+
+    func test_withheldPresence_neverAnnouncesTheOpenConversation_norItsActivity() {
+        let (sut, emitter, _) = makeSUT(sharesPresence: false)
+
+        sut.conversationOpened("conv-a")
+        sut.activityOccurred("conv-a")
+        sut.touched()
+
+        XCTAssertEqual(emitter.calls, [])
+    }
+
+    func test_withheldPresence_isStillAnnounced_inTheThreadOfABlood_theGhostDoesNotApplyThere() {
+        let (sut, emitter, _) = makeSUT(sharesPresence: false, isBloodThread: { $0 == "sang" })
+
+        sut.conversationOpened("sang")
+        sut.conversationOpened("ami")
+
+        XCTAssertEqual(emitter.calls, [.start("sang"), .stop("sang")], "le fil d'un Sang s'annonce, celui d'un ami reste tu")
+    }
+
+    func test_withholdingPresence_whileAnnounced_withdrawsItAtOnce() {
+        let (sut, emitter, _) = makeSUT()
+        sut.conversationOpened("conv-a")
+
+        sut.setSharesPresence(false)
+
+        XCTAssertEqual(emitter.calls, [.start("conv-a"), .stop("conv-a")])
+    }
+
+    func test_sharingPresenceAgain_reannouncesTheConversationOnScreen() {
+        let (sut, emitter, _) = makeSUT(sharesPresence: false)
+        sut.conversationOpened("conv-a")
+
+        sut.setSharesPresence(true)
+
+        XCTAssertEqual(emitter.calls, [.start("conv-a")])
+    }
+
+    func test_withheldPresence_staysSilentAcrossAReconnection() {
+        let reconnections = PassthroughSubject<Void, Never>()
+        let (sut, emitter, _) = makeSUT(reconnections: reconnections, sharesPresence: false)
+        sut.conversationOpened("conv-a")
+        let delivered = expectation(description: "la reconnexion est livrée sur le main")
+
+        reconnections.send(())
+        DispatchQueue.main.async { delivered.fulfill() }
+        wait(for: [delivered], timeout: 1)
+
+        XCTAssertEqual(emitter.calls, [])
+    }
+
+    func test_theSettingChanging_isFollowedLive() {
+        let sharing = PassthroughSubject<Bool, Never>()
+        let (sut, emitter, _) = makeSUT(sharing: sharing)
+        sut.conversationOpened("conv-a")
+        let delivered = expectation(description: "le réglage est livré sur le main")
+
+        sharing.send(false)
+        DispatchQueue.main.async { delivered.fulfill() }
+        wait(for: [delivered], timeout: 1)
+
+        XCTAssertEqual(emitter.calls, [.start("conv-a"), .stop("conv-a")])
     }
 
     func test_conversationOpened_inForeground_emitsStart() {

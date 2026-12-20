@@ -21,7 +21,7 @@ import {
 import { incrementPostCounters } from '../../services/posts/postCounters';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
-import { partySharesTrace } from '../../services/traces/traceSharing';
+import { partySharesTrace, subjectTraceReaches } from '../../services/traces/traceSharing';
 import { sendSuccess, sendBadRequest, sendForbidden, sendInternalError, sendError } from '../../utils/response';
 import {
   SOCIAL_EVENTS_SCHEMA_VERSION,
@@ -219,7 +219,9 @@ async function applyViews(
   /* Mode fantôme (#25120) : une vue dont le viewer tait `showStoryViews` ne
      s'ANNONCE pas — « quelqu'un vient de regarder », à la seconde, est la trace
      même. Résolu ici, avant la première écriture, pour la même raison d'ordre
-     que la séparation ; fermé sur l'échec. La vue reste enregistrée et comptée. */
+     que la séparation ; fermé sur l'échec. La vue reste enregistrée et comptée.
+     Le Sang n'est pas un fantôme (#25217) : un viewer qui tait ses vues
+     s'annonce quand même à l'auteur de son Sang, jugé après `getPostById`. */
   const announcesStoryView = await partySharesTrace(deps.prisma, { userId: actor.userId }, 'storyView');
 
   let recorded = 0;
@@ -244,7 +246,7 @@ async function applyViews(
           enhancedLogger.warn('[POST /social/events]: mark post notifications as read failed', { err }));
     }
 
-    if (announcesStoryView) await broadcastStoryViewed(deps, event.postId, actor, separated);
+    await broadcastStoryViewed(deps, event.postId, actor, { separated, announces: announcesStoryView });
   }
   return recorded;
 }
@@ -262,9 +264,10 @@ async function broadcastStoryViewed(
   deps: SocialEventsDeps,
   targetId: string,
   actor: Extract<SocialEventsActor, { kind: 'user' }>,
-  separated: readonly string[] | null,
+  audience: { readonly separated: readonly string[] | null; readonly announces: boolean },
 ): Promise<void> {
   const socialEvents = deps.fastify.socialEvents;
+  const { separated } = audience;
   if (!socialEvents) return;
 
   /* La vue est DÉJÀ enregistrée — on ne la perd pas pour une séparation
@@ -278,6 +281,10 @@ async function broadcastStoryViewed(
     // enregistrée. Ces deux-là ne peuvent plus diverger.
     const post = await deps.postService.getPostById(targetId, actor.userId);
     if (!post || post.type !== 'STORY' || post.authorId === actor.userId) return;
+    if (!audience.announces) {
+      const reached = await subjectTraceReaches(deps.prisma, actor.userId, [post.authorId], 'storyView');
+      if (!reached.has(post.authorId)) return;
+    }
 
     /* #20443 — LA CHARGE NE NOMME PERSONNE. Ce site posait `actor.userId` et
        `actor.username`, sous la seule loi du BLOCAGE, quand la jumelle DURABLE

@@ -40,9 +40,19 @@ struct MessageViewsDetailView: View {
         chosenViewsFilter ?? .initial(
             readCount: readStatusData?.readCount ?? message.readCount,
             deliveredCount: readStatusData?.receivedCount ?? message.deliveredCount,
-            showReadReceipts: UserPreferencesManager.shared.privacy.showReadReceipts
+            withholding: withholding
         )
     }
+
+    /// #25170 — ce que la réciprocité tait à ce lecteur : l'onglet reste, son
+    /// compteur et sa liste cèdent la place à la cause.
+    private var withholding: MessageViewsWithholding {
+        MessageViewsWithholding(
+            served: readStatusData?.withheldForViewer,
+            privacy: UserPreferencesManager.shared.privacy
+        )
+    }
+    @State private var showsPrivacySettings = false
 
     // Historique local des tentatives d'envoi — vide pour les messages reçus
     // (aucune ligne `send_attempts` locale), la carte ne s'affiche pas.
@@ -91,6 +101,31 @@ struct MessageViewsDetailView: View {
             ) { _ in
                 Task { await loadAttachmentStatuses() }
             }
+            // #25170 — le réglage se change depuis la fiche : elle se relit au
+            // retour, puis quand le serveur confirme le réglage (la synchro
+            // passe par la file hors ligne, sans signal de fin côté client).
+            .onReceive(
+                MessageSocketManager.shared.userPreferencesUpdated
+                    .filter { $0.category == PreferenceCategory.privacy.rawValue }
+                    .receive(on: DispatchQueue.main)
+            ) { _ in
+                reloadAfterPrivacyChange()
+            }
+            .sheet(isPresented: $showsPrivacySettings, onDismiss: {
+                reloadAfterPrivacyChange()
+            }) {
+                PrivacySettingsView().closesForConversationOpening(.sheet)
+            }
+    }
+
+    /// Le réglage a bougé : les lignes de consommation à l'écran datent d'avant
+    /// lui et portent peut-être tout le monde. Elles se retirent AVANT la
+    /// relecture — un onglet tu ne montre que ce que le serveur sert sous la
+    /// retenue qu'il déclare (#25217).
+    private func reloadAfterPrivacyChange() {
+        attachmentStatuses = [:]
+        Task { await loadReadStatus(force: true) }
+        Task { await loadAttachmentStatuses() }
     }
 
     // MARK: - Views Tab Content (Premium Redesign)
@@ -111,21 +146,10 @@ struct MessageViewsDetailView: View {
 
             // Content for selected filter
             Group {
-                switch viewsFilter {
-                case .sent:
-                    viewsSentContent(accent: accent)
-                case .delivered:
-                    viewsDeliveredContent(accent: accent)
-                case .read:
-                    viewsReadContent(accent: accent)
-                case .notSeen:
-                    viewsNotSeenContent(accent: accent)
-                case .listened:
-                    viewsListenedContent(accent: accent)
-                case .watched:
-                    viewsWatchedContent(accent: accent)
-                case .opened:
-                    viewsOpenedContent(accent: accent)
+                if let trace = withholding.cause(of: viewsFilter) {
+                    withheldContent(trace: trace, accent: accent)
+                } else {
+                    viewsFilterContent(accent: accent)
                 }
             }
             .id(viewsFilter)
@@ -138,23 +162,104 @@ struct MessageViewsDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func viewsFilterCapsule(_ filter: MessageViewsFilter, accent: Color) -> some View {
-        let isSelected = viewsFilter == filter
-        var count: Int? = nil
+    /// Un onglet tu (#25170) : la cause, et au-dessus d'elle ce que le serveur
+    /// sert encore sous la retenue qu'il déclare — le cercle de Sang, auquel le
+    /// mode fantôme ne s'applique pas (#25217). Ni bandeau ni fraction : ce qui
+    /// s'y compte n'est pas la conversation.
+    private func withheldContent(trace: TraceKind, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
+            bloodCircleContent(accent: accent)
+            MessageViewsWithheldNotice(trace: trace, accent: accent) { showsPrivacySettings = true }
+        }
+    }
 
+    @ViewBuilder
+    private func bloodCircleContent(accent: Color) -> some View {
+        let entries = withholding.bloodCircle(of: viewsFilter, in: readStatusData)
+        let attachments = bloodCircleAttachments
+        if !entries.isEmpty || !attachments.isEmpty {
+            Text(MessageViewsWithholding.bloodCircleTitle())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(theme.textMuted)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("messageViews.withheld.bloodCircle")
+            LazyVStack(spacing: 0) {
+                ForEach(Array(entries.enumerated()), id: \.element.participantId) { index, entry in
+                    userStatusRow(
+                        participantId: entry.participantId,
+                        username: entry.displayName,
+                        avatar: entry.avatarURL,
+                        date: entry.date,
+                        accent: accent,
+                        index: index
+                    )
+                }
+            }
+            if let family = viewsFilter.family {
+                ForEach(attachments) { attachment in
+                    MessageViewsConsumptionCard(
+                        attachment: attachment,
+                        family: family,
+                        accent: accent,
+                        users: attachmentStatuses[attachment.id] ?? [],
+                        contactColor: contactColor,
+                        members: membersByParticipant
+                    )
+                }
+            }
+        }
+    }
+
+    /// Les pièces jointes d'un onglet de consommation tu dont le serveur sert
+    /// encore des lignes.
+    private var bloodCircleAttachments: [MessageAttachment] {
+        guard let family = viewsFilter.family, withholding.isServedUnderWithholding(viewsFilter) else { return [] }
+        return MessageViewsConsumption.attachments(message.attachments, in: family)
+            .filter { !(attachmentStatuses[$0.id] ?? []).isEmpty }
+    }
+
+    @ViewBuilder
+    private func viewsFilterContent(accent: Color) -> some View {
+        switch viewsFilter {
+        case .sent:
+            viewsSentContent(accent: accent)
+        case .delivered:
+            viewsDeliveredContent(accent: accent)
+        case .read:
+            viewsReadContent(accent: accent)
+        case .notSeen:
+            viewsNotSeenContent(accent: accent)
+        case .listened:
+            viewsListenedContent(accent: accent)
+        case .watched:
+            viewsWatchedContent(accent: accent)
+        case .opened:
+            viewsOpenedContent(accent: accent)
+        }
+    }
+
+    /// La pastille d'un onglet. Aucune pour un onglet tu (#25170) : le serveur
+    /// sert alors un zéro qui n'est pas une mesure.
+    private func capsuleCount(for filter: MessageViewsFilter) -> Int? {
+        guard withholding.cause(of: filter) == nil else { return nil }
         switch filter {
-        case .delivered: count = readStatusData?.receivedCount
-        case .read: count = readStatusData?.readCount
-        case .notSeen: count = readStatusData?.notSeenCount
-        default:
+        case .delivered: return readStatusData?.receivedCount
+        case .read: return readStatusData?.readCount
+        case .notSeen: return readStatusData?.notSeenCount
+        case .sent, .listened, .watched, .opened:
             // Les trois onglets de consommation comptent les participants de
-            // LEUR famille ; les autres n'en ont pas et restent sans pastille.
-            if let family = filter.family {
-                count = MessageViewsConsumption
+            // LEUR famille ; « Envoyé » n'en a pas et reste sans pastille.
+            return filter.family.map { family in
+                MessageViewsConsumption
                     .attachments(message.attachments, in: family)
                     .reduce(0) { $0 + (attachmentStatuses[$1.id]?.count ?? 0) }
             }
         }
+    }
+
+    private func viewsFilterCapsule(_ filter: MessageViewsFilter, accent: Color) -> some View {
+        let isSelected = viewsFilter == filter
+        let count = capsuleCount(for: filter)
 
         return Button {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
@@ -669,7 +774,8 @@ struct MessageViewsDetailView: View {
             tally: readStatusData.map {
                 .init(recipientCount: $0.totalMembers, deliveredCount: $0.receivedCount, readCount: $0.readCount)
             },
-            showReadReceipts: UserPreferencesManager.shared.privacy.showReadReceipts
+            showReadReceipts: BloodConversationDirectory.shared.isTraceOpen(.read, in: conversationId, privacy: UserPreferencesManager.shared.privacy),
+            showDeliveryReceipts: BloodConversationDirectory.shared.isTraceOpen(.delivery, in: conversationId, privacy: UserPreferencesManager.shared.privacy)
         )
     }
 
