@@ -316,7 +316,7 @@ final class CallScreenTickTests: XCTestCase {
             let source = try AppSourceGuard.unit(site)
             XCTAssertTrue(source.contains("CallDurationClock {"), "\(site) lit la durée sous `CallDurationClock`")
         }
-        let connected = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift")
+        let connected = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"])
         XCTAssertEqual(connected.components(separatedBy: "CallDurationClock {").count - 1, 2,
                        "la disposition audio et son en-tête compact")
     }

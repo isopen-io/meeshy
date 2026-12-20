@@ -420,7 +420,7 @@ final class CallRecordingControllerTests: XCTestCase {
         let stack = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopBannerStackView.swift"))
         XCTAssertTrue(stack.contains("requesterName: recording.phase.requesterName(resolvedBy: participantName)"), "Le nom vient du demandeur résolu")
         XCTAssertFalse(stack.contains("requesterName: remoteName"), "remoteUsername est le titre du groupe, pas le demandeur")
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertTrue(connected.contains("participantName: callManager.participantName(for:)"))
     }
 
