@@ -70,7 +70,7 @@ nonisolated enum ProfileActionsCopy {
     }
 
     static var ghostSubtitle: String {
-        String(localized: "profile.actions.ghost.subtitle", defaultValue: "Masque ma position pour tous, Sang compris", bundle: .main)
+        String(localized: "profile.actions.ghost.subtitle", defaultValue: "Masque ma position pour tous, sauf mon Sang", bundle: .main)
     }
 
     static var ghostFailed: String {

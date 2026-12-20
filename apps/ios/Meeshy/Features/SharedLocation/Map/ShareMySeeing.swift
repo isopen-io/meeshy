@@ -26,8 +26,21 @@ nonisolated struct ShareMySeeingRow: Equatable, Identifiable, Sendable {
     var isShare: Bool { precision != nil }
 }
 
-/// **Qui me voit**, en valeurs. En fantôme, personne — Sang compris ; mes partages reprendront avec moi.
+/// **Qui me voit**, en valeurs. En fantôme, mon Sang seul (#25222) : ses partages comme sa vue en direct tiennent, les
+/// autres partages reprendront avec moi.
 nonisolated enum ShareMySeeing {
+    /// Ce que la liste dit au-dessus des personnes.
+    enum Note: Equatable, Sendable {
+        case ghost
+        case nobody
+    }
+
+    /// Sous le fantôme, la liste dit toujours pourquoi elle est courte ; sinon, seule une liste vide parle.
+    static func note(isGhost: Bool, isEmpty: Bool) -> Note? {
+        if isGhost { return .ghost }
+        return isEmpty ? .nobody : nil
+    }
+
     struct Share: Equatable, Sendable {
         let userId: String
         let precision: SharedLocationPrecision
@@ -48,7 +61,6 @@ nonisolated enum ShareMySeeing {
 
     static func rows(shares: [Share], known: [ShareMyLocationRecipient], someone: String, isGhost: Bool,
                      now: Date) -> [ShareMySeeingRow] {
-        guard !isGhost else { return [] }
         let knownById = Dictionary(known.map { ($0.userId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         let live = shares.filter { share in share.until.map { $0 > now } ?? true }
         let shared = live.map { share -> ShareMySeeingRow in
@@ -60,8 +72,9 @@ nonisolated enum ShareMySeeing {
         let bloods = known
             .filter { $0.circle == .blood && !sharedIds.contains($0.userId.lowercased()) }
             .map { ShareMySeeingRow(person: $0, precision: nil, since: nil, until: nil) }
-        let byId = Dictionary((shared + bloods).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return ShareRecipientBoard.ordered((shared + bloods).map(\.person)).compactMap { byId[$0.userId] }
+        let seeing = (shared + bloods).filter { !isGhost || $0.person.circle == .blood }
+        let byId = Dictionary(seeing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ShareRecipientBoard.ordered(seeing.map(\.person)).compactMap { byId[$0.userId] }
     }
 
     /// Les minutes qui restent, arrondies vers le haut : un partage qui court encore n'affiche jamais zéro.
@@ -91,8 +104,22 @@ enum ShareMySeeingCopy {
     }
 
     static var ghost: String {
-        String(localized: "locationMap.share.seeing.ghost", defaultValue: "En fantôme, personne ne voit ta position.",
-               bundle: .main)
+        String(localized: "locationMap.share.seeing.ghost",
+               defaultValue: "En fantôme, seul ton cercle de Sang voit ta position.", bundle: .main)
+    }
+
+    static func text(of note: ShareMySeeing.Note) -> String {
+        switch note {
+        case .ghost: return ghost
+        case .nobody: return none
+        }
+    }
+
+    static func symbol(of note: ShareMySeeing.Note) -> String {
+        switch note {
+        case .ghost: return "theatermasks"
+        case .nobody: return "eye.slash"
+        }
     }
 
     static var blood: String {
@@ -137,10 +164,10 @@ struct ShareMySeeingList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-                if rows.isEmpty {
-                    MeeshyNote(isGhost ? ShareMySeeingCopy.ghost : ShareMySeeingCopy.none,
-                               lead: .systemImage(isGhost ? "theatermasks" : "eye.slash"))
-                } else {
+                if let note = ShareMySeeing.note(isGhost: isGhost, isEmpty: rows.isEmpty) {
+                    MeeshyNote(ShareMySeeingCopy.text(of: note), lead: .systemImage(ShareMySeeingCopy.symbol(of: note)))
+                }
+                if !rows.isEmpty {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                             ForEach(rows) { row in

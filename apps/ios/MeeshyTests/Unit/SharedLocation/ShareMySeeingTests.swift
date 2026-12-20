@@ -47,11 +47,99 @@ final class ShareMySeeingTests: XCTestCase {
         XCTAssertEqual(rows[1].precision, .exact)
     }
 
-    func test_rows_inGhost_nobodySeesMe_bloodsIncluded() {
-        let rows = ShareMySeeing.rows(shares: [share("u-ami")], known: [person("u-sang", "Awa", .blood)], someone: "?",
+    /// #25222 — le fantôme coupe ma position pour tous, sauf pour mon Sang : ses partages comme sa vue en direct tiennent.
+    func test_rows_inGhost_onlyMyBloodStillSeesMe_everyOtherShareIsCut() {
+        let known = [person("u-ami", "Zoé", .friend), person("u-sang", "Awa", .blood), person("u-sang2", "Bo", .blood),
+                     person("u-proche", "Léa", .close)]
+        let rows = ShareMySeeing.rows(shares: [share("u-ami"), share("U-SANG2", .exact), share("u-inconnu")], known: known,
+                                      someone: "?", isGhost: true, now: now)
+
+        XCTAssertEqual(rows.map(\.id), ["u-sang", "u-sang2"])
+        XCTAssertEqual(rows.map(\.isShare), [false, true])
+    }
+
+    func test_rows_inGhost_withoutABlood_nobodySeesMe() {
+        let rows = ShareMySeeing.rows(shares: [share("u-ami")], known: [person("u-ami", "Zoé", .friend)], someone: "?",
                                       isGhost: true, now: now)
 
         XCTAssertTrue(rows.isEmpty)
+    }
+
+    /// Sous le fantôme, la liste dit toujours pourquoi elle est courte ; hors fantôme, seule une liste vide parle.
+    func test_note_underTheGhost_alwaysSaysWhy_otherwiseOnlyAnEmptyListSpeaks() {
+        XCTAssertEqual(ShareMySeeing.note(isGhost: true, isEmpty: false), .ghost)
+        XCTAssertEqual(ShareMySeeing.note(isGhost: true, isEmpty: true), .ghost)
+        XCTAssertEqual(ShareMySeeing.note(isGhost: false, isEmpty: true), .nobody)
+        XCTAssertNil(ShareMySeeing.note(isGhost: false, isEmpty: false))
+    }
+
+    func test_list_drawsTheNoteTheLawGives_aboveThePeople() throws {
+        let unit = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/SharedLocation/Map/ShareMySeeing.swift"))
+
+        XCTAssertTrue(unit.contains("ShareMySeeing.note(isGhost: isGhost, isEmpty: rows.isEmpty)"))
+        XCTAssertFalse(unit.contains("isGhost ? ShareMySeeingCopy.ghost : ShareMySeeingCopy.none"),
+                       "la note du fantôme ne se montrait que sur une liste vide")
+    }
+
+    // MARK: - Les mots du fantôme (#25222)
+
+    private static let languages = ["fr", "en", "ar", "de", "es", "it", "pt-BR"]
+    private static let bloodWord = ["fr": "Sang", "en": "Blood", "ar": "الدم", "de": "Blut", "es": "Sangre", "it": "Sangue",
+                                    "pt-BR": "Sangue"]
+    private static let formerPromise = ["fr": ["Sang compris", "personne ne voit", "te cache, sans", "Rien n'est enregistré"],
+                                        "en": ["Blood included", "nobody sees", "hides you without", "Nothing is recorded"],
+                                        "ar": ["بما في ذلك الدم", "لا أحد يرى", "يخفيك دون", "لا يُسجَّل شيء"],
+                                        "de": ["Blut eingeschlossen", "sieht niemand", "verbirgt dich, ohne", "wird nichts aufgezeichnet"],
+                                        "es": ["Sangre incluida", "nadie ve", "te oculta sin", "No se registra nada"],
+                                        "it": ["Sangue compreso", "nessuno vede", "ti nasconde senza", "non viene registrato nulla"],
+                                        "pt-BR": ["inclusive Sangue", "ninguém vê", "esconde você sem", "Nada é registrado"]]
+
+    private func catalog() throws -> [String: [String: String]] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Localizable.xcstrings")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        return strings.reduce(into: [String: [String: String]]()) { result, entry in
+            let localizations = ((entry.value as? [String: Any])?["localizations"] as? [String: Any]) ?? [:]
+            result[entry.key] = localizations.reduce(into: [String: String]()) { values, locale in
+                let unit = (locale.value as? [String: Any])?["stringUnit"] as? [String: Any]
+                if let value = unit?["value"] as? String { values[locale.key] = value }
+            }
+        }
+    }
+
+    /// Les quatre phrases qui disaient « le fantôme me cache de tous, Sang compris » disent la règle du porteur, dans
+    /// les sept langues : le fantôme coupe ma position pour tous, sauf pour mon Sang.
+    func test_copy_noGhostSentenceStillPromisesToHideMeFromMyBlood_inEveryLanguage() throws {
+        let catalog = try catalog()
+        let keys = ["locationMap.share.seeing.ghost", "profile.actions.ghost.subtitle",
+                    "circles.ritual.consent.locationLive.folding", "circles.ritual.consent.locationHistory.folding"]
+
+        try keys.forEach { key in
+            let entry = try XCTUnwrap(catalog[key], key)
+            try Self.languages.forEach { language in
+                let value = try XCTUnwrap(entry[language], "\(key) · \(language)")
+                XCTAssertTrue(value.contains(try XCTUnwrap(Self.bloodWord[language])), "\(key) · \(language) : \(value)")
+                try XCTUnwrap(Self.formerPromise[language]).forEach { promise in
+                    XCTAssertFalse(value.contains(promise), "\(key) · \(language) promet encore : \(promise)")
+                }
+            }
+        }
+    }
+
+    func test_copy_theCodeDefaults_sayTheSameRuleAsTheCatalog() throws {
+        let catalog = try catalog()
+        let sources = ["locationMap.share.seeing.ghost": "Meeshy/Features/SharedLocation/Map/ShareMySeeing.swift",
+                       "profile.actions.ghost.subtitle": "Meeshy/Features/Profile/Faces/ProfileActionsCopy.swift",
+                       "circles.ritual.consent.locationLive.folding": "Meeshy/Features/Contacts/CirclesPresentation.swift",
+                       "circles.ritual.consent.locationHistory.folding": "Meeshy/Features/Contacts/CirclesPresentation.swift"]
+
+        try sources.forEach { key, path in
+            let french = try XCTUnwrap(catalog[key]?["fr"], key)
+            XCTAssertTrue(try AppSourceGuard.unit(path).contains("defaultValue: \"\(french)\""), "\(key) : \(french)")
+        }
     }
 
     func test_rows_dropAnExpiredShare_andNameAnUnknownPerson() {

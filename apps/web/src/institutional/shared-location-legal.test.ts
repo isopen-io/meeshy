@@ -25,6 +25,11 @@ describe('la dernière position partagée dans les CGU', () => {
     expect(terms).toMatch(/elle ne revient qu'avec un nouveau partage, même après la fin du mode fantôme/);
   });
 
+  test('le mode fantôme n’efface rien chez une personne du cercle de Sang (#25222)', () => {
+    const terms = pageText(PAGE_TERMS);
+    expect(terms).toMatch(/Le mode fantôme n'efface rien chez une personne de votre cercle de Sang : elle continue de recevoir votre position/);
+  });
+
   test('la version des CGU avance avec le texte', () => {
     expect(PAGE_TERMS.mention).toBe('Dernière mise à jour : 20 décembre 2026');
     expect(CURRENT_TERMS_VERSION).toBe('2026-12-20');
