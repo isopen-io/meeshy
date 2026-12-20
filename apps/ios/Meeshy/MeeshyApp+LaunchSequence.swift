@@ -208,6 +208,7 @@ extension MeeshyApp {
         OutboxLiveActivityCoordinator.shared.start()
         LiveActivityCommandBinding.shared.install()
         LocationShareLiveActivityCoordinator.shared.followAccounts()
+        SharedLocationArrivalLiveActivityCoordinator.shared.followAccounts()
     }
 
     func resolveStoredSession() async {
