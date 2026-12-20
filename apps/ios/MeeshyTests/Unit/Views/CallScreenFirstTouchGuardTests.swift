@@ -23,7 +23,9 @@ final class CallScreenFirstTouchGuardTests: XCTestCase {
     }
 
     private func view(_ name: String) throws -> String {
-        try code(Self.viewsPath + name)
+        let main = try code(Self.viewsPath + name)
+        guard name == "CallView+Connected.swift" else { return main }
+        return main + "\n" + (try code(Self.viewsPath + "CallView+AudioStage.swift"))
     }
 
     private func block(_ start: String, until end: String, in code: String) throws -> String {
