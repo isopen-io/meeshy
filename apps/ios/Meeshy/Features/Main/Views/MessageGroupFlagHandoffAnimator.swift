@@ -36,7 +36,7 @@ struct MessageGroupFlagHandoffAnimator {
         let departing = MessageGroupFlagHandoff.departing(watching: before, stillCarries: stillCarries)
         guard !departing.isEmpty else { return }
         let ghosts = rows.filter { departing.contains($0.key) }.reduce(into: [String: UIView]()) { ghosts, entry in
-            guard let ghost = entry.cell.snapshotView(afterScreenUpdates: false) else { return }
+            let ghost = entry.cell.snapshotView(afterScreenUpdates: false) ?? Self.renderedImage(of: entry.cell)
             ghost.frame = entry.cell.bounds
             ghost.autoresizingMask = [.flexibleTopMargin, .flexibleWidth]
             ghost.isUserInteractionEnabled = false
@@ -100,6 +100,12 @@ struct MessageGroupFlagHandoffAnimator {
         ).height
         guard fitted.isFinite, fitted > 0 else { return displayed }
         return MessageGroupFlagHandoff.Row(key: displayed.key, carriesFlags: displayed.carriesFlags, height: fitted)
+    }
+
+    /// Hors fenêtre, le système ne rend aucun instantané : la couche se peint elle-même.
+    private static func renderedImage(of cell: UICollectionViewCell) -> UIView {
+        let image = UIGraphicsImageRenderer(bounds: cell.bounds).image { cell.layer.render(in: $0.cgContext) }
+        return UIImageView(image: image)
     }
 
     private static func slide(from start: CGFloat) -> CAAnimation {
