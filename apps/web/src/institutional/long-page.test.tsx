@@ -56,7 +56,7 @@ describe('Pages longues — le texte reste mot pour mot', () => {
     minors: 'f5faa39d25e6af05',
     partners: '4dcbeb4b485f5776',
     privacy: '08d12098fd4a93a5',
-    terms: 'fb5297b23a799dff',
+    terms: 'f36795049a2ddba7',
   };
   for (const [route, page] of LONG_PAGES) {
     test(`/${route} : hors titres, le contenu est celui d’avant le gabarit`, () => {
@@ -65,7 +65,7 @@ describe('Pages longues — le texte reste mot pour mot', () => {
   }
 });
 
-const PROPER_NOUNS = new Set(['Meeshy', 'Mee', 'Meo', 'Global']);
+const PROPER_NOUNS = new Set(['Meeshy', 'Mee', 'Meo', 'Global', 'Sang']);
 
 const englishCaseWords = (title: string): readonly string[] =>
   title

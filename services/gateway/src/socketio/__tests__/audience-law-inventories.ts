@@ -319,8 +319,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/ConversationStatsService.ts#0': 'mesure-effectif-servi',
   'services/conversations/ensureGlobalConversationMembership.ts#0': 'mesure-effectif-servi',
   'services/notifications/fanout/member-joined.ts#0': 'mesure-effectif-servi',
-  'services/MessageReadStatusService.ts#0': 'mesure-denominateur-destructif',
-  'services/MessageReadStatusService.ts#1': 'mesure-denominateur-destructif',
   'services/messaging/viewOnceAudience.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/consumeAfterReadMessages.ts#0': 'mesure-denominateur-destructif',
   'services/achievements/CerclesAchievements.ts#0': 'mesure-jeu-et-priorite',
@@ -359,7 +357,12 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/posts/viewerAudience.ts#0': 'audience-de-publication-a-instruire',
   'services/conversations/anonymousUsername.ts#0': 'unicite-d-un-nom',
   'services/MessageMediaConsumptionService.ts#0': 'mesure-denominateur-destructif',
-  'services/MessageReadStatusService.ts#2': 'mesure-denominateur-destructif',
+  // #25120, #25121 — la fiche « qui a vu » et les résumés d'accusés sont sortis
+  // du service hors budget (ses trois lectures `#0`, `#1`, `#2`) : même
+  // dénominateur, autre fichier, et le résumé du dernier message partage
+  // désormais la lecture des résumés par message — trois lectures, deux sites.
+  'services/messaging/messageReadStatusSheet.ts#0': 'mesure-denominateur-destructif',
+  'services/messaging/readStatusSummaries.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/messagePostSaveEffects.ts#0': 'mesure-jeu-et-priorite',
   'services/relations/messageInteractions.ts#0': 'mesure-jeu-et-priorite',
   'routes/conversations/participant-removal.ts#1': 'effectif-et-depart',

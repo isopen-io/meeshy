@@ -14,7 +14,8 @@ enum ConversationMediaHubCopy {
     static var offline: String { String(localized: "media_hub.offline", defaultValue: "Hors ligne — les éléments déjà vus restent affichés.", bundle: .main) }
     static var offlineEmpty: String { String(localized: "media_hub.offline_empty", defaultValue: "Hors ligne — cette liste n’a pas encore été chargée.", bundle: .main) }
     static var moreError: String { String(localized: "media_hub.more_error", defaultValue: "La suite n’a pas pu être chargée.", bundle: .main) }
-    static var goToMessage: String { String(localized: "media_hub.go_to_message", defaultValue: "Aller au message", bundle: .main) }
+    /// #25188 — le verbe du menu du message, jamais une seconde clé.
+    static var goToMessage: String { MessageActionVerb.goToMessage.label }
     static var openPlace: String { String(localized: "media_hub.open_place", defaultValue: "Ouvrir dans Plans", bundle: .main) }
     static var placeFallback: String { String(localized: "media_hub.place.fallback", defaultValue: "Lieu partagé", bundle: .main) }
 

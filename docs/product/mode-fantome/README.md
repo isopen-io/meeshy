@@ -65,6 +65,9 @@ Constats qui pèsent sur la conception :
   (#19203), écrit par `services/sharedLocation/locationGhost.ts` seul, servi par
   `PUT /me/location/ghost`, et présenté sur la face Actions du profil iOS
   (#19469, « Mode fantôme — masque ma position pour tous, Sang compris »).
+  Ce libellé est périmé : depuis #20361 la position continue reste servie à un
+  Sang qui tient le verrou, et le porteur l'a redit le 2026-12-20 pour toute
+  émission de position (§ 3.3, #25222).
 
 ## 3. La loi proposée
 
@@ -97,8 +100,19 @@ perdu pour qui a coupé ses accusés avant le déploiement. Elles rejoignent
 
 ```
 visible(trace, sujet, lecteur) ⇔ lecteur = sujet
+                              ∨ sang(sujet, lecteur)
                               ∨ ( partage(lecteur, trace) ∧ ( partage(sujet, trace) ∨ divulgué(sujet, trace, objet) ) )
 ```
+
+- **Le mode fantôme ne s'applique pas au Sang** (directive porteur du
+  2026-12-20, #25217) : entre deux personnes du même cercle de Sang, aucune des
+  six traces n'est retenue, dans aucun des deux sens. Être Sang, c'est accepter
+  le partage le plus profond de ce que l'application sait faire ; qui ne le veut
+  pas ne rejoint pas de cercle de Sang. Le lien est celui d'un Sang RÉEL (jamais
+  l'accord d'équipe), sans blocage entre les deux, et il vaut pour un mineur
+  comme pour un adulte (§ 3.3, #25223) : c'est la passerelle qui le résout, en
+  un site (`services/traces/bloodBond.ts`), et les clients montrent ce qu'elle
+  sert.
 
 - **Qui se cache ne voit pas** : un lecteur qui a coupé une trace ne reçoit
   celle de personne. C'est le comportement de WhatsApp, demandé par la
@@ -116,18 +130,40 @@ visible(trace, sujet, lecteur) ⇔ lecteur = sujet
 
 ### 3.3 Le mode fantôme
 
-**Un seul mode fantôme, deux volets.** L'interrupteur « Mode fantôme » de
-l'écran Confidentialité pose les six traces à « ne pas signaler » **et** met la
-position en fantôme (`PUT /me/location/ghost`). Chaque réglage reste ensuite
-réglable un par un ; l'interrupteur s'affiche allumé quand tout est coupé,
-« partiel » sinon. Le serveur n'a **pas** de champ « fantôme » de plus : les
-traces sont dans `privacy`, la position dans `User.locationGhostAt`.
+**L'interrupteur « Mode fantôme » de l'écran Confidentialité pose les six
+traces à « ne pas signaler » ET masque la position.** Chaque réglage reste
+ensuite réglable un par un ; l'interrupteur s'affiche allumé quand les sept sont
+coupés, éteint quand aucun ne l'est, « Partiel : n sur 7 » sinon. Le serveur n'a
+**pas** de champ « fantôme » de plus : son état se lit sur les six clés de
+`privacy` et sur `User.locationGhostAt` (#19203).
 
-Pourquoi un seul : deux réglages homonymes « Mode fantôme » dans la même
-application, l'un pour la position et l'autre pour les traces, obligeraient
-l'utilisateur à deviner lequel protège quoi (dimension 12, simplicité). La
-promesse de la directive — « ne pas laisser de trace » — inclut la position.
-Et le volet position reste réglable seul depuis la carte, comme aujourd'hui.
+**Le fantôme avec masquage de position coupe toute émission de position pour
+tous, SAUF pour les Sangs** (décision porteur du 2026-12-20, #25213). C'est la
+même règle que pour les traces : le mode fantôme ne s'applique pas au Sang
+(#25217). La rangée « Ma position » du bloc le dit (« Coupée, seul votre cercle
+de Sang la voit encore »). Le serveur l'applique déjà à la position continue
+(#20361), pour un Sang qui TIENT LE VERROU (accord au pacte à la version
+courante, Sang réel, aucun blocage) ; les portes qui coupaient encore « Sang
+compris » — partage temporaire, « Tu es où ? », disponibilité aux appels,
+batterie — et les libellés des trois clients sont l'affaire de #25222, sous le
+même verrou. Aucun client ne recueille encore l'accord au pacte (#20362) : tant
+que le rituel ne le montre pas, la position masquée n'atteint personne.
+
+**Un mineur du Sang suit les règles du Sang** (décision porteur du 2026-12-20,
+#25223). Les six traces l'appliquent dès #25217 : elles ne reposent pas sur un
+consentement. Pour la position et le verrou, l'analyse de conformité (jointe à
+#25220) demande d'abord une règle d'ENTRÉE en Sang (âge, écart, âge inconnu) :
+la protection C7 reste en place tant que #25227 n'est pas tranchée.
+
+**Les CGU disent la règle** (#25220, section « Cercle de Sang ») : entrer dans
+un cercle de Sang implique toute ouverture et tout partage avec ses membres ;
+chaque partage ajouté au Sang y est nommé avant de s'appliquer ; personne ne
+doit y être contraint ; le Sang n'est pas une parenté vérifiée.
+
+**Un groupe fait seulement de Sangs en profite aussi** (décision porteur du
+2026-12-20) : la passerelle sert une loi unique « ce groupe n'est fait que de
+mon Sang » (#25221 pour la coche, la frappe et la présence ; #25224 pour les
+appels, où chaque vignette porte position, distance, batterie et mobilité).
 
 ### 3.4 La sortie par interaction
 

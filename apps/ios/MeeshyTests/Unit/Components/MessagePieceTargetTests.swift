@@ -557,4 +557,57 @@ final class MessagePieceTargetTests: XCTestCase {
         XCTAssertFalse(sheets.contains("translatedContent ?? msg.content])"),
                        "la feuille système ne reçoit plus la seule légende")
     }
+
+    // MARK: - #25188 — UN média offre les mêmes actions, sous les mêmes noms, partout
+
+    private func everyOffer() -> MediaPieceActionLaw.Offers {
+        MediaPieceActionLaw.Offers(react: true, reply: true, forward: true, imager: true,
+                                   save: true, keepInKernel: true, postIt: true)
+    }
+
+    func test_mediaPieceActions_everyOffer_followsTheCanonicalOrder() {
+        XCTAssertEqual(MediaPieceActionLaw.actions(everyOffer(), isProtected: false),
+                       [.react, .reply, .forward, .imager, .save, .keepInKernel, .postIt])
+    }
+
+    func test_mediaPieceActions_protectedPiece_offersNothing() {
+        XCTAssertEqual(MediaPieceActionLaw.actions(everyOffer(), isProtected: true), [],
+                       "une vue unique, un flou ou un chiffré ne sortent par aucune action")
+    }
+
+    func test_mediaPieceActions_closedOffer_isAbsent_neverGreyed() {
+        let offers = MediaPieceActionLaw.Offers(save: true, postIt: true)
+        XCTAssertEqual(MediaPieceActionLaw.actions(offers, isProtected: false), [.save, .postIt])
+    }
+
+    func test_mediaPieceActions_namesEveryActionWithTheMessageVerb() {
+        let verbs = MediaPieceAction.allCases.map(\.verb)
+        XCTAssertEqual(verbs, [nil, .reply, .forward, .imager, .saveMedia, .keepInKernel, .postIt],
+                       "« Créer avec ce média » n'existe plus : c'est « Post it », le verbe du menu du message")
+        XCTAssertEqual(MediaPieceAction.postIt.label, MessageActionVerb.postIt.label)
+        XCTAssertEqual(MediaPieceAction.postIt.symbol, MessageActionVerb.postIt.symbol)
+        XCTAssertEqual(MediaPieceAction.forward.label, MessageActionVerb.forward.label)
+    }
+
+    func test_pieceMenu_followsTheOrderOfTheMediaLaw() {
+        let ctx = MessagePieceMenu.Context(isProtected: false, exits: .unrestricted, canDelete: false,
+                                           offersKernel: true)
+        let media = MessagePieceMenu.actions(ctx).compactMap(MediaPieceAction.init(pieceMenuAction:))
+        XCTAssertEqual(media, [.reply, .forward, .save, .keepInKernel],
+                       "le menu d'une pièce de la bulle lit la même loi que le plein écran")
+    }
+
+    func test_everyMediaSurface_readsTheMediaLaw() throws {
+        for site in ["Meeshy/Features/Main/Views/ConversationMediaGalleryView+Actions.swift",
+                     "Meeshy/Features/Main/Views/AudioFullscreenPage.swift"] {
+            let code = try source(site)
+            XCTAssertTrue(code.contains("MediaPieceActionLaw.actions("), "\(site) ne lit pas la loi des actions d'un média")
+            XCTAssertFalse(code.contains("\"media.compose.title\""),
+                           "\(site) nomme encore « Post it » « Créer avec ce média »")
+        }
+        let hub = try source("Meeshy/Features/Main/Components/MediaHub/ConversationMediaHubView.swift")
+        XCTAssertTrue(hub.contains("MessageActionVerb.goToMessage.symbol"),
+                      "« Aller au message » porte le glyphe du menu du message")
+        XCTAssertFalse(hub.contains("\"arrow.turn.up.left\""))
+    }
 }

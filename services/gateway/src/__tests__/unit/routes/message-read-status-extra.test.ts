@@ -437,7 +437,8 @@ describe('GET /conversations/:conversationId/read-statuses', () => {
     expect(mockGetConversationReadStatuses).toHaveBeenCalledWith(
       CONVERSATION_ID,
       [MESSAGE_ID],
-      null
+      null,
+      { viewerUserId: USER_ID }
     );
   });
 

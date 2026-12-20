@@ -337,15 +337,15 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // TEXTUELLE qui s'en va (`applyPersonalHistoryHiding` sur le chemin de la
   // liste) est remplacée par la fusion EN MÉMOIRE du cutoff dans le plancher,
   // exigée par `IN_MEMORY_HIDING_SURFACES` sur le fichier qui la porte.
-  // 5 → 4 (#7451) : le GEL par message est parti dans
-  // `messaging/freezeMessageStatus.ts` (déclaré plus bas). La lecture a changé
-  // de fichier, pas de nature — elle ne servait déjà aucun contenu.
+  // 5 → 4 (#7451) : le GEL par message est parti dans `messaging/freezeMessageStatus.ts`
+  // (déclaré plus bas). La lecture a changé de fichier, pas de nature — elle ne servait déjà aucun contenu.
   // 4 → 3 lectures, 1 → 0 application (#9630) : le compteur UNITAIRE
   // (`getUnreadCount`) est parti, entier, dans `unreadCountOfParticipant.ts`
   // (déclaré ci-dessous) — ce fichier hors budget ne pouvait plus grandir pour
   // y écarter les avis de capture. Aucune lecture n'a disparu.
   // 3 → 4 (#18731) : le balayage de contiguïté de la LIVRAISON n'applique PAS le masquage — décision motivée dans `decisions/2026-11-17-le-curseur-de-livraison-est-le-prefixe-contigu-de-la-remise-18731.md`.
-  'MessageReadStatusService.ts': { kind: 'applies', reads: 4, applications: 0 },
+  'MessageReadStatusService.ts': { kind: 'applies', reads: 3, applications: 0 }, // 4 → 3 (#25121) : les RÉSUMÉS d'accusés (ids, dates, aucun contenu) vivent dans le module ci-dessous.
+  'messaging/readStatusSummaries.ts': { kind: 'applies', reads: 1, applications: 0 },
   // #9630 — le compteur unitaire : le `count` sous `applyPersonalHistoryHiding`
   // (masquage personnel ET avis de capture non adressés à ce lecteur), plus la
   // lecture des CANDIDATS avis de la fenêtre (identité et marque, aucun contenu)

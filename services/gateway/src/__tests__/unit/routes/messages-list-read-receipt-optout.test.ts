@@ -103,7 +103,10 @@ type ReceiptSummary = {
 /**
  * @param optedOutUserIds les `User.id` dont `showReadReceipts` vaut `false`
  */
-async function buildApp(optedOutUserIds: string[]): Promise<FastifyInstance> {
+async function buildApp(
+  optedOutUserIds: string[],
+  privacyByUser: Record<string, Record<string, boolean>> = {}
+): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   (app as any).socketIOHandler = { getManager: () => null };
   (app as any).notificationService = null;
@@ -192,9 +195,10 @@ async function buildApp(optedOutUserIds: string[]): Promise<FastifyInstance> {
     // le document JSON. Un double qui n'exprimerait l'opt-out que par les
     // lignes héritées testerait un chemin que plus aucun client n'emprunte.
     userPreferences: {
-      findMany: jest.fn().mockResolvedValue(
-        optedOutUserIds.map((userId) => ({ userId, privacy: { showReadReceipts: false } }))
-      ),
+      findMany: jest.fn().mockResolvedValue([
+        ...optedOutUserIds.map((userId) => ({ userId, privacy: { showReadReceipts: false } })),
+        ...Object.entries(privacyByUser).map(([userId, privacy]) => ({ userId, privacy })),
+      ]),
     },
     userPreference: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -216,8 +220,11 @@ async function buildApp(optedOutUserIds: string[]): Promise<FastifyInstance> {
   return app;
 }
 
-async function fetchReceiptSummary(optedOutUserIds: string[]): Promise<ReceiptSummary> {
-  const app = await buildApp(optedOutUserIds);
+async function fetchReceiptSummary(
+  optedOutUserIds: string[],
+  privacyByUser: Record<string, Record<string, boolean>> = {}
+): Promise<ReceiptSummary> {
+  const app = await buildApp(optedOutUserIds, privacyByUser);
   try {
     const res = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}/messages` });
     expect(res.statusCode).toBe(200);
@@ -273,5 +280,33 @@ describe("GET /conversations/:id/messages — l'opt-out d'accusés de lecture", 
       readCount: 0,
       recipientCount: 0,
     });
+  });
+});
+
+describe('GET /conversations/:id/messages — les compteurs sous le mode fantôme (#25121)', () => {
+  beforeEach(() => {
+    mockResolveConversationId.mockResolvedValue(CONV_ID);
+    mockCanAccessConversation.mockResolvedValue(true);
+    clearPrivacyPreferencesCache();
+  });
+
+  it("un expéditeur qui tait ses accusés ne lit pas, par les compteurs, ceux des autres", async () => {
+    expect(await fetchReceiptSummary([SENDER_USER_ID])).toEqual({
+      deliveredCount: 0,
+      readCount: 0,
+      recipientCount: 2,
+    });
+  });
+
+  it("un expéditeur qui partage sa remise mais tait sa lecture lit la remise, pas la lecture", async () => {
+    expect(
+      await fetchReceiptSummary([], { [SENDER_USER_ID]: { showDeliveryReceipts: true, showReadReceipts: false } })
+    ).toEqual({ deliveredCount: 2, readCount: 0, recipientCount: 2 });
+  });
+
+  it("un destinataire qui ne tait que sa lecture reste compté comme remis", async () => {
+    expect(
+      await fetchReceiptSummary([], { [SILENT_USER_ID]: { showDeliveryReceipts: true, showReadReceipts: false } })
+    ).toEqual({ deliveredCount: 2, readCount: 1, recipientCount: 2 });
   });
 });

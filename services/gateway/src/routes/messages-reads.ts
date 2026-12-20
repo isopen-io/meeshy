@@ -382,7 +382,9 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         const readStatusService = new MessageReadStatusService(prisma);
         const summaries = await readStatusService.getConversationReadStatuses(
           (message as any).conversationId,
-          [messageId]
+          [messageId],
+          null,
+          { viewerUserId: authRequest.authContext.isAnonymous ? null : authRequest.authContext.userId }
         );
         summary = summaries.get(messageId);
       } catch (err) {

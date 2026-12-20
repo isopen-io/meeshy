@@ -23,6 +23,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { buildCursorPaginationMeta } from '../../utils/pagination';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, historyFloorClause, loadHistoryFloorsOrFail } from '../historyFloor';
 import { loadPersonalHistoryHidingByConversation, type PersonalHistoryHiding } from '../personalHistoryFilter';
+import { readerFileUrlSignerFromEnv } from '../attachments/readerFileSignature';
+import { signAttachmentsForReader } from '../attachments/signServedAttachments';
 import {
   PROTECTION_ATTACHMENT_SELECT,
   PROTECTION_MESSAGE_SELECT,
@@ -90,6 +92,7 @@ const SHARED_MEDIA_SELECT = {
   fileUrl: true,
   thumbnailUrl: true,
   thumbHash: true,
+  imageVariants: true,
   duration: true,
   width: true,
   height: true,
@@ -117,6 +120,7 @@ type SharedMediaRow = {
   fileUrl: string;
   thumbnailUrl: string | null;
   thumbHash: string | null;
+  imageVariants?: unknown;
   duration: number | null;
   width: number | null;
   height: number | null;
@@ -139,6 +143,35 @@ type SharedMediaRow = {
 
 type SharedMediaCountRow = Pick<SharedMediaRow, 'messageId' | 'mimeType' | 'isEncrypted' | 'isViewOnce' | 'isBlurred' | 'effectFlags' | 'message'>;
 
+/** #25225 — une variante responsive telle que la bulle la charge (et la met en cache) : largeur et adresse servies. */
+export type SharedImageVariant = {
+  readonly width: number;
+  readonly url: string;
+  readonly height?: number;
+  readonly size?: number;
+  readonly format?: string;
+};
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** Seules les variantes à largeur et adresse valides partent ; une colonne absente ou mal formée sert `null`. */
+export const servedImageVariants = (raw: unknown): readonly SharedImageVariant[] | null => {
+  if (!Array.isArray(raw)) return null;
+  const variants = raw.flatMap((entry: unknown): SharedImageVariant[] => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { width, url, height, size, format } = entry as Record<string, unknown>;
+    if (!isFiniteNumber(width) || typeof url !== 'string' || url.length === 0) return [];
+    return [{
+      width,
+      url,
+      ...(isFiniteNumber(height) ? { height } : {}),
+      ...(isFiniteNumber(size) ? { size } : {}),
+      ...(typeof format === 'string' ? { format } : {}),
+    }];
+  });
+  return variants.length > 0 ? variants : null;
+};
+
 export type SharedMediaItem = {
   readonly id: string;
   readonly kind: SharedAttachmentKind;
@@ -150,6 +183,7 @@ export type SharedMediaItem = {
   readonly fileUrl: string;
   readonly thumbnailUrl: string | null;
   readonly thumbHash: string | null;
+  readonly imageVariants: readonly SharedImageVariant[] | null;
   readonly duration: number | null;
   readonly width: number | null;
   readonly height: number | null;
@@ -190,12 +224,20 @@ const isReadableConversation = (conversation: {
  * bout en bout, hors obsolètes, hors celles que le lecteur a supprimées pour
  * lui (`deletedForMe` : cachée pour toujours, elle ne ressort pas par la fiche).
  */
-export type SharedScope = { readonly conversationIds: readonly string[]; readonly historyFloor: Record<string, unknown> };
+/**
+ * `readerParticipantIds` : la participation du LECTEUR dans chaque conversation partagée. Un fichier scellé au repos
+ * ne sort que par l'adresse signée de son lecteur (#13100) ; l'adresse nue rend 404, d'où le flou de la fiche (#25225).
+ */
+export type SharedScope = {
+  readonly conversationIds: readonly string[];
+  readonly historyFloor: Record<string, unknown>;
+  readonly readerParticipantIds: ReadonlyMap<string, string>;
+};
 
 export async function sharedScope(prisma: PrismaClient, viewerId: string, targetId: string): Promise<SharedScope | null> {
   const mine = await prisma.participant.findMany({
     where: { userId: viewerId, isActive: true },
-    select: { conversationId: true, deletedForMe: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+    select: { id: true, conversationId: true, deletedForMe: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
     take: MEMBERSHIP_LIMIT,
   });
   const kept = mine.filter((m) => !m.deletedForMe);
@@ -219,7 +261,29 @@ export async function sharedScope(prisma: PrismaClient, viewerId: string, target
   const unreadable = new Set(unreadableConversationIds);
   const conversationIds = participations.map((p) => p.conversationId).filter((id) => !unreadable.has(id));
   if (conversationIds.length === 0) return null;
-  return { conversationIds, historyFloor: historyFloorClause(conversationIds, floors) };
+  return {
+    conversationIds,
+    historyFloor: historyFloorClause(conversationIds, floors),
+    readerParticipantIds: new Map(participations.map((p) => [p.conversationId, p.id])),
+  };
+}
+
+/** Chaque média signé pour le participant du lecteur dans SA conversation, l'ordre de la page gardé. */
+async function signedForReader(
+  prisma: PrismaClient,
+  items: readonly SharedMediaItem[],
+  readerParticipantIds: ReadonlyMap<string, string>,
+): Promise<SharedMediaItem[]> {
+  const signer = readerFileUrlSignerFromEnv(new Date());
+  if (!signer || items.length === 0) return [...items];
+  const conversationIds = [...new Set(items.map((item) => item.conversationId))];
+  const groups = await Promise.all(conversationIds.map((conversationId) => signAttachmentsForReader(prisma, {
+    attachments: items.filter((item) => item.conversationId === conversationId),
+    readerParticipantId: readerParticipantIds.get(conversationId),
+    signer,
+  })));
+  const signedById = new Map(groups.flat().map((item) => [item.id, item]));
+  return items.map((item) => signedById.get(item.id) ?? item);
 }
 
 /** Le masquage personnel du lecteur (supprimer pour moi, effacer l'historique). */
@@ -251,6 +315,7 @@ const itemOf = (row: SharedMediaRow): SharedMediaItem => ({
   fileUrl: row.fileUrl,
   thumbnailUrl: row.thumbnailUrl ?? null,
   thumbHash: row.thumbHash ?? null,
+  imageVariants: servedImageVariants(row.imageVariants),
   duration: row.duration ?? null,
   width: row.width ?? null,
   height: row.height ?? null,
@@ -307,10 +372,11 @@ export async function sharedMedia(
     .filter((row) => servable(row, hiding))
     .reduce((acc, row) => ({ ...acc, [sharedMediaKindOf(row.mimeType)]: acc[sharedMediaKindOf(row.mimeType)] + 1 }), emptyCounts());
 
+  const items = await signedForReader(prisma, page.filter((row) => servable(row, hiding)).map(itemOf), scope.readerParticipantIds);
   return {
     counts,
     countsCapped: window.length >= SHARED_MEDIA_COUNT_SCAN,
-    items: page.filter((row) => servable(row, hiding)).map(itemOf),
+    items,
     pagination: buildCursorPaginationMeta(params.limit, page.length, page.length > 0 ? page[page.length - 1].id : null),
   };
 }
