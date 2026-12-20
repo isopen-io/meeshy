@@ -940,7 +940,7 @@ export function receiptHandlers(ctx: ReceiptContext): ReceiptHandlers {
         const floor = await reader.historyFloor();
         if (floor && message.createdAt < floor) return sendNotFound(reply, 'Message non trouvé');
 
-        sendSuccess(reply, await ctx.readStatusService.getMessageReadStatus(messageId, message.conversationId));
+        sendSuccess(reply, await ctx.readStatusService.getMessageReadStatus(messageId, message.conversationId, { viewerUserId: reader.accountUserId }));
       }),
 
     /**
