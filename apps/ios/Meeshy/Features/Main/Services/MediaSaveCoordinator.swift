@@ -33,6 +33,7 @@ struct MediaSaveRequest: Identifiable, Equatable {
     /// Le type MIME de la pièce, quand le point d'entrée le connaît — ce que le
     /// Kernel range sous sa catégorie (#22453).
     let mimeType: String?
+    let thumbnailURLString: String?
 
     init(kind: AttachmentKind,
          origin: MediaOrigin,
@@ -40,7 +41,8 @@ struct MediaSaveRequest: Identifiable, Equatable {
          suggestedFileName: String? = nil,
          attachmentId: String? = nil,
          authorUsername: String? = nil,
-         mimeType: String? = nil) {
+         mimeType: String? = nil,
+         thumbnailURLString: String? = nil) {
         self.id = UUID()
         self.kind = kind
         self.origin = origin
@@ -49,11 +51,22 @@ struct MediaSaveRequest: Identifiable, Equatable {
         self.attachmentId = attachmentId
         self.authorUsername = authorUsername
         self.mimeType = mimeType
+        self.thumbnailURLString = thumbnailURLString
+    }
+
+    var previewURLString: String? {
+        if let thumbnailURLString, !thumbnailURLString.isEmpty { return thumbnailURLString }
+        return kind == .image && !remoteURLString.isEmpty ? remoteURLString : nil
     }
 
     var destinations: [MediaSaveDestination] {
         MediaSaveDestination.available(for: kind)
     }
+}
+
+struct AlreadyInPhoneNotice: Identifiable, Equatable {
+    let request: MediaSaveRequest
+    var id: UUID { request.id }
 }
 
 // MARK: - Seams (protocols for tests)
@@ -161,6 +174,7 @@ final class MediaSaveCoordinator: ObservableObject {
     /// Non-nil quand une publication à plusieurs médias demande « toute la
     /// publication ou ce média » (G4, #22451).
     @Published var pendingKernelChoice: PublicationKernelKeep?
+    @Published var alreadyInPhone: AlreadyInPhoneNotice?
     var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
@@ -190,22 +204,29 @@ final class MediaSaveCoordinator: ObservableObject {
     private let photoSaver: PhotoLibrarySaving
     private let downloadReporter: MediaSaveDownloadReporting
     private let branding: MediaSaveBranding
+    private let origins: GalleryOriginLinking
+    private let originProbe: GalleryOriginProbing
 
     init(exitGate: ContentExitGate? = nil,
          resolver: MediaSaveSourceResolving = AttachmentMediaSaveResolver(),
          photoSaver: PhotoLibrarySaving = PhotoLibraryManagerAdapter(),
          downloadReporter: MediaSaveDownloadReporting = AttachmentStatusDownloadReporter(),
-         branding: MediaSaveBranding = MeeshyMediaSaveBranding()) {
+         branding: MediaSaveBranding = MeeshyMediaSaveBranding(),
+         origins: GalleryOriginLinking? = nil,
+         originProbe: GalleryOriginProbing = PhotosOriginAssetProbe()) {
         self.exitGate = exitGate
         self.resolver = resolver
         self.photoSaver = photoSaver
         self.downloadReporter = downloadReporter
         self.branding = branding
+        self.origins = origins ?? SentMediaOriginLedger.shared
+        self.originProbe = originProbe
     }
 
     func requestSave(_ request: MediaSaveRequest) {
         guard mayLeave(request.attachmentId) else { return }
         lastOutcome = nil
+        alreadyInPhone = nil
         activeRequest = nil
         pendingRequest = request
     }
@@ -217,9 +238,20 @@ final class MediaSaveCoordinator: ObservableObject {
         guard mayLeave(request.attachmentId) else { return }
         guard Self.savesStraightToAlbum(request.kind) else { return requestSave(request) }
         lastOutcome = nil
+        alreadyInPhone = nil
         activeRequest = nil
         pendingRequest = nil
         Task { await pick(.photoLibrary, request: request) }
+    }
+
+    func saveCopy(_ notice: AlreadyInPhoneNotice) async {
+        alreadyInPhone = nil
+        lastOutcome = nil
+        await pick(.photoLibrary, request: notice.request, intent: .explicitCopy)
+    }
+
+    func dismissAlreadyInPhone() {
+        alreadyInPhone = nil
     }
 
     /// **« Ajouter au Kernel »** (#22453) — même portillon, même résolveur
@@ -399,7 +431,8 @@ final class MediaSaveCoordinator: ObservableObject {
     ///   `pendingRequest` serait déjà nil ici et la sauvegarde ne se ferait
     ///   jamais (aucun appel système). `pendingRequest` reste le fallback pour
     ///   les tests / appels programmatiques hors dialog.
-    func pick(_ destination: MediaSaveDestination, request explicitRequest: MediaSaveRequest? = nil) async {
+    func pick(_ destination: MediaSaveDestination, request explicitRequest: MediaSaveRequest? = nil,
+              intent: GallerySaveIntent = .explicit) async {
         guard let request = explicitRequest ?? pendingRequest else { return }
         pendingRequest = nil
         guard mayLeave(request.attachmentId) else { return }
@@ -412,40 +445,16 @@ final class MediaSaveCoordinator: ObservableObject {
         defer { isProcessing = false }
         do {
             let localFile = try await resolver.resolveLocalFile(for: request)
-            // L'empreinte de la SOURCE, avant toute marque : enregistrer deux fois
-            // la même story produit deux copies marquées différentes, mais c'est
-            // le même média (#10370). Déjà dans l'album ⇒ rien à préparer.
             let signature = await Self.sourceSignature(of: localFile, for: destination)
-            if let signature, await photoSaver.albumContains(signature, alias: request.attachmentId) {
-                lastOutcome = .alreadyInPhotoLibrary
-                activeRequest = nil
-                return
-            }
-            // On marque ce que Meeshy a COMPOSÉ — story, scène de post, scène
-            // de réel —, jamais ce que l'utilisateur a seulement TRANSMIS
-            // (cf. `MeeshyMediaSaveBranding`).
-            // Quand marque il y a, elle produit TOUJOURS une copie : `localFile`
-            // est très souvent le fichier du cache disque, qui doit rester la
-            // copie fidèle de l'original. Un marquage impossible, comme un média
-            // transmis, retombe sur ce fichier d'origine — et `isStamped`
-            // interdit alors de le supprimer.
+            let presence = await galleryPresence(of: request, signature: signature)
+            let decision = GallerySaveLaw.decide(intent: intent, presence: presence)
+            guard decision.writes else { return reportAlreadyInPhone(request, decision: decision) }
             let branded = await branding.stamp(localFile, kind: request.kind, origin: request.origin,
                                                author: request.authorUsername)
             defer { if branded.isStamped { Self.discardStagingDirectory(of: branded.url) } }
             switch destination {
             case .photoLibrary:
-                // Par fichier, jamais par `UIImage` (#9685). La copie marquée nous
-                // appartient : Photos la DÉPLACE. Le fichier du cache, jamais.
-                let written = try await photoSaver.addToAlbum(branded.url, kind: request.kind,
-                                                              moveFile: branded.isStamped,
-                                                              signature: signature, alias: request.attachmentId)
-                guard written == .saved else {
-                    lastOutcome = .alreadyInPhotoLibrary
-                    activeRequest = nil
-                    return
-                }
-                lastOutcome = .saved(.photoLibrary)
-                await reportDownloadedOnce()
+                try await writeToGallery(branded, request: request, signature: signature, decision: decision)
             case .files:
                 // Le save n'est acquis qu'au retour du document picker — pas
                 // d'outcome ici, l'hôte UI le rapporte à la complétion.
@@ -458,6 +467,40 @@ final class MediaSaveCoordinator: ObservableObject {
             lastOutcome = .failed(error.localizedDescription)
             activeRequest = nil
         }
+    }
+
+    private func galleryPresence(of request: MediaSaveRequest,
+                                 signature: PhotoLibraryMediaSignature?) async -> GalleryPresence {
+        guard let signature else { return .absent }
+        let inAlbum = await photoSaver.albumContains(signature, alias: request.attachmentId)
+        return GallerySaveLaw.presence(inAlbum: inAlbum, originAsset: inAlbum ? nil : originPresence(of: request))
+    }
+
+    private func originPresence(of request: MediaSaveRequest) -> PhotoLibraryAssetPresence? {
+        guard let attachmentId = request.attachmentId,
+              let assetId = origins.originAssetId(forAttachment: attachmentId) else { return nil }
+        let presence = originProbe.presence(ofAsset: assetId)
+        if presence == .absent { origins.forget(attachmentId: attachmentId) }
+        return presence
+    }
+
+    private func writeToGallery(_ branded: BrandedMedia, request: MediaSaveRequest,
+                                signature: PhotoLibraryMediaSignature?, decision: GallerySaveDecision) async throws {
+        let copies = decision == .writeCopy
+        let written = try await photoSaver.addToAlbum(
+            branded.url, kind: request.kind, moveFile: branded.isStamped,
+            signature: copies ? GallerySaveLaw.copySignature(of: signature, nonce: UUID().uuidString) : signature,
+            alias: copies ? nil : request.attachmentId)
+        guard written == .saved else { return reportAlreadyInPhone(request, decision: .signalAlreadyInPhone) }
+        lastOutcome = .saved(.photoLibrary)
+        GalleryInPhoneIndex.noteChange(request.attachmentId)
+        await reportDownloadedOnce()
+    }
+
+    private func reportAlreadyInPhone(_ request: MediaSaveRequest, decision: GallerySaveDecision) {
+        lastOutcome = .alreadyInPhotoLibrary
+        activeRequest = nil
+        if decision == .signalAlreadyInPhone { alreadyInPhone = AlreadyInPhoneNotice(request: request) }
     }
 
     func reportExportCompleted() {

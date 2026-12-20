@@ -23,6 +23,8 @@ struct MediaDownloadSettingsView: View {
     /// #9885 — à l'envoi : le lieu des photos (retiré par défaut, #11247) et la compression.
     @AppStorage(OutgoingImageLocationSetting.key) private var keepsPhotoLocation = OutgoingImageLocationSetting.standard
     @ObservedObject private var preferences: UserPreferencesManager
+    @AppStorage(GalleryAutoSaveChoice.photosKey) private var autoSavesPhotos: Bool?
+    @AppStorage(GalleryAutoSaveChoice.videosKey) private var autoSavesVideos: Bool?
     /// Le (i) ouvert : un seul à la fois sur l'écran.
     @State private var openNoteID: String?
     init(store: MediaDownloadPreferencesStore = .shared, preferences: UserPreferencesManager = .shared) {
@@ -86,14 +88,33 @@ struct MediaDownloadSettingsView: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             sectionHeader(title: String(localized: "settings.media.autosave.header", defaultValue: "Galerie", bundle: .main),
                           icon: "photo.on.rectangle", color: accentColor)
-            // #14640 — la préférence SERVEUR, la même que Réglages › Confidentialité. Coupée par défaut.
-            captureToggle(isOn: Binding(get: { preferences.privacy.saveMediaToGallery },
-                                        set: { enregistre in preferences.updatePrivacy { $0.saveMediaToGallery = enregistre } }),
-                          icon: "square.and.arrow.down.on.square.fill", iconColor: accentColor,
-                          title: String(localized: "settings.media.autosave.title", defaultValue: "Enregistrer dans Photos", bundle: .main),
-                          note: SettingsInfoNotes.galleryAutosave)
+            VStack(spacing: 0) {
+                captureToggle(isOn: Binding(get: { autoSaveTypes.photos },
+                                            set: { enregistre in setAutoSave(photos: enregistre, videos: autoSaveTypes.videos) }),
+                              icon: "photo.fill", iconColor: accentColor,
+                              title: String(localized: "settings.media.autosave.photos", defaultValue: "Photos reçues", bundle: .main),
+                              note: SettingsInfoNotes.galleryAutosave)
+                Divider().padding(.leading, Self.separatorInset)
+                captureToggle(isOn: Binding(get: { autoSaveTypes.videos },
+                                            set: { enregistre in setAutoSave(photos: autoSaveTypes.photos, videos: enregistre) }),
+                              icon: "play.rectangle.fill", iconColor: accentColor,
+                              title: String(localized: "settings.media.autosave.videos", defaultValue: "Vidéos reçues", bundle: .main))
+            }
             .background(SettingsSectionBackground(tint: accentColor))
         }
+    }
+
+    private var autoSaveTypes: GalleryAutoSaveTypes {
+        GallerySaveLaw.autoSaveTypes(master: preferences.privacy.saveMediaToGallery,
+                                     photos: autoSavesPhotos, videos: autoSavesVideos)
+    }
+
+    private func setAutoSave(photos: Bool, videos: Bool) {
+        let types = GalleryAutoSaveTypes(photos: photos, videos: videos)
+        autoSavesPhotos = types.photos
+        autoSavesVideos = types.videos
+        guard preferences.privacy.saveMediaToGallery != types.savesAny else { return }
+        preferences.updatePrivacy { $0.saveMediaToGallery = types.savesAny }
     }
 
     // MARK: - À la prise de vue (#9684)

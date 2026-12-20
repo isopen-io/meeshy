@@ -389,6 +389,7 @@ fileprivate struct BubbleGridCell: View {
         .overlay(alignment: downloadPlacement.alignment) { downloadBadgeOverlay }
         .overlay(alignment: uploadAlignment) { uploadBadgeOverlay }
         .overlay(alignment: .bottomLeading) { reactionsBadge }
+        .overlay(alignment: .topLeading) { inPhoneMark }
         // #9907 — l'appui long n'ouvre plus le sélecteur : il ouvre l'aperçu
         // de CETTE pièce, dont le menu porte la réaction. Le double tap
         // ci-dessus reste le chemin court vers le sélecteur.
@@ -468,6 +469,7 @@ fileprivate struct BubbleGridCell: View {
         // et les contrôles du lecteur.
         .overlay(alignment: .topLeading) { reactionsBadge }
         .overlay(alignment: uploadAlignment) { uploadBadgeOverlay }
+        .overlay(alignment: .topTrailing) { inPhoneMark }
         // Recette du 2026-10-10 : sans geste à elle, le double tap d'une vidéo
         // tombait sur celui de la cellule et ouvrait le menu d'édition du
         // message. Il ouvre le sélecteur de CETTE pièce, comme la photo.
@@ -577,6 +579,11 @@ fileprivate struct BubbleGridCell: View {
             messageDeliveryStatus: messageDeliveryStatus,
             layout: MediaTileDownloadPlacement.uploadLayout(overflowCount: overflowCount)
         )
+    }
+
+    private var inPhoneMark: some View {
+        PieceInPhoneMark(attachmentId: attachment.id,
+                         isHiddenByProtection: attachmentIsProtected)
     }
 
     @ViewBuilder
