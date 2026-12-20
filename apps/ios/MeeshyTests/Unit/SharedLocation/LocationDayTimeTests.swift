@@ -4,6 +4,7 @@ import MeeshySDK
 
 /// LE JOUR ET L'HEURE D'UNE POSITION (#25070) : « hier à 13:40 », « vendredi à 18:12 », « le 21/10/2027 à 10:20 » ; et
 /// ce que la carte de position du fil dit sous son titre : en direct, l'âge du relevé ; fini, depuis quand.
+@MainActor
 final class LocationDayTimeTests: XCTestCase {
 
     private let french = Locale(identifier: "fr_FR")

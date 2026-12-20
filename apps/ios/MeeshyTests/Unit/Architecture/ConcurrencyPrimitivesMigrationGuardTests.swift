@@ -85,6 +85,7 @@ final class ConcurrencyPrimitivesMigrationGuardTests: XCTestCase {
         "Main/Services/ThermalStateMonitor.swift",
         "Main/Services/CrashDiagnosticsManager.swift",
         "Main/Services/ConversationAudioCoordinator.swift",
+        "Main/Services/MediaUnderVoiceHold.swift",
         "Main/Stores/MessageStore.swift",
         "JoinFlow/JoinFlowViewModel.swift",
         "Settings/Views/PrivacySettingsView.swift",
