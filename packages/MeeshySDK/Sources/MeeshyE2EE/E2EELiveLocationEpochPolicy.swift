@@ -53,10 +53,17 @@ public enum E2EELiveLocationEpochPolicy {
     public static let maxIterations = 3_600
     public static let leadMs: Int64 = 2 * 60_000
     public static let leadIterations = 240
-    /// Les numéros d'époque qu'un partage tire au plus, remises ratées et relances comprises (#25065). Un partage de 8 h
-    /// tourne une fois par heure, et le délai entre deux distributions ratées plafonne à 64 s : moins de 600 numéros.
-    /// Au-delà, le partage ne distribue plus rien : chaque clé laissant une marque de signal chez le destinataire, un
-    /// partage n'y en laisse jamais plus que ce nombre.
+    /// Les numéros d'époque qu'un partage tire au plus, remises ratées et relances comprises (#25065). Ce plafond est la
+    /// SEULE borne qui ne dépend ni de la mémoire de l'émetteur ni de son horloge : la marque du coffre compte chaque
+    /// numéro, d'une instance à l'autre. Il borne ce qu'un partage laisse chez le destinataire (une clé, donc une marque
+    /// de signal, par numéro), et le partage qui l'atteint s'arrête comme sous `stop()` (#25098).
+    ///
+    /// Ce que le délai entre deux distributions (`E2EELiveLocationDistributionBackoff`, #25097) en laisse : un usage
+    /// honnête tire un numéro par heure et par changement de membres, plus un par remise ratée, au plus un toutes les 64 s
+    /// (moins de 460 sur la plus longue fenêtre pour un réseau qui perd toutes les remises). Un relais hostile, qui accepte
+    /// ou refuse chaque point et chaque remise à sa guise, en tire au plus deux par 64 s, soit environ 910. Le plafond
+    /// n'est donc atteint que par ce qui fait oublier le délai : une app relancée en boucle, ou une horloge locale qui
+    /// saute.
     public static let maxEpochsPerShare: UInt32 = 1_024
 
     public static func decide(

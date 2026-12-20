@@ -188,6 +188,41 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertNoThrow(try bobIPhone.keys.open(underHighest, from: author), "la plus haute reste")
     }
 
+    /// #25098 (constat F-c) : la borne DURE vaut aussi pour une clé qui arrive AU MILIEU des époques gardées. 10, 11 et 12,
+    /// puis 1 sous toutes, puis 11 sous un auteur relancé, entre 1 et 12 : jamais plus de trois clés. La plus ancienne, la
+    /// plus haute et celle qui arrive restent ; l'ancienne 11, au milieu, part. Mutation qui le fait tomber : l'ancien
+    /// filtre sur les époques plus anciennes que la clé neuve, gardé sur la branche « milieu » (seule l'époque 1 est plus
+    /// ancienne que 11, rien n'est évincé, le coffre monte à quatre clés).
+    func test_aReceiver_keepsAtMostThreeEpochsPerShare_whenAKeyArrivesBetweenTheKeptOnes() throws {
+        let bobIPhone = try device(bob)
+        let window = LiveLocationTestShare.window()
+        let author = LiveLocationTestShare.author(alice, 3)
+        var sealed: [UInt32: [Data]] = [:]
+        let before = try device(alice, 3)
+        for epoch: UInt32 in [10, 11, 12] {
+            let key = try share(from: before, to: bobIPhone, epoch: epoch, window: window)
+            let point = try before.keys.seal(try padded(before, seq: 1, window: window), under: key.distributionId)
+            sealed[epoch, default: []].append(point)
+        }
+        for epoch: UInt32 in [1, 11] {
+            let relaunched = try device(alice, 3)
+            let key = try share(from: relaunched, to: bobIPhone, epoch: epoch, window: window)
+            let point = try relaunched.keys.seal(try padded(relaunched, seq: 1, window: window), under: key.distributionId)
+            sealed[epoch, default: []].append(point)
+            XCTAssertLessThanOrEqual(try rows(.senderKey, of: bobIPhone).count, E2EELiveLocationSenderKeys.epochsKept, "époque \(epoch)")
+            XCTAssertLessThanOrEqual(try rows(.liveLocationKeyLease, of: bobIPhone).count, E2EELiveLocationSenderKeys.epochsKept)
+        }
+
+        let one = try XCTUnwrap(sealed[1]?.first)
+        let elevens = try XCTUnwrap(sealed[11])
+        let twelve = try XCTUnwrap(sealed[12]?.first)
+        XCTAssertEqual(elevens.count, 2)
+        XCTAssertNoThrow(try bobIPhone.keys.open(one, from: author), "la plus ancienne reste")
+        XCTAssertNoThrow(try bobIPhone.keys.open(twelve, from: author), "la plus haute reste")
+        XCTAssertNoThrow(try bobIPhone.keys.open(elevens[1], from: author), "la clé qui vient d'arriver reste")
+        XCTAssertThrowsError(try bobIPhone.keys.open(elevens[0], from: author), "l'ancienne 11, au milieu, part")
+    }
+
     /// #25000 : le premier point admis sous une époque efface les clés des époques plus anciennes de ce partage, et d'elles
     /// seules (`forget(shareId:of:before:)`).
     func test_forgetBefore_erasesOnlyTheOlderEpochsOfThatShareOfThatAuthor() throws {
