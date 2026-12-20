@@ -34,7 +34,7 @@ extension PostDetailView {
             .fullScreenCover(item: $detailFullscreenPlace) { item in
                 // Même surface plein écran que la bulle et la card feed :
                 // carte + « Ouvrir dans Plans » / « Itinéraire ».
-                LocationFullscreenView(
+                LocationPlaceMapScreen(
                     latitude: item.place.latitude,
                     longitude: item.place.longitude,
                     placeName: item.place.name,

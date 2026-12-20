@@ -337,8 +337,8 @@ export async function registerMetadataRoutes(
 
         return sendSuccess(reply, { attachment: served });
       } catch (error: unknown) {
-        logger.error('error fetching attachment metadata', { error });
-        return sendInternalError(reply, 'METADATA_FETCH_FAILED', { message: error instanceof Error ? error.message : 'Failed to fetch attachment metadata' });
+        logger.error('error fetching attachment metadata', error);
+        return sendInternalError(reply, 'METADATA_FETCH_FAILED', { message: 'Failed to fetch attachment metadata' });
       }
     }
   );
@@ -557,8 +557,8 @@ export async function registerMetadataRoutes(
 
         return sendSuccess(reply, { message: 'Attachment deleted successfully' });
       } catch (error: unknown) {
-        logger.error('error deleting attachment', { error });
-        return sendInternalError(reply, error instanceof Error ? error.message : 'Error deleting attachment');
+        logger.error('error deleting attachment', error);
+        return sendInternalError(reply, 'Error deleting attachment');
       }
     }
   );
@@ -801,8 +801,8 @@ export async function registerMetadataRoutes(
 
         return sendSuccess(reply, { attachments: served });
       } catch (error: unknown) {
-        logger.error('error fetching conversation attachments', { conversationId: (request.params as ConversationParams)?.conversationId, error });
-        return sendInternalError(reply, error instanceof Error ? error.message : 'Error fetching attachments');
+        logger.error('error fetching conversation attachments', error, { conversationId: (request.params as ConversationParams)?.conversationId });
+        return sendInternalError(reply, 'Error fetching attachments');
       }
     }
   );

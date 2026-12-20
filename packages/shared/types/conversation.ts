@@ -414,6 +414,13 @@ export interface Conversation {
 
   // ===== COMMUNITY =====
   readonly communityId?: string;
+  /**
+   * Le salon appartient à une communauté NON PRIVÉE et vivante (#24603) :
+   * l'option `openCommunity` de `mentionableScope` (#24377), servie par
+   * `GET /conversations/:id`. ABSENT = serveur antérieur ou route qui ne la
+   * calcule pas : le client garde la portée de son type.
+   */
+  readonly openCommunity?: boolean;
   readonly isActive: boolean;
   readonly isArchived?: boolean;
   readonly memberCount: number;

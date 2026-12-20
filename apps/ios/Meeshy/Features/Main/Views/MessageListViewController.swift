@@ -24,6 +24,7 @@ final class MessageListViewController: UIViewController {
     let storyViewModel: StoryViewModel
     let statusViewModel: StatusViewModel
     let conversationListViewModel: ConversationListViewModel?  // #7006 — remis aux cellules, jamais lu ici ; nil hors liste montée.
+    var liveLocationBridge = MessageLiveLocationBridge()  // #25010 — reposé sur chaque cellule, que l'environnement n'atteint pas
     /// `internal` : le cluster snapshot vit dans un autre fichier.
     var cancellables = Set<AnyCancellable>()
     var isLoadingOlder = false
@@ -158,6 +159,8 @@ final class MessageListViewController: UIViewController {
     /// Invoked when the user swipes a bubble in the opposite direction
     /// (forward gesture). Receives the message id of the swiped bubble.
     var onSwipeForward: ((String) -> Void)?
+    /// L'écran de partage avec ces messages, dans l'ordre du fil — la ligne de l'auteur d'un bloc (#24913).
+    var onForwardMessages: (([String]) -> Void)?
     /// Long press on a bubble — opens the contextual options menu. L'aperçu
     /// élevé est le message NORMAL, dans tous les modes de lecture.
     /// Carries the message id and the tapped bubble
@@ -832,15 +835,9 @@ final class MessageListViewController: UIViewController {
         view.addSubview(collectionView)
     }
 
-    // MARK: - Groupe de rangées (Script/Focal)
-
-    /// Ids de MESSAGE (`serverId ?? localId`, clé de `bubbleLanguageSelections`), du dernier au plus ancien, du
-    /// groupe qui se termine à `messageId` : le choix de langue du porteur vaut pour tout le groupe (#24663).
-    func messageIdsInGroup(endingAt messageId: String) -> [String] {
-        let localId = serverIdToLocalId[messageId] ?? store.messages.first { $0.serverId == messageId }?.localId ?? messageId
-        let window = MessageRowGrouping.displayedWindow(of: localId, prep: lastSnapshotPrep, store: store)
-        guard let lastIndex = window.index else { return [messageId] }
-        return MessageGroupRules.members(endingAt: lastIndex, in: window.records).map { $0.serverId ?? $0.localId }
+    /// Les groupes de rangées (Script/Focal), lus sur la fenêtre affichée.
+    var rowGroups: MessageRowGroupReader {
+        MessageRowGroupReader(prep: lastSnapshotPrep, store: store, viewModel: conversationViewModel, currentUserId: currentUserId)
     }
 
     // MARK: - Snapshot

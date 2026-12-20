@@ -197,6 +197,14 @@ const SANS_EMETTEUR: readonly {
   },
   {
     raison:
+      "ÉCOUTEUR VIVANT, appelants À VENIR — le canal des points de position chiffrés (#24660). Le "
+      + "relais est livré avant ses clients par construction : un client ne l'emprunte qu'après avoir "
+      + "lu `GET /e2ee/relay-features`, et les lots 3 (SDK), 4 (iOS) et 5 (web, Android) de #24660 "
+      + "l'émettent. L'entrée sort de l'inventaire dans le lot qui pose le premier émetteur.",
+    events: ['e2ee:send-live-location-point'],
+  },
+  {
+    raison:
       "ÉCOUTEUR VIVANT, aucun appelant — l'abonnement d'une console d'administration au flux d'un "
       + "agent. Aucune des trois plateformes ne le cite : si une console existe, elle n'est pas dans ce "
       + "dépôt, et c'est précisément ce qu'un inventaire doit faire dire à voix haute plutôt que laisser "
@@ -338,6 +346,7 @@ describe('the twelve served-without-caller channels are what makes this gate dis
     'admin:agent-subscribe',
     'admin:agent-unsubscribe',
     'authenticate',
+    'e2ee:send-live-location-point',
     'e2ee:send-signal',
     'e2ee:send-verification',
     'message:delete',

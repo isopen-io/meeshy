@@ -276,6 +276,9 @@ export const conversationSchema = {
 
     // Community
     communityId: { type: 'string', nullable: true, description: 'Parent community ID' },
+    // #24603 — l'option `openCommunity` de `mentionableScope` (#24377), composée
+    // par `GET /conversations/:id`. Non déclarée, `fast-json-stringify` la retirerait.
+    openCommunity: { type: 'boolean', description: 'Le salon appartient à une communauté non privée et vivante : sa portée de mention est l\'annuaire. Absent = serveur antérieur.' },
     isActive: { type: 'boolean', description: 'Conversation is active' },
     memberCount: { type: 'number', description: 'Number of members (capped at 199 for non platform admins)' },
     memberCountCapped: { type: 'boolean', nullable: true, description: 'True when memberCount is capped at 199 — display "199+"' },

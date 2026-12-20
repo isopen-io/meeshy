@@ -44,6 +44,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 const served = await startDistServer(DIST, { serviceWorker: false });
@@ -153,6 +154,7 @@ try {
       // ------------------------------------------------ 2. l'indicateur et son détail
       check(await appears(page, INDICATOR), `${label} : l'indicateur de qualité paraît dans l'en-tête`);
       const indicator = page.locator(INDICATOR);
+      await auRepos(page);
       const box = await indicator.boundingBox();
       check(box !== null && box.width >= TAP_FLOOR && box.height >= TAP_FLOOR, `${label} : l'indicateur fait au moins ${TAP_FLOOR} (${JSON.stringify(box && [Math.round(box.width), Math.round(box.height)])})`);
       const name = (await indicator.getAttribute('aria-label')) ?? '';
@@ -167,6 +169,7 @@ try {
       check(inViewport(await page.locator('[data-call-quality-detail]').boundingBox(), width, height), `${label} : le détail tient dans l'écran`);
       await capture(page, `detail-${width}x${height}`);
       const close = page.locator('[data-call-quality-close]');
+      await auRepos(page);
       const closeBox = await close.boundingBox();
       check(closeBox !== null && closeBox.width >= TAP_FLOOR && closeBox.height >= TAP_FLOOR, `${label} : « Fermer » fait au moins ${TAP_FLOOR}`);
       await close.click();

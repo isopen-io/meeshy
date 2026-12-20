@@ -4,7 +4,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -72,13 +76,17 @@ class UniversalComposerHostTest {
         }
     }
 
-    /** La feuille de stickers a UNE porte, à tout palier : sa tuile dans l'onglet Plus du panneau de (+) (#24429). */
+    private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    private fun tab(id: Int) = compose.onNode(hasContentDescription(string(id)) and isTab)
+
+    /** La feuille de stickers a UNE porte, à tout palier : l'onglet Stickers du panneau de (+) (#24429, #24434). */
     private fun openStickerTile() {
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
+        tab(UiR.string.composer_drawer_tab_stickers).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).performClick()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).performClick()
     }
 
     @Test fun `#14320 #14334 en commentaire, la tuile sticker ouvre la feuille, et le sticker choisi rejoint les pièces en image`() {
@@ -138,21 +146,20 @@ class UniversalComposerHostTest {
         png.delete()
     }
 
-    @Test fun `#14320 sans feuille de stickers fournie, aucune tuile sticker dans l'onglet Plus`() {
+    @Test fun `#14320 sans feuille de stickers fournie, aucun onglet Stickers dans le panneau`() {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_attach_file_tile)).assertIsDisplayed()
-        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
+        tab(UiR.string.composer_drawer_tab_meeshy).assertIsDisplayed()
+        tab(UiR.string.composer_drawer_tab_stickers).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
     }
 
     @Test fun `#14320 un hôte qui ne reçoit pas de pièce n'offre pas le sticker`() {
         showWithStickers(spec(ComposerConfiguration.COMMENT, attaches = false)) { _, _ -> }
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).assertDoesNotExist()
-        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
+        tab(UiR.string.composer_drawer_tab_stickers).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
     }
 

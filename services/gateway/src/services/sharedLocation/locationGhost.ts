@@ -67,6 +67,8 @@ export type LocationGhostParams = {
   readonly db: LocationGhostDb;
   readonly relay: SharedLocationRelayDeps;
   readonly report: (error: unknown) => void;
+  /** L'oubli chez ceux qui connaissaient la position (#24979), à l'entrée seulement ; un échec est rapporté. */
+  readonly forgotten?: (emitterId: string) => Promise<void>;
 };
 
 const bestEffort = async (report: (error: unknown) => void, effect: () => Promise<void>): Promise<void> => {
@@ -91,6 +93,8 @@ export async function setLocationGhost(params: LocationGhostParams, userId: stri
   const written = await writeLocationGhost(params.db, userId, ghost, new Date(params.relay.now()));
   if (written.change === 'unchanged') return written.state;
   if (ghost) await bestEffort(params.report, () => reflectSharedLocationGhost(params.relay, userId, 'entered'));
+  const forgotten = params.forgotten;
+  if (ghost && forgotten) await bestEffort(params.report, () => forgotten(userId));
   await bestEffort(params.report, () => replaySharedLocationBatteryOf(params.relay, userId));
   return written.state;
 }

@@ -44,6 +44,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 const served = await startDistServer(DIST, { serviceWorker: false });
@@ -120,7 +121,7 @@ const peerReceives = async (page) => {
 };
 
 /** Les rails glissent (300 ms) : on mesure et on touche posés, jamais en route (#17327). */
-const railsSettled = (page) => page.waitForFunction(() => document.querySelector('[data-call-screen]')?.getAnimations({ subtree: true }).every((animation) => !(animation instanceof CSSTransition) || animation.playState !== 'running') ?? true, undefined, { timeout: 3000 }).then(() => true, () => false);
+const railsSettled = (page) => auRepos(page, { selecteur: '[data-call-screen]' });
 
 /**
  * Les actions vivent derrière le (…) de la pilule (#8391), qui les déplie

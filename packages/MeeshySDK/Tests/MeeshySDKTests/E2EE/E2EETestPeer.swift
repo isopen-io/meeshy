@@ -19,6 +19,10 @@ struct E2EETestPeer {
     let cipher: E2EESessionCipher
     let sealer: E2EEMessageSealer
     let opener: E2EEEnvelopeOpener
+    let store: MeeshySignalProtocolStore
+    let lock: E2EEProcessLock
+    /// Les Sender Keys de position en direct de CETTE installation, sur ses stores (#24660).
+    let senderKeys: E2EELiveLocationSenderKeys
 
     var device: E2EELocalDevice { enrolled.device }
 
@@ -26,7 +30,10 @@ struct E2EETestPeer {
         _ userId: String,
         on server: FakeE2EEServer,
         session: String = UUID().uuidString,
-        databasePath: String? = nil
+        databasePath: String? = nil,
+        capabilities: [String] = [],
+        liveLocation ledger: (any LiveLocationKeyLedgerProviding)? = nil,
+        onLiveLocation: @escaping @Sendable (E2EELiveLocationPairwiseReception) -> Void = { _ in }
     ) async throws -> E2EETestPeer {
         let writer: any DatabaseWriter = try databasePath.map { try DatabaseQueue(path: $0) } ?? DatabaseQueue()
         let vault = try E2EEGRDBRecordVault(writer: writer, sealingKey: SymmetricKey(size: .bits256))
@@ -34,7 +41,7 @@ struct E2EETestPeer {
         let directory = server.client(userId: userId, sessionId: session)
         let registrar = E2EEDeviceRegistrar(
             identities: E2EEIdentityVault(secrets: E2EEInMemorySecretStore()), vault: vault, lock: lock,
-            directory: directory, platform: .ios, label: "iPhone"
+            directory: directory, platform: .ios, label: "iPhone", capabilities: capabilities
         )
         let enrolled = try await registrar.ensureEnrolled(userId: userId)
         let store = MeeshySignalProtocolStore(identity: enrolled.identity, ownUserId: enrolled.device.userId)
@@ -42,13 +49,17 @@ struct E2EETestPeer {
         let approvals = E2EEOwnDeviceApprovals(vault: vault)
         let plaintexts = E2EEPlaintextVault(vault: vault)
         let signals = E2EESignalInbox(vault: vault)
+        let senderKeys = E2EELiveLocationSenderKeys(local: enrolled.device.address, store: store, vault: vault, lock: lock)
+        let receiver = ledger.map { E2EELiveLocationPairwiseReceiver(ledger: $0, senderKeys: senderKeys, onReception: onLiveLocation) }
         return E2EETestPeer(
             userId: userId, enrolled: enrolled, vault: vault, directory: directory, approvals: approvals,
             plaintexts: plaintexts, signals: signals, cipher: cipher,
             sealer: E2EEMessageSealer(local: enrolled.device, cipher: cipher, directory: directory, approvals: approvals),
             opener: E2EEEnvelopeOpener(
-                local: enrolled.device, cipher: cipher, plaintexts: plaintexts, directory: directory, approvals: approvals, signals: signals
-            )
+                local: enrolled.device, cipher: cipher, plaintexts: plaintexts, directory: directory, approvals: approvals,
+                signals: signals, liveLocation: receiver
+            ),
+            store: store, lock: lock, senderKeys: senderKeys
         )
     }
 

@@ -287,7 +287,7 @@ struct ReelPageView: View {
         }
         .audioFullscreenCover($audioFullscreen, accentColor: reel.authorColor)
         .fullScreenCover(item: $reelFullscreenPlace) { item in
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,

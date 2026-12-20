@@ -83,13 +83,39 @@ export class E2EEEnvelopeRelay {
 
   async admit(params: { conversationId: string; senderUserId: string; relay: E2EERelayRequest }): Promise<AdmittedRelay> {
     const { conversationId, senderUserId, relay } = params;
-    await this.deviceOfSession(senderUserId, relay.sessionId, relay.senderDeviceId);
-    await this.assertOwnExclusions(senderUserId, relay);
+    await this.admitRecipients({
+      conversationId,
+      senderUserId,
+      sessionId: relay.sessionId,
+      senderDeviceId: relay.senderDeviceId,
+      recipients: relay.envelopes,
+      unapprovedOwnDevices: relay.unapprovedOwnDevices,
+    });
+    return { senderUserId, senderDeviceId: relay.senderDeviceId, envelopes: relay.envelopes };
+  }
+
+  /**
+   * Sesame sans enveloppe : l'appareil émetteur appartient à la session, ses
+   * exclusions ne nomment que ses propres appareils, et la liste ADRESSÉE est
+   * exactement l'annuaire de la conversation. Le juge d'un point de position
+   * chiffré par Sender Keys (#24660), qui porte un corps pour tous.
+   */
+  async admitRecipients(params: {
+    readonly conversationId: string;
+    readonly senderUserId: string;
+    readonly sessionId: string | null;
+    readonly senderDeviceId: number;
+    readonly recipients: readonly { readonly userId: string; readonly deviceId: number; readonly registrationId: number }[];
+    readonly unapprovedOwnDevices: readonly number[];
+  }): Promise<void> {
+    const { conversationId, senderUserId, senderDeviceId, recipients, unapprovedOwnDevices } = params;
+    await this.deviceOfSession(senderUserId, params.sessionId, senderDeviceId);
+    await this.assertOwnExclusions(senderUserId, { senderDeviceId, unapprovedOwnDevices });
     const mismatch = compareDeviceSets({
       directory: await this.directoryOf(conversationId),
-      sender: { userId: senderUserId, deviceId: relay.senderDeviceId },
-      addressed: relay.envelopes,
-      excludedOwnDevices: relay.unapprovedOwnDevices,
+      sender: { userId: senderUserId, deviceId: senderDeviceId },
+      addressed: recipients,
+      excludedOwnDevices: unapprovedOwnDevices,
     });
     if (!isDeviceSetExact(mismatch)) {
       throw new E2eeRelayRefusedError(
@@ -99,7 +125,6 @@ export class E2EEEnvelopeRelay {
         mismatch,
       );
     }
-    return { senderUserId, senderDeviceId: relay.senderDeviceId, envelopes: relay.envelopes };
   }
 
   async persist(params: { messageId: string; conversationId: string; admitted: AdmittedRelay }): Promise<EnvelopeDelivery[]> {
@@ -217,7 +242,10 @@ export class E2EEEnvelopeRelay {
     });
   }
 
-  private async assertOwnExclusions(senderUserId: string, request: E2EERelayRequest): Promise<void> {
+  private async assertOwnExclusions(
+    senderUserId: string,
+    request: { readonly senderDeviceId: number; readonly unapprovedOwnDevices: readonly number[] },
+  ): Promise<void> {
     if (request.unapprovedOwnDevices.length === 0) return;
     const own = await this.prisma.e2EEDevice.findMany({
       where: { userId: senderUserId, retiredAt: null, deviceId: { in: [...request.unapprovedOwnDevices] } },

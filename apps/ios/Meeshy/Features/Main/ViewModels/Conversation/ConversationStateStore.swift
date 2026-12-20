@@ -26,6 +26,9 @@ final class ConversationStateStore: ObservableObject {
     /// motif la suit. Pas `@Published`, pour la même raison que `messages` : aucune vue ne s'en sert
     /// comme dépendance, et la publier réveillerait `typingObserver` à chaque image du défilement.
     let backdropDrift = AppearanceTileDriftSource()
+    /// La vitesse du fil pour la bulle « revenir en bas » (#24961) : même motif que `backdropDrift` — la
+    /// liste l'écrit à chaque image, seule la branche de la bulle l'observe.
+    let bottomPresence = ScrollToBottomPresence()
     @Published var hasOlderMessages = true
     @Published var hasNewerMessages = false
     @Published var isSending = false

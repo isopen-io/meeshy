@@ -14,7 +14,17 @@ import GRDB
 /// `(userId, clientMutationId)`.
 ///
 /// `CaseIterable` is required by `OutboxKindCodableTests` to lock the
-/// total surface, and by future migration tooling.
+/// total surface, by `OutboxKindEnqueuerInventoryGuardTests` (#24895), and by
+/// future migration tooling.
+///
+/// **Un cas neuf a un enfileur de PRODUCTION, ou son absence est DÉCLARÉE.**
+/// Un genre sans enfileur compile, se dispatche et se teste exactement comme un
+/// genre enfilé — seul le second fait quelque chose, et hors ligne le geste du
+/// premier est perdu sans que rien ne rougisse (#24817). Le cliquet part de
+/// cette énumération, pas d'un `grep` de `enqueue(` : il exige du cas neuf
+/// qu'il se fasse voir du balayage, ou qu'il s'inscrive dans l'un de ses deux
+/// inventaires — un chemin dédié (avec le symbole dont un appelant de
+/// production est exigé) ou une dette assumée (avec son issue).
 public enum OutboxKind: String, Codable, CaseIterable, Sendable {
     // Message-centric (Phase 4 §6 — existing rows in the outbox table use
     // these raw values, do not rename).
@@ -31,10 +41,10 @@ public enum OutboxKind: String, Codable, CaseIterable, Sendable {
     case respondFriendRequest
     case blockUser
     case unblockUser
-    case createConversation
     /// title, description, avatar — see `UpdateConversationPayload`.
     case updateConversation
-    /// displayName, bio, avatarUrl — see `UpdateProfilePayload`.
+    /// Le corps de `PATCH /users/me` en OCTETS, plus l'avatar à part — see
+    /// `UpdateProfilePayload` (#24933).
     case updateProfile
     /// language, regional, custom, notifications, privacy — see `UpdateSettingsPayload`.
     case updateSettings
@@ -42,13 +52,15 @@ public enum OutboxKind: String, Codable, CaseIterable, Sendable {
     /// payload (`PublishStoryPayload`) holds the offline-queue item id so
     /// the slide snapshot stays in its current JSON file for now.
     case publishStory
-    case repostStory
     case createPost
     /// Fil rouge du repost (lot 7, tâche 7.5) — porte `POST /posts/:id/repost`,
-    /// PAS `.repostStory` (`RepostStoryPayload`, porte `targetConversationId`,
-    /// un repost PRIVÉ en conversation — un autre geste) ni `.createPost` avec
-    /// `repostOfId` (porte 3, cross-format, distincte de la republication
-    /// simple). Voir `RepostPostPayload`. `targetType` y voyage OBLIGATOIRE
+    /// PAS `.createPost` avec `repostOfId` (porte 3, cross-format, distincte de
+    /// la republication simple). Voir `RepostPostPayload`. Un troisième genre,
+    /// `.repostStory`, a porté un repost PRIVÉ en conversation : il est retiré
+    /// (#24932), aucune cible ne produisant sa charge — repartager une story
+    /// dans une conversation passe par `.sendMessage`.
+    ///
+    /// `targetType` y voyage OBLIGATOIRE
     /// (Loi 5 — « le repost miroite », spec 2026-08-23 §Loi 5) : jamais laissé
     /// au repli serveur `?? PostType.POST`, qui transforme silencieusement
     /// une source éphémère en post permanent.
@@ -110,6 +122,31 @@ extension OutboxKind {
         }
     }
 
+    /// **Ce genre porte-t-il un RÉGLAGE de l'utilisateur** — ce que le bandeau
+    /// « Modifications en attente » annonce (#24933) ?
+    ///
+    /// Le bandeau lisait `SettingsActionQueue`, une seconde file durable. Celle-ci
+    /// partie, il lit la file unique et ne garde que ces genres : un message non
+    /// envoyé n'est pas une « modification en attente », et la pastille de
+    /// synchro le dit déjà.
+    public var isUserSettingsMutation: Bool {
+        switch self {
+        case .updateProfile, .updateSettings:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Les mêmes, en valeurs brutes — la forme sous laquelle `OutboxUIItem.Kind`
+    /// les porte (`.other(rawValue)`), donc celle que lit une surface.
+    ///
+    /// `static let` et non `var` : son appelant la lit dans un `filter`, donc une
+    /// propriété CALCULÉE reconstruirait l'ensemble une fois par ligne de file et
+    /// par émission du flux.
+    public static let userSettingsRawValues: Set<String> =
+        Set(allCases.filter(\.isUserSettingsMutation).map(\.rawValue))
+
     /// **Une publication non envoyée attend son AUTEUR, jamais une horloge**
     /// (#13415, demande du porteur). Elle quitte l'appareil à la
     /// confirmation du serveur ou par le geste explicite de l'auteur
@@ -167,12 +204,10 @@ extension OutboxKind {
             return true
         case .sendMessage,
              .editMessage,
-             .createConversation,
              .updateConversation,
              .updateProfile,
              .updateSettings,
              .publishStory,
-             .repostStory,
              .createPost,
              .repostPost,
              .createComment:

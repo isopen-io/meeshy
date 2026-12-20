@@ -10,6 +10,7 @@ public data class SharedLocationEntry(
     val updatedAtMillis: Long,
     val deadlineMillis: Long,
     val motion: SharedLocationMotion? = null,
+    val arrival: SharedLocationArrival? = null,
 )
 
 /**
@@ -57,6 +58,7 @@ public data class SharedLocationsState(
             updatedAtMillis = location.updatedAtMillis,
             deadlineMillis = deadline,
             motion = location.motion,
+            arrival = location.arrival,
         )
         return copy(byUser = byUser + (location.userId to entry), arrivals = arrival, arrivedAt = arrivedAt + (location.userId to arrival))
     }

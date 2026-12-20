@@ -4,16 +4,22 @@ import MeeshySDK
 
 /// Une feuille que la carte unifiée présente par-dessus elle.
 enum UnifiedMapScreenSheet: Identifiable, Equatable {
-    case shareMine([ShareMyLocationRecipient])
+    case shareMine([ShareMyLocationRecipient], door: UnifiedMapSharingDoor? = nil)
     case history(userId: String, name: String)
     /// Les réglages de ma position : ce qui part avec elle (batterie, mouvement, chute…), à la place, sans quitter la
     /// carte (#21561).
     case settings
+    /// La fiche d'un ami dont je connais la dernière position (#24949).
+    case known(userId: String)
+    /// La fiche du lieu partagé que la carte montre (#24950).
+    case place
 
     var id: String {
         switch self {
         case .settings: return "settings"
-        case .shareMine(let recipients): return "share-" + recipients.map(\.userId).joined(separator: ",")
+        case .place: return "place"
+        case .known(let userId): return "known-" + userId
+        case .shareMine(let recipients, _): return "share-" + recipients.map(\.userId).joined(separator: ",")
         case .history(let userId, _): return "history-" + userId
         }
     }
@@ -44,27 +50,47 @@ enum UnifiedMapViewerRecipients {
     }
 }
 
-/// QUI LA FEUILLE DE PARTAGE PROPOSE QUAND PERSONNE NE ME VOIT ET QUE LA CARTE EST VIDE : mes cercles, d'Ami au Sang,
-/// du plus proche au plus lointain, nommés par l'annuaire — jamais une feuille sans personne à choisir (#21559). Qui
-/// a déjà quelqu'un à proposer le garde.
+/// QUI « GÉRER » PROPOSE : ceux que la carte offre déjà (qui me voient, ou les personnes de la carte), puis TOUS mes
+/// cercles d'Ami au Sang, du plus proche au plus lointain, nommés par l'annuaire — une seule fois chacun, et jamais une
+/// feuille sans personne à choisir (#21559). Que quelqu'un me voie ne retire plus mes amis de la feuille (#25032).
 enum UnifiedMapShareCandidates {
     static let floor = RelationLevel.friend
 
     static func make(recipients: [ShareMyLocationRecipient], links: [RelationLink],
                      directory: [String: CirclePerson]) -> [ShareMyLocationRecipient] {
-        guard recipients.isEmpty else { return recipients }
-        return links
-            .filter { $0.effectiveLevel >= floor }
-            .compactMap { link in
-                directory[link.userId].map { person in
-                    ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
-                                             avatarURL: person.avatarURL, username: person.username)
-                }
+        let offered = Set(recipients.map { $0.userId.lowercased() })
+        let kept: [RelationLink] = links.filter { $0.effectiveLevel >= floor && !offered.contains($0.userId.lowercased()) }
+        let circles: [ShareMyLocationRecipient] = kept.compactMap { link in
+            directory[link.userId].map { person in
+                ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
+                                         avatarURL: person.avatarURL, username: person.username)
             }
-            .sorted { lhs, rhs in
-                lhs.circle == rhs.circle ? lhs.name < rhs.name : (lhs.circle ?? .public) > (rhs.circle ?? .public)
-            }
+        }
+        return recipients + circles.sorted(by: closerFirst)
     }
+
+    private static func closerFirst(_ lhs: ShareMyLocationRecipient, _ rhs: ShareMyLocationRecipient) -> Bool {
+        let left: RelationLevel = lhs.circle ?? .public
+        let right: RelationLevel = rhs.circle ?? .public
+        guard left == right else { return left > right }
+        return lhs.name < rhs.name
+    }
+}
+
+/// PAR OÙ J'ENTRE DANS LA FEUILLE DE PARTAGE (#25032) : « Gérer » ouvre tout le monde — mes amis, et la plateforme par
+/// la recherche ; l'œil ouvre ceux qui me voient déjà, où « Arrêter » est à un geste.
+enum UnifiedMapSharingDoor: Equatable {
+    case manage
+    case viewers
+
+    var tab: ShareMyLocationTab {
+        switch self {
+        case .manage: return .all
+        case .viewers: return .seeing
+        }
+    }
+
+    var searchesPlatform: Bool { self == .manage }
 }
 
 /// De quoi joindre la personne d'entrée quand l'hôte le fournit (la fiche) ; les autres passent par `PersonMapReach`.

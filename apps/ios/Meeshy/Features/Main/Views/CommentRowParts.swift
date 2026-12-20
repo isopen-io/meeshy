@@ -2,58 +2,168 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **The header of a comment row** — author, translation, time — one layout
-/// for the post sheet, the post detail and the story viewer (#13133). A served
-/// translation shows the original / translated chip pair; otherwise the host
-/// may offer "Translate". Only the look (author styling, separators, time
-/// format) follows the surface.
-struct CommentAuthorHeader<Author: View, Offer: View, Time: View>: View {
+/// **The author tier of a comment row** (#24936) — the avatar, then the name
+/// with « … » at the trailing edge of the same line, and the meta line (time ·
+/// flags · translate) under the name. One layout for the post sheet, the post
+/// detail and the story viewer; only the look follows the surface.
+struct CommentIdentityLine<Avatar: View, Slot: View, Meta: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let avatar: () -> Avatar
+    @ViewBuilder let slot: (CommentRowAnatomy.Slot) -> Slot
+    @ViewBuilder let meta: () -> Meta
+
+    var body: some View {
+        HStack(alignment: .center, spacing: spacing) {
+            avatar()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    ForEach(CommentRowAnatomy.nameLine, id: \.self) { slot($0) }
+                }
+                meta()
+            }
+        }
+    }
+}
+
+/// La ligne fine d'un commentaire (#24713) : ce qu'une zone de toucher de
+/// `hitSide` rend à la ligne, de chaque côté, pour ne garder que la hauteur
+/// d'une ligne de légende.
+enum CommentLine {
+    nonisolated static func trim(forHitSide hitSide: CGFloat) -> CGFloat {
+        max(0, (hitSide - 20) / 2)
+    }
+}
+
+/// **The meta line of a comment** (#24936) — the time, a dot, the language
+/// flags drawn close together, then the translate icon LAST, which opens the
+/// comment's translation sheet. The flags still switch between the original
+/// and the translation in one touch; the sheet picks any other language or
+/// asks for it.
+struct CommentMetaLine<Time: View>: View {
     let comment: FeedComment
     let readerLanguages: [String]
     @Binding var showOriginal: Bool
+    @Binding var chosenLanguage: String?
     let metrics: LanguageFlagChip.Metrics
-    let spacing: CGFloat
     let separatorFont: Font
     let separatorColor: Color
     let time: Time
-    /// La ligne ne prend que la hauteur de son texte (#24713) : les puces de
-    /// langue et « Traduire » gardent leur zone de toucher, qui déborde sans
-    /// pousser le texte du commentaire.
-    var hugsText = false
-    @ViewBuilder let author: () -> Author
-    @ViewBuilder let translationOffer: () -> Offer
+    let onOpenTranslations: (() -> Void)?
+
+    /// Deux drapeaux resserrés : la zone sensible garde sa hauteur, sa largeur
+    /// suit le glyphe.
+    static var flagHitWidth: CGFloat { 24 }
 
     var body: some View {
-        HStack(spacing: spacing) {
-            author()
-            if comment.hasServedTranslation {
-                separator
-                HStack(spacing: MeeshySpacing.xs) {
-                    CommentTranslationToggle(comment: comment, readerLanguages: readerLanguages,
-                                             showOriginal: $showOriginal, metrics: metrics)
+        let origin = comment.originalLanguage.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        HStack(spacing: MeeshySpacing.xs) {
+            ForEach(CommentRowAnatomy.metaLine(showsFlags: origin != nil, showsTranslate: onOpenTranslations != nil),
+                    id: \.self) { slot in
+                switch slot {
+                case .time: time
+                case .dot: MetaSeparator().font(separatorFont).foregroundStyle(separatorColor)
+                case .flags: origin.map { flags(origin: $0) }
+                case .translate: translateIcon
+                default: EmptyView()
                 }
-                .padding(.vertical, hugsText ? -Self.trim(forHitSide: metrics.hitSide) : 0)
-            } else {
-                if let origin = comment.originalLanguage, !origin.isEmpty {
-                    separator
-                    CommentLanguageFlag(code: origin, metrics: metrics)
-                }
-                translationOffer()
-                    .padding(.vertical, hugsText ? -Self.trim(forHitSide: MeeshyControlSize.tapTarget) : 0)
             }
-            separator
-            time
         }
     }
 
-    private var separator: some View {
-        MetaSeparator().font(separatorFont).foregroundStyle(separatorColor)
+    @ViewBuilder
+    private func flags(origin: String) -> some View {
+        let translated = CommentTranslationChoice.translatedLanguage(of: comment, chosen: chosenLanguage,
+                                                                      readerLanguages: readerLanguages)
+        HStack(spacing: 0) {
+            if let translated {
+                LanguageFlagChip(code: origin, isActive: showOriginal, metrics: metrics,
+                                 hitWidth: Self.flagHitWidth) { select(original: true) }
+                LanguageFlagChip(code: translated, isActive: !showOriginal, metrics: metrics,
+                                 hitWidth: Self.flagHitWidth) { select(original: false) }
+            } else {
+                CommentLanguageFlag(code: origin, metrics: metrics)
+            }
+        }
+        .padding(.vertical, -CommentLine.trim(forHitSide: metrics.hitSide))
     }
 
-    /// Ce qu'une zone de toucher de `hitSide` rend à la ligne, de chaque côté,
-    /// pour ne garder que la hauteur d'une ligne de légende.
-    nonisolated static func trim(forHitSide hitSide: CGFloat) -> CGFloat {
-        max(0, (hitSide - 20) / 2)
+    private var translateIcon: some View {
+        TranslationsBadge(metrics: metrics, action: onOpenTranslations)
+            .padding(.vertical, -CommentLine.trim(forHitSide: metrics.hitSide))
+    }
+
+    private func select(original: Bool) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showOriginal = original }
+    }
+}
+
+/// **The action tier of a comment** (#24936) — the reactions on the leading
+/// edge; Reply with its legend, « See » when replies are hidden, then the wand
+/// on the trailing edge. At accessibility text sizes the trailing group moves
+/// under the reactions instead of squeezing them.
+struct CommentActionLine<Slot: View>: View {
+    let showsSeeReplies: Bool
+    @ViewBuilder let slot: (CommentRowAnatomy.Slot) -> Slot
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                leading
+                trailing
+            }
+        } else {
+            HStack(spacing: MeeshySpacing.xs) {
+                leading
+                Spacer(minLength: MeeshySpacing.xs)
+                trailing
+            }
+        }
+    }
+
+    private var leading: some View {
+        HStack(spacing: 0) {
+            ForEach(CommentRowAnatomy.leadingActions, id: \.self) { slot($0) }
+        }
+    }
+
+    private var trailing: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            ForEach(CommentRowAnatomy.trailingActions(showsSeeReplies: showsSeeReplies), id: \.self) { slot($0) }
+        }
+    }
+}
+
+/// **Reply, with its legend** (#24936) — the arrow, the word, and for a root
+/// the count of its replies. The host gives the spoken words: a post comment
+/// and a story comment do not say it the same way.
+struct CommentReplyButton: View {
+    let legend: String
+    let count: Int?
+    let tint: Color
+    let glyphSize: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MeeshySpacing.xxs) {
+                Image(systemName: "arrowshape.turn.up.left")
+                    .font(MeeshyFont.relative(glyphSize))
+                Text(legend)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
+                    .lineLimit(1)
+                if let count, count > 0 {
+                    Text(LocalizedNumber.exact(count))
+                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                        .monospacedDigit()
+                }
+            }
+            .fixedSize()
+            .foregroundStyle(tint)
+            .frame(minHeight: 44)
+            .meeshyTouchMargin(horizontal: MeeshySpacing.sm)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -87,7 +197,8 @@ enum CommentTextLaw {
 
 /// **The reactions of a comment** — four tight reactions (#24713), drawn as
 /// GLYPHS (#24746), one control for the post sheet, the post detail and the
-/// story viewer. A reaction of mine wears the accent and a FILLED glyph; one
+/// story viewer. A reaction of mine wears the accent and a FILLED glyph, with
+/// no ring around it (#24943); one
 /// nobody used stays discreet. The value that travels is still the emoji. The
 /// heart keeps the like's vocabulary: the ACTION is its name ("Like" /
 /// "Unlike"), the COUNT its value. A reaction locks while its tap is in flight,
@@ -133,6 +244,11 @@ nonisolated enum CommentReactionGlyph {
     static func symbol(for emoji: String, isMine: Bool) -> String? {
         symbols[emoji].map { isMine ? $0.filled : $0.outline }
     }
+
+    /// Le contour se dessine aussi appuyé que le cœur pour ❤️ 🤣 👍 ; le pouce
+    /// négatif reste DISCRET (#24827) : il a un vrai effet sur le commentaire,
+    /// et on ne le touche pas par mégarde.
+    static func isDiscreet(_ emoji: String) -> Bool { emoji == "👎" }
 }
 
 /// Une réaction : son glyphe, son compte, et le rebond qui répond au doigt.
@@ -162,8 +278,7 @@ private struct CommentReactionChip: View {
             .padding(.horizontal, MeeshySpacing.xs)
             .padding(.vertical, MeeshySpacing.xxs)
             .background(Capsule(style: .continuous).fill(accent.opacity(entry.isMine ? MeeshyOpacity.light : 0)))
-            .overlay(Capsule(style: .continuous).strokeBorder(accent.opacity(entry.isMine ? MeeshyOpacity.strong : 0), lineWidth: 1))
-            .opacity(entry.isMine || entry.count > 0 ? 1 : MeeshyOpacity.strong)
+            .opacity(entry.isMine || entry.count > 0 || !CommentReactionGlyph.isDiscreet(entry.emoji) ? 1 : MeeshyOpacity.strong)
             .shadow(color: .black.opacity(look.shadowed ? MeeshyOpacity.medium : 0), radius: 2)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -176,7 +291,7 @@ private struct CommentReactionChip: View {
             ? (entry.isMine
                 ? String(localized: "a11y.comment.unlike", defaultValue: "Je n'aime plus", bundle: .main)
                 : String(localized: "a11y.comment.like", defaultValue: "J'aime", bundle: .main))
-            : entry.emoji)
+            : BubbleReactionsOverlay.mineAccessibilityLabel(entry.emoji, isMine: entry.isMine))
         .accessibilityValue(LocalizedNumber.exact(entry.count))
         .accessibilityHint(isHeart ? String(localized: "a11y.comment.like.hint", defaultValue: "Aimer ce commentaire", bundle: .main) : "")
     }
@@ -185,7 +300,7 @@ private struct CommentReactionChip: View {
     private func glyph(accent: Color) -> some View {
         if let symbol = CommentReactionGlyph.symbol(for: entry.emoji, isMine: entry.isMine) {
             Image(systemName: symbol)
-                .font(MeeshyFont.relative(look.glyphSize, weight: .semibold))
+                .font(MeeshyFont.relative(look.glyphSize, weight: CommentReactionGlyph.isDiscreet(entry.emoji) ? .regular : .bold))
                 .foregroundStyle(entry.isMine ? accent : look.countColor)
                 .adaptiveSymbolBounce(value: taps)
         } else {

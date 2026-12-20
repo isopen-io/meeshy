@@ -49,10 +49,12 @@ import type { ImposedReplyProtection } from '@meeshy/shared/utils/reply-protecti
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { ComposerDraftReport } from '@/lib/view/use-draft';
+import { useDraftPieces, type DraftPiecesPort } from '@/lib/view/use-draft-pieces';
 import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
 import { useComposerProtection } from '@/lib/view/use-composer-protection';
+import { useComposerScalePreview } from '@/lib/view/use-composer-scale-preview';
 import { useComposerWand } from '@/lib/view/use-composer-wand';
 import { useComposerBand } from '@/lib/view/use-composer-band';
 import { useReduceSwipe } from '@/lib/view/reduce-swipe';
@@ -155,6 +157,7 @@ export const Composer = memo(function Composer({
   guestAttachments,
   refill,
   voicemail,
+  draftPieces,
 }: {
   /** LE PRISME DU LECTEUR (#5828) — repli de la langue d'écriture quand
    * aucune détection ne tranche : `useComposeLanguage` lit `preferred[0]`,
@@ -216,6 +219,8 @@ export const Composer = memo(function Composer({
   /** Le brouillon d'un envoi qui n'est pas parti (#20075, #20197) — texte, pièces, lieu —, repris une fois, avant ce qu'on a tapé depuis. */
   refill?: ComposerRefill;
   voicemail?: ComposerVoicemail;
+  /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
+  draftPieces?: DraftPiecesPort | undefined;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
    * (`useState` paresseux ci-dessous), jamais relue après : c'est l'hôte
@@ -322,6 +327,7 @@ export const Composer = memo(function Composer({
      ce que la citation impose ; la baguette (#24424, § E) la règle. Flou et vue unique restent exclusifs (#7667). */
   const shield = useComposerProtection({ stickyProtection, draft, imposed: imposedProtection, language: uiLanguage });
   const { protection, effective } = shield;
+  useDraftPieces({ port: draftPieces, pending, setPending, protection: effective, onNotKept: () => setFileRefusal(translate(uiLanguage, 'composer.draftPieces.notKept')) });
   const wand = useComposerWand({ protection: shield, scope });
   /* La bande n'a qu'un occupant, et un menu ouvert depuis le champ garde la ligne au focus (#24424, #24546). */
   const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, field, root: rootRef });
@@ -501,7 +507,7 @@ export const Composer = memo(function Composer({
     locator.clear();
   };
 
-  const send = (value: string, attachments: readonly PendingAttachment[] = draftNow.current.pending) => {
+  const send = (value: string, attachments: readonly PendingAttachment[] = draftNow.current.pending, textScaleStep = 0) => {
     const own = value.trim();
     const { place } = draftNow.current;
     if (!own && attachments.length === 0 && place === null) return;
@@ -511,16 +517,18 @@ export const Composer = memo(function Composer({
     // `compose.language` rendrait si on le relisait après.
     const language = compose.language;
     const origin = textOrigin.current;
-    onSend({ text: own, attachments, language, protection: effective, place, ...(origin === undefined ? {} : { origin }) });
+    /* LE PALIER DE TAILLE (#23153) décrit CE message : il part seul s'il le faut, et ne survit pas à l'envoi. */
+    const protection = textScaleStep === 0 ? effective : { ...effective, textScaleStep };
+    onSend({ text: own, attachments, language, protection, place, ...(origin === undefined ? {} : { origin }) });
+    scale.preview(0);
     wand.recordSent();
     compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
     resetAfterSend({ keepFocus });
   };
 
-  /** Le bouton d'envoi et la touche Entrée envoient le brouillon TEL QU'IL
-   * EST — jamais la valeur capturée par le rendu qui a posé le gestionnaire. */
-  const sendDraft = () => send(draftNow.current.text, draftNow.current.pending);
   const sendSlot = useRef<HTMLDivElement>(null);
+  /* L'APERÇU DE LA TAILLE (#23153) : le glissé sur Envoyer la prévisualise dans le champ, à la taille qui partira. */
+  const scale = useComposerScalePreview(field);
 
   /** LA TUILE « PHOTOS »/« FICHIER » (`<input type="file">`, `composer-tray.tsx`)
    * AJOUTE À LA SÉLECTION, ne la remplace jamais — un second tap ajoute une
@@ -683,8 +691,10 @@ export const Composer = memo(function Composer({
       sendLatest.current(now, attachment === null ? pieces : addPendingAttachment(pieces, attachment));
     },
   });
-  /** UN SEUL CHEMIN D'ENVOI pour le bouton et la touche Entrée (I8) : pendant une prise, l'audio part avec le reste. */
-  const submit = () => (isRecording ? voice.sendNow() : sendDraft());
+  /** UN SEUL CHEMIN D'ENVOI pour le bouton et la touche Entrée (I8) : pendant une prise, l'audio part avec le reste. Le
+   * brouillon part TEL QU'IL EST — jamais la valeur capturée par le rendu qui a posé le gestionnaire. */
+  const submit = (textScaleStep: number | null = null) =>
+    isRecording ? voice.sendNow() : send(draftNow.current.text, draftNow.current.pending, textScaleStep ?? 0);
 
   /* LA LIGNE (#24424) — le palier suit le texte avec hystérésis ; la loi pure place chaque porte. */
   const [observeRow, rowSize] = useElementSize();
@@ -708,10 +718,8 @@ export const Composer = memo(function Composer({
   });
   const keyboard = useVirtualKeyboard(focused);
   const touchPrimary = useMemo(primaryPointerIsCoarse, []);
-  const right: ComposerLineRight = isRecording
-    ? sendsWhileRecording({ hasText, pieces: pending.length })
-      ? 'send'
-      : 'none'
+  const right: ComposerLineRight = sendsWhileRecording(isRecording)
+    ? 'send'
     : sendVisible({ hasContent: sendTarget, softwareKeyboardShown: keyboard.open, touchPrimary, emojiPanelOpen: band.emojiRailOpen || emojiSheetOpen, text })
       ? 'send'
       : offersSticker({ suggested: false, placement })
@@ -846,7 +854,6 @@ export const Composer = memo(function Composer({
           count: pending.length,
           onPress: band.togglePanel,
           onCamera: canPhoto ? openCamera : null,
-          onCancelRecording: voice.cancel,
         }}
         reduce={reduce}
         wand={<ComposerWandButton count={wand.count} open={wand.open} menuId={wandMenuId} language={uiLanguage} onToggle={band.toggleWand} onReapply={wand.reapply} />}
@@ -915,16 +922,18 @@ export const Composer = memo(function Composer({
             {...(shield.announcement === undefined ? {} : { 'aria-description': shield.announcement })}
             className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3"
             style={{
+              ...scale.fieldStyle,
               paddingInlineStart: placement.mic || placement.wand === 'field' ? 2 : 16,
               paddingInlineEnd: placement.mention === 'field' || placement.fieldEnd !== 'none' ? 2 : 16,
             }}
           />
         }
         right={right}
-        onSend={() => {
+        onSend={(step) => {
           if (!isRecording) confirmSendGesture(sendSlot.current);
-          submit();
+          submit(step);
         }}
+        sendScale={{ scales: hasText && !isRecording, onPreview: scale.preview }}
         sticker={{ onTap: band.toggleEmojiRail, onHold: () => setEmojiSheetOpen(true) }}
         sendSlotRef={sendSlot}
         animateSlot={slotSettled.current}
@@ -947,7 +956,7 @@ export const Composer = memo(function Composer({
 
       {/* SOUS la rangée, à la place du clavier — `attachmentCarouselPanel`
           (`+Layout.swift:254-258`). */}
-      {!isRecording && panelOpen ? (
+      {panelOpen ? (
         <Suspense fallback={null}>
           <ComposerTray
             variant="panel"

@@ -76,10 +76,10 @@ Trois paliers, comptés sur le texte du champ :
 
 - I1. **Maintenir le micro** : la **rangée entière** ((+), champ, bouton de droite) devient **une longue capsule translucide** qui scintille sous le doigt, avec le point rouge, le compteur et l'onde ; **relâcher envoie aussitôt** ; **glisser jusqu'au bord droit annule** (indice « Glisser pour annuler » au bord, une haptique au franchissement) ; glisser vers le haut verrouille en mains libres, et la rangée revient. *(Retour porteur, #24624 : remplace « la bande devient une onde en miroir, glisser hors du micro annule » pour la phase de MAINTIEN seulement ; la prise mains libres garde la bande d'I2.)*
 - I2. **Toucher le micro** : la **même vue** dans la bande, sans tenir. Le micro **quitte le champ** ; le **point rouge du compteur devient ■**.
-- I3. Pendant l'enregistrement, **(+) devient ×** et **annule** l'enregistrement.
+- I3. *(Retirée le 2026-12-19, #24927.)* Pendant l'enregistrement, **(+) reste (+)** : le ■ du spectre arrête déjà la prise, un × à gauche du champ le doublait.
 - I4. Le champ reste **libre** : on y écrit pendant l'enregistrement (placeholder « Écrire… »).
-- I5. L'icône photo (ou l'appui long sur `×`/(+)) ajoute une **photo ou une image** de la photothèque, qui se pose au-dessus de la bande.
-- I6. **Envoyer** paraît à droite dès qu'il y a du texte ou une image.
+- I5. L'icône photo (ou l'appui long sur (+)) ajoute une **photo ou une image** de la photothèque, qui se pose au-dessus de la bande.
+- I6. **Envoyer** paraît à droite **pendant toute la prise mains libres, clavier présent ou non** (directive du 2026-12-19, #24927) : il arrête l'enregistrement et fait partir le message.
 - I7. **Toucher ■** arrête et fait de l'audio une **pièce jointe** du message, posée au-dessus du champ avec les images ; le texte reste dans le champ.
 - I8. **Envoyer** fait partir l'audio, les images et le texte **ensemble**.
 - I9. **Après l'arrêt, le micro ne revient pas tant qu'il y a du texte** : un message porte un seul vocal.

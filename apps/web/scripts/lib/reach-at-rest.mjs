@@ -259,26 +259,60 @@ const relever = (page, { controls, texts, porteeTextes }) =>
  * > 261 appliquée à un sélecteur de garde : il ferme la classe dans la langue où
  * > on l'a énoncée.
  *
- * Passé le délai, on relève quand même, et le verdict dira ce qu'il voit : une
- * animation INFINIE (pulsation, indicateur d'attente) ne doit pas faire pendre
- * un garde, et le délai est la seule borne qui ne dépende pas de deviner
- * lesquelles le sont.
+ * ── UNE ANIMATION INFINIE SE DEMANDE AU NAVIGATEUR, ELLE NE SE DEVINE PAS ────
+ *
+ * Ce paragraphe REMPLACE celui qui disait « le délai est la seule borne qui ne
+ * dépende pas de deviner lesquelles [des animations] sont infinies ». Il n'y a
+ * rien à deviner : `getComputedTiming()` rend `iterations: Infinity` et
+ * `endTime: Infinity`, et **deux gardes du dépôt le demandaient déjà** —
+ * `railButtonsSettled` (`check-calls-controls.mjs`) et le repos des scènes
+ * (`check-feed-scenes.mjs`). Le délai restait donc le seul mécanisme ICI, pas
+ * dans le dépôt.
+ *
+ * Ce que ce choix coûtait est mesurable : sur toute page portant une pulsation
+ * (point de présence, indicateur d'attente, anneau d'enregistrement), chaque
+ * appel attendait **3 000 ms pleines** puis relevait quand même. Le verdict
+ * était le bon ; le prix était une seconde de garde par mesure, et surtout un
+ * délai épuisé était INDISCERNABLE d'une animation réellement bloquée.
+ *
+ * Une pulsation est donc AU REPOS — elle ne finira pas, et un garde qui
+ * l'attend attend pour toujours. Le délai redevient ce qu'un délai doit être :
+ * un filet, pas le mécanisme.
+ *
+ * ── ET UNE TRANSITION CSS EN COURS N'EST PAS AU REPOS ────────────────────────
+ *
+ * Quatre copies de cette loi écartent les `CSSTransition`
+ * (`!(animation instanceof CSSTransition) || …`). C'est l'erreur exactement
+ * inverse : une transition est le mécanisme même par lequel une couche ENTRE —
+ * `--layer-scale: 0.85` ci-dessus est une transition. Les exclure rend le repos
+ * aveugle au seul mouvement que ce site existe pour attendre.
  */
 export const EN_MOUVEMENT = 'dialog, [data-layer-motion]';
 
-export const auRepos = (page) =>
-  page
-    .waitForFunction(
-      (selecteur) =>
-        document.querySelector('[data-dialog-ghost]') === null &&
-        document.getAnimations().every((animation) => {
-          const cible = animation.effect?.target;
-          return animation.playState !== 'running' || !(cible instanceof Element) || cible.closest(selecteur) === null;
-        }),
-      EN_MOUVEMENT,
-      { timeout: 3000 },
-    )
-    .catch(() => undefined);
+/**
+ * LE PRÉDICAT DU REPOS, ET LE SEUL.
+ *
+ * Il s'exécute DANS la page, donc il ne lit que des globales — et c'est
+ * justement ce qui le rend jouable sur un `document` simulé, sans navigateur.
+ * C'est la raison de son export : la loi se teste, elle ne se relit pas.
+ */
+export const pageAuRepos = (selecteur) =>
+  document.querySelector('[data-dialog-ghost]') === null &&
+  document.getAnimations().every((animation) => {
+    if (animation.playState !== 'running') return true;
+    const timing = animation.effect?.getComputedTiming?.() ?? {};
+    if (timing.iterations === Infinity || timing.endTime === Infinity) return true;
+    const cible = animation.effect?.target;
+    return !(cible instanceof Element) || cible.closest(selecteur) === null;
+  });
+
+/**
+ * ATTENDRE LE REPOS. `selecteur` restreint ce qui compte comme « en mouvement »
+ * — un garde qui n'attend qu'une famille de couches (un rail, une scène) le dit
+ * ici plutôt que de réécrire le prédicat.
+ */
+export const auRepos = (page, { selecteur = EN_MOUVEMENT, timeout = 3000 } = {}) =>
+  page.waitForFunction(pageAuRepos, selecteur, { timeout }).catch(() => undefined);
 
 /**
  * AU REPOS : chaque contrôle et chaque texte, à son centre.

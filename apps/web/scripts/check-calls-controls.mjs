@@ -66,6 +66,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 const served = await startDistServer(DIST, { serviceWorker: false });
@@ -109,8 +110,10 @@ const ARM_PEER_AND_ZOOM = () => {
   };
 };
 
-const sizes = (page, selector) =>
-  page.$$eval(selector, (elements) => elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: ['glass-call', 'glass-call-prominent'].some((token) => element.classList.contains(token)), disc: element.classList.contains('glass-call-disc') || element.querySelector('.glass-call-disc') !== null })));
+const sizes = async (page, selector) => {
+  await auRepos(page);
+  return page.$$eval(selector, (elements) => elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: ['glass-call', 'glass-call-prominent'].some((token) => element.classList.contains(token)), disc: element.classList.contains('glass-call-disc') || element.querySelector('.glass-call-disc') !== null })));
+};
 
 const nestedGlass = (page) =>
   page.evaluate(() => {
@@ -160,16 +163,9 @@ const replacesRows = (page, selector) =>
   );
 
 /** Chaque rail : sa famille, son bord, ses boutons, sa place au milieu de l'écran (#17327). */
-const railButtonsSettled = (page) =>
-  page.waitForFunction(() =>
-    [...document.querySelectorAll('[data-call-rail]')].every((rail) =>
-      rail.getAnimations({ subtree: true }).every((motion) => motion.playState !== 'running' || motion.effect?.getTiming().iterations === Infinity),
-    ),
-  );
-
-const railsOf = async (page) =>
-  (await railButtonsSettled(page)) &&
-  page.evaluate(() => {
+const railsOf = async (page) => {
+  await auRepos(page, { selecteur: '[data-call-rail]' });
+  return page.evaluate(() => {
     const keyOfButton = (button) => button.getAttribute('data-call-control') ?? (button.hasAttribute('data-call-record') ? 'record' : button.hasAttribute('data-call-captions') ? 'captions' : button.hasAttribute('data-call-screen-share') ? 'screen' : (button.getAttribute('aria-label') ?? '?'));
     const pill = document.querySelector('[data-call-control-pill]')?.getBoundingClientRect();
     const width = window.innerWidth;
@@ -204,6 +200,7 @@ const railsOf = async (page) =>
       };
     });
   });
+};
 
 const panelFrame = async (page, label) => {
   const back = await sizes(page, '[data-panel-back]');
@@ -214,7 +211,7 @@ const panelFrame = async (page, label) => {
 const focused = (page, selector) => page.evaluate((target) => document.activeElement?.matches(target) === true, selector);
 
 /** Les rails et la capsule du zoom glissent (300 ms) : on les mesure posés, jamais en route. */
-const railsSettled = (page) => until(page, () => document.querySelector('[data-call-screen]')?.getAnimations({ subtree: true }).every((animation) => !(animation instanceof CSSTransition) || animation.playState !== 'running') ?? true, undefined, 3000);
+const railsSettled = (page) => auRepos(page, { selecteur: '[data-call-screen]' });
 
 const openActions = async (page) => {
   await appears(page, '[data-call-chrome="shown"]');
@@ -612,6 +609,7 @@ try {
       const corner = await page.locator('[data-call-corner]').boundingBox();
       check(corner !== null && Math.round(corner.width) === 112 && Math.round(corner.height) === 160, `vidéo : ×2 mesure 112 × 160 (${corner && [Math.round(corner.width), Math.round(corner.height)]})`);
       check((await page.$('[data-call-zoom]')) === null, 'vidéo : aucune capsule de zoom sur la vignette en coin');
+      await auRepos(page);
       const tileControls = await page.$eval('[data-call-corner-frame]', (frame) => {
         const tile = frame.querySelector('[data-call-corner]')?.getBoundingClientRect();
         const corner = frame.querySelector('[data-call-corner]');

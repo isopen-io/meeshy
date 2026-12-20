@@ -50,6 +50,14 @@ struct UnifiedMapCamera: Equatable {
         play(Self.clearing(region, bottom: bottomClearance), animated: !reduceMotion, springs: springs && !reduceMotion)
     }
 
+    /// Toucher, dans le rail, un ami dont je connais la dernière position (#24949) : la carte s'y pose, au-dessus de
+    /// sa fiche.
+    mutating func knownChosen(_ point: UnifiedMapPoint, bottomClearance: Double = 0, reduceMotion: Bool = false) {
+        guard let region = Self.around(point) else { return }
+        hasFramedOpening = true
+        play(Self.clearing(region, bottom: bottomClearance), animated: !reduceMotion)
+    }
+
     /// Toucher un groupe de personnes (#22664) : la carte se rapproche jusqu'à les montrer toutes ; sous « Réduire les
     /// animations », elle s'y pose sans voler.
     mutating func grouped(_ points: [UnifiedMapPoint], reduceMotion: Bool = false) {
@@ -83,7 +91,7 @@ struct UnifiedMapCamera: Equatable {
                                       peopleAreSettled: Bool) -> LocationMapRegion? {
         if let center = opening.center { return around(center) }
         switch opening.kind {
-        case .feed, .place, .me, .sharing:
+        case .feed, .place, .sharedPlace, .me, .sharing:
             return me.flatMap { around($0) }
         case .person:
             return peopleAreSettled ? me.flatMap { around($0) } : nil

@@ -229,11 +229,17 @@ export function composeMentionList(input: LocalMentionInput & { readonly remote:
  * qu'elle lui a servis (`threadAuthorIds`) sont alors ses membres connus — sans
  * eux, il ne pourrait citer personne alors que la passerelle accepte ses
  * mentions de membres.
+ *
+ * Un salon d'une communauté OUVERTE (`openCommunity`, servi par le détail —
+ * #24377, #24603) a la portée de l'annuaire : mes contacts s'y proposent en
+ * local, comme la passerelle les accepte. Absent (serveur antérieur, ligne de
+ * liste), la portée reste celle du type.
  */
 export function conversationMentionReach(input: {
   readonly conversation:
     | {
         readonly type: string;
+        readonly openCommunity?: boolean | undefined;
         readonly isMember?: boolean | undefined;
         readonly currentUserRole?: string | null | undefined;
         readonly participants: readonly { readonly userId?: string | null | undefined }[];
@@ -255,6 +261,7 @@ export function conversationMentionReach(input: {
     (input.viewerId !== null && participantIds.includes(input.viewerId));
   return mentionReachOf({
     type: conversation.type,
+    openCommunity: conversation.openCommunity,
     memberIds,
     isMember: conversation.isMember !== false && proven,
   });

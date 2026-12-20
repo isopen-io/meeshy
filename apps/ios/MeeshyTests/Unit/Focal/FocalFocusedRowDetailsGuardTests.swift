@@ -169,7 +169,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         // Ordre (directive 2026-08-22) : traduction → drapeaux → (+) → réactions.
         let strip = try XCTUnwrap(row.range(of: "private var focusStrip: some View {"))
         let tail = row[strip.lowerBound...]
-        let iTranslate = try XCTUnwrap(tail.range(of: "\"character.bubble\"")).lowerBound
+        let iTranslate = try XCTUnwrap(tail.range(of: "\"translate\"")).lowerBound
         let iFlags = try XCTUnwrap(tail.range(of: "FocalRow.focusFlagCodes(")).lowerBound
         let iPlus = try XCTUnwrap(tail.range(of: "\"face.smiling\"")).lowerBound
         let iReactions = try XCTUnwrap(tail.range(of: "focusReactionChip(reaction)")).lowerBound

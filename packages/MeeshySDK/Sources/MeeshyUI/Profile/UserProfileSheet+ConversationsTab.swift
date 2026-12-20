@@ -15,39 +15,39 @@ extension UserProfileSheet {
 
     @ViewBuilder
     var conversationsTab: some View {
-        if effectiveConversations.isEmpty {
-            MeeshyStateBlock(
-                kind: isInteractionDisabled ? .denied : .empty,
-                title: isInteractionDisabled
-                    ? String(localized: "profile.conversations.interactionsDisabled", defaultValue: "Interactions désactivées", bundle: .module)
-                    : String(localized: "profile.conversations.noShared", defaultValue: "Aucune conversation en commun", bundle: .module),
-                primary: firstMessageExit,
-                size: .compact,
-                tint: accentTint,
-                systemImage: isInteractionDisabled ? "nosign" : "bubble.left.and.bubble.right"
-            )
-            .padding(.horizontal, MeeshySpacing.xl)
-        } else {
+        switch ProfileSharedConversationsDisplay.resolve(conversations: effectiveConversations,
+                                                         isLoading: effectiveIsLoadingConversations) {
+        case .loading:
+            ProfileSharedConversationSkeleton()
+        case .empty:
+            noSharedConversation
+        case .rows:
             sharedConversationRows
         }
     }
 
-    /// Les rangées de nos conversations en commun, en lecture seule quand je l'ai bloqué.
-    var sharedConversationRows: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(effectiveConversations.enumerated()), id: \.element.id) { index, conv in
-                ProfileSharedConversationRow(conversation: conv, access: sharedConversationAccess) {
-                    guard let onNavigateToConversation else { return openSharedConversation(conv) }
-                    onNavigateToConversation(conv)
-                }
+    private var noSharedConversation: some View {
+        MeeshyStateBlock(
+            kind: isInteractionDisabled ? .denied : .empty,
+            title: isInteractionDisabled
+                ? String(localized: "profile.conversations.interactionsDisabled", defaultValue: "Interactions désactivées", bundle: .module)
+                : String(localized: "profile.conversations.noShared", defaultValue: "Aucune conversation en commun", bundle: .module),
+            primary: firstMessageExit,
+            size: .compact,
+            tint: accentTint,
+            systemImage: isInteractionDisabled ? "nosign" : "bubble.left.and.bubble.right"
+        )
+        .padding(.horizontal, MeeshySpacing.xl)
+    }
 
-                if index < effectiveConversations.count - 1 {
-                    Divider()
-                        .padding(.leading, 64)
-                        .opacity(MeeshyOpacity.medium)
-                }
-            }
+    /// Nos conversations en commun, en lecture seule quand je l'ai bloqué : une grille de deux colonnes, quatre lignes
+    /// au plus à l'écran, qui défile DANS son cadre au-delà de huit (#24853).
+    var sharedConversationRows: some View {
+        ProfileSharedConversationsGridView(conversations: effectiveConversations, access: sharedConversationAccess) { conv in
+            guard let onNavigateToConversation else { return openSharedConversation(conv) }
+            onNavigateToConversation(conv)
         }
+        .padding(.horizontal, MeeshySpacing.xl)
     }
 
     var sharedConversationAccess: ProfileSharedConversationAccess {
@@ -73,11 +73,80 @@ extension UserProfileSheet {
     }
 }
 
+/// La grille de nos conversations en commun (#24853) : sa hauteur naturelle jusqu'à huit, puis un cadre de quatre
+/// lignes qui défile verticalement. La première cellule mesurée donne la hauteur d'une ligne, Dynamic Type compris.
+struct ProfileSharedConversationsGridView: View {
+    let conversations: [MeeshyConversation]
+    let access: ProfileSharedConversationAccess
+    let onOpen: (MeeshyConversation) -> Void
+
+    @State private var cellHeight: CGFloat = 0
+    @ScaledMetric(relativeTo: .body) private var estimatedCellHeight: CGFloat = 60
+
+    private static let spacing = MeeshySpacing.sm
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top),
+                                count: ProfileSharedConversationsGrid.columns)
+
+    var body: some View {
+        if let height = ProfileSharedConversationsGrid.frameHeight(count: conversations.count, cellHeight: cellHeight,
+                                                                   estimatedCellHeight: estimatedCellHeight, spacing: Self.spacing) {
+            ScrollView(.vertical) { grid }
+                .frame(height: height)
+                .scrollIndicators(.visible)
+                .accessibilityIdentifier("profile.sharedConversations.scroll")
+        } else {
+            grid
+        }
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: columns, spacing: Self.spacing) {
+            ForEach(conversations) { conv in
+                ProfileSharedConversationTile(conversation: conv, access: access, minHeight: cellHeight) { onOpen(conv) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured in
+                        if measured > cellHeight { cellHeight = measured }
+                    }
+            }
+        }
+    }
+}
+
+/// Ce que la place de nos conversations montre (#24850) : la silhouette tant qu'aucune lecture n'a répondu sur une liste
+/// vide, le vide seulement après avoir lu, et les rangées dès qu'il y en a — du cache comme du serveur.
+nonisolated enum ProfileSharedConversationsDisplay: Equatable, Sendable {
+    case loading
+    case empty
+    case rows
+
+    static func resolve(conversations: [MeeshyConversation], isLoading: Bool) -> ProfileSharedConversationsDisplay {
+        guard conversations.isEmpty else { return .rows }
+        return isLoading ? .loading : .empty
+    }
+}
+
+/// La silhouette d'une rangée de conversation, muette pour le lecteur d'écran, qui entend « Chargement de la fiche ».
+struct ProfileSharedConversationSkeleton: View {
+    var body: some View {
+        HStack(spacing: MeeshySpacing.md) {
+            MeeshySkeleton(shape: .circle(diameter: 44))
+            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                MeeshySkeleton(shape: .line(widthRatio: 0.55))
+                MeeshySkeleton(shape: .line(widthRatio: 0.35))
+            }
+        }
+        .padding(.horizontal, MeeshySpacing.xl)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ProfileStatesCopy.loading)
+    }
+}
+
 /// Une conversation en commun ; je l'ai bloqué, elle s'ouvre en lecture seule et le dit (planche `Etat-Bloque`) ;
-/// introuvable ou il m'a bloqué, elle ferme.
-struct ProfileSharedConversationRow: View {
+/// introuvable ou il m'a bloqué, elle ferme. Une cellule de la grille, à la hauteur commune de sa ligne.
+struct ProfileSharedConversationTile: View {
     let conversation: MeeshyConversation
     let access: ProfileSharedConversationAccess
+    /// La hauteur de la plus haute cellule déjà mesurée : les deux cellules d'une ligne ont la même carte.
+    let minHeight: CGFloat
     let onOpen: () -> Void
     @ResolvedThemePalette private var theme
 
@@ -86,10 +155,10 @@ struct ProfileSharedConversationRow: View {
             guard access != .closed else { return }
             onOpen()
         } label: {
-            HStack(spacing: MeeshySpacing.md) {
+            HStack(spacing: MeeshySpacing.sm) {
                 MeeshyAvatar(
                     name: conversation.name,
-                    context: .conversationList,
+                    context: .userListItem,
                     accentColor: conversation.accentColor,
                     avatarURL: conversation.avatar ?? conversation.participantAvatarURL
                 )
@@ -97,22 +166,21 @@ struct ProfileSharedConversationRow: View {
                     Text(conversation.name)
                         .meeshyScaledFont(MeeshyFont.labelSize, weight: .medium)
                         .foregroundStyle(theme.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     if access == .readOnly {
                         Label(ProfileStatesCopy.readOnly, systemImage: "lock")
                             .meeshyScaledFont(MeeshyFont.captionSize)
                             .foregroundStyle(theme.textMuted)
+                            .lineLimit(1)
                     }
                 }
-                Spacer()
-                Image(systemName: "chevron.forward")
-                    .meeshyScaledFont(MeeshyIconSize.xs, weight: .semibold)
-                    .foregroundStyle(theme.textMuted)
-                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, MeeshySpacing.xl)
-            .padding(.vertical, MeeshySpacing.smPlus)
-            .contentShape(Rectangle())
+            .padding(MeeshySpacing.sm)
+            .frame(maxWidth: .infinity, minHeight: max(minHeight, 44), alignment: .leading)
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
+            .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
         }
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
         .disabled(access == .closed)

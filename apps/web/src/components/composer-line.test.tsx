@@ -712,7 +712,7 @@ describe('I — le vocal garde la ligne', () => {
   });
 
   describe('seul le doigt qui tient le micro décide de la prise (revue de #24570)', () => {
-    const holding = (el: ParentNode) => el.querySelector('[data-composer-plus-cancel]') !== null;
+    const holding = (el: ParentNode) => field(el).placeholder === 'Écrire…';
     const holdMic = async (el: ParentNode) => {
       pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
       await settle();
@@ -784,7 +784,7 @@ describe('I — le vocal garde la ligne', () => {
 
   describe('un seul arrêt en vol : la dernière intention décide de la prise (revue de #24570)', () => {
     const stopReady = (el: ParentNode) => until(() => el.querySelector('[data-composer-voice-stop]:not([aria-disabled])') !== null);
-    const recording = (el: ParentNode) => el.querySelector('[data-composer-plus-cancel]') !== null;
+    const recording = (el: ParentNode) => field(el).placeholder === 'Écrire…';
 
     test('Envoyer puis ■ pendant l’arrêt : le vocal rejoint le tiroir, rien ne part ; la prise suivante part', async () => {
       fakeClock();
@@ -816,57 +816,9 @@ describe('I — le vocal garde la ligne', () => {
       ]);
       expect(recording(el)).toBe(false);
     });
-
-    test('Envoyer puis × pendant l’arrêt : la prise est annulée, rien ne part ; la prise suivante part', async () => {
-      fakeClock();
-      microphone({ stopDelayMs: 80 });
-      const sent: Sent[] = [];
-      const el = mount((payload) => sent.push(payload));
-      await handsFree(el);
-      elapse(1200);
-      type(el, 'Bonjour');
-      press(door(el, 'send'));
-      press(el.querySelector('[data-composer-plus-cancel]'));
-      await wait(200);
-      expect(sent).toEqual([]);
-      expect(field(el).value).toBe('Bonjour');
-      expect(recording(el)).toBe(false);
-
-      await handsFree(el);
-      elapse(1200);
-      type(el, 'Encore');
-      press(door(el, 'send'));
-      await until(() => sent.length > 0);
-      expect(sent.map(shapeOf)).toEqual([{ text: 'Encore', audio: 1 }]);
-      expect(recording(el)).toBe(false);
-    });
-
-    test('relâcher le micro tenu puis × pendant l’arrêt : rien ne part ; la prise tenue suivante part au relâcher', async () => {
-      fakeClock();
-      microphone({ stopDelayMs: 80 });
-      const sent: Sent[] = [];
-      const el = mount((payload) => sent.push(payload));
-      const holdAndRelease = async () => {
-        pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
-        await settle();
-        elapse(1200);
-        await wait(400);
-        pointer('pointerup', window);
-      };
-      await holdAndRelease();
-      press(el.querySelector('[data-composer-plus-cancel]'));
-      await wait(200);
-      expect(sent).toEqual([]);
-      expect(recording(el)).toBe(false);
-
-      await holdAndRelease();
-      await until(() => sent.length > 0);
-      expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
-      expect(recording(el)).toBe(false);
-    });
   });
 
-  test('un clic au clavier lance un vocal mains libres : bande au-dessus, ■, (+) devient ×, le champ reste libre', async () => {
+  test('un clic au clavier lance un vocal mains libres : bande au-dessus, ■, (+) reste (+), Envoyer à droite, le champ reste libre', async () => {
     microphone();
     const el = mount();
     press(el.querySelector('[data-composer-mic]'));
@@ -874,7 +826,10 @@ describe('I — le vocal garde la ligne', () => {
     await bandLoaded(el);
     expect(el.querySelector('[data-composer-voice-band="stop"]')).not.toBeNull();
     expect(el.querySelector('[data-composer-voice-stop]')).not.toBeNull();
-    expect(el.querySelector('[data-composer-plus-cancel]')).not.toBeNull();
+    expect(el.querySelector('[data-composer-plus-cancel]')).toBeNull();
+    expect(el.querySelector('[data-composer-attach-glyph]')).not.toBeNull();
+    expect(el.querySelector('[data-composer-attach-glyph][data-open]')).toBeNull();
+    expect(door(el, 'send')).not.toBeNull();
     expect(el.querySelector('[data-composer-recording]')).toBeNull();
     expect(field(el).disabled).toBe(false);
     expect(field(el).placeholder).toBe('Écrire…');
@@ -884,31 +839,29 @@ describe('I — le vocal garde la ligne', () => {
   test('après un vocal tenu au doigt puis annulé, le clavier relance un vocal (J1) : le clic d’un geste fini n’en avale pas un autre', async () => {
     microphone();
     const el = mount();
-    const pointer = (type: string, target: EventTarget) =>
-      act(() => {
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 10, clientY: 10 }));
-      });
+    const recording = () => field(el).placeholder === 'Écrire…';
     pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
     await settle();
     expect(el.querySelector('[data-composer-mic]')).toBeNull();
-    pointer('pointerup', window);
+    pointer('pointermove', window, { clientX: 300 });
+    pointer('pointerup', window, { clientX: 300 });
     await settle();
-    press(el.querySelector('[data-composer-plus-cancel]'));
-    await settle();
-    expect(el.querySelector('[data-composer-plus-cancel]')).toBeNull();
+    expect(recording()).toBe(false);
     press(el.querySelector('[data-composer-mic]'));
     await settle();
-    expect(el.querySelector('[data-composer-plus-cancel]')).not.toBeNull();
+    expect(recording()).toBe(true);
   });
 
-  test('× annule le vocal et rend la ligne', async () => {
+  test('Envoyer paraît pendant une prise seule : il l’arrête et la fait partir (#24927)', async () => {
+    fakeClock();
     microphone();
-    const el = mount();
-    press(el.querySelector('[data-composer-mic]'));
-    await settle();
-    press(el.querySelector('[data-composer-plus-cancel]'));
-    await settle();
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    await handsFree(el);
+    elapse(1200);
+    press(door(el, 'send'));
+    await until(() => sent.length > 0);
+    expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
     expect(el.querySelector('[data-composer-voice-band]')).toBeNull();
-    expect(el.querySelector('[data-composer-mic]')).not.toBeNull();
   });
 });

@@ -1,8 +1,19 @@
 import Foundation
 
 /// Le corps d'un retrait par la modération (#11151) : `{ "reason": … }`.
-struct ContentRemovalBody: Encodable, Sendable {
-    let reason: String
+///
+/// **Public depuis #24930** : le rejeu d'un retrait depuis la file durable
+/// compose la requête lui-même (il doit joindre l'en-tête d'idempotence
+/// `X-Client-Mutation-Id`, que `deleteRemovingContent` ne porte pas), et la
+/// forme de ce corps ne se réécrit pas une seconde fois — une jumelle
+/// divergente du contrat d'un retrait de modération ne se verrait depuis
+/// aucun des deux sites.
+public struct ContentRemovalBody: Encodable, Sendable {
+    public let reason: String
+
+    public init(reason: String) {
+        self.reason = reason
+    }
 }
 
 extension APIClientProviding {

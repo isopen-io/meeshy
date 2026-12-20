@@ -81,7 +81,7 @@ extension UserProfileSheet {
             progress: progress,
             title: displayUser.resolvedDisplayName,
             subtitle: ProfileHandleLine.text(
-                username: displayUser.username, memberSince: displayUser.createdAt,
+                username: displayUser.username, memberSince: displayUser.createdAt, seen: heroSeenText,
                 locale: Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr"),
                 inBar: ProfileHeroPlan.barShowsRelation(progress: progress, topInset: heroTopInset)),
             alignment: .leading,
@@ -210,14 +210,13 @@ extension UserProfileSheet {
 
     // MARK: - Identity
 
-    /// Sous l'identité de K28 : sa ville déclarée et sa présence datée, telles que le serveur me les a servies
-    /// (planches `Autre-Inconnu`, `Etat-HorsLigne`), la pilule de relation, puis sa bio et ses puces (planche
-    /// `Autre-Vitrine`). Rien de servi ⇒ la ligne s'en passe ; grisée (bloqué), l'identité ne dit rien de plus.
+    /// Sous la ligne du pseudo : l'heure qu'il est chez la personne puis sa ville déclarée (#24850), puis sa bio et ses
+    /// puces (planche `Autre-Vitrine`). Le cercle commun n'y est pas : l'avatar le porte et la barre repliée le reprend.
+    /// Rien de servi ⇒ la ligne s'en passe ; grisée (bloqué), l'identité ne dit rien de plus.
     var heroDetails: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            heroStatusLine
-            relationPillSlot
             if !isIdentityMuted {
+                heroStatusLine
                 ProfileIdentityChips(user: displayUser)
                     .padding(.top, MeeshySpacing.xs)
             }
@@ -226,30 +225,38 @@ extension UserProfileSheet {
         .padding(.horizontal, MeeshySpacing.xl)
     }
 
-    /// Grisée (bloqué), l'identité ne dit ni sa ville ni sa présence datée.
+    /// « Vu il y a 5 min », le même état que le point de l'avatar (#19853), posé après l'ancienneté (#24850).
+    var heroSeenText: String? {
+        ProfileHeroPlan.presenceLine(state: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
+                                     lastActiveAt: displayUser.lastActiveAt)
+            .map { ProfileHeroPlan.seenText($0, now: Date()) }
+    }
+
+    /// L'heure chez la personne, juste sous la ligne du pseudo, puis sa ville déclarée.
     @ViewBuilder
     var heroStatusLine: some View {
-        let presence = ProfileHeroPlan.presenceLine(state: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
-                                                    lastActiveAt: displayUser.lastActiveAt)
-        if !isIdentityMuted, displayUser.city != nil || presence != nil {
+        if displayUser.timezone != nil || displayUser.city != nil {
             HStack(spacing: MeeshySpacing.xs) {
+                if let timezone = displayUser.timezone {
+                    TimelineView(.everyMinute) { context in
+                        Label(ProfileVitrineCopy.localTime(timezone: timezone, name: displayUser.resolvedDisplayName,
+                                                           now: context.date), systemImage: "clock")
+                            .lineLimit(1)
+                            .accessibilityIdentifier("profile.header.localTime")
+                    }
+                }
                 if let city = displayUser.city {
+                    if displayUser.timezone != nil {
+                        Text(verbatim: "·").accessibilityHidden(true)
+                    }
                     Image(meeshySymbol: MeeshySymbol.pin)
-                        .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     Text(verbatim: city)
-                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                         .accessibilityIdentifier("profile.header.city")
                 }
-                // La présence dit le MÊME état que le point de l'avatar (#19853) : rien de ce que le serveur n'a pas servi.
-                if let presence {
-                    if displayUser.city != nil {
-                        Text(verbatim: "·").foregroundStyle(theme.textSecondary).accessibilityHidden(true)
-                    }
-                    presenceText(presence)
-                }
             }
+            .foregroundStyle(theme.textSecondary)
             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
             .accessibilityElement(children: .combine)
         }
@@ -276,16 +283,27 @@ extension UserProfileSheet {
     }
 
     /// L'avatar du héros, à la taille que K28 lui donne : grand sous la bannière, mini dans la barre repliée. L'anneau
-    /// de story ne tient que sur le grand ; toucher la photo l'ouvre en plein écran. Une voix en cours vit derrière lui
-    /// (#20531), sa légende sous le grand.
+    /// de story ne tient que sur le grand. Toucher ouvre ses stories non vues, sinon sa photo ; l'appui long offre les
+    /// deux (#24679, `ProfileHeroAvatarGestures`). Une voix en cours vit derrière lui (#20531), sa légende sous le grand.
     func heroAvatar(size: CGFloat, voiceState: ProfileHeroVoiceState) -> some View {
+        AvatarPersonSceneReader { scene in heroAvatar(size: size, voiceState: voiceState, scene: scene) }
+    }
+
+    /// Écrire s'offre sur la fiche d'un autre qu'aucun de nous n'a bloqué, comme la rangée d'actions.
+    private var heroOffersWrite: Bool {
+        !isCurrentUser && !isInteractionDisabled && resolvedUserId?.isEmpty == false
+    }
+
+    private func heroAvatar(size: CGFloat, voiceState: ProfileHeroVoiceState, scene: AvatarPersonScene) -> some View {
         let avatarName = displayUser.resolvedDisplayName
         let showRing = !isIdentityMuted
         // App câblée → état réel (pas d'anneau sans story active) ; legacy (nil) → anneau décoratif historique.
         let ringState = ProfileHeroPlan.storyRing(showRing ? (storyRingState ?? .read) : .none, avatarSize: Double(size))
         let context = AvatarContext.custom(size)
         let storyRingSize: CGFloat? = ringState == .none ? nil : context.ringSize
-        let photoHint = String(localized: "profile.avatar.viewFullscreen.a11y", defaultValue: "Ouvre la photo en plein écran", bundle: .module)
+        let gestures = ProfileHeroAvatarGestures.resolve(hasPhoto: hasAvatarPhoto, ring: ringState,
+                                                         hasStoryAction: onViewStory != nil, isMuted: isIdentityMuted,
+                                                         canWrite: heroOffersWrite, scene: scene, userId: resolvedUserId)
 
         // Le cadre équipé se peint DANS l'avatar (#22622) : ses badges restent au-dessus des films et à leur taille,
         // le cadre à sa taille normalisée (#19988) ; le nom descend de ce qu'il peint sous l'avatar (#19925).
@@ -299,8 +317,9 @@ extension UserProfileSheet {
             presenceState: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
             ring: isIdentityMuted ? nil : displayUser.profileDecor?.avatarRing,
             circleUserId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId,
-            onViewStory: ringState != .none ? onViewStory : nil,
-            onMoodTap: shownMoodEmoji == nil ? nil : onMoodTap
+            onTap: gestures.tap.map { gesture in { performHeroAvatarGesture(gesture, name: avatarName) } },
+            onMoodTap: shownMoodEmoji == nil ? nil : onMoodTap,
+            contextMenuItems: heroAvatarMenu(gestures.menu, name: avatarName)
         ) }
         .background { heroVoiceHalo(size: size, storyRingSize: storyRingSize, voiceState: voiceState) }
         .overlay(alignment: .bottom) { heroVoiceCaption(size: size, voiceState: voiceState) }
@@ -313,20 +332,37 @@ extension UserProfileSheet {
             ProfileHeroBatteryBadge(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size)
         }
         .bounceOnAppear()
-        .onTapGesture {
-            openFullscreenImage(url: shownAvatarURL, fallback: avatarName)
-        }
-        // Expose the avatar tap to VoiceOver (a raw onTapGesture isn't) — seulement quand une photo s'ouvre.
-        .accessibilityAddTraits(hasAvatarPhoto ? .isButton : [])
-        .accessibilityHint(hasAvatarPhoto ? photoHint : "")
-        .accessibilityAction {
-            openFullscreenImage(url: shownAvatarURL, fallback: avatarName)
-        }
+        // Le toucher est celui de l'avatar (action par défaut de VoiceOver) ; chaque entrée de l'appui long reste une
+        // action nommée.
+        .accessibilityHint(gestures.tap?.hint ?? "")
         .accessibilityActions {
+            ForEach(gestures.menu, id: \.self) { gesture in
+                Button(gesture.label) { performHeroAvatarGesture(gesture, name: avatarName) }
+            }
             if let bannerURL = bannerPhotoURL {
                 Button(String(localized: "profile.banner.label", defaultValue: "Bannière de profil", bundle: .module)) {
                     openFullscreenImage(url: bannerURL, fallback: avatarName)
                 }
+            }
+        }
+    }
+
+    /// Ouvre ce que le geste désigne : ses stories (l'app choisit laquelle), sa photo en plein écran, ou la
+    /// conversation avec elle.
+    private func performHeroAvatarGesture(_ gesture: ProfileHeroAvatarGesture, name: String) {
+        switch gesture {
+        case .story: onViewStory?()
+        case .photo: openFullscreenImage(url: shownAvatarURL, fallback: name)
+        case .write: openConversation()
+        }
+    }
+
+    /// L'appui long de l'avatar : les entrées de la règle, sans « Voir le profil » ; aucune entrée ⇒ aucun menu.
+    private func heroAvatarMenu(_ menu: [ProfileHeroAvatarGesture], name: String) -> [AvatarContextMenuItem]? {
+        guard !menu.isEmpty else { return nil }
+        return menu.map { gesture in
+            AvatarContextMenuItem(label: gesture.label, icon: gesture.systemImage) {
+                performHeroAvatarGesture(gesture, name: name)
             }
         }
     }
@@ -376,19 +412,5 @@ extension UserProfileSheet {
             isOnline: displayUser.isOnline ?? false,
             lastActiveAt: displayUser.lastActiveAt
         ).state
-    }
-
-    /// Le texte et sa teinte viennent de l'état du point : vert « En ligne », sinon la date dans la couleur de l'état,
-    /// gris texte hors ligne. Miroir de `presenceColorClass` (web).
-    @ViewBuilder
-    func presenceText(_ line: ProfileHeroPlan.PresenceLine) -> some View {
-        switch line {
-        case .online:
-            Text(RelativeTimeFormatter.lastSeenString(for: Date()))
-                .foregroundStyle(PresenceState.online.dotColor)
-        case let .seen(date, state):
-            Text(RelativeTimeFormatter.lastSeenString(for: date))
-                .foregroundStyle(state == .offline ? theme.textSecondary : state.dotColor)
-        }
     }
 }

@@ -32,6 +32,7 @@ struct ConversationInfoMemberRow: View {
                 // LE CONTOUR DU MEMBRE (#10713) — l'avatar le pose dans son empreinte (#10946).
                 ring: participant.avatarRing,
                 circleUserId: participant.userId,
+                personId: participant.personId,
                 onMoodTap: participant.userId.flatMap { moodTapResolver?($0) }
             ) }
 

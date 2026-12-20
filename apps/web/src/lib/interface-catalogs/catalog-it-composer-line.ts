@@ -33,6 +33,7 @@ const itComposerLine = {
   'composer.line.plus.hold': 'Pressione prolungata o Maiusc+F10: la fotocamera',
   'composer.line.sticker': 'Emoji e sticker',
   'composer.line.sticker.hold': 'Pressione prolungata o Maiusc+F10: emoji a schermo intero',
+  'composer.line.send.scale': 'Scorri su o giù: invia più grande o più piccolo (Maiusc+↑, Maiusc+↓)',
   'composer.line.mic.hold': 'Tieni premuto per registrare, rilascia per inviare, scorri via per annullare; tocca per registrare senza tenere',
   'composer.line.recording.placeholder': 'Scrivi…',
   'composer.line.pending': 'Un messaggio in attesa',

@@ -2,7 +2,6 @@ import SwiftUI
 import PhotosUI
 import MeeshySDK
 import MeeshyUI
-import os
 
 // MARK: - Persistance : chargement des champs, enregistrement optimiste, envoi des images
 
@@ -45,37 +44,33 @@ extension ProfileView {
 
     // MARK: - Actions
 
-    /// Hors ligne : la requête est mise en file (`SettingsActionQueue`) et
-    /// rejouée au retour du réseau ; l'apply optimiste reste en place.
+    /// Hors ligne : la requête entre dans la file durable UNIQUE
+    /// (`OfflineQueue`, genre `.updateProfile`, #24933) et se rejoue au retour
+    /// du réseau ; l'apply optimiste reste en place.
+    ///
+    /// Elle y gagne ce que la file des réglages n'avait pas : la pastille de
+    /// synchro la montre, un budget de rejeu la borne, et un second
+    /// enregistrement fait avant le retour du réseau se FUSIONNE au premier
+    /// champ par champ au lieu de partir deux fois. L'adresse n'est plus
+    /// persistée du tout — son dispatcher la porte une fois, donc il n'y a plus
+    /// de chaîne qui puisse 404 pour toujours au rejeu.
+    ///
+    /// L'optimiste ne se défait QUE si la file refuse : c'est alors, et
+    /// seulement alors, que l'écran mentirait.
     private func queueOfflineSave(_ request: UpdateProfileRequest, rollingBackTo original: MeeshyUser) {
-        do {
-            let payload = try JSONEncoder().encode(request)
-            // The gateway route is `PATCH /users/me` (services/gateway/src/routes/users/profile.ts) —
-            // `/users/me/profile` does not exist and 404s forever on replay.
-            // `SettingsAction` PERSISTE ce chemin pour le rejouer plus tard :
-            // il lui faut une chaîne, pas une adresse typée. Elle est DÉRIVÉE
-            // du catalogue plutôt qu'écrite — sinon ce site redeviendrait le
-            // seul endroit du dépôt où un chemin s'écrit à la main, et le
-            // commentaire ci-dessus dit ce que ça coûte.
-            let action = SettingsAction(
-                endpoint: APIClient.shared.legacyPath(for: UsersEndpoint.me),
-                httpMethod: "PATCH",
-                payload: payload
-            )
-            Task { await SettingsActionQueue.shared.enqueue(action) }
+        Task {
+            guard await ProfileSaveTransport().queue(request) else {
+                authManager.currentUser = original
+                setEditing(true)
+                HapticFeedback.error()
+                showError(String(localized: "profile.save.error", defaultValue: "Erreur lors de l'enregistrement", bundle: .main))
+                return
+            }
             FeedbackToastManager.shared.showSuccess(String(
                 localized: "profile.save.queued",
                 defaultValue: "Enregistré, envoi au retour du réseau",
                 bundle: .main
             ))
-        } catch {
-            // Encoding failure means nothing was queued — the optimistic
-            // apply made by the caller must not be left standing as a silent lie.
-            Logger.settings.error("Offline profile save failed to encode payload: \(error.localizedDescription, privacy: .public)")
-            authManager.currentUser = original
-            setEditing(true)
-            HapticFeedback.error()
-            showError(String(localized: "profile.save.error", defaultValue: "Erreur lors de l'enregistrement", bundle: .main))
         }
     }
 
@@ -141,8 +136,8 @@ extension ProfileView {
         send(request, rollingBackTo: original)
     }
 
-    /// Offline path — persist the request to SettingsActionQueue so it replays automatically once connectivity
-    /// returns. The optimistic UI is already in place; the user gets a confirmation toast.
+    /// Offline path — the request goes into the single durable queue so it replays automatically once
+    /// connectivity returns. The optimistic UI is already in place; the user gets a confirmation toast.
     private func send(_ request: UpdateProfileRequest, rollingBackTo original: MeeshyUser) {
         if NetworkMonitor.shared.isOffline {
             queueOfflineSave(request, rollingBackTo: original)

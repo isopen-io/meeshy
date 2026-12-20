@@ -76,6 +76,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { waitForValueSettled } from './lib/settle-value.mjs';
 import { writeOnStage } from './lib/stage-typing.mjs';
 
@@ -117,13 +118,15 @@ const twoFrames = (page) =>
       }),
   );
 
-const readBox = (page, selector) =>
-  page.evaluate((sel) => {
+const readBox = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   }, selector);
+};
 
 /** La session SEMÉE — la même forme que persiste `session.ts` (`PersistedAccount`) :
  * un studio de story refuse tout invité (`StudioRefusal`), donc ce gate ne
@@ -164,6 +167,7 @@ async function measureCard(page) {
 }
 
 async function targetSizesOf(page, selectors) {
+  await auRepos(page);
   return page.evaluate((sels) => {
     return Object.fromEntries(
       sels.map((sel) => {
@@ -407,6 +411,7 @@ async function runScheme(colorScheme) {
 
     await page.click('[data-story-audience]');
     await page.waitForSelector('dialog[open] [data-audience-choice]', { timeout: 8000 });
+    await auRepos(page);
     const sheet = await page.evaluate(() =>
       Array.from(document.querySelectorAll('dialog[open] [data-audience-choice]')).map((el) => {
         const r = el.getBoundingClientRect();
@@ -608,6 +613,7 @@ async function runScheme(colorScheme) {
       await addMedia(pagesPage, { name, mimeType: 'image/png', buffer: icon });
       await pagesPage.waitForSelector('[data-asset-phase="ready"]', { timeout: 8000 });
     }
+    await auRepos(pagesPage);
     const rail = await pagesPage.evaluate(() => {
       const box = (el) => {
         const r = el.getBoundingClientRect();

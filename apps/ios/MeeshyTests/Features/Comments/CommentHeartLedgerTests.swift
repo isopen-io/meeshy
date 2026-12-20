@@ -293,6 +293,11 @@ final class CommentHeartLedgerTests: XCTestCase {
         }
     }
 
+    func test_glyph_onlyTheThumbsDown_isDiscreet() {
+        XCTAssertEqual(CommentQuickReactions.all.filter(CommentReactionGlyph.isDiscreet), ["👎"],
+                       "❤️ 🤣 👍 se dessinent aussi appuyés que le cœur ; seul 👎 reste discret (#24827)")
+    }
+
     func test_glyph_anUnknownReaction_hasNoGlyph_andKeepsItsEmoji() {
         XCTAssertNil(CommentReactionGlyph.symbol(for: "🦄", isMine: false))
     }

@@ -34,6 +34,7 @@ const frComposerLine = {
   'composer.line.plus.hold': 'Appui long ou Maj+F10 : la caméra',
   'composer.line.sticker': 'Emojis et stickers',
   'composer.line.sticker.hold': 'Appui long ou Maj+F10 : les emojis en grand',
+  'composer.line.send.scale': 'Glisser vers le haut ou le bas : envoyer plus grand ou plus petit (Maj+↑, Maj+↓)',
   'composer.line.mic.hold': 'Maintenir pour enregistrer, relâcher pour envoyer, glisser pour annuler ; toucher pour enregistrer sans tenir',
   'composer.line.recording.placeholder': 'Écrire…',
   'composer.line.pending': 'Un message attend',

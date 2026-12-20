@@ -112,48 +112,25 @@ extension OutboxDispatcher {
         logger.info("respondFriendRequest dispatched for \(payload.friendRequestId, privacy: .public) status=\(status, privacy: .public) cmid=\(payload.clientMutationId, privacy: .public)")
     }
 
-    /// PATCH /users/me — only sends fields that are non-nil. The gateway's
-    /// `updateUserProfileSchema` (packages/shared/utils/validation.ts) is
-    /// `.strict()` and has no `avatar` (nor `avatarUrl`) property, so an
-    /// `avatar` key in this body 400s the WHOLE request every single time —
-    /// silently blocking displayName/bio right alongside it. Avatar changes
-    /// are dispatched separately through the dedicated `PATCH /users/me/avatar`
-    /// endpoint (`updateAvatarSchema`, `{ avatar: string }`), matching the
-    /// online path (`UserService.updateAvatar`).
+    /// Rejoue une édition de profil : les requêtes que la ligne demande, dans
+    /// l'ordre, puis son journal.
+    ///
+    /// Ce qu'elles SONT se décide dans `UpdateProfileRequests` — extrait d'ici
+    /// pour la raison exacte qui a fait extraire `DeleteCommentRequest`
+    /// (#24930) : l'unité de ce type est à son plafond de cohésion, et le
+    /// budget veut qu'on extraie AVANT d'ajouter.
     func dispatchUpdateProfile(_ record: OutboxRecord) async throws {
         let payload = try decodePayload(record, as: UpdateProfilePayload.self)
 
-        if let avatarUrl = payload.avatarUrl {
+        for step in try UpdateProfileRequests(record: record, payload: payload).steps {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-                UsersEndpoint.meAvatar,
-                method: "PATCH",
-                body: try JSONEncoder().encode(UpdateProfileAvatarBody(avatar: avatarUrl)),
+                step.endpoint,
+                method: step.method,
+                body: step.body,
                 queryItems: nil,
-                headers: ["X-Client-Mutation-Id": payload.clientMutationId]
+                headers: step.headers
             )
-            logger.info("updateProfile avatar dispatched cmid=\(payload.clientMutationId, privacy: .public)")
         }
-
-        guard payload.displayName != nil || payload.bio != nil else {
-            logger.info("updateProfile dispatched (avatar-only) cmid=\(payload.clientMutationId, privacy: .public)")
-            return
-        }
-
-        let body = UpdateProfileFieldsBody(
-            displayName: payload.displayName,
-            bio: payload.bio
-        )
-        // The /users/me response wraps the updated user under `data.user`,
-        // which doesn't match `APIResponse<MeeshyUser>`. We don't need the
-        // result (caller refreshes via AuthManager.checkExistingSession()
-        // after enqueue), so decode the envelope shape loosely as a dictionary.
-        let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-            UsersEndpoint.me,
-            method: "PATCH",
-            body: try JSONEncoder().encode(body),
-            queryItems: nil,
-            headers: ["X-Client-Mutation-Id": payload.clientMutationId]
-        )
         logger.info("updateProfile dispatched cmid=\(payload.clientMutationId, privacy: .public)")
     }
 }

@@ -108,8 +108,9 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     'PAIRES, le banni-mais-actif y est le SEUL pair : la panne frappe le membre légitime, ' +
     'définitivement, dans une conversation que rien ne ramène en clair (#12949). Raison complète sur ' +
     'le site, avec son lot de convergence : #20093.',
-  'services/e2ee/E2EESignalRelay.ts#0':
-    "`assertNotBlocked` relève mes PAIRS d'une conversation directe pour REFUSER l'envoi si l'un " +
+  'services/e2ee/signal-conversation-admission.ts#0':
+    "`admitSignalWriter` (loi d'admission partagée par les signaux et les points de position, #24660) " +
+    "relève mes PAIRS d'une conversation directe pour REFUSER l'envoi si l'un " +
     "d'eux m'a bloqué : c'est une liste de REFUS, et resserrer la retirerait un pair banni-mais-actif " +
     'des verdicts de blocage interrogés — donc ferait PASSER un envoi que le blocage doit arrêter. ' +
     "Un blocage survit au bannissement : il lie deux COMPTES, pas deux appartenances. Le site était " +
@@ -118,7 +119,7 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "Le gate de BLOCAGE d'un tête-à-tête : la liste sert à interroger les verdicts de blocage des " +
     "pairs, pour REFUSER l'envoi. Resserrer retirerait un pair banni-mais-actif des verdicts " +
     "interrogés, donc ferait PASSER un envoi que le blocage doit arrêter — un blocage lie deux " +
-    'COMPTES, pas deux appartenances (même raison que `E2EESignalRelay.ts#0`). **L\'ADMISSION de ' +
+    'COMPTES, pas deux appartenances (même raison que `signal-conversation-admission.ts#0`). **L\'ADMISSION de ' +
     "cette même route, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
     'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
     "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",

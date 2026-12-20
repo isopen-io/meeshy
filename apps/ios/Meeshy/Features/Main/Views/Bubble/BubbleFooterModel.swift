@@ -33,6 +33,8 @@ struct SenderIdentity: Equatable, Sendable {
     var ring: ServedProfileDecorItem? = nil
     /// L'auteur, pour la pastille de son cercle (#20178) ; `nil` : aucune.
     var userId: String? = nil
+    /// Le compte de l'auteur, pour le menu de la personne (#24911) ; `nil` : un visiteur sans compte.
+    var personId: String? = nil
 
     /// « @pseudo » — ou rien. Le fil sert un pseudo VIDE pour un participant
     /// anonyme, et un « @ » nu sous le nom n'est pas une identité.

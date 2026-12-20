@@ -125,6 +125,10 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
             "static let nameHeight: CGFloat = 12":
                 "hauteur du nom sous une cellule du rail de la carte : une mise en page de texte",
         ],
+        "apps/ios/Meeshy/Features/Focal/Core/FocalRowInput.swift": [
+            "var authorBlockSize = 1":
+                "nombre de messages du bloc d'auteur (#24913) : un compte, pas une cote",
+        ],
         "apps/ios/Meeshy/Features/Main/Views/ConversationRowAvatar.swift": [
             ".offset(x: 0, y: -34)":
                 "bulle « vu il y a… » au-dessus de l'avatar de ligne : un texte flottant, pas un badge",
@@ -183,12 +187,8 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
     ]
 
     private static let labelledPresenceDisplays: [String: String] = [
-        "packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+Header.swift":
-            "couleur du LIBELLÉ de présence de la fiche (« En ligne », « Vu il y a… ») : un texte, pas un point",
         "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryExportIdentityBadges.swift":
             "peinture du raster d'export : SwiftUI n'y entre pas, la géométrie vient de `screenLayout`, qui lit la loi",
-        "apps/ios/Meeshy/Features/Contacts/SharedLocationsMapSection.swift":
-            "teinte du repère MapKit : un repère, pas un point d'avatar",
         "apps/ios/Meeshy/Features/SharedLocation/Map/LocationMapPinsLayer.swift":
             "remet la couleur à l'atome du kit `MeeshyMapPinPresenceDot`, qui prend taille et place dans la loi",
         "apps/ios/Meeshy/Features/Stories/Views/StoryAuthorIdentityCard.swift":

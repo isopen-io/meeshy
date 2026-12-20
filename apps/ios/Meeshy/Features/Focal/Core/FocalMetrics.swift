@@ -64,8 +64,9 @@ nonisolated public enum FocalMetrics {
     nonisolated public enum Row {
         /// Cote resserrée pour limiter le blanc entre les messages d'un groupe.
         /// Elle joue DEUX fois entre deux rangées de suite — le bas de l'une et le
-        /// haut de l'autre : 3 pt + 3 pt = 6.
-        public static let paddingVertical: CGFloat = 3
+        /// haut de l'autre : 2 pt + 2 pt = 4, à peine plus qu'un interligne une
+        /// fois la respiration propre à la police comptée (#24827).
+        public static let paddingVertical: CGFloat = 2
         public static let paddingHorizontal: CGFloat = 16
         /// Cote ABSENTE de `thread.*` — voir doc de tête (TODO CONTRACTUEL).
         /// Resserrer l'INTÉRIEUR d'un groupe rapproche aussi les groupes entre eux,
@@ -80,10 +81,10 @@ nonisolated public enum FocalMetrics {
 
         /// **La ligne des drapeaux se pose sur la hauteur de son DESSIN** (#24725).
         /// Une puce compacte réserve 22 pt pour un drapeau qui en dessine 16 :
-        /// la ligne rend ces 3 pt de chaque côté à la rangée, et la cible déborde
+        /// la ligne en rend 2 pt de chaque côté à la rangée, et la cible déborde
         /// dans ses marges verticales — jamais au-delà, la cote ne dépassant pas
         /// `paddingVertical`. Le toucher reste entier, le blanc sous les drapeaux part.
-        public static let flagLineTuck: CGFloat = 3
+        public static let flagLineTuck: CGFloat = 2
 
         /// **L'ORIGINE du contenu : la COLONNE DU NOM.** Le texte s'aligne au
         /// niveau des citations, ce qui distingue avatar et auteur puis son

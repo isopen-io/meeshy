@@ -70,6 +70,11 @@ final class ConversationHeaderActiveMemberTests: XCTestCase {
         )
     }
 
+    func test_menuEntries_knownPerson_keepsOnlyTheConversation_theAvatarOffersThePerson() {
+        XCTAssertEqual(ConversationHeaderMemberMenuEntry.entries(storyState: .unread, knowsPerson: true), [.conversationDetails])
+        XCTAssertEqual(ConversationHeaderMemberMenuEntry.entries(storyState: .none, knowsPerson: true), [.conversationDetails])
+    }
+
     func test_menuEntries_withoutStory_startsWithProfile() {
         XCTAssertEqual(
             ConversationHeaderMemberMenuEntry.entries(storyState: .none),

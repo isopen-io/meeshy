@@ -88,6 +88,8 @@ struct FocalRow: View {
         // n'a pas accusé. La rangée possède son opacité — `cell.alpha` n'a
         // pas d'autre écrivain.
         .opacity(input.isOptimistic ? 0.7 : 1)
+        // L'accusé du serveur se fond, il ne claque pas (#24827).
+        .meeshyMotion(.morph, value: input.isOptimistic)
         .environment(\.layoutDirection, input.isRightToLeft ? .rightToLeft : .leftToRight)
         // « 1 rangée = 1 élément VoiceOver » (critère §7) : combine tous les
         // enfants + libellé composé par le composeur partagé WS-1 (aucune
@@ -342,6 +344,7 @@ struct FocalRow: View {
             senderStoryRing: input.senderStoryRing,
             senderMoodEmoji: input.senderMoodEmoji,
             senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
+            circleUserId: input.senderCircleUserId,
             profileUser: input.profileSheetUser,
             isDark: input.isDark,
             // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
@@ -358,7 +361,10 @@ struct FocalRow: View {
             ),
             onOpenProfile: actions.onOpenProfile,
             onMoodTap: actions.onMoodTap,
+            onViewStory: actions.viewStory(of: input.senderId),
+            avatarDiameter: input.authorAvatarDiameter(FocalMetrics.Avatar.size),
             wandActions: actions.wandActions,
+            authorBlock: actions.authorBlock,
             wandAccentColor: input.accentHex
         )
     }
@@ -624,6 +630,10 @@ struct FocalRow: View {
                 isMe: content.isMe,
                 contactCardScope: content.contactCardScope,
                 onTapLocation: actions.onTapLocation,
+                locationSender: BubbleLocationSender(userId: input.senderId, name: input.senderDisplayName,
+                                                     avatarURL: input.senderAvatarURL, accentColor: input.senderColorHex,
+                                                     ring: input.senderRing),
+                sentAt: input.sentAt,
                 onShareFile: actions.onShareFile
             )
         }

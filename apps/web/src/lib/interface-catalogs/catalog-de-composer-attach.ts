@@ -7,6 +7,7 @@ const deComposerAttach = {
   'composer.refused.tooLarge': '„{name}“ ist größer als {max} MB und zu schwer zum Senden',
   'composer.refused.count': 'Höchstens {max} Anhänge pro Nachricht',
   'composer.refused.duplicate': '„{name}“ ist bereits angehängt — dieselbe Datei wird nicht zweimal gesendet',
+  'composer.draftPieces.notKept': 'Anhänge zu groß, um sie auf dem Gerät zu behalten: Beim Neuladen gehen sie verloren, der Text bleibt',
   'composer.attach.count.one': '{count} angehängt',
   'composer.attach.count.other': '{count} angehängt',
   'composer.attach.photo': 'Fotos',

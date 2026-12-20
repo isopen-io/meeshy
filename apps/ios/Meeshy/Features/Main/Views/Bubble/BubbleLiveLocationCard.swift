@@ -1,0 +1,126 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+// MARK: - La loi
+
+/// **Ce qu'une carte de position en direct dit d'elle-même** (#24831).
+///
+/// La fenêtre vient du message (`SharedPlaceLive`) ; ce qui la rend vivante vient de la conversation : les points de
+/// l'expéditeur (`LiveSenderStates`) et, pour mes propres cartes, mon partage (`LiveLocationMyShare`). Une carte dont
+/// l'échéance est passée est terminée ; ma carte l'est aussi dès que mon partage s'arrête.
+enum BubbleLiveLocationPhase: Equatable {
+    /// Le partage court et un point frais est arrivé (`updatedAt` nil : c'est ma carte, je suis la source).
+    case live(until: Date, updatedAt: Date?)
+    /// La fenêtre court, mais aucun point frais n'est arrivé : le dernier point connu reste affiché.
+    case waiting(until: Date)
+    case ended
+
+    static func of(live: SharedPlaceLive, sentAt: Date, now: Date, isMe: Bool,
+                   myShareExpiresAt: Date?, lastPoint: LiveSenderPoint?) -> BubbleLiveLocationPhase {
+        guard case .live(let until) = live.state(sentAt: sentAt, now: now) else { return .ended }
+        if isMe {
+            guard let mine = myShareExpiresAt, mine > now else { return .ended }
+            return .live(until: min(until, mine), updatedAt: nil)
+        }
+        guard let lastPoint else { return .waiting(until: until) }
+        return .live(until: until, updatedAt: lastPoint.updatedAt)
+    }
+
+    var isLive: Bool {
+        if case .ended = self { return false }
+        return true
+    }
+
+    /// Le lieu que la carte montre : le dernier point frais de l'expéditeur tant que le partage court, sinon celui
+    /// du message.
+    static func shownPlace(_ place: SharedPlace, phase: BubbleLiveLocationPhase,
+                           lastPoint: LiveSenderPoint?) -> SharedPlace {
+        guard phase.isLive, let lastPoint else { return place }
+        return SharedPlace(latitude: lastPoint.latitude, longitude: lastPoint.longitude, name: place.name,
+                           address: place.address, category: place.category, id: place.id, live: place.live)
+    }
+}
+
+// MARK: - La vue
+
+/// **Le lieu d'une bulle** : la carte en direct quand le message en porte la fenêtre, la carte fixe sinon. Les deux
+/// portent le visage de l'expéditeur et disent, dans leur pied, l'heure de la position montrée (#25010).
+struct BubbleLocationCard: View {
+    let place: SharedPlace
+    let sender: BubbleLocationSender
+    let sentAt: Date
+    let isMe: Bool
+    let accentColor: String
+    let onOpen: (SharedPlace) -> Void
+
+    var body: some View {
+        if let live = place.live {
+            BubbleLiveLocationCard(place: place, live: live, sender: sender, sentAt: sentAt, isMe: isMe,
+                                   accentColor: accentColor, onOpen: onOpen)
+        } else {
+            LocationMessageView(place: place, accentColor: accentColor, onTapFullscreen: { onOpen(place) },
+                                pin: { BubbleLocationSenderPin(sender: sender) },
+                                footer: {
+                                    BubbleLocationFooter(phase: nil,
+                                                         footnote: .of(phase: nil, sentAt: sentAt, now: sentAt),
+                                                         onStop: nil)
+                                })
+        }
+    }
+}
+
+/// **La carte d'un partage de position en direct dans le fil** (#24831) : la mini-carte suit l'expéditeur, son pied
+/// dit l'heure du dernier relevé et le temps restant, et l'émetteur l'arrête d'ici. Seules ces cartes lisent les points
+/// de la conversation : un relevé ne réévalue jamais le reste du fil.
+struct BubbleLiveLocationCard: View {
+    let place: SharedPlace
+    let live: SharedPlaceLive
+    let sender: BubbleLocationSender
+    let sentAt: Date
+    let isMe: Bool
+    let accentColor: String
+    let onOpen: (SharedPlace) -> Void
+
+    @Environment(\.liveSenderStates) private var states
+    @Environment(\.liveLocationMyShare) private var myShare
+
+    var body: some View {
+        if let states {
+            BubbleLiveLocationFollow(store: states, senderId: sender.userId) { lastPoint, now in
+                card(lastPoint: lastPoint, now: now)
+            }
+        } else {
+            TimelineView(.periodic(from: .now, by: LiveSenderFollow<EmptyView>.recheck)) { context in
+                card(lastPoint: nil, now: context.date)
+            }
+        }
+    }
+
+    private func card(lastPoint: LiveSenderPoint?, now: Date) -> some View {
+        let phase = BubbleLiveLocationPhase.of(live: live, sentAt: sentAt, now: now, isMe: isMe,
+                                               myShareExpiresAt: myShare?.expiresAt, lastPoint: lastPoint)
+        let shown = BubbleLiveLocationPhase.shownPlace(place, phase: phase, lastPoint: lastPoint)
+        return LocationMessageView(place: shown, accentColor: accentColor, onTapFullscreen: { onOpen(shown) },
+                                   pin: { BubbleLocationSenderPin(sender: sender) },
+                                   footer: {
+                                       BubbleLocationFooter(phase: phase,
+                                                            footnote: .of(phase: phase, sentAt: sentAt, now: now),
+                                                            onStop: isMe && phase.isLive ? myShare?.stop : nil)
+                                   })
+    }
+}
+
+/// Seule cette vue observe le registre des points, et elle se relit toutes les 30 s : un partage qui échoit ou se tait
+/// change d'état sans attendre d'événement.
+private struct BubbleLiveLocationFollow<Content: View>: View {
+    @ObservedObject var store: LiveSenderStates
+    let senderId: String
+    @ViewBuilder let content: (LiveSenderPoint?, Date) -> Content
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: LiveSenderFollow<EmptyView>.recheck)) { context in
+            content(store.lastPoint(of: senderId, at: context.date), context.date)
+        }
+    }
+}

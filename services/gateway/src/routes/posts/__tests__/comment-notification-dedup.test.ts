@@ -19,6 +19,16 @@ const mockResolveUsernames = jest.fn<() => Promise<Map<string, { id: string }>>>
 const mockCreateCommentMentions = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
 const mockResolveMentionedUsers = jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]);
 
+
+// Qui l'auteur a le droit de nommer est la loi de `postMentionReach`, gardée par
+// `commentMentions-24762.test.ts` : ces cas portent sur la NOTIFICATION, donc
+// tout candidat y est atteignable.
+jest.mock('../../../services/posts/postMentionReach', () => ({
+  reachablePostMentions: jest.fn(async (_prisma: unknown, params: { candidateIds: readonly string[] }) =>
+    new Set(params.candidateIds)
+  ),
+}));
+
 jest.mock('../../../services/PostCommentService', () => ({
   PostCommentService: jest.fn().mockImplementation(() => ({
     getComments: jest.fn<() => Promise<unknown>>().mockResolvedValue({ items: [], hasMore: false }),

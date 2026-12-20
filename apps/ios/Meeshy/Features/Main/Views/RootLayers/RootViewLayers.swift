@@ -328,6 +328,13 @@ struct RootSheetsLayer: ViewModifier {
             onCall: dialFromProfile, dependencies: .live
         )
         .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
+        // Ouverte depuis la conversation directe avec cette personne, sa fiche n'offre pas « Écrire » sur l'avatar.
+        .avatarPersonIn(conversation: conversationOnScreen)
+    }
+
+    private var conversationOnScreen: Conversation? {
+        guard case let .conversation(conversation) = router.path.last else { return nil }
+        return conversation
     }
 
     func body(content: Content) -> some View {

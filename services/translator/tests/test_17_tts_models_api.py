@@ -806,7 +806,8 @@ class TestSwitchModelEndpoint:
         )
 
         assert response.status_code == 500
-        assert "GPU out of memory" in response.json()["detail"]
+        assert response.json()["detail"] == "Model switch failed"
+        assert "GPU out of memory" not in response.text
 
 
 # =========================================================================

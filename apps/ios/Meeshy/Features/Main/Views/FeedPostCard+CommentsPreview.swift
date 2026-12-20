@@ -99,13 +99,9 @@ extension FeedPostCard {
                     moodEmoji: commentMood?.emoji,
                     presenceState: PresenceManager.shared.knownPresenceState(for: comment.authorId),
                     ring: comment.authorRing,
+                    personId: comment.authorId,
                     onViewProfile: { selectedProfileUser = .from(feedComment: comment) },
-                    onMoodTap: commentMood?.tapHandler,
-                    contextMenuItems: [
-                        AvatarContextMenuItem(label: String(localized: "feed.post.view_profile", defaultValue: "Voir le profil", bundle: .main), icon: "person.fill") {
-                            selectedProfileUser = .from(feedComment: comment)
-                        }
-                    ]
+                    onMoodTap: commentMood?.tapHandler
                 ) }
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {

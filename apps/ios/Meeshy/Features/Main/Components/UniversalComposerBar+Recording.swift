@@ -91,7 +91,7 @@ extension UniversalComposerBar {
 
             // La sélection est lue dès iOS 18 pour la barre de format (#7849, `UniversalComposerBar+Format.swift`).
             composerTextFieldBase
-                .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) })
+                .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) }).background(ComposerSelectionMenu())
                 .focused($isFocused)
                 .foregroundColor(textColor)
                 .padding(.leading, leadingDoor ? 2 : 16)
@@ -224,6 +224,10 @@ struct ComposerRecordingTimer: View {
     let timerColor: Color
     /// Le grand minuteur de la plaque d'enregistrement (#21961).
     var isProminent: Bool = false
+    /// Faux quand l'hôte porte déjà le point (le grand point clignotant de la bande) : un seul témoin rouge.
+    var showsDot: Bool = true
+    /// Faux quand l'hôte étire la jauge sur toute la pastille (`ComposerVoiceProgress`).
+    var showsGauge: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -235,12 +239,14 @@ struct ComposerRecordingTimer: View {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Circle()
-                .fill(MeeshyColors.error)
-                .frame(width: isProminent ? 10 : 6, height: isProminent ? 10 : 6)
-                .opacity(dotOpacity)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
-                           value: isRecording)
+            if showsDot {
+                Circle()
+                    .fill(MeeshyColors.error)
+                    .frame(width: isProminent ? 10 : 6, height: isProminent ? 10 : 6)
+                    .opacity(dotOpacity)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
+                               value: isRecording)
+            }
             VStack(alignment: isProminent ? .leading : .trailing, spacing: 2) {
                 Text(MediaFormat.duration(duration))
                     .font(.system(isProminent ? .title2 : .footnote, design: .monospaced).weight(isProminent ? .bold : .semibold))
@@ -252,7 +258,7 @@ struct ComposerRecordingTimer: View {
                         .font(.system(.caption2, design: .monospaced).weight(.semibold))
                         .foregroundStyle(MeeshyColors.warning)
                 }
-                if limit != nil { gauge }
+                if limit != nil, showsGauge { gauge }
             }
         }
         .frame(minWidth: 54, alignment: isProminent ? .leading : .trailing)

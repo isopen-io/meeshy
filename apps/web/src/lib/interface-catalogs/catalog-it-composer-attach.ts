@@ -7,6 +7,7 @@ const itComposerAttach = {
   'composer.refused.tooLarge': '«{name}» supera i {max} MB, troppo pesante da inviare',
   'composer.refused.count': 'Non più di {max} allegati per messaggio',
   'composer.refused.duplicate': '«{name}» è già allegato: lo stesso file non parte due volte',
+  'composer.draftPieces.notKept': 'Allegati troppo pesanti da conservare sul dispositivo: ricaricando andranno persi, il testo resta',
   'composer.attach.count.one': '{count} allegato',
   'composer.attach.count.other': '{count} allegati',
   'composer.attach.photo': 'Foto',

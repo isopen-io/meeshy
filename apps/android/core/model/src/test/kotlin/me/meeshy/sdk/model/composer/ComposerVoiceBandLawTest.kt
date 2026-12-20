@@ -68,16 +68,18 @@ class ComposerVoiceBandLawTest {
     }
 
     @Test
-    fun `I3 le plus devient la croix qui annule pendant la prise`() {
-        assertThat(ComposerVoiceBandLaw.plusCancels(recording = true)).isTrue()
-        assertThat(ComposerVoiceBandLaw.plusCancels(recording = false)).isFalse()
+    fun `I6 Envoyer parait pendant toute la prise, sans attendre un texte ni une piece`() {
+        assertThat(ComposerVoiceBandLaw.sendsWhileRecording(recording = true)).isTrue()
+        assertThat(ComposerVoiceBandLaw.sendsWhileRecording(recording = false)).isFalse()
     }
 
     @Test
-    fun `I6 Envoyer parait pendant la prise des qu'il y a du texte ou une piece, jamais pour la prise seule`() {
-        assertThat(ComposerVoiceBandLaw.sendsWhileRecording(hasText = true, pieces = 0)).isTrue()
-        assertThat(ComposerVoiceBandLaw.sendsWhileRecording(hasText = false, pieces = 1)).isTrue()
-        assertThat(ComposerVoiceBandLaw.sendsWhileRecording(hasText = false, pieces = 0)).isFalse()
+    fun `I6 Envoyer reste au-dessus du clavier pendant la prise`() {
+        val send = listOf(ComposerTrailingSlot.Item.SEND)
+        assertThat(ComposerTrailingSlot.visible(send, softwareKeyboardShown = true, hasSticker = true, recording = true))
+            .containsExactly(ComposerTrailingSlot.Item.SEND)
+        assertThat(ComposerTrailingSlot.visible(send, softwareKeyboardShown = true, hasSticker = true))
+            .containsExactly(ComposerTrailingSlot.Item.STICKER)
     }
 
     @Test

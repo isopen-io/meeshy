@@ -100,7 +100,7 @@ nonisolated enum ComposerStickerSuggestion {
 /// d'envoi a quitté la barre (retour porteur 10). En ÉDITION, le sticker
 /// s'efface et la coche « Enregistrer les modifications » prend sa place :
 /// une édition a une action visible, pas seulement la touche Retour.
-/// Pendant une prise, seul Envoyer peut paraître, quand du texte ou une image accompagne l'audio (#24360, I6).
+/// Pendant une prise, seul Envoyer paraît, clavier présent ou non : il arrête et emporte tout (I6, #24927).
 nonisolated enum ComposerTrailingSlot {
     enum Item: Equatable, Sendable {
         case sticker

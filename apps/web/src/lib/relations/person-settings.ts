@@ -1,4 +1,5 @@
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
+import type { RelationRitualShare } from '@meeshy/shared/types/relation-person-settings';
 
 import type { DataSource } from '@/lib/api/config';
 import type { ApiResult, HttpTransport } from '@/lib/api/http';
@@ -14,6 +15,10 @@ import type { ApiResult, HttpTransport } from '@/lib/api/http';
  * STRICTE (un champ à la fois, jamais un champ inconnu) ; la réponse rend
  * l'objet entier.
  *
+ * Les quatre partages du rituel (#16864) voyagent dans le même objet : refusés par
+ * défaut, ils s'accordent hors rituel entre deux comptes de l'équipe seulement (le
+ * serveur juge la paire) et se retirent toujours.
+ *
  * Décodé à la main, TOLÉRANT : un champ absent ou illisible se lit à sa valeur
  * par défaut côté serveur — « non coupé », « non accordé ».
  *
@@ -28,18 +33,41 @@ export type PersonSettingsDeps = { readonly source: DataSource; readonly transpo
 export const RECEPTION_BLOCKS = ['bringBlocked', 'talkieBlocked', 'togetherBlocked', 'listeningCategoryShared'] as const;
 export type ReceptionBlock = (typeof RECEPTION_BLOCKS)[number];
 
-export type ReceptionSettings = Readonly<Record<ReceptionBlock, boolean>> & { readonly newsNotify: boolean | null };
+/**
+ * Les quatre partages du rituel, dans l'ordre du contrat (`RELATION_RITUAL_SHARES`).
+ * Recopiés ici plutôt qu'importés : le module partagé tire zod classique à
+ * l'exécution, que le web ne charge jamais (#18924). Le témoin compare les deux
+ * listes et vérifie que le contrat de `PUT` accepte d'accorder chacun.
+ */
+export const TEAM_SHARES = ['listeningTitleShared', 'locationShared', 'locationHistoryShared', 'proximityShared'] as const satisfies readonly RelationRitualShare[];
+export type TeamShare = (typeof TEAM_SHARES)[number];
 
-const OPEN: ReceptionSettings = { bringBlocked: false, talkieBlocked: false, togetherBlocked: false, listeningCategoryShared: false, newsNotify: null };
+/**
+ * Les partages qui s'offrent à l'accord. La passerelle les accepte tous entre deux
+ * comptes de l'équipe depuis #16642 ; le témoin du contrat rougit si l'un cesse de
+ * l'être, plutôt qu'un interrupteur voué au 400 n'apparaisse.
+ */
+export const GRANTABLE_TEAM_SHARES: readonly TeamShare[] = TEAM_SHARES;
+
+export type PersonSettingField = ReceptionBlock | TeamShare;
+
+export type ReceptionSettings = Readonly<Record<PersonSettingField, boolean>> & { readonly newsNotify: boolean | null };
+
+const FIELDS: readonly PersonSettingField[] = [...RECEPTION_BLOCKS, ...TEAM_SHARES];
+
+const OPEN: ReceptionSettings = { ...decodeFields(null), newsNotify: null };
 
 const objectOf = (raw: unknown): Readonly<Record<string, unknown>> | null =>
   typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Readonly<Record<string, unknown>>) : null;
 
+function decodeFields(wire: Readonly<Record<string, unknown>> | null): Readonly<Record<PersonSettingField, boolean>> {
+  return Object.fromEntries(FIELDS.map((field) => [field, wire?.[field] === true])) as Readonly<Record<PersonSettingField, boolean>>;
+}
+
 export function decodeReceptionSettings(raw: unknown): ReceptionSettings {
   const wire = objectOf(raw);
-  const blocks = Object.fromEntries(RECEPTION_BLOCKS.map((field) => [field, wire?.[field] === true])) as Readonly<Record<ReceptionBlock, boolean>>;
   const news = wire?.['newsNotify'];
-  return { ...blocks, newsNotify: typeof news === 'boolean' ? news : null };
+  return { ...decodeFields(wire), newsNotify: typeof news === 'boolean' ? news : null };
 }
 
 export { personSettingsQueryKey } from '@/lib/api/realtime-catch-up-keys';
@@ -50,9 +78,9 @@ export async function loadReceptionSettings(deps: PersonSettingsDeps, userId: st
   return result.ok ? { ok: true, data: decodeReceptionSettings(result.data) } : result;
 }
 
-export async function setReceptionBlocked(deps: PersonSettingsDeps, userId: string, block: ReceptionBlock, blocked: boolean): Promise<ApiResult<ReceptionSettings>> {
+export async function setPersonSetting(deps: PersonSettingsDeps, userId: string, field: PersonSettingField, value: boolean): Promise<ApiResult<ReceptionSettings>> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: false, status: 0, error: 'Indisponible en démonstration' };
-  const result = await deps.transport.request<unknown>({ method: 'PUT', path: relationsEndpoints.byUserIdSettings(userId), body: { [block]: blocked } });
+  const result = await deps.transport.request<unknown>({ method: 'PUT', path: relationsEndpoints.byUserIdSettings(userId), body: { [field]: value } });
   return result.ok ? { ok: true, data: decodeReceptionSettings(result.data) } : result;
 }
 
