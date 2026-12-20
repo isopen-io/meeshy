@@ -280,7 +280,8 @@ describe('GET /messages/:messageId/read-status', () => {
     const body = response.json();
     expect(body.success).toBe(true);
     expect(body.data).toMatchObject(expectedStatus);
-    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID);
+    // #25120 — le LECTEUR est transmis : sans lui, la fiche ignore la réciprocité du mode fantôme.
+    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID, { viewerUserId: USER_ID });
   });
 
   it('returns 500 when readStatusService.getMessageReadStatus throws', async () => {

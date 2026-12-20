@@ -251,7 +251,8 @@ describe('#4179 — GET /messages/:messageId/read-status respecte le plancher d\
     });
 
     expect(response.statusCode).toBe(200);
-    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID);
+    // #25120 — le LECTEUR est transmis : sans lui, la fiche ignore la réciprocité du mode fantôme.
+    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID, { viewerUserId: USER_ID });
   });
 
   it('sert normalement un membre SANS restriction (plancher null — pas de régression)', async () => {
@@ -269,7 +270,8 @@ describe('#4179 — GET /messages/:messageId/read-status respecte le plancher d\
     });
 
     expect(response.statusCode).toBe(200);
-    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID);
+    // #25120 — le LECTEUR est transmis : sans lui, la fiche ignore la réciprocité du mode fantôme.
+    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID, { viewerUserId: USER_ID });
   });
 });
 
