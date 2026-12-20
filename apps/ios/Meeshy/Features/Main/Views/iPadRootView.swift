@@ -421,7 +421,7 @@ struct iPadRootView: View {
                 forcedReadingMode: router.pendingForcedReadingMode,
                 landsOnMessage: router.landsOnMessage(in: conversation.id)
             )
-            .reportsConversationViewing(conversation.id)
+            .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
             .id(conversation.id).avatarPersonIn(conversation: conversation)
             .navigationBarHidden(true)
             .onAppear {

@@ -554,7 +554,7 @@ struct DetachedWindowView: View {
                         forcedReadingMode: router.pendingForcedReadingMode,
                         landsOnMessage: router.landsOnMessage(in: conversation.id)
                     )
-                    .reportsConversationViewing(conversation.id)
+                    .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
                     .id(conversation.id).avatarPersonIn(conversation: conversation)
                 } else if conversationUnavailable {
                     note(String(localized: "window.detached.unavailable", defaultValue: "Cette conversation n'a pas pu être ouverte.", bundle: .main))
