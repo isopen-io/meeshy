@@ -277,7 +277,7 @@ private struct ComposerRecentAssetTiles: View {
     let onTap: (PHAsset) -> Void
 
     var body: some View {
-        ForEach(limit.map { Array(model.assets.prefix($0)) } ?? model.assets, id: \.localIdentifier) { asset in
+        ForEach(Array(model.assets.prefix(limit ?? RecentMediaStrip.headSampleCount)), id: \.localIdentifier) { asset in
             ComposerRecentAssetTile(asset: asset, model: model, side: side, tint: tint,
                                     rank: attached.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
                                     isBusy: busy == asset.localIdentifier) { onTap(asset) }
