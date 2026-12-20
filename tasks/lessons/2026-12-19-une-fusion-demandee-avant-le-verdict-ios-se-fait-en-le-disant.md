@@ -8,5 +8,11 @@
 - **Quand le porteur demande de fusionner alors que `ios.yml` ou `sdk-tests.yml` tourne encore sur la tête, je fusionne, et je dis dans la même réponse que la compilation n'est pas prouvée.** Ensuite je surveille les deux verdicts jusqu'au bout. Un rouge se corrige sur une branche fusionnée avec `dev`, après avoir vérifié que `dev` ne l'a pas déjà corrigé.
 - **Avant de corriger un rouge sur un contenu déjà fusionné, je fusionne d'abord `origin/dev`.** Le porteur ou une autre session a peut-être déjà poussé la correction, et la doubler crée un conflit.
 
+### Et les témoins qui LISENT la source
+Le même lot a cassé une deuxième garde, que rien n'aurait attrapée à la compilation. `LiveLocationShareOfferTests.test_sheet_offersTheOption_sendsAfterTheShare_andStopsTheLinkedCard` cherche le TEXTE `postLiveCards(to: sent)` dans `ShareMyLocationSheet.swift`, et j'avais changé cet appel. Le porteur l'a corrigé avant la release 1.3.1 (fc33daa, #25053). La passe d'avant avait cassé de la même façon `MediaFormatSourceGuardTests` et la garde de présence des avatars (#25044).
+
+- **Avant de pousser une modification d'un fichier Swift, chercher les témoins qui citent son nom** : `grep -rln "<NomDuFichier>.swift" apps/ios/MeeshyTests packages/MeeshySDK/Tests`. Les relire et les ajuster dans le même commit. Un témoin de source est un `contains` sur du texte : il ne compile pas contre le code, donc seul ce `grep` le trouve avant la CI.
+- **Un fichier neuf passe aussi les balayages globaux** : formateurs locaux (`DateComponentsFormatter`), `MeeshyAvatar(` sans `presenceState:`, `typealias` de fonction `async` sans isolement. Imiter le voisin le plus proche qui passe déjà ces gardes.
+
 ### Pourquoi
 Voir la leçon sœur `2026-12-19-un-lot-ios-sans-compilateur-porte-lui-meme-ce-que-la-ci-verifierait.md`. Le compilateur iOS n'est joignable que par la CI. Tout ce qu'il refuserait doit être prévu par la forme du code.
