@@ -285,11 +285,11 @@ extension MeeshyCircleScale {
         .background(alignment: .topLeading) {
             let link = MeeshyCircleScaleRecipe.ladderLink(rowHeight: rowHeight)
             VStack(spacing: CGFloat(MeeshyCircleScaleRecipe.ladderNodeDiameter)) {
-                ForEach(0..<max(levels.count - 1, 0), id: \.self) { _ in
-                    Capsule()
+                ForEach((0..<max(levels.count - 1, 0)).map {
+                    AsyncRenderRow(id: $0, content: Capsule()
                         .fill(.quaternary)
-                        .frame(width: CGFloat(MeeshyCircleScaleRecipe.ladderLineWidth), height: CGFloat(link.length))
-                }
+                        .frame(width: CGFloat(MeeshyCircleScaleRecipe.ladderLineWidth), height: CGFloat(link.length)))
+                }, content: asyncRenderRowContent)
             }
             .padding(.top, CGFloat(link.firstOffset))
             .padding(.leading, CGFloat((MeeshyCircleScaleRecipe.ladderNodeDiameter

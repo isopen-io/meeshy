@@ -176,7 +176,7 @@ struct ComposerRecordingDot: View {
             .fill(MeeshyColors.error)
             .frame(width: 10, height: 10)
             .opacity(dimmed ? 0.3 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: dimmed)
+            .animation(reduceMotion ? nil : .linear(duration: 0.5).repeatForever(autoreverses: true), value: dimmed)
             .onAppear { dimmed = !reduceMotion }
             .accessibilityHidden(true)
     }
