@@ -1,3 +1,4 @@
+import ImageIO
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
@@ -45,14 +46,54 @@ nonisolated enum KernelIncomingName {
     }
 }
 
-/// Une vignette JPEG ≤ 256 px pour une image (scellée ensuite dans le manifeste).
+/// La vignette JPEG d'une image (grand côté 256 px, jamais agrandie), scellée ensuite dans le manifeste. ImageIO
+/// la lit sans décoder l'image entière (#25159) : la vignette EMBARQUÉE d'une photo quand elle est assez grande,
+/// sinon une version sous-échantillonnée par le décodeur, dans le sens de l'orientation EXIF.
 nonisolated enum KernelThumbnail {
+    static let side = 256
+
     static func make(from data: Data, mimeType: String) -> Data? {
-        guard mimeType.hasPrefix("image/"), let image = UIImage(data: data) else { return nil }
-        let side: CGFloat = 256
-        let scale = min(1, side / max(image.size.width, image.size.height))
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let thumb = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        return thumb.jpegData(compressionQuality: 0.7)
+        let interval = KernelSignpost.begin(.thumbnail)
+        defer { KernelSignpost.end(interval) }
+        guard mimeType.hasPrefix("image/"),
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = thumbnail(of: source) else { return nil }
+        return jpeg(image)
+    }
+
+    private static func thumbnail(of source: CGImageSource) -> CGImage? {
+        let wanted = min(side, longSide(of: source) ?? side)
+        if let embedded = CGImageSourceCreateThumbnailAtIndex(source, 0, options(fromImage: false)),
+           max(embedded.width, embedded.height) >= wanted {
+            return embedded
+        }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options(fromImage: true))
+    }
+
+    private static func options(fromImage: Bool) -> CFDictionary {
+        let origin = fromImage ? kCGImageSourceCreateThumbnailFromImageAlways : kCGImageSourceCreateThumbnailFromImageIfAbsent
+        let options: [CFString: Any] = [
+            origin: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return options as CFDictionary
+    }
+
+    private static func longSide(of source: CGImageSource) -> Int? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return max(width, height)
+    }
+
+    static func jpeg(_ image: CGImage, quality: Double = 0.7) -> Data? {
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 }

@@ -276,12 +276,12 @@ final class MediaSaveCoordinator: ObservableObject {
         defer { isProcessing = false }
         var items: [KernelIncoming] = []
         for request in requests {
-            switch await kernelIncoming(for: request, source: source) {
-            case .success(let incoming): items.append(incoming)
-            case .failure(let message):
-                lastOutcome = .failed(message)
+            let prepared = await kernelIncoming(for: request, source: source)
+            guard case .success(let incoming) = prepared else {
+                lastOutcome = .failed(Self.message(for: prepared))
                 return
             }
+            items.append(incoming)
         }
         kernelBatch = KernelKeepBatch(items: items)
     }
@@ -297,10 +297,11 @@ final class MediaSaveCoordinator: ObservableObject {
         isProcessing = true
         defer { isProcessing = false }
         let now = Date()
-        let prepared = assets.map { Self.galleryIncoming($0, at: now) }
+        var prepared: [KernelPreparation] = []
+        for asset in assets { prepared.append(await Self.galleryIncoming(asset.payload, at: now)) }
         let items = prepared.compactMap { if case .success(let incoming) = $0 { incoming } else { nil } }
-        if let failure = prepared.lazy.compactMap({ if case .failure(let message) = $0 { message } else { nil } }).first {
-            lastOutcome = .failed(failure)
+        if let failure = prepared.first(where: { if case .success = $0 { false } else { true } }) {
+            lastOutcome = .failed(Self.message(for: failure))
             return
         }
         kernelBatch = KernelKeepBatch(items: items)
@@ -314,7 +315,7 @@ final class MediaSaveCoordinator: ObservableObject {
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
-        prepareLocal(files)
+        await prepareLocal(files)
     }
 
     /// **#23117 : un fichier déjà passé par Meeshy**, dont `fetch` pose une copie locale (téléchargée ou lue du
@@ -331,49 +332,75 @@ final class MediaSaveCoordinator: ObservableObject {
             return
         }
         defer { discard(file.url) }
-        prepareLocal([file])
+        await prepareLocal([file])
     }
 
-    private func prepareLocal(_ files: [KernelLocalFile]) {
+    private func prepareLocal(_ files: [KernelLocalFile]) async {
         let now = Date()
         var items: [KernelIncoming] = []
         for file in files {
-            switch Self.localIncoming(file, at: now) {
-            case .success(let incoming): items.append(incoming)
-            case .failure(let message):
-                lastOutcome = .failed(message)
+            let prepared = await Self.localIncoming(file, at: now)
+            guard case .success(let incoming) = prepared else {
+                lastOutcome = .failed(Self.message(for: prepared))
                 return
             }
+            items.append(incoming)
         }
         kernelBatch = KernelKeepBatch(items: items)
     }
 
-    private static func localIncoming(_ file: KernelLocalFile, at date: Date) -> KernelPreparation {
+    /// Hors du fil principal (#25159) : la projection du fichier, le type que ses octets disent et la vignette.
+    @concurrent nonisolated private static func localIncoming(_ file: KernelLocalFile, at date: Date) async -> KernelPreparation {
         do {
             let size = try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
             let data = try Data(contentsOf: file.url, options: .alwaysMapped)
             return .success(KernelIncoming.fromLocalFile(data, file: file, at: date))
         } catch {
-            return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+            return .unavailable
         }
     }
 
-    private static func galleryIncoming(_ asset: RecentMediaAsset, at date: Date) -> KernelPreparation {
-        switch asset.payload {
+    @concurrent nonisolated private static func galleryIncoming(_ payload: RecentMediaAsset.Payload,
+                                                                at date: Date) async -> KernelPreparation {
+        switch payload {
         case .imageData(let data):
-            guard KernelVaultModel.fitsTheKernel(plainSize: data.count) else { return .failure(KernelKeepCopy.tooLarge) }
+            guard KernelVaultModel.fitsTheKernel(plainSize: data.count) else { return .tooLarge }
             return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date))
         case .video(let file):
             defer { FileManager.default.removeItemLogging(at: file, context: "media-save kernel gallery temporary cleanup") }
             do {
                 let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
+                guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
                 let data = try Data(contentsOf: file, options: .alwaysMapped)
                 return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date))
             } catch {
-                return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+                return .unavailable
             }
+        }
+    }
+
+    @concurrent nonisolated private static func conversationIncoming(
+        _ file: URL, kind: AttachmentKind, declaredMimeType: String?, suggestedName: String?,
+        source: KernelKeepSource, at date: Date
+    ) async -> KernelPreparation {
+        do {
+            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
+            let data = try Data(contentsOf: file, options: .alwaysMapped)
+            return .success(KernelIncoming.fromConversation(data, kind: kind, declaredMimeType: declaredMimeType,
+                                                            suggestedName: suggestedName, fileExtension: file.pathExtension,
+                                                            source: source, at: date))
+        } catch {
+            return .unavailable
+        }
+    }
+
+    private static func message(for preparation: KernelPreparation) -> String {
+        switch preparation {
+        case .success: ""
+        case .tooLarge: KernelKeepCopy.tooLarge
+        case .unavailable: MediaSaveError.sourceUnavailable.errorDescription ?? ""
         }
     }
 
@@ -397,22 +424,21 @@ final class MediaSaveCoordinator: ObservableObject {
         pendingKernelChoice = keep
     }
 
-    private enum KernelPreparation {
+    /// Ce que la préparation d'un ajout rend, hors du fil principal ; le message se compose au retour.
+    private nonisolated enum KernelPreparation: Sendable {
         case success(KernelIncoming)
-        case failure(String)
+        case tooLarge
+        case unavailable
     }
 
     private func kernelIncoming(for request: MediaSaveRequest, source: KernelKeepSource) async -> KernelPreparation {
         do {
             let file = try await resolver.resolveLocalFile(for: request)
             defer { AttachmentMediaSaveResolver.discardOwnedTemporary(file) }
-            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
-            let data = try Data(contentsOf: file, options: .mappedIfSafe)
-            return .success(KernelIncoming.fromConversation(data, request: request, fileExtension: file.pathExtension,
-                                                            source: source, at: Date()))
+            return await Self.conversationIncoming(file, kind: request.kind, declaredMimeType: request.mimeType,
+                                                   suggestedName: request.suggestedFileName, source: source, at: Date())
         } catch {
-            return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+            return .unavailable
         }
     }
 

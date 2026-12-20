@@ -30,6 +30,55 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertEqual(already, kept, "une vignette déjà faite ne se refait pas")
     }
 
+    /// L'affiche ne lit qu'une partie de la vidéo (#25159) : l'en-tête, l'index et la première image. Le chargeur
+    /// sert par tranches et AVFoundation annule la demande dès qu'il a ce qu'il lui faut — l'ancien chargeur
+    /// recopiait la vidéo entière à chaque affiche.
+    func test_poster_ofAVideoOfSeveralMegabytes_readsOnlyAPartOfIt() async throws {
+        let data = try await Self.movie(side: 256, frames: 300, bitRate: 24_000_000)
+        XCTAssertGreaterThan(data.count, 16 * KernelMemoryResourceLoader.chunk, "le témoin vaut de nombreuses tranches")
+        let poster = await KernelVideoPoster.poster(from: data, mimeType: "video/mp4")
+        let result = try XCTUnwrap(poster)
+        XCTAssertEqual(result.poster.prefix(3), Data([0xFF, 0xD8, 0xFF]))
+        XCTAssertLessThan(result.servedBytes, data.count / 2, "servi \(result.servedBytes) sur \(data.count) octets")
+    }
+
+    /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul.
+    static func movie(side: Int, frames: Int, bitRate: Int) async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitRate],
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: side, kCVPixelBufferHeightKey as String: side,
+        ])
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        var seed: UInt32 = 0x9E37_79B9
+        for frame in 0..<frames {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, side, side, kCVPixelFormatType_32BGRA, nil, &buffer)
+            guard let buffer else { throw URLError(.cannotCreateFile) }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let words = CVPixelBufferGetDataSize(buffer) / 4
+            let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt32.self)
+            for index in 0..<words {
+                seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5
+                base?[index] = seed
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        return try Data(contentsOf: url)
+    }
+
     /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).
     static func tinyMovie() async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")

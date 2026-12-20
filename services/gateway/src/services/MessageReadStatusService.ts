@@ -1641,7 +1641,8 @@ export class MessageReadStatusService {
    */
   async getMessageReadStatus(
     messageId: string,
-    conversationId: string
+    conversationId: string,
+    options: { readonly viewerUserId: string | null }
   ): Promise<{
     messageId: string;
     totalMembers: number;
@@ -1699,9 +1700,18 @@ export class MessageReadStatusService {
       });
 
       // Filtré EN AMONT : les opt-out disparaissent ainsi du dénominateur
-      // (`totalMembers`) comme du numérateur, sans traitement séparé.
-      const optedOut = await this._loadReadReceiptOptOuts(allParticipants);
-      const participants = allParticipants.filter((p) => !optedOut.has(p.id));
+      // (`totalMembers`) comme du numérateur, sans traitement séparé. Mode
+      // fantôme (#25120) : même loi que la jumelle `getMessageStatusDetails`,
+      // RÉCIPROQUE (un lecteur qui tait sa lecture ne voit que sa ligne, donc
+      // `notSeenBy` ne révèle rien par complément) et FERMÉE sur l'échec.
+      const [readOptOuts, mediaOptOuts] = await Promise.all([
+        nominativeTraceOptOuts(this.prisma, allParticipants, options.viewerUserId, 'read'),
+        nominativeTraceOptOuts(this.prisma, allParticipants, options.viewerUserId, 'mediaConsumption'),
+      ]);
+      const participants = allParticipants.filter((p) => !readOptOuts.has(p.id));
+      const mediaParticipantById = new Map(
+        allParticipants.filter((p) => !mediaOptOuts.has(p.id)).map((p) => [p.id, p])
+      );
 
       // Denominator = active recipients EXCLUDING the sender, by IDENTITY. A
       // blind `participants.length - 1` drops an active recipient when the
@@ -1846,8 +1856,9 @@ export class MessageReadStatusService {
       // lectures de l'audio même si c'est l'auteur qui le lit ») — listened
       // to an audio / watched a video on this message. Read straight from
       // AttachmentStatusEntry (per-user rows the gateway already persists on
-      // consumption). Exposed with the same visibility as receivedBy/readBy —
-      // no extra privacy gate (parity with read receipts).
+      // consumption). Gated by its OWN trace, `mediaConsumption` (#25120) —
+      // which inherits the effective read receipt when unset — exactly like
+      // `getAttachmentStatusDetails`.
       const consumptionEntries = await this.prisma.attachmentStatusEntry.findMany({
         where: {
           messageId,
@@ -1894,7 +1905,7 @@ export class MessageReadStatusService {
       >();
 
       for (const entry of consumptionEntries) {
-        const participant = participantById.get(entry.participantId);
+        const participant = mediaParticipantById.get(entry.participantId);
         if (!participant) continue; // orphan entry — participant deleted/banned/inactive
 
         const listenTrace = parsePlaybackTrace(entry.listenSegments);
@@ -1939,9 +1950,9 @@ export class MessageReadStatusService {
           attachmentId,
           participants,
           // Répartition par langue du média lui-même, calculée sur les SEULS
-          // participants déjà retenus ci-dessus : ceux qui refusent les accusés
-          // de lecture sont sortis en amont et ne doivent pas reparaître par ce
-          // biais.
+          // participants déjà retenus ci-dessus : ceux qui taisent leur
+          // consommation sont sortis en amont et ne doivent pas reparaître par
+          // ce biais.
           languageBreakdown: languageBreakdown(participants),
         })
       );

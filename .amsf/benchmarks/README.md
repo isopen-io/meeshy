@@ -8,3 +8,4 @@ Bancs existants ailleurs dans le dépôt : `translation-benchmark.yml`, `transla
 
 - [`android-ouverture-fil-et-demarrage-s8.md`](android-ouverture-fil-et-demarrage-s8.md) — ouverture d'un fil et démarrage à froid sur le S8, debug et release (#22009, #22012, 2026-12-05).
 - [`android-liste-chats-s8.md`](android-liste-chats-s8.md) — première rangée de la liste Chats au démarrage à froid sur le S8, avant/après (#22174, 2026-12-06).
+- [`kernel-encodage-ios.md`](kernel-encodage-ios.md) — scellement, ouverture, vignette et affiche d'un média ajouté au Kernel, banc du Mac et jumelle XCTest pour l'iPhone, avant/après (#25159, 2026-12-20).

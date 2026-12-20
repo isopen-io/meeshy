@@ -1646,7 +1646,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.participant.findMany.mockResolvedValue(mockMembers);
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue(mockCursors);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.messageId).toBe(testMessageId);
       expect(result.totalMembers).toBe(1); // 2 members - 1 sender = 1
@@ -1660,7 +1660,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.message.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.getMessageReadStatus('nonexistent-id', testConversationId)
+        service.getMessageReadStatus('nonexistent-id', testConversationId, { viewerUserId: null })
       ).rejects.toThrow('Message nonexistent-id not found');
     });
 
@@ -1693,7 +1693,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.participant.findMany.mockResolvedValue(mockMembers);
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue(mockCursors);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       // Should only count non-sender users
       expect(result.receivedCount).toBe(1);
@@ -1743,7 +1743,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.participant.findMany.mockResolvedValue(mockMembers);
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue(mockCursors);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       // Orphan cursor must be skipped, not throw
       expect(result.receivedCount).toBe(1);
@@ -1793,7 +1793,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.receivedBy[0].receivedAt).toEqual(frozenDelivered);
       expect(result.readBy[0].readAt).toEqual(frozenRead);
@@ -1831,7 +1831,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.receivedBy).toHaveLength(1);
       expect(result.receivedBy[0].participantId).toBe(testParticipantId2);
@@ -1863,7 +1863,7 @@ describe('MessageReadStatusService', () => {
       ]);
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.notSeenBy).toHaveLength(1);
       expect(result.notSeenBy[0].participantId).toBe(testParticipantId2);
@@ -1896,7 +1896,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       // Query is scoped to this message — AUTHOR INCLUDED (user 2026-08-18 :
       // « remonter les lectures de l'audio même si c'est l'auteur qui le
@@ -1960,7 +1960,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.attachmentConsumption).toHaveLength(1);
       expect(result.attachmentConsumption[0].participants).toHaveLength(1);
@@ -1994,7 +1994,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.readBy[0].viewedLanguages).toEqual(['fr', 'en']);
       // Un lecteur qui a basculé compte dans CHAQUE version : la somme des
@@ -2024,7 +2024,7 @@ describe('MessageReadStatusService', () => {
         { participantId: testParticipantId2, deliveredAt: readAt, receivedAt: readAt, readAt, viewedLanguages: [] },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.readBy[0].viewedLanguages).toEqual([]);
       expect(result.languageBreakdown).toEqual([]);
@@ -2065,7 +2065,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
       const consumer = result.attachmentConsumption[0].participants[0];
 
       expect(consumer.listenStretchCount).toBe(2);
@@ -2103,7 +2103,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.attachmentConsumption[0].participants[0].viewCount).toBe(3);
     });
@@ -2151,7 +2151,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.attachmentConsumption[0].languageBreakdown).toEqual([
         { language: 'fr', count: 2 },
@@ -2193,7 +2193,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.attachmentConsumption).toHaveLength(1);
       expect(result.attachmentConsumption[0].participants).toHaveLength(2);
@@ -2229,7 +2229,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.attachmentConsumption).toHaveLength(0);
     });
@@ -2257,7 +2257,7 @@ describe('MessageReadStatusService', () => {
         },
       ]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.attachmentConsumption).toHaveLength(0);
     });
@@ -2277,7 +2277,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
       mockPrisma.attachmentStatusEntry.findMany.mockResolvedValue([]);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.attachmentConsumption).toEqual([]);
     });
@@ -3175,7 +3175,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.participant.findMany.mockResolvedValue(mockMembers);
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue(mockCursors);
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       expect(result.totalMembers).toBe(2); // 3 participants minus 1 sender
       expect(result.receivedBy).toHaveLength(1);
@@ -3285,7 +3285,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.message.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.getMessageReadStatus('missing-msg', testConversationId)
+        service.getMessageReadStatus('missing-msg', testConversationId, { viewerUserId: null })
       ).rejects.toThrow('Message missing-msg not found');
     });
 
@@ -4867,7 +4867,7 @@ describe('MessageReadStatusService', () => {
       ]);
       mockPrisma.userPreference.findMany.mockResolvedValue(optOutRows('u-optout'));
 
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+      const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
       // Dénominateur : 3 membres − l'expéditeur − l'opt-out = 1
       expect(result.totalMembers).toBe(1);
@@ -5082,7 +5082,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.messageStatusEntry.findMany.mockResolvedValue([]);
       mockPrisma.attachmentStatusEntry.findMany.mockResolvedValue([]);
 
-      const status = await service.getMessageReadStatus('m1', 'c1');
+      const status = await service.getMessageReadStatus('m1', 'c1', { viewerUserId: null });
       expect(status.totalMembers).toBe(3);
     });
 
@@ -5098,7 +5098,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.messageStatusEntry.findMany.mockResolvedValue([]);
       mockPrisma.attachmentStatusEntry.findMany.mockResolvedValue([]);
 
-      const status = await service.getMessageReadStatus('m1', 'c1');
+      const status = await service.getMessageReadStatus('m1', 'c1', { viewerUserId: null });
       expect(status.totalMembers).toBe(2);
     });
   });
