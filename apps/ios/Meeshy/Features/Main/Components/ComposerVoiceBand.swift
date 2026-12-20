@@ -168,15 +168,18 @@ struct ComposerVoiceCounter<Mark: View>: View {
 
 /// Le point rouge du maintien : relâcher envoie (I1). C'est LUI qui clignote — il n'y a pas un second point à côté.
 struct ComposerRecordingDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var dimmed = false
+
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         Circle()
             .fill(MeeshyColors.error)
             .frame(width: 10, height: 10)
             .opacity(dimmed ? 0.3 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: dimmed)
+            .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: true, reduce: reduceMotion), value: dimmed)
             .onAppear { dimmed = !reduceMotion }
             .accessibilityHidden(true)
     }
