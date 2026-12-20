@@ -69,17 +69,10 @@ extension UniversalComposerBar {
     /// couvre la bande d'onde et la rangée ; verrouillée ou relâchée, la prise les rend (#24624, #24717).
     private var composerRow: some View {
         ZStack(alignment: .bottom) {
-            // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
-            // pose la barre de format AU-DESSUS de la rangée.
+            // Gras, italique, souligné, barré vivent dans le menu système de la sélection (#25078).
             VStack(spacing: 0) {
                 // Une prise y pose son onde (I1, I2) ; pendant le maintien, la plaque la couvre avec la rangée (#24717).
                 if effectiveIsRecording { voiceBand }
-                if showsFormatBar {
-                    ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .padding(.top, MeeshySpacing.xsPlus)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
                 HStack(alignment: .bottom, spacing: ComposerBarMetrics.rowSpacing) {
                     // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1),
                     // et (+) seul, jamais le sticker ni Envoyer (#24546).

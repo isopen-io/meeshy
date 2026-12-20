@@ -62,15 +62,13 @@ final class ComposerRowDragRouteTests: XCTestCase {
         XCTAssertTrue(layout.contains("recordedDuration: effectiveDuration"), "relâcher se juge sur la durée vraiment enregistrée")
     }
 
-    /// #7849 — la barre de format s'empile AU-DESSUS de la rangée : dans le
-    /// `ZStack` de la zone de maintien, la branche de repos est une colonne.
-    func test_theFormatBar_stacksAboveTheRow_neverUnderIt() throws {
+    /// #25078 — la mise en forme vit dans le menu système de la sélection : aucune barre ne se pose plus
+    /// au-dessus de la rangée, là où ce menu paraît et la recouvrait.
+    func test_noFormatBarSitsAboveTheRow_theSelectionMenuCarriesTheEmphases() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
-        let row = try XCTUnwrap(layout.range(of: "ZStack(alignment: .bottom) {"))
-        let tail = layout[row.upperBound...]
-        let formatBar = try XCTUnwrap(tail.range(of: "ComposerFormatBar("))
-        let column = try XCTUnwrap(tail.range(of: "VStack(spacing: 0) {"))
-        XCTAssertLessThan(column.lowerBound, formatBar.lowerBound, "la barre de format et la rangée partagent une colonne")
+        XCTAssertFalse(layout.contains("ComposerFormatBar("), "la barre de format est sous le menu système de la sélection")
+        let field = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.barPath))
+        XCTAssertTrue(field.contains("ComposerSelectionMenu()"), "le champ porte le relais qui ajoute « Mise en forme » au menu")
     }
 
     /// #24360 — la rangée RESTE pendant la prise : la zone de maintien ne perd jamais la vue qui la porte,
