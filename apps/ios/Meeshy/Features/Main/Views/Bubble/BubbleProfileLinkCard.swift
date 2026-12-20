@@ -45,6 +45,8 @@ struct BubbleProfileLinkCard: View {
             LinkPreviewCard(urlString: urlString, accentColor: fallbackAccent, isDark: isDark)
         case .card(let face):
             ProfileLinkCardView(face: face, onOpen: { model.open() }, onWrite: writeAction(for: face))
+                .contentShape(Rectangle())
+                .modifier(OpensCard { model.open() })
         }
     }
 

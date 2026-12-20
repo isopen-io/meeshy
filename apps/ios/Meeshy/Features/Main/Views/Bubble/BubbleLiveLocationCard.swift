@@ -77,6 +77,8 @@ enum BubbleLocationLines {
 
 /// **Le lieu d'une bulle** : la carte en direct quand le message en porte la fenêtre, la carte fixe sinon. Les deux
 /// portent le visage de l'expéditeur et disent, dans leur pied, l'heure de la position montrée (#25010).
+/// Les deux répondent au toucher comme la carte d'une publication (`OpensLocationCard`, #25071) : la carte s'enfonce
+/// et n'ouvre le lieu qu'au toucher franc — jamais au relâché d'un appui long qui a ouvert le menu du message.
 struct BubbleLocationCard: View {
     let place: SharedPlace
     let sender: BubbleLocationSender
@@ -116,6 +118,7 @@ struct BubbleLocationCard: View {
                                                             footnote: .of(phase: nil, sentAt: sentAt, now: sentAt),
                                                             onStop: nil)
                                    })
+            .modifier(OpensLocationCard { onOpen(place) })
     }
 }
 
@@ -165,6 +168,7 @@ struct BubbleLiveLocationCard: View {
                                                             footnote: .of(phase: phase, sentAt: sentAt, now: now),
                                                             onStop: isMe && phase.isLive ? myShare?.stop : nil)
                                    })
+            .modifier(OpensLocationCard { onOpen(shown) })
             .task(id: point) { await places.resolve(at: point, precision: .exact) }
     }
 }

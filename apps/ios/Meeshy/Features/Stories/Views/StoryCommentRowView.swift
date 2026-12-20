@@ -129,7 +129,7 @@ struct StoryCommentRowView: View, Equatable {
                 address: item.place.address,
                 accentColor: comment.authorColor,
                 senderName: comment.author
-            )
+            ).closesForConversationOpening(.place)
         }
         .sheet(isPresented: $translationSheetOpen) {
             CommentTranslationSheet(
