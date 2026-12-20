@@ -87,7 +87,11 @@ struct FeedPostCard: View {
     @State var showCommentsSheet = false
     /// Commentaire auquel la feuille s'ouvre EN RÉPONSE — posé par le glissé
     /// d'un commentaire de l'aperçu (#8582), effacé à la fermeture.
-    @State var commentsReplyTarget: FeedComment?
+    @State private var commentsReplyTargetCell = Indirect<FeedComment?>(wrappedValue: nil)
+    var commentsReplyTarget: FeedComment? {
+        get { commentsReplyTargetCell.wrappedValue }
+        nonmutating set { commentsReplyTargetCell = Indirect(wrappedValue: newValue) }
+    }
     @State var showTranslationSheet = false
     /// La feuille « Vues » de l'auteur — qui a vu, et ce que chacun a fait (#9727).
     @State var showViewersSheet = false

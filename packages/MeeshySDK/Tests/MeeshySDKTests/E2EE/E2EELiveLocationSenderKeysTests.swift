@@ -318,6 +318,58 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone), [])
     }
 
+    /// #25003 (constat R6) : une marque illisible ne s'efface plus (repli ouvert : la numérotation repartait des seuls
+    /// baux). Elle devient un arrêt de la numérotation, pour tous les partages de l'appareil, jusqu'à ce que tout partage
+    /// qu'elle pouvait numéroter soit fini. Un partage arrêté s'efface encore. Mutation qui le fait tomber : la marque
+    /// illisible effacée (`nextEpoch` rendrait 0 tout de suite), ou un arrêt que la purge n'efface jamais.
+    func test_anUnreadableEpochMark_haltsNumbering_untilEveryShareItCouldNumberIsOver() throws {
+        let window = LiveLocationTestShare.window()
+        let aliceIPhone = try device(alice, 3)
+        let author = LiveLocationTestShare.author(alice, 3)
+        let other = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), shareId: LiveLocationTestShare.otherShareId, window: window)
+        _ = try aliceIPhone.keys.distribution(for: other, keeping: nil)
+        let unreadable = UUID().uuidString.lowercased()
+        try aliceIPhone.test.vault.write { try $0.save(Data(#"{"epochNumber":4}"#.utf8), as: .liveLocationEpochMark, unreadable) }
+
+        XCTAssertThrowsError(try aliceIPhone.keys.nextEpoch(of: LiveLocationTestShare.shareId, by: author)) { error in
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .numberingHalted)
+        }
+        let fresh = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: 9, window: window)
+        XCTAssertThrowsError(try aliceIPhone.keys.distribution(for: fresh, keeping: nil)) { error in
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .numberingHalted)
+        }
+        XCTAssertEqual(try rows(.senderKey, of: aliceIPhone).count, 1, "aucune clé neuve sous un arrêt")
+        try aliceIPhone.keys.purgeExpired()
+        try aliceIPhone.keys.forget(shareId: LiveLocationTestShare.otherShareId, of: author)
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone), [unreadable], "l'arrêt reste, l'arrêt d'un partage efface encore sa marque")
+        XCTAssertThrowsError(try aliceIPhone.keys.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author))
+
+        let over = Date().addingTimeInterval(Double(E2EELiveLocationSenderKeys.numberingHaltMs + 60_000) / 1000)
+        let aliceLater = E2EELiveLocationSenderKeys(
+            local: aliceIPhone.test.address, store: aliceIPhone.test.store, vault: aliceIPhone.test.vault, lock: aliceIPhone.test.lock,
+            now: { over }
+        )
+        try aliceLater.purgeExpired()
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone), [], "l'arrêt s'efface quand tout partage qu'il gardait est fini")
+        XCTAssertEqual(try aliceLater.nextEpoch(of: LiveLocationTestShare.shareId, by: author), 0)
+    }
+
+    /// #25003 : le format de la marque d'époque est FIGÉ. Une marque écrite par une version antérieure se relit, un arrêt
+    /// ne se lit jamais comme une marque, et une marque n'écrit que ses six champs. Mutation qui le fait tomber : un champ
+    /// renommé, ou un champ obligatoire ajouté (toutes les marques au coffre deviendraient des arrêts).
+    func test_theEpochMarkFormat_isFrozen() throws {
+        let recorded = Data(#"{"conversationId":"conv1","userId":"a1a1a1a1a1a1a1a1a1a1a1a1","deviceId":3,"shareId":"q1w2e3r4t5y6u7i8o9p0AQ","epoch":7,"erasedAfter":1790000000000}"#.utf8)
+        let mark = E2EELiveLocationEpochMark(
+            conversationId: "conv1", userId: alice, deviceId: 3, shareId: LiveLocationTestShare.shareId, epoch: 7, erasedAfter: 1_790_000_000_000
+        )
+        XCTAssertEqual(E2EELiveLocationMarkRecord(decoding: recorded), E2EELiveLocationMarkRecord.mark(mark))
+        let halt = Data(#"{"haltedUntil":1790000000000}"#.utf8)
+        XCTAssertEqual(E2EELiveLocationMarkRecord(decoding: halt), E2EELiveLocationMarkRecord.halt(E2EELiveLocationNumberingHalt(haltedUntil: 1_790_000_000_000)))
+        XCTAssertNil(E2EELiveLocationMarkRecord(decoding: Data(#"{"epoch":7}"#.utf8)))
+        let written = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(mark)) as? [String: Any]
+        XCTAssertEqual(written.map { Set($0.keys) } ?? [], ["conversationId", "userId", "deviceId", "shareId", "epoch", "erasedAfter"])
+    }
+
     func test_aDistributionIdThatIsNotALowercaseUUIDv4_isRefusedBeforeAnyKeyIsCreated() throws {
         let aliceIPhone = try device(alice, 3)
         let epoch = LiveLocationTestShare.epochKey(distributionId: UUID().uuidString, window: LiveLocationTestShare.window())

@@ -79,6 +79,21 @@ public enum E2EELiveLocationEpochPolicy {
         now - usage.distributedAt >= maxAgeMs - leadMs || usage.sealedPoints >= maxIterations - leadIterations
     }
 
+    // MARK: - La séquence d'un point (#25002)
+
+    /// L'écart entre les `seq` de deux époques consécutives : au-dessus de `maxIterations`, donc aucune `seq` d'une époque
+    /// n'atteint celles de la suivante.
+    public static let sequenceStride: Int64 = 4_096
+
+    /// La `seq` d'un point : son époque fois `sequenceStride`, plus le nombre de points déjà scellés sous elle. Un numéro
+    /// d'époque ne servant qu'une fois et reprenant au-dessus de tout numéro consommé après une relance (#24992), la `seq`
+    /// d'une instance relancée dépasse toute `seq` de la précédente, sans écriture de plus et sans dépendre de l'horloge.
+    /// `nil` hors de `0..<sequenceStride` points scellés : le point ne part pas.
+    public static func sequence(epoch: UInt32, sealedPoints: Int) -> Int64? {
+        guard sealedPoints >= 0, Int64(sealedPoints) < sequenceStride else { return nil }
+        return Int64(epoch) * sequenceStride + Int64(sealedPoints)
+    }
+
     // MARK: - La rétention chez un destinataire (#25000)
 
     /// Les époques d'un partage qu'un destinataire garde au plus, au registre comme au coffre. Une époque plus ancienne

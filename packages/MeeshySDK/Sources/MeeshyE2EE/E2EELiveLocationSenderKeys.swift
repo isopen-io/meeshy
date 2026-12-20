@@ -25,6 +25,9 @@ public enum E2EELiveLocationSenderKeyError: Error, Equatable {
     /// Un numéro d'époque qui ne dépasse pas tout numéro déjà consommé pour ce partage (#24992) : le registre d'un
     /// destinataire refuserait la clé (`staleEpoch`), et ses baux évinceraient l'époque que l'émetteur scelle encore.
     case epochAlreadyUsed
+    /// Une marque d'époque illisible a été trouvée au coffre (#25003) : aucun numéro ne se tire, pour aucun partage de cet
+    /// appareil, jusqu'à ce que tout partage qu'elle pouvait numéroter soit fini (`E2EELiveLocationNumberingHalt`).
+    case numberingHalted
 }
 
 /// Ce qu'une Sender Key de position en direct laisse au coffre À CÔTÉ de sa ligne `senderKey` : son auteur, son
@@ -59,6 +62,14 @@ struct E2EELiveLocationEpochMark: Codable, Equatable, Sendable {
     }
 }
 
+/// Ce qui remplace au coffre une marque d'époque ILLISIBLE (#25003, constat R6 de l'audit de #24992). Effacer la marque
+/// était un repli ouvert : la numérotation repartait des seuls baux, et un numéro déjà consommé pouvait resservir. La
+/// marque illisible ne dit ni son auteur ni son partage, donc la numérotation de TOUS les partages de l'appareil s'arrête
+/// jusqu'à `haltedUntil` : au-delà, tout partage qui existait quand elle a été trouvée est fini, et ne distribue plus.
+struct E2EELiveLocationNumberingHalt: Codable, Equatable, Sendable {
+    let haltedUntil: Int64
+}
+
 /// LES SENDER KEYS de la position en direct (#24660, lot 3b-2) : libsignal `group_cipher` sur le store de l'appareil
 /// (`MeeshySignalProtocolStore`, lignes `senderKey`), sous le verrou inter-processus et dans une transaction.
 ///
@@ -70,7 +81,8 @@ struct E2EELiveLocationEpochMark: Codable, Equatable, Sendable {
 ///
 /// Les numéros d'époque d'un partage de CET appareil ne servent qu'une fois (#24992) : `nextEpoch` rend le numéro au-dessus
 /// de tout ce qui a été consommé, `distribution(for:keeping:)` refuse un numéro déjà consommé et le consomme, et la
-/// marque (`liveLocationEpochMark`) survit à l'effacement de la clé et à la relance de l'app.
+/// marque (`liveLocationEpochMark`) survit à l'effacement de la clé et à la relance de l'app. Une marque illisible arrête
+/// la numérotation (`numberingHalted`) au lieu de s'effacer (#25003).
 ///
 /// Spécification : libsignal `group_cipher` (`group_encrypt`, `group_decrypt`,
 /// `process_sender_key_distribution_message`) ; conception révisée de #24660 (une clé par époque, effacée à l'arrêt).
@@ -108,6 +120,8 @@ public protocol E2EELiveLocationSenderKeysProviding: Sendable {
 public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProviding {
     /// Les époques d'un partage reçu gardées au plus, comme le registre (`LiveLocationKeyLedger.Limits.epochsPerShare`).
     public static let epochsKept = E2EELiveLocationEpochPolicy.receiverEpochsKept
+    /// La durée d'un arrêt de la numérotation : la plus longue fenêtre d'un partage, plus la tolérance d'horloge.
+    static let numberingHaltMs = E2EELiveLocationContract.maxWindowMs + E2EELiveLocationContract.clockToleranceMs
 
     private let local: E2EEDeviceAddress
     private let store: MeeshySignalProtocolStore
@@ -138,8 +152,10 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
     }
 
     public func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? {
-        try underLock { (transaction: any E2EERecordTransaction) throws -> UInt32? in
-            guard let highest = try Self.highestEpoch(of: shareId, by: author, in: transaction) else { return 0 }
+        let at = milliseconds()
+        try ensureNumbering(at: at)
+        return try underLock { (transaction: any E2EERecordTransaction) throws -> UInt32? in
+            guard let highest = try Self.highestEpoch(of: shareId, by: author, at: at, in: transaction) else { return 0 }
             return highest == UInt32.max ? nil : highest + 1
         }
     }
@@ -157,12 +173,21 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
             return MeeshySignalProtocolStore.senderKeyRow(userId: local.userId, deviceId: local.deviceId, distributionId: keptUUID)
         }
         let at = milliseconds()
+        try ensureNumbering(at: at)
         return try underLock { transaction in
-            try Self.consume(lease, in: transaction)
+            try Self.consume(lease, at: at, in: transaction)
             let message = try SenderKeyDistributionMessage(from: ours, distributionId: uuid, store: store, context: transaction)
             try Self.keepOwn(lease, uuid: uuid, sealing: keptRow, at: at, in: transaction)
             return message.serialize()
         }
+    }
+
+    /// Relève l'arrêt de la numérotation dans sa PROPRE transaction : une marque illisible y devient un arrêt écrit, que
+    /// la transaction de la distribution, qui lèvera, n'annule pas. Sans elle, l'horizon de l'arrêt glisserait à chaque
+    /// tentative.
+    private func ensureNumbering(at now: Int64) throws {
+        let halted = try underLock { transaction in try Self.isHalted(at: now, in: transaction) }
+        if halted { throw E2EELiveLocationSenderKeyError.numberingHalted }
     }
 
     public func seal(_ padded: Data, under distributionId: String) throws -> Data {
@@ -202,7 +227,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         for (row, lease) in try Self.leases(in: transaction) where lease.author == author && lease.shareId == shareId {
             try Self.erase(row, in: transaction)
         }
-        for (row, mark) in try Self.marks(in: transaction) where mark.author == author && mark.shareId == shareId {
+        for (row, mark) in try Self.marks(at: milliseconds(), in: transaction) where mark.author == author && mark.shareId == shareId {
             try transaction.remove(.liveLocationEpochMark, row)
         }
     }
@@ -269,29 +294,32 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         for (row, lease) in try leases(in: transaction) where now > lease.erasedAfter {
             try erase(row, in: transaction)
         }
-        for (row, mark) in try marks(in: transaction) where now > mark.erasedAfter {
-            try transaction.remove(.liveLocationEpochMark, row)
+        for entry in try markRecords(at: now, in: transaction) where entry.record.isOver(at: now) {
+            try transaction.remove(.liveLocationEpochMark, entry.row)
         }
     }
 
     // MARK: - Les numéros d'époque
 
     /// Le plus haut numéro consommé pour un partage de `author` : sa marque, ou un bail antérieur à la marque.
-    private static func highestEpoch(of shareId: String, by author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws -> UInt32? {
+    private static func highestEpoch(
+        of shareId: String, by author: LiveLocationAuthor, at now: Int64, in transaction: any E2EERecordTransaction
+    ) throws -> UInt32? {
         let leased = try leases(in: transaction)
             .filter { $0.lease.author == author && $0.lease.shareId == shareId }
             .map { $0.lease.epoch }
-        let marked = try marks(in: transaction)
+        let marked = try marks(at: now, in: transaction)
             .filter { $0.mark.author == author && $0.mark.shareId == shareId }
             .map { $0.mark.epoch }
         return (leased + marked).max()
     }
 
     /// Refuse un numéro déjà consommé, puis le consomme : une seule marque par partage, réécrite à chaque numéro.
-    private static func consume(_ lease: E2EELiveLocationKeyLease, in transaction: any E2EERecordTransaction) throws {
-        let highest = try highestEpoch(of: lease.shareId, by: lease.author, in: transaction)
+    private static func consume(_ lease: E2EELiveLocationKeyLease, at now: Int64, in transaction: any E2EERecordTransaction) throws {
+        try ensureNumbering(at: now, in: transaction)
+        let highest = try highestEpoch(of: lease.shareId, by: lease.author, at: now, in: transaction)
         if let highest, lease.epoch <= highest { throw E2EELiveLocationSenderKeyError.epochAlreadyUsed }
-        let existing = try marks(in: transaction).filter { $0.mark.author == lease.author && $0.mark.shareId == lease.shareId }
+        let existing = try marks(at: now, in: transaction).filter { $0.mark.author == lease.author && $0.mark.shareId == lease.shareId }
         for (stale, _) in existing.dropFirst() {
             try transaction.remove(.liveLocationEpochMark, stale)
         }
@@ -303,18 +331,42 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         try transaction.save(try JSONEncoder().encode(mark), as: .liveLocationEpochMark, row)
     }
 
-    /// Une marque illisible s'efface : elle ne s'effacerait jamais sinon.
-    private static func marks(in transaction: any E2EERecordTransaction) throws -> [(row: String, mark: E2EELiveLocationEpochMark)] {
-        var marks: [(row: String, mark: E2EELiveLocationEpochMark)] = []
+    /// Lève `numberingHalted` tant qu'un arrêt de la numérotation court.
+    private static func ensureNumbering(at now: Int64, in transaction: any E2EERecordTransaction) throws {
+        if try isHalted(at: now, in: transaction) { throw E2EELiveLocationSenderKeyError.numberingHalted }
+    }
+
+    private static func isHalted(at now: Int64, in transaction: any E2EERecordTransaction) throws -> Bool {
+        try markRecords(at: now, in: transaction).contains { entry in
+            guard case .halt(let halt) = entry.record else { return false }
+            return now <= halt.haltedUntil
+        }
+    }
+
+    private static func marks(at now: Int64, in transaction: any E2EERecordTransaction) throws -> [(row: String, mark: E2EELiveLocationEpochMark)] {
+        try markRecords(at: now, in: transaction).compactMap { entry -> (row: String, mark: E2EELiveLocationEpochMark)? in
+            guard case .mark(let mark) = entry.record else { return nil }
+            return (entry.row, mark)
+        }
+    }
+
+    /// Les lignes `liveLocationEpochMark` : des marques, et des arrêts de la numérotation. Une ligne illisible devient un
+    /// arrêt, réécrit à sa place : jamais effacée, elle ne laisse aucun numéro resservir (#25003).
+    private static func markRecords(
+        at now: Int64, in transaction: any E2EERecordTransaction
+    ) throws -> [(row: String, record: E2EELiveLocationMarkRecord)] {
+        var records: [(row: String, record: E2EELiveLocationMarkRecord)] = []
         for row in try transaction.keys(of: .liveLocationEpochMark) {
             guard let data = try transaction.load(.liveLocationEpochMark, row) else { continue }
-            guard let mark = try? JSONDecoder().decode(E2EELiveLocationEpochMark.self, from: data) else {
-                try transaction.remove(.liveLocationEpochMark, row)
+            if let record = E2EELiveLocationMarkRecord(decoding: data) {
+                records.append((row, record))
                 continue
             }
-            marks.append((row, mark))
+            let halt = E2EELiveLocationNumberingHalt(haltedUntil: now + numberingHaltMs)
+            try transaction.save(try JSONEncoder().encode(halt), as: .liveLocationEpochMark, row)
+            records.append((row, .halt(halt)))
         }
-        return marks
+        return records
     }
 
     /// Un bail illisible s'efface avec sa clé : une clé sans bail lisible ne s'effacerait jamais.
@@ -341,5 +393,29 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
             throw E2EELiveLocationSenderKeyError.invalidDistributionId
         }
         return uuid
+    }
+}
+
+/// Une ligne `liveLocationEpochMark` lisible : une marque d'époque, ou un arrêt de la numérotation. Les deux formes sont
+/// disjointes : une marque n'a pas `haltedUntil`, un arrêt n'a aucun champ d'une marque.
+enum E2EELiveLocationMarkRecord: Equatable, Sendable {
+    case mark(E2EELiveLocationEpochMark)
+    case halt(E2EELiveLocationNumberingHalt)
+
+    init?(decoding data: Data) {
+        if let mark = try? JSONDecoder().decode(E2EELiveLocationEpochMark.self, from: data) {
+            self = .mark(mark)
+        } else if let halt = try? JSONDecoder().decode(E2EELiveLocationNumberingHalt.self, from: data) {
+            self = .halt(halt)
+        } else {
+            return nil
+        }
+    }
+
+    func isOver(at now: Int64) -> Bool {
+        switch self {
+        case .mark(let mark): now > mark.erasedAfter
+        case .halt(let halt): now > halt.haltedUntil
+        }
     }
 }
