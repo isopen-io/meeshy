@@ -51,8 +51,8 @@ final class OutboxUnknownKindPurgeTests: XCTestCase {
     /// Écrit une ligne d'outbox en SQL, sans passer par `OutboxRecord` — c'est
     /// la seule façon de produire un `kind` que l'énumération ne porte pas,
     /// donc la seule façon de reproduire ce qu'une version antérieure a gravé.
-    private func engraveRow(kind: String, id: String) throws {
-        try pool.write { db in
+    private func engraveRow(kind: String, id: String) async throws {
+        try await pool.write { db in
             try db.execute(sql: """
                 INSERT INTO outbox
                     (id, kind, conversationId, messageLocalId, clientMessageId,
@@ -67,8 +67,8 @@ final class OutboxUnknownKindPurgeTests: XCTestCase {
         }
     }
 
-    private func remainingIds() throws -> Set<String> {
-        try pool.read { db in
+    private func remainingIds() async throws -> Set<String> {
+        try await pool.read { db in
             Set(try String.fetchAll(db, sql: "SELECT id FROM outbox"))
         }
     }
@@ -78,13 +78,16 @@ final class OutboxUnknownKindPurgeTests: XCTestCase {
     /// Le témoin du MÉCANISME, pas du correctif. Sans lui, rien ne dit
     /// pourquoi la purge doit être en SQL brut : on croirait qu'une ligne
     /// indécodable est simplement ignorée par GRDB.
-    func test_fetchAll_throwsAsSoonAsOneRowCarriesAnUnknownKind() throws {
-        try engraveRow(kind: "createConversation", id: "ob_retired")
+    func test_fetchAll_throwsAsSoonAsOneRowCarriesAnUnknownKind() async throws {
+        try await engraveRow(kind: "createConversation", id: "ob_retired")
 
-        XCTAssertThrowsError(
-            try pool.read { db in try OutboxRecord.fetchAll(db) },
-            "un `kind` inconnu doit faire LEVER le fetchAll — c'est la panne que la purge évite"
-        )
+        do {
+            _ = try await pool.read { db in try OutboxRecord.fetchAll(db) }
+            XCTFail("un `kind` inconnu doit faire LEVER le fetchAll — c'est la panne que la purge évite")
+        } catch {
+            // Attendu : c'est exactement ce que `OutboxFlusher` attrape et
+            // journalise, en rendant un lot vide.
+        }
     }
 
     // MARK: - Les deux genres retirés
@@ -97,13 +100,14 @@ final class OutboxUnknownKindPurgeTests: XCTestCase {
     }
 
     func test_bootRecovery_discardsARowWhoseKindWasRetired() async throws {
-        try engraveRow(kind: "createConversation", id: "ob_cc")
-        try engraveRow(kind: "repostStory", id: "ob_rs")
+        try await engraveRow(kind: "createConversation", id: "ob_cc")
+        try await engraveRow(kind: "repostStory", id: "ob_rs")
 
         let report = try await queue.bootRecovery()
 
+        let remaining = try await remainingIds()
         XCTAssertEqual(report.unknownKindDiscarded, 2)
-        XCTAssertTrue(try remainingIds().isEmpty)
+        XCTAssertTrue(remaining.isEmpty)
     }
 
     // MARK: - L'ensemble se DÉRIVE, il ne se récite pas
@@ -113,12 +117,13 @@ final class OutboxUnknownKindPurgeTests: XCTestCase {
     /// build SAIT lire. C'est ce qui la rend valable pour le retrait suivant,
     /// sans migration neuve ni rappel à tenir.
     func test_bootRecovery_discardsAKindNoVersionEverShipped() async throws {
-        try engraveRow(kind: "someKindFromAnotherTimeline", id: "ob_future")
+        try await engraveRow(kind: "someKindFromAnotherTimeline", id: "ob_future")
 
         let report = try await queue.bootRecovery()
 
+        let remaining = try await remainingIds()
         XCTAssertEqual(report.unknownKindDiscarded, 1)
-        XCTAssertTrue(try remainingIds().isEmpty)
+        XCTAssertTrue(remaining.isEmpty)
     }
 
     // MARK: - Ce que la purge PROTÈGE
@@ -130,11 +135,11 @@ final class OutboxUnknownKindPurgeTests: XCTestCase {
             OfflineQueueItem(conversationId: "conv-1", content: "pas encore parti",
                              clientMessageId: "cid_healthy_\(UUID().uuidString.lowercased())")
         )
-        try engraveRow(kind: "createConversation", id: "ob_poison")
+        try await engraveRow(kind: "createConversation", id: "ob_poison")
 
         _ = try await queue.bootRecovery()
 
-        let rows = try pool.read { db in try OutboxRecord.fetchAll(db) }
+        let rows = try await pool.read { db in try OutboxRecord.fetchAll(db) }
         XCTAssertEqual(rows.count, 1, "la ligne saine survit, la ligne empoisonnée est partie")
         XCTAssertEqual(rows.first?.kind, .sendMessage)
         XCTAssertEqual(rows.first?.status, .pending, "et elle est toujours à envoyer")
@@ -150,7 +155,8 @@ final class OutboxUnknownKindPurgeTests: XCTestCase {
 
         let report = try await queue.bootRecovery()
 
+        let remaining = try await remainingIds()
         XCTAssertEqual(report.unknownKindDiscarded, 0)
-        XCTAssertEqual(try remainingIds().count, 1)
+        XCTAssertEqual(remaining.count, 1)
     }
 }

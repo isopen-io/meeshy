@@ -290,15 +290,17 @@ final class NewConversationViewModel: ObservableObject {
     /// user-readable error message (no `try?` masking the underlying
     /// network failure, per the audit's gestion-d-erreur findings).
     ///
-    /// Deliberately NOT routed through the `.createConversation` outbox kind
-    /// (`OutboxDispatcher.dispatchCreateConversation`) despite that kind
-    /// existing and never being enqueued anywhere ("OutboxKinds morts"): the outbox is fire-and-forget/eventually
-    /// consistent — its dispatcher discards the POST response body — while
-    /// this call site needs the created `MeeshyConversation` SYNCHRONOUSLY
-    /// to navigate the user into it. Reconciling/removing the dead kind
-    /// belongs to whichever lane owns `OutboxDispatcher.swift` /
-    /// `OutboxRecord.swift` (settings-profile / offline-instant in the
-    /// audit backlog) — out of scope here to avoid touching those files.
+    /// Deliberately NOT routed through the outbox: the outbox is
+    /// fire-and-forget/eventually consistent — its dispatcher discards the POST
+    /// response body — while this call site needs the created
+    /// `MeeshyConversation` SYNCHRONOUSLY to navigate the user into it.
+    ///
+    /// Un genre `.createConversation` a existé pour cela, déclaré, dispatché et
+    /// enfilé par personne. **Il est RETIRÉ (#24931)**, et c'est cette raison-ci
+    /// qui l'a décidé : tant que l'écran a besoin de l'objet créé, il n'y a pas
+    /// de création de conversation hors ligne à enfiler. Une ligne gravée par
+    /// une version antérieure est jetée au démarrage
+    /// (`OutboxUnknownKindPurge`).
     func createConversation(
         selectedUsers: [SearchedUser],
         groupTitle: String,

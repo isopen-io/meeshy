@@ -267,12 +267,6 @@ struct OutboxUIItemMappingTests {
         #expect(item.iconKind == .image)
     }
 
-    @Test func test_from_repostStory_returnsStoryKind() {
-        let r = record(kind: .repostStory, payload: Data())
-        let item = OutboxUIItem.from(record: r)
-        #expect(item.kind == .story)
-    }
-
     @Test func test_from_markAsRead_returnsOtherKind() {
         let r = record(kind: .markAsRead, payload: Data())
         let item = OutboxUIItem.from(record: r)

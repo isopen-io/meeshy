@@ -41,7 +41,6 @@ public enum OutboxKind: String, Codable, CaseIterable, Sendable {
     case respondFriendRequest
     case blockUser
     case unblockUser
-    case createConversation
     /// title, description, avatar — see `UpdateConversationPayload`.
     case updateConversation
     /// Le corps de `PATCH /users/me` en OCTETS, plus l'avatar à part — see
@@ -53,13 +52,15 @@ public enum OutboxKind: String, Codable, CaseIterable, Sendable {
     /// payload (`PublishStoryPayload`) holds the offline-queue item id so
     /// the slide snapshot stays in its current JSON file for now.
     case publishStory
-    case repostStory
     case createPost
     /// Fil rouge du repost (lot 7, tâche 7.5) — porte `POST /posts/:id/repost`,
-    /// PAS `.repostStory` (`RepostStoryPayload`, porte `targetConversationId`,
-    /// un repost PRIVÉ en conversation — un autre geste) ni `.createPost` avec
-    /// `repostOfId` (porte 3, cross-format, distincte de la republication
-    /// simple). Voir `RepostPostPayload`. `targetType` y voyage OBLIGATOIRE
+    /// PAS `.createPost` avec `repostOfId` (porte 3, cross-format, distincte de
+    /// la republication simple). Voir `RepostPostPayload`. Un troisième genre,
+    /// `.repostStory`, a porté un repost PRIVÉ en conversation : il est retiré
+    /// (#24932), aucune cible ne produisant sa charge — repartager une story
+    /// dans une conversation passe par `.sendMessage`.
+    ///
+    /// `targetType` y voyage OBLIGATOIRE
     /// (Loi 5 — « le repost miroite », spec 2026-08-23 §Loi 5) : jamais laissé
     /// au repli serveur `?? PostType.POST`, qui transforme silencieusement
     /// une source éphémère en post permanent.
@@ -203,12 +204,10 @@ extension OutboxKind {
             return true
         case .sendMessage,
              .editMessage,
-             .createConversation,
              .updateConversation,
              .updateProfile,
              .updateSettings,
              .publishStory,
-             .repostStory,
              .createPost,
              .repostPost,
              .createComment:

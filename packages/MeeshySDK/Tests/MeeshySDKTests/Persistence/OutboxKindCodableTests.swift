@@ -22,12 +22,16 @@ final class OutboxKindCodableTests: XCTestCase {
     func test_outboxKind_rawValue_isStable() {
         // Persistence layer relies on raw values (outbox row `kind` column).
         // Lock them down — renaming a case is a migration, not a refactor.
+        // `createConversation` et `repostStory` ont quitté cet ensemble
+        // (#24931, #24932) : le retrait d'un cas est gardé par
+        // `OutboxUnknownKindPurgeTests`, qui prouve qu'une ligne gravée avec
+        // l'un d'eux se jette au démarrage au lieu de geler la file.
         let expected: Set<String> = [
             "sendMessage", "sendReaction", "editMessage", "deleteMessage",
             "markAsRead", "sendFriendRequest", "respondFriendRequest",
-            "blockUser", "unblockUser", "createConversation",
+            "blockUser", "unblockUser",
             "updateConversation", "updateProfile", "updateSettings",
-            "publishStory", "repostStory", "createPost",
+            "publishStory", "createPost",
             "toggleLikePost", "createComment", "deleteComment",
             "toggleLikeComment", "repostPost"
         ]
@@ -169,19 +173,6 @@ final class OutboxKindCodableTests: XCTestCase {
         XCTAssertEqual(d.targetUserId, "u")
     }
 
-    func test_createConversation_roundTrips() throws {
-        let p = CreateConversationPayload(
-            clientMutationId: "cmid_cc",
-            type: "group",
-            title: "Team",
-            participantIds: ["u1", "u2", "u3"]
-        )
-        let d = try roundTrip(p)
-        XCTAssertEqual(d.type, "group")
-        XCTAssertEqual(d.title, "Team")
-        XCTAssertEqual(d.participantIds, ["u1", "u2", "u3"])
-    }
-
     func test_updateConversation_roundTrips() throws {
         let p = UpdateConversationPayload(
             clientMutationId: "cmid_uc",
@@ -233,20 +224,9 @@ final class OutboxKindCodableTests: XCTestCase {
         XCTAssertEqual(d.offlineQueueItemId, "ofq-1")
     }
 
-    func test_repostStory_roundTrips() throws {
-        let p = RepostStoryPayload(
-            clientMutationId: "cmid_rs",
-            originalStoryId: "s1",
-            targetConversationId: "c1"
-        )
-        let d = try roundTrip(p)
-        XCTAssertEqual(d.originalStoryId, "s1")
-        XCTAssertEqual(d.targetConversationId, "c1")
-    }
-
-    /// Fil rouge du repost (lot 7, tâche 7.5) — `.repostPost`, distinct de
-    /// `.repostStory` (`RepostStoryPayload`, repost privé en conversation)
-    /// juste au-dessus.
+    /// Fil rouge du repost (lot 7, tâche 7.5) — `.repostPost`. Un genre voisin,
+    /// `.repostStory`, portait un repost privé en conversation : retiré en
+    /// #24932, personne ne le produisant.
     func test_repostPost_roundTrips() throws {
         let p = RepostPostPayload(
             clientMutationId: "cmid_rp",

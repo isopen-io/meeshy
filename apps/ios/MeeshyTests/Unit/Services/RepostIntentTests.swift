@@ -95,8 +95,8 @@ final class RepostIntentTests: XCTestCase {
         XCTAssertEqual(file.enqueueCalls.count, 1)
         XCTAssertEqual(
             file.enqueueCalls.first?.kind, .repostPost,
-            "Le kind est `.repostPost` — jamais `.repostStory`, dont le payload porte `targetConversationId` "
-                + "et décrit un repost PRIVÉ en conversation, un autre geste."
+            "Le kind est `.repostPost` — jamais le genre `.repostStory`, retiré en #24932, qui portait "
+                + "un repost PRIVÉ en conversation : un autre geste."
         )
     }
 
@@ -448,7 +448,7 @@ final class RepostIntentTests: XCTestCase {
         )
         XCTAssertEqual(
             file.hasUnsentRowCalls.map(\.kind), [.repostPost],
-            "La question porte sur le kind `.repostPost` — jamais sur `.repostStory` (un repost PRIVÉ en "
+            "La question porte sur le kind `.repostPost` — jamais sur le genre retiré `.repostStory` (un repost PRIVÉ en "
                 + "conversation, un autre geste) ni sur `.createPost` avec `repostOfId`."
         )
         XCTAssertEqual(

@@ -122,26 +122,6 @@ public struct MarkAsReadPayload: Codable, Sendable, Equatable {
     }
 }
 
-public struct CreateConversationPayload: Codable, Sendable, Equatable {
-    public let clientMutationId: String
-    /// One of `"direct" | "group" | "community"` — mirrors `CommonSchemas.conversationType`.
-    public let type: String
-    public let title: String?
-    public let participantIds: [String]
-
-    public init(
-        clientMutationId: String,
-        type: String,
-        title: String?,
-        participantIds: [String]
-    ) {
-        self.clientMutationId = clientMutationId
-        self.type = type
-        self.title = title
-        self.participantIds = participantIds
-    }
-}
-
 public struct UpdateConversationPayload: Codable, Sendable, Equatable {
     public let clientMutationId: String
     public let conversationId: String
@@ -308,27 +288,9 @@ public struct PublishStoryPayload: Codable, Sendable, Equatable {
     }
 }
 
-public struct RepostStoryPayload: Codable, Sendable, Equatable {
-    public let clientMutationId: String
-    public let originalStoryId: String
-    /// `nil` = public repost ; non-nil = private repost into a conversation.
-    public let targetConversationId: String?
-
-    public init(
-        clientMutationId: String,
-        originalStoryId: String,
-        targetConversationId: String?
-    ) {
-        self.clientMutationId = clientMutationId
-        self.originalStoryId = originalStoryId
-        self.targetConversationId = targetConversationId
-    }
-}
-
 /// Fil rouge du repost (lot 7, tâche 7.5) — payload du kind `.repostPost`,
 /// pour `POST /posts/:postId/repost` (repost PUBLIC, sur le fil). Distinct de
-/// `RepostStoryPayload` (repost PRIVÉ dans une conversation, `targetConversationId`)
-/// et de `CreatePostPayload` (porte 3 — `POST /posts { repostOfId }`, un autre
+/// `CreatePostPayload` (porte 3 — `POST /posts { repostOfId }`, un autre
 /// mécanisme serveur, cf. `PostService.repostPost` vs `PostService.createPost`).
 public struct RepostPostPayload: Codable, Sendable, Equatable {
     public let clientMutationId: String

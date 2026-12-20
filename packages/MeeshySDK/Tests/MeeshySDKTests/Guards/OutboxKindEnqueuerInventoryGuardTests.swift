@@ -79,16 +79,20 @@ final class OutboxKindEnqueuerInventoryGuardTests: XCTestCase {
         let reason: String
     }
 
-    private static let noProductionEnqueuer: [OutboxKind: Orphan] = [
-        .createConversation: Orphan(
-            issue: 24931,
-            reason: "`NewConversationViewModel` DÉCLARE le choix sur place : l'écran a besoin de la `MeeshyConversation` créée SYNCHRONEMENT pour y naviguer, et le dispatcher jette le corps de la réponse. La raison est juste ; le genre reste à retirer avec sa migration"
-        ),
-        .repostStory: Orphan(
-            issue: 24932,
-            reason: "`RepostStoryPayload` porte un `targetConversationId` qu'aucune cible ne produit (`StoryRepostDestination` n'a que `.story`, `.post`, `.reel`) ; les trois gestes voisins sont servis par `.repostPost`, `StoryPublishQueue` et `.sendMessage`. La branche du dispatcher lève un 501 en disant « a programming error »"
-        ),
-    ]
+    /// **VIDE depuis #24931 et #24932, et c'est un état, pas un oubli.** Les
+    /// deux seuls orphelins — `.createConversation` et `.repostStory` — ont été
+    /// RETIRÉS plutôt qu'enfilés : personne ne les enfilait depuis l'origine, et
+    /// aucun geste produit ne les réclamait (créer une conversation a besoin de
+    /// l'objet créé pour y naviguer ; repartager une story dans une conversation
+    /// passe par `.sendMessage`). Leur retrait est gardé par
+    /// `OutboxUnknownKindPurgeTests` — un `rawValue` est un identifiant STABLE
+    /// sur disque, donc le retirer est une purge, pas un `sed`.
+    ///
+    /// Un cas neuf qui n'a pas d'enfileur revient ici, avec son issue. Ce qui ne
+    /// doit PAS revenir est une entrée pour un genre que le balayage trouve
+    /// enfilé : la propriété de totalité ci-dessous la refuse, parce qu'une
+    /// dette soldée qui reste écrite fait manquer la suivante.
+    private static let noProductionEnqueuer: [OutboxKind: Orphan] = [:]
 
     // MARK: - Totalité
 
@@ -159,6 +163,12 @@ final class OutboxKindEnqueuerInventoryGuardTests: XCTestCase {
     /// Une dette déclarée porte son issue et sa raison, et le balayage confirme
     /// qu'elle est bien une dette. Une entrée qu'on garde « au cas où » ferait
     /// de cet inventaire une liste d'exemptions, qui ne rougit jamais.
+    ///
+    /// **L'inventaire étant VIDE depuis #24931/#24932, cette boucle n'affirme
+    /// aujourd'hui RIEN** — et c'est dit plutôt que laissé à constater : une
+    /// boucle qui ne tourne sur rien reste verte, donc elle ne peut pas servir
+    /// de preuve. Ce qui garde le dépôt dans cet état est la propriété de
+    /// TOTALITÉ ci-dessus, dont le corpus est `OutboxKind.allCases`.
     func test_everyDeclaredOrphanIsTrulyWithoutAnEnqueuer() throws {
         let sweep = try OutboxEnqueuerSweep()
 

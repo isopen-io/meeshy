@@ -152,8 +152,7 @@ final class OfflineQueueUnsentRowTests: XCTestCase {
         )
     }
 
-    /// 6. **Le KIND fait partie de la question.** Une ligne `.repostStory`
-    ///    (repost PRIVÉ en conversation, un autre geste) ou `.toggleLikePost`
+    /// 6. **Le KIND fait partie de la question.** Une ligne `.toggleLikePost`
     ///    rangée sous la même ancre ne dit rien d'une republication publique.
     ///    Sans ce témoin, un filtre aveugle au kind passerait au vert en
     ///    retenant des gestes qui n'ont rien à voir.
