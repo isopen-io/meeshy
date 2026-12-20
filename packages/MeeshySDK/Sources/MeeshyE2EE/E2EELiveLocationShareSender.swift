@@ -71,7 +71,8 @@ public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
 /// tourne aussitôt et le point repart une fois sous la nouvelle.
 ///
 /// À l'arrêt, les Sender Keys de cet appareil pour le partage s'effacent AVANT que l'arrêt ne parte : un arrêt perdu
-/// laisse des destinataires qui attendent, jamais une clé qui scelle encore.
+/// laisse des destinataires qui attendent, jamais une clé qui scelle encore. L'arrêt est relu en tête de chaque tour de
+/// `send` (#25041) : un arrêt survenu pendant un relais refusé ne laisse partir aucune clé.
 ///
 /// Un numéro d'époque ne sert qu'une fois (#24992) : il est tiré du coffre à CHAQUE tentative (`nextEpoch`), donc au-dessus
 /// de tout ce qu'une instance précédente ou une remise échouée a consommé. Une clé dont la remise a échoué s'efface, et
@@ -155,8 +156,10 @@ public actor E2EELiveLocationShareSender {
         isSending = true
         defer { isSending = false }
         for _ in 0..<2 {
-            guard try await settleEpoch() else { return .skipped(.awaitingKey) }
             guard !isStopped else { return try ended() }
+            let settled = try await settleEpoch()
+            guard !isStopped else { return try ended() }
+            guard settled else { return .skipped(.awaitingKey) }
             guard !membersChanged else { continue }
             guard var epoch = current else { return .skipped(.ended) }
             guard let sequence = E2EELiveLocationEpochPolicy.sequence(epoch: epoch.usage.epoch, sealedPoints: epoch.usage.sealedPoints),
@@ -285,7 +288,7 @@ public actor E2EELiveLocationShareSender {
         }
     }
 
-    /// Un arrêt survenu pendant une remise : la clé qu'elle a pu créer s'efface aussi.
+    /// Un arrêt survenu pendant une remise ou un relais : la clé qu'une remise a pu créer s'efface aussi.
     private func ended() throws -> E2EELiveLocationSendOutcome {
         current = nil
         next = nil

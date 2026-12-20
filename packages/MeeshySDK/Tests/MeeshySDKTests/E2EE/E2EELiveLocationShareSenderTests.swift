@@ -121,11 +121,20 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         private let lock = NSLock()
         private var mismatches = 0
         private var requests: [E2EELiveLocationPointRequestBody] = []
+        private var duringRelay: (@Sendable () async -> Void)?
 
         func refuse(times: Int) { lock.withLock { mismatches = times } }
         var relayed: [E2EELiveLocationPointRequestBody] { lock.withLock { requests } }
+        /// Ce qui se passe PENDANT le prochain relais : l'émetteur est suspendu, son acteur reste ouvert.
+        func duringNextRelay(_ action: @escaping @Sendable () async -> Void) { lock.withLock { duringRelay = action } }
 
         func relay(_ point: E2EELiveLocationPointRequestBody, conversationId: String) async throws -> E2EELiveLocationPointReceipt {
+            if let action = lock.withLock({ () -> (@Sendable () async -> Void)? in
+                defer { duringRelay = nil }
+                return duringRelay
+            }) {
+                await action()
+            }
             let refuses = lock.withLock { () -> Bool in
                 requests.append(point)
                 guard mismatches > 0 else { return false }
@@ -321,6 +330,25 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
         XCTAssertEqual(outcome, .skipped(.audienceUnresolved))
         XCTAssertEqual(bench.points.relayed.count, 2)
+    }
+
+    /// #25041 (constat F5) : un arrêt survenu pendant un relais refusé en 409 ne distribue aucune clé. Le premier point a
+    /// été relayé sous la clé 0, donc le délai ne retient pas la rotation qui suit le 409. Mutation qui le fait tomber :
+    /// `isStopped` testé après `settleEpoch()` seulement (l'ancienne boucle) ; la rotation voit `current == nil` et
+    /// distribue une clé après l'arrêt.
+    func test_aStopWhileARefusedPointIsInFlight_distributesNoKeyAfterTheStop() async throws {
+        let bench = makeBench()
+        _ = try await bench.sender.send(fix)
+        let sender = bench.sender
+        bench.points.refuse(times: 1)
+        bench.points.duringNextRelay { try? await sender.stop() }
+
+        let outcome = try await bench.sender.send(fix)
+
+        XCTAssertEqual(outcome, .skipped(.ended))
+        XCTAssertEqual(keys(bench).count, 1, "aucune clé ne part après l'arrêt")
+        XCTAssertEqual(bench.points.relayed.count, 2, "le point refusé ne repart pas")
+        XCTAssertTrue(bench.courier.signals.contains { if case .stop = $0 { return true } else { return false } })
     }
 
     func test_aKeyThatCouldNotBeDelivered_sealsNoPoint() async throws {

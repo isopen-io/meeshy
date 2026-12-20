@@ -111,4 +111,14 @@ public enum E2EELiveLocationEpochPolicy {
         guard room > 0 else { return older }
         return Array(older[1..<(older.count - room + 1)])
     }
+
+    /// Ce qu'une clé neuve évince parmi TOUTES les époques gardées de son partage (`kept`, de la plus ancienne à la plus
+    /// récente, sans elle), quand il n'en reste de place que pour `room`. La borne est DURE (#25041, constat F4) : une clé
+    /// qui arrive sous toutes les gardées (`arrivingFirst`, un auteur qui rejoue des numéros bas après la relance du
+    /// registre) n'a aucune plus ancienne à protéger, et ce sont les plus basses des gardées qui partent. Sinon, la règle
+    /// de `evictedOnOverflow`.
+    static func evictedOnArrival<Element>(_ kept: [Element], arrivingFirst: Bool, room: Int) -> [Element] {
+        guard arrivingFirst else { return evictedOnOverflow(kept, room: room) }
+        return Array(kept.prefix(max(kept.count - max(room, 0), 0)))
+    }
 }

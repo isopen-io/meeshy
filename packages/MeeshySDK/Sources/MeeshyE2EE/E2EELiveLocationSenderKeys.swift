@@ -76,7 +76,7 @@ struct E2EELiveLocationNumberingHalt: Codable, Equatable, Sendable {
 /// Chaque Sender Key, la sienne comme celle d'un autre, porte un BAIL (`liveLocationKeyLease`) : elle s'efface à l'arrêt
 /// de son partage et à l'échéance du partage plus la durée de garde. L'émetteur ne garde que l'époque sous laquelle il
 /// scelle et la neuve (#25001). Un destinataire garde une époque jusqu'au premier point admis sous une plus récente, et
-/// au plus `E2EELiveLocationEpochPolicy.receiverEpochsKept` (#25000). Une clé saisie après son effacement ne lit plus
+/// au plus `E2EELiveLocationEpochPolicy.receiverEpochsKept` par partage, borne dure (#25000, #25041). Une clé saisie après son effacement ne lit plus
 /// rien de la trajectoire (une fois le journal de la base reporté et tronqué : `E2EERecordVaultProviding.compact`).
 ///
 /// Les numéros d'époque d'un partage de CET appareil ne servent qu'une fois (#24992) : `nextEpoch` rend le numéro au-dessus
@@ -268,17 +268,18 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         try purge(at: now, in: transaction)
     }
 
-    /// Range le bail d'une clé REÇUE et efface ce qui a expiré. Une époque plus ancienne ne s'efface pas ici, sauf au-delà
-    /// de `epochsKept` (#25000) : la plus ancienne reste, celles du milieu partent. Le premier point admis sous une plus
-    /// récente efface les anciennes (`forget(shareId:of:before:)`). Le bail qu'il vient d'écrire, et toute époque de
-    /// numéro supérieur, ne sont jamais évincés ici (#24992).
+    /// Range le bail d'une clé REÇUE et efface ce qui a expiré. Un partage ne garde jamais plus de `epochsKept` clés, quel
+    /// que soit l'ordre d'arrivée des époques (#25041) : au-delà, la plus ancienne reste et celles du milieu partent
+    /// (#25000), ou, quand la clé neuve arrive sous toutes les gardées, les plus basses des gardées. Le premier point admis
+    /// sous une plus récente efface les anciennes (`forget(shareId:of:before:)`). Le bail qu'il vient d'écrire n'est
+    /// jamais évincé ici (#24992).
     private static func keepReceived(_ lease: E2EELiveLocationKeyLease, uuid: UUID, at now: Int64, in transaction: any E2EERecordTransaction) throws {
         let row = MeeshySignalProtocolStore.senderKeyRow(userId: lease.userId, deviceId: lease.deviceId, distributionId: uuid)
         try transaction.save(try JSONEncoder().encode(lease), as: .liveLocationKeyLease, row)
-        let older = try siblings(of: lease, row: row, in: transaction)
-            .filter { $0.lease.epoch < lease.epoch }
-            .sorted { $0.lease.epoch < $1.lease.epoch }
-        for (sibling, _) in E2EELiveLocationEpochPolicy.evictedOnOverflow(older, room: max(epochsKept - 1, 0)) {
+        let kept = try siblings(of: lease, row: row, in: transaction).sorted { $0.lease.epoch < $1.lease.epoch }
+        let arrivingFirst = kept.first.map { lease.epoch <= $0.lease.epoch } ?? true
+        let evicted = E2EELiveLocationEpochPolicy.evictedOnArrival(kept, arrivingFirst: arrivingFirst, room: max(epochsKept - 1, 0))
+        for (sibling, _) in evicted {
             try erase(sibling, in: transaction)
         }
         try purge(at: now, in: transaction)

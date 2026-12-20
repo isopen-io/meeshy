@@ -157,6 +157,37 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertNoThrow(try bobIPhone.keys.open(underThree, from: author))
     }
 
+    /// #25041 (constat F4) : la borne du coffre d'un destinataire est DURE par partage, quel que soit l'ordre d'arrivée des
+    /// époques. Un auteur qui rejoue des numéros bas après la relance du registre de Bob ne fait plus grossir le coffre :
+    /// la clé qui arrive reste, la plus haute aussi. Mutation qui le fait tomber : l'ancien filtre sur les époques plus
+    /// anciennes que la clé neuve (une clé plus basse que toutes n'évinçait rien, le coffre montait à huit clés).
+    func test_aReceiver_keepsAtMostThreeEpochsPerShare_evenWhenAnAuthorReplaysLowerNumbers() throws {
+        let aliceBefore = try device(alice, 3)
+        let bobIPhone = try device(bob)
+        let window = LiveLocationTestShare.window()
+        let author = LiveLocationTestShare.author(alice, 3)
+        var highest: E2EELiveLocationEpochKey?
+        for epoch: UInt32 in [10, 11, 12] {
+            highest = try share(from: aliceBefore, to: bobIPhone, epoch: epoch, window: window)
+        }
+        let highestKey = try XCTUnwrap(highest)
+        let underHighest = try aliceBefore.keys.seal(try padded(aliceBefore, seq: 1, window: window), under: highestKey.distributionId)
+
+        var replaying: (device: Device, key: E2EELiveLocationEpochKey)?
+        for epoch: UInt32 in [5, 4, 3, 2, 1] {
+            let relaunchedAlice = try device(alice, 3)
+            let replayed = try share(from: relaunchedAlice, to: bobIPhone, epoch: epoch, window: window)
+            replaying = (relaunchedAlice, replayed)
+            XCTAssertLessThanOrEqual(try rows(.senderKey, of: bobIPhone).count, E2EELiveLocationSenderKeys.epochsKept, "époque \(epoch)")
+            XCTAssertLessThanOrEqual(try rows(.liveLocationKeyLease, of: bobIPhone).count, E2EELiveLocationSenderKeys.epochsKept)
+        }
+        let lowest = try XCTUnwrap(replaying)
+        let underLowest = try lowest.device.keys.seal(try padded(lowest.device, seq: 1, window: window), under: lowest.key.distributionId)
+
+        XCTAssertNoThrow(try bobIPhone.keys.open(underLowest, from: author), "la clé qui vient d'arriver reste")
+        XCTAssertNoThrow(try bobIPhone.keys.open(underHighest, from: author), "la plus haute reste")
+    }
+
     /// #25000 : le premier point admis sous une époque efface les clés des époques plus anciennes de ce partage, et d'elles
     /// seules (`forget(shareId:of:before:)`).
     func test_forgetBefore_erasesOnlyTheOlderEpochsOfThatShareOfThatAuthor() throws {
@@ -244,9 +275,9 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertNoThrow(try bobIPhone.keys.open(sealed, from: author))
     }
 
-    /// #24992 : `keep()` n'évince jamais le bail qu'il vient d'écrire, ni une époque de numéro supérieur. Bob range ici
-    /// les époques 1, 2 puis 0, comme un registre neuf (relance) les admettrait. Mutation qui le fait tomber : l'ancien
-    /// tri qui garde les deux plus hautes et efface la clé qu'il vient de ranger.
+    /// #24992 : `keep()` n'évince jamais le bail qu'il vient d'écrire, ni, tant que la borne tient, une époque de numéro
+    /// supérieur. Bob range ici les époques 1, 2 puis 0, comme un registre neuf (relance) les admettrait. Mutation qui le
+    /// fait tomber : l'ancien tri qui garde les deux plus hautes et efface la clé qu'il vient de ranger.
     func test_keep_neverEvictsTheLeaseItJustWrote_norAnEpochAboveIt() throws {
         let aliceIPhone = try device(alice, 3)
         let bobIPhone = try device(bob)

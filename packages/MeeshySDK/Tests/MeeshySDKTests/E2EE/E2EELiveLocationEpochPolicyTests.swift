@@ -118,4 +118,15 @@ struct E2EELiveLocationEpochPolicyTests {
         #expect(Policy.evictedOnOverflow([0, 1], room: 0) == [0, 1])
         #expect(Policy.receiverEpochsKept == 3)
     }
+
+    /// #25041 (constat F4) : une clé qui arrive sous toutes les époques gardées n'a aucune plus ancienne à protéger ; les
+    /// plus basses des gardées partent, et la borne est dure. Mutation qui le fait tomber : une clé plus basse que toutes
+    /// qui n'évince rien.
+    @Test func aKeyArrivingBelowEveryKeptEpoch_evictsTheLowestKept_soTheBoundIsHard() {
+        #expect(Policy.evictedOnArrival([10, 11], arrivingFirst: true, room: 2) == [Int]())
+        #expect(Policy.evictedOnArrival([10, 11, 12], arrivingFirst: true, room: 2) == [10])
+        #expect(Policy.evictedOnArrival([10, 11, 12, 13], arrivingFirst: true, room: 2) == [10, 11])
+        #expect(Policy.evictedOnArrival([0, 1, 2], arrivingFirst: false, room: 2) == [1])
+        #expect(Policy.evictedOnArrival([0, 1], arrivingFirst: true, room: 0) == [0, 1])
+    }
 }
