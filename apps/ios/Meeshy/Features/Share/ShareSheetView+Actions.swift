@@ -58,7 +58,8 @@ extension ShareSheetView {
             switch action {
             case .save: return actions.onSave != nil
             case .imager: return actions.onImageDiscussion != nil
-            case .copyLink, .shareOut: return shareURL != nil || copyableText != nil
+            case .shareOut: return actions.onShareOut != nil || shareURL != nil || copyableText != nil
+            case .copyLink: return shareURL != nil || copyableText != nil
             case .copyText: return copyableText != nil
             default: return false
             }
@@ -126,7 +127,19 @@ extension ShareSheetView {
     private func toolChip(_ tool: ShareAction, plan: SharePlan) -> some View {
         switch tool {
         case .shareOut:
-            if model.linkableCard != nil {
+            if let prepare = actions.onShareOut {
+                // Un média part en FICHIER, avec sa légende (#25184).
+                Button {
+                    isPreparingShareOut = true
+                    Task {
+                        let items = await prepare()
+                        isPreparingShareOut = false
+                        outgoingItems = items.map(ShareOutgoingItems.init(items:))
+                    }
+                } label: { shareOutLabel }
+                    .buttonStyle(.plain)
+                    .disabled(isPreparingShareOut)
+            } else if model.linkableCard != nil {
                 // Une carte suivie : la feuille du système part avec le lien de
                 // l'utilisateur, frappé à l'ouverture (#14310) ou retenté ici.
                 Button {
@@ -165,15 +178,24 @@ extension ShareSheetView {
     }
 
     /// « Partager » : la sortie de Meeshy, le seul bouton plein de la rangée (#21306).
+    /// Pendant que l'hôte prépare le fichier, l'icône cède la place à l'indicateur.
     private var shareOutLabel: some View {
-        Label(ShareSheetCopy.shareOut, systemImage: "square.and.arrow.up")
-            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, MeeshySpacing.md)
-            .frame(minHeight: MeeshyControlSize.tapTarget)
-            .background(Capsule().fill(accent))
-            .contentShape(Capsule())
-            .accessibilityIdentifier("share-sheet-share-out")
+        Label {
+            Text(ShareSheetCopy.shareOut)
+        } icon: {
+            if isPreparingShareOut {
+                ProgressView().tint(.white)
+            } else {
+                Image(systemName: "square.and.arrow.up")
+            }
+        }
+        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, MeeshySpacing.md)
+        .frame(minHeight: MeeshyControlSize.tapTarget)
+        .background(Capsule().fill(accent))
+        .contentShape(Capsule())
+        .accessibilityIdentifier("share-sheet-share-out")
     }
 
     private func toolLabel(_ title: String, _ symbol: String) -> some View {
@@ -223,6 +245,12 @@ extension ShareSheetView {
 struct ShareOutgoingLink: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
+}
+
+/// Le fichier d'un média et sa légende, prêts à partir hors de Meeshy (#25184).
+struct ShareOutgoingItems: Identifiable {
+    let id = UUID()
+    let items: [Any]
 }
 
 /// La feuille du système, portable : l'écran de partage est aussi compilé

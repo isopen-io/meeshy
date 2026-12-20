@@ -350,6 +350,12 @@ private fun GallerySection(autoSave: GalleryAutoSaveSettings, onAutoSave: (Media
                 color = MeeshyPalette.Indigo500,
             )
         }
+        Text(
+            text = stringResource(R.string.settings_media_autosave_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
+        )
         CaptureToggleRow(
             icon = Icons.Filled.Image,
             title = stringResource(R.string.settings_media_autosave_photos),

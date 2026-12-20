@@ -201,7 +201,7 @@ class AccountCacheWriteRaceTest {
             binding.attach()
             scheduler.runCurrent()
             received.tryEmit(ApiMessage(id = "socket-amorce", conversationId = "c0", content = "ouvre la fenêtre"))
-            scheduler.runCurrent()
+            pumpUntil(scheduler) { db.messageDao().listForConversation("c0").isNotEmpty() }
             received.tryEmit(ApiMessage(id = "socket-de-A", conversationId = "c1", content = "pour A"))
             scheduler.runCurrent()
 

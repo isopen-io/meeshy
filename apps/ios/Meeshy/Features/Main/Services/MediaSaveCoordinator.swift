@@ -529,6 +529,21 @@ final class MediaSaveCoordinator: ObservableObject {
         if decision == .signalAlreadyInPhone { alreadyInPhone = AlreadyInPhoneNotice(request: request) }
     }
 
+    /// **Le fichier que « Partager » d'un message emporte** (#25184) : le même
+    /// portillon, le même résolveur (cache d'abord, réseau sinon) et la même
+    /// copie nommée que le partage de la feuille « Enregistrer », sans rien
+    /// présenter — la feuille du message se présente elle-même et dit la
+    /// préparation. Lève quand le portillon retient la pièce.
+    func stageForShare(_ request: MediaSaveRequest) async throws -> URL {
+        guard mayLeave(request.attachmentId) else { throw MediaSaveError.destinationUnsupported }
+        let localFile = try await resolver.resolveLocalFile(for: request)
+        defer { AttachmentMediaSaveResolver.discardOwnedTemporary(localFile) }
+        let branded = await branding.stamp(localFile, kind: request.kind, origin: request.origin,
+                                           author: request.authorUsername)
+        defer { if branded.isStamped { Self.discardStagingDirectory(of: branded.url) } }
+        return try Self.stageForExport(branded.url, request: request)
+    }
+
     func reportExportCompleted() {
         // La copie de mise en scène a servi : elle part, sinon chaque export laissait le fichier entier dans `tmp`.
         if let exportURL { Self.discardExportStaging(of: exportURL) }
