@@ -499,8 +499,11 @@ for (const { cssVarName, utility, tokenKey, source, what } of TYPOGRAPHY_MAPPING
  *
  * CE QUI N'EST PAS GARDABLE ICI, dit plutôt que contourné (§ note PARTIE 5) :
  * le plancher de réduction de l'aperçu vit DANS un appel (`max(0.4, …)`,
- * `MessageOverlayMenu.swift:274`) et la largeur du rail (`nlEmojiWidth = 300`)
- * borne VINGT tuiles là où la v3.1 en dessine SEPT — deux cotes dont l'aval
+ * `MessageOverlayMenu.swift:274`), la largeur du rail (`nlEmojiWidth = 300`)
+ * borne VINGT tuiles là où la v3.1 en dessine SEPT, et l'allongement de la
+ * bande d'emojis (`emojiBandLengthFactor`/`RAIL_LENGTH_FACTOR`, #9043) vaut
+ * ×2 côté iOS depuis que sa bande défile (#25182) mais reste ×1,4 côté web
+ * tant que la sienne ne défile pas (#25196) — trois cotes dont l'aval
  * diverge par décision, pas par dérive. Une regex plus permissive les ferait
  * rougir pour la mauvaise raison.
  */
@@ -521,9 +524,6 @@ const MENU_MAPPINGS = [
   [overlaySwift, 'nlSidePadding', 'SIDE_PADDING', 'marge latérale du cluster (nlSidePadding)'],
   [actionsSwift, 'menuWidth', 'MENU_WIDTH', 'largeur de la liste d’actions (MessageActionsMenu.menuWidth)'],
   [actionsSwift, 'rowHeight', 'MENU_ROW_HEIGHT', 'hauteur d’une entrée (MessageActionsMenu.rowHeight)'],
-  // #9043 — « une bande un peu plus longue, sans grossir les emojis » : le
-  // facteur de la BANDE est une cote à part entière, des deux côtés.
-  [overlaySwift, 'emojiBandLengthFactor', 'RAIL_LENGTH_FACTOR', 'allongement de la bande d’emojis (MessageOverlayMenu.emojiBandLengthFactor)'],
 ];
 {
   const swiftScaled = /rowMinHeight:\s*CGFloat\s*=\s*MessageActionsMenu\.rowHeight/.test(actionsSwift);
