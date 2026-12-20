@@ -52,4 +52,21 @@ class BubbleAttachmentProtectionFlagsTest {
         assertThat(image.isViewOnce).isFalse()
         assertThat(image.viewOnceCount).isEqualTo(0)
     }
+
+    @Test
+    fun `l'empreinte ThumbHash de la pièce descend jusqu'à la case`() {
+        val withHash = photo("a").copy(thumbHash = "3OcRJYB4d3h/iIeHeEh3eIhw+j3A")
+        val images = build(withHash, photo("b")).images
+
+        assertThat(images.map { it.thumbHash }).containsExactly("3OcRJYB4d3h/iIeHeEh3eIhw+j3A", null).inOrder()
+    }
+
+    @Test
+    fun `l'empreinte ThumbHash d'une vidéo descend jusqu'à son poster`() {
+        val clip = ApiMessageAttachment(
+            id = "v", mimeType = "video/mp4", fileName = "v.mp4", fileUrl = "https://cdn.test/v.mp4",
+            thumbHash = "3OcRJYB4d3h/iIeHeEh3eIhw+j3A",
+        )
+        assertThat(build(clip).videos.single().thumbHash).isEqualTo("3OcRJYB4d3h/iIeHeEh3eIhw+j3A")
+    }
 }
