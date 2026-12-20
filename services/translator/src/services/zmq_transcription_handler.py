@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, Optional
 from services.task_privacy import shown, under_declared_regime
+from services.voice_profile_handler import lenient_audio_extension
 from utils.audio_path_guard import (
     AUDIO_PATH_REJECTED,
     AUDIO_PATH_REJECTED_MESSAGE,
@@ -20,6 +21,8 @@ from utils.audio_path_guard import (
 )
 
 logger = logging.getLogger(__name__)
+
+TRANSCRIPTION_TEMP_PATH_REJECTED = "Chemin temporaire de transcription refusé"
 
 # Import du service de transcription
 TRANSCRIPTION_SERVICE_AVAILABLE = False
@@ -49,6 +52,20 @@ class TranscriptionHandler:
             self.transcription_service = get_transcription_service()
         else:
             self.transcription_service = None
+
+    @staticmethod
+    def _transcription_temp_path(audio_format) -> Path:
+        import tempfile
+
+        temp_dir = Path(tempfile.gettempdir()) / "transcription_temp"
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        extension = lenient_audio_extension(audio_format)
+        candidate = temp_dir / f"trans_{uuid.uuid4().hex}.{extension}"
+        if candidate.resolve().parent != temp_dir.resolve():
+            raise ValueError(TRANSCRIPTION_TEMP_PATH_REJECTED)
+        logger.info(f"🔍 [TRANSLATOR-TRACE] Fichier temp de transcription, extension: {extension}")
+        return candidate
+
     @under_declared_regime
     async def _handle_transcription_only_request(self, request_data: dict):
         """
@@ -98,7 +115,6 @@ class TranscriptionHandler:
         logger.info(f"   - audioPath: {'fourni' if request_data.get('audioPath') else 'N/A'}")
         logger.info(f"   - audioData: {('YES, ' + str(len(request_data.get('audioData', ''))) + ' chars') if request_data.get('audioData') else 'N/A'}")
         logger.info(f"   - _audioBinary: {('YES, ' + str(len(request_data.get('_audioBinary', b''))) + ' bytes') if request_data.get('_audioBinary') else 'N/A'}")
-        logger.info(f"   - audioFormat: {request_data.get('audioFormat', 'N/A')}")
         logger.info(f"   - binaryFrames: {request_data.get('binaryFrames', 'N/A')}")
         logger.info(f"   - mobileTranscription: {'YES' if request_data.get('mobileTranscription') else 'NO'}")
 
@@ -132,7 +148,7 @@ class TranscriptionHandler:
             audio_path = request_data.get('audioPath')
             audio_binary = request_data.get('_audioBinary')  # Binaire injecté par multipart handler
             audio_data = request_data.get('audioData')
-            audio_format = request_data.get('audioFormat', 'wav')
+            audio_format = request_data.get('audioFormat')
 
             logger.info(f"🔍 [TRANSLATOR-TRACE] Sources disponibles:")
             logger.info(f"   - audio_binary: {len(audio_binary) if audio_binary else 0} bytes")
@@ -146,25 +162,17 @@ class TranscriptionHandler:
             # Mode 3: Binaire ZMQ multipart (plus efficace, pas de décodage)
             if audio_binary:
                 logger.info(f"🔍 [TRANSLATOR-TRACE] Mode: BINAIRE ZMQ multipart")
-                import tempfile
-
-                # Créer un fichier temporaire directement depuis le binaire
-                temp_dir = Path(tempfile.gettempdir()) / "transcription_temp"
-                temp_dir.mkdir(parents=True, exist_ok=True)
-                temp_file_path = temp_dir / f"trans_{task_id}.{audio_format}"
-
-                logger.info(f"🔍 [TRANSLATOR-TRACE] Création fichier temp: {temp_file_path}")
+                temp_file_path = self._transcription_temp_path(audio_format)
                 with open(temp_file_path, 'wb') as f:
                     f.write(audio_binary)
 
                 audio_path = str(temp_file_path)
-                logger.info(f"🔍 [TRANSLATOR-TRACE] ✅ Audio binaire ZMQ: {len(audio_binary)} bytes → {temp_file_path}")
+                logger.info(f"🔍 [TRANSLATOR-TRACE] ✅ Audio binaire ZMQ: {len(audio_binary)} bytes")
 
             # Mode 2: Si audioData (base64) est fourni, décoder en fichier temporaire
             elif audio_data:
                 logger.info(f"🔍 [TRANSLATOR-TRACE] Mode: BASE64")
                 import base64
-                import tempfile
 
                 try:
                     logger.info(f"🔍 [TRANSLATOR-TRACE] Décodage base64...")
@@ -174,17 +182,12 @@ class TranscriptionHandler:
                     logger.error(f"🔍 [TRANSLATOR-TRACE] ❌ Erreur décodage base64: {type(e).__name__}")
                     raise ValueError("Données audio base64 invalides") from e
 
-                # Créer un fichier temporaire
-                temp_dir = Path(tempfile.gettempdir()) / "transcription_temp"
-                temp_dir.mkdir(parents=True, exist_ok=True)
-                temp_file_path = temp_dir / f"trans_{task_id}.{audio_format}"
-
-                logger.info(f"🔍 [TRANSLATOR-TRACE] Création fichier temp: {temp_file_path}")
+                temp_file_path = self._transcription_temp_path(audio_format)
                 with open(temp_file_path, 'wb') as f:
                     f.write(audio_bytes)
 
                 audio_path = str(temp_file_path)
-                logger.info(f"🔍 [TRANSLATOR-TRACE] ✅ Audio base64 décodé: {len(audio_bytes)} bytes → {temp_file_path}")
+                logger.info(f"🔍 [TRANSLATOR-TRACE] ✅ Audio base64 décodé: {len(audio_bytes)} bytes")
             else:
                 logger.info(f"🔍 [TRANSLATOR-TRACE] Mode: FICHIER direct")
                 audio_path = guard_requested_audio_path(audio_path)
@@ -283,7 +286,7 @@ class TranscriptionHandler:
                     temp_path = Path(temp_file_path) if not isinstance(temp_file_path, Path) else temp_file_path
                     if temp_path.exists():
                         temp_path.unlink()
-                        logger.debug(f"   🧹 Fichier temporaire supprimé: {temp_file_path}")
+                        logger.debug("   🧹 Fichier temporaire supprimé")
                 except Exception as cleanup_error:
                     logger.warning(f"   ⚠️ Impossible de supprimer le fichier temp: {type(cleanup_error).__name__}")
 
