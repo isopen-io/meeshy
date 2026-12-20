@@ -312,7 +312,8 @@ extension ConversationView {
             composerText: composerText,
             onReact: { reactFromQuickBar($0, messageId: messageId, arming: arming) },
             onExpandFullPicker: { expandQuickBarToFullPicker(messageId: messageId) },
-            onClose: { closeReactionBar() }
+            onClose: { closeReactionBar() },
+            onRequestRoom: { requestThreadRoom($0) }
         ))
     }
 

@@ -214,7 +214,7 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     /// propre matière ni son propre assombrissement.
     func test_longPressVeils_passThroughTheSystemMaterial_withoutLiteralBlur() throws {
         let host = try source("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift")
-        XCTAssertFalse(host.contains(".blur(radius:"), "L'hôte du menu ne floute plus la conversation : le voile est le matériau.")
+        XCTAssertFalse(host.contains(".blur(radius:"), "L'hôte ne pose aucun rayon de flou propre : il passe par la loi `MessageMenuVeil` (#25182).")
         XCTAssertFalse(host.contains("ConversationOverlayBackdrop"), "Le rayon de flou propre au fil est retiré.")
 
         let veils = [

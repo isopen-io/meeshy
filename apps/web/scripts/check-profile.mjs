@@ -460,8 +460,21 @@ try {
         check(Math.abs(square - 1) < 0.01, `${label} : la retouche de l'avatar est une scène carrée (${square.toFixed(3)})`);
         check((await page.$('[data-entity-image-veil="round"]')) !== null, `${label} : la retouche de l'avatar voile ce qui tombe hors du cercle`);
         check((await page.$('[data-profile-notice][data-uploaded-bytes]')) === null, `${label} : rien ne part avant « Terminé »`);
+        const before = await page.$eval('[data-profile-notice]', (el) => el.textContent?.trim() ?? '').catch(() => null);
         await page.click('[data-entity-image-retouch] [data-story-retouch-done]');
-        await page.waitForSelector('[data-profile-notice][data-uploaded-bytes]', { timeout: 20_000 });
+        // #25216 — toute issue de l'envoi pose une notice ; seule « enregistrée » porte ses octets.
+        // Attendre la notice de CET envoi, puis la lire : une issue refusée se dit, au lieu d'un délai muet.
+        const settled = await page
+          .waitForFunction((previous) => {
+            const el = document.querySelector('[data-profile-notice]');
+            return el !== null && (el.hasAttribute('data-uploaded-bytes') || (el.textContent?.trim() ?? '') !== previous);
+          }, before, { timeout: 20_000 })
+          .then(() => true, () => false);
+        const notice = settled ? await page.$eval('[data-profile-notice]', (el) => ({ text: el.textContent?.trim() ?? '', bytes: el.getAttribute('data-uploaded-bytes') })) : null;
+        if (notice === null || notice.bytes === null) {
+          const retouchOpen = (await page.$('[data-entity-image-retouch]')) !== null;
+          throw new Error(`${label} : l'avatar n'est pas enregistré — ${notice === null ? 'aucune nouvelle notice en 20 s' : `notice « ${notice.text} »`}, retouche ${retouchOpen ? 'encore ouverte' : 'refermée'}`);
+        }
         const sent = Number(await page.getAttribute('[data-profile-notice]', 'data-uploaded-bytes'));
         console.log(`        photo d'origine ${photo.size} o → montés ${sent} o`);
         check(photo.size > 2_000_000, `${label} : la photo d'essai pèse comme une photo de téléphone (${photo.size} o)`);

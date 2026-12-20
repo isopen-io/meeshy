@@ -35,6 +35,9 @@ struct ConversationQuickReactionLayer: View {
     let onReact: (String) -> Void
     let onExpandFullPicker: () -> Void
     let onClose: () -> Void
+    /// Armée par l'appui long, la barre réclame au fil la place qui lui manque
+    /// au-dessus de la bulle (#25182) ; le fil descend et l'ancre suit.
+    var onRequestRoom: (CGFloat) -> Void = { _ in }
 
     @Environment(\.layoutDirection) private var layoutDirection
 
@@ -51,12 +54,14 @@ struct ConversationQuickReactionLayer: View {
                     .accessibilityAction { onClose() }
                     .padding(.bottom, backdropClearance)
 
-                quickReactionEmojiStrip
+                quickReactionEmojiStrip(width: MessageOverlayMenu.emojiBandWidth(available: container.width - 2 * QuickReactionBarPlacement.screenMargin))
                     .padding(.horizontal, QuickReactionBarPlacement.screenMargin)
                     .padding(.top, inset(in: container))
                     .frame(maxWidth: .infinity, alignment: side.side == .trailing ? .trailing : .leading)
             }
             .frame(width: container.width, height: container.height)
+            .onAppear { requestRoom(in: container) }
+            .adaptiveOnChange(of: metrics) { _, _ in requestRoom(in: container) }
         }
         .ignoresSafeArea()
         .meeshyMotion(.rise, value: metrics.keyboardHeight)
@@ -68,9 +73,9 @@ struct ConversationQuickReactionLayer: View {
     }
 
     /// Le `EmojiReactionPicker` partagé (MeeshyUI) — le même que la barre du
-    /// menu d'appui long, pour que les deux surfaces restent identiques. Plafonné
-    /// à 280 pt pour garder la silhouette en pilule, « + » en bout de rangée.
-    private var quickReactionEmojiStrip: some View {
+    /// menu, à la MÊME longueur (`MessageOverlayMenu.emojiBandWidth`, #25182),
+    /// « + » en bout de rangée.
+    private func quickReactionEmojiStrip(width: CGFloat) -> some View {
         EmojiReactionPicker(
             quickEmojis: emojis,
             style: isDark ? .dark : .light,
@@ -78,7 +83,23 @@ struct ConversationQuickReactionLayer: View {
             onReact: onReact,
             onExpandFullPicker: onExpandFullPicker
         )
-        .frame(maxWidth: 280)
+        .frame(maxWidth: width)
+    }
+
+    /// La place qui manque à la barre ARMÉE au-dessus de la bulle, là où le
+    /// clavier et le composeur l'ont emmenée (#25182). La barre du « + » se
+    /// pose sous la bulle et ne réclame rien.
+    private func requestRoom(in container: CGRect) {
+        guard let arming else { return }
+        let shortfall = QuickReactionBarPlacement.roomShortfall(
+            anchor: arming.anchor(anchor, keyboardHeight: metrics.keyboardHeight, composerHeight: metrics.composerHeight),
+            container: container,
+            barHeight: QuickReactionBarPlacement.estimatedEmojiBarHeight,
+            topLimit: QuickReactionBarPlacement.headerClearance,
+            gap: QuickReactionBarPlacement.bubbleGap
+        )
+        guard shortfall > 0 else { return }
+        onRequestRoom(shortfall)
     }
 
     private var backdropClearance: CGFloat {

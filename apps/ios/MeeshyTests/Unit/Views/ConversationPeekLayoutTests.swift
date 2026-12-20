@@ -418,8 +418,9 @@ final class ConversationRowPressLawTests: XCTestCase {
 
 /// #17316 — le voile de l'aperçu d'une conversation est LÉGER : la liste se
 /// lit au travers. Un flou de quelques points posé sur la liste, un
-/// assombrissement discret, aucune matière système ; le menu des messages
-/// garde le voile standard.
+/// assombrissement discret, aucune matière système. Le menu des messages le
+/// rejoint (#25182) : on lit le fil derrière lui ; l'aperçu d'une pièce garde
+/// le voile standard.
 final class ConversationPeekVeilLawTests: XCTestCase {
 
     func test_conversationPeek_usesTheLightVeil() {
@@ -455,19 +456,40 @@ final class ConversationPeekVeilLawTests: XCTestCase {
         )
     }
 
-    func test_standardVeil_isUnchanged_forTheMessageMenu() {
+    func test_standardVeil_isUnchanged_forThePiecePreview() {
         XCTAssertEqual(LongPressVeilLaw.matter(weight: .standard, reduceTransparency: false), .translucent)
         XCTAssertEqual(LongPressVeilLaw.dim(weight: .standard, reduceTransparency: false), 0.30, accuracy: 0.0001)
         XCTAssertEqual(LongPressVeilLaw.backdropBlurRadius(weight: .standard), 0)
     }
 
-    func test_onlyTheConversationPeek_posesTheLightVeil() throws {
+    func test_theConversationPeek_andTheMessageMenu_poseTheLightVeil() throws {
         let overlays = try AppSourceGuard.stripComments(source("Meeshy/Features/Main/Views/ConversationListView+Overlays.swift"))
         let menu = try AppSourceGuard.stripComments(source("Meeshy/Features/Main/Components/MessageOverlayMenu.swift"))
         let piece = try AppSourceGuard.stripComments(source("Meeshy/Features/Main/Components/MessagePieceOverlay.swift"))
         XCTAssertTrue(overlays.contains("weight: ConversationPeekVeil.weight"))
-        XCTAssertTrue(menu.contains("LongPressVeil(visibility: isVisible ? 1 : 0, onDismiss: dismiss)"), "le menu des messages garde le voile standard")
+        XCTAssertTrue(menu.contains("weight: MessageMenuVeil.weight"), "le menu des messages laisse lire le fil (#25182)")
         XCTAssertTrue(piece.contains("LongPressVeil(visibility: isVisible ? 1 : 0, onDismiss: dismiss)"), "l'aperçu d'une pièce garde le voile standard")
+    }
+
+    /// #25182 — retour porteur : « que le flou de fond soit moins prononcé pour
+    /// pouvoir lire le texte du contenu arrière ». Même loi que l'aperçu d'une
+    /// conversation : voile léger, flou de quelques points posé sur le fil.
+    func test_messageMenu_usesTheLightVeil_andBlursTheThreadAFewPoints() {
+        XCTAssertEqual(MessageMenuVeil.weight, .light)
+        XCTAssertNil(LongPressVeilLaw.matter(weight: MessageMenuVeil.weight, reduceTransparency: false))
+        let radius = MessageMenuVeil.backdropBlurRadius(menuIsOpen: true)
+        XCTAssertGreaterThan(radius, 0)
+        XCTAssertLessThanOrEqual(radius, 3)
+        XCTAssertEqual(MessageMenuVeil.backdropBlurRadius(menuIsOpen: false), 0)
+    }
+
+    func test_thread_isBlurredUnderTheMessageMenu_belowTheMenuLayer() throws {
+        let host = try AppSourceGuard.stripComments(source("Meeshy/Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift"))
+        guard let blur = host.range(of: ".modifier(BlurredUnderMessageMenu(isOpen: overlayState.showOverlayMenu))"),
+              let menu = host.range(of: ".overlay { menuLayer }") else {
+            return XCTFail("Le fil n'est pas flouté sous le menu, ou le menu n'est plus monté en overlay.")
+        }
+        XCTAssertLessThan(blur.lowerBound, menu.lowerBound, "Le flou se pose AVANT l'overlay : le menu, lui, reste net.")
     }
 
     func test_conversationList_isBlurredUnderThePeek() throws {

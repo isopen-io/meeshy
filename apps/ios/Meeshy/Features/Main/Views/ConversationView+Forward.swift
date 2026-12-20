@@ -34,7 +34,8 @@ extension ConversationView {
                 // rien à peindre — ou cite un contenu protégé (#9573).
                 onImageDiscussion: MessageCardDiscussion.offers(messages: viewModel.messages, endingAt: msgToForward.id)
                     ? { beginDiscussionExport(endingAt: msgToForward) } : nil,
-                onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil
+                onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil,
+                onShareOut: shareOutMedia(of: msgToForward, piece: pieceId)
             ),
             onDismiss: {
                 composerState.forwardMessage = nil
@@ -49,6 +50,19 @@ extension ConversationView {
     /// message, par la loi de sortie (`MessageExitTransport`).
     private func saveForwarded(_ message: Message, piece pieceId: String?) {
         if MessageExitTransport.save(message, piece: pieceId, through: mediaSaveCoordinator) { HapticFeedback.light() }
+    }
+
+    /// « Partager » depuis l'écran de partage (#25184) : quand ce qui part est
+    /// UN message porteur d'un média qui peut sortir, la feuille système reçoit
+    /// le fichier et sa légende ; sinon l'écran garde son partage de texte.
+    private func shareOutMedia(of message: Message, piece pieceId: String?) -> (() async -> [Any]?)? {
+        guard composerState.forwardAdditionalMessages.isEmpty,
+              let payload = MessageExitTransport.shareOutPayload(
+                  for: message, caption: pieceId == nil ? MessageExitTransport.displayedText(message, in: viewModel) : "",
+                  piece: pieceId),
+              case .media = payload else { return nil }
+        let coordinator = mediaSaveCoordinator
+        return { await MessageExitTransport.shareOutItems(payload, of: message, through: coordinator) }
     }
 
     /// **« Imager la discussion »** (#9039) : la discussion chargée jusqu'au
