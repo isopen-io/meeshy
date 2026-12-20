@@ -27,4 +27,13 @@ extension ConversationView {
             overlayState.quickReactionArming = arming
         }
     }
+
+    /// La barre armée manque de place au-dessus de la bulle : le fil descend
+    /// (#25182). Une seule demande en vol — la barre la réclame à chaque
+    /// mouvement du clavier, et l'ancre ne bouge qu'au retour du fil.
+    func requestThreadRoom(_ distance: CGFloat) {
+        guard scrollState.contentNudge == nil, distance > 0 else { return }
+        scrollState.contentNudgeCount += 1
+        scrollState.contentNudge = MessageListContentNudge(token: scrollState.contentNudgeCount, distance: distance)
+    }
 }

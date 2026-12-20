@@ -241,7 +241,7 @@ public final class StoryCanvasUIView: UIView {
     // MARK: - Internal layers
 
     let rootLayer = CALayer()
-    let itemsContainer = CALayer()
+    let itemsContainer = StoryCanvasItemsLayer()
     let editOverlayLayer = CALayer()
 
     /// **L'objet SÉLECTIONNÉ, et ce qu'on en dit** (vue `1c`).
@@ -753,7 +753,6 @@ public final class StoryCanvasUIView: UIView {
         observeAppLifecycle()
         observeMuteNotifications()
         observeStoryPlayerNotifications()
-        observeObjectPulse()
         wireBackgroundPlayerAttach()
         // Single-owner audio registry: registering the reader mixer lets a
         // second reader surface (viewer + composer preview mounted together)

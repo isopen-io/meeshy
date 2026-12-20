@@ -106,9 +106,8 @@ struct ConversationMessageListLayer: View {
             // `ReadingModeOrchestrator.ConversationReadingMode`,
             // F-080) — aucune conversion.
             readingMode: readingMode,
-            onNewMessagesBadge: { count in
-                scrollState.unreadBadgeCount = count
-            },
+            contentNudge: scrollState.contentNudge,
+            onNewMessagesBadge: { scrollState.unreadBadgeCount = $0 },
             onScrollToMessage: { targetId in
                 // Tap on a reply chip inside a bubble: jump to the cited
                 // message. Uses the new jumpToQuotedMessage flow which:
@@ -317,7 +316,8 @@ struct ConversationMessageListLayer: View {
             },
             onRequestTranslation: { messageId, targetLang in
                 MessageSocketManager.shared.requestTranslation(messageId: messageId, targetLanguage: targetLang)
-            }
+            },
+            onContentNudged: { adoptContentNudge($0) }
         ).equatable()
         // Le flux traverse la zone status bar / Dynamic Island jusqu'au bord
         // haut de l'écran: sans ça, SwiftUI pose le
@@ -343,6 +343,15 @@ struct ConversationMessageListLayer: View {
 
     /// Anneau story d'un avatar de bulle (conversations de groupe) → story de
     /// CET expéditeur, première non-vue.
+    /// La barre armée suit la bulle, pas la demande (#25182) : l'ancre descend
+    /// de ce que le fil a RÉELLEMENT parcouru, et la demande se retire.
+    private func adoptContentNudge(_ applied: CGFloat) {
+        if applied > 0, let anchor = overlayState.quickReactionAnchorFrame {
+            overlayState.quickReactionAnchorFrame = anchor.offsetBy(dx: 0, dy: applied)
+        }
+        scrollState.contentNudge = nil
+    }
+
     private func viewSenderStory(_ userId: String) {
         overlayState.storyViewerUserId = userId
         overlayState.storyViewerSlideIndex = 0; overlayState.storyViewerPostId = nil

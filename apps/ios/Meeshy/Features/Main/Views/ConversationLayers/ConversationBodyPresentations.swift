@@ -80,8 +80,9 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
 }
 
 /// **Le menu d'appui long, en `ViewModifier` NOMINAL** (LOT-10) : l'animation,
-/// l'overlay — qui pose lui-même le voile commun, le matériau système
-/// (`LongPressVeil`, #11222 : l'hôte ne floute plus la conversation) —, la
+/// l'overlay — qui pose lui-même le voile commun (`LongPressVeil`, #11222), au
+/// poids LÉGER (#25182) : le fil se lit au travers, flouté de quelques points
+/// par la loi `MessageMenuVeil`, jamais par un rayon propre à l'hôte —, la
 /// restitution du clavier à la fermeture, les
 /// cadres des bulles, et le plein écran du lieu depuis la rangée plate (mêmes
 /// primitives que la bulle, présentées ICI parce que la rangée vit dans une
@@ -108,6 +109,7 @@ struct ConversationBodyOverlayMenu<Piece: View, PlaceCover: View>: ViewModifier 
     func body(content: Content) -> some View {
         content
             .animation(.easeOut(duration: 0.28), value: overlayState.showOverlayMenu)
+            .modifier(BlurredUnderMessageMenu(isOpen: overlayState.showOverlayMenu))
             .overlay { menuLayer }
             .adaptiveOnChange(of: overlayState.showOverlayMenu) { _, isShowing in
                 if !isShowing { onMenuClosed() }

@@ -72,6 +72,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// (contrat §WS-6, travail 10 — nouvelles props AVANT les closures
     /// `on…`, contrainte d'ordre de l'init memberwise, `:382-387`).
     var readingMode: ConversationReadingMode = .bubbles
+    /// Une demande de descente du fil (#25182), exécutée une fois par jeton.
+    var contentNudge: MessageListContentNudge? = nil
     var onNewMessagesBadge: ((Int) -> Void)?
     var onScrollToMessage: ((String) -> Void)?
     /// Invoked when the user approaches the older-messages threshold. Wire to
@@ -184,6 +186,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// Request an on-demand translation of a specific message into a target
     /// language (issues a socket `translation:request`).
     var onRequestTranslation: ((String, String) -> Void)?
+    /// La distance que le fil a RÉELLEMENT parcourue pour `contentNudge`.
+    var onContentNudged: ((CGFloat) -> Void)? = nil
     @Environment(\.meeshyRouter) private var meeshyRouter
 
     private var requiredRouter: Router {
@@ -212,6 +216,7 @@ struct MessageListView: UIViewControllerRepresentable {
         var lastScrollToBottomTrigger: Int = 0
         var lastScrollToMessageTrigger: Int = 0
         var lastFlushSeenTrigger: Int = 0
+        var lastContentNudgeToken: Int?
         var wasSearchingQuotedMessage: Bool = false
 
         @MainActor @objc func threadTouched() {
@@ -307,10 +312,7 @@ struct MessageListView: UIViewControllerRepresentable {
             context.coordinator.lastScrollToBottomTrigger = scrollToBottomTrigger
             vc.scrollToBottom(animated: true)
         }
-        if flushSeenTrigger != context.coordinator.lastFlushSeenTrigger {
-            context.coordinator.lastFlushSeenTrigger = flushSeenTrigger
-            vc.flushSeenNow()
-        }
+        applySeenFlushAndNudge(to: vc, coordinator: context.coordinator)
         // If the trigger changed, FAST scroll to the requested message
         // (this fires after jumpToQuotedMessage loaded the target from server).
         if scrollToMessageTrigger != context.coordinator.lastScrollToMessageTrigger {
@@ -420,5 +422,21 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.flushSeenMessages()
         vc.stopSeenTracking()
         ContentCaptureReporter.shared.unregister(vc)
+    }
+}
+
+// MARK: - Deux ordres du fil : vider le suivi de lecture, descendre (#25182)
+
+extension MessageListView {
+    func applySeenFlushAndNudge(to vc: MessageListViewController, coordinator: Coordinator) {
+        if flushSeenTrigger != coordinator.lastFlushSeenTrigger {
+            coordinator.lastFlushSeenTrigger = flushSeenTrigger
+            vc.flushSeenNow()
+        }
+        guard let nudge = contentNudge, nudge.token != coordinator.lastContentNudgeToken else { return }
+        coordinator.lastContentNudgeToken = nudge.token
+        let applied = nudge.perform(on: vc)
+        let report = onContentNudged
+        Task { @MainActor in report?(applied) }
     }
 }

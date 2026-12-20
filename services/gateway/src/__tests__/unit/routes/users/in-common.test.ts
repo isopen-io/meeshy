@@ -488,6 +488,31 @@ describe('les médias des conversations partagées', () => {
     expect(media.items).toHaveLength(5);
   });
 
+  it('chaque image porte ses variantes servies, celles que la bulle a mises en cache (#25225)', async () => {
+    mediaStore();
+    const variants = [
+      { width: 320, height: 240, url: 'https://cdn/v/320.webp', size: 9000, format: 'webp' },
+      { width: 640, height: 480, url: 'https://cdn/v/640.webp', size: 21000, format: 'webp' },
+    ];
+    store.attachments = [attachment('k1', 'image/jpeg', { imageVariants: variants }), attachment('k1', 'application/pdf')];
+    await build();
+    const items = (await get(T, '?parts=media')).body.data.parts.media.items as AnyRow[];
+    expect(items.find((item) => item.kind === 'image')?.imageVariants).toEqual(variants);
+    expect(items.find((item) => item.kind === 'file')?.imageVariants).toBeNull();
+    const asked = (app as unknown as AnyRow).prisma.messageAttachment.findMany.mock.calls.map(([args]: AnyRow[]) => args.select ?? {});
+    expect(asked.some((select: AnyRow) => select.imageVariants === true)).toBe(true);
+  });
+
+  it('une variante mal formée ne part pas : seules les variantes à largeur et adresse servies (#25225)', async () => {
+    mediaStore();
+    store.attachments = [
+      attachment('k1', 'image/jpeg', { imageVariants: [{ width: 320, url: 'https://cdn/v/320.webp' }, { width: 'x', url: 1 }, null] }),
+    ];
+    await build();
+    const items = (await get(T, '?parts=media')).body.data.parts.media.items as AnyRow[];
+    expect(items[0]?.imageVariants).toEqual([{ width: 320, url: 'https://cdn/v/320.webp' }]);
+  });
+
   it('filtre par type et pagine', async () => {
     mediaStore();
     store.attachments = [attachment('k1', 'image/jpeg'), attachment('k1', 'image/png'), attachment('k1', 'application/zip')];

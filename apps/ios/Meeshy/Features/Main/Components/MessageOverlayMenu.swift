@@ -537,10 +537,13 @@ struct MessageOverlayMenu: View {
 
     /// La largeur de la bande AVANT l'allongement.
     static let emojiBandReferenceWidth: CGFloat = 280
-    /// **La bande d'emojis s'allonge de ×1,4** (#9043) — la bande, pas les emojis: leur taille ne change pas, la
-    /// bande en montre davantage. Bornée à la largeur disponible. Miroir web :
-    /// `RAIL_LENGTH_FACTOR`.
-    static let emojiBandLengthFactor: CGFloat = 1.4
+    /// **La bande d'emojis s'allonge de ×2** (#9043 ×1,4, puis #25182 : « rallonge la
+    /// barre de réaction du double tap et du long press ») — la bande, pas les emojis :
+    /// leur taille ne change pas, la bande en montre davantage. Bornée à la largeur
+    /// disponible. La barre armée de l'appui long lit la MÊME longueur
+    /// (`ConversationQuickReactionLayer`). Miroir web : `RAIL_LENGTH_FACTOR`, resté à ×1,4
+    /// tant que sa bande ne défile pas (#25196).
+    static let emojiBandLengthFactor: CGFloat = 2
 
     static func emojiBandWidth(available: CGFloat) -> CGFloat {
         min(emojiBandReferenceWidth * emojiBandLengthFactor, max(0, available))
@@ -552,12 +555,11 @@ struct MessageOverlayMenu: View {
         // garder les deux surfaces visuellement identiques (padding interne,
         // cascade d'entree gauche→droite `WaveTileModifier`).
         //
-        // **Sans capsule** (#9043 — « enlever le
-        // cadre comme pour les story ») : la story pose cette MÊME rangée nue
-        // sur sa scène (`FullscreenReactionStrip`, `chrome: .none`). Ici le
-        // voile est la scène. Seule la bande perd son cadre : le menu du bas
-        // garde son Liquid Glass. Le voile étant toujours sombre, le style est
-        // `.dark` quel que soit le schéma.
+        // **Dans sa capsule** (#25182) : sous le voile LÉGER, le fil se lit
+        // derrière le menu — la bande doit trancher sur lui, comme la barre
+        // posée sur la liste. (#9043 l'avait posée nue quand le voile, opaque,
+        // était la scène.) Le style suit le schéma : le voile ne l'assombrit
+        // plus assez pour imposer `.dark`.
         //
         // Le classement (lecture UserDefaults + tri) est calculé UNE fois par
         // présentation via le cache @State — le body de l'overlay se
@@ -567,9 +569,8 @@ struct MessageOverlayMenu: View {
             ?? EmojiUsageTracker.topEmojis(count: 20, defaults: Self.defaultEmojis)
         return EmojiReactionPicker(
             quickEmojis: topEmojis,
-            style: .dark,
+            style: isDark ? .dark : .light,
             scrollable: true,
-            chrome: .none,
             onReact: { reagirDepuisLaBande($0) },
             onExpandFullPicker: {
                 onExpandFullPicker?()
@@ -598,12 +599,12 @@ struct MessageOverlayMenu: View {
     // MARK: - Dismiss Background (le voile commun de l'appui long, #11222)
 
     private var dismissBackground: some View {
-        // Le voile est le MATÉRIAU SYSTÈME (`LongPressVeil`, décision porteur
-        // #11222) : la même loi que l'aperçu d'une conversation, l'aperçu d'une
-        // pièce et le web. La lueur radiale de l'accent se pose au-dessus,
+        // Le voile commun (`LongPressVeil`, #11222), au poids LÉGER (#25182) :
+        // la même loi que l'aperçu d'une conversation — on lit le fil au
+        // travers, que l'hôte floute de quelques points. La lueur radiale de l'accent se pose au-dessus,
         // sans capter le toucher — elle n'est pas le voile, elle teinte la scène.
         ZStack {
-            LongPressVeil(visibility: isVisible ? 1 : 0, onDismiss: dismiss)
+            LongPressVeil(visibility: isVisible ? 1 : 0, weight: MessageMenuVeil.weight, onDismiss: dismiss)
 
             RadialGradient(
                 colors: [
