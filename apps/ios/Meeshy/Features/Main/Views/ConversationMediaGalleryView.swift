@@ -170,7 +170,7 @@ struct ConversationMediaGalleryView: View {
     /// n'y existe pas (loi 4), au lieu d'un bouton qui ne ferait rien.
     var replyableMedia: ((MessageAttachment) -> Bool)?
 
-    /// **« Créer avec ce média » existe-t-il sur CETTE pièce ?** (#6709) `nil` ⇒ sur
+    /// **« Post it » existe-t-il sur CETTE pièce ?** (#6709, #25188) `nil` ⇒ sur
     /// toutes. Un post offre la pièce qu'on REGARDE — une scène et son média, jamais
     /// un média de commentaire : sans cible, pas de bouton (loi 4).
     var composableMedia: ((MessageAttachment) -> Bool)?
@@ -704,14 +704,8 @@ struct ConversationMediaGalleryView: View {
     var cadreActionColumn: some View {
         FullscreenActionRail {
             if currentIndex < allAttachments.count {
+                // #12420, #25188 — la loi des actions d'un média ; Enregistrer et Transférer restent aussi dans le ⋯.
                 mediaActions(allAttachments[currentIndex])
-                // #12420 — Enregistrer et Transférer : dans le rail ET dans le ⋯.
-                GalleryRailExitActions(contentId: allAttachments[currentIndex].id,
-                                       offersSave: currentSaveSubject != nil,
-                                       offersForward: currentOffersForward,
-                                       onSave: requestSaveCurrent,
-                                       onForward: forwardCurrent,
-                                       onImager: GalleryImagerOffer.action(for: currentAttachment, onImagerMedia, offered: imageableMedia))
             }
             cadreTransportRail // #9577 — le son se range sous les actions
         }

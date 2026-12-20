@@ -555,7 +555,7 @@ struct AudioFullscreenPage: View, Equatable {
 
     /// **La géographie de la galerie** : ce qui DIT la pièce à gauche (légende,
     /// langues), ce qu'on en FAIT dans la colonne de droite — Réagir, Répondre,
-    /// Créer avec ce média, dans l'ordre de la charte § 6.
+    /// Kernel, Post it, dans l'ordre de la loi des actions d'un média (#25188).
     private var bottomBar: some View {
         HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
             captionAndLanguages
@@ -607,11 +607,27 @@ struct AudioFullscreenPage: View, Equatable {
 
     private var showsActionRail: Bool { !offer.isEmpty || offersKernelKeep }
 
-    @ViewBuilder
+    /// L'ordre et les noms viennent de la loi des actions d'un média (#25188) :
+    /// les mêmes que la galerie et que le menu d'une pièce de la bulle. Les
+    /// verdicts de protection sont déjà dans `offer` et `offersKernelKeep`.
+    private var railActions: [MediaPieceAction] {
+        MediaPieceActionLaw.actions(MediaPieceActionLaw.Offers(react: offer.react, reply: offer.reply,
+                                                              keepInKernel: offersKernelKeep, postIt: offer.compose),
+                                    isProtected: false)
+    }
+
     private var actionButtons: some View {
-        if offer.react {
+        ForEach(railActions, id: \.self) { action in
+            actionButton(action)
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(_ action: MediaPieceAction) -> some View {
+        switch action {
+        case .react:
             FullscreenActionButton.react(
-                label: String(localized: "media.react.title", defaultValue: "Réagir", bundle: .main),
+                label: action.label,
                 hint: String(localized: "media.react.hint",
                              defaultValue: "Affiche la rangée d'émojis pour réagir à ce média.", bundle: .main),
                 style: .disc(.adaptive),
@@ -619,10 +635,9 @@ struct AudioFullscreenPage: View, Equatable {
             ) {
                 onReact()
             }
-        }
-        if offer.reply {
+        case .reply:
             FullscreenActionButton.reply(
-                label: String(localized: "media.reply.title", defaultValue: "Répondre", bundle: .main),
+                label: action.label,
                 hint: String(localized: "media.reply.hint.inPlace",
                              defaultValue: "Ouvre la zone de saisie au-dessus de ce média, en le citant.", bundle: .main),
                 style: .disc(.adaptive),
@@ -630,22 +645,20 @@ struct AudioFullscreenPage: View, Equatable {
             ) {
                 onReply()
             }
-        }
-        if offer.compose {
+        case .postIt:
             FullscreenActionButton(
-                systemImage: FullscreenChromeSymbol.compose,
-                label: String(localized: "media.compose.title", defaultValue: "Créer avec ce média", bundle: .main),
+                systemImage: action.symbol,
+                label: action.label,
                 hint: String(localized: "media.compose.hint",
                              defaultValue: "Ouvre le composer avec ce média posé.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
                 onCompose()
             }
-        }
-        if offersKernelKeep {
+        case .keepInKernel:
             FullscreenActionButton(
-                systemImage: MessageActionVerb.keepInKernel.symbol,
-                label: MessageActionVerb.keepInKernel.label,
+                systemImage: action.symbol,
+                label: action.label,
                 hint: String(localized: "kernel.keep.audio.hint",
                              defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
                 style: .disc(.adaptive)
@@ -653,6 +666,8 @@ struct AudioFullscreenPage: View, Equatable {
                 saveCoordinator.exitGate = exitGate
                 Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
             }
+        case .forward, .imager, .save:
+            EmptyView()
         }
     }
 
