@@ -22,9 +22,12 @@ private final class MockAttachmentSendHost: AttachmentSendHosting {
     var rekeyedWhenSending: [Bool] = []
     var acceptsSend: (OutgoingMessage) -> Bool = { _ in true }
     var endToEndPieceRefusal: EndToEndSendRefusal?
+    var rowsPointingToLocalFile: Set<String> = []
     let journal: Journal
 
     init(journal: Journal) { self.journal = journal }
+
+    func optimisticRowPointsToLocalFile(tempId: String) -> Bool { rowsPointingToLocalFile.contains(tempId) }
 
     func send(_ outgoing: OutgoingMessage) async -> Result<SentMessageReceipt, SendFailure> {
         sent.append(outgoing)
@@ -125,7 +128,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
     private let place = SharedPlace(latitude: 48.85, longitude: 2.35, name: "Paris")
     private let failureToast = "Échec de l'envoi de la pièce jointe"
 
-    private func makeSUT(online: Bool = true, hasSession: Bool = true) -> Fixture {
+    private func makeSUT(online: Bool = true, hasSession: Bool = true, localFilePoll: Duration = .seconds(5)) -> Fixture {
         let journal = Journal()
         let host = MockAttachmentSendHost(journal: journal)
         let uploader = MockMediaGroupUploader(journal: journal)
@@ -147,7 +150,8 @@ final class AttachmentSendRunnerTests: XCTestCase {
             uploadSession: { _ in hasSession ? session : nil },
             outbox: { _, _ in queue },
             transcriber: transcriber,
-            feedback: SpyFeedback(journal: journal)
+            feedback: SpyFeedback(journal: journal),
+            localFilePoll: localFilePoll
         )
         return Fixture(runner: runner, host: host, uploader: uploader, queue: queue, network: network, transcriber: transcriber, journal: journal)
     }
@@ -600,5 +604,56 @@ extension AttachmentSendRunnerTests {
         await runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a"])]))
 
         XCTAssertNil(store.progress(for: "t1")?.percent)
+    }
+
+    // MARK: - Le fichier local survit tant que la ligne le pointe (#25135)
+
+    private func realFile(_ name: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString).bin")
+        try Data([1, 2, 3]).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    private func batch(pointing url: URL, tempId: String, attachmentId: String) -> AttachmentSendBatch {
+        let group = send(tempId, attachmentIds: [attachmentId])
+        return AttachmentSendBatch(
+            plan: [group.group], mediaGroupSends: [group], mediaFiles: [attachmentId: url], thumbnails: [:],
+            textGroup: nil, textTempId: nil, place: nil, relation: .none, replyToId: nil,
+            protection: .none, language: "fr", currentUserId: "me", guestAllowedKinds: [.image]
+        )
+    }
+
+    private func waitUntilGone(_ url: URL) async -> Bool {
+        for _ in 0..<200 {
+            if !FileManager.default.fileExists(atPath: url.path) { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    func test_run_visualFile_isKeptWhileTheRowStillPointsToIt_thenRemovedOnceItPointsTheServer() async throws {
+        let fx = makeSUT(localFilePoll: .milliseconds(10))
+        let url = try realFile("photo")
+        fx.host.rowsPointingToLocalFile = ["t1"]
+
+        await fx.runner.run(batch(pointing: url, tempId: "t1", attachmentId: "a1"))
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path),
+                      "la ligne pointe encore file:// : supprimer le fichier viderait l'aperçu et le lecteur")
+
+        fx.host.rowsPointingToLocalFile = []
+        let removed = await waitUntilGone(url)
+        XCTAssertTrue(removed, "la ligne pointe l'URL serveur : le fichier local peut partir")
+    }
+
+    func test_run_visualFile_isRemovedAtOnceWhenNoRowPointsToIt() async throws {
+        let fx = makeSUT(localFilePoll: .milliseconds(10))
+        let url = try realFile("photo")
+
+        await fx.runner.run(batch(pointing: url, tempId: "t1", attachmentId: "a1"))
+
+        let removed = await waitUntilGone(url)
+        XCTAssertTrue(removed)
     }
 }
