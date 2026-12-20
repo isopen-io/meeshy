@@ -14,6 +14,10 @@ struct UnifiedMapKnownCard: View {
     let onWrite: (() -> Void)?
     let onCall: (() -> Void)?
     let onWithdraw: () -> Void
+    /// Un Sang : son dernier relevé se date en jour et heure (#25070).
+    var isBlood = false
+    /// Une page de la rangée de fiches (#25070) : la rangée lui donne ses marges et sa hauteur, sans détentes.
+    var isPage = false
 
     /// La hauteur de la feuille : la carte reste visible au-dessus, et le cadrage s'y pose.
     static let height: CGFloat = 228
@@ -21,9 +25,22 @@ struct UnifiedMapKnownCard: View {
 
     private var accentColor: String { DynamicColorGenerator.profileAccentHex(userId: pin.id, name: pin.name) }
 
+    @ViewBuilder
     var body: some View {
+        if isPage {
+            content
+        } else {
+            content
+                .padding(MeeshySpacing.xl)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .presentationDetents([.height(Self.height)])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var content: some View {
         let tint = Color(hex: accentColor)
-        VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
+        return VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
             HStack(spacing: MeeshySpacing.md) {
                 UnifiedMapPersonAvatar(userId: pin.id, face: face, size: Self.avatarSize)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
@@ -32,7 +49,8 @@ struct UnifiedMapKnownCard: View {
                         .foregroundStyle(ThemeManager.shared.textPrimary)
                         .lineLimit(1)
                     TimelineView(.periodic(from: .now, by: 60)) { context in
-                        Label(UnifiedMapKnownCopy.lastSeen(LocationKnownAge.text(since: pin.at, now: context.date)),
+                        Label(UnifiedMapKnownCopy.lastSeen(
+                                UnifiedMapKnownCopy.age(at: pin.at, now: context.date, isBlood: isBlood)),
                               systemImage: "clock")
                             .meeshyScaledFont(MeeshyFont.footnoteSize)
                             .foregroundStyle(ThemeManager.shared.textSecondary)
@@ -64,16 +82,17 @@ struct UnifiedMapKnownCard: View {
                 }
             }
         }
-        .padding(MeeshySpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(Self.height)])
-        .presentationDragIndicator(.visible)
         .accessibilityIdentifier("unifiedMap.known.card")
     }
 }
 
 /// Les mots de la fiche d'une dernière position connue (sept langues dans `Localizable.xcstrings`).
 enum UnifiedMapKnownCopy {
+    /// Depuis quand : en jour et heure pour un Sang, dont le serveur garde la position (#25070) ; sinon l'âge relatif.
+    static func age(at: Date, now: Date, isBlood: Bool) -> String {
+        isBlood ? LocationDayTime.text(at, now: now) : LocationKnownAge.text(since: at, now: now)
+    }
+
     /// « Dernière position connue · il y a 3 h ».
     static func lastSeen(_ age: String) -> String {
         String(format: String(localized: "unifiedMap.known.lastSeen", defaultValue: "Dernière position connue · %@",

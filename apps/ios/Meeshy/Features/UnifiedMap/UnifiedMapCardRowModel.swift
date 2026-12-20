@@ -77,16 +77,22 @@ nonisolated enum UnifiedMapCardRow {
 nonisolated enum UnifiedMapCardSettle: Equatable, Sendable {
     case me
     case person(String)
+    /// Un ami dont je ne connais que la dernière position (#25070).
+    case known(String)
 }
 
-/// LES PAGES DE LA RANGÉE (#24116) : MA fiche d'abord, puis celle de chaque personne localisée, dans l'ordre du rail.
+/// LES PAGES DE LA RANGÉE (#24116) : MA fiche d'abord, puis celle de chaque personne localisée, dans l'ordre du rail,
+/// puis celle de chaque ami dont je connais la dernière position (#25070) : depuis ma fiche, glisser mène toujours à
+/// l'ami suivant du rail.
 /// Balayer d'une fiche à l'autre change de personne ; balayer tout à gauche, au-delà du premier ami, ramène sur ma
 /// fiche et ses réglages. Ma page porte l'identifiant de ma tête de rail : le rail et la rangée disent le même choix.
 nonisolated enum UnifiedMapCardPages {
     static let me = UnifiedMapRailModel.meId
 
-    static func ids(people: [String]) -> [String] {
-        [me] + people.filter { $0 != me }
+    static func ids(people: [String], known: [String] = []) -> [String] {
+        let located = unique(people.filter { $0 != me })
+        let remembered = unique(known.filter { $0 != me && !located.contains($0) })
+        return [me] + located + remembered
     }
 
     /// La page au centre : la personne choisie si elle a sa fiche, sinon la mienne.
@@ -95,13 +101,20 @@ nonisolated enum UnifiedMapCardPages {
         return selected
     }
 
-    static func settled(on id: String) -> UnifiedMapCardSettle {
-        id == me ? .me : .person(id)
+    static func settled(on id: String, known: [String] = []) -> UnifiedMapCardSettle {
+        if id == me { return .me }
+        return known.contains(id) ? .known(id) : .person(id)
     }
 
     /// Les personnes parmi les pages montées : seules elles ont des signaux à suivre et un lieu à nommer.
     static func people(in mounted: Set<String>) -> Set<String> {
         mounted.subtracting([me])
+    }
+
+    private static func unique(_ ids: [String]) -> [String] {
+        ids.reduce(into: [String]()) { kept, id in
+            if !kept.contains(id) { kept.append(id) }
+        }
     }
 }
 

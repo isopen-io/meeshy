@@ -377,7 +377,7 @@ final class CallAudioStageLayoutTests: XCTestCase {
     }
 
     func test_duoAudio_morphsOneAvatar_insteadOfSwappingTwoLayouts() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let duo = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var duoLayout: some View", in: connected))
         XCTAssertTrue(duo.contains("CallAudioStage(isJournalOpen: pillText.compactsAudioLayout"))
         XCTAssertTrue(duo.contains("audioAvatarPair(isCompact: isCompact)"), "#18488 : la scène décide la forme, l'avatar la suit")
@@ -391,7 +391,7 @@ final class CallAudioStageLayoutTests: XCTestCase {
     }
 
     func test_audioStage_changesItsArrangement_keepsTheAvatar_andFadesTheText() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let stage = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallAudioStage<", in: connected))
         XCTAssertTrue(stage.contains("AnyLayout(HStackLayout(spacing: MeeshySpacing.md))"), "l'en-tête compact : l'avatar puis le nom et la durée")
         XCTAssertTrue(stage.contains("AnyLayout(VStackLayout(spacing: MeeshySpacing.lg))"), "le repos : l'avatar au-dessus du nom")
@@ -509,7 +509,7 @@ final class CallAudioCompactHeightTests: XCTestCase {
     // MARK: - La vue
 
     func test_theStage_yieldsToThePill_andMeasuresItself() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let stage = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallAudioStage<", in: connected))
         XCTAssertTrue(stage.contains("minHeight: 0"), "la scène ne pousse plus la pilule hors de la fenêtre : sa hauteur plancher est nulle")
         XCTAssertTrue(stage.contains(".clipped()"), "ce qui déborde de la scène ne recouvre jamais la pilule")
@@ -519,7 +519,7 @@ final class CallAudioCompactHeightTests: XCTestCase {
     }
 
     func test_duoAudio_handsTheJournalStateToTheStage_notAReadyMadeCompactFlag() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let duo = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var duoLayout: some View", in: connected))
         XCTAssertTrue(duo.contains("CallAudioStage(isJournalOpen: pillText.compactsAudioLayout"))
         XCTAssertFalse(duo.contains("audioAvatarPair(isCompact: pillText.compactsAudioLayout)"), "l'avatar suit la forme que la scène décide")
@@ -553,7 +553,7 @@ final class CallAudioCompactHeightTests: XCTestCase {
     }
 
     func test_stateIcons_theStatusRow_showsNoTextChip() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let row = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallAudioStatusRow", in: connected))
         XCTAssertFalse(row.contains("CallStatusPill("), "un état se dit par son icône, plus par une pastille écrite")
         XCTAssertTrue(row.contains("CallStateIconView(icon: icon)"))

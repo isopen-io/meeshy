@@ -98,7 +98,7 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         }
         let banner = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/FloatingCallPillView.swift"))
         XCTAssertTrue(banner.contains("TransientCallSignalGlyph(strength: signalStrength"), "le bandeau du haut garde le signal")
-        let screen = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let screen = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertTrue(screen.contains(".callQualityDetailTrigger(isPresented:"), "le plein écran garde « Qualité de l'appel »")
     }
 

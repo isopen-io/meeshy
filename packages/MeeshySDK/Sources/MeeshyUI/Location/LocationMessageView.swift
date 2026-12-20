@@ -11,6 +11,8 @@ public struct LocationMessageView<Pin: View, Footer: View>: View {
     let longitude: Double
     let placeName: String?
     let address: String?
+    /// La ligne que l'hôte pose sous le titre, à la place de l'adresse (#25070) : opaque pour l'atome.
+    let detail: String?
     let accentColor: String
     let onTapFullscreen: (() -> Void)?
     let thumbnailProvider: any LocationMapThumbnailProviding
@@ -18,23 +20,25 @@ public struct LocationMessageView<Pin: View, Footer: View>: View {
     let pinTipInset: CGFloat
     let footer: Footer
 
-    /// Une carte dont l'hôte habille l'épingle et le pied. Le BAS de l'épingle désigne le lieu.
+    /// Une carte dont l'hôte habille l'épingle et le pied. Le BAS de l'épingle désigne le lieu ; `detail`, s'il est
+    /// donné, se lit sous le titre.
     public init(place: SharedPlace,
                 accentColor: String = MeeshyColors.brandPrimaryHex,
+                detail: String? = nil,
                 onTapFullscreen: (() -> Void)? = nil,
                 thumbnailProvider: any LocationMapThumbnailProviding = LocationMapThumbnailProvider(),
                 @ViewBuilder pin: () -> Pin,
                 @ViewBuilder footer: () -> Footer) {
         self.init(latitude: place.latitude, longitude: place.longitude, placeName: place.name, address: place.address,
-                  accentColor: accentColor, onTapFullscreen: onTapFullscreen, thumbnailProvider: thumbnailProvider,
+                  detail: detail, accentColor: accentColor, onTapFullscreen: onTapFullscreen, thumbnailProvider: thumbnailProvider,
                   pin: pin(), pinTipInset: 0, footer: footer())
     }
 
-    init(latitude: Double, longitude: Double, placeName: String?, address: String?, accentColor: String,
-         onTapFullscreen: (() -> Void)?, thumbnailProvider: any LocationMapThumbnailProviding,
+    init(latitude: Double, longitude: Double, placeName: String?, address: String?, detail: String? = nil,
+         accentColor: String, onTapFullscreen: (() -> Void)?, thumbnailProvider: any LocationMapThumbnailProviding,
          pin: Pin, pinTipInset: CGFloat, footer: Footer) {
         self.latitude = latitude; self.longitude = longitude
-        self.placeName = placeName; self.address = address
+        self.placeName = placeName; self.address = address; self.detail = detail
         self.accentColor = accentColor; self.onTapFullscreen = onTapFullscreen
         self.thumbnailProvider = thumbnailProvider
         self.pin = pin; self.pinTipInset = pinTipInset; self.footer = footer
@@ -100,7 +104,7 @@ public struct LocationMessageView<Pin: View, Footer: View>: View {
     }
 
     private var infoLines: (title: String?, subtitle: String?) {
-        LocationCardMetrics.infoLines(name: placeName, address: address)
+        LocationCardMetrics.infoLines(name: placeName, address: address, detail: detail)
     }
 
     private var locationInfoBar: some View {
@@ -190,6 +194,14 @@ public nonisolated enum LocationCardMetrics {
     }
 
     /// Le nom, puis l'adresse — jamais la même valeur sur les deux lignes.
+    /// Avec une ligne de détail de l'hôte, elle prend la place de l'adresse, qui monte au titre faute de nom.
+    public static func infoLines(name: String?, address: String?,
+                                 detail: String?) -> (title: String?, subtitle: String?) {
+        let lines = infoLines(name: name, address: address)
+        guard let cleanDetail = meaningful(detail) else { return lines }
+        return (lines.title, cleanDetail)
+    }
+
     public static func infoLines(name: String?, address: String?) -> (title: String?, subtitle: String?) {
         let cleanName = meaningful(name)
         let cleanAddress = meaningful(address)

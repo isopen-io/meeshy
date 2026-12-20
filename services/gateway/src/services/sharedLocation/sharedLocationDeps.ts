@@ -13,6 +13,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
 import { buildLocationShareEndedPush } from '../notifications/liveActivityApns';
+import { liveActivityTokenIsDead } from '../pushFailureClassification';
 import { purgeSharedLocationLiveActivityTokens, sharedLocationArrivalPusherOf, sharedLocationEndPusherOf, type SharedLocationEndPush } from './sharedLocationLiveActivity';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { sharedLocationNoticesOf } from './sharedLocationNotices';
@@ -59,9 +60,9 @@ const endPushOf = (prisma: PrismaClient): SharedLocationEndPush => ({
   liveActivityEnd: async (target, state) => {
     await getPushNotificationService(prisma).sendLiveActivityEnd(target, state);
   },
-  liveActivityUpdate: async (target, state, options) => {
-    await getPushNotificationService(prisma).sendLiveActivityUpdate(target, state, options);
-  },
+  liveActivityUpdate: async (target, state, options) => ({
+    tokenDead: liveActivityTokenIsDead(await getPushNotificationService(prisma).sendLiveActivityUpdate(target, state, options)),
+  }),
 });
 
 /**
