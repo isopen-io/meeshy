@@ -632,6 +632,7 @@ export function Attachments({
           languages={languages}
           fallbackLanguage={fallbackLanguage}
           onOpen={setOpenIndex}
+          isMine={isMine}
           {...(displayLanguage !== undefined ? { displayLanguage } : {})}
         />
       ) : null}

@@ -107,6 +107,7 @@ internal class MessageSendCoordinator(
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
         origin: ContentOrigin? = null,
+        beforeQueueing: suspend () -> Unit = {},
     ): String = enqueueOptimistic(
         conversationId = conversationId,
         content = content,
@@ -127,6 +128,7 @@ internal class MessageSendCoordinator(
         attachmentReplyToId = attachmentReplyToId,
         copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
         origin = origin,
+        beforeQueueing = beforeQueueing,
     ).cid
 
     /**
@@ -153,6 +155,7 @@ internal class MessageSendCoordinator(
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
         origin: ContentOrigin? = null,
+        beforeQueueing: suspend () -> Unit = {},
     ): QueuedSend {
         require(clientMessageId == null || OutboxIds.isValidCid(clientMessageId)) { "clientMessageId must be a cid_ id" }
         val cid = clientMessageId ?: OutboxIds.cid()
@@ -223,6 +226,7 @@ internal class MessageSendCoordinator(
         )
         stager.stage(optimistic, now)
         try {
+            beforeQueueing()
             val queued = outboxRepository.tryEnqueue(
                 OutboxMutation(
                     kind = OutboxKind.SEND_MESSAGE,
@@ -378,7 +382,8 @@ internal class MessageSendCoordinator(
     /**
      * Au démarrage (#16168) : la bulle de pièces [cid], toujours à l'envoi mais sans ligne de message, repart derrière les
      * téléversements qui lui survivent. Rend `false` — la bulle reste à marquer en échec — s'il ne lui en reste aucun, si elle
-     * a une ligne, ou si elle n'attend pas de pièce.
+     * a une ligne, ou si elle n'attend pas de pièce. Jamais d'envoi partiel : s'il manque une pièce de la bulle, les
+     * téléversements qui restent sont retirés (leurs octets scellés partent au balayage des orphelins) et la bulle échoue.
      */
     suspend fun resumeOrphanedUploads(cid: String): Boolean {
         val row = messageDao.find(cid) ?: return false
@@ -387,6 +392,10 @@ internal class MessageSendCoordinator(
         if (!message.expectsUploadedPiece(SendTrace.read(message))) return false
         val uploads = outboxRepository.uploadsOfMessage(cid)
         if (uploads.isEmpty()) return false
+        if (uploads.size < message.attachments.size) {
+            uploads.forEach { outboxRepository.discard(it.cmid) }
+            return false
+        }
         return queueBehind(cid, uploads)
     }
 

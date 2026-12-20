@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.SendMessageRequest
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.OutboxDependencyKey
+import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxState
@@ -504,6 +505,33 @@ class MessageSendCoordinatorTest {
 
         assertThat(harness.database.messageDao().find(cid)).isNull()
     }
-}
 
-private const val ATTACHMENT_RIGHT_REASON = "Refused: HTTP 403 ATTACHMENT_RIGHT_NOT_PERMITTED"
+    @Test
+    fun `the bubble is on screen and its send row absent while the heavy write runs`() = runHarnessTest { harness ->
+        val seen = mutableListOf<Pair<Boolean, Boolean>>()
+        val cid = OutboxIds.cid()
+
+        coordinator(harness).sendOptimistic(
+            "c1", "", "fr", sender, clientMessageId = cid,
+            beforeQueueing = {
+                seen += (harness.database.messageDao().find(cid) != null) to harness.outbox.deliverable("message:c1").isNotEmpty()
+            },
+        )
+
+        assertThat(seen).containsExactly(true to false)
+        assertThat(harness.outbox.deliverable("message:c1").map { it.cmid }).containsExactly(cid)
+    }
+
+    @Test
+    fun `a failing heavy write leaves the bubble failed and retryable, with no send row`() = runHarnessTest { harness ->
+        val cid = OutboxIds.cid()
+
+        coordinator(harness).sendOptimistic(
+            "c1", "", "fr", sender, clientMessageId = cid,
+            beforeQueueing = { throw IllegalStateException("disque plein") },
+        )
+
+        assertThat(harness.database.messageDao().find(cid)!!.sendState).isEqualTo(LocalSendState.FAILED.name)
+        assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
+    }
+}

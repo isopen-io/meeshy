@@ -208,7 +208,8 @@ struct FocalRow: View {
                 hasEditHistory: content.hasEditHistory,
                 onShowReadStatus: actions.onShowReadStatus.map { show in { show(content.messageId) } },
                 pinsPendingDelivery: content.pinsPendingDelivery,
-                sendStartedAt: content.meta.sendStartedAt
+                sendStartedAt: content.meta.sendStartedAt,
+                isOffline: !NetworkMonitor.shared.isOnline
             )
             .equatable()
             .opacity(input.isFocused ? 0 : 1)

@@ -263,7 +263,7 @@ struct FocalFocusChrome {
                         .foregroundStyle(metaTint)
                         .lineLimit(1)
                     if content.isMe, let status = content.meta.deliveryStatus {
-                        BubbleDeliveryCheck(status: status, isOffline: false, tint: metaTint, readTint: readTint)
+                        BubbleDeliveryCheck(status: status, isOffline: !NetworkMonitor.shared.isOnline, tint: metaTint, readTint: readTint)
                     }
                 }
             }

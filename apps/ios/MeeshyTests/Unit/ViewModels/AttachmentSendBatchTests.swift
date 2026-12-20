@@ -170,4 +170,59 @@ final class AttachmentSendBatchTests: XCTestCase {
         XCTAssertEqual(items.first?.transcription, transcription.tusUploadMetadata)
         XCTAssertEqual(items.first?.capturedInApp, true)
     }
+
+    // MARK: - La bulle optimiste au format de sa position finale (#25135)
+
+    private func solidImage(_ size: CGSize) -> UIImage {
+        UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+    }
+
+    private func sendable(_ att: MeeshyMessageAttachment, file: URL, thumbnail: UIImage?) -> MeeshyMessageAttachment? {
+        let plan = [Planned(kind: .visual, attachments: [att], text: nil, carriesReply: false)]
+        return OutgoingMediaGroup.sendable(
+            plan: plan, mediaFiles: [att.id: file], thumbnails: thumbnail.map { [att.id: $0] } ?? [:],
+            currentUserId: "me", senderColor: "#000000"
+        ).first?.locals.first
+    }
+
+    func test_sendable_image_previewIsInTheDecodedCacheTheMomentItReturns() {
+        let file = URL(fileURLWithPath: "/tmp/optimistic-\(UUID().uuidString).jpg")
+        XCTAssertNil(DiskCacheStore.cachedImage(for: file.absoluteString))
+
+        let local = sendable(attachment("img_sync"), file: file, thumbnail: solidImage(CGSize(width: 40, height: 30)))
+
+        XCTAssertEqual(local?.thumbnailUrl, file.absoluteString)
+        XCTAssertNotNil(DiskCacheStore.cachedImage(for: file.absoluteString),
+                        "l'amorçage ne doit pas attendre une Task : le premier rendu lirait un cache vide")
+    }
+
+    func test_sendable_video_carriesItsRealDimensionsAndAFileThumbnail() throws {
+        let video = MeeshyMessageAttachment(id: "vid_portrait", mimeType: "video/mp4", width: 1080, height: 1920)
+
+        let local = try XCTUnwrap(sendable(video, file: URL(fileURLWithPath: "/tmp/v.mp4"),
+                                           thumbnail: solidImage(CGSize(width: 112, height: 200))))
+
+        XCTAssertEqual(local.width, 1080)
+        XCTAssertEqual(local.height, 1920)
+        let thumbnailUrl = try XCTUnwrap(local.thumbnailUrl, "une vidéo optimiste sans vignette fichier part sans aperçu")
+        let path = try XCTUnwrap(URL(string: thumbnailUrl)).path
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertNotNil(DiskCacheStore.cachedImage(for: thumbnailUrl))
+    }
+
+    func test_videoRowHeight_isTheSameBeforeAndAfterTheEcho_portraitAndLandscape() {
+        let width: CGFloat = 240
+        for (w, h) in [(1080, 1920), (1920, 1080)] {
+            let optimistic = MeeshyMessageAttachment(id: "o", mimeType: "video/mp4", width: w, height: h)
+            let echoed = MeeshyMessageAttachment(id: "s", mimeType: "video/mp4", width: w, height: h)
+            XCTAssertEqual(optimistic.videoHeight(forWidth: width), echoed.videoHeight(forWidth: width), accuracy: 0.5)
+        }
+        let provisional = MeeshyMessageAttachment(id: "p", mimeType: "video/mp4").videoHeight(forWidth: width)
+        let portrait = MeeshyMessageAttachment(id: "o", mimeType: "video/mp4", width: 1080, height: 1920).videoHeight(forWidth: width)
+        XCTAssertNotEqual(portrait, provisional, "sans dimensions la bulle serait 16:9 : le portrait sauterait à l'écho")
+    }
 }

@@ -14,6 +14,7 @@ import { isHeifFamily } from '@/lib/media/heif';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { captureCountdownSeconds } from '@/lib/view/capture-countdown';
 import { floorMediaSeconds, formatMediaTime } from '@/lib/view/seek-track';
+import { reportImageGeometry, reportVideoGeometry } from '@/lib/media/pending-geometry';
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import { pendingTileGlyph } from '@/lib/send/pending-tile-glyph';
 import { type PendingAttachment } from '@/lib/send/attachments';
@@ -371,12 +372,26 @@ function PreviewTile({
       style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)' }}
     >
       {shownUrl !== undefined && attachment.kind === 'image' ? (
-        <img src={shownUrl} alt="" className="size-full object-cover" onError={() => setUndecodable(true)} />
+        <img
+          src={shownUrl}
+          alt=""
+          className="size-full object-cover"
+          onLoad={(event) => reportImageGeometry(attachment.localId, event.currentTarget)}
+          onError={() => setUndecodable(true)}
+        />
       ) : null}
       {shownUrl !== undefined && attachment.kind === 'video' ? (
         /* `#t` — sans lui, Safari et la WebView ne peignent AUCUNE image d'une
            vidéo qui n'a pas joué : la vignette restait un carré vide (#9736). */
-        <video src={`${previewUrl}#t=0.001`} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden />
+        <video
+          src={`${previewUrl}#t=0.001`}
+          muted
+          playsInline
+          preload="metadata"
+          className="size-full object-cover"
+          aria-hidden
+          onLoadedMetadata={(event) => reportVideoGeometry(attachment.localId, event.currentTarget)}
+        />
       ) : null}
       {/* UN SON OU UN FICHIER SE RECONNAÎT (#9736) — son glyphe reste quand la
           vignette s'édite : au centre sans crayon, au coin avec lui. */}

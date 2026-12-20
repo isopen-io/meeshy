@@ -342,6 +342,7 @@ extension ConversationViewModel {
 
     var endToEndSealer: EndToEndSendSealer { EndToEndSendSealer(self) }
     var endToEndPieceRefusal: EndToEndSendRefusal? { endToEndSealer.pieceRefusal }
+    func optimisticRowPointsToLocalFile(tempId: String) -> Bool { OptimisticRowLocality.pointsToLocalFile(tempId, in: messages) }
 
     // MARK: Transport
 
@@ -500,10 +501,9 @@ extension ConversationViewModel {
         attachments: [MeeshyMessageAttachment],
         messageType: Message.MessageType,
         replyToId: String?,
-        storyReplyToId: String? = nil,
-        replyReference: ReplyReference? = nil,
+        storyReplyToId: String? = nil, replyReference: ReplyReference? = nil,
         originalLanguage: String? = nil,
-        sticker: MessageSticker? = nil,
+        sticker: MessageSticker? = nil, location: SharedPlace? = nil,
         protection: MessageProtectionIntent
     ) {
         noteUserActed(.sendAttachment)
@@ -523,7 +523,7 @@ extension ConversationViewModel {
                 replyReference: makeReplyReference(storyReplyReference: replyReference, replyToId: replyToId),
                 originalLanguage: originalLanguage ?? Self.composeLanguage(for: content, preferred: preferredLanguages),
                 sticker: sticker,
-                protection: protection
+                protection: protection, location: location
             ),
             author: optimisticAuthor
         )
