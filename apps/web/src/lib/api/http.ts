@@ -6,7 +6,7 @@ import { anySignal, timeoutSignal } from './abort';
 import { accountOfIdentityKey, deletedAccountOf, ownDeletedAccount } from './account-deleted';
 import { guestAccessEndOf, type GuestAccessEnd } from './guest-access-end';
 import type { RenewalOutcome } from './session-renewal';
-import { xhrFetch, type UploadProgressListener, type XhrFetchInit } from './xhr-fetch';
+import type { UploadProgressListener, XhrFetchInit } from './xhr-fetch';
 
 /**
  * LE CLIENT HTTP RÉEL (#5605, T2) — le transport que `apiConfig`/`session.ts`
@@ -452,7 +452,8 @@ function refusalOf(envelope: Record<string, unknown>): UnauthorizedRefusal {
 
 export function createHttpTransport(options: HttpTransportOptions): HttpTransport {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const uploadFetch = options.uploadFetchImpl ?? xhrFetch;
+  const uploadFetch: NonNullable<HttpTransportOptions['uploadFetchImpl']> =
+    options.uploadFetchImpl ?? (async (url, init, progress) => (await import('./xhr-fetch')).xhrFetch(url, init, progress));
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   async function request<T>(req: HttpRequest, tries = 0): Promise<ApiResult<T>> {

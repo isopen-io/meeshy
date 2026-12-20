@@ -34,6 +34,8 @@ afterAll(async () => {
 });
 
 let root: Root;
+const fileAvant = outboxStore.getState();
+afterAll(() => outboxStore.setState(fileAvant));
 afterEach(() => {
   act(() => root.unmount());
   document.body.replaceChildren();

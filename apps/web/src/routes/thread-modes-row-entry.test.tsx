@@ -7,6 +7,7 @@ import type { PlacedMessage } from '@/lib/grouping';
 import type { ThreadScene } from '@/lib/reading-mode/scene';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ThreadModes } from './thread-modes';
@@ -101,27 +102,22 @@ const stage = (messages: readonly Message[], sc: ReturnType<typeof scrollerOf>) 
 
 const record = (sc: ReturnType<typeof scrollerOf>) => {
   const played: { readonly row: string; readonly from: string; readonly to: string }[] = [];
-  const proto = HTMLElement.prototype as unknown as { animate?: unknown; getBoundingClientRect?: unknown };
-  const saved = {
-    animate: Object.getOwnPropertyDescriptor(proto, 'animate'),
-    rect: Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect'),
-  };
-  proto.animate = function animate(this: HTMLElement, keyframes: readonly Keyframe[]) {
+  const proto = HTMLElement.prototype;
+  const rendreAnimate = stubPrototype(proto, 'animate', function animate(this: HTMLElement, keyframes: readonly Keyframe[]) {
     played.push({
       row: this.querySelector('[data-row]')?.getAttribute('data-row') ?? '',
       from: String(keyframes[0]?.transform),
       to: String(keyframes[1]?.transform),
     });
     return { cancel: () => {}, playState: 'running' };
-  };
-  proto.getBoundingClientRect = function rect(this: HTMLElement) {
+  });
+  const rendreRect = stubPrototype(proto, 'getBoundingClientRect', function rect(this: HTMLElement) {
     const top = this.tagName === 'OL' ? -sc.state.top : 0;
     return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) };
-  };
+  });
   const restore = () => {
-    if (saved.animate === undefined) delete proto.animate;
-    else Object.defineProperty(proto, 'animate', saved.animate);
-    if (saved.rect !== undefined) Object.defineProperty(proto, 'getBoundingClientRect', saved.rect);
+    rendreRect();
+    rendreAnimate();
   };
   return { played, restore };
 };

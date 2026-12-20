@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ public fun AlreadyInPhoneHost() {
     MeeshySheetPresence(pending) { request -> AlreadyInPhoneSheet(request) }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlreadyInPhoneSheet(request: AlreadyInPhoneRequest) {
     val context = LocalContext.current
@@ -47,6 +49,7 @@ private fun AlreadyInPhoneSheet(request: AlreadyInPhoneRequest) {
     val copySaved = stringResource(R.string.gallery_duplicate_copy_saved)
     val copyFailed = stringResource(R.string.gallery_duplicate_copy_failed)
     MeeshyModalSheet(onDismissRequest = AlreadyInPhonePrompt::dismiss) {
+        val sheet = this
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -59,7 +62,7 @@ private fun AlreadyInPhoneSheet(request: AlreadyInPhoneRequest) {
             request.existingUri?.let { uri ->
                 Button(
                     onClick = {
-                        dismiss { AlreadyInPhonePrompt.dismiss() }
+                        sheet.dismiss { AlreadyInPhonePrompt.dismiss() }
                         view(context, uri, request.mimeType)
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -67,7 +70,7 @@ private fun AlreadyInPhoneSheet(request: AlreadyInPhoneRequest) {
             }
             OutlinedButton(
                 onClick = {
-                    dismiss { AlreadyInPhonePrompt.dismiss() }
+                    sheet.dismiss { AlreadyInPhonePrompt.dismiss() }
                     scope.launch {
                         val message = if (request.saveCopy()) copySaved else copyFailed
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

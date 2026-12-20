@@ -27,6 +27,12 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
+const envoiAvant = sendProgressStore.getState();
+const telechargementAvant = downloadProgressStore.getState();
+afterAll(() => {
+  sendProgressStore.setState({ fractions: envoiAvant.fractions, pieces: envoiAvant.pieces });
+  downloadProgressStore.setState({ entries: telechargementAvant.entries });
+});
 beforeEach(() => {
   sendProgressStore.setState({ fractions: {}, pieces: {} });
   downloadProgressStore.setState({ entries: {} });
