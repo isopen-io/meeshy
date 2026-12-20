@@ -476,4 +476,85 @@ final class MessagePieceTargetTests: XCTestCase {
         XCTAssertTrue(host.contains("participantId: quoted.senderId, isAnonymous: true"),
                       "une visiteuse sans compte atteint sa fiche de participation")
     }
+
+    // MARK: - #25184 — « Partager » emporte le média, pas seulement sa légende
+
+    private func captioned(_ attachments: [MessageAttachment], _ content: String = "Image seule avec légende",
+                           isEncrypted: Bool = false, expiresAt: Date? = nil) -> Message {
+        Message(id: "m1", conversationId: "c1", senderId: "u2", content: content,
+                expiresAt: expiresAt, isEncrypted: isEncrypted, attachments: attachments, senderName: "Demo")
+    }
+
+    private func sharedMedia(_ payload: MessageShareOutPayload?) -> (request: MediaSaveRequest, caption: String?)? {
+        guard case .media(let request, let caption) = payload else { return nil }
+        return (request, caption)
+    }
+
+    func test_shareOutPayload_photoWithCaption_carriesTheFileAndTheCaption() throws {
+        let message = captioned([photo("p1")])
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: message, caption: "Image seule avec légende")),
+                                   "une image se partage en FICHIER, jamais en sa seule légende")
+        XCTAssertEqual(shared.request.attachmentId, "p1")
+        XCTAssertEqual(shared.request.kind, .image)
+        XCTAssertEqual(shared.request.remoteURLString, "https://staging.meeshy.me/p1.jpg")
+        XCTAssertEqual(shared.request.origin, .transmitted, "un média transmis ne reçoit pas de marque")
+        XCTAssertEqual(shared.caption, "Image seule avec légende")
+    }
+
+    func test_shareOutPayload_photoWithoutCaption_sharesTheFileAlone() throws {
+        let message = captioned([photo("p1")], "")
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: message, caption: "  ")))
+        XCTAssertEqual(shared.request.attachmentId, "p1")
+        XCTAssertNil(shared.caption, "un média sans légende ne part pas avec une chaîne vide")
+    }
+
+    func test_shareOutPayload_targetedVideoInALot_isThatVideo() throws {
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: lotOfFive, caption: "", piece: "v4")))
+        XCTAssertEqual(shared.request.attachmentId, "v4")
+        XCTAssertEqual(shared.request.kind, .video)
+    }
+
+    func test_shareOutPayload_mediaBehindAPlace_isTheMedia() throws {
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: captioned([place("l1"), video("v1")]), caption: "")))
+        XCTAssertEqual(shared.request.attachmentId, "v1")
+    }
+
+    func test_shareOutPayload_textOnly_isTheDisplayedText() {
+        XCTAssertEqual(MessageExitTransport.shareOutPayload(for: captioned([], "Bonjour"), caption: "Hello"), .text("Hello"))
+    }
+
+    func test_shareOutPayload_nothingToShare_isNil() {
+        XCTAssertNil(MessageExitTransport.shareOutPayload(for: captioned([], ""), caption: ""))
+    }
+
+    func test_shareOutPayload_viewOncePiece_neverLeavesMeeshy() {
+        XCTAssertNil(sharedMedia(MessageExitTransport.shareOutPayload(for: captioned([photo("p1", isViewOnce: true)]), caption: "x")))
+    }
+
+    func test_shareOutPayload_blurredPiece_neverLeavesMeeshy() {
+        XCTAssertNil(sharedMedia(MessageExitTransport.shareOutPayload(for: captioned([photo("p1", isBlurred: true)]), caption: "x")))
+    }
+
+    func test_shareOutPayload_ephemeralMessage_sharesNothing() {
+        let message = captioned([photo("p1")], expiresAt: Date().addingTimeInterval(3600))
+        XCTAssertNil(MessageExitTransport.shareOutPayload(for: message, caption: "x"))
+    }
+
+    func test_shareOutPayload_encryptedMessage_sharesTheCaptionButNeverTheFile() {
+        let message = captioned([photo("p1")], isEncrypted: true)
+        XCTAssertEqual(MessageExitTransport.shareOutPayload(for: message, caption: "Légende"), .text("Légende"),
+                       "le fichier d'un message chiffré ne quitte pas Meeshy ; sa légende suit la loi de sortie")
+    }
+
+    func test_shareOutPayload_targetedPieceFromElsewhere_isNil() {
+        XCTAssertNil(MessageExitTransport.shareOutPayload(for: lotOfFive, caption: "x", piece: "ailleurs"))
+    }
+
+    func test_shareSheets_shareThePayload_neverTheBareText() throws {
+        let sheets = try source("Meeshy/Features/Main/Views/ConversationView+MessageSheets.swift")
+        XCTAssertTrue(sheets.contains("MessageExitTransport.shareOutPayload("),
+                      "« Partager » passe par la loi qui emporte le média (#25184)")
+        XCTAssertFalse(sheets.contains("translatedContent ?? msg.content])"),
+                       "la feuille système ne reçoit plus la seule légende")
+    }
 }
