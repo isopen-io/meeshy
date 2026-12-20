@@ -43,13 +43,34 @@ describe('StickerLibrary', () => {
     expect(outcome.sticker).toMatchObject({
       name: 'Chat content',
       origin: 'paste',
-      mimeType: 'image/png',
-      fileUrl: `stickers/${ALICE}/file-1.png`,
+      mimeType: 'image/webp',
+      fileUrl: `stickers/${ALICE}/file-1.webp`,
       width: 512,
       height: 171,
       animated: false,
     });
-    expect(stored.get(`stickers/${ALICE}/file-1.png`)?.length).toBe(outcome.sticker.sizeBytes);
+    expect(stored.get(`stickers/${ALICE}/file-1.webp`)?.length).toBe(outcome.sticker.sizeBytes);
+  });
+
+  /**
+   * Deux formats, et deux seulement (#23141 § 3) : `.lottie` pour ce qui est dessiné, WebP pour toute image. Un
+   * PNG, un GIF reçus sont convertis UNE fois, à l'ingestion. L'ancienne route gardait le PNG et le GIF tels quels :
+   * mesuré le 2026-12-20, la production en écrivait encore (un PNG reçu le 2026-12-18).
+   */
+  it.each([
+    ['un PNG', () => png(30, 300, 300)],
+    ['un GIF', () => sharp({ create: { width: 64, height: 64, channels: 4, background: { r: 40, g: 10, b: 10, alpha: 1 } } }).gif().toBuffer()],
+  ])('the old route stores %s as WebP — the library holds no third format', async (_label, source) => {
+    const { lib, stored } = library();
+
+    const outcome = await lib.create(ALICE, { bytes: await source(), origin: 'received' });
+
+    expect(outcome.kind).toBe('created');
+    if (outcome.kind !== 'created') throw new Error('unreachable');
+    expect(outcome.sticker.mimeType).toBe('image/webp');
+    expect(outcome.sticker.fileUrl).toMatch(/\.webp$/);
+    const bytes = stored.get(outcome.sticker.fileUrl) ?? Buffer.alloc(0);
+    expect((await sharp(bytes).metadata()).format).toBe('webp');
   });
 
   it('pasting the same image again brings the existing sticker back to the top instead of doubling it', async () => {
