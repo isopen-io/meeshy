@@ -1,0 +1,537 @@
+raison	type	fichier:ligne	prio	estim_o
+générique sans paramètre concret évident (Field: Hashable)	MeeshyPasswordField	packages/MeeshySDK/Sources/MeeshyUI/Auth/Components/MeeshyPasswordField.swift:124	-	153
+générique sans paramètre concret évident (HaloShape: Shape)	CallSpeakerHalo	apps/ios/Meeshy/Features/Call/Views/CallView+AudioStage.swift:59	-	25
+générique sans paramètre concret évident (ID: Hashable & Sendable)	MeeshySegmented	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySegmented.swift:76	P2	264
+générique sans paramètre concret évident (ID: Hashable & Sendable, ChipLabel: View)	MeeshyChipRow	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipRow.swift:21	-	161
+générique sans paramètre concret évident (ID: Hashable & Sendable, Content: View)	MeeshySegmentedPages	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySegmentedPages.swift:11	-	121
+générique sans paramètre concret évident (ID: Hashable & Sendable, Content: View)	MeeshyThumbnailRow	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyThumbnailRow.swift:25	P2	409
+générique sans paramètre concret évident (ID: Hashable & Sendable, Header: View, Page: View)	MeeshyAddPanel	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyAddPanel.swift:63	P2	313
+générique sans paramètre concret évident (Item: Hashable, Cell: View)	CallModeCarousel	apps/ios/Meeshy/Features/Call/Views/CallModeCarousel.swift:127	-	321
+générique sans paramètre concret évident (Item: Hashable, Content: View)	FlowingChips	apps/ios/Meeshy/Features/Composer/ComposerAudienceSheet.swift:268	-	24
+générique sans paramètre concret évident (Item: Identifiable, Page: View)	AdaptiveHorizontalPager	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptivePagingScroll.swift:41	-	64
+générique sans paramètre concret évident (Item: Identifiable, Page: View)	AdaptiveVerticalPager	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveVerticalPager.swift:21	-	88
+générique sans paramètre concret évident (Recorder: AudioRecordingProviding)	AudioRecorderSheet	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioRecorderSheet.swift:19	-	169
+générique sans paramètre concret évident (Recorder: AudioRecordingProviding)	VoiceRecordingView	packages/MeeshySDK/Sources/MeeshyUI/VoiceProfile/VoiceRecordingView.swift:6	P2	160
+générique sans paramètre concret évident (S: Shape)	CallBannerGlass	apps/ios/Meeshy/Features/Call/Views/CallControlGlass.swift:71	-	8
+générique sans paramètre concret évident (S: Shape)	CallControlsBlockSurface	apps/ios/Meeshy/Features/Call/Views/CallControlGlass.swift:137	-	8
+générique sans paramètre concret évident (S: Shape)	CallGlassVeil	apps/ios/Meeshy/Features/Call/Views/CallControlGlass.swift:53	-	25
+générique sans paramètre concret évident (S: Shape)	ConversationHeaderGlassSurface	apps/ios/Meeshy/Features/Main/Views/ConversationLayers/ConversationHeaderGlassGlyph.swift:52	-	24
+générique sans paramètre concret évident (S: Shape)	MessageCardSwatch	apps/ios/Meeshy/Features/Export/MessageCardThumbnails.swift:110	P1	304
+générique sans paramètre concret évident (Section: Hashable & Sendable)	ContactsSectionRail	apps/ios/Meeshy/Features/Contacts/ContactsShared.swift:296	-	128
+générique sans paramètre concret évident (Selection: Equatable)	HubTabButton	apps/ios/Meeshy/Features/Contacts/ContactsShared.swift:387	-	80
+générique sans paramètre concret évident (ViewModel: CommunityAddChannelModeling)	CommunityAddChannelScreen	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityAddChannelScreen.swift:4	P2	41
+générique sans paramètre concret évident (ViewModel: CommunityCreateModeling)	CommunityCreateScreen	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityCreateScreen.swift:5	P2	112
+générique sans paramètre concret évident (ViewModel: CommunityDetailModeling, Settings: View, AddChannel: View, PostsTab: View)	CommunityDetailScreen	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityDetailScreen.swift:5	P2	304
+générique sans paramètre concret évident (ViewModel: CommunityInviteModeling)	CommunityInviteScreen	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityInviteScreen.swift:5	P2	64
+générique sans paramètre concret évident (ViewModel: CommunityListModeling)	CommunityListScreen	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityListScreen.swift:5	P2	112
+générique sans paramètre concret évident (ViewModel: CommunityMembersModeling, Invite: View)	CommunityMembersScreen	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityMembersScreen.swift:5	P2	192
+générique sans paramètre concret évident (ViewModel: CommunitySettingsModeling)	CommunitySettingsScreen	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunitySettingsScreen.swift:6	P2	152
+générique sans paramètre concret évident (ViewModel: JoinFlowModeling)	JoinFlowScreen	packages/MeeshySDK/Sources/MeeshyUI/JoinFlow/JoinFlowScreen.swift:5	P2	80
+générique sans paramètre concret évident (ViewModel: NotificationListModeling)	NotificationListScreen	packages/MeeshySDK/Sources/MeeshyUI/Notifications/NotificationListScreen.swift:7	P2	112
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	ArrivalAvatar	apps/ios/MeeshyWidgets/SharedLocationArrivalLiveActivity.swift:62	-	88
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	ArrivalDistance	apps/ios/MeeshyWidgets/SharedLocationArrivalLiveActivity.swift:112	-	64
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	ArrivalLockScreenView	apps/ios/MeeshyWidgets/SharedLocationArrivalLiveActivity.swift:130	-	128
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	ArrivalTime	apps/ios/MeeshyWidgets/SharedLocationArrivalLiveActivity.swift:92	-	48
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	ArrivalTitle	apps/ios/MeeshyWidgets/SharedLocationArrivalLiveActivity.swift:72	-	16
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	GameFlameFace	apps/ios/MeeshyWidgets/GameFlameWidget.swift:121	-	48
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	GameFlameWidgetView	apps/ios/MeeshyWidgets/GameFlameWidget.swift:96	-	57
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	VoicePlaybackAvatar	apps/ios/MeeshyWidgets/VoicePlaybackLiveActivity.swift:54	P2	192
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	VoicePlaybackCompactTrailing	apps/ios/MeeshyWidgets/VoicePlaybackLiveActivity.swift:76	-	184
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	VoicePlaybackControls	apps/ios/MeeshyWidgets/VoicePlaybackLiveActivity.swift:156	-	256
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	VoicePlaybackHeadline	apps/ios/MeeshyWidgets/VoicePlaybackLiveActivity.swift:115	-	184
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	VoicePlaybackLanguageBadge	apps/ios/MeeshyWidgets/VoicePlaybackLiveActivity.swift:93	-	184
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	VoicePlaybackLockScreenView	apps/ios/MeeshyWidgets/VoicePlaybackLiveActivity.swift:188	-	248
+hors module Meeshy/MeeshyUI (MeeshyWidgets)	VoicePlaybackProgress	apps/ios/MeeshyWidgets/VoicePlaybackLiveActivity.swift:135	-	184
+interne à MeeshyUI (exige @testable import MeeshyUI)	AppearanceDriftingTileLayer	packages/MeeshySDK/Sources/MeeshyUI/Appearance/AppearanceDriftingTileLayer.swift:13	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioEditorToolPanel	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioEditorToolPanel.swift:7	P2	72
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioFileProgressBar	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioPlayerView+Labels.swift:79	-	25
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioForegroundSineWave	packages/MeeshySDK/Sources/MeeshyUI/Story/Controls/AudioForegroundChip.swift:465	-	1
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioKindHeading	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioPlayerView+Labels.swift:50	-	25
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioLanguageStrip	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioPlayerChips.swift:48	-	56
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioPlayerPlayControl	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift:28	-	160
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioPlayerSpeedChip	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioPlayerChips.swift:11	-	32
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioProgressPercentBadge	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioWaveformChips.swift:138	-	57
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioWaveformBars	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioWaveformTrack.swift:47	-	33
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioWaveformCounter	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioWaveformChips.swift:71	-	27
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioWaveformTotalDuration	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioWaveformChips.swift:107	-	10
+interne à MeeshyUI (exige @testable import MeeshyUI)	AudioWaveformTrack	packages/MeeshySDK/Sources/MeeshyUI/Media/AudioWaveformTrack.swift:9	-	26
+interne à MeeshyUI (exige @testable import MeeshyUI)	AvatarBadgeCenterPlacement	packages/MeeshySDK/Sources/MeeshyUI/Primitives/AvatarBadgeLayout.swift:182	-	33
+interne à MeeshyUI (exige @testable import MeeshyUI)	AvatarBadgeCornerPlacement	packages/MeeshySDK/Sources/MeeshyUI/Primitives/AvatarBadgeLayout.swift:195	-	193
+interne à MeeshyUI (exige @testable import MeeshyUI)	AvatarCircleBadgeView	packages/MeeshySDK/Sources/MeeshyUI/Primitives/AvatarCircleBadge.swift:58	-	192
+interne à MeeshyUI (exige @testable import MeeshyUI)	AvatarRingDecorFilm	packages/MeeshySDK/Sources/MeeshyUI/Appearance/AvatarRingView.swift:212	-	90
+interne à MeeshyUI (exige @testable import MeeshyUI)	CachedBannerFrame	packages/MeeshySDK/Sources/MeeshyUI/Primitives/CachedAsyncImage.swift:458	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	ClockedSceneSoundChips	packages/MeeshySDK/Sources/MeeshyUI/Story/Controls/SceneSoundChipLayer.swift:143	P2	33
+interne à MeeshyUI (exige @testable import MeeshyUI)	CommunityInviteNoticeRow	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityInviteScreen.swift:183	-	25
+interne à MeeshyUI (exige @testable import MeeshyUI)	CommunityJoinRequestRow	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityJoinRequestsSection.swift:68	-	169
+interne à MeeshyUI (exige @testable import MeeshyUI)	CommunityJoinRequestsSection	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityJoinRequestsSection.swift:10	-	73
+interne à MeeshyUI (exige @testable import MeeshyUI)	ConversationBannedMembersSection	packages/MeeshySDK/Sources/MeeshyUI/Conversation/ConversationBannedMembersSection.swift:11	P2	17
+interne à MeeshyUI (exige @testable import MeeshyUI)	CycleButtonAccessibility	packages/MeeshySDK/Sources/MeeshyUI/Story/StoryTextEditTopBar.swift:95	-	64
+interne à MeeshyUI (exige @testable import MeeshyUI)	DrawingEditToolOptions	packages/MeeshySDK/Sources/MeeshyUI/Story/DrawingEditToolOptions.swift:20	P2	24
+interne à MeeshyUI (exige @testable import MeeshyUI)	FingerTrackingPager	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/FingerTrackingPager.swift:69	P2	120
+interne à MeeshyUI (exige @testable import MeeshyUI)	FullscreenChromeInk	packages/MeeshySDK/Sources/MeeshyUI/Fullscreen/FullscreenChromeButton.swift:68	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	InviteChoicesPanel	packages/MeeshySDK/Sources/MeeshyUI/JoinFlow/InviteLanding/InviteChoicesPanel.swift:7	-	72
+interne à MeeshyUI (exige @testable import MeeshyUI)	InviteGroupCard	packages/MeeshySDK/Sources/MeeshyUI/JoinFlow/InviteLanding/InviteGroupCard.swift:8	-	144
+interne à MeeshyUI (exige @testable import MeeshyUI)	KlipyPreviewCell	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerGifContent.swift:114	-	136
+interne à MeeshyUI (exige @testable import MeeshyUI)	LibraryStickerButton	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPickerView+Emoji.swift:152	P2	72
+interne à MeeshyUI (exige @testable import MeeshyUI)	LibraryStickerThumbnail	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPickerView+Emoji.swift:114	-	40
+interne à MeeshyUI (exige @testable import MeeshyUI)	MediaTrimAdjustPanel	packages/MeeshySDK/Sources/MeeshyUI/Media/MediaTrimStrip.swift:506	-	56
+interne à MeeshyUI (exige @testable import MeeshyUI)	MediaTrimChip	packages/MeeshySDK/Sources/MeeshyUI/Media/MediaTrimStrip.swift:623	-	56
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeInstantCell	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPickerView+MeeInstants.swift:11	-	145
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyBadgeOutline	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyBadge.swift:211	-	32
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyChipButtonStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipCell.swift:167	-	160
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyChipCell	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipCell.swift:180	P1	201
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyChipFace	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipCell.swift:65	-	360
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyCollapsingHeroBarShape	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyCollapsingHero.swift:244	-	8
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyColorDotCell	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyColorDots.swift:248	-	144
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyColorDotDisc	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyColorDots.swift:311	P1	105
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyColorDotsRow	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyColorDots.swift:197	-	26
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyContextGesture	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyContextLinesViews.swift:97	-	120
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyContextHitShape	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyContextLinesViews.swift:51	-	1
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyContextWave	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyContextLinesViews.swift:155	P2	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyEdgeRailLabeledRow	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyEdgeRailRow.swift:98	-	184
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyGlassLongPress	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassButton.swift:519	-	24
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyGlassLongPressAction	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassButton.swift:566	-	32
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyGlassPillStowModifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassPillStow.swift:14	-	120
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyObjectMenuRow	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyObjectMenu.swift:144	-	96
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyStepperHold	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyStepper.swift:264	-	104
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyThumbnailAddButton	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyThumbnailAccessories.swift:61	-	72
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyThumbnailAddFace	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyThumbnailAccessories.swift:89	P2	41
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyThumbnailCheck	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyThumbnailAccessories.swift:120	-	9
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyThumbnailStatusOverlay	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyThumbnailAccessories.swift:9	-	33
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyTileButtonStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTileCell.swift:147	-	160
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyTileCell	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTileCell.swift:160	-	249
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyTileFace	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTileCell.swift:29	-	280
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyTileGestureActions	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTileCell.swift:253	-	65
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyTileGestures	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTileCell.swift:210	-	88
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyTimelineFriseRow	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTimelineFriseRow.swift:43	P1	608
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyTimelineFriseRowAccessibility	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTimelineFriseRow.swift:216	-	312
+interne à MeeshyUI (exige @testable import MeeshyUI)	MeeshyWaveAdjustable	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyWavePlayer.swift:225	-	32
+interne à MeeshyUI (exige @testable import MeeshyUI)	MemberRow	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityMembersScreen.swift:181	P1	393
+interne à MeeshyUI (exige @testable import MeeshyUI)	MentionSuggestionRow	packages/MeeshySDK/Sources/MeeshyUI/Story/MentionSuggestions.swift:228	P1	297
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackCatalogueTile	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackShowcasePresentations.swift:125	-	256
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackCoverView	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackShopView.swift:326	-	40
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackDetailStack	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackShowcasePresentations.swift:48	P2	97
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackDetailView	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackDetailView.swift:9	P2	440
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackDownloadRequiredView	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackElementStage.swift:201	-	1
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackElementStage	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackElementStage.swift:39	P1	601
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackElementViewer	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackElementViewer.swift:25	P2	480
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackExampleFilm	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherShopViews.swift:357	-	56
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackExampleStrip	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherShopViews.swift:261	P2	40
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackExampleView	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherShopViews.swift:286	P1	392
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackInstallButton	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackElementViewer.swift:355	-	264
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackLoadingView	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackElementStage.swift:180	-	0
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackMeeshShortfallLine	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackMeeshShortfall.swift:43	-	56
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackPublisherLabel	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackShowcasePresentations.swift:95	-	48
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackSampleConversation	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackElementStage.swift:147	-	8
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackShowcasePresentations	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackShowcasePresentations.swift:11	P2	32
+interne à MeeshyUI (exige @testable import MeeshyUI)	PackViewerFooter	packages/MeeshySDK/Sources/MeeshyUI/Packs/PackElementViewer.swift:230	P2	760
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileAcquaintanceSection	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileAcquaintanceSection.swift:11	-	184
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileActionsCardSection	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileActionsParts.swift:133	-	216
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileActionsPartSlot	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileActionsParts.swift:105	-	113
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileCacheFallbackBanner	packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+States.swift:127	-	32
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileCoverChrome	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileCoverPresentation.swift:162	-	128
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileFailedState	packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+States.swift:109	-	24
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileFiguresSection	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileVitrineIdentity.swift:116	-	154
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileHeroBatteryBadge	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileHeroSignals.swift:99	-	33
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileHeroSignals	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileHeroSignals.swift:58	-	57
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileHeroVoiceCaption	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileHeroVoice.swift:118	-	112
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileHeroVoiceHalo	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileHeroVoice.swift:93	-	137
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileHeroVoiceReader	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileHeroVoice.swift:69	-	145
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileIdentityChips	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileVitrineIdentity.swift:11	P1	528
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileInCommonCommunities	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileInCommonParts.swift:5	-	41
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileInCommonFriends	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileInCommonParts.swift:52	-	121
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileInCommonHistory	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileInCommonParts.swift:105	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileInCommonSection	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileInCommonSection.swift:8	P2	144
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileLinkCardBanner	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileLinkCardView.swift:107	-	8
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileListeningLive	packages/MeeshySDK/Sources/MeeshyUI/Profile/AvatarListeningSource.swift:87	-	160
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileLocationMapAction	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileActionsFaceParts.swift:9	P2	1112
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileRelationSlot	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileRelationSection.swift:56	-	96
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileSafetyButtons	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileActionsFaceParts.swift:149	-	56
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileSendFileAction	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileSendFile.swift:27	-	32
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileSharedConversationSkeleton	packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift:128	-	0
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileSharedConversationTile	packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift:145	P0	1840
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileSharedConversationsGridView	packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift:78	-	88
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileSkeletonFace	packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+States.swift:90	-	0
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileUnavailableView	packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+States.swift:147	P1	376
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileVoiceSample	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileVitrineIdentity.swift:65	-	56
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileWhereSection	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileActionsFaceParts.swift:88	P2	1088
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProfileWhereSlot	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileActionsFaceParts.swift:37	P2	1104
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProviderMediaCard	packages/MeeshySDK/Sources/MeeshyUI/Stickers/ProviderMediaView.swift:41	-	41
+interne à MeeshyUI (exige @testable import MeeshyUI)	ProviderMediaView	packages/MeeshySDK/Sources/MeeshyUI/Stickers/ProviderMediaView.swift:14	-	176
+interne à MeeshyUI (exige @testable import MeeshyUI)	PublisherPageView	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherPageView.swift:40	P2	360
+interne à MeeshyUI (exige @testable import MeeshyUI)	PublisherShopPackCard	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherShopViews.swift:187	P1	640
+interne à MeeshyUI (exige @testable import MeeshyUI)	PublisherShopPage	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherShopViews.swift:130	P2	104
+interne à MeeshyUI (exige @testable import MeeshyUI)	PublisherShopRetry	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherShopViews.swift:380	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	PublisherShopsPanel	packages/MeeshySDK/Sources/MeeshyUI/Packs/PublisherShopViews.swift:37	P2	88
+interne à MeeshyUI (exige @testable import MeeshyUI)	RelationFaceSelector	packages/MeeshySDK/Sources/MeeshyUI/Profile/RelationFace.swift:101	-	48
+interne à MeeshyUI (exige @testable import MeeshyUI)	RelationLinksCodeSheet	packages/MeeshySDK/Sources/MeeshyUI/Profile/RelationReachSection.swift:112	-	48
+interne à MeeshyUI (exige @testable import MeeshyUI)	RelationReachSection	packages/MeeshySDK/Sources/MeeshyUI/Profile/RelationReachSection.swift:30	-	184
+interne à MeeshyUI (exige @testable import MeeshyUI)	SceneWindowAnchorView	packages/MeeshySDK/Sources/MeeshyUI/Utilities/RememberedSceneInsets.swift:70	-	8
+interne à MeeshyUI (exige @testable import MeeshyUI)	SoundLibraryRow	packages/MeeshySDK/Sources/MeeshyUI/Story/Controls/SoundLibraryPicker.swift:334	-	297
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerArtworkView	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:5	-	153
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerCategoryMenu	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerFlatControls.swift:45	-	64
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerFallbackView	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:250	-	113
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerFavoriteMenu	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerFavoriteMenu.swift:20	P2	40
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerFlatFloatingSearch	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPickerView+Flat.swift:243	-	33
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerFlatSearchField	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerFlatControls.swift:7	-	48
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerGaugeOverlay	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerGaugeOverlay.swift:6	-	8
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerGifContent	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerGifContent.swift:12	-	120
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerGlyphView	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:236	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerImageArtwork	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:97	-	48
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerInstantFieldsBand	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerInstantFieldsBand.swift:12	-	72
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerInstantsPage	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerInstantsPage.swift:138	-	96
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerLottieArtwork	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:56	-	48
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerPackArtworkView	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:39	-	72
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerPackCell	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPackCellArtwork.swift:8	-	352
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerPackCellArtwork	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPackCellArtwork.swift:46	P1	192
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerPackRefCell	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerPackRefCell.swift:9	P1	544
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerShopRow	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerFlatControls.swift:79	-	24
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantAlarmArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantDigitalClocks.swift:57	-	64
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantBatteryArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantGauges.swift:59	-	17
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantBubbleArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantGauges.swift:174	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantCalendarArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantCards.swift:8	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantCell	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantCell.swift:11	-	41
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantDaylightArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantDaylight.swift:57	-	24
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantDialFace	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantDial.swift:9	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantDialHands	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantDial.swift:51	-	40
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantFlipArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantDigitalClocks.swift:11	-	64
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantLine	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantInk.swift:26	-	64
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantNeonArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantDigitalClocks.swift:105	-	64
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantPinArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantCards.swift:98	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantPolaroidArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantCards.swift:147	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantPressureArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantPressure.swift:64	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantRoadArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantGauges.swift:127	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantTicketArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantCards.swift:57	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerVivantWeatherArt	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantGauges.swift:7	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerZoneEntryView	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerZoneEntryView.swift:14	-	352
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerZoneTextOverlay	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:136	-	8
+interne à MeeshyUI (exige @testable import MeeshyUI)	StickerZoneTextView	packages/MeeshySDK/Sources/MeeshyUI/Stickers/StickerArtworkView.swift:153	P2	256
+interne à MeeshyUI (exige @testable import MeeshyUI)	StoryTextEditTopBar	packages/MeeshySDK/Sources/MeeshyUI/Story/StoryTextEditTopBar.swift:12	-	16
+interne à MeeshyUI (exige @testable import MeeshyUI)	UnbanWithheldAlert	packages/MeeshySDK/Sources/MeeshyUI/Conversation/UnbanWithheldAlert.swift:7	-	96
+interne à MeeshyUI (exige @testable import MeeshyUI)	_FullscreenOverlayControls	packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+Controls.swift:359	P2	161
+interne à MeeshyUI (exige @testable import MeeshyUI)	_FullscreenRenderer	packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+Renderers.swift:13	P2	1560
+interne à MeeshyUI (exige @testable import MeeshyUI)	_InlineOverlayControls	packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+Controls.swift:14	P2	120
+interne à MeeshyUI (exige @testable import MeeshyUI)	_InlineRenderer	packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+InlineRenderer.swift:14	P2	1400
+interne à MeeshyUI (exige @testable import MeeshyUI)	_VideoFrameModifier	packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+Renderers.swift:744	-	24
+private/fileprivate	AdaptiveGlassModifier	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveGlass.swift:92	P2	33
+private/fileprivate	AdaptiveGlassProminentModifier	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveGlass.swift:142	-	17
+private/fileprivate	AdaptiveSheetGlassBackgroundModifier	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveGlass.swift:168	P2	9
+private/fileprivate	AddToContactsView	apps/ios/Meeshy/Features/Main/Components/ContactCard/ContactCardDetailSheet.swift:312	-	208
+private/fileprivate	AppleEngineHostBridge	apps/ios/Meeshy/Features/Main/Views/ConversationDeviceTranslationLayer.swift:99	-	40
+private/fileprivate	ArcGauge	apps/ios/Meeshy/Features/Main/Components/ConversationDashboardView.swift:595	-	24
+private/fileprivate	ArcShape	apps/ios/Meeshy/Features/Main/Components/ConversationDashboardView.swift:636	-	16
+private/fileprivate	AttachmentBlurOverlayView	apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift:734	-	40
+private/fileprivate	AudioBubbleContent	apps/ios/Meeshy/Features/Main/Views/Bubble/AudioBubbleRouter.swift:227	P0	1232
+private/fileprivate	AudioFullscreenDial.Ring	apps/ios/Meeshy/Features/Main/Views/AudioFullscreenDial.swift:163	-	8
+private/fileprivate	AvatarRingFrameModifier	packages/MeeshySDK/Sources/MeeshyUI/Appearance/AvatarRingView.swift:179	-	242
+private/fileprivate	AvatarRingMotionLayers	packages/MeeshySDK/Sources/MeeshyUI/Appearance/AvatarRingView.swift:241	-	216
+private/fileprivate	BloodDistanceHeaderText	apps/ios/Meeshy/Features/BloodDistance/BloodDistanceViews.swift:56	-	33
+private/fileprivate	BringRingOverlay	apps/ios/Meeshy/Features/Bring/BringRingView.swift:77	P2	16
+private/fileprivate	BubbleGestureOwnership	apps/ios/Meeshy/Features/Main/Views/BubbleSwipeContainer.swift:383	-	42
+private/fileprivate	BubbleLiveLocationFollow	apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleLiveLocationCard.swift:174	P2	48
+private/fileprivate	BubbleLocationPinTip	apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleLocationFootnote.swift:129	-	0
+private/fileprivate	CallAudioRoutePickerHost	apps/ios/Meeshy/Features/Call/Views/CallDeviceControls.swift:326	-	8
+private/fileprivate	CallAvailabilityGestureRow	apps/ios/Meeshy/Features/CallAvailability/CallAvailabilitySettingsSection.swift:45	-	80
+private/fileprivate	CallAvailabilityHeaderText	apps/ios/Meeshy/Features/CallAvailability/CallAvailabilityViews.swift:54	-	17
+private/fileprivate	CallCameraZoomModifier	apps/ios/Meeshy/Features/Call/Views/CallCameraZoomGesture.swift:16	P2	88
+private/fileprivate	CallChromeVisibilityModifier	apps/ios/Meeshy/Features/Call/Views/CallControlGlass.swift:158	-	49
+private/fileprivate	CallEffectsAppliedRow	apps/ios/Meeshy/Features/Call/Views/CallEffectsBar.swift:292	-	40
+private/fileprivate	CallFloatingReactionView	apps/ios/Meeshy/Features/Call/Views/CallControlsViews.swift:162	-	72
+private/fileprivate	CallFrameDeclinationDots	apps/ios/Meeshy/Features/Call/Views/CallFrameDeclinationPager.swift:188	-	16
+private/fileprivate	CallFrameDeclinationDragPages	apps/ios/Meeshy/Features/Call/Views/CallFrameDeclinationPager.swift:81	-	136
+private/fileprivate	CallFrameDeclinationPages	apps/ios/Meeshy/Features/Call/Views/CallFrameDeclinationPager.swift:150	-	104
+private/fileprivate	CallFrameMoodChipLabel	apps/ios/Meeshy/Features/Call/Views/CallFrameMoodChips.swift:205	-	49
+private/fileprivate	CallFrameScopeChip	apps/ios/Meeshy/Features/Call/Views/CallFrameMoodChips.swift:151	-	24
+private/fileprivate	CallHeaderPillGlass	apps/ios/Meeshy/Features/Main/Views/ConversationLayers/ConversationHeaderCallButton.swift:228	-	0
+private/fileprivate	CallJournalRow	apps/ios/Meeshy/Features/Contacts/CallsTab.swift:216	P1	352
+private/fileprivate	CallLinkConfirmationHost	apps/ios/Meeshy/Features/Contacts/CallLinkConfirmation.swift:226	P2	16
+private/fileprivate	CallModeCarouselItem	apps/ios/Meeshy/Features/Call/Views/CallModeCarousel.swift:526	-	96
+private/fileprivate	CallModeLegacyTrack	apps/ios/Meeshy/Features/Call/Views/CallModeCarousel.swift:383	-	176
+private/fileprivate	CallModeScrollRest	apps/ios/Meeshy/Features/Call/Views/CallModeCarousel.swift:492	-	40
+private/fileprivate	CallModeShotActions	apps/ios/Meeshy/Features/Call/Views/CallModeCarousel.swift:627	-	40
+private/fileprivate	CallModeSnappingTrack	apps/ios/Meeshy/Features/Call/Views/CallModeCarousel.swift:302	-	160
+private/fileprivate	CallMontageFeedStage	apps/ios/Meeshy/Features/Call/Views/CallModeControls.swift:735	P2	33
+private/fileprivate	CallPressLabel	apps/ios/Meeshy/Features/Call/Views/CallDeviceControls.swift:131	-	49
+private/fileprivate	CaptionLinkedContent	apps/ios/Meeshy/Features/Main/Components/ContentCard/CaptionWithContentCard.swift:44	-	105
+private/fileprivate	CarouselOpenAction	apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleCarouselView.swift:415	-	24
+private/fileprivate	ClearCoverBackground	apps/ios/Meeshy/Features/Main/Components/ContactCardView.swift:239	-	0
+private/fileprivate	ClearCoverBackgroundModifier	apps/ios/Meeshy/Features/Main/Components/ContactCardView.swift:249	-	0
+private/fileprivate	CometPillModifier	apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleReactionsOverlay.swift:271	-	113
+private/fileprivate	CommentAttachmentTile	apps/ios/Meeshy/Features/Main/Views/CommentMediaView.swift:67	-	296
+private/fileprivate	CommentBlurVeil	apps/ios/Meeshy/Features/Main/Views/CommentSwipeToReply.swift:181	-	160
+private/fileprivate	CommentBodyModifier	apps/ios/Meeshy/Features/Main/Views/CommentSwipeToReply.swift:161	-	121
+private/fileprivate	CommentCameraModifier	apps/ios/Meeshy/Features/Main/Components/CommentCameraDoor.swift:46	-	64
+private/fileprivate	CommentMediaGalleryModifier	apps/ios/Meeshy/Features/Main/Views/CommentMediaGallery.swift:400	P1	2512
+private/fileprivate	CommentQuotedMediaThumbnail	apps/ios/Meeshy/Features/Main/Views/CommentQuotedMediaViews.swift:134	P1	432
+private/fileprivate	CommentReactionChip	apps/ios/Meeshy/Features/Main/Views/CommentRowParts.swift:255	-	152
+private/fileprivate	CommentRecentMediaSceneModifier	apps/ios/Meeshy/Features/Main/Views/CommentSceneRetouch.swift:155	-	40
+private/fileprivate	CommentSceneRetouchModifier	apps/ios/Meeshy/Features/Main/Views/CommentSceneRetouch.swift:101	-	80
+private/fileprivate	CommentStickerModifier	apps/ios/Meeshy/Features/Main/Components/CommentCameraDoor.swift:112	-	80
+private/fileprivate	CommentSwipeReplyIndicator	apps/ios/Meeshy/Features/Main/Views/CommentSwipeToReply.swift:144	-	9
+private/fileprivate	CommentSwipeToReplyModifier	apps/ios/Meeshy/Features/Main/Views/CommentSwipeToReply.swift:85	-	73
+private/fileprivate	ComposerAttachmentRemoveHitShape	apps/ios/Meeshy/Features/Main/Components/ComposerAttachmentZone.swift:282	-	0
+private/fileprivate	ComposerBounceBody	apps/ios/Meeshy/Features/Composer/ComposerBounceButtonStyle.swift:28	-	49
+private/fileprivate	ComposerCameraLibraryAction	apps/ios/Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift:192	-	16
+private/fileprivate	ComposerCameraLongPress	apps/ios/Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift:173	-	32
+private/fileprivate	ComposerCaptureDismissAndBudget	apps/ios/Meeshy/Features/Composer/ComposerCaptureViews.swift:634	P2	16
+private/fileprivate	ComposerCaptureExposureSun	apps/ios/Meeshy/Features/Composer/ComposerCaptureViews.swift:648	-	4
+private/fileprivate	ComposerCaptureFocusRing	apps/ios/Meeshy/Features/Composer/ComposerCaptureViews.swift:673	-	24
+private/fileprivate	ComposerContactRowTracking	apps/ios/Meeshy/Features/Main/Components/ComposerContactsPage.swift:465	-	16
+private/fileprivate	ComposerContactRowView	apps/ios/Meeshy/Features/Main/Components/ComposerContactsPage.swift:428	-	64
+private/fileprivate	ComposerFileRow	apps/ios/Meeshy/Features/Main/Components/ComposerFilesPage.swift:357	-	209
+private/fileprivate	ComposerFriendRowView	apps/ios/Meeshy/Features/Main/Components/ComposerContactsPage.swift:360	-	136
+private/fileprivate	ComposerFriendSkeletonRows	apps/ios/Meeshy/Features/Main/Components/ComposerContactsPage.swift:405	-	0
+private/fileprivate	ComposerHoldStretch	apps/ios/Meeshy/Features/Main/Components/ComposerHoldCapsule.swift:98	-	24
+private/fileprivate	ComposerLockArrow	apps/ios/Meeshy/Features/Composer/ComposerCaptureLockTrack.swift:57	-	8
+private/fileprivate	ComposerQuotedFlow	apps/ios/Meeshy/Features/Main/Views/ConversationView+ComposerBanners.swift:438	-	57
+private/fileprivate	ComposerRecentAssetTile	apps/ios/Meeshy/Features/Main/Components/ComposerRecentsPage.swift:289	-	89
+private/fileprivate	ComposerRecentAssetTiles	apps/ios/Meeshy/Features/Main/Components/ComposerRecentsPage.swift:270	P2	88
+private/fileprivate	ComposerSendScaleActions	apps/ios/Meeshy/Features/Main/Components/ComposerSendButton.swift:80	-	24
+private/fileprivate	ComposerSheetScheme	apps/ios/Meeshy/Features/Composer/ComposerAnchoredSheet.swift:199	-	1
+private/fileprivate	ConditionalBubbleLongPress	apps/ios/Meeshy/Features/Main/Views/BubbleSwipeContainer.swift:403	-	24
+private/fileprivate	ContactsScrollReporting	apps/ios/Meeshy/Features/Contacts/ContactsShared.swift:166	-	40
+private/fileprivate	ContentLinkMiniCardRow	apps/ios/Meeshy/Features/Main/Components/ContentCard/ContentLinkMiniCard.swift:101	P1	697
+private/fileprivate	ContentLinkMiniCardSkeleton	apps/ios/Meeshy/Features/Main/Components/ContentCard/ContentLinkMiniCard.swift:164	-	0
+private/fileprivate	ContentLinkMiniCardSurface	apps/ios/Meeshy/Features/Main/Components/ContentCard/ContentLinkMiniCard.swift:83	-	0
+private/fileprivate	ContentLinkMiniCardThumbnail	apps/ios/Meeshy/Features/Main/Components/ContentCard/ContentLinkMiniCard.swift:129	P1	697
+private/fileprivate	ContentLinkMiniCardUnavailable	apps/ios/Meeshy/Features/Main/Components/ContentCard/ContentLinkMiniCard.swift:182	-	1
+private/fileprivate	ConversationMenuInkModifier	apps/ios/Meeshy/Features/Main/Views/ConversationContextMenuView.swift:502	-	41
+private/fileprivate	ConversationPeerLiveDetails	apps/ios/Meeshy/Features/Main/Components/ConversationInfoSheet+Header.swift:218	-	32
+private/fileprivate	ConversationPreviewBackdrop	apps/ios/Meeshy/Features/Main/Views/ConversationRecentMessagesPreview.swift:572	P2	385
+private/fileprivate	CrashReportDetailsText	apps/ios/Meeshy/Features/Main/Components/CrashReportSheet.swift:130	-	16
+private/fileprivate	DailyActivityConsentSheet	apps/ios/Meeshy/Features/DailyActivity/DailyActivitySettingsSection.swift:104	-	32
+private/fileprivate	DailyActivityHeaderText	apps/ios/Meeshy/Features/DailyActivity/DailyActivityViews.swift:55	-	33
+private/fileprivate	DailyActivityNoticeRow	apps/ios/Meeshy/Features/DailyActivity/DailyActivitySettingsSection.swift:83	-	32
+private/fileprivate	DeviceTranslationLayerModifier	apps/ios/Meeshy/Features/Main/Views/ConversationDeviceTranslationLayer.swift:41	-	32
+private/fileprivate	DocumentExportPicker	apps/ios/Meeshy/Features/Main/Components/MediaSaveFlowHost.swift:237	-	40
+private/fileprivate	EditMenuHost	apps/ios/Meeshy/Features/Main/Views/NativeMessageEditMenu.swift:269	-	24
+private/fileprivate	ElasticPressResponse	apps/ios/Meeshy/Features/Main/Components/ElasticPress.swift:42	-	41
+private/fileprivate	EncryptedDevicesSkeleton	apps/ios/Meeshy/Features/Settings/Views/EncryptedDevices/EncryptedDevicesView.swift:211	-	0
+private/fileprivate	FallLiveGlyph	apps/ios/Meeshy/Features/FallDetection/FallViews.swift:68	-	128
+private/fileprivate	FeedVideoMediaCell	apps/ios/Meeshy/Features/Main/Views/FeedPostCard+Media.swift:261	P1	416
+private/fileprivate	FieldBlockAccessibility	apps/ios/Meeshy/Features/Auth/Signup/SignupView.swift:596	-	17
+private/fileprivate	FilmstripThumbnail	apps/ios/Meeshy/Features/Main/Views/ConversationMediaFilmstrip.swift:270	P1	976
+private/fileprivate	FloatingDiscsClearanceModifier	packages/MeeshySDK/Sources/MeeshyUI/Primitives/FloatingDiscsClearance.swift:152	-	144
+private/fileprivate	FocalPieceDoubleTap	apps/ios/Meeshy/Features/Focal/Row/FocalAttachmentBlock.swift:621	-	24
+private/fileprivate	FriendPreviewLink	apps/ios/Meeshy/Features/Contacts/FriendPreview.swift:222	-	32
+private/fileprivate	FullscreenMapView16	packages/MeeshySDK/Sources/MeeshyUI/Location/LocationFullscreenView.swift:204	-	80
+private/fileprivate	FullscreenMapView17	packages/MeeshySDK/Sources/MeeshyUI/Location/LocationFullscreenView.swift:173	-	104
+private/fileprivate	GameAnchorModifier	apps/ios/Meeshy/Features/Game/GameSurface.swift:40	-	1
+private/fileprivate	GameBounceBody	apps/ios/Meeshy/Features/Game/Choreography/GameBounce.swift:50	-	49
+private/fileprivate	GameChestCard	apps/ios/Meeshy/Features/Game/GameMissionsView.swift:352	-	528
+private/fileprivate	GameConstellationSky	apps/ios/Meeshy/Features/Game/Wave2/GameShowcaseViews.swift:175	-	17
+private/fileprivate	GameConstellationSwatch	apps/ios/Meeshy/Features/Game/Wave2/GameShowcaseViews.swift:220	-	1
+private/fileprivate	GameCornerFigure	apps/ios/Meeshy/Features/Game/GameHeroView.swift:255	-	25
+private/fileprivate	GameLeagueAccountCard	apps/ios/Meeshy/Features/Game/Wave2/GameLeagueViews.swift:366	P2	160
+private/fileprivate	GameLeagueMineView	apps/ios/Meeshy/Features/Game/Wave2/GameLeagueViews.swift:122	P2	1752
+private/fileprivate	GameLeaguePlacedCard	apps/ios/Meeshy/Features/Game/Wave2/GameLeagueViews.swift:189	-	120
+private/fileprivate	GameLeagueStandingsCard	apps/ios/Meeshy/Features/Game/Wave2/GameLeagueViews.swift:253	P2	40
+private/fileprivate	GameMissionRow	apps/ios/Meeshy/Features/Game/GameMissionsView.swift:155	-	185
+private/fileprivate	GamePhotoInvitationBanner	apps/ios/Meeshy/Features/Game/Photo/GamePhotoInvitationSlot.swift:260	-	257
+private/fileprivate	GamePhotoInvitationSheet	apps/ios/Meeshy/Features/Game/Photo/GamePhotoInvitationSlot.swift:319	-	257
+private/fileprivate	GameSeasonHeader	apps/ios/Meeshy/Features/Game/Wave2/GameSeasonViews.swift:151	-	177
+private/fileprivate	GameSeasonPath	apps/ios/Meeshy/Features/Game/Wave2/GameSeasonViews.swift:183	P2	208
+private/fileprivate	GameSeasonSeal	apps/ios/Meeshy/Features/Game/Wave2/GameSeasonViews.swift:300	P2	208
+private/fileprivate	GameSeasonStepButton	apps/ios/Meeshy/Features/Game/Wave2/GameSeasonViews.swift:221	-	289
+private/fileprivate	GameWave2Frame	apps/ios/Meeshy/Features/Game/Wave2/GameWave2Parts.swift:80	P2	81
+private/fileprivate	GoToMessageAffordance	apps/ios/Meeshy/Features/Main/Components/MediaHub/ConversationMediaHubView.swift:308	-	32
+private/fileprivate	GroupCallStripSlide	apps/ios/Meeshy/Features/Call/Views/GroupCallStageView.swift:432	-	16
+private/fileprivate	GroupChallengeChosenCard	apps/ios/Meeshy/Features/Game/ConversationGroupChallengeSection.swift:241	P2	96
+private/fileprivate	GroupChallengeOfferButton	apps/ios/Meeshy/Features/Game/ConversationGroupChallengeSection.swift:211	P2	56
+private/fileprivate	GroupChallengeOfferLines	apps/ios/Meeshy/Features/Game/ConversationGroupChallengeSection.swift:195	P2	32
+private/fileprivate	GroupChallengeProgressBar	apps/ios/Meeshy/Features/Game/ConversationGroupChallengeSection.swift:306	P2	24
+private/fileprivate	GroupChallengeProgressLines	apps/ios/Meeshy/Features/Game/ConversationGroupChallengeSection.swift:273	P2	64
+private/fileprivate	HeaderBackCapsule	apps/ios/Meeshy/Features/Main/Views/ConversationHelperViews.swift:126	-	65
+private/fileprivate	HeaderFlameBurner	apps/ios/Meeshy/Features/Main/Views/ConversationHeaderFlame.swift:232	-	9
+private/fileprivate	HeaderFlameGlow	apps/ios/Meeshy/Features/Main/Views/ConversationHeaderFlame.swift:201	-	17
+private/fileprivate	HeroNumericRoll	apps/ios/Meeshy/Features/Game/GameHeroView.swift:267	-	0
+private/fileprivate	HiddenWhileScrolling	packages/MeeshySDK/Sources/MeeshyUI/Primitives/ScrollMotionVisibility.swift:133	-	9
+private/fileprivate	InactivityLiveGlyph	apps/ios/Meeshy/Features/InactivityCheck/InactivityAlertViews.swift:61	-	128
+private/fileprivate	KernelContentView	apps/ios/Meeshy/Features/Kernel/KernelViewerView.swift:65	-	160
+private/fileprivate	KernelKeepFlowModifier	apps/ios/Meeshy/Features/Main/Components/MediaSaveFlowHost.swift:110	P2	25
+private/fileprivate	KernelMemoryPlayer	apps/ios/Meeshy/Features/Kernel/KernelViewerView.swift:101	P2	64
+private/fileprivate	KernelPDFView	apps/ios/Meeshy/Features/Kernel/KernelViewerView.swift:89	-	16
+private/fileprivate	KernelWindowSceneReader	apps/ios/Meeshy/Features/Kernel/KernelSettingsEntry.swift:170	-	16
+private/fileprivate	LeagueStandingRow	apps/ios/Meeshy/Features/Game/Wave2/GameLeagueViews.swift:307	-	48
+private/fileprivate	LentilleLiveCallBadge	apps/ios/Meeshy/Features/Lens/Row/LentilleConversationRow.swift:640	-	88
+private/fileprivate	LocalTimeHeaderText	apps/ios/Meeshy/Features/LocalTime/LocalTimeViews.swift:67	-	17
+private/fileprivate	LocationAskAskerMap	apps/ios/Meeshy/Features/LocationAsk/LocationAskSheet.swift:100	P2	416
+private/fileprivate	LocationMapPinDressedFace	apps/ios/Meeshy/Features/SharedLocation/Map/LocationMapPinsLayer.swift:383	-	273
+private/fileprivate	LocationMapThumbnailView	packages/MeeshySDK/Sources/MeeshyUI/Location/LocationMessageView.swift:243	-	136
+private/fileprivate	MediaDescriptionLabel	apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift:770	-	16
+private/fileprivate	MediaHubGalleryCover	apps/ios/Meeshy/Features/Main/Components/MediaHub/ConversationMediaHubView.swift:330	P2	944
+private/fileprivate	MediaSavePreparingIndicator	apps/ios/Meeshy/Features/Main/Components/MediaSaveFlowHost.swift:152	-	0
+private/fileprivate	MeeshCounterRoll	apps/ios/Meeshy/Features/Profile/Views/ProgressionMeeshEntry.swift:103	-	0
+private/fileprivate	MeeshyAnimationModifier	packages/MeeshySDK/Sources/MeeshyUI/Theme/Accessibility.swift:158	-	48
+private/fileprivate	MeeshyBadgeAnchor	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyBadge.swift:318	-	41
+private/fileprivate	MeeshyBadgePressStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyBadge.swift:258	-	16
+private/fileprivate	MeeshyBadgeSurfaceModifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyBadge.swift:190	-	129
+private/fileprivate	MeeshyButtonFill	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyButton.swift:265	-	129
+private/fileprivate	MeeshyButtonHoldWaves	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyButton.swift:403	-	32
+private/fileprivate	MeeshyButtonLabel	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyButton.swift:291	P1	105
+private/fileprivate	MeeshyButtonSpokenState	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyButton.swift:358	-	24
+private/fileprivate	MeeshyButtonSurfaceModifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyButton.swift:236	-	129
+private/fileprivate	MeeshyChipGroupTraits	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipRow.swift:226	-	1
+private/fileprivate	MeeshyChipIdentifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipCell.swift:233	-	16
+private/fileprivate	MeeshyChipTraits	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipCell.swift:246	-	2
+private/fileprivate	MeeshyChoiceTileStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChoiceTiles.swift:239	-	16
+private/fileprivate	MeeshyContextLinesSample	packages/MeeshySDK/Sources/MeeshyUI/Kit/Catalog/MeeshyKitCatalog+K24.swift:32	-	17
+private/fileprivate	MeeshyContextPressLabel	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyContextLinesViews.swift:74	-	64
+private/fileprivate	MeeshyEdgeRailLongPress	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyEdgeRailRow.swift:171	-	24
+private/fileprivate	MeeshyEdgeRailNamedLongPress	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyEdgeRailRow.swift:190	-	32
+private/fileprivate	MeeshyEdgeRailsSample	packages/MeeshySDK/Sources/MeeshyUI/Kit/Catalog/MeeshyKitCatalog+K12.swift:35	-	17
+private/fileprivate	MeeshyExpandingPillSample	packages/MeeshySDK/Sources/MeeshyUI/Kit/Catalog/MeeshyKitCatalog+K11.swift:37	-	16
+private/fileprivate	MeeshyExpandingPillSampleRow	packages/MeeshySDK/Sources/MeeshyUI/Kit/Catalog/MeeshyKitCatalog+K11.swift:360	-	56
+private/fileprivate	MeeshyExpandingPillToggleDemo	packages/MeeshySDK/Sources/MeeshyUI/Kit/Catalog/MeeshyKitCatalog+K11.swift:396	-	16
+private/fileprivate	MeeshyFieldAccessibilityRole	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyField.swift:429	-	24
+private/fileprivate	MeeshyFieldCaptionLine	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyField.swift:393	-	24
+private/fileprivate	MeeshyFieldLeadingMark	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyField.swift:407	-	24
+private/fileprivate	MeeshyFieldSearchTrait	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyField.swift:451	-	1
+private/fileprivate	MeeshyGlassButtonFillLayer	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassButton.swift:197	-	114
+private/fileprivate	MeeshyGlassButtonGlassLayer	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassButton.swift:223	-	17
+private/fileprivate	MeeshyGlassModifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassSurface.swift:89	-	208
+private/fileprivate	MeeshyGlassPressLabel	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassButton.swift:487	-	64
+private/fileprivate	MeeshyGlassTraits	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyGlassButton.swift:549	-	3
+private/fileprivate	MeeshyHardwareKeyboardHost	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyKeyShortcut.swift:79	P2	25
+private/fileprivate	MeeshyLabeledActionRing	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyLabeledAction.swift:182	-	9
+private/fileprivate	MeeshyLabeledActionStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyLabeledAction.swift:168	-	16
+private/fileprivate	MeeshyMapPinStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMapPin.swift:288	-	16
+private/fileprivate	MeeshyMedallionAccessibility	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMedallion.swift:167	-	16
+private/fileprivate	MeeshyMedallionDashedRing	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMedallion.swift:286	-	176
+private/fileprivate	MeeshyMedallionHalo	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMedallion.swift:230	-	176
+private/fileprivate	MeeshyMedallionOutline	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMedallion.swift:184	-	24
+private/fileprivate	MeeshyMedallionStrike	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMedallion.swift:304	-	184
+private/fileprivate	MeeshyMedallionWaves	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMedallion.swift:248	-	176
+private/fileprivate	MeeshyMediaTileStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMediaGrid.swift:249	-	16
+private/fileprivate	MeeshyModeCapsuleFace	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyModeCapsule.swift:110	P2	169
+private/fileprivate	MeeshyModeCapsuleSurface	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyModeCapsule.swift:191	-	58
+private/fileprivate	MeeshyMotionRootModifier	packages/MeeshySDK/Sources/MeeshyUI/Theme/Accessibility.swift:170	-	25
+private/fileprivate	MeeshyNoteDot	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyNote.swift:249	-	72
+private/fileprivate	MeeshyObjectMenuRowFace	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyObjectMenu.swift:186	-	128
+private/fileprivate	MeeshyPersonRowStyle	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyPersonRow.swift:225	-	16
+private/fileprivate	MeeshyPointerHighlightModifier	packages/MeeshySDK/Sources/MeeshyUI/Primitives/PointerInteractive.swift:56	P2	9
+private/fileprivate	MeeshyPointerHoverModifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySelectionFeedbackHover.swift:32	P2	32
+private/fileprivate	MeeshyPointerLiftModifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySelectionFeedbackHover.swift:55	-	88
+private/fileprivate	MeeshyPointerMagnetModifier	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySelectionFeedbackHover.swift:107	P2	57
+private/fileprivate	MeeshyReducedAnimationModifier	packages/MeeshySDK/Sources/MeeshyUI/Theme/Accessibility.swift:186	-	56
+private/fileprivate	MeeshySegmentFace	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySegmented.swift:269	-	40
+private/fileprivate	MeeshySegmentPressSurface	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySegmented.swift:307	-	64
+private/fileprivate	MeeshySegmentedDropShape	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySegmented.swift:428	-	80
+private/fileprivate	MeeshySegmentedKeyboard	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshySegmented.swift:327	-	24
+private/fileprivate	MeeshySparkArea	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyFigures.swift:251	-	16
+private/fileprivate	MeeshySparkLine	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyFigures.swift:239	-	8
+private/fileprivate	MeeshyStatusCapsuleDismissAction	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyStatusCapsule.swift:288	-	16
+private/fileprivate	MeeshyTicketBackground	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTicket.swift:263	-	232
+private/fileprivate	MeeshyTileNamedAction	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTileCell.swift:274	-	32
+private/fileprivate	MeeshyToggleRowSample	packages/MeeshySDK/Sources/MeeshyUI/Kit/Catalog/MeeshyKitCatalog+K06.swift:38	-	16
+private/fileprivate	MeeshyToggleRowVeil	packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyToggleRow.swift:388	P2	80
+private/fileprivate	MeeshyTransitionModifier	packages/MeeshySDK/Sources/MeeshyUI/Theme/Accessibility.swift:199	-	48
+private/fileprivate	MenuRungAnimation	apps/ios/Meeshy/Features/Main/Views/RootFloatingChrome.swift:351	-	40
+private/fileprivate	MessageCardBackdropThumb	apps/ios/Meeshy/Features/Export/MessageCardBackdropPicker.swift:146	-	145
+private/fileprivate	MessageCardCropAccessibility	apps/ios/Meeshy/Features/Export/MessageCardCropLayer.swift:222	-	32
+private/fileprivate	MessageCardScaleAccessibility	apps/ios/Meeshy/Features/Export/MessageCardExportSheet+Stage.swift:177	-	32
+private/fileprivate	MessagePiecePage	apps/ios/Meeshy/Features/Main/Components/MessagePieceOverlay.swift:298	P1	936
+private/fileprivate	MintCeremonyActor	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyLayers.swift:351	-	16
+private/fileprivate	MintCeremonyAnvil	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyLayers.swift:287	-	0
+private/fileprivate	MintCeremonyBackdrop	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyScene.swift:128	-	208
+private/fileprivate	MintCeremonyCoinFace	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyLayers.swift:482	-	25
+private/fileprivate	MintCeremonyHammer	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyLayers.swift:300	-	248
+private/fileprivate	MintCeremonyHost	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyCover.swift:48	-	32
+private/fileprivate	MintCeremonyParticleCanvas	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyLayers.swift:381	-	256
+private/fileprivate	MintCeremonyRays	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyLayers.swift:317	-	216
+private/fileprivate	MintCeremonySeeThrough	apps/ios/Meeshy/Features/Game/Choreography/MintCeremonyCover.swift:37	-	0
+private/fileprivate	MoodSpotlightBackdrop	apps/ios/Meeshy/Features/Main/Views/MoodSpotlight/MoodSpotlightView.swift:141	-	104
+private/fileprivate	MotionHeaderText	apps/ios/Meeshy/Features/Motion/MotionViews.swift:55	-	33
+private/fileprivate	MyAffiliatesSheet	apps/ios/Meeshy/Features/Contacts/ContactsListTab.swift:62	-	25
+private/fileprivate	MyShareRelay	apps/ios/Meeshy/Features/LiveLocation/MessageLiveLocationCellBridge.swift:36	-	16
+private/fileprivate	MyStoryButton	apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift:271	P2	88
+private/fileprivate	NotificationEnvelopeMessageList	apps/ios/Meeshy/Features/Main/Views/ConversationRecentMessagesPreview.swift:681	P2	49
+private/fileprivate	OnboardingProfileAvatarTile	apps/ios/Meeshy/Features/Onboarding/OnboardingProfileCard.swift:168	-	42
+private/fileprivate	OnboardingProfileBannerTile	apps/ios/Meeshy/Features/Onboarding/OnboardingProfileCard.swift:143	-	9
+private/fileprivate	OnboardingProfilePicker	apps/ios/Meeshy/Features/Onboarding/OnboardingProfileCard.swift:225	-	72
+private/fileprivate	OnboardingProfileProgress	apps/ios/Meeshy/Features/Onboarding/OnboardingProfileCard.swift:212	-	0
+private/fileprivate	OpenGesture	apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleStoryCitationCard.swift:405	-	16
+private/fileprivate	PagerTrackOffset	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/FingerTrackingPager.swift:42	-	9
+private/fileprivate	PendingSettingsBannerInline	apps/ios/Meeshy/Features/Main/Views/RootPendingBanners.swift:24	P2	32
+private/fileprivate	PhoneCallLiveGlyph	apps/ios/Meeshy/Features/PhoneCall/PhoneCallViews.swift:64	-	64
+private/fileprivate	PinTalkie	apps/ios/Meeshy/Features/SharedLocation/Map/LocationMapPinsLayer.swift:408	-	240
+private/fileprivate	PostEditPreviewCover	apps/ios/Meeshy/Features/Composer/PostEditComposerDoor.swift:145	-	104
+private/fileprivate	ProfileBatteryLive	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileHeroSignals.swift:116	-	312
+private/fileprivate	ProfileCoverFlagHost	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileCoverPresentation.swift:110	-	72
+private/fileprivate	ProfileCoverItemHost	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileCoverPresentation.swift:81	-	72
+private/fileprivate	ProfileCoverSeeThrough	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileCoverPresentation.swift:260	-	0
+private/fileprivate	ProfileInCommonParts	packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileInCommonSection.swift:103	P2	176
+private/fileprivate	ProfileListeningEqualizer	packages/MeeshySDK/Sources/MeeshyUI/Profile/AvatarListeningSource.swift:150	-	9
+private/fileprivate	ProfileNewsNotifyRow	apps/ios/Meeshy/Features/Contacts/ProfileActionsPartContent.swift:309	P2	24
+private/fileprivate	ProfileNextCircleSection	apps/ios/Meeshy/Features/Contacts/ProfileActionsPartContent.swift:39	-	112
+private/fileprivate	ProfilePhoneSection	apps/ios/Meeshy/Features/Contacts/ProfileActionsPartContent.swift:161	P2	273
+private/fileprivate	ProfilePostsStatsBand	apps/ios/Meeshy/Features/Profile/Views/ProfileUserPostsList.swift:100	-	80
+private/fileprivate	ProfileSendContentCardInteraction	apps/ios/Meeshy/Features/Together/ProfileSendContentGrid.swift:302	-	48
+private/fileprivate	ProfileSendContentInlineVideo	apps/ios/Meeshy/Features/Together/ProfileSendContentGrid.swift:164	P1	416
+private/fileprivate	ProfileSendContentPager	apps/ios/Meeshy/Features/Together/ProfileSendContentGrid.swift:182	-	80
+private/fileprivate	ProfileSendContentSoundFace	apps/ios/Meeshy/Features/Together/ProfileSendContentGrid.swift:240	P1	449
+private/fileprivate	ProfileSendContentTextFace	apps/ios/Meeshy/Features/Together/ProfileSendContentGrid.swift:222	-	25
+private/fileprivate	ProfileSlotContent	apps/ios/Meeshy/MeeshyApp.swift:601	-	441
+private/fileprivate	ProfileTalkieSection	apps/ios/Meeshy/Features/Contacts/ProfileActionsPartContent.swift:63	-	112
+private/fileprivate	ProfileTogetherSection	apps/ios/Meeshy/Features/Contacts/ProfileActionsPartContent.swift:83	P2	160
+private/fileprivate	ProgressionAchievementChip	apps/ios/Meeshy/Features/Profile/Views/ProgressionComponents.swift:327	-	137
+private/fileprivate	PublicationExits	apps/ios/Meeshy/Features/Main/Views/SocialMediaGalleryPresentation.swift:486	-	8
+private/fileprivate	PublicationViewersSheetModifier	apps/ios/Meeshy/Features/Main/Views/PublicationViewersSheet.swift:440	P1	2672
+private/fileprivate	QRCodeSimulatorEntry	apps/ios/Meeshy/Features/Settings/Views/EncryptedDevices/QRCodeScannerPane.swift:80	-	40
+private/fileprivate	QuickReactionStripChrome	packages/MeeshySDK/Sources/MeeshyUI/Primitives/EmojiReactionPicker.swift:320	-	1
+private/fileprivate	ReelRailAction	apps/ios/Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift:277	-	104
+private/fileprivate	SafariView	apps/ios/Meeshy/Features/Main/Components/LinkPreviewCard.swift:244	-	8
+private/fileprivate	SafetyNumberCard	apps/ios/Meeshy/Features/Main/Components/SecurityVerificationView.swift:106	-	96
+private/fileprivate	SafetyNumberStandingBadge	apps/ios/Meeshy/Features/Main/Components/SecurityVerificationView.swift:82	-	2
+private/fileprivate	SceneTileFrame	apps/ios/Meeshy/Features/Kernel/SourcesScenes.swift:312	-	9
+private/fileprivate	SceneWindowSizePublisher	packages/MeeshySDK/Sources/MeeshyUI/Utilities/SceneWindowSize.swift:58	-	96
+private/fileprivate	ScreenSharePickerHost	apps/ios/Meeshy/Features/Call/Views/CallScreenShareControls.swift:138	-	8
+private/fileprivate	ScrollMotionFromOffset	packages/MeeshySDK/Sources/MeeshyUI/Primitives/ScrollMotionVisibility.swift:83	-	56
+private/fileprivate	ScrollingReporter	packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveVerticalPager.swift:116	-	16
+private/fileprivate	SettingsDeferredContent	apps/ios/Meeshy/Features/Settings/Views/SettingsView.swift:469	-	16
+private/fileprivate	SettingsInfoOverlay	packages/MeeshySDK/Sources/MeeshyUI/Settings/SettingsComponents.swift:307	-	73
+private/fileprivate	ShareComposeCover	apps/ios/Meeshy/Features/Composer/ShareComposeDoor.swift:161	P2	1008
+private/fileprivate	ShareLinkArrivalSkeletonRow	apps/ios/Meeshy/Features/Links/Views/ShareLinkArrivalsListView.swift:138	-	0
+private/fileprivate	ShareMyLocationRecipientList	apps/ios/Meeshy/Features/SharedLocation/Map/ShareMyLocationRecipientPicker.swift:136	P1	640
+private/fileprivate	ShareMyLocationRecipientRail	apps/ios/Meeshy/Features/SharedLocation/Map/ShareMyLocationRecipientPicker.swift:97	-	72
+private/fileprivate	ShareMyLocationRecipientTile	apps/ios/Meeshy/Features/SharedLocation/Map/ShareMyLocationRecipientPicker.swift:179	-	128
+private/fileprivate	ShareMySeeingRowView	apps/ios/Meeshy/Features/SharedLocation/Map/ShareMySeeing.swift:164	-	152
+private/fileprivate	SharedVideoFullscreenHold	packages/MeeshySDK/Sources/MeeshyUI/Media/SharedVideoFullscreenHold.swift:12	-	48
+private/fileprivate	ShownAndTouchable	apps/ios/Meeshy/Features/Main/Components/MessageOverlayMenu.swift:692	-	1
+private/fileprivate	SleepHeaderText	apps/ios/Meeshy/Features/Sleep/SleepViews.swift:53	-	49
+private/fileprivate	SleepManualRow	apps/ios/Meeshy/Features/Sleep/SleepSettingsSections.swift:61	-	32
+private/fileprivate	SocialMediaGalleryLayer	apps/ios/Meeshy/Features/Main/Views/SocialMediaGalleryPresentation.swift:84	P0	14232
+private/fileprivate	SourcesSearchable	apps/ios/Meeshy/Features/Kernel/SourcesConversations.swift:244	-	33
+private/fileprivate	StatRing	apps/ios/Meeshy/Features/Main/Components/ConversationDashboardView.swift:529	-	57
+private/fileprivate	StaysOpenWhileChecking	apps/ios/Meeshy/Features/Composer/ComposerPublishMenu.swift:436	-	0
+private/fileprivate	StickerGifStateLine	packages/MeeshySDK/Sources/MeeshyUI/Story/StickerGifContent.swift:94	-	32
+private/fileprivate	StickerSheetDetents	apps/ios/Meeshy/Features/Main/Components/MeeshyStickerSheet.swift:286	-	8
+private/fileprivate	StickerSheetDetents	apps/ios/Meeshy/Features/Main/Views/StickerSheetView.swift:174	-	0
+private/fileprivate	StickerVivantMountains	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantCards.swift:204	-	0
+private/fileprivate	StickerVivantPressureCurve	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantPressure.swift:102	-	24
+private/fileprivate	StickerVivantRoad	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantGauges.swift:215	-	0
+private/fileprivate	StickerVivantRoadLine	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantGauges.swift:228	-	0
+private/fileprivate	StickerVivantRule	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantCards.swift:194	-	0
+private/fileprivate	StickerVivantTail	packages/MeeshySDK/Sources/MeeshyUI/Story/Vivant/StickerVivantGauges.swift:238	-	0
+private/fileprivate	StoryCommentsReadingBlur	apps/ios/Meeshy/Features/Stories/Views/StoryComposingFocus.swift:178	-	17
+private/fileprivate	StorySceneCoverProbe	apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+PlaybackHold.swift:338	-	8
+private/fileprivate	StoryUploadOverlay	apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift:491	P1	320
+private/fileprivate	SummaryEntryMenuButtons	apps/ios/Meeshy/Features/Focal/Summary/SummaryEntryMenu.swift:100	-	48
+private/fileprivate	TalkieBannerScrim	apps/ios/Meeshy/Features/Talkie/TalkieIndicator.swift:150	-	1
+private/fileprivate	TalkieBannerTalkButton	apps/ios/Meeshy/Features/Talkie/TalkieIndicator.swift:163	P2	104
+private/fileprivate	TalkieClockDot	apps/ios/Meeshy/Features/Talkie/TalkieVoiceBubble.swift:260	-	48
+private/fileprivate	TalkieSpectrumDrawing	apps/ios/Meeshy/Features/Talkie/TalkieSpectrumField.swift:72	-	49
+private/fileprivate	TalkieVoiceBubblePreview	apps/ios/Meeshy/Features/Talkie/TalkieVoiceBubble.swift:288	-	16
+private/fileprivate	TalkieVoiceClockFace	apps/ios/Meeshy/Features/Talkie/TalkieVoiceBubble.swift:239	-	8
+private/fileprivate	TransportBarSurface	packages/MeeshySDK/Sources/MeeshyUI/Media/VideoTransportControls.swift:424	-	1
+private/fileprivate	TreasuryPile	apps/ios/Meeshy/Features/Game/GameRulesAtlasView.swift:294	-	8
+private/fileprivate	UnevenRoundedSheetShape	apps/ios/Meeshy/Features/Composer/ComposerAnchoredSheet.swift:211	-	8
+private/fileprivate	UnifiedMapCardSlot	apps/ios/Meeshy/Features/UnifiedMap/UnifiedMapPersonCardRow.swift:212	-	16
+private/fileprivate	UnreadAudioPlayAccessibility	packages/MeeshySDK/Sources/MeeshyUI/Conversation/ConversationScrollControlsView.swift:675	-	24
+private/fileprivate	UnwellConsentSheet	apps/ios/Meeshy/Features/Unwell/UnwellSettingsSection.swift:147	-	32
+private/fileprivate	UnwellGestureRow	apps/ios/Meeshy/Features/Unwell/UnwellSettingsSection.swift:81	-	80
+private/fileprivate	UnwellHeaderText	apps/ios/Meeshy/Features/Unwell/UnwellViews.swift:54	-	17
+private/fileprivate	UnwellNoticeRow	apps/ios/Meeshy/Features/Unwell/UnwellSettingsSection.swift:126	-	32
+private/fileprivate	VibrantCommunityCard	packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityListScreen.swift:220	-	313
+private/fileprivate	ViewerEngagementStrip	apps/ios/Meeshy/Features/Main/Views/PublicationViewersSheet.swift:342	-	8
+private/fileprivate	WaveTileModifier	packages/MeeshySDK/Sources/MeeshyUI/Primitives/EmojiReactionPicker.swift:385	-	32
