@@ -175,7 +175,10 @@ describe('les autres états', () => {
 
   test('avant le lundi 21 décembre 2026 : la saison 1 s’annonce, avec son thème, jamais un vide (#10014)', () => {
     const upcoming = { number: 1, themeKey: 'language:fr', startDay: '2026-12-21', endDay: '2027-02-14' };
-    const html = renderToStaticMarkup(<GameSeason {...props({ season: null, upcoming })} />);
+    // #25246 — « avant » se fige, sans quoi l'horloge réelle finit par dépasser cette date et le
+    // témoin échoue sans régression du code produit (fermeture de la semaine, dimanche 20 h).
+    const moment = { dayKey: '2026-12-01', minuteOfDay: 600 };
+    const html = renderToStaticMarkup(<GameSeason {...props({ season: null, upcoming, moment })} />);
     expect(html).toContain('data-game-season-upcoming="2026-12-21"');
     expect(text(html)).toContain('Le voyage 1 part le 21 décembre 2026');
     expect(text(html)).not.toContain('Aucun voyage n’est en cours');
