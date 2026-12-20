@@ -99,6 +99,7 @@ struct BubbleAttachmentView: View {
             // (#8101). Testée AVANT la détection de code, qui lirait le
             // `text/vcard` comme du texte brut.
             fileCard.modifier(PieceUploadOverlay(attachment: attachment, accentColor: accentHex, deliveryStatus: messageDeliveryStatus))
+                .modifier(PieceDownloadOverlay(attachment: attachment, accentColor: accentHex, enabled: isDocumentCard))
 
         case .location:
             // Rendu unique (Task 14): `SharedPlace` reste le
@@ -123,6 +124,11 @@ struct BubbleAttachmentView: View {
                 )
             }
         }
+    }
+
+    private var isDocumentCard: Bool {
+        !attachment.isContactCard
+            && CodeLanguage.detect(fileName: attachment.originalName, mimeType: attachment.mimeType) == nil
     }
 
     @ViewBuilder

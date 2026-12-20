@@ -706,3 +706,115 @@ final class PieceTransferMountingGuardTests: XCTestCase {
         XCTAssertEqual(replay.components(separatedBy: "progressTag: PieceTransferLaw.uploadKey(ofFile:").count - 1, 2)
     }
 }
+
+/// **Le téléchargement d'une pièce se décide par des valeurs, et passe par le registre** (#25139).
+@MainActor
+final class PieceDownloadLawTests: XCTestCase {
+
+    func test_bytes_fallsBackOnTheDeclaredSizeUntilTheServerAnswers() {
+        XCTAssertEqual(PieceDownloadLaw.bytes(downloaded: 10, total: 0, declaredSize: 200), TransferBytes(done: 10, total: 200))
+        XCTAssertEqual(PieceDownloadLaw.bytes(downloaded: 10, total: 80, declaredSize: 200), TransferBytes(done: 10, total: 80))
+        XCTAssertEqual(PieceDownloadLaw.bytes(downloaded: -5, total: 0, declaredSize: -1), TransferBytes(done: 0, total: 0))
+    }
+
+    func test_downloadBytes_makeAnInFlightDownloadingState_thatCancels() {
+        let download = PieceDownloadLaw.bytes(downloaded: 40, total: 100, declaredSize: 0)
+        let state = PieceTransferLaw.state(isLocalFile: false, sendFailed: false, upload: nil, download: download)
+        XCTAssertEqual(state, .downloading(download))
+        XCTAssertTrue(PieceTransferLaw.isCancellable(state, upload: nil))
+    }
+
+    func test_automaticImageURL_followsThePolicy() {
+        XCTAssertNil(PieceDownloadLaw.automaticImageURL(policyAllows: false, fileUrl: "https://m/o.jpg", displayedURL: nil))
+        XCTAssertEqual(PieceDownloadLaw.automaticImageURL(policyAllows: true, fileUrl: "https://m/o.jpg", displayedURL: nil), "https://m/o.jpg")
+    }
+
+    func test_automaticImageURL_prefersTheFormTheTileDisplays() {
+        XCTAssertEqual(
+            PieceDownloadLaw.automaticImageURL(policyAllows: true, fileUrl: "https://m/o.jpg", displayedURL: "https://m/v.jpg"),
+            "https://m/v.jpg"
+        )
+        XCTAssertEqual(
+            PieceDownloadLaw.automaticImageURL(policyAllows: true, fileUrl: "https://m/o.jpg", displayedURL: ""),
+            "https://m/o.jpg"
+        )
+    }
+
+    func test_automaticImageURL_neverDownloadsALocalOrEmptyPiece() {
+        XCTAssertNil(PieceDownloadLaw.automaticImageURL(policyAllows: true, fileUrl: "file:///a.jpg", displayedURL: nil))
+        XCTAssertNil(PieceDownloadLaw.automaticImageURL(policyAllows: true, fileUrl: "", displayedURL: nil))
+    }
+
+    func test_documentTap_startsOnlyAMissingIdleServedDocument() {
+        func starts(_ url: String = "https://m/d.pdf", onDevice: Bool = false, cached: Bool = false, busy: Bool = false) -> Bool {
+            PieceDownloadLaw.documentTapStartsDownload(fileUrl: url, isOnDevice: onDevice, isCached: cached, isDownloading: busy)
+        }
+        XCTAssertTrue(starts())
+        XCTAssertFalse(starts(onDevice: true))
+        XCTAssertFalse(starts(cached: true))
+        XCTAssertFalse(starts(busy: true))
+        XCTAssertFalse(starts("file:///d.pdf"))
+        XCTAssertFalse(starts(""))
+    }
+
+    func test_saveMayProceed_onlyAfterAFinishedOrAbsentDownload() {
+        XCTAssertTrue(PieceDownloadLaw.saveMayProceed(afterDownloadEnded: true))
+        XCTAssertTrue(PieceDownloadLaw.saveMayProceed(afterDownloadEnded: nil))
+        XCTAssertFalse(PieceDownloadLaw.saveMayProceed(afterDownloadEnded: false))
+    }
+
+    func test_downloadAndWait_withNothingToDownload_rendersNil() async {
+        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let outcome = await center.downloadAndWait(urlString: "", cacheStore: .document)
+        XCTAssertNil(outcome)
+    }
+
+    func test_documentKind_isReadFromItsOwnStore() {
+        XCTAssertTrue(AttachmentDownloadCenter.isOnDevice(
+            urlString: "https://m/d.pdf", kind: .document, stat: { _, kind in kind == .document }, fileExists: { _ in false }))
+        XCTAssertFalse(AttachmentDownloadCenter.isOnDevice(
+            urlString: "https://m/d.pdf", kind: .document, stat: { _, kind in kind == .image }, fileExists: { _ in false }))
+    }
+}
+
+/// **Aucun téléchargement de média du fil ne contourne le registre** (#25139).
+final class PieceDownloadRoutingGuardTests: XCTestCase {
+
+    private func source(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        XCTAssertFalse(text.isEmpty, "la garde lit une source vide : chemin faux (\(path))")
+        return AppSourceGuard.stripComments(text)
+    }
+
+    func test_prefetch_sendsFullImagesAndAudioThroughTheCenter() throws {
+        let handler = try source("Meeshy/Features/Main/ViewModels/Conversation/ConversationMediaHandler.swift")
+        XCTAssertTrue(handler.contains("prefetchThroughCenter(resolved, size: size, kind: .image)"))
+        XCTAssertTrue(handler.contains("prefetchThroughCenter(resolved, size: size, kind: .audio)"))
+        XCTAssertFalse(handler.contains("CacheCoordinator.shared.audio.data(for:"), "l'audio ne contourne plus le registre")
+    }
+
+    func test_downloadBadge_startsTheAutomaticImageThroughTheCenter() throws {
+        let badge = try source("Meeshy/Features/Main/Views/DownloadBadgeView.swift")
+        XCTAssertTrue(badge.contains("startAutomaticImage("))
+        XCTAssertTrue(badge.contains("PieceDownloadLaw.automaticImageURL("))
+    }
+
+    func test_documentCard_mountsTheDownloadRing() throws {
+        let host = try source("Meeshy/Features/Main/Views/Bubble/BubbleAttachmentView.swift")
+        XCTAssertTrue(host.contains(".modifier(PieceDownloadOverlay("))
+        let overlay = try source("Meeshy/Features/Main/Views/PieceDownloadBadge.swift")
+        XCTAssertTrue(overlay.contains("PieceTransferBadge("))
+        XCTAssertTrue(overlay.contains("layout: .inline"))
+    }
+
+    func test_manualSave_downloadsAnAbsentMediaThroughTheCenter() throws {
+        let coordinator = try source("Meeshy/Features/Main/Services/MediaSaveCoordinator.swift")
+        for kind in ["image", "video", "audio"] {
+            XCTAssertTrue(coordinator.contains("through: .\(kind))"), "l'enregistrement d'un \(kind) absent doit passer par le registre")
+        }
+        XCTAssertTrue(coordinator.contains("downloadAndWait("))
+    }
+}

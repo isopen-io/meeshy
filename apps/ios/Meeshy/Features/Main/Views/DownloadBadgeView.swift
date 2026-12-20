@@ -103,6 +103,7 @@ struct DownloadBadgeView: View {
         .buttonStyle(MeeshyGlassPressStyle())
         .task {
             await downloader.checkCache(attachment)
+            startAutomaticDownloadIfAllowed()
         }
         .accessibilityLabel(String(localized: "a11y.media.download.action", defaultValue: "Télécharger", bundle: .main))
         .accessibilityValue(totalSizeText)
@@ -157,13 +158,33 @@ struct DownloadBadgeView: View {
     /// L'anneau d'un téléchargement en cours est celui de TOUT transfert de pièce
     /// (#25138) : `PieceTransferBadge`, nourri par le verdict de `PieceTransferLaw`.
     private var transferState: PieceTransferState {
-        let total = downloader.totalBytes > 0 ? downloader.totalBytes : Int64(attachment.fileSize)
-        return PieceTransferLaw.state(
+        PieceTransferLaw.state(
             isLocalFile: false,
             sendFailed: false,
             upload: nil,
-            download: TransferBytes(done: downloader.downloadedBytes, total: total)
+            download: PieceDownloadLaw.bytes(
+                downloaded: downloader.downloadedBytes,
+                total: downloader.totalBytes,
+                declaredSize: Int64(attachment.fileSize)
+            )
         )
+    }
+
+    /// Une image que la politique rapatrie de son propre chef passe par le centre
+    /// (#25139) : son anneau se lit sur la pièce, comme celui d'un tap.
+    private func startAutomaticDownloadIfAllowed() {
+        guard attachment.type == .image, !downloader.isCached, !downloader.isDownloading else { return }
+        let condition = NetworkConditionMonitor.shared.condition
+        let allowed = condition != .offline && MediaDownloadPolicyEngine.shouldAutoDownload(
+            kind: .image,
+            condition: condition,
+            prefs: MediaDownloadPreferencesStore.shared.preferences,
+            byteSize: attachment.fileSize
+        )
+        guard let url = PieceDownloadLaw.automaticImageURL(
+            policyAllows: allowed, fileUrl: attachment.fileUrl, displayedURL: displayedURL
+        ) else { return }
+        downloader.startAutomaticImage(urlString: url, expectedSize: Int64(attachment.fileSize))
     }
 
     private var downloadingBadge: some View {

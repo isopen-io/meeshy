@@ -605,11 +605,11 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
         }
         switch request.kind {
         case .image:
-            return try await materialize(from: CacheCoordinator.shared.images, key: resolved.absoluteString, ext: resolved.pathExtension)
+            return try await materialize(from: CacheCoordinator.shared.images, key: resolved.absoluteString, ext: resolved.pathExtension, through: .image)
         case .video:
-            return try await materialize(from: CacheCoordinator.shared.video, key: resolved.absoluteString, ext: resolved.pathExtension)
+            return try await materialize(from: CacheCoordinator.shared.video, key: resolved.absoluteString, ext: resolved.pathExtension, through: .video)
         case .audio:
-            return try await materialize(from: CacheCoordinator.shared.audio, key: resolved.absoluteString, ext: resolved.pathExtension)
+            return try await materialize(from: CacheCoordinator.shared.audio, key: resolved.absoluteString, ext: resolved.pathExtension, through: .audio)
         default:
             let (tempURL, _) = try await URLSession.shared.download(from: resolved)
             let suffix = resolved.pathExtension.isEmpty ? "" : ".\(resolved.pathExtension)"
@@ -638,7 +638,16 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
     /// qui traversent le chemin « Créer avec ce média » remplacent toutes ce
     /// resolver par un double, de sorte que le resolver de production n'était
     /// éprouvé nulle part.
-    func materialize(from store: DiskCacheStore, key: String, ext: String) async throws -> URL {
+    ///
+    /// **`through` — le téléchargement d'un média absent passe par le registre**
+    /// (#25139) : la tuile qui le montre porte alors son anneau, au lieu d'un
+    /// indicateur global muet. Sans `through`, le store télécharge seul (témoins).
+    func materialize(
+        from store: DiskCacheStore,
+        key: String,
+        ext: String,
+        through kind: AttachmentDownloadCenter.CacheStoreKind? = nil
+    ) async throws -> URL {
         // `cachedFileURL` est `nonisolated` et ne coûte qu'un `stat`. Il rend le
         // fichier dès qu'il EXISTE, sans consulter sa fraîcheur — et c'est la
         // bonne question ici : réutiliser un média qu'on vient de regarder ne
@@ -650,6 +659,10 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
         }
         // Vrai défaut de cache : c'est ici, et ici seulement, que le réseau a sa
         // place.
+        if let kind {
+            try await download(key: key, kind: kind)
+            if let onDisk = store.cachedFileURL(for: key) { return onDisk }
+        }
         let data = try await store.data(for: key)
         if let onDisk = await store.localFileURL(for: key) {
             return onDisk
@@ -659,6 +672,17 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
             .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
         try data.write(to: destination)
         return destination
+    }
+}
+
+extension AttachmentMediaSaveResolver {
+    /// Rapatrie `key` par le registre des téléchargements et attend sa fin.
+    /// Un téléchargement déjà en vol (auto-DL, tap) est rejoint, jamais doublé.
+    func download(key: String, kind: AttachmentDownloadCenter.CacheStoreKind) async throws {
+        let finished = await AttachmentDownloadCenter.shared.downloadAndWait(urlString: key, cacheStore: kind)
+        guard PieceDownloadLaw.saveMayProceed(afterDownloadEnded: finished) else {
+            throw MediaSaveError.sourceUnavailable
+        }
     }
 }
 
