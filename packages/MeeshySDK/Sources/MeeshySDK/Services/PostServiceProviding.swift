@@ -106,8 +106,18 @@ public protocol PostServiceProviding: Sendable {
     func removeBookmark(postId: String) async throws
     func getPost(postId: String) async throws -> APIPost
     func getComments(postId: String, cursor: String?, limit: Int) async throws -> PaginatedAPIResponse<[APIPostComment]>
-    func likeComment(postId: String, commentId: String) async throws
-    func unlikeComment(postId: String, commentId: String) async throws
+    /// Réaction à un commentaire, EMOJI COMPRIS (#24722). C'est le repli REST du
+    /// geste socket (`comment:reaction-add/remove`) : la route sert les quatre
+    /// réactions, et `CommentHeartTransport` ne connaissait que le cœur parce que
+    /// ces deux requirements n'avaient aucun moyen de nommer l'emoji.
+    ///
+    /// L'emoji est un PARAMÈTRE, jamais un défaut de cette couche : au RETRAIT, une
+    /// absence de désignation fait retirer au serveur la réaction la PLUS RÉCENTE
+    /// (`UnlikeSchema`, délibérément sans défaut), c'est-à-dire un geste à
+    /// l'aveugle que l'appelant n'a pas demandé. La signature sans emoji reste
+    /// servie par `PostServiceProviding+Defaults`, qui déclare le cœur.
+    func likeComment(postId: String, commentId: String, emoji: String) async throws
+    func unlikeComment(postId: String, commentId: String, emoji: String) async throws
     func deleteComment(postId: String, commentId: String) async throws
     /// #11151 — le retrait du commentaire d'un AUTRE porte son motif.
     func deleteComment(postId: String, commentId: String, reason: String?) async throws

@@ -1835,3 +1835,33 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `mentioned-users-validated-24656.test.ts` (6, poussés rouges). `MessageHandler.test.ts` gelait l'appel sur texte brut : il attend désormais la liste validée. Suites voisines (mentions, MessageHandler, liste, commentaires) vertes, `tsc` vert, cliquets de taille et `tsc-never-loaded` verts, transverses passerelle : seuls rouges = binaires image absents (ExifStrip ×2, avif-variants).
 - Revue `auditeur-adversarial` : aucun bloquant. Le non-bloquant « option facultative » est corrigé dans le lot. Restent, antérieurs au lot : la validation est relative à l'EXPÉDITEUR, pas au lecteur (un lecteur bloqué par X voit encore le nom de X mentionné par un tiers), et le lien pseudo → compte se refait à chaque lecture (un pseudo repris après changement désigne le nouveau compte) → issues de suivi.
 - Prochain lot recommandé : #24657 (posts publics), puis les miroirs clients de #24377 (#24603 web, #24604 iOS, #24605 Android).
+
+## 2026-12-19 — réveil 01:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24690 fusionnée par le porteur à 23:51). `node scripts/ci/lot-libre.mjs 24657` : libre.
+- Lot : #24657 (constat n° 4 de la revue de #24602), passerelle seule. `postMentions` résolvait les pseudos du texte et les références déclarées d'un post sans regarder le blocage ni la découvrabilité (#8104) : taper le pseudo d'un compte qui m'a bloqué écrivait la ligne `PostMention` et le notifiait.
+- Mise en œuvre : `services/posts/postMentionReach.ts` (`reachablePostMentions`) applique la loi de la recherche de mention d'un post au texte ET aux déclarées, à la création comme à l'édition. Blocage écarté dans les deux sens ; compte caché écarté sauf ami accepté ou intervenant du post (commentateur, réacteur). Toute lecture en échec lève et l'appelant s'abstient (`undiscoverableAmongOrThrow`, nouvelle variante sans repli). À l'édition, seuls les ENTRANTS sont jugés : une correction de frappe ne retire pas une mention ancienne.
+- Revue `auditeur-adversarial` : bloquant n° 1 corrigé dans le lot (le repli « tous cachés » d'`undiscoverableAmong` faisait, en panne, de chaque mention vivante un partant à l'édition : lignes supprimées, notifications rétractées). Témoin contre la vraie loi de découvrabilité, mutation vérifiée. Suivis : #24762 (commentaires, dette `UNVALIDATED_POST_TEXT` reciblée), #24764 (nom d'un mentionné servi à un lecteur qu'il a bloqué, lignes anciennes).
+- Gates : 476 suites mention/posts/découvrabilité vertes (8 851 témoins), `tsc` vert, `tsc-never-loaded` vert, transverses passerelle : seuls rouges = binaires image absents (ExifStrip ×2, avif-variants).
+- Prochain lot recommandé : les miroirs clients de #24377 (#24603 web, #24604 iOS, #24605 Android), puis #24762.
+
+## 2026-12-19 — réveil 05:37 UTC (complément)
+
+- PR #24765 (#24657) fusionnée dans `dev` à 06:35 UTC (937edba5b) après la reprise de `dev` et un `ci.yml` vert ; #24657 fermée avec sa preuve.
+
+## 2026-12-19 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte. `node scripts/ci/lot-libre.mjs 24603` : libre.
+- Lot : #24603 (miroir web de #24377) avec le champ servi que les trois clients attendaient. `GET /conversations/:id` compose `openCommunity` depuis la lecture de la portée passerelle (`SALON_COMMUNITY_SELECT`, `isOpenCommunity` exportée) ; la communauté ne part pas, `?fields=` sans le champ ne la lit pas. Déclaré dans `conversationSchema` et l'interface `Conversation` (optionnel : rétrocompatible dans les deux sens). Le web passe la valeur à `mentionReachOf` (`conversationMentionReach`, `usePublishMentionSource`) : dans un salon ouvert, mes contacts se proposent en local.
+- Témoins : `conversation-detail-open-community-24603.test.ts` (8, 6 rouges sans le lot), `mention-query.test.ts` (3 nouveaux, 2 rouges sans le lot).
+- Revue `auditeur-adversarial` : aucun bloquant. Non-bloquant n° 1 (valeur périmée si la communauté devient privée pendant que le fil est ouvert ; la passerelle refuse à l'envoi) → #24810. L'amorce de liste ne porte pas le champ : portée `members` jusqu'à la fiche (fail-closed).
+- Prochain lot recommandé : #24604 (iOS) et #24605 (Android) lisent désormais un champ servi, puis #24762.
+
+## 2026-12-19 — réveil 09:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24811 fusionnée par le porteur à 08:09). `node scripts/ci/lot-libre.mjs 24604` : libre.
+- Lot : #24604 (miroir iOS de #24377), SDK + app. `MentionableScope(conversationType:openCommunity:)` et `MentionReach(…, openCommunity:)` rejouent le tableau `openCommunity` de `mentionable-scope.vectors.json` : seule `members` s'élargit à `directory`. `APIConversation.openCommunity` (servi par le détail, #24603) passe à `MeeshyConversation` et se garde en cache (dans les facettes servies : `toConversation`, `init(from:)` et `encode` ne grandissent pas, cliquet de cohésion).
+- Le fil : `ConversationMentionTarget` porte `communityId` et `openCommunity`. Une ligne de liste ne portant pas l'ouverture, le contrôleur la lit au détail (`servedCommunityOpenness`) à la première frappe du `@`, pour un salon de communauté seulement ; inconnue ou en échec, la portée reste les membres.
+- Témoins : `MentionSuggestionRuleTests` (tableau `openCommunity` + 3), `ConversationOpenCommunityTests` (5, décodage et cache), `MentionContactsFirstTests` (6). iOS ne compile pas en conteneur : preuve par `ios.yml`. Gardes locales : `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh`, couleurs d'accent, vertes.
+- Pas de revue `auditeur-adversarial` : lot client de suggestions, la passerelle reste l'autorité à l'envoi (#24602), aucune route ni donnée nouvelle.
+- Prochain lot recommandé : #24605 (Android), puis #24762.

@@ -70,6 +70,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -149,13 +150,15 @@ const twoFrames = (page) =>
       }),
   );
 
-const readBox = (page, selector) =>
-  page.evaluate((sel) => {
+const readBox = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   }, selector);
+};
 
 const round = (v) => Math.round(v * 100) / 100;
 
@@ -572,6 +575,7 @@ async function runScheme(colorScheme) {
     check(typed === 'a b c', `${tag} st-amie-2 : « a b c » tapé dans le composeur doit rester « a b c » — obtenu ${JSON.stringify(typed)}`);
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(350);
+    await auRepos(page);
     const afterArrow = await page.evaluate(() => ({
       sheet: document.querySelector('[data-story-comments-sheet]') !== null,
       text: document.querySelector('[data-comment-field]')?.value ?? null,
@@ -761,9 +765,7 @@ async function runScheme(colorScheme) {
     if (declencheurPresent) {
     await page.click(plus);
     await page.waitForSelector('[data-comment-menu]', { timeout: 3000 }).catch(() => undefined);
-    await page
-      .waitForFunction(() => document.querySelector('[data-comment-menu]')?.getAnimations().length === 0, null, { timeout: 3000 })
-      .catch(() => undefined);
+    await auRepos(page);
     const menu = await page.evaluate((selecteur) => {
       const panneau = document.querySelector('[data-comment-menu]');
       const declencheur = document.querySelector(selecteur)?.getBoundingClientRect();
@@ -958,6 +960,7 @@ async function runAuthorRail(colorScheme) {
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
+  await auRepos(page);
   const cibles = await page.$$eval('[data-story-action-rail] [data-story-action]', (els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();

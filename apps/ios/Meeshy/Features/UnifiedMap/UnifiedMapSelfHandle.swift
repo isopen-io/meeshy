@@ -44,7 +44,7 @@ struct UnifiedMapSelfHandle: View {
             }
             .padding(.horizontal, MeeshySpacing.md)
             .frame(minHeight: MeeshyControlSize.tapTarget)
-            .meeshyGlass(in: Capsule(), tone: .theme)
+            .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
         }
         .buttonStyle(.plain)
         .offset(y: CGFloat(-pull))

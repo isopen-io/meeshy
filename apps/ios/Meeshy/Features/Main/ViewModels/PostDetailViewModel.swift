@@ -466,17 +466,22 @@ class PostDetailViewModel: ObservableObject {
             await bestEffort("postDetailViewModel.comments.pruneDeletedReply", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(remaining, for: "replies-\(parentId)") }
         }
 
-        do {
-            try await postService.deleteComment(postId: post.id, commentId: comment.id, reason: reason)
-            await bestEffort("postDetailViewModel.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(comments, for: "post-\(post.id)") }
-            FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
-        } catch {
+        // Réseau coupé, le geste entre dans la file durable au lieu d'être
+        // perdu (#24930) : le retour arrière ci-dessous ne sert plus qu'au cas
+        // où la FILE refuse la ligne.
+        let delivered = await CommentDeletionTransport.deliver(
+            commentId: comment.id, postId: post.id, reason: reason
+        ) { try await postService.deleteComment(postId: post.id, commentId: comment.id, reason: reason) }
+        guard delivered else {
             comments = snapshotComments
             repliesMap = snapshotReplies
             expandedThreads = snapshotExpanded
             self.post?.commentCount = snapshotCount
             FeedbackToastManager.shared.showError(String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
+            return
         }
+        await bestEffort("postDetailViewModel.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(comments, for: "post-\(post.id)") }
+        FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
     }
 
     // MARK: - Socket

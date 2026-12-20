@@ -10,7 +10,6 @@ import {
   VOICE_STILL_PROFILE,
   mirroredLevels,
   photoDoor,
-  plusCancels,
   sendsWhileRecording,
   voiceLevels,
   voiceMark,
@@ -49,16 +48,10 @@ describe('maintenir, toucher, glisser (I1, I2, I11)', () => {
   });
 });
 
-describe('la ligne reste vivante pendant la prise (I3, I5, I6)', () => {
-  test('(+) devient × et annule', () => {
-    expect(plusCancels(true)).toBe(true);
-    expect(plusCancels(false)).toBe(false);
-  });
-
-  test('Envoyer paraît dès qu’il y a du texte ou une image, jamais pour la prise seule', () => {
-    expect(sendsWhileRecording({ hasText: false, pieces: 0 })).toBe(false);
-    expect(sendsWhileRecording({ hasText: true, pieces: 0 })).toBe(true);
-    expect(sendsWhileRecording({ hasText: false, pieces: 1 })).toBe(true);
+describe('la ligne reste vivante pendant la prise (I5, I6)', () => {
+  test('Envoyer paraît pendant toute la prise, sans attendre un texte ni une image (#24927)', () => {
+    expect(sendsWhileRecording(true)).toBe(true);
+    expect(sendsWhileRecording(false)).toBe(false);
   });
 
   test('la photo vient de la photothèque pendant la prise', () => {

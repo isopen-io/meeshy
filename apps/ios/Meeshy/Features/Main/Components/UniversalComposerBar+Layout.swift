@@ -64,7 +64,7 @@ extension UniversalComposerBar {
 
     // MARK: - Expanded Composer
 
-    /// [ (+) ] [ champ ] [ sticker / envoi ] ; pendant une prise la rangée RESTE (#24360) : (+) devient ×,
+    /// [ (+) ] [ champ ] [ sticker / envoi ] ; pendant une prise la rangée RESTE (#24360) : (+) reste (+), Envoyer paraît (#24927),
     /// on écrit, et la zone de maintien garde le doigt posé sur le micro. Tant que le doigt tient, UNE plaque
     /// couvre la bande d'onde et la rangée ; verrouillée ou relâchée, la prise les rend (#24624, #24717).
     private var composerRow: some View {
@@ -85,9 +85,8 @@ extension UniversalComposerBar {
                     // et (+) seul, jamais le sticker ni Envoyer (#24546).
                     VStack(spacing: MeeshySpacing.xs) {
                         aboveAddColumn
-                        if ComposerVoiceBandLaw.plusCancels(recording: effectiveIsRecording) {
-                            ComposerRecordingCancelDoor(onCancel: cancelRecording, onLibrary: onPhotoLibrary)
-                        } else if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
+                        // (+) reste (+) pendant la prise : le ■ du spectre l'arrête déjà (#24927).
+                        if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
                     }
 
                     // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
@@ -99,7 +98,7 @@ extension UniversalComposerBar {
                     VStack(spacing: MeeshySpacing.xxs) {
                         ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
                         ComposerTrailingActions(
-                            items: trailingItems, keyboard: ownKeyboard.observer(host: hostKeyboard),
+                            items: trailingItems, isRecording: effectiveIsRecording, keyboard: ownKeyboard.observer(host: hostKeyboard),
                             sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onLiveStickers: liveStickerOpener,
                             onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
                             scalesText: mode?.scalesText ?? !hideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)

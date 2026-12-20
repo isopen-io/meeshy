@@ -17,6 +17,7 @@
  */
 import { awaitCondition } from './await-fact.mjs';
 import { requireRowSettled } from './check-media.mjs';
+import { auRepos } from './reach-at-rest.mjs';
 
 const TRIPLE_VIDEO_ID = 'media-12';
 
@@ -74,6 +75,7 @@ export async function checkViewerVideoTransport({ browser, BASE, expect, setSche
     `${label} la piste n'est jamais posée sur le média`,
   );
   // ===== T1 bis (#9577) — la piste prend toute la largeur de l'écran, au-dessus de la ligne d'informations et de la pellicule =====
+  await auRepos(page);
   const geometry = await page.evaluate(() => {
     const rectOf = (selector) => {
       const el = document.querySelector(selector);

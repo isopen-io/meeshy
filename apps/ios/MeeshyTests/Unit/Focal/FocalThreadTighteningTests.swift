@@ -79,42 +79,64 @@ final class FocalThreadTighteningTests: XCTestCase {
         XCTAssertEqual(calls, ["imager:m1", "reply:m1", "forward:m1"])
     }
 
-    func test_wand_isASystemMenuOnTheComposerGlyph_thatClaimsTheLongPress() throws {
+    /// #24827 : la baguette lance « Picture it » d'un toucher. #24913 : Répondre
+    /// et Transférer se posent à sa droite, icône puis légende, séparés d'un point
+    /// central ; leur appui long ouvre le menu du BLOC, jamais celui du message.
+    func test_wand_eachEntryIsAOneTapGlyph_thatClaimsTheLongPress() throws {
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
-        XCTAssertTrue(wand.contains("button.showsMenuAsPrimaryAction = true"), "un menu système, comme la baguette de la barre de saisie")
-        XCTAssertTrue(wand.contains("ComposerWandMenu.wandSymbol"))
-        XCTAssertTrue(wand.contains("UIMenu(children: actions.map(EditMenuHostView.element))"),
-                      "les entrées se rendent comme celles du menu système du double toucher")
+        XCTAssertFalse(wand.contains("showsMenuAsPrimaryAction"), "plus de menu : la baguette lance Picture it")
+        XCTAssertTrue(wand.contains("ForEach(FocalAuthorWand.glyphs(of: actions)) { action in"), "la baguette, glyphe seul")
+        XCTAssertTrue(wand.contains("Button(action: action.perform)"), "un toucher, une action")
+        XCTAssertTrue(wand.contains("FocalBlockVerbButton(verb: entry.verb, action: entry.action"),
+                      "Répondre et Transférer à droite de la baguette, avec leur légende")
+        XCTAssertTrue(wand.contains("if index > 0 { separator"), "un point central entre Répondre et Transférer")
         XCTAssertTrue(wand.contains("MessageAvatarPressClaim(hasMenu: true, claimant: .wand)"),
-                      "l'appui long sur la baguette n'ouvre pas le menu du message")
+                      "l'appui long sur un glyphe n'ouvre pas le menu du message")
         XCTAssertFalse(wand.contains("HapticFeedback"), "aucune haptique au simple toucher")
     }
 
-    // MARK: - La baguette paraît au défilement, et son menu ouvert la retient
+    func test_wand_splitsTheWandGlyphFromTheLabelledVerbs() {
+        let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
+        XCTAssertEqual(FocalAuthorWand.glyphs(of: entries).map(\.id), ["imagine"])
+        XCTAssertEqual(FocalAuthorWand.verbs(of: entries).map(\.verb), [.reply, .forward], "Répondre, puis Transférer")
+    }
 
-    func test_wand_isWrappedInTheSharedReveal_heldWhileItsMenuIsOpen() throws {
+    func test_wand_drawsTheWandForPictureIt_andTheVerbSymbolsForTheOthers() {
+        let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
+        XCTAssertEqual(entries.map(FocalAuthorWand.symbol(of:)),
+                       [ComposerWandMenu.wandSymbol, "arrowshape.turn.up.left", "arrowshape.turn.up.right"])
+    }
+
+    func test_replyIsAnIcon_andOnlyForwardCarriesItsLegend() throws {
+        XCTAssertFalse(FocalBlockVerb.reply.showsLegend, "Répondre : icône seule")
+        XCTAssertTrue(FocalBlockVerb.forward.showsLegend, "Transférer garde sa légende")
+        let button = try normalized("Meeshy/Features/Focal/Row/FocalBlockVerbButton.swift")
+        XCTAssertTrue(button.contains("if verb.showsLegend { configuration.attributedTitle"), "la légende se pose selon le verbe")
+    }
+
+    func test_wand_sitsAfterTheVerbs_separatedByAMiddleDot() throws {
+        let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
+        let verbs = try XCTUnwrap(wand.range(of: "FocalBlockVerbButton(verb: entry.verb")).lowerBound
+        let glyph = try XCTUnwrap(wand.range(of: "FocalAuthorWandGlyph(action: action")).lowerBound
+        XCTAssertLessThan(verbs, glyph, "la baguette est à droite de Transférer")
+        XCTAssertTrue(wand.contains("if !FocalAuthorWand.verbs(of: actions).isEmpty { separator }"),
+                      "un point central entre la légende de Transférer et la baguette")
+    }
+
+    // MARK: - La baguette paraît au défilement
+
+    func test_wand_isWrappedInTheSharedReveal() throws {
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
         XCTAssertTrue(wand.contains("FocalRevealedDetail(isHeld: isMenuOpen) {"),
-                      "même fenêtre que l'heure, les coches et l'icône traduire")
+                      "même fenêtre que l'heure, les coches et l'icône traduire ; un menu ouvert la retient")
         XCTAssertFalse(wand.contains("ScrollTimePillLaw"), "aucune seconde horloge")
     }
 
     func test_isShown_revealedOrHeld_showsTheDetail() {
         XCTAssertTrue(FocalRevealedDetail<EmptyView>.isShown(revealed: true, held: false))
         XCTAssertTrue(FocalRevealedDetail<EmptyView>.isShown(revealed: false, held: true),
-                      "la fenêtre se referme, le menu ouvert retient la baguette sous le doigt")
+                      "la fenêtre se referme, un détail retenu reste sous le doigt")
         XCTAssertFalse(FocalRevealedDetail<EmptyView>.isShown(revealed: false, held: false), "au repos, rien")
-    }
-
-    func test_wandButton_menuOpensThenCloses_reportsBothToItsHost() {
-        let button = FocalWandButton(type: .system)
-        var reported: [Bool] = []
-        button.onMenuPresentationChange = { reported.append($0) }
-        let interaction = UIContextMenuInteraction(delegate: button)
-        let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: nil)
-        button.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: nil)
-        button.contextMenuInteraction(interaction, willEndFor: configuration, animator: nil)
-        XCTAssertEqual(reported, [true, false])
     }
 
     // MARK: - Chaque entrée appelle le MÊME chemin que le menu du message

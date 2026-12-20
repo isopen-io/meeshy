@@ -429,7 +429,7 @@ struct ConversationHeaderAvatarView: View {
     }
 
     private func memberContextMenu(for member: ConversationActiveMember, storyState: StoryRingState) -> [AvatarContextMenuItem] {
-        ConversationHeaderMemberMenuEntry.entries(storyState: storyState).map { entry in
+        ConversationHeaderMemberMenuEntry.entries(storyState: storyState, knowsPerson: member.personId != nil).map { entry in
             switch entry {
             case .viewStory:
                 return AvatarContextMenuItem(
@@ -462,15 +462,9 @@ struct ConversationHeaderAvatarView: View {
         // on n'ajoute que les entrées profil / conversation / message.
         var items: [AvatarContextMenuItem] = []
         if isDirect {
-            // F10: clé app (`.main`) alors
-            // que le pendant SDK (`MeeshyAvatar.swift`) réserve
-            // `avatar.menu.view_profile` (`.module`) à ce même geste pour
-            // que la dédup par LIBELLÉ ne divise jamais deux entrées
-            // « profil ». Sans danger ICI UNIQUEMENT parce que ce site ne
-            // passe jamais `onViewProfile` à `MeeshyAvatar` — sinon la dédup
-            // casserait. Si `onViewProfile` est un jour câblé sur cet
-            // avatar, basculer sur la clé SDK.
-            items.append(AvatarContextMenuItem(label: String(localized: "Voir le profil", bundle: .main), icon: "person.circle.fill") {
+            // Le mot de la loi des avatars (#24911) : l'avatar qui connaît le pair le compose lui-même et retire
+            // celui-ci ; VoiceOver, qui lit ce menu, garde la même entrée.
+            items.append(AvatarContextMenuItem(label: AvatarPersonDoor.profile.label, icon: "person.circle.fill") {
                 onViewProfile?()
             })
         }
@@ -483,6 +477,13 @@ struct ConversationHeaderAvatarView: View {
             })
         }
         return items
+    }
+
+    /// Le pair d'un direct dont la fiche s'ouvre : son avatar offre le menu de la personne (#24911). Écrire n'y paraît
+    /// pas — on est dans la conversation avec lui (`avatarPersonIn(conversation:)`).
+    private var peerPersonId: String? {
+        guard isDirect, door == .profile else { return nil }
+        return conversation?.participantUserId
     }
 
     private var collapsedStoryState: StoryRingState {
@@ -548,6 +549,28 @@ struct ConversationHeaderAvatarView: View {
         return [story] + directContextMenu
     }
 
+    /// Un membre de la pile : le menu de la personne s'il a un compte (#24911), la conversation en plus.
+    private func memberAvatar(_ member: ConversationActiveMember) -> some View {
+        let storyState = memberStoryState(for: member.viewingKey)
+        return MeeshyAvatar(
+            name: member.name,
+            context: .conversationHeaderStacked,
+            accentColor: member.color,
+            avatarURL: member.avatarURL,
+            storyState: storyState,
+            moodEmoji: statusViewModel.statusForUser(userId: member.viewingKey)?.moodEmoji,
+            presenceState: PresenceManager.shared.presenceState(for: member.viewingKey),
+            isHere: isHere(member.viewingKey),
+            ring: member.ring,
+            personId: member.personId,
+            onTap: { openMember(member, storyState: storyState) },
+            onViewProfile: member.personId == nil ? nil : { onViewMemberProfile(member.profile) },
+            onViewStory: member.personId == nil || storyState == .none ? nil : { openStory(of: member.viewingKey) },
+            onMoodTap: statusViewModel.moodSpotlightHandler(for: member.viewingKey),
+            contextMenuItems: memberContextMenu(for: member, storyState: storyState)
+        )
+    }
+
     var body: some View {
         if showsIdentity {
             // Identity: participant avatar(s) — tap opens the profile (direct)
@@ -564,7 +587,9 @@ struct ConversationHeaderAvatarView: View {
                     presenceState: PresenceManager.shared.presenceState(for: userId),
                     isHere: isHere(userId),
                     ring: conversation?.participantRing,
+                    personId: peerPersonId,
                     onTap: openDoor,
+                    onViewProfile: peerPersonId == nil ? nil : onViewProfile,
                     onViewStory: {
                         headerState.storyUserIdForHeader = userId
                         headerState.showStoryViewerFromHeader = true
@@ -578,23 +603,7 @@ struct ConversationHeaderAvatarView: View {
                     // Stacked active member avatars
                     if !topActiveMembers.isEmpty {
                         HStack(spacing: -6) {
-                            ForEach(topActiveMembers) { member in
-                                let storyState = memberStoryState(for: member.viewingKey)
-                                MeeshyAvatar(
-                                    name: member.name,
-                                    context: .conversationHeaderStacked,
-                                    accentColor: member.color,
-                                    avatarURL: member.avatarURL,
-                                    storyState: storyState,
-                                    moodEmoji: statusViewModel.statusForUser(userId: member.viewingKey)?.moodEmoji,
-                                    presenceState: PresenceManager.shared.presenceState(for: member.viewingKey),
-                                    isHere: isHere(member.viewingKey),
-                                    ring: member.ring,
-                                    onTap: { openMember(member, storyState: storyState) },
-                                    onMoodTap: statusViewModel.moodSpotlightHandler(for: member.viewingKey),
-                                    contextMenuItems: memberContextMenu(for: member, storyState: storyState)
-                                )
-                            }
+                            ForEach(topActiveMembers) { member in memberAvatar(member) }
                         }
                     }
 
@@ -625,7 +634,9 @@ struct ConversationHeaderAvatarView: View {
                 presenceState: livePresenceState,
                 isHere: isDirect ? isHere(conversation?.participantUserId) : .absent,
                 ring: isDirect ? conversation?.participantRing : nil,
+                personId: peerPersonId,
                 onTap: openDoor,
+                onViewProfile: peerPersonId == nil ? nil : onViewProfile,
                 onViewStory: isDirect ? {
                     if let userId = conversation?.participantUserId {
                         headerState.storyUserIdForHeader = userId

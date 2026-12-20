@@ -191,11 +191,19 @@ public final class MeeshySignalProtocolStore: IdentityKeyStore, PreKeyStore, Sig
 
     // MARK: - SenderKeyStore
 
+    /// La clé de la ligne `senderKey` d'un auteur et d'une distribution : la même pour libsignal et pour l'effacement
+    /// des clés de position en direct (`E2EELiveLocationSenderKeys`).
+    static func senderKeyRow(userId: String, deviceId: UInt32, distributionId: UUID) -> String {
+        "\(userId).\(deviceId).\(distributionId.uuidString)"
+    }
+
     public func storeSenderKey(from sender: ProtocolAddress, distributionId: UUID, record: SenderKeyRecord, context: StoreContext) throws {
-        try transaction(context).save(record.serialize(), as: .senderKey, "\(Self.key(sender)).\(distributionId.uuidString)")
+        let row = Self.senderKeyRow(userId: sender.name, deviceId: sender.deviceId, distributionId: distributionId)
+        try transaction(context).save(record.serialize(), as: .senderKey, row)
     }
 
     public func loadSenderKey(from sender: ProtocolAddress, distributionId: UUID, context: StoreContext) throws -> SenderKeyRecord? {
-        try transaction(context).load(.senderKey, "\(Self.key(sender)).\(distributionId.uuidString)").map { try SenderKeyRecord(bytes: $0) }
+        let row = Self.senderKeyRow(userId: sender.name, deviceId: sender.deviceId, distributionId: distributionId)
+        return try transaction(context).load(.senderKey, row).map { try SenderKeyRecord(bytes: $0) }
     }
 }

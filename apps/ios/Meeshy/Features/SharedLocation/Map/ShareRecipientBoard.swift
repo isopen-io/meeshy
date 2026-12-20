@@ -32,7 +32,8 @@ nonisolated struct ShareRecipientBoard: Equatable {
         recipients: [ShareMyLocationRecipient],
         recents: [String],
         requested: MeeshySectionRailItem<ShareRecipientSection>,
-        query: String
+        query: String,
+        found: [ShareMyLocationRecipient] = []
     ) {
         let offered = Self.unique(recipients)
         let needle = Self.folded(query)
@@ -45,7 +46,9 @@ nonisolated struct ShareRecipientBoard: Equatable {
         rail = settled
         isSearching = searching
         counts = bySection.mapValues(\.count)
-        people = Self.listed(offered, bySection: bySection, rail: settled, needle: needle)
+        let listed = Self.listed(offered, bySection: bySection, rail: settled, needle: needle)
+        let mine = Set(offered.map(\.userId))
+        people = searching ? listed + Self.unique(found).filter { !mine.contains($0.userId) } : listed
     }
 
     func count(of section: ShareRecipientSection) -> Int {
@@ -152,5 +155,43 @@ nonisolated enum ShareRecentRecipients {
         var seen = Set<String>()
         let merged = (sent + existing).filter { !$0.isEmpty && seen.insert($0).inserted }
         return Array(merged.prefix(limit))
+    }
+}
+
+/// **Par où ma position atteint une personne** (#25032). La loi d'accès n'ouvre la CARTE qu'à partir d'Ami
+/// (`location.temporary`) : une personne trouvée sur la plateforme hors de mes cercles la reçoit dans NOTRE CONVERSATION,
+/// par la carte en direct — jamais un partage que la passerelle tairait.
+nonisolated enum ShareMyLocationReach: String, Equatable, Sendable {
+    case map
+    case conversation
+}
+
+/// Les personnes choisies, rangées par le chemin qui les atteint, dans l'ordre du geste.
+nonisolated enum ShareMyLocationTargets {
+    static func split(_ chosen: [ShareMyLocationRecipient]) -> (map: [String], conversation: [String]) {
+        (chosen.filter { $0.reach == .map }.map(\.userId), chosen.filter { $0.reach == .conversation }.map(\.userId))
+    }
+}
+
+/// La recherche dans l'annuaire de la plateforme, sous celle de mes cercles : à partir de deux caractères.
+nonisolated enum ShareMyLocationPlatformSearch {
+    static let minimumLength = 2
+    static let limit = 20
+    /// La frappe se pose avant d'interroger l'annuaire.
+    static let settle: Duration = .milliseconds(300)
+
+    static func searches(_ query: String) -> Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimumLength
+    }
+}
+
+extension ShareMyLocationRecipient {
+    /// Une personne de la plateforme : nommée par son nom affiché, sinon son pseudo ; jamais moi.
+    nonisolated static func platform(_ user: UserSearchResult, me: String) -> ShareMyLocationRecipient? {
+        guard user.id.lowercased() != me.lowercased() else { return nil }
+        let shown = user.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ShareMyLocationRecipient(userId: user.id, name: shown.flatMap { $0.isEmpty ? nil : $0 } ?? user.username,
+                                        circle: nil, avatarURL: user.avatar, username: user.username,
+                                        reach: .conversation)
     }
 }

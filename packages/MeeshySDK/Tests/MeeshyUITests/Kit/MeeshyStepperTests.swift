@@ -139,6 +139,25 @@ struct MeeshyStepperTests {
         #expect(MeeshyStepperWords.milestoneState(.todo, bundle: fr, locale: locale) == "à faire")
     }
 
+    @Test("un tronçon de la piste part du bord d'un repère et finit au bord du suivant")
+    func track_segmentsLinkTheEdges() {
+        let segments = MeeshyStepperTrackLaw.segments(width: 300, diameters: [52, 36, 12], selectedIndex: 1)
+        #expect(segments.count == 2)
+        #expect(segments[0].start == 76)
+        #expect(segments[0].length == 56)
+        #expect(segments[0].isFilled)
+        #expect(segments[1].start == 168)
+        #expect(segments[1].length == 76)
+        #expect(!segments[1].isFilled)
+    }
+
+    @Test("sans deux repères, ou sans largeur, la piste ne trace rien ; un tronçon n'est jamais négatif")
+    func track_segmentsDegenerate() {
+        #expect(MeeshyStepperTrackLaw.segments(width: 300, diameters: [52], selectedIndex: 0).isEmpty)
+        #expect(MeeshyStepperTrackLaw.segments(width: 0, diameters: [52, 36], selectedIndex: 0).isEmpty)
+        #expect(MeeshyStepperTrackLaw.segments(width: 60, diameters: [56, 56], selectedIndex: 0).map(\.length) == [0])
+    }
+
     @Test("garde de source : aucun type du domaine, aucun singleton, aucune ombre ni flou")
     func source_isAnAgnosticAtom() throws {
         for file in ["MeeshyStepper.swift", "MeeshyStepperRecipe.swift"] {

@@ -35,8 +35,8 @@ export const AVATAR_ADORNMENT_LAW = {
   scale: { knee: 56, slopeBeyond: 0.45 },
   rim: { ratio: 0.045, min: 1.5, max: 3 },
   presence: { ratio: 0.26, hereRatio: 0.3, minDiameter: 6 },
-  mood: { ratio: 0.42, minSide: 12, glyphRatio: 0.65, overhangRatio: 0.06 },
-  circle: { ratio: 0.36, minDiameter: 14, maxDiameter: 30, minAvatar: 28, glyphRatio: 0.6 },
+  mood: { ratio: 0.42, minSide: 9, glyphRatio: 0.65, overhangRatio: 0.06 },
+  circle: { ratio: 0.36, minDiameter: 10, maxDiameter: 30, minAvatar: 28, glyphRatio: 0.6 },
   battery: {
     widthRatio: 0.46,
     minWidth: 18,

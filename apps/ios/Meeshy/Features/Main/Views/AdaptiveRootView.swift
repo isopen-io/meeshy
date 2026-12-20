@@ -555,7 +555,7 @@ struct DetachedWindowView: View {
                         landsOnMessage: router.landsOnMessage(in: conversation.id)
                     )
                     .reportsConversationViewing(conversation.id)
-                    .id(conversation.id)
+                    .id(conversation.id).avatarPersonIn(conversation: conversation)
                 } else if conversationUnavailable {
                     note(String(localized: "window.detached.unavailable", defaultValue: "Cette conversation n'a pas pu être ouverte.", bundle: .main))
                 } else {
@@ -655,7 +655,9 @@ struct DetachedWindowSheets: ViewModifier {
                     user: user,
                     moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
                     onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
-                    presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) }, dependencies: .live
+                    presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
+                    postsContent: ProfilePostsOpener.postsContent { router.deepLinkProfileUser = nil },
+                    dependencies: .live
                 )
                 .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
                 .modifier(MeeshyRouterInjection(router: router))

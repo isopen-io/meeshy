@@ -281,15 +281,18 @@ enum PostSaveAction {
         }
     }
 
+    /// Se lit au rendu de chaque carte : il décide seulement si la baguette existe. La requête, qui
+    /// résout le prisme, les pistes audio et le lecteur, se construit au toucher.
     static func imagerAction(for post: FeedPost,
                              coordinator: MediaSaveCoordinator,
                              quick: Bool = false,
                              service: StoryPhotoSaveService = .shared,
+                             build: (@MainActor (FeedPost, Bool) -> MessageCardExportRequest?)? = nil,
                              present: @escaping @MainActor (MessageCardExportRequest) -> Void = { MessageCardExportPresenter.present($0) }) -> (() -> Void)? {
-        guard coordinator.mayLeave(nil),
-              let request = ImagerCardRequest.post(post, quick: quick, service: service) else { return nil }
+        guard coordinator.mayLeave(nil), ImagerCardRequest.offers(post) else { return nil }
+        let make = build ?? { ImagerCardRequest.post($0, quick: $1, service: service) }
         return {
-            present(request)
+            make(post, quick).map(present)
         }
     }
 }

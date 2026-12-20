@@ -10,6 +10,10 @@ extension MessageSocketRoutes {
                 .observing { [weak m] data in m?.logMessageArrival(data) },
             // #3707 — l'enveloppe libsignal de cet appareil : un chiffré opaque, ouvert par `MeeshyE2EE`.
             m.route(.e2eeEnvelope, E2EEServedEnvelope.self) { _, envelope in E2EEEnvelopeChannel.shared.received.send(envelope) },
+            // #24660 — un point de position en direct scellé par Sender Key, ouvert par `MeeshyE2EE`. Rien n'est acquitté.
+            m.route(.e2eeLiveLocationPoint, E2EELiveLocationPointServed.self) { _, point in
+                E2EEEnvelopeChannel.shared.liveLocationPoints.send(point)
+            },
             // Les réactions d'un message hors du cache de la conversation active sont ignorées ici : à l'ouverture,
             // le `reactionSummary` servi avec le message fait foi.
             m.route(.reactionAdded, ReactionUpdateEvent.self) { $0.reactionAdded.send($1) }

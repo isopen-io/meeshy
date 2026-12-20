@@ -19,31 +19,41 @@
  * peut pas l'oublier et écrire un lieu en clair à côté d'un chiffré.
  */
 import { admitSharedPlace, type SharedPlace } from '../location/sharedPlace';
+import { admitMessageLiveLocation, type MessageLiveLocation } from '../location/messageLiveLocation';
 import { writableMessageSticker } from '../stickers/messageSticker';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { parseAttachmentReplyTo, type AttachmentReplyTo } from './attachmentReplySnapshot';
 
 export type ClientDeclaredMetadataInput = {
   readonly location?: unknown;
+  readonly liveLocation?: unknown;
   readonly sticker?: unknown;
   readonly attachmentReplyTo?: unknown;
 };
 
 export type ClientDeclaredMetadata = {
   readonly location?: SharedPlace;
+  readonly liveLocation?: MessageLiveLocation;
   readonly sticker?: MessageSticker;
   readonly attachmentReplyTo?: AttachmentReplyTo;
 };
 
 export type ClientDeclaredRegime = {
   readonly endToEnd: boolean;
-  readonly onWithheld?: (field: 'location') => void;
+  readonly onWithheld?: (field: 'location' | 'liveLocation') => void;
+  /** L'horloge du serveur, seule autorité sur l'échéance d'une carte en direct (#24830). */
+  readonly now?: () => Date;
 };
 
 /** Ne pose une clé que pour un bloc VALIDE : un bloc refusé n'existe pas. */
 export function clientDeclaredMetadata(input: ClientDeclaredMetadataInput, regime: ClientDeclaredRegime): ClientDeclaredMetadata {
   const { place: location, withheld } = admitSharedPlace(input.location, regime);
   if (withheld) regime.onWithheld?.('location');
+  // #24830 — la carte d'un partage en direct n'existe qu'à côté d'un lieu ADMIS ;
+  // retenu en bout en bout, il emporte la carte avec lui.
+  const declaredLive = admitMessageLiveLocation(input.liveLocation, (regime.now ?? (() => new Date()))());
+  if (withheld && declaredLive) regime.onWithheld?.('liveLocation');
+  const liveLocation = location ? declaredLive : null;
   // #23142 — une référence de pack, de bibliothèque ou de fournisseur n'entre que PROUVÉE
   // (`stickerRefAdmission.ts`, marque d'identité) ; toute autre entrée suit la loi du client.
   const sticker = writableMessageSticker(input.sticker);
@@ -56,6 +66,7 @@ export function clientDeclaredMetadata(input: ClientDeclaredMetadataInput, regim
   const attachmentReplyTo = parseAttachmentReplyTo(input.attachmentReplyTo);
   return {
     ...(location ? { location } : {}),
+    ...(liveLocation ? { liveLocation } : {}),
     ...(sticker ? { sticker } : {}),
     ...(attachmentReplyTo ? { attachmentReplyTo } : {}),
   };

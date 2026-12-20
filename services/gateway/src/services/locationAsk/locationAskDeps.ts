@@ -3,6 +3,7 @@
  * fenêtre de paire, le client Redis NATIF pour la dernière position connue (strict : sans client,
  * chaque geste lève — jamais de repli mémoire pour une position sans TTL), la notification partagée.
  */
+import { lazySharedLocationCache } from '../sharedLocation/sharedLocationLazyCache';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
@@ -55,6 +56,7 @@ export function locationAskDepsOf(params: { readonly prisma: PrismaClient; reado
     prisma: params.prisma,
     cache: sharedCache,
     known: redisLocationKnownKv,
+    held: lazySharedLocationCache,
     io: params.io,
     now: () => Date.now(),
     notify: locationAskNotifierOf({ prisma: params.prisma, notifications: getSharedNotificationService() ?? null }),

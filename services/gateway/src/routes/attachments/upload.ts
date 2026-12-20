@@ -337,7 +337,7 @@ export async function registerUploadRoutes(
         return sendSuccess(reply, { attachments: results });
       } catch (error: any) {
         logger.error('Error uploading files', error as Error);
-        return sendInternalError(reply, error.message || 'Error uploading files');
+        return sendInternalError(reply, 'Error uploading files');
       }
     }
   );
@@ -505,7 +505,7 @@ export async function registerUploadRoutes(
         return sendSuccess(reply, { attachment: result });
       } catch (error: any) {
         logger.error('Error creating text attachment', error as Error);
-        return sendInternalError(reply, error.message || 'Error creating text attachment');
+        return sendInternalError(reply, 'Error creating text attachment');
       }
     }
   );

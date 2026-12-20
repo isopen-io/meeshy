@@ -3,7 +3,8 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Les publications d'un autre** (planche `Autre-Publications`) : « À la une » quand la passerelle la sert, puis
-/// « Publications · 64 au total », les puces du kit par genre (K04), la grille du kit (K49) et « Tu as tout vu ».
+/// « Publications · 64 au total », les puces du kit par genre (K04), deux rangées de tuiles du kit (K49) qui défilent
+/// de côté (#24854) et « Tu as tout vu ».
 /// Fait du kit (loi 12) : aucune tuile, aucune puce, aucun bloc dessiné ici. Le modèle est celui de la liste du
 /// profil — cache d'abord, squelettes sur un cache vide, la suite par fenêtre de rendu.
 struct ProfileOtherPublicationsGrid: View {
@@ -14,6 +15,9 @@ struct ProfileOtherPublicationsGrid: View {
     let onOpenHighlight: (ProfileHighlight) -> Void
 
     @State private var genre: ProfilePublicationGenre = .all
+    @State private var stripWidth: CGFloat = 0
+    @State private var requestedCount: Int?
+    private static let stripSpacing = MeeshySpacing.sm
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
@@ -56,6 +60,8 @@ struct ProfileOtherPublicationsGrid: View {
         )
     }
 
+    /// Deux rangées de vignettes carrées qui défilent de côté (#24854), faites de la tuile du kit (K49) : la fiche
+    /// reste un seul défilement vertical, et la suite se demande en approchant du bout droit.
     @ViewBuilder
     private var grid: some View {
         let tiles = ProfilePublicationsGrid.tiles(posts: viewModel.visiblePosts, isLoading: viewModel.isLoading,
@@ -63,18 +69,35 @@ struct ProfileOtherPublicationsGrid: View {
         if tiles.isEmpty {
             emptyGenre
         } else {
-            MeeshyMediaGrid(label: ProfilePublicationsGridCopy.title, items: tiles, layout: .masonry, columns: 2,
-                            shape: .free, tint: tint,
-                            onOpen: { id in open(id) },
-                            onReachEnd: { viewModel.scheduleReveal() },
-                            content: { item, size in thumbnail(of: item, size: size) })
+            let side = ProfilePublicationsStrip.tileSide(width: stripWidth, spacing: Self.stripSpacing)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHGrid(rows: Array(repeating: GridItem(.fixed(side), spacing: Self.stripSpacing),
+                                      count: ProfilePublicationsStrip.rows),
+                          spacing: Self.stripSpacing) {
+                    ForEach(Array(tiles.enumerated()), id: \.element.id) { index, item in
+                        MeeshyMediaTile(item: item, shape: .square, tint: tint, onOpen: { open(item.id) },
+                                        content: { size in thumbnail(of: item, size: size) })
+                            .frame(width: side, height: side)
+                            .onAppear { reachEndIfNeeded(index: index, count: tiles.count) }
+                    }
+                }
+                .padding(.horizontal, MeeshySpacing.xl)
+            }
+            .frame(height: ProfilePublicationsStrip.height(side: side, spacing: Self.stripSpacing))
+            .padding(.horizontal, -MeeshySpacing.xl)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripWidth = max($0 - 2 * MeeshySpacing.xl, 0) }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(ProfilePublicationsGridCopy.title)
+            .accessibilityIdentifier("profile.posts.strip")
         }
-        if viewModel.hasMoreToRender || viewModel.hasMore {
-            Color.clear
-                .frame(height: 1)
-                .onAppear { viewModel.scheduleReveal() }
-                .accessibilityHidden(true)
-        }
+    }
+
+    private func reachEndIfNeeded(index: Int, count: Int) {
+        guard let marker = MeeshyMediaGridRecipe.reachEndRequest(index: index, count: count,
+                                                                 columns: ProfilePublicationsStrip.rows,
+                                                                 lastRequestedCount: requestedCount) else { return }
+        requestedCount = marker
+        viewModel.scheduleReveal()
     }
 
     /// Aucun contenu du genre choisi, une fois tout servi : le bloc vide du kit (K38), et « Tout voir » pour revenir.

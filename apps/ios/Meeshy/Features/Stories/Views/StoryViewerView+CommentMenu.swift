@@ -53,7 +53,12 @@ struct StoryCommentThreadWriter {
     func remove(_ target: FeedComment, reason: String) async {
         let removal = FeedCommentThread(roots: comments, replies: replies).removing(target)
         let failure = await commit(comments: removal.thread.roots, replies: removal.thread.replies, countDelta: -removal.removedCount) {
-            try await service.deleteComment(postId: postId, commentId: target.id, reason: reason)
+            // Réseau coupé, le retrait entre dans la file durable au lieu
+            // d'être perdu (#24930) ; `commit` ne rend le fil que si la FILE
+            // elle-même refuse la ligne.
+            try await CommentDeletionTransport.deliverOrThrow(
+                commentId: target.id, postId: postId, reason: reason
+            ) { try await service.deleteComment(postId: postId, commentId: target.id, reason: reason) }
         }
         guard failure == nil else {
             FeedbackToastManager.shared.showError(
@@ -121,9 +126,7 @@ extension StoryViewerView {
                 composerFocusTrigger = false
                 DispatchQueue.main.async { composerFocusTrigger = true }
             },
-            onReact: { emoji in
-                Task { await commentSession.toggleLike(comment, emoji: emoji) }
-            },
+            onReact: { emoji in Task { await commentSession.toggleLike(comment, emoji: emoji) } },
             root: comment.parentId.flatMap { parentId in commentSession.thread.roots.first { $0.id == parentId } },
             loadedReplies: comment.parentId == nil ? (commentSession.thread.replies[comment.id] ?? []) : [],
             story: commentCardStory,
@@ -132,7 +135,9 @@ extension StoryViewerView {
             },
             onRemove: ContentRemovalOffer.comment(comment) { reason in
                 Task { await storyCommentWriter?.remove(comment, reason: reason) }
-            }, commentsClosed: currentStory?.commentsClosed == true
+            }, commentsClosed: currentStory?.commentsClosed == true,
+            onRequestTranslation: CommentSheetRules.translationRequester(postId: currentStory?.id, commentId: comment.id),
+            onViewProfile: { selectedProfileUser = .from(feedComment: comment) }
         )
     }
 

@@ -46,25 +46,6 @@ enum UnifiedMapPublicationCopy {
         }
     }
 
-    static var styleButton: String {
-        String(localized: "unifiedMap.button.style", defaultValue: "Fond de carte", bundle: .main)
-    }
-
-    static func style(_ style: UnifiedMapStyle) -> String {
-        switch style {
-        case .standard: return String(localized: "unifiedMap.style.standard", defaultValue: "Plan", bundle: .main)
-        case .satellite: return String(localized: "unifiedMap.style.satellite", defaultValue: "Satellite", bundle: .main)
-        case .relief: return String(localized: "unifiedMap.style.relief", defaultValue: "Relief", bundle: .main)
-        }
-    }
-
-    static func locate(isRefused: Bool) -> String {
-        isRefused
-            ? String(localized: "unifiedMap.button.locateRefused", defaultValue: "Ma position, accès non autorisé",
-                     bundle: .main)
-            : String(localized: "unifiedMap.button.locate", defaultValue: "Aller à ma position", bundle: .main)
-    }
-
     // MARK: - La feuille d'une zone
 
     static var zoneTitle: String {

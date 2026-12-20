@@ -13,6 +13,7 @@ import { imposedReplyProtection, type ImposedReplyProtection } from '@meeshy/sha
 import { usePublishMentionSource } from './mention-source';
 import { usePublishPollComposeSource } from '@/lib/polls/poll-compose-source';
 import { useThreadDraft } from './use-draft';
+import { useDraftPiecesPort, type DraftPiecesPort } from './use-draft-pieces';
 import { useMessageEdit, type MessageEditState } from './use-message-edit';
 import type { ComposerDraftReport } from './use-draft';
 import { useReplyToPreview, type ReplyToPreview } from './use-reply-preview';
@@ -40,6 +41,8 @@ export type ThreadComposeState = {
   /** Ce que le message cité impose à la réponse (#8557) — rien sans citation. */
   readonly imposedProtection: ImposedReplyProtection;
   readonly reportComposerDraft: (report: ComposerDraftReport) => void;
+  /** Les pièces du brouillon (#24425) — même clé que le texte ; absent tant que la conversation n'est pas résolue. */
+  readonly draftPieces: DraftPiecesPort | undefined;
   readonly onSend: (input: ThreadComposeSendInput) => void;
   readonly onCancelReply: () => void;
   /** LE MODE ÉDITION (#10581) — armé par « Modifier » du menu, rendu par `MessageEditDock`. */
@@ -107,6 +110,7 @@ export function useThreadCompose(params: {
     scope,
     conversationId,
   });
+  const draftPieces = useDraftPiecesPort({ scope, conversationId, encryptionMode: conversation?.encryptionMode });
 
   /**
    * LA CITATION DU COMPOSEUR PRÉ-ADRESSÉ (#5695, écart 8 ; revue-correction
@@ -186,5 +190,5 @@ export function useThreadCompose(params: {
 
   const onCancelReply = useCallback(() => setReplyTarget(null), [setReplyTarget]);
 
-  return { initialDraft, stickyProtection, setReplyTarget, setReplyToMedia, replyTo, imposedProtection, reportComposerDraft, onSend, onCancelReply, edit, beginEdit: edit.begin };
+  return { initialDraft, stickyProtection, setReplyTarget, setReplyToMedia, replyTo, imposedProtection, reportComposerDraft, draftPieces, onSend, onCancelReply, edit, beginEdit: edit.begin };
 }

@@ -16,6 +16,7 @@ final class RootScopeModels: ObservableObject {
         conversations = ConversationListVMOwner()
         notifications = RootNotificationSource()
         upgradeGate = UpgradeGateController()
+        LiveProfileMoods.shared.follow(status)
     }
 
     init(

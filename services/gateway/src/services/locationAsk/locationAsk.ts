@@ -40,6 +40,8 @@ import { emitServerEvent, type ServerEmitIO, type ServerEventName, type ServerEv
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
 import { locationFlowOf, type LocationFlowDb } from './locationFlow';
 import { knownPositionOf, rememberKnownPosition, type LocationKnownKv } from './locationKnownStore';
+import { noteSharedLocationHeld } from '../sharedLocation/sharedLocationForget';
+import type { SharedLocationKv } from '../sharedLocation/sharedLocationKv';
 
 /** Ce que les deux notifications disent ; la composition (langue, titre) vit dans `locationAskPush.ts`. Jamais une coordonnée. */
 export type LocationAskNotice =
@@ -52,6 +54,8 @@ export type LocationAskDeps = {
   readonly cache: Pick<CacheStore, 'get' | 'set' | 'del' | 'setnx'>;
   /** La dernière position connue (Redis strict). */
   readonly known: LocationKnownKv;
+  /** Les détenteurs d'une trace (#24988) : une position remise par « Tu es où ? » s'oublie comme une position partagée. */
+  readonly held: Pick<SharedLocationKv, 'hold'>;
   readonly io: ServerEmitIO | undefined;
   readonly now: () => number;
   /** Notification + push ; un échec n'annule ni la demande ni la réponse (le socket est déjà parti). */
@@ -124,6 +128,7 @@ async function keep(
   } catch (error) {
     deps.report(error);
   }
+  await noteSharedLocationHeld(deps.held, pair.emitterId, [{ readerId: pair.readerId, servedAt: stored.at }], receivedAt.getTime()).catch((error: unknown) => deps.report(error));
   return { latitude: stored.latitude, longitude: stored.longitude, ...(stored.accuracy === undefined ? {} : { accuracy: stored.accuracy }), measuredAt: stored.at };
 }
 

@@ -23,6 +23,10 @@ final class ProfileSheetLoader: ObservableObject {
     @Published private(set) var failure: ProfileLoadFailure?
     /// L'âge du profil peint depuis le cache, pour dire de quand date une fiche lue hors ligne (#18873).
     @Published private(set) var cachedAge: TimeInterval?
+    /// Nos conversations en commun : le cache d'abord, puis la réponse servie, qui le remplace.
+    @Published private(set) var sharedConversations: [MeeshyConversation] = []
+    /// Vrai tant qu'aucune lecture n'a répondu sur une liste vide : « Aucune conversation en commun » attend d'avoir lu.
+    @Published private(set) var isLoadingConversations = true
 
     /// Le profil n'a pas pu se charger et rien du cache ne le remplace : la
     /// fiche propose « Réessayer » (#8025). Un cache peint n'est jamais
@@ -36,6 +40,7 @@ final class ProfileSheetLoader: ObservableObject {
     }
 
     private let served: any ServedAppearanceProviding
+    private var conversationsUserId: String?
     private var servedSubscription: AnyCancellable?
     private var servedDecorLoad: Task<Void, Never>?
 
@@ -140,6 +145,34 @@ final class ProfileSheetLoader: ObservableObject {
         switch result {
         case .fresh(_, let age), .stale(_, let age): return age
         case .expired, .empty: return nil
+        }
+    }
+
+    /// Nos conversations en commun peintes depuis le cache, puis synchronisées ; un échec garde ce qui est affiché.
+    func loadSharedConversations(userId: String?, currentUserId: String, using data: any ProfileLoading) async {
+        guard let userId = Self.known(userId) else {
+            isLoadingConversations = false
+            return
+        }
+        if conversationsUserId != userId {
+            conversationsUserId = userId
+            sharedConversations = []
+        }
+        switch await data.cachedSharedConversations(with: userId) {
+        case .fresh(let cached, _), .stale(let cached, _):
+            sharedConversations = cached
+        case .expired, .empty:
+            break
+        }
+        isLoadingConversations = sharedConversations.isEmpty
+        defer { isLoadingConversations = false }
+        do {
+            let served = try await data.sharedConversations(with: userId, currentUserId: currentUserId)
+            guard conversationsUserId == userId else { return }
+            sharedConversations = served
+            await data.storeSharedConversations(served, with: userId)
+        } catch {
+            return
         }
     }
 

@@ -10,6 +10,11 @@
  * - `event: end` à chaque jeton d'Activité en direct que le lecteur a enregistré pour CE sujet,
  *   jeton aussitôt effacé.
  *
+ * Et l'ARRIVÉE (#24881) : un lecteur EXACT enregistre le jeton de son Activité d'arrivée
+ * (`shared-location-arrival`). Chaque arrivée servie qui change pousse `event: update` à ces
+ * jetons-là seuls — l'heure et la distance que la socket lui sert déjà, aucune coordonnée ; une
+ * arrivée qui disparaît (arrivé, ou précision baissée) les clôt et les efface.
+ *
  * Les jetons vivent dans le cache STRICT du partage, une clé par lecteur, SCELLÉE et liée au
  * compte (aucun jeton en clair), échue avec la dernière échéance qu'elle porte, bornée à
  * `LIVE_ACTIVITY_TOKENS_PER_ACCOUNT_MAX`. On n'enregistre qu'un jeton de lecteur SERVI par le
@@ -19,29 +24,42 @@
 import {
   LIVE_ACTIVITY_TOKENS_PER_ACCOUNT_MAX,
   LOCATION_SHARE_ENDED_PUSH_TYPE,
+  SHARED_LOCATION_ARRIVAL_UPDATE_MIN_INTERVAL_SECONDS,
+  SHARED_LOCATION_ARRIVAL_URGENT_SHIFT_SECONDS,
+  type LiveActivityTokenKind,
   type LiveActivityTokenRegistered,
   type LiveActivityTokenRegistration,
   type LocationShareEndedPushData,
+  type SharedLocationArrivalLiveActivityState,
   type SharedLocationLiveActivityEndState,
+  type SharedLocationLiveActivityUpdateOptions,
 } from '@meeshy/shared/types/shared-location-live-activity';
+import type { SharedLocationServedArrival } from '@meeshy/shared/types/shared-location';
 import { hasValidSecretsKey, isSealedSecret, openSecret, sealSecret } from '../../utils/secret-at-rest';
 import type { SharedLocationKv } from './sharedLocationKv';
-import { servedSharedLocationDeadline, type SharedLocationEndSignal, type SharedLocationRelayDeps } from './sharedLocationRelay';
+import { servedSharedLocationReader, type SharedLocationArrivalSignal, type SharedLocationEndSignal, type SharedLocationRelayDeps } from './sharedLocationRelay';
+
+export type { SharedLocationArrivalSignal } from './sharedLocationRelay';
 
 export type LiveActivityApnsEnvironment = 'development' | 'production';
 
 export type SharedLocationLiveActivityToken = {
+  readonly kind: LiveActivityTokenKind;
   readonly subjectUserId: string;
   readonly token: string;
   readonly apnsEnvironment: LiveActivityApnsEnvironment;
   readonly expiresAt: string;
 };
 
+type LiveActivityPushTarget = { readonly token: string; readonly apnsEnvironment: LiveActivityApnsEnvironment };
+
 export type SharedLocationEndPush = {
   readonly silent: (readerId: string, data: LocationShareEndedPushData) => Promise<void>;
-  readonly liveActivityEnd: (
-    target: { readonly token: string; readonly apnsEnvironment: LiveActivityApnsEnvironment },
-    state: SharedLocationLiveActivityEndState,
+  readonly liveActivityEnd: (target: LiveActivityPushTarget, state: SharedLocationLiveActivityEndState) => Promise<void>;
+  readonly liveActivityUpdate: (
+    target: LiveActivityPushTarget,
+    state: SharedLocationArrivalLiveActivityState,
+    options: SharedLocationLiveActivityUpdateOptions,
   ) => Promise<void>;
 };
 
@@ -56,13 +74,16 @@ const keyOf = (readerId: string): string => `shared-location-la:{${readerId.toLo
 const contextOf = (readerId: string): string => `SharedLocation.liveActivity:${readerId.toLowerCase()}`;
 
 const isEnvironment = (value: unknown): value is LiveActivityApnsEnvironment => value === 'development' || value === 'production';
+const ARRIVAL: LiveActivityTokenKind = 'shared-location-arrival';
+const kindOf = (value: unknown): LiveActivityTokenKind | null => (value === undefined || value === 'shared-location' ? 'shared-location' : value === ARRIVAL ? ARRIVAL : null);
 
 function parseToken(value: unknown): SharedLocationLiveActivityToken | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { subjectUserId, token, apnsEnvironment, expiresAt } = value as Record<string, unknown>;
-  if (typeof subjectUserId !== 'string' || typeof token !== 'string' || !isEnvironment(apnsEnvironment)) return null;
+  const { kind: rawKind, subjectUserId, token, apnsEnvironment, expiresAt } = value as Record<string, unknown>;
+  const kind = kindOf(rawKind);
+  if (kind === null || typeof subjectUserId !== 'string' || typeof token !== 'string' || !isEnvironment(apnsEnvironment)) return null;
   if (typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt))) return null;
-  return { subjectUserId, token, apnsEnvironment, expiresAt };
+  return { kind, subjectUserId, token, apnsEnvironment, expiresAt };
 }
 
 function openTokens(readerId: string, stored: string | null): readonly SharedLocationLiveActivityToken[] {
@@ -96,6 +117,10 @@ export async function readSharedLocationLiveActivityTokens(cache: SharedLocation
 /**
  * Range le jeton d'un lecteur SERVI par le partage courant du sujet, jusqu'à son échéance ;
  * rend `null` (rien rangé) à qui ne l'est pas. Le même jeton réenregistré remplace l'ancien.
+ * Un jeton d'ARRIVÉE n'est rangé qu'au lecteur EXACT : aucun autre ne reçoit d'arrivée. Sa
+ * précision est RELUE après l'écriture : une baisse publiée entre la lecture et l'écriture a
+ * signalé une arrivée disparue à un lecteur qui n'avait encore aucun jeton, donc rien ne
+ * l'aurait clos — le jeton est retiré et l'appareil reçoit `null`, qui clôt son Activité.
  */
 export async function registerSharedLocationLiveActivityToken(
   deps: SharedLocationRelayDeps,
@@ -104,13 +129,20 @@ export async function registerSharedLocationLiveActivityToken(
   const { readerId, registration } = input;
   const subjectUserId = registration.subjectUserId.toLowerCase();
   if (subjectUserId === readerId.toLowerCase()) return null;
-  const expiresAt = await servedSharedLocationDeadline(deps, subjectUserId, readerId);
-  if (expiresAt === null) return null;
+  const served = await servedSharedLocationReader(deps, subjectUserId, readerId);
+  if (served === null || (registration.kind === ARRIVAL && served.precision !== 'exact')) return null;
+  const { expiresAt } = served;
   const now = deps.now();
   const token = registration.token.toLowerCase();
   const kept = (await readSharedLocationLiveActivityTokens(deps.cache, readerId, now)).filter((entry) => entry.token !== token);
-  const next = [...kept, { subjectUserId, token, apnsEnvironment: registration.apnsEnvironment ?? 'production', expiresAt }];
+  const next = [...kept, { kind: registration.kind, subjectUserId, token, apnsEnvironment: registration.apnsEnvironment ?? 'production', expiresAt }];
   await write(deps.cache, readerId, next.slice(-LIVE_ACTIVITY_TOKENS_PER_ACCOUNT_MAX), now);
+  if (registration.kind === ARRIVAL && (await servedSharedLocationReader(deps, subjectUserId, readerId))?.precision !== 'exact') {
+    const after = deps.now();
+    const kept = (await readSharedLocationLiveActivityTokens(deps.cache, readerId, after)).filter((entry) => entry.token !== token);
+    await write(deps.cache, readerId, kept, after);
+    return null;
+  }
   return { expiresAt };
 }
 
@@ -148,5 +180,60 @@ export async function pushSharedLocationEnd(deps: SharedLocationEndPushDeps, end
 export function sharedLocationEndPusherOf(deps: SharedLocationEndPushDeps): (end: SharedLocationEndSignal) => void {
   return (end) => {
     pushSharedLocationEnd(deps, end).catch((error: unknown) => deps.report?.(error));
+  };
+}
+
+const unix = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
+const tickKeyOf = (readerId: string, subject: string): string => `shared-location-la-tick:{${readerId.toLowerCase()}}:${subject}`;
+const shiftedEnough = (arrival: SharedLocationServedArrival, previous: SharedLocationServedArrival | null | undefined): boolean =>
+  previous === null || previous === undefined || Math.abs(unix(arrival.arrivesAt) - unix(previous.arrivesAt)) >= SHARED_LOCATION_ARRIVAL_URGENT_SHIFT_SECONDS;
+const sameArrival = (a: SharedLocationServedArrival, b: SharedLocationServedArrival | null | undefined): boolean =>
+  b !== null && b !== undefined && a.arrivesAt === b.arrivesAt && a.remainingMeters === b.remainingMeters;
+
+/**
+ * Porte UNE arrivée servie aux Activités d'arrivée du lecteur pour ce sujet (#24881) : `update` si
+ * elle a changé, `end` (jetons effacés d'abord) si elle a disparu. Les jetons du partage n'en
+ * reçoivent rien. Une mise à jour non urgente (l'heure bouge de moins de deux minutes) part au plus
+ * une fois par fenêtre et par (lecteur, sujet) : un émetteur en mouvement change la distance à
+ * chaque relevé, et iOS bride une Activité qui reçoit trop. Une poussée ratée ne lève jamais.
+ */
+export async function pushSharedLocationArrival(deps: SharedLocationEndPushDeps, signal: SharedLocationArrivalSignal): Promise<void> {
+  const { arrival, previous } = signal;
+  if (arrival !== null && sameArrival(arrival, previous)) return;
+  if (arrival === null && previous === null) return;
+  const subject = signal.emitterId.toLowerCase();
+  const isTarget = (token: SharedLocationLiveActivityToken): boolean => token.kind === ARRIVAL && token.subjectUserId === subject;
+
+  const urgent = arrival !== null && shiftedEnough(arrival, previous);
+  let targets: readonly SharedLocationLiveActivityToken[] = [];
+  await quietly(deps, async () => {
+    const now = deps.now();
+    const tokens = await readSharedLocationLiveActivityTokens(deps.cache, signal.readerId, now);
+    const found = tokens.filter(isTarget);
+    if (arrival === null) {
+      if (found.length > 0) await write(deps.cache, signal.readerId, tokens.filter((token) => !isTarget(token)), now);
+      targets = found;
+      return;
+    }
+    if (found.length === 0) return;
+    const tick = tickKeyOf(signal.readerId, subject);
+    if (!urgent && (await deps.cache.get(tick)) !== null) return;
+    await deps.cache.set(tick, '1', SHARED_LOCATION_ARRIVAL_UPDATE_MIN_INTERVAL_SECONDS);
+    targets = found;
+  });
+  if (arrival === null) {
+    const state: SharedLocationLiveActivityEndState = { endedAt: new Date(deps.now()).toISOString() };
+    await Promise.all(targets.map((token) => quietly(deps, () => deps.push.liveActivityEnd({ token: token.token, apnsEnvironment: token.apnsEnvironment }, state))));
+    return;
+  }
+  const state: SharedLocationArrivalLiveActivityState = { arrivesAtUnix: unix(arrival.arrivesAt), remainingMeters: arrival.remainingMeters };
+  const options: SharedLocationLiveActivityUpdateOptions = { staleAtUnix: unix(signal.expiresAt), timestampUnix: unix(signal.updatedAt), urgent };
+  await Promise.all(targets.map((token) => quietly(deps, () => deps.push.liveActivityUpdate({ token: token.token, apnsEnvironment: token.apnsEnvironment }, state, options))));
+}
+
+/** Le signal `arrivalServed` du relais : synchrone pour lui, la poussée part sans être attendue. */
+export function sharedLocationArrivalPusherOf(deps: SharedLocationEndPushDeps): (signal: SharedLocationArrivalSignal) => void {
+  return (signal) => {
+    pushSharedLocationArrival(deps, signal).catch((error: unknown) => deps.report?.(error));
   };
 }

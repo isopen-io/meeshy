@@ -175,7 +175,7 @@ export async function userPreferencesRoutes(fastify: FastifyInstance) {
         });
       } catch (error: any) {
         logError(fastify.log, 'Error fetching encryption preferences', error);
-        return sendInternalError(reply, 'FETCH_ERROR', { message: error.message || 'Failed to fetch encryption preferences' });
+        return sendInternalError(reply, 'FETCH_ERROR', { message: 'Failed to fetch encryption preferences' });
       }
     }
   );

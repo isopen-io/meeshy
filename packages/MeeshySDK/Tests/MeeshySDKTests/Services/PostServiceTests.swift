@@ -218,11 +218,46 @@ final class PostServiceTests: XCTestCase {
         let response = APIResponse<DiscardedResponseBody>(success: true, data: DiscardedResponseBody(), error: nil)
         mock.stub("/posts/\(postId)/comments/comment1/like", result: response)
 
-        try await service.likeComment(postId: postId, commentId: "comment1")
+        try await service.likeComment(postId: postId, commentId: "comment1", emoji: "❤️")
 
         XCTAssertEqual(mock.requestCount, 1)
         XCTAssertEqual(mock.lastRequest?.endpoint, "/posts/\(postId)/comments/comment1/like")
         XCTAssertEqual(mock.lastRequest?.method, "POST")
+    }
+
+    /// #24722 — le témoin s'écrit sur une réaction AUTRE que le cœur, et c'est
+    /// la seule façon qu'il tombe : `LikeSchema` a pour défaut `'❤️'`, donc sur
+    /// un cœur une requête SANS corps et une requête qui nomme l'emoji rendent
+    /// le même verdict côté passerelle (leçon 261 — un témoin de rang s'écrit
+    /// sur un rang où les deux règles ne s'accordent pas).
+    func testLikeCommentCarriesTheNonHeartEmoji() async throws {
+        let response = APIResponse<DiscardedResponseBody>(success: true, data: DiscardedResponseBody(), error: nil)
+        mock.stub("/posts/\(postId)/comments/comment1/like", result: response)
+
+        try await service.likeComment(postId: postId, commentId: "comment1", emoji: "🤣")
+
+        XCTAssertEqual(mock.lastRequest?.method, "POST")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["emoji"] as? String, "🤣",
+                       "sans emoji dans le corps, la passerelle écrit un cœur à la place du 🤣")
+    }
+
+    // MARK: - unlikeComment
+
+    /// #24722 — au RETRAIT, l'emoji n'est pas une précision mais la désignation
+    /// elle-même : `UnlikeSchema` est sans défaut, et une absence fait retirer à
+    /// la passerelle la réaction la PLUS RÉCENTE de l'appelant — donc peut-être
+    /// une autre que celle que l'utilisateur vient de toucher.
+    func testUnlikeCommentCarriesTheEmojiItRemoves() async throws {
+        let response = APIResponse<DiscardedResponseBody>(success: true, data: DiscardedResponseBody(), error: nil)
+        mock.stub("/posts/\(postId)/comments/comment1/like", result: response)
+
+        try await service.unlikeComment(postId: postId, commentId: "comment1", emoji: "👎")
+
+        XCTAssertEqual(mock.requestCount, 1)
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/posts/\(postId)/comments/comment1/like")
+        XCTAssertEqual(mock.lastRequest?.method, "DELETE")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["emoji"] as? String, "👎",
+                       "un retrait sans emoji retire la réaction la plus récente, pas celle-ci")
     }
 
     // MARK: - repost

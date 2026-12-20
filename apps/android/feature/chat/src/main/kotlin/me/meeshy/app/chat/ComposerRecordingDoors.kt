@@ -17,9 +17,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.R as UiR
 
 /**
- * (+) devenu × pendant la prise (iOS `ComposerRecordingCancelDoor`, I3) : toucher annule la prise ; l'appui long ajoute une
- * image de la photothèque (I5), avec son action TalkBack nommée. C'est une porte à deux gestes du kit de la ligne, posée sur
- * le verre et à la taille de (+).
+ * Le × d'une prise dans un composeur FERMÉ : toucher annule la prise. Dans un composeur ouvert, (+) reste (+) et le ■ du
+ * spectre arrête la prise (#24927). C'est une porte du kit de la ligne, posée sur le verre et à la taille de (+).
  */
 @Composable
 internal fun ComposerRecordingCancelDoor(onCancel: () -> Unit, onLibrary: (() -> Unit)?) {

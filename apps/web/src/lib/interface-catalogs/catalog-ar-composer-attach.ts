@@ -7,6 +7,7 @@ const arComposerAttach = {
   'composer.refused.tooLarge': '«{name}» يتجاوز {max} ميغابايت، وهو أثقل من أن يُرسل',
   'composer.refused.count': 'لا أكثر من {max} مرفقات في الرسالة',
   'composer.refused.duplicate': '«{name}» مرفق بالفعل، فالملف نفسه لا يُرسل مرتين',
+  'composer.draftPieces.notKept': 'المرفقات أثقل من أن تُحفظ على الجهاز: ستضيع عند إعادة التحميل، ويبقى النص',
   'composer.attach.count.one': '{count} مرفق',
   'composer.attach.count.other': '{count} مرفقات',
   'composer.attach.photo': 'الصور',

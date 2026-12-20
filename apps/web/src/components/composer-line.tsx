@@ -6,6 +6,7 @@ import type { CharacterCounter } from '@/lib/send/compose-protection';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ReduceSwipeHandlers } from '@/lib/view/reduce-swipe';
+import { useSendScalePress } from '@/lib/view/use-send-scale-press';
 
 import { ComposerHoldDoor } from './composer-hold-door';
 import { Glyph, GlyphSvg } from './glyph';
@@ -27,7 +28,6 @@ export type ComposerLineProps = {
     readonly count: number;
     readonly onPress: () => void;
     readonly onCamera: (() => void) | null;
-    readonly onCancelRecording: () => void;
   };
   readonly reduce: ReduceSwipeHandlers | null;
   readonly wand: ReactNode;
@@ -43,7 +43,10 @@ export type ComposerLineProps = {
   /** Le focus quitte le CHAMP (texte, pastille, portes) : la pastille de langue y vit, Tab ne doit pas la chasser. */
   readonly onFieldLeave: () => void;
   readonly right: ComposerLineRight;
-  readonly onSend: () => void;
+  /** `step` : le palier de taille choisi par le glissé sur Envoyer (#23153), `null` pour un toucher, un clic ou Entrée. */
+  readonly onSend: (step: number | null) => void;
+  /** Le glissé sur Envoyer règle la taille du texte (#23153) : `scales` faux, il ne règle rien ; `onPreview` suit le doigt. */
+  readonly sendScale: { readonly scales: boolean; readonly onPreview: (step: number) => void };
   readonly sticker: { readonly onTap: () => void; readonly onHold: () => void };
   readonly sendSlotRef: RefObject<HTMLDivElement | null>;
   readonly animateSlot: boolean;
@@ -63,13 +66,13 @@ function MentionDoor({ language, onMention }: { readonly language: InterfaceLang
 }
 
 function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps, 'language' | 'plus' | 'recording' | 'reduce'>) {
-  const turned = plus.open || recording;
+  const turned = plus.open;
   return (
     <span className="shrink-0" {...reduceHandle(reduce)} {...(reduce === null ? {} : { style: { touchAction: 'none' } })}>
       <MeeshyBadgeAnchor
         badgeSize={18}
         badge={
-          plus.count === 0 || recording ? null : (
+          plus.count === 0 ? null : (
             <span aria-hidden data-composer-plus-count={plus.count}>
               <MeeshyBadge content={{ count: plus.count }} surface="solid" kind="accent" size={18} />
             </span>
@@ -83,10 +86,9 @@ function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps,
           glyphTint="var(--composer-icon)"
           haptic="light"
           kind="normal"
-          {...(recording ? { data: { 'data-composer-plus-cancel': '' } } : { activation: { expanded: plus.open } })}
-          label={recording ? translate(language, 'composer.recording.cancel') : plus.label}
-          {...(recording ? { hint: translate(language, 'composer.recording.cancel.hint') } : {})}
-          onPress={recording ? plus.onCancelRecording : plus.onPress}
+          activation={{ expanded: plus.open }}
+          label={plus.label}
+          onPress={plus.onPress}
           {...(recording || plus.onCamera === null ? {} : { onLongPress: plus.onCamera, longPressLabel: translate(language, 'composer.line.plus.hold') })}
           glyph={
             <span
@@ -125,12 +127,24 @@ function RightSlot({
   language,
   right,
   onSend,
+  sendScale,
   sticker,
   sendSlotRef,
   animateSlot,
   counter,
-}: Pick<ComposerLineProps, 'language' | 'right' | 'onSend' | 'sticker' | 'sendSlotRef' | 'animateSlot' | 'counter'>) {
+}: Pick<ComposerLineProps, 'language' | 'right' | 'onSend' | 'sendScale' | 'sticker' | 'sendSlotRef' | 'animateSlot' | 'counter'>) {
   const slot = useSendSlotHold();
+  /* LE GESTE D'ENVOYER (#23153, iOS `ComposerSendButton`) : toucher envoie ; appui bref puis glissé vertical règle la
+     taille, prévisualisée dans le champ, et lâcher envoie. Le glissé ne réduit pas la barre : il ne part que de (+). */
+  const press = useSendScalePress({
+    scales: sendScale.scales,
+    hint: translate(language, 'composer.line.send.scale'),
+    onPreview: sendScale.onPreview,
+    onSend: (step) => {
+      slot.hold();
+      onSend(step);
+    },
+  });
   return (
     <div className="flex shrink-0 flex-col items-center justify-end">
       {counter ? (
@@ -148,14 +162,11 @@ function RightSlot({
           <button
             type="button"
             data-composer-send=""
-            onPointerDown={keepFocus}
-            onClick={() => {
-              slot.hold();
-              onSend();
-            }}
+            {...press.handlers}
             className={`send-accent-fill grid size-11 place-items-center rounded-chip transition-transform active:scale-[0.96] motion-reduce:transition-none${animateSlot ? ' composer-slot-in' : ''}`}
-            style={{ background: 'var(--send-accent-fill)' }}
+            style={{ background: 'var(--send-accent-fill)', touchAction: 'none' }}
             aria-label={translate(language, 'composer.send')}
+            {...press.aria}
           >
             <Glyph name="arrowUp" size={20} className="text-ios-on-brand" />
           </button>
@@ -261,6 +272,7 @@ export function ComposerLine(props: ComposerLineProps) {
         language={language}
         right={props.right}
         onSend={props.onSend}
+        sendScale={props.sendScale}
         sticker={props.sticker}
         sendSlotRef={props.sendSlotRef}
         animateSlot={props.animateSlot}

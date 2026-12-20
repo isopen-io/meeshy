@@ -79,7 +79,19 @@ export async function targetHasBlockedViewer(
   request: FastifyRequest,
   targetId: string
 ): Promise<boolean> {
-  const viewerId = profileViewerId(request);
-  if (!viewerId || viewerId === targetId) return false;
-  return hasBlocked(prisma, targetId, viewerId);
+  return targetHasBlockedReader(prisma, profileViewerId(request), targetId);
+}
+
+/**
+ * La même garde pour un lecteur NOMMÉ hors requête : la fiche poussée en direct (#24912) la
+ * pose avant toute composition, comme la route — un lecteur bloqué pendant la poussée ne reçoit
+ * pas ce que `GET /directory/people/:handle` lui refuserait.
+ */
+export async function targetHasBlockedReader(
+  prisma: PrismaClient,
+  readerId: string | undefined,
+  targetId: string
+): Promise<boolean> {
+  if (!readerId || readerId === targetId) return false;
+  return hasBlocked(prisma, targetId, readerId);
 }

@@ -112,6 +112,7 @@ import { conversationPreviewString } from '@meeshy/shared/utils/conversation-pre
 import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { listedRowCount, revealRow } from './lib/reveal-row.mjs';
 import { INSTANT } from './lib/instant.mjs';
 import { topBandSettled } from './lib/screen-top.mjs';
@@ -848,16 +849,8 @@ for (const { headerHeight, contenuTop } of headerGeoDuring) {
 // 0.954… selon la lenteur de la machine, jamais 0 ni 1) ; on attend la
 // CONDITION cible, avec un plafond large en filet de sécurité, jamais un
 // raccourcissement de l'attente.
-await headerPage
-  .waitForFunction(
-    () => {
-      const band = document.querySelector('[data-pinned-band]');
-      return band !== null && Number(getComputedStyle(band).opacity) === 1 && band.getAnimations().every((animation) => animation.playState === 'finished');
-    },
-    undefined,
-    { timeout: 3_000 },
-  )
-  .catch(() => {});
+await headerPage.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-pinned-band]') ?? document.body).opacity) === 1, undefined, { timeout: 3_000 }).catch(() => {});
+await auRepos(headerPage, { selecteur: '[data-pinned-band]' });
 const headerAfter = await rangeeDEnTete(headerPage);
 rangeeTenue(headerAfter, 'bande révélée');
 constate(headerAfter.headerHeight === headerBefore.headerHeight, "la hauteur de l'en-tête a changé une fois la bande révélée");

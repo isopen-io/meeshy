@@ -88,6 +88,9 @@ export const SocketMessageSendSchema = z.object({
   // validation stricte des coordonnées / longueurs vit dans
   // `parseSharedPlace`, appelé côté `MessageProcessor.saveMessage`.
   location: z.unknown().optional(),
+  // #24830 — carte d'un partage en direct, à côté de `location`. Validée par
+  // `admitMessageLiveLocation` côté `MessageProcessor.saveMessage`.
+  liveLocation: z.unknown().optional(),
   // Sticker (#4823) — même doctrine que `location` : champ dédié, forme
   // validée par `parseMessageSticker` côté `MessageProcessor.saveMessage`.
   // Non déclaré ici, `z.object` le stripperait en silence — et iOS ne verrait
@@ -138,6 +141,7 @@ export const SocketMessageSendWithAttachmentsSchema = z.object({
   maxViewOnceCount: z.number().int().optional(),
   // Lieu partagé — même contrat que SocketMessageSendSchema ci-dessus.
   location: z.unknown().optional(),
+  liveLocation: z.unknown().optional(),
   // Sticker — même contrat que SocketMessageSendSchema ci-dessus. C'est CE
   // chemin qui porte le sticker nominal (PNG rendu + descripteur).
   sticker: z.unknown().optional(),

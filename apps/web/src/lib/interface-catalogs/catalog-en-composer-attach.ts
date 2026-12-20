@@ -7,6 +7,7 @@ const enComposerAttach = {
   'composer.refused.tooLarge': '“{name}” is over {max} MB, too heavy to send',
   'composer.refused.count': 'No more than {max} attachments per message',
   'composer.refused.duplicate': '“{name}” is already attached — the same file isn’t sent twice',
+  'composer.draftPieces.notKept': 'Attachments too large to keep on this device: a reload will lose them, your text stays',
   'composer.attach.count.one': '{count} attached',
   'composer.attach.count.other': '{count} attached',
   'composer.attach.photo': 'Photos',

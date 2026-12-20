@@ -13,6 +13,7 @@ type Ecriture = 'set' | 'claim' | 'setIfCurrent' | 'advance' | 'markSeen';
 export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => number } = {}) {
   const entries = new Map<string, Entry>();
   const sets = new Map<string, Set<string>>();
+  const zsets = new Map<string, Map<string, number>>();
   let pause: Promise<void> | null = null;
   let cible: Ecriture | null = null;
   let relacher = (): void => undefined;
@@ -69,6 +70,7 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
       panne();
       entries.delete(key);
       sets.delete(key);
+      zsets.delete(key);
     },
     expire: async (key, ttl) => {
       panne();
@@ -119,6 +121,28 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
       panne();
       retirer(key, members);
     },
+    members: async (key) => {
+      panne();
+      return [...(sets.get(key) ?? [])];
+    },
+    hold: async (key, entries, args) => {
+      panne();
+      if (entries.length === 0) return;
+      const before = zsets.get(key) ?? new Map<string, number>();
+      const raised = entries.map((entry) => [entry.member, Math.max(entry.at, before.get(entry.member) ?? -Infinity)] as const);
+      const kept = [...before.entries(), ...raised].filter(([, at]) => at >= args.keptFrom);
+      zsets.set(key, new Map(kept));
+    },
+    heldAt: async (key, members) => {
+      panne();
+      return members.map((member) => zsets.get(key)?.get(member) ?? null);
+    },
+    unhold: async (key, members) => {
+      panne();
+      const rest = [...(zsets.get(key) ?? new Map<string, number>()).entries()].filter(([member]) => !members.includes(member));
+      if (rest.length === 0) zsets.delete(key);
+      else zsets.set(key, new Map(rest));
+    },
   };
 
   let echec: keyof SharedLocationKv | null = null;
@@ -137,6 +161,7 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
     ...garde,
     entries,
     sets,
+    zsets,
     /**
      * La prochaine écriture (de l'opération `op`, ou de n'importe laquelle) attend `relacher()` :
      * un geste en vol, rattrapé par un autre. La pause précède l'opération, qui reste atomique.

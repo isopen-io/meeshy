@@ -125,7 +125,9 @@ public fun ComposerHoldCapsule(
                 contentAlignment = Alignment.Center,
             ) {
                 ComposerVoiceSpectrum(levels = session.levels, modifier = Modifier.fillMaxSize())
-                ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) { ComposerRecordingDot() }
+                ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) {
+                    ComposerRecordingDot(alpha = session.recordingDotOpacity(reduceMotion = LocalReduceMotion.current))
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(start = MeeshySpacing.md, end = MeeshySpacing.sm),

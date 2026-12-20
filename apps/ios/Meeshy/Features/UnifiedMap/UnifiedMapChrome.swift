@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 import MeeshyUI
 
 /// Ce que la carte sert à l'instant, hors du geste : le repos, la fiche d'une personne, ma fiche, une zone ouverte, une
@@ -106,4 +107,12 @@ nonisolated enum UnifiedMapSizing {
     static let cardVerticalPadding: CGFloat = MeeshySpacing.sm
     /// La cible, inchangée.
     static let target: CGFloat = MeeshyControlSize.tapTarget
+}
+
+/// LE VERRE DE LA CARTE (#24947) : sur le plan et le relief, il laisse voir la carte sans la givrer ni la foncer ; sur
+/// l'imagerie satellite, il garde le givre du système, sans lequel l'encre du thème ne se lit pas.
+nonisolated enum UnifiedMapGlass {
+    static func isClear(over style: UnifiedMapStyle) -> Bool {
+        style != .satellite
+    }
 }

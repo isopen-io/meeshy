@@ -1,4 +1,5 @@
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import { withTextScaleStep } from '@meeshy/shared/types/message-text-scale';
 
 /**
  * LA LOI DE PROTECTION D'UN MESSAGE À L'ENVOI (#6175) — miroir de la
@@ -26,6 +27,10 @@ export type ComposeProtection = {
    * loi à partir des trois champs ci-dessus (§1.2 point 3 de la
    * spécification #6175 : une seule porte pour chaque fait). */
   readonly effectFlags?: number;
+  /** Le palier de taille du texte (#23153, −2 à +4, la loi `message-text-scale` partagée) — ni un effet, ni une
+   * protection : il décrit CE message, part SEUL s'il le faut, et ne colore pas la barre. Rangé sur les bits 20 à 22
+   * de `effectFlags` par `protectionFieldsOf`, absent ou 0 = la taille du lecteur. */
+  readonly textScaleStep?: number;
 };
 
 /** Aucune protection choisie — identité STABLE pour les appelants qui
@@ -105,7 +110,7 @@ export function protectionFieldsOf(protection: ComposeProtection): ProtectionFie
   // gagne — second verrou derrière `toggledVeil`, miroir
   // `MessageProtectionIntent.init` (SDK iOS).
   const blurred = protection.blurred === true && protection.viewOnce !== true;
-  let flags = protection.effectFlags ?? 0;
+  let flags = withTextScaleStep(protection.effectFlags ?? 0, protection.textScaleStep ?? 0);
   if (blurred) flags |= MESSAGE_EFFECT_FLAGS.BLURRED;
   if (protection.ephemeralSeconds !== undefined) flags |= MESSAGE_EFFECT_FLAGS.EPHEMERAL;
   const afterRead = isAfterReadChoice(protection.ephemeralSeconds);
@@ -139,6 +144,16 @@ export function composerAccentOf(protection: ComposeProtection): ComposerAccentS
   if (protection.blurred === true) return 'blur';
   if ((protection.effectFlags ?? 0) !== 0) return 'effects';
   return null;
+}
+
+/**
+ * UNE COMPOSITION PROTÉGÉE (#24425) — éphémère, vue unique ou flou : ce qui en
+ * part ne se range sur aucun disque. Lue sur l'accent, jamais recomposée : un
+ * effet décoratif ne protège rien.
+ */
+export function isProtectedComposition(protection: ComposeProtection): boolean {
+  const accent = composerAccentOf(protection);
+  return accent !== null && accent !== 'effects';
 }
 
 /**

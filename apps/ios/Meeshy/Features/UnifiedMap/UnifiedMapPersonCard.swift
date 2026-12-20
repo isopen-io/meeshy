@@ -171,6 +171,10 @@ struct UnifiedMapPersonCard: View, Equatable {
             Label(LocationMapCopy.remaining(window), systemImage: "hourglass")
                 .labelStyle(UnifiedMapInlineSignalStyle())
                 .foregroundStyle(tint)
+        case .arrival(let arrival):
+            Label(LocationMapCopy.arrivalShort(arrival), systemImage: "flag.checkered")
+                .labelStyle(UnifiedMapInlineSignalStyle())
+                .foregroundStyle(tint)
         case .motion(let motion):
             if let symbol = LocationMotionGlyph.symbol(for: motion) {
                 Image(systemName: symbol).foregroundStyle(tint)

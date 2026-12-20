@@ -126,6 +126,9 @@ export const SendMessageBodySchema = z.object({
   // services/location/sharedPlace.ts). Validation stricte déléguée à
   // `parseSharedPlace`, appelé côté `MessageProcessor.saveMessage`.
   location: z.unknown().optional(),
+  // #24830 — carte d'un partage en direct, à côté de `location`. Validée par
+  // `admitMessageLiveLocation` côté `MessageProcessor.saveMessage`.
+  liveLocation: z.unknown().optional(),
   // Sticker (#4823) — même doctrine que `location` : champ dédié, jamais un
   // `metadata` brut. Validation stricte déléguée à `parseMessageSticker`,
   // appelé côté `MessageProcessor.saveMessage`. Un sticker seul rend aussi
@@ -224,6 +227,11 @@ export function registerSendMessageRoute(
             additionalProperties: true,
             description: 'Lieu partagé (latitude, longitude, name?, address?, category?) — validé serveur',
           },
+          liveLocation: {
+            type: 'object',
+            additionalProperties: true,
+            description: 'Carte d’un partage de position en direct (#24830) : { durationMinutes } à côté de `location` ; le serveur borne la durée à 480 et écrit seul l’échéance dans metadata.liveLocation',
+          },
           sticker: {
             type: 'object',
             additionalProperties: true,
@@ -310,6 +318,7 @@ export function registerSendMessageRoute(
         maxViewOnceCount,
         mentionedUserIds,
         location,
+        liveLocation,
         sticker,
         origin
       } = bodyResult.data as SendMessageBody;
@@ -454,6 +463,7 @@ export function registerSendMessageRoute(
         // et écrits dans `metadata.location` / `metadata.sticker` par
         // `MessageProcessor.saveMessage`.
         location,
+        liveLocation,
         sticker,
         // #21177 — l'origine DÉCLARÉE, jugée à l'écriture (`resolveMessageOrigin`).
         origin,

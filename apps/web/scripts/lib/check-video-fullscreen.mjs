@@ -10,6 +10,7 @@
  */
 import { awaitCondition } from './await-fact.mjs';
 import { requireRowSettled } from './check-media.mjs';
+import { auRepos } from './reach-at-rest.mjs';
 
 const VIDEO_MESSAGE_ID = 'media-12';
 const VIEWER_VIDEO = '[data-media-viewer] [data-viewer-page]:not([inert]) video';
@@ -310,6 +311,7 @@ async function shortStage({ browser, BASE, expect, setScheme, scheme, label, vie
   await buttons.first().click();
   await page.waitForSelector('[data-viewer-menu]');
   await awaitCondition(page, () => document.querySelector('[data-viewer-menu]')?.getAnimations().every((animation) => animation.playState === 'finished') === true, null, { timeoutMs: 2000 });
+  await auRepos(page);
   const menu = await page.evaluate(() => {
     const box = document.querySelector('[data-viewer-menu]');
     const rect = box.getBoundingClientRect();

@@ -16,6 +16,13 @@ nonisolated protocol LiveActivityHandle<State>: Sendable {
     /// Rend la main quand l'activité est fermée — par l'hôte, par
     /// l'utilisateur ou par le système.
     @concurrent func waitUntilClosed() async
+    /// Les jetons de poussée de l'activité, quand elle a été ouverte pour être mise à jour par APNs (#24881) : le
+    /// premier, puis chaque rotation. Vide pour une activité tenue par l'app seule.
+    var pushTokens: AsyncStream<Data> { get }
+}
+
+extension LiveActivityHandle {
+    var pushTokens: AsyncStream<Data> { AsyncStream { $0.finish() } }
 }
 
 /// **La seule frontière ActivityKit de l'app** (#11524).
@@ -38,6 +45,9 @@ nonisolated struct ActivityKitBackend<Attributes: ActivityAttributes & Sendable>
 where Attributes.ContentState: Sendable {
     typealias State = Attributes.ContentState
 
+    /// Ouverte pour APNs (`pushType: .token`) : la passerelle la met à jour app suspendue (#24881).
+    var pushable = false
+
     func areEnabled() -> Bool {
         ActivityAuthorizationInfo().areActivitiesEnabled
     }
@@ -47,10 +57,11 @@ where Attributes.ContentState: Sendable {
             return ActivityKitHandle(activity: try Activity.request(
                 attributes: attributes,
                 content: ActivityContent(state: state, staleDate: nil),
-                pushType: nil
+                pushType: pushable ? .token : nil
             ))
         }
-        return ActivityKitHandle(activity: try Activity.request(attributes: attributes, contentState: state, pushType: nil))
+        return ActivityKitHandle(activity: try Activity.request(attributes: attributes, contentState: state,
+                                                                pushType: pushable ? .token : nil))
     }
 
     func openActivities(except keep: String?) -> [any LiveActivityHandle<State>] {
@@ -93,6 +104,17 @@ where Attributes.ContentState: Sendable {
             return
         }
     }
+
+    var pushTokens: AsyncStream<Data> {
+        let activity = activity
+        return AsyncStream { continuation in
+            let relay = Task {
+                for await token in activity.pushTokenUpdates { continuation.yield(token) }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in relay.cancel() }
+        }
+    }
 }
 #endif
 
@@ -102,6 +124,11 @@ extension LiveActivityHost where Attributes: ActivityAttributes, Attributes.Cont
     /// L'hôte d'une activité de l'îlot, branché sur ActivityKit.
     convenience init(activityKit attributes: @escaping () -> Attributes) {
         self.init(backend: ActivityKitBackend<Attributes>(), attributes: attributes)
+    }
+
+    /// L'hôte d'une activité que la passerelle met à jour par APNs : ses jetons arrivent par `onPushToken` (#24881).
+    convenience init(pushable: Bool, attributes: @escaping () -> Attributes) {
+        self.init(backend: ActivityKitBackend<Attributes>(pushable: pushable), attributes: attributes)
     }
 }
 #endif

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -28,6 +28,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
 import { inCommonDigestFrom } from '@/lib/profile/in-common';
+import { teamSharesShownFor } from '@/lib/profile/relation';
 import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf } from '@/lib/profile/relation-face';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import { useParams } from '@/lib/router';
@@ -57,6 +58,9 @@ import {
   ProfileStatsSection,
 } from '@/routes/user-profile-sections';
 import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, ProfileSkeleton } from '@/routes/user-profile-states';
+
+/* LA FICHE D'UN COLLÈGUE DE L'ÉQUIPE (#16864) : son propre chunk, chargé à la demande — la fiche d'un utilisateur ordinaire n'en paie rien. */
+const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then((m) => ({ default: m.ProfileTeamShares })));
 
 /**
  * **LE PROFIL PUBLIC DE QUELQU'UN** (#7032, complété par #7083) — `/u/$username`,
@@ -378,6 +382,18 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             </div>
                           ) : null}
                           {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
+                          {/* Les partages entre collègues de l'équipe (#16864) s'offrent avec ou sans lien, demande d'ami en attente comprise. */}
+                          {signedIn && teamSharesShownFor(relation.kind) ? (
+                            <Suspense fallback={null}>
+                              <ProfileTeamShares
+                                language={language}
+                                person={{ id: person.id, username: person.username, displayName: person.displayName }}
+                                targetRole={person.role}
+                                online={online}
+                                onNotice={(message) => announce(message, 'error')}
+                              />
+                            </Suspense>
+                          ) : null}
                       </>
                       {/* APPELER suit le verdict du cercle commun : un appel qu'il ferme a sa rangée verrouillée, jamais un bouton à côté. */}
                       {isSelf || !signedIn || !callsAvailable() || !rowOffered(rowItems, 'call', true) ? null : (

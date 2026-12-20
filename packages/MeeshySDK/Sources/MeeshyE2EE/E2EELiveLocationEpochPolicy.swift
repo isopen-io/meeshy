@@ -1,0 +1,99 @@
+import Foundation
+
+/// Ce que l'émetteur sait de l'époque qu'il scelle : son numéro, l'instant de sa distribution (horloge LOCALE, en
+/// millisecondes depuis 1970) et le nombre de points scellés sous elle — l'itération de la chaîne Sender Key.
+public struct E2EELiveLocationEpochUsage: Equatable, Sendable {
+    public let epoch: UInt32
+    public let distributedAt: Int64
+    public let sealedPoints: Int
+
+    public init(epoch: UInt32, distributedAt: Int64, sealedPoints: Int) {
+        self.epoch = epoch
+        self.distributedAt = distributedAt
+        self.sealedPoints = sealedPoints
+    }
+}
+
+public enum E2EELiveLocationRotationReason: String, Equatable, Sendable {
+    /// Aucune époque encore : le premier point du partage.
+    case firstPoint
+    /// L'époque a vécu sa durée (ou l'horloge locale a reculé sous sa date de distribution).
+    case aged
+    /// L'époque a scellé son plafond d'itérations.
+    case exhausted
+    /// Les membres ou les appareils de la conversation ont changé : un appareil retiré ne lit pas la suite.
+    case membersChanged
+}
+
+public enum E2EELiveLocationEpochDecision: Equatable, Sendable {
+    /// Sceller sous l'époque courante.
+    case seal
+    /// Distribuer la clé de l'époque SUIVANTE maintenant, et sceller encore sous la courante : les destinataires la
+    /// tiennent avant le premier point qu'elle scelle.
+    case distributeNext
+    /// Passer à l'époque suivante, déjà distribuée, et sceller sous elle.
+    case promoteNext
+    /// Une distribution neuve, tout de suite, et sceller sous elle.
+    case rotate(E2EELiveLocationRotationReason)
+}
+
+/// LA POLITIQUE D'ÉPOQUES de la position en direct chiffrée (#24660, conception révisée après l'audit du lot 2) : une
+/// règle PURE qui dit, avant chaque point, sous quelle Sender Key le sceller.
+///
+/// - Une époque vit au plus `maxAgeMs` (60 min) ou `maxIterations` (3 600 points) : la chaîne d'une distribution reste
+///   loin du plafond de 25 000 sauts de libsignal, et une clé saisie ne lit qu'une heure de trajectoire.
+/// - La clé suivante part `leadMs` (2 min) ou `leadIterations` points AVANT la bascule.
+/// - Un changement de membres ou d'appareils (un 409 Sesame du relais des points, ou un événement de membre) fait
+///   tourner TOUT DE SUITE, sans préavis et sans réutiliser une clé déjà distribuée à l'ancien ensemble (exigence 1
+///   de l'audit du lot 2) : un ex-membre, ou une génération retirée, ne lit pas la suite.
+///
+/// Spécification : libsignal `group_cipher` (Sender Keys), conception révisée de #24660.
+public enum E2EELiveLocationEpochPolicy {
+    public static let maxAgeMs: Int64 = 60 * 60_000
+    public static let maxIterations = 3_600
+    public static let leadMs: Int64 = 2 * 60_000
+    public static let leadIterations = 240
+
+    public static func decide(
+        current: E2EELiveLocationEpochUsage?,
+        next: E2EELiveLocationEpochUsage?,
+        membersChanged: Bool,
+        now: Int64
+    ) -> E2EELiveLocationEpochDecision {
+        guard let current else { return .rotate(.firstPoint) }
+        if membersChanged { return .rotate(.membersChanged) }
+        if let reason = spent(current, now: now) {
+            return next == nil ? .rotate(reason) : .promoteNext
+        }
+        return next == nil && isNearingItsEnd(current, now: now) ? .distributeNext : .seal
+    }
+
+    /// Une horloge qui recule sous la date de distribution compte comme une époque échue : jamais une époque prolongée.
+    static func spent(_ usage: E2EELiveLocationEpochUsage, now: Int64) -> E2EELiveLocationRotationReason? {
+        let age = now - usage.distributedAt
+        if age < 0 || age >= maxAgeMs { return .aged }
+        return usage.sealedPoints >= maxIterations ? .exhausted : nil
+    }
+
+    static func isNearingItsEnd(_ usage: E2EELiveLocationEpochUsage, now: Int64) -> Bool {
+        now - usage.distributedAt >= maxAgeMs - leadMs || usage.sealedPoints >= maxIterations - leadIterations
+    }
+
+    // MARK: - La rétention chez un destinataire (#25000)
+
+    /// Les époques d'un partage qu'un destinataire garde au plus, au registre comme au coffre. Une époque plus ancienne
+    /// ne s'efface qu'au premier point admis sous une époque plus récente : une clé suivante qui a atteint le destinataire
+    /// alors que sa remise a échoué chez l'émetteur ne lui fait plus perdre les points qu'il scelle encore sous la
+    /// courante. Trois couvrent l'époque scellée, une clé réputée perdue et la clé reprise.
+    public static let receiverEpochsKept = 3
+
+    /// Ce qu'une clé neuve évince parmi les époques PLUS ANCIENNES gardées (`older`, de la plus ancienne à la plus
+    /// récente) quand il n'en reste de place que pour `room`. La plus ancienne reste : tant qu'aucun point n'est admis sous
+    /// une plus récente, c'est celle que l'auteur scelle encore. Celles du milieu partent d'abord : l'émetteur ne scelle
+    /// jamais sous une clé qu'il a remplacée avant de la promouvoir.
+    static func evictedOnOverflow<Element>(_ older: [Element], room: Int) -> [Element] {
+        guard older.count > room else { return [] }
+        guard room > 0 else { return older }
+        return Array(older[1..<(older.count - room + 1)])
+    }
+}
