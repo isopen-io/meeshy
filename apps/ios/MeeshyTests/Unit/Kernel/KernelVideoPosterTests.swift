@@ -34,7 +34,7 @@ final class KernelVideoPosterTests: XCTestCase {
     /// sert par tranches et AVFoundation annule la demande dès qu'il a ce qu'il lui faut — l'ancien chargeur
     /// recopiait la vidéo entière à chaque affiche.
     func test_poster_ofAVideoOfSeveralMegabytes_readsOnlyAPartOfIt() async throws {
-        let data = try await Self.movie(side: 256, frames: 300, bitRate: 24_000_000)
+        let data = try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000)
         XCTAssertGreaterThan(data.count, 16 * KernelMemoryResourceLoader.chunk, "le témoin vaut de nombreuses tranches")
         let poster = await KernelVideoPoster.poster(from: data, mimeType: "video/mp4")
         let result = try XCTUnwrap(poster)
@@ -42,8 +42,42 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertLessThan(result.servedBytes, data.count / 2, "servi \(result.servedBytes) sur \(data.count) octets")
     }
 
+    /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).
+    static func tinyMovie() async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 32, AVVideoHeightKey: 32
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 32, kCVPixelBufferHeightKey as String: 32
+        ])
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<10 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 32, 32, kCVPixelFormatType_32BGRA, nil, &buffer)
+            guard let buffer else { throw URLError(.cannotCreateFile) }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            memset(CVPixelBufferGetBaseAddress(buffer), Int32(frame * 20), CVPixelBufferGetDataSize(buffer))
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        return try Data(contentsOf: url)
+    }
+}
+
+/// Hors de la classe de test : une méthode statique `async` à paramètres `Int` d'une sous-classe d'`XCTestCase`
+/// reçoit un thunk Objective-C, et sa génération fait planter le compilateur Swift 6.2.1 de la CI.
+enum KernelNoiseMovie {
     /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul.
-    static func movie(side: Int, frames: Int, bitRate: Int) async throws -> Data {
+    static func make(side: Int, frames: Int, bitRate: Int) async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -73,36 +107,6 @@ final class KernelVideoPosterTests: XCTestCase {
             }
             CVPixelBufferUnlockBaseAddress(buffer, [])
             adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
-        }
-        input.markAsFinished()
-        await writer.finishWriting()
-        return try Data(contentsOf: url)
-    }
-
-    /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).
-    static func tinyMovie() async throws -> Data {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 32, AVVideoHeightKey: 32
-        ])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 32, kCVPixelBufferHeightKey as String: 32
-        ])
-        writer.add(input)
-        writer.startWriting()
-        writer.startSession(atSourceTime: .zero)
-        for frame in 0..<10 {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 32, 32, kCVPixelFormatType_32BGRA, nil, &buffer)
-            guard let buffer else { throw URLError(.cannotCreateFile) }
-            CVPixelBufferLockBaseAddress(buffer, [])
-            memset(CVPixelBufferGetBaseAddress(buffer), Int32(frame * 20), CVPixelBufferGetDataSize(buffer))
-            CVPixelBufferUnlockBaseAddress(buffer, [])
-            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
         }
         input.markAsFinished()
         await writer.finishWriting()
