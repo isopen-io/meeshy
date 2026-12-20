@@ -36,6 +36,8 @@ public nonisolated struct ProfileInCommonDigest: Equatable, Sendable {
     public let friendsTotal: Int
     /// Les filtres de médias servis, dans l'ordre de la planche : un type que le serveur ne compte pas n'en a pas.
     public let mediaFilters: [InCommonMediaKind]
+    /// Le compte servi de chaque type, que sa puce porte en tête (#25225).
+    public let mediaCounts: [InCommonMediaKind: Int]
     public let mediaTotal: Int
     public let media: [InCommonMedia]
     public let locked: [LockedPart]
@@ -60,6 +62,7 @@ public nonisolated struct ProfileInCommonDigest: Equatable, Sendable {
             friends: inCommon.friends?.shownItems ?? [],
             friendsTotal: friendsTotal,
             mediaFilters: InCommonMediaKind.allCases.filter { (mediaCounts[$0] ?? 0) > 0 },
+            mediaCounts: mediaCounts,
             mediaTotal: mediaTotal,
             media: inCommon.media?.shownItems ?? [],
             locked: lockedParts(of: inCommon),

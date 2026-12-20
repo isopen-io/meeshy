@@ -345,4 +345,12 @@ final class AttachmentOnDevicePresenceTests: XCTestCase {
         XCTAssertTrue(BubbleImageSourceLaw.isOnDevice("file:///tmp/whatever.jpg"))
         XCTAssertFalse(BubbleImageSourceLaw.isOnDevice("2025/10/x/never-\(UUID().uuidString).jpg"))
     }
+
+    /// #25225 — la fiche d'un autre lit la MÊME présence locale que la bulle : une copie déjà là se peint sans réseau.
+    func test_profileInCommonLoading_answersByTheBubbleLaw() {
+        let loading = LiveProfileInCommonLoading()
+
+        XCTAssertTrue(loading.imageOnDeviceProbe("file:///tmp/whatever.jpg"))
+        XCTAssertFalse(loading.imageOnDeviceProbe("2025/10/x/never-\(UUID().uuidString).jpg"))
+    }
 }
