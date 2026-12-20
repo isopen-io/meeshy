@@ -125,8 +125,9 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
       panne();
       return [...(sets.get(key) ?? [])];
     },
-    swap: async (key, expected, next) => {
+    swap: async (key, expected, next, options) => {
       await ecriture('swap');
+      if (options?.barredBy !== undefined && vivante(options.barredBy) !== undefined) return false;
       if ((vivante(key)?.value ?? null) !== expected) return false;
       if (next === null) entries.delete(key);
       else poser(key, next.value, next.ttlSeconds);

@@ -102,6 +102,21 @@ describe('la purge d\'un compte lecteur et ses jetons d\'Activité', () => {
     expect(await m.deps.cache.get(CLE_AMI)).toBeNull();
   });
 
+  it('une purge dont l\'effacement échoue après la pierre : rien n\'est servi, et le premier qui croise la pierre efface la liste', async () => {
+    const m = await demarre();
+    const effacementEnPanne = new Proxy(m.deps.cache, {
+      get: (target, prop) => (prop === 'del' ? async () => Promise.reject(new Error('redis injoignable')) : Reflect.get(target, prop)),
+    }) as typeof m.deps.cache;
+    await expect(purgeSharedLocationLiveActivityTokens(effacementEnPanne, AMI)).rejects.toThrow('redis injoignable');
+    expect(await m.deps.cache.get(CLE_AMI)).not.toBeNull();
+
+    expect(await jetonsDe(m, AMI)).toEqual([]);
+    const { push, fins } = pousseur();
+    await pushSharedLocationEnd({ cache: m.deps.cache, push, now: m.deps.now }, { readerId: AMI, emitterId: EMETTEUR, endedAt: new Date(m.deps.now()).toISOString() });
+    expect(fins).toEqual([]);
+    expect(await m.deps.cache.get(CLE_AMI)).toBeNull();
+  });
+
   it('la purge d\'un compte ne touche pas aux jetons d\'un autre lecteur', async () => {
     const m = await demarre();
     await registerSharedLocationLiveActivityToken(m.deps, { readerId: PROCHE, registration: { kind: 'shared-location', subjectUserId: EMETTEUR, token: JETON_PARTAGE } });
