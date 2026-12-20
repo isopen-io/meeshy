@@ -151,7 +151,9 @@ final class ComposerKlipyGifTests: XCTestCase {
     @MainActor
     func test_termsOfService_sayHowSignUpAndSignInWork_inEveryLanguage() {
         for (language, sections) in TermsOfServiceView.sections {
-            XCTAssertEqual(sections.count, 12, language)
+            XCTAssertEqual(sections.count, 13, language)
+            XCTAssertEqual(sections.filter { ["Position partagée avec vos amis", "Location Shared with Your Friends"]
+                .contains($0.title) }.count, 1, "\(language) : la section de la position partagée (#24976), une fois")
             let access = sections[1].content
             for figure in ["7 ", "28 ", "365 ", "30 ", "10 "] {
                 XCTAssertTrue(access.contains(figure), "\(language) \(figure)")
