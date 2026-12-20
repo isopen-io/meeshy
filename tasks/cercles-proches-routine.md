@@ -4007,3 +4007,26 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   fondre exigerait que la passerelle pousse aussi l'échéance dans l'état d'arrivée.
 - Prochain : #25016 (jetons atomiques, jeton mort purgé) ; le jeton du compte à rebours (`shared-location`) n'est
   toujours enregistré par aucun client (même mécanique, une ligne au coordinateur) ; #23359 et #24709 attendent Jacques.
+
+## 2026-12-20 — réveil de 05 h 14 UTC (verrou) : les jetons d'Activité d'un lecteur s'écrivent atomiquement (#25016)
+
+- Verrou pris (« libre » depuis 93 min). La PR #25052 (moitié iOS de #24881) avait été fusionnée par Jacques à
+  04 h 04, #24881 fermée ; le rouge `iOS SDK` de `dev` qui a suivi (`MessageStateUnknownValueTests`) ne vient pas du
+  lot et a été corrigé sur `dev` (e1ba7f9d4). Lot pris : #25016 (`lot-libre.mjs` : 0).
+- Passerelle seule. `SharedLocationKv.swap` (script Lua, comparaison-écriture sur la valeur scellée exacte) ; les
+  trois rédacteurs de `shared-location-la:{lecteur}` passent par `rewriteTokens` (relit, recalcule, réessaie, 8
+  essais puis lève — rapporté, jamais d'écriture aveugle). La fin d'arrivée pousse `end` exactement aux jetons que
+  la tentative gagnante a retirés ; deux clôtures concurrentes n'envoient plus qu'un `end` par jeton.
+- Jeton mort : `liveActivityTokenIsDead` (`BadDeviceToken`, `Unregistered`, `ExpiredToken`, jamais
+  `DeviceTokenNotForTopic`, qui viserait notre configuration et tous les jetons d'un coup) ; la purge ne retire que
+  l'entrée refusée (jeton, environnement, sorte).
+- Audit adversarial : a trouvé la fin de partage publiée entre la vérification et l'écriture d'un jeton
+  `shared-location` (jeton jamais clos) → l'enregistrement relit le service après l'écriture pour les deux sortes ; et
+  un témoin du classificateur qui ne pouvait pas tomber. Suivi : #25076 (purge du compte contre enregistrement en
+  vol, valeur illisible avec clé valide).
+- Tolérance aux relevés sans arrivée (question de #25016) : tranchée en gardant la clôture immédiate — l'Activité
+  montre ce que la socket sert au lecteur à cet instant, et la socket retire l'arrivée au premier relevé qui n'en
+  porte pas ; tolérer côté Activité ferait diverger l'îlot de l'app. À rouvrir si Jacques préfère une tolérance
+  (elle se poserait alors à la source, dans la projection servie, pour les deux).
+- Prochain : #25076 ; enregistrer le jeton du compte à rebours (`shared-location`) côté iOS ; #23359 et #24709
+  attendent Jacques.
