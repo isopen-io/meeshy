@@ -426608,43 +426608,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ما تحجبه عن الآخرين لن يصلك منهم أيضًا. داخل دائرة الدم لا يُحجب شيء."
+            "value": "ما تحجبه عن الآخرين لن يصلك منهم أيضًا. آثارك تبقى متبادلة بينك وبين دائرة الدم."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was du zurückhältst, erhältst du auch von anderen nicht mehr. In deinem Kreis „Blut“ wird nichts zurückgehalten."
+            "value": "Was du zurückhältst, erhältst du auch von anderen nicht mehr. Deine Spuren gehen trotzdem zwischen dir und deinem Kreis „Blut“ hin und her."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What you hold back, you no longer receive from others. Within your Blood circle, nothing is held back."
+            "value": "What you hold back, you no longer receive from others. Your traces still pass between you and your Blood circle."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que no compartes, tampoco lo recibes de los demás. En tu círculo de Sangre no se oculta nada."
+            "value": "Lo que no compartes, tampoco lo recibes de los demás. Tus rastros siguen pasando entre tú y tu círculo de Sangre."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce que vous retenez, vous ne le recevez plus des autres. Dans votre cercle de Sang, rien n'est retenu."
+            "value": "Ce que vous retenez, vous ne le recevez plus des autres. Vos traces passent quand même entre vous et votre cercle de Sang."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ciò che non condividi, non lo ricevi più dagli altri. Nella tua cerchia di Sangue non si nasconde nulla."
+            "value": "Ciò che non condividi, non lo ricevi più dagli altri. Le tue tracce passano comunque tra te e la tua cerchia di Sangue."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O que você não compartilha, também deixa de receber dos outros. No seu círculo de Sangue, nada é ocultado."
+            "value": "O que você não compartilha, também deixa de receber dos outros. Seus rastros continuam passando entre você e o seu círculo de Sangue."
           }
         }
       }
@@ -427454,43 +427454,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "عند إيقافه، لا يراه إلا دائرة الدم."
+            "value": "عند إيقافه، لا يراه أحد، ولا حتى دائرة الدم."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausgeschaltet sieht ihn nur noch dein Kreis „Blut“."
+            "value": "Ausgeschaltet sieht ihn niemand mehr, auch dein Kreis „Blut“ nicht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When off, only your Blood circle still sees it."
+            "value": "When off, nobody sees it, Blood circle included."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desactivada, solo tu círculo de Sangre la sigue viendo."
+            "value": "Desactivada, nadie la ve, círculo de Sangre incluido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coupée, seul votre cercle de Sang la voit encore."
+            "value": "Coupée, personne ne la voit, cercle de Sang compris."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disattivata, solo la tua cerchia di Sangue la vede ancora."
+            "value": "Disattivata, nessuno la vede, cerchia di Sangue compresa."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desativada, só o seu círculo de Sangue ainda a vê."
+            "value": "Desativada, ninguém a vê, nem o seu círculo de Sangue."
           }
         }
       }

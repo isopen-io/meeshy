@@ -6,8 +6,9 @@ import { pageText } from './text';
 
 /**
  * LE CERCLE DE SANG DANS LES CGU (#25220, décisions porteur du 2026-12-20) : entrer dans un cercle de Sang implique
- * toute ouverture et tout partage avec ses membres. Le mode fantôme ne s'y applique pas (#25217) et une position
- * masquée ne peut plus être reçue que par eux (#25213). Les conditions INFORMENT ; elles ne valent pas accord
+ * toute ouverture et tout partage avec ses membres. Le mode fantôme n'y retient aucune trace (#25217). Une position
+ * masquée est coupée pour tous : le Sang ne la garde que sur l'accord à tout ce que le Sang ouvre (#25213, #25222),
+ * et le texte ne promet pas plus que ce que le serveur fait. Les conditions INFORMENT ; elles ne valent pas accord
  * d'avance à un partage futur, et elles nomment la contrainte (analyse de conformité jointe à #25220).
  */
 describe('le cercle de Sang dans les CGU', () => {
@@ -23,8 +24,9 @@ describe('le cercle de Sang dans les CGU', () => {
     expect(terms).not.toMatch(/suivront la même règle/);
   });
 
-  test('le mode fantôme ne s’y applique pas, trace par trace, dans les deux sens et à tout âge', () => {
-    expect(terms).toMatch(/Le mode fantôme ne s'applique pas à votre cercle de Sang/);
+  test('le mode fantôme n’y retient aucune trace, trace par trace, dans les deux sens et à tout âge', () => {
+    expect(terms).toMatch(/Le mode fantôme ne retient aucune de vos traces dans votre cercle de Sang/);
+    expect(terms).not.toMatch(/Le mode fantôme ne s'applique pas à votre cercle de Sang/);
     for (const trace of ['accusés de remise', 'accusés de lecture', 'vues de stories', 'présence dans la conversation', 'indicateur de frappe', 'médias que vous avez consultés']) {
       expect(terms).toContain(trace);
     }
@@ -32,8 +34,11 @@ describe('le cercle de Sang dans les CGU', () => {
     expect(terms).toMatch(/Cela vaut quel que soit votre âge/);
   });
 
-  test('une position masquée ne peut plus être reçue que par le cercle de Sang', () => {
-    expect(terms).toMatch(/Si vous masquez votre position, seules les personnes de votre cercle de Sang peuvent encore la recevoir/);
+  test('une position masquée est coupée pour tous, et le Sang ne la garde que sur accord à tout ce que le Sang ouvre', () => {
+    expect(terms).toMatch(/Si vous masquez votre position, elle est coupée pour tout le monde/);
+    expect(terms).toMatch(/Une personne de votre cercle de Sang ne continue de la recevoir que si vous avez accepté, pour elle, tout ce que le Sang ouvre/);
+    expect(terms).not.toMatch(/seules les personnes de votre cercle de Sang peuvent encore la recevoir/);
+    expect(terms).not.toMatch(/elle continue de recevoir votre position/);
   });
 
   test('la sortie est dite : ne pas rejoindre, faire redescendre de cercle, ou bloquer', () => {

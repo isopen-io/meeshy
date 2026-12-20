@@ -10,7 +10,8 @@ import MeeshyUI
 /// allumé quand toutes sont coupées — et dit « partiel » dès qu'elles ne sont plus d'accord. Son état n'est stocké
 /// nulle part : un drapeau à lui mentirait dès qu'un réglage bouge seul.
 ///
-/// Le mode fantôme ne s'applique pas au Sang (#25217) : masquée, la position reste servie au cercle de Sang (#25213).
+/// Le mode fantôme ne retient aucune trace au Sang (#25217). Masquée, la position est coupée pour tous tant que
+/// l'accord au palier du Sang n'est recueilli par aucun client (#20362, #25222) : la rangée le dit.
 /// Un refus du serveur défait le geste sur la position, et l'interrupteur le dit par « partiel ».
 struct GhostModeSection: View {
     @ObservedObject var prefs: UserPreferencesManager

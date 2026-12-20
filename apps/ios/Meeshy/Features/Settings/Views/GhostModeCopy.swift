@@ -6,8 +6,9 @@ import MeeshySDK
 /// Les mots du bloc « Mode fantôme » de Confidentialité (#25125). `bundle` est un paramètre pour que le témoin
 /// résolve chaque langue sans changer celle du simulateur.
 ///
-/// Le mode fantôme ne s'applique pas au Sang (directive porteur, #25217) : l'orientation le dit pour les traces, la
-/// rangée de la position pour la position (#25213).
+/// Le mode fantôme ne retient aucune trace au Sang (directive porteur, #25217) : l'orientation le dit. La position,
+/// elle, est coupée pour tous tant qu'aucun client ne recueille l'accord au palier du Sang (#20362) : la rangée le
+/// dit, et ne promet pas ce que le serveur ne fait pas (#25213, #25222).
 enum GhostModeCopy {
     static func title(bundle: Bundle = .main) -> String {
         String(localized: "settings.privacy.ghost.title", defaultValue: "Mode fantôme", bundle: bundle)
@@ -15,7 +16,7 @@ enum GhostModeCopy {
 
     /// La réciprocité et sa limite, lisibles au repos : ce que la personne doit savoir AVANT de couper quoi que ce soit.
     static func orientation(bundle: Bundle = .main) -> String {
-        String(localized: "settings.privacy.ghost.orientation", defaultValue: "Ce que vous retenez, vous ne le recevez plus des autres. Dans votre cercle de Sang, rien n'est retenu.", bundle: bundle)
+        String(localized: "settings.privacy.ghost.orientation", defaultValue: "Ce que vous retenez, vous ne le recevez plus des autres. Vos traces passent quand même entre vous et votre cercle de Sang.", bundle: bundle)
     }
 
     static func stateSummary(_ state: TraceGhostState, retained: Int, bundle: Bundle = .main) -> String {
@@ -34,7 +35,7 @@ enum GhostModeCopy {
     }
 
     static func locationSummary(bundle: Bundle = .main) -> String {
-        String(localized: "settings.privacy.ghost.location.summary", defaultValue: "Coupée, seul votre cercle de Sang la voit encore.", bundle: bundle)
+        String(localized: "settings.privacy.ghost.location.summary", defaultValue: "Coupée, personne ne la voit, cercle de Sang compris.", bundle: bundle)
     }
 
     static func title(for kind: TraceKind, bundle: Bundle = .main) -> String {
