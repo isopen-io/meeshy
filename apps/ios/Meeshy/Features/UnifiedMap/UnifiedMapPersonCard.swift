@@ -87,6 +87,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                     }
                 }
                 whereAndWhenLine(now: now)
+                vitalsLine(now: now)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
@@ -181,6 +182,36 @@ struct UnifiedMapPersonCard: View, Equatable {
             }
         case .listening(let listening):
             Image(systemName: listening.glyph).foregroundStyle(tint)
+        }
+    }
+
+    // MARK: - Ce qu'elle vit (#25267)
+
+    /// Le malaise en tête et en couleur d'alerte, puis la disponibilité pour un appel, les pas du jour et la dernière
+    /// présence : chacun son glyphe et une valeur courte, seulement servis. VoiceOver les dit dans la phrase de la fiche.
+    @ViewBuilder
+    private func vitalsLine(now: Date) -> some View {
+        let vitals = model.vitalSigns(now: now)
+        if !vitals.isEmpty {
+            HStack(spacing: MeeshySpacing.sm) {
+                ForEach(Array(vitals.enumerated()), id: \.offset) { _, vital in
+                    Label(UnifiedMapPeopleCopy.vitalShown(vital, now: now, locale: locale),
+                          systemImage: UnifiedMapPeopleCopy.vitalSymbol(vital))
+                        .labelStyle(UnifiedMapInlineSignalStyle())
+                        .foregroundStyle(vitalTone(vital))
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .lineLimit(1)
+            .accessibilityIdentifier("unifiedMap.card.vitals")
+        }
+    }
+
+    private func vitalTone(_ vital: UnifiedMapCardVital) -> Color {
+        switch vital {
+        case .unwell: return MeeshyColors.warning
+        case .callAvailable: return MeeshyColors.success
+        case .steps, .lastSeen: return theme.textSecondary
         }
     }
 

@@ -116,7 +116,57 @@ enum UnifiedMapPeopleCopy {
             card.shownMotion(now: now).map(LocationMotionGlyph.label(for:)),
             card.shownBattery(now: now).map { BloodLocationCopy.battery(level: $0.level) },
             card.listening?.spoken
-        ]
+        ] + card.vitalSigns(now: now).map { Optional(vitalSpoken($0, name: card.name, now: now, locale: locale)) }
         return parts.compactMap { $0 }.joined(separator: ", ")
+    }
+
+    // MARK: - Les signaux de vie (#25267)
+
+    /// La valeur courte posée après son glyphe : « depuis 14:10 », « jusqu'à 18:30 », « 6 400 pas », « il y a 12 min ».
+    static func vitalShown(_ vital: UnifiedMapCardVital, now: Date, locale: Locale,
+                           timeZone: TimeZone = .current) -> String {
+        switch vital {
+        case .unwell(let since):
+            return String(format: String(localized: "unifiedMap.card.vital.unwellSince", defaultValue: "depuis %@",
+                                         bundle: .main),
+                          locale: locale, UnwellDisplay.clock(since, now: now, locale: locale, timeZone: timeZone))
+        case .callAvailable(let until):
+            return String(format: String(localized: "unifiedMap.card.vital.callUntil", defaultValue: "jusqu'à %@",
+                                         bundle: .main),
+                          locale: locale, CallAvailabilityDisplay.clock(until, locale: locale, timeZone: timeZone))
+        case .steps(let count):
+            return String(format: String(localized: "unifiedMap.card.vital.steps", defaultValue: "%@ pas", bundle: .main),
+                          locale: locale, DailyActivityDisplay.steps(count, locale: locale))
+        case .lastSeen(let date):
+            return FriendRowDetail.lastSeenShown(date)
+        }
+    }
+
+    /// La phrase entière, celle que l'écran ne montre pas mais que VoiceOver dit — la même qu'ailleurs dans l'app.
+    static func vitalSpoken(_ vital: UnifiedMapCardVital, name: String, now: Date, locale: Locale,
+                            timeZone: TimeZone = .current) -> String {
+        switch vital {
+        case .unwell(let since):
+            return UnwellWording.headline(UnwellState(userId: "", since: since, expiresAt: .distantFuture), now: now,
+                                          locale: locale, timeZone: timeZone)
+        case .callAvailable(let until):
+            return CallAvailabilityWording.readerLine(until: until, now: now, locale: locale, timeZone: timeZone)
+        case .steps(let count):
+            return String(format: String(localized: "dailyActivity.headline.steps", defaultValue: "%@ pas aujourd'hui",
+                                         bundle: .main),
+                          locale: locale, DailyActivityDisplay.steps(count, locale: locale))
+        case .lastSeen(let date):
+            return FriendRowDetail.lastSeenText(date)
+        }
+    }
+
+    /// Le glyphe de chaque signal : celui que chaque feature porte déjà ailleurs dans l'app.
+    static func vitalSymbol(_ vital: UnifiedMapCardVital) -> String {
+        switch vital {
+        case .unwell: return UnwellWording.iconName
+        case .callAvailable: return CallAvailabilityWording.iconName
+        case .steps: return DailyActivityWording.iconName
+        case .lastSeen: return FriendRowDetailLine.lastSeenSymbol
+        }
     }
 }
