@@ -84,9 +84,9 @@ struct FocalRow: View {
         // contenu n'en prend : le contenu reste collé en HAUT, ses espaces
         // internes intacts — jamais centré ni étiré dans le vide.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // Envoi optimiste (matrice §5) : 0,7 d'opacité tant que le gateway
-        // n'a pas accusé. La rangée possède son opacité — `cell.alpha` n'a
-        // pas d'autre écrivain.
+        // 0,7 d'opacité tant que le message ATTEND de partir (`MessageSendLanding.dimsRow`,
+        // #25133) ; en vol, la ligne méta le dit. La rangée possède son opacité —
+        // `cell.alpha` n'a pas d'autre écrivain.
         .opacity(input.isOptimistic ? 0.7 : 1)
         // L'accusé du serveur se fond, il ne claque pas (#24827).
         .meeshyMotion(.morph, value: input.isOptimistic)

@@ -1,3 +1,4 @@
+import MeeshySDK
 import UIKit
 import XCTest
 @testable import Meeshy
@@ -424,8 +425,10 @@ final class MessageArrivalAnimatorTests: XCTestCase {
 
     func test_controller_armsAgainstThePreviousPose_beforeNotingTheArrival() throws {
         let text = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/MessageListViewController+ApplySnapshot.swift")
-        let arm = try XCTUnwrap(text.range(of: "arrivalMotion.arm(previous: previousSnapshotCount == 0 ? [] : previousItems, newestFirst: messageItems, store: store)"),
+        let arm = try XCTUnwrap(text.range(of: "arrivalMotion.arm(previous: previousSnapshotCount == 0 ? [] : previousItems, newestFirst: messageItems, store: store,"),
             "applySnapshot doit armer l'arrivée contre la pose PRÉCÉDENTE (vide au premier rendu)")
+        XCTAssertTrue(text.contains("landing: MessageSendLanding.Site(senderId: currentUserId, list: collectionView, usesFlatRow: readingMode.usesFlatRow))"),
+            "l'armement reçoit le site d'où part un envoi : qui envoie, la barre de saisie, le bord de pose (#25133)")
         let note = try XCTUnwrap(text.range(of: "noteArrival(messageItems: messageItems, previousItems: previousItems"))
         XCTAssertLessThan(arm.lowerBound, note.lowerBound, "l'armement précède noteArrival, qui avance la pose de référence")
     }
@@ -499,5 +502,277 @@ private final class ArrivalProbe: NSObject, UICollectionViewDelegate {
             .compactMap { collectionView.cellForItem(at: $0) }
         animator.play(on: cell, item: item(indexPath), escorting: neighbors,
                       estimate: estimate, viewportHeight: collectionView.bounds.height, now: now)
+    }
+}
+
+/// #25133 — la LOI de l'envoi : mon message quitte la barre de saisie et se pose
+/// à sa place finale d'un seul geste, dans les trois modes de lecture.
+final class MessageSendLandingTests: XCTestCase {
+
+    private func site(composer: CGFloat = 60, edge: MessageSendLanding.Edge = .right) -> MessageSendLanding.Site {
+        MessageSendLanding.Site(senderId: "me", composerHeight: composer, edge: edge)
+    }
+
+    private func follows(
+        arrived: Bool = true,
+        typingAppeared: Bool = false,
+        isLocalSend: Bool = false,
+        isNearBottom: Bool = true,
+        isFingerDown: Bool = false,
+        isCoasting: Bool = false
+    ) -> Bool {
+        MessageSendLanding.followsThread(
+            arrived: arrived,
+            typingAppeared: typingAppeared,
+            isLocalSend: isLocalSend,
+            isNearBottom: isNearBottom,
+            isFingerDown: isFingerDown,
+            isCoasting: isCoasting
+        )
+    }
+
+    // MARK: - Qui est « mon envoi »
+
+    func test_isLocalSend_myMessageStillInFlight_isMySend() {
+        for state in [MessageState.draft, .queued, .sending] {
+            XCTAssertTrue(MessageSendLanding.isLocalSend(senderId: "me", viewerId: "me", state: state), "\(state)")
+        }
+    }
+
+    func test_isLocalSend_myMessageAlreadyAcknowledged_cameFromAnotherDevice() {
+        for state in [MessageState.sent, .delivered, .read, .failed] {
+            XCTAssertFalse(MessageSendLanding.isLocalSend(senderId: "me", viewerId: "me", state: state),
+                "\(state) : un message à moi déjà accusé n'est pas parti de CETTE barre de saisie")
+        }
+    }
+
+    func test_isLocalSend_someoneElse_orUnknownViewer_isNot() {
+        XCTAssertFalse(MessageSendLanding.isLocalSend(senderId: "peer", viewerId: "me", state: .sending))
+        XCTAssertFalse(MessageSendLanding.isLocalSend(senderId: "", viewerId: "", state: .sending),
+            "deux identités vides ne font pas un envoi")
+    }
+
+    // MARK: - Mon envoi ramène toujours le fil en bas
+
+    func test_followsThread_mySend_whileScrolledUp_bringsTheThreadBack() {
+        XCTAssertTrue(follows(isLocalSend: true, isNearBottom: false),
+            "le constat « déduit » de l'issue : remonté dans le fil, mon envoi doit me ramener en bas")
+    }
+
+    func test_followsThread_mySend_cutsACoastingScroll() {
+        XCTAssertTrue(follows(isLocalSend: true, isNearBottom: false, isCoasting: true))
+    }
+
+    func test_followsThread_mySend_neverFightsAFingerOnTheThread() {
+        XCTAssertFalse(follows(isLocalSend: true, isFingerDown: true))
+    }
+
+    func test_followsThread_peerMessage_whileScrolledUp_staysWhereIAm() {
+        XCTAssertFalse(follows(isLocalSend: false, isNearBottom: false))
+    }
+
+    func test_followsThread_peerMessage_nearBottom_follows_unlessTheThreadMoves() {
+        XCTAssertTrue(follows())
+        XCTAssertFalse(follows(isCoasting: true))
+        XCTAssertFalse(follows(isFingerDown: true))
+    }
+
+    func test_followsThread_typingAppearing_followsOnlyNearBottom() {
+        XCTAssertTrue(follows(arrived: false, typingAppeared: true))
+        XCTAssertFalse(follows(arrived: false, typingAppeared: true, isNearBottom: false))
+    }
+
+    func test_followsThread_nothingNew_neverMoves_evenForMe() {
+        XCTAssertFalse(follows(arrived: false, isLocalSend: true, isNearBottom: false),
+            "un accusé ou un retry de mon message n'est pas un envoi : le fil ne bouge pas")
+    }
+
+    // MARK: - Quel mouvement
+
+    func test_motion_namesTheFourCases() {
+        XCTAssertEqual(MessageSendLanding.motion(isLocalSend: true, reduceMotion: false), .flight)
+        XCTAssertEqual(MessageSendLanding.motion(isLocalSend: true, reduceMotion: true), .fade,
+            "Réduire les animations : mon envoi garde un fondu seul")
+        XCTAssertEqual(MessageSendLanding.motion(isLocalSend: false, reduceMotion: false), .entrance)
+        XCTAssertEqual(MessageSendLanding.motion(isLocalSend: false, reduceMotion: true), .none,
+            "la réception reste coupée (#11223)")
+    }
+
+    // MARK: - Où il se pose
+
+    func test_edge_bubbleLandsOnTheTrailingSide_flatRowOnTheLeadingSide() {
+        XCTAssertEqual(MessageSendLanding.edge(usesFlatRow: false, isRightToLeft: false), .right, "Bulles : à droite")
+        XCTAssertEqual(MessageSendLanding.edge(usesFlatRow: true, isRightToLeft: false), .left, "Focal / Script : à gauche")
+        XCTAssertEqual(MessageSendLanding.edge(usesFlatRow: false, isRightToLeft: true), .left)
+        XCTAssertEqual(MessageSendLanding.edge(usesFlatRow: true, isRightToLeft: true), .right)
+    }
+
+    // MARK: - D'où il part
+
+    func test_launch_startsAtTheCenterOfTheComposerBand_belowTheRow() {
+        let launch = MessageSendLanding.launch(rowSize: CGSize(width: 366, height: 80), site: site(composer: 60), viewportHeight: 800)
+        XCTAssertEqual(launch.drop, 70, accuracy: 0.01, "demi-rangée (40) + demi-barre (30) : de centre à centre")
+        XCTAssertEqual(launch.scale, MessageSendLanding.startScale)
+    }
+
+    func test_launch_keepsTheLandingEdgeStill_whileTheRowGrows() {
+        let size = CGSize(width: 400, height: 80)
+        let slack = 200 * (1 - MessageSendLanding.startScale)
+        XCTAssertEqual(MessageSendLanding.launch(rowSize: size, site: site(edge: .right), viewportHeight: 800).dx, slack, accuracy: 0.01,
+            "à droite, le bord droit de la rangée réduite coïncide avec son bord final")
+        XCTAssertEqual(MessageSendLanding.launch(rowSize: size, site: site(edge: .left), viewportHeight: 800).dx, -slack, accuracy: 0.01)
+    }
+
+    func test_launch_neverTravelsMoreThanHalfTheViewport() {
+        let launch = MessageSendLanding.launch(rowSize: CGSize(width: 366, height: 1400), site: site(composer: 400), viewportHeight: 600)
+        XCTAssertEqual(launch.drop, 300, accuracy: 0.01)
+    }
+
+    func test_launch_unknownViewport_orNoComposer_stillLaunchesFromUnderTheRow() {
+        let launch = MessageSendLanding.launch(rowSize: CGSize(width: 366, height: 80), site: site(composer: -.infinity), viewportHeight: 0)
+        XCTAssertEqual(launch.drop, 40, accuracy: 0.01)
+    }
+
+    func test_launch_degenerateRow_restsInPlace() {
+        for size in [CGSize.zero, CGSize(width: CGFloat.nan, height: 80), CGSize(width: 366, height: CGFloat.infinity)] {
+            XCTAssertEqual(MessageSendLanding.launch(rowSize: size, site: site(), viewportHeight: 800), .rest)
+        }
+        XCTAssertEqual(MessageSendLanding.Launch.rest.scale, 1)
+    }
+
+    // MARK: - Le second mouvement : l'opacité d'un message en vol
+
+    func test_dimsRow_aMessageLeaving_isNotDimmed_soItsAckIsNotASecondFade() {
+        XCTAssertFalse(MessageSendLanding.dimsRow(state: .sending),
+            "0,7 → 1 à l'accusé se lisait comme un second mouvement juste après la pose")
+        for state in [MessageState.sent, .delivered, .read, .failed] {
+            XCTAssertFalse(MessageSendLanding.dimsRow(state: state), "\(state)")
+        }
+    }
+
+    func test_dimsRow_aMessageStillWaitingToLeave_staysDimmed() {
+        XCTAssertTrue(MessageSendLanding.dimsRow(state: .queued), "hors ligne, il attend : il se lit en retrait")
+        XCTAssertTrue(MessageSendLanding.dimsRow(state: .draft))
+    }
+
+    // MARK: - Le câblage
+
+    func test_controller_asksTheLawWhetherTheThreadFollows() throws {
+        let text = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/MessageListViewController+ApplySnapshot.swift")
+        XCTAssertTrue(text.contains("MessageSendLanding.followsThread("), "noteArrival ne décide plus seul du suivi")
+        XCTAssertTrue(text.contains("isFingerDown: collectionView.isTracking"))
+        XCTAssertFalse(text.contains("&& isCurrentlyNearBottom\n            && !isGestureOrMomentumActive"),
+            "l'ancienne garde exigeait d'être près du bas, même pour mon envoi")
+    }
+
+    func test_flatRow_asksTheLawWhetherItDims() throws {
+        let text = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/MessageListViewController+Rows.swift")
+        XCTAssertTrue(text.contains("MessageSendLanding.dimsRow(state: $0.state)"))
+    }
+}
+
+/// #25133 — le CÂBLAGE de la loi de l'envoi sur la couche de la cellule.
+@MainActor
+final class MessageSendLandingAnimatorTests: XCTestCase {
+
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let history: [MessageListItem] = [.message(localId: "c"), .message(localId: "b"), .message(localId: "a")]
+    private let mine = MessageListItem.message(localId: "d")
+
+    private func armed(
+        reduceMotion: Bool = false,
+        isLocalSend: Bool = true,
+        site: MessageSendLanding.Site = MessageSendLanding.Site(senderId: "me", composerHeight: 60, edge: .right)
+    ) -> MessageArrivalAnimator {
+        var animator = MessageArrivalAnimator()
+        let mine = self.mine
+        let now = self.now
+        animator.arm(
+            previous: Set(history),
+            newestFirst: [mine] + history,
+            createdAt: { _ in now },
+            now: now,
+            reduceMotion: reduceMotion,
+            isLocalSend: { $0 == mine && isLocalSend },
+            site: site
+        )
+        return animator
+    }
+
+    private func cell(width: CGFloat = 400, height: CGFloat = 80) -> UICollectionViewCell {
+        UICollectionViewCell(frame: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
+    private func parts(on cell: UICollectionViewCell) throws -> [CAAnimation] {
+        let group = try XCTUnwrap(cell.layer.animation(forKey: MessageArrivalAnimator.animationKey) as? CAAnimationGroup)
+        return group.animations ?? []
+    }
+
+    private func flightStart(on cell: UICollectionViewCell) throws -> CATransform3D {
+        let lift = try XCTUnwrap(parts(on: cell).compactMap { $0 as? CABasicAnimation }.first { $0.keyPath == "transform" })
+        return try XCTUnwrap(lift.fromValue as? NSValue).caTransform3DValue
+    }
+
+    func test_play_mySend_fliesFromTheComposerBand_towardItsLandingEdge() throws {
+        var animator = armed()
+        let target = cell()
+        animator.play(on: target, item: mine, viewportHeight: 800, now: now)
+        let start = try flightStart(on: target)
+        XCTAssertEqual(start.m42, -70, accuracy: 0.01,
+            "le fil est renversé : partir de PLUS BAS à l'écran est un décalage négatif dans son repère")
+        XCTAssertEqual(start.m41, 200 * (1 - MessageSendLanding.startScale), accuracy: 0.01, "Bulles : le bord droit reste en place")
+        XCTAssertEqual(start.m11, MessageSendLanding.startScale, accuracy: 0.0001)
+    }
+
+    func test_play_mySend_inAFlatRow_keepsItsLeftEdge() throws {
+        var animator = armed(site: MessageSendLanding.Site(senderId: "me", composerHeight: 60, edge: .left))
+        let target = cell()
+        animator.play(on: target, item: mine, viewportHeight: 800, now: now)
+        XCTAssertEqual(try flightStart(on: target).m41, -200 * (1 - MessageSendLanding.startScale), accuracy: 0.01)
+    }
+
+    func test_play_mySend_isOpaqueWellBeforeItLands_oneGestureNotTwo() throws {
+        var animator = armed()
+        let target = cell()
+        animator.play(on: target, item: mine, viewportHeight: 800, now: now)
+        let fade = try XCTUnwrap(parts(on: target).compactMap { $0 as? CAKeyframeAnimation }.first { $0.keyPath == "opacity" })
+        XCTAssertEqual(fade.values as? [Double], [0, 1, 1])
+        XCTAssertEqual(fade.keyTimes?.map(\.doubleValue) ?? [], [0, MessageSendLanding.fadeShare, 1])
+        let group = try XCTUnwrap(target.layer.animation(forKey: MessageArrivalAnimator.animationKey))
+        XCTAssertEqual(group.duration, MessageArrivalMotion.duration, accuracy: 0.0001, "même durée que l'escorte des voisines")
+    }
+
+    func test_play_mySend_stillEscortsTheRowsItPushes() {
+        var animator = armed()
+        let target = cell()
+        let neighbor = cell()
+        animator.play(on: target, item: mine, escorting: [neighbor], estimate: 0, viewportHeight: 800, now: now)
+        XCTAssertNotNil(neighbor.layer.animation(forKey: MessageArrivalAnimator.escortKey))
+    }
+
+    func test_play_mySend_reduceMotion_fadesOnly_andMovesNothing() throws {
+        var animator = armed(reduceMotion: true)
+        let target = cell()
+        let neighbor = cell()
+        animator.play(on: target, item: mine, escorting: [neighbor], estimate: 0, viewportHeight: 800, now: now)
+        let animations = try parts(on: target)
+        XCTAssertEqual(animations.count, 1)
+        XCTAssertEqual((animations.first as? CABasicAnimation)?.keyPath, "opacity", "fondu seul")
+        XCTAssertNil(neighbor.layer.animation(forKey: MessageArrivalAnimator.escortKey), "aucune voisine ne glisse")
+    }
+
+    func test_play_peerMessage_reduceMotion_stillAddsNothing() {
+        var animator = armed(reduceMotion: true, isLocalSend: false)
+        let target = cell()
+        animator.play(on: target, item: mine, now: now)
+        XCTAssertNil(target.layer.animation(forKey: MessageArrivalAnimator.animationKey))
+    }
+
+    func test_play_peerMessage_keepsTheReceptionEntrance() throws {
+        var animator = armed(isLocalSend: false)
+        let target = cell()
+        animator.play(on: target, item: mine, viewportHeight: 800, now: now)
+        XCTAssertEqual(try flightStart(on: target).m42, -MessageArrivalMotion.rise, accuracy: 0.01,
+            "une réception garde sa montée de 12 pt : seul MON envoi part de la barre")
     }
 }

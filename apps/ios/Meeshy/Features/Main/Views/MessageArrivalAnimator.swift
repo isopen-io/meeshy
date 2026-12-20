@@ -19,7 +19,7 @@ struct MessageArrivalAnimator {
     /// La clé de l'escorte des rangées voisines (#24827).
     static let escortKey = "meeshy.messageArrival.escort"
 
-    private var pending: (item: MessageListItem, armedAt: Date)?
+    private var pending: (item: MessageListItem, armedAt: Date, motion: MessageSendLanding.Motion, site: MessageSendLanding.Site)?
 
     /// `previous` vide ⇒ premier rendu. Une pose sans arrivée ne désarme pas la
     /// précédente : sa cellule n'est peut-être pas encore réalisée.
@@ -27,6 +27,7 @@ struct MessageArrivalAnimator {
         previous: Set<MessageListItem>,
         newestFirst items: [MessageListItem],
         store: MessageStore,
+        landing site: MessageSendLanding.Site = MessageSendLanding.Site(),
         now: Date = Date()
     ) {
         arm(
@@ -40,7 +41,12 @@ struct MessageArrivalAnimator {
             reduceMotion: MeeshyMotion.shouldReduce(
                 system: UIAccessibility.isReduceMotionEnabled,
                 userForced: MeeshyAccessibilityPreferences.shared.reduceMotion
-            )
+            ),
+            isLocalSend: { item in
+                guard case .message(let localId) = item, let record = store.message(for: localId) else { return false }
+                return MessageSendLanding.isLocalSend(senderId: record.senderId, viewerId: site.senderId, state: record.state)
+            },
+            site: site
         )
     }
 
@@ -51,16 +57,20 @@ struct MessageArrivalAnimator {
         newestFirst items: [MessageListItem],
         createdAt: (MessageListItem) -> Date?,
         now: Date,
-        reduceMotion: Bool
+        reduceMotion: Bool,
+        isLocalSend: (MessageListItem) -> Bool = { _ in false },
+        site: MessageSendLanding.Site = MessageSendLanding.Site()
     ) {
         guard let arrival = MessageArrivalMotion.animated(
             previous: previous,
             newestFirst: items,
             createdAt: createdAt,
             now: now,
-            reduceMotion: reduceMotion
+            reduceMotion: false
         ) else { return }
-        pending = (item: arrival, armedAt: now)
+        let motion = MessageSendLanding.motion(isLocalSend: isLocalSend(arrival), reduceMotion: reduceMotion)
+        guard motion != .none else { return }
+        pending = (item: arrival, armedAt: now, motion: motion, site: site)
     }
 
     /// Joue l'arrivée armée sur SA cellule, une fois ; une réalisation hors de
@@ -84,8 +94,9 @@ struct MessageArrivalAnimator {
         guard let armed = pending, item == armed.item else { return }
         pending = nil
         guard MessageArrivalMotion.playsOnDisplay(armedAt: armed.armedAt, now: now) else { return }
-        cell.layer.add(Self.entrance(), forKey: Self.animationKey)
-        let escorted = neighbors.filter { $0 !== cell }
+        cell.layer.add(Self.entry(armed.motion, rowSize: cell.bounds.size, site: armed.site, viewportHeight: viewportHeight),
+                       forKey: Self.animationKey)
+        let escorted = armed.motion == .fade ? [] : neighbors.filter { $0 !== cell }
         guard !escorted.isEmpty else { return }
         let shift = MessageArrivalMotion.escortShift(
             displayedHeight: cell.bounds.height,
@@ -124,6 +135,53 @@ struct MessageArrivalAnimator {
         return slide
     }
 
+    private static func entry(
+        _ motion: MessageSendLanding.Motion,
+        rowSize: CGSize,
+        site: MessageSendLanding.Site,
+        viewportHeight: CGFloat
+    ) -> CAAnimation {
+        switch motion {
+        case .fade:
+            return timed([fade()])
+        case .flight:
+            return flight(MessageSendLanding.launch(rowSize: rowSize, site: site, viewportHeight: viewportHeight))
+        case .entrance, .none:
+            return entrance()
+        }
+    }
+
+    private static func flight(_ launch: MessageSendLanding.Launch) -> CAAnimation {
+        let start = CATransform3DConcat(
+            CATransform3DMakeScale(launch.scale, launch.scale, 1),
+            CATransform3DMakeTranslation(launch.dx, -launch.drop, 0)
+        )
+        let reveal = CAKeyframeAnimation(keyPath: "opacity")
+        reveal.values = [0.0, 1.0, 1.0]
+        reveal.keyTimes = [0, NSNumber(value: MessageSendLanding.fadeShare), 1]
+        let lift = CABasicAnimation(keyPath: "transform")
+        lift.fromValue = NSValue(caTransform3D: start)
+        lift.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        return timed([reveal, lift])
+    }
+
+    private static func fade() -> CAAnimation {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0.0
+        animation.toValue = 1.0
+        return animation
+    }
+
+    private static func timed(_ animations: [CAAnimation]) -> CAAnimation {
+        let group = CAAnimationGroup()
+        group.animations = animations
+        group.duration = MessageArrivalMotion.duration
+        let points = MessageArrivalMotion.timingControlPoints
+        group.timingFunction = CAMediaTimingFunction(controlPoints: points[0], points[1], points[2], points[3])
+        group.fillMode = .backwards
+        return group
+    }
+
     /// Le fil est renversé (`scaleY: -1`) : un décalage NÉGATIF dans son repère
     /// place la cellule plus BAS à l'écran, d'où elle monte.
     private static func entrance() -> CAAnimation {
@@ -131,18 +189,24 @@ struct MessageArrivalAnimator {
             CATransform3DMakeScale(MessageArrivalMotion.startScale, MessageArrivalMotion.startScale, 1),
             CATransform3DMakeTranslation(0, -MessageArrivalMotion.rise, 0)
         )
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.0
-        fade.toValue = 1.0
         let lift = CABasicAnimation(keyPath: "transform")
         lift.fromValue = NSValue(caTransform3D: start)
         lift.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        let group = CAAnimationGroup()
-        group.animations = [fade, lift]
-        group.duration = MessageArrivalMotion.duration
-        let points = MessageArrivalMotion.timingControlPoints
-        group.timingFunction = CAMediaTimingFunction(controlPoints: points[0], points[1], points[2], points[3])
-        group.fillMode = .backwards
-        return group
+        return timed([fade(), lift])
+    }
+}
+
+extension MessageSendLanding.Site {
+
+    @MainActor
+    init(senderId: String, list: UIScrollView, usesFlatRow: Bool) {
+        self.init(
+            senderId: senderId,
+            composerHeight: list.contentInset.top,
+            edge: MessageSendLanding.edge(
+                usesFlatRow: usesFlatRow,
+                isRightToLeft: list.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            )
+        )
     }
 }
