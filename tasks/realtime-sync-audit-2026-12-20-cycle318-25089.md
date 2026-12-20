@@ -82,7 +82,7 @@ par le balayage des lignes rassises.
 | gate | résultat |
 |---|---|
 | `check-room-enum-column-fallback.mjs` | **vert** — 7 433 fichiers, 32 entités, 198 colonnes, 232 sites |
-| `check-room-enum-column-fallback.mjs --self-test` | **vert** — 12 propriétés (dérivation, non-vacuité, exemptions) |
+| `check-room-enum-column-fallback.mjs --self-test` | **vert** — 14 propriétés (dérivation, non-vacuité, exemptions) |
 | critère de fin, prouvé en l'introduisant | **ROUGE** sur une colonne d'enum neuve lue sans repli, la garde nommant « lane » |
 | `check-feature-edges.sh`, `check-verbosity-native.mjs` | **verts** |
 | `check-ci-summary-coverage`, `check-ci-build-order`, `check-tracked-symlinks`, `check-beta-skip-conflict` | **verts** |
