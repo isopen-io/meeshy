@@ -158,6 +158,9 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
             )
         }
 
+        static let fix = E2EELiveLocationFix(latitude: 48.8566, longitude: 2.3522)
+
+        /// Le point que l'émetteur a scellé maintenant sous `seq` : ce que Bob doit en lire.
         func point(seq: Int64) -> E2EELiveLocationPoint {
             E2EELiveLocationPoint(
                 header: E2EELiveLocationHeader(
@@ -187,11 +190,12 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         return Bench(clock: clock, alice: alice, bob: bob)
     }
 
-    /// Envoie un point et rend ce que Bob en a fait.
-    private func send(_ bench: Bench, by sender: E2EELiveLocationShareSender, seq: Int64) async throws -> (E2EELiveLocationSendOutcome, E2EELiveLocationPointReception?, E2EELiveLocationPoint) {
-        let point = bench.point(seq: seq)
-        let expected = try E2EELiveLocationEmitter.quantized(point)
-        let outcome = try await sender.send(point)
+    /// Envoie une mesure et rend ce que Bob en a fait, et le point que l'émetteur a scellé (sa `seq` est celle du SDK).
+    private func send(_ bench: Bench, by sender: E2EELiveLocationShareSender) async throws -> (E2EELiveLocationSendOutcome, E2EELiveLocationPointReception?, E2EELiveLocationPoint) {
+        let outcome = try await sender.send(Bench.fix)
+        let last = await sender.lastSequence
+        let sequence = try XCTUnwrap(last, "aucun point scellé")
+        let expected = try E2EELiveLocationEmitter.quantized(bench.point(seq: sequence))
         return (outcome, bench.bob.lastPoint, expected)
     }
 
@@ -203,18 +207,44 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
     func test_aSenderRelaunchedMidShare_takesANumberAboveEveryOneItDistributed_andBobReadsItsPoints() async throws {
         let bench = try makeBench()
         let first = bench.sender()
-        _ = try await send(bench, by: first, seq: 1)
+        _ = try await send(bench, by: first)
         bench.move(by: Self.aboutToAge)
-        let (beforeRelaunch, _, _) = try await send(bench, by: first, seq: 2)
+        let (beforeRelaunch, _, _) = try await send(bench, by: first)
         XCTAssertEqual(beforeRelaunch, .sent(recipients: 1))
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1], "la clé suivante était partie avant la relance")
 
         let relaunched = bench.sender()
-        let (outcome, reception, expected) = try await send(bench, by: relaunched, seq: 3)
+        let (outcome, reception, expected) = try await send(bench, by: relaunched)
 
         XCTAssertEqual(outcome, .sent(recipients: 1))
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1, 2], "la relance reprend au-dessus de tout ce qui a été distribué")
         XCTAssertEqual(reception, .admitted(expected), "le premier point de l'instance relancée s'ouvre chez Bob")
+    }
+
+    /// #25002 (constat R3 de l'audit de #24992) : le SDK possède la `seq`, et une relance ne la fait jamais reculer.
+    /// Mutation qui le fait tomber : une `seq` tenue par la mémoire de l'instance (un compteur qui repart de 0, ou la `seq`
+    /// que fournissait l'appelant, qui repartait de 1). Bob refuserait alors chaque point de l'instance relancée en
+    /// `staleSequence`, jusqu'à ce que la nouvelle suite dépasse l'ancienne : des heures à un point par seconde.
+    func test_aRelaunchedSender_sendsAFirstPointBobAdmits_aboveTheWholeSequenceOfThePreviousInstance() async throws {
+        let bench = try makeBench()
+        let first = bench.sender()
+        var previous: [Int64] = []
+        for _ in 0..<5 {
+            bench.move(by: 1_000)
+            let (outcome, reception, expected) = try await send(bench, by: first)
+            XCTAssertEqual(outcome, .sent(recipients: 1))
+            XCTAssertEqual(reception, .admitted(expected))
+            previous.append(expected.seq)
+        }
+        let highest = try XCTUnwrap(previous.max())
+
+        let relaunched = bench.sender()
+        bench.move(by: 1_000)
+        let (outcome, reception, expected) = try await send(bench, by: relaunched)
+
+        XCTAssertEqual(outcome, .sent(recipients: 1))
+        XCTAssertEqual(reception, .admitted(expected), "le premier point de l'instance relancée est admis chez Bob")
+        XCTAssertGreaterThan(expected.seq, highest, "la relance ne fait pas reculer la seq")
     }
 
     /// Mutations qui le font tomber : une clé ratée qui reste au coffre jusqu'au bail suivant (deux clés au lieu d'une),
@@ -222,22 +252,22 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
     func test_aNextKeyLostBeforeBob_isErased_theCurrentEpochKeepsSealing_andTheRetryTakesAFreshNumber() async throws {
         let bench = try makeBench()
         let sender = bench.sender()
-        _ = try await send(bench, by: sender, seq: 1)
+        _ = try await send(bench, by: sender)
         bench.move(by: Self.aboutToAge)
         bench.bob.fail(.lostBeforeBob)
 
-        let (failed, duringFailure, expectedDuring) = try await send(bench, by: sender, seq: 2)
+        let (failed, duringFailure, expectedDuring) = try await send(bench, by: sender)
         XCTAssertEqual(failed, .sent(recipients: 1), "l'échec de la clé suivante n'empêche pas le point de partir")
         XCTAssertEqual(duringFailure, .admitted(expectedDuring))
         XCTAssertEqual(try bench.aliceRows(.senderKey).count, 1, "la clé dont la remise a échoué est effacée")
 
-        let (retried, afterRetry, expectedAfter) = try await send(bench, by: sender, seq: 3)
+        let (retried, afterRetry, expectedAfter) = try await send(bench, by: sender)
         XCTAssertEqual(retried, .sent(recipients: 1), "l'époque courante a survécu au bail de la nouvelle tentative")
         XCTAssertEqual(afterRetry, .admitted(expectedAfter))
         XCTAssertEqual(bench.bob.boundEpochs, [0, 2], "le numéro 1, consommé par la remise ratée, ne sert plus")
 
         bench.move(by: E2EELiveLocationEpochPolicy.leadMs)
-        let (promoted, underNext, expectedNext) = try await send(bench, by: sender, seq: 4)
+        let (promoted, underNext, expectedNext) = try await send(bench, by: sender)
         XCTAssertEqual(promoted, .sent(recipients: 1))
         XCTAssertEqual(underNext, .admitted(expectedNext), "les points de l'époque reprise s'ouvrent chez Bob")
     }
@@ -251,22 +281,22 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
     func test_aNextKeyThatReachedBobButWhoseDeliveryThrew_isNeverReplacedUnderTheSameNumber() async throws {
         let bench = try makeBench()
         let sender = bench.sender()
-        _ = try await send(bench, by: sender, seq: 1)
+        _ = try await send(bench, by: sender)
         bench.move(by: Self.aboutToAge)
         bench.bob.fail(.lostAfterBob)
 
-        let (failed, _, _) = try await send(bench, by: sender, seq: 2)
+        let (failed, _, _) = try await send(bench, by: sender)
         XCTAssertEqual(failed, .sent(recipients: 1))
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1], "Bob a lié la clé dont l'émetteur croit la remise ratée")
 
-        let (retried, duringLead, expectedDuring) = try await send(bench, by: sender, seq: 3)
+        let (retried, duringLead, expectedDuring) = try await send(bench, by: sender)
         XCTAssertEqual(retried, .sent(recipients: 1), "l'émetteur scelle encore sous l'époque courante")
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1, 2], "la nouvelle tentative prend un numéro que Bob n'a jamais vu")
         XCTAssertEqual(duringLead, .admitted(expectedDuring), "Bob lit encore l'époque 0 que l'émetteur scelle pendant le préavis")
         XCTAssertEqual(try bench.bobRows(.senderKey).count, 3, "aucun point n'est encore admis sous une époque plus récente")
 
         bench.move(by: E2EELiveLocationEpochPolicy.leadMs)
-        let (promoted, underNext, expectedNext) = try await send(bench, by: sender, seq: 4)
+        let (promoted, underNext, expectedNext) = try await send(bench, by: sender)
         XCTAssertEqual(promoted, .sent(recipients: 1))
         XCTAssertEqual(underNext, .admitted(expectedNext), "les points de l'époque reprise s'ouvrent chez Bob")
         XCTAssertEqual(try bench.bobRows(.senderKey).count, 1, "le premier point sous l'époque 2 efface chez Bob les clés 0 et 1")
@@ -279,24 +309,24 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         let bench = try makeBench()
         let keys = ForgetFailsOnce(bench.keys())
         let sender = bench.sender(keys: keys)
-        _ = try await send(bench, by: sender, seq: 1)
+        _ = try await send(bench, by: sender)
         bench.move(by: Self.aboutToAge)
         bench.bob.fail(.lostBeforeBob)
         keys.failNextForget()
 
-        let (failed, duringFailure, expectedDuring) = try await send(bench, by: sender, seq: 2)
+        let (failed, duringFailure, expectedDuring) = try await send(bench, by: sender)
         XCTAssertEqual(failed, .sent(recipients: 1))
         XCTAssertEqual(duringFailure, .admitted(expectedDuring))
         XCTAssertEqual(try bench.aliceRows(.senderKey).count, 2, "l'effacement de la clé ratée a levé : elle reste au coffre")
 
-        let (retried, afterRetry, expectedAfter) = try await send(bench, by: sender, seq: 3)
+        let (retried, afterRetry, expectedAfter) = try await send(bench, by: sender)
         XCTAssertEqual(retried, .sent(recipients: 1), "le bail neuf n'évince pas l'époque que l'émetteur scelle encore")
         XCTAssertEqual(afterRetry, .admitted(expectedAfter))
         XCTAssertEqual(try bench.aliceRows(.senderKey).count, 2, "la clé jamais servie s'efface dans la transaction du bail neuf")
         XCTAssertEqual(bench.bob.boundEpochs, [0, 2])
 
         bench.move(by: E2EELiveLocationEpochPolicy.leadMs)
-        let (promoted, underNext, expectedNext) = try await send(bench, by: sender, seq: 4)
+        let (promoted, underNext, expectedNext) = try await send(bench, by: sender)
         XCTAssertEqual(promoted, .sent(recipients: 1))
         XCTAssertEqual(underNext, .admitted(expectedNext))
     }
@@ -308,12 +338,12 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         bench.bob.fail(.lostBeforeBob)
 
         do {
-            _ = try await sender.send(bench.point(seq: 1))
+            _ = try await sender.send(Bench.fix)
             XCTFail("une clé non remise ne laisse partir aucun point")
         } catch {
             XCTAssertEqual(try bench.aliceRows(.senderKey), [], "la clé dont la remise a échoué est effacée")
         }
-        let (outcome, reception, expected) = try await send(bench, by: sender, seq: 2)
+        let (outcome, reception, expected) = try await send(bench, by: sender)
 
         XCTAssertEqual(outcome, .sent(recipients: 1))
         XCTAssertEqual(reception, .admitted(expected))

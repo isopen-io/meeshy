@@ -73,6 +73,21 @@ struct E2EELiveLocationEpochPolicyTests {
         #expect(Policy.leadIterations < Policy.maxIterations)
     }
 
+    /// #25002 : la `seq` d'une époque plus récente dépasse toute `seq` d'une plus ancienne, et reste un entier sûr du
+    /// contrat partagé. Mutation qui le fait tomber : un écart d'époque sous `maxIterations` (deux époques se recouvrent).
+    @Test func theSequenceOfANewerEpoch_exceedsEverySequenceOfAnOlderOne_andStaysASafeInteger() {
+        #expect(Int64(Policy.maxIterations) < Policy.sequenceStride)
+        #expect(Policy.sequence(epoch: 0, sealedPoints: 0) == 0)
+        #expect(Policy.sequence(epoch: 1, sealedPoints: 0) == Policy.sequenceStride)
+        let lastOfSeven = Policy.sequence(epoch: 7, sealedPoints: Policy.maxIterations - 1) ?? .max
+        let firstOfEight = Policy.sequence(epoch: 8, sealedPoints: 0) ?? .min
+        #expect(lastOfSeven < firstOfEight)
+        let highest = Policy.sequence(epoch: .max, sealedPoints: Int(Policy.sequenceStride) - 1) ?? -1
+        #expect((0...E2EELiveLocationContract.maxSafeInteger).contains(highest))
+        #expect(Policy.sequence(epoch: 0, sealedPoints: Int(Policy.sequenceStride)) == nil)
+        #expect(Policy.sequence(epoch: 0, sealedPoints: -1) == nil)
+    }
+
     /// #25000 : au-delà de la borne, la plus ancienne (celle que l'auteur scelle encore) et la plus récente restent ;
     /// celles du milieu partent d'abord. Mutation qui le fait tomber : l'éviction des plus anciennes.
     @Test func onOverflow_theOldestStays_andTheOnesInTheMiddleLeaveFirst() {

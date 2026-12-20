@@ -19,9 +19,33 @@ public struct E2EELiveLocationShare: Equatable, Sendable {
     }
 }
 
+/// Une mesure de position que l'app remet à l'émetteur (#25002). Le SDK y ajoute tout le reste du point : l'en-tête
+/// (conversation, auteur, instant d'émission), le partage, la fenêtre et la `seq`. L'app ne fournit donc ni la `seq`
+/// ni l'identité du partage, et ne peut pas les faire reculer.
+public struct E2EELiveLocationFix: Equatable, Sendable {
+    public let latitude: Double
+    public let longitude: Double
+    public let accuracy: Double?
+    public let altitude: Double?
+    public let speed: Double?
+    public let heading: Double?
+    public let device: E2EELiveLocationDevice?
+
+    public init(
+        latitude: Double, longitude: Double, accuracy: Double? = nil, altitude: Double? = nil,
+        speed: Double? = nil, heading: Double? = nil, device: E2EELiveLocationDevice? = nil
+    ) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.accuracy = accuracy
+        self.altitude = altitude
+        self.speed = speed
+        self.heading = heading
+        self.device = device
+    }
+}
+
 public enum E2EELiveLocationSkip: Equatable, Sendable {
-    /// Le point n'est pas de ce partage (conversation, auteur, `shareId` ou fenêtre).
-    case notThisShare
     /// Le point ne peut pas partir (hors contrat, ou au-delà du palier) : le suivant le remplace.
     case unpreparable
     /// Le partage est arrêté, ou sa fenêtre est passée.
@@ -51,6 +75,10 @@ public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
 /// une clé suivante jetée par une rotation aussi. Une remise réputée échouée qui avait en fait abouti ne fait donc jamais
 /// refuser la suivante (`staleEpoch`).
 ///
+/// La `seq` de chaque point est celle du SDK (#25002) : `E2EELiveLocationEpochPolicy.sequence`, dérivée de l'époque qui
+/// le scelle et de son rang sous elle. Une instance relancée tire une époque au-dessus de toutes celles déjà consommées,
+/// donc sa première `seq` dépasse la dernière de l'instance précédente.
+///
 /// Chaque distribution DÉCLARE l'époque sous laquelle l'émetteur scelle encore (#25001) : le coffre ne l'évince jamais,
 /// même si l'effacement d'une clé ratée a échoué avant.
 ///
@@ -76,6 +104,8 @@ public actor E2EELiveLocationShareSender {
     private var membersChanged = false
     private var isStopped = false
     private var isSending = false
+    /// La `seq` du dernier point scellé, pour l'observation et les tests.
+    private(set) var lastSequence: Int64?
 
     public init(
         share: E2EELiveLocationShare,
@@ -109,10 +139,9 @@ public actor E2EELiveLocationShareSender {
     /// L'époque courante, pour l'observation et les tests : jamais la clé.
     public var currentEpoch: E2EELiveLocationEpochUsage? { current?.usage }
 
-    public func send(_ point: E2EELiveLocationPoint) async throws -> E2EELiveLocationSendOutcome {
+    public func send(_ fix: E2EELiveLocationFix) async throws -> E2EELiveLocationSendOutcome {
         guard !isStopped, milliseconds() <= share.window.expiresAt else { return .skipped(.ended) }
-        guard isOfThisShare(point) else { return .skipped(.notThisShare) }
-        guard let padded = E2EELiveLocationEmitter.prepared(point) else { return .skipped(.unpreparable) }
+        guard clear(fix, sequence: 0) != nil else { return .skipped(.unpreparable) }
         guard !isSending else { return .skipped(.busy) }
         isSending = true
         defer { isSending = false }
@@ -121,7 +150,10 @@ public actor E2EELiveLocationShareSender {
             guard !isStopped else { return try ended() }
             guard !membersChanged else { continue }
             guard var epoch = current else { return .skipped(.ended) }
+            guard let sequence = E2EELiveLocationEpochPolicy.sequence(epoch: epoch.usage.epoch, sealedPoints: epoch.usage.sealedPoints),
+                  let padded = clear(fix, sequence: sequence) else { return .skipped(.unpreparable) }
             let sealed = try senderKeys.seal(padded, under: epoch.key.distributionId)
+            lastSequence = sequence
             epoch.usage = E2EELiveLocationEpochUsage(
                 epoch: epoch.usage.epoch, distributedAt: epoch.usage.distributedAt, sealedPoints: epoch.usage.sealedPoints + 1
             )
@@ -233,11 +265,12 @@ public actor E2EELiveLocationShareSender {
         E2EELiveLocationHeader(conversationId: share.conversationId, sentAt: sentAt, authorUserId: local.userId, authorDeviceId: local.deviceId)
     }
 
-    private func isOfThisShare(_ point: E2EELiveLocationPoint) -> Bool {
-        point.header.conversationId == share.conversationId
-            && point.header.authorUserId == local.userId
-            && point.header.authorDeviceId == local.deviceId
-            && point.shareId == share.shareId
-            && point.window == share.window
+    /// Le clair d'un point de ce partage, daté maintenant : l'en-tête, le partage, la fenêtre et la `seq` sont ceux du SDK.
+    private func clear(_ fix: E2EELiveLocationFix, sequence: Int64) -> Data? {
+        E2EELiveLocationEmitter.prepared(E2EELiveLocationPoint(
+            header: header(at: milliseconds()), shareId: share.shareId, seq: sequence, window: share.window,
+            latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy, altitude: fix.altitude,
+            speed: fix.speed, heading: fix.heading, device: fix.device
+        ))
     }
 }

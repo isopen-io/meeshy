@@ -36,7 +36,11 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         let journal: Journal
         private let lock = NSLock()
         private var highest: UInt32?
+        private var sealed: [E2EELiveLocationPoint] = []
         init(journal: Journal) { self.journal = journal }
+
+        /// Les points scellés, relus par le lecteur du canal des points : ce que le SDK a écrit dans chacun.
+        var sealedPoints: [E2EELiveLocationPoint] { lock.withLock { sealed } }
 
         func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? {
             lock.withLock { highest.map { $0 + 1 } ?? 0 }
@@ -50,6 +54,12 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         }
         func seal(_ padded: Data, under distributionId: String) throws -> Data {
             journal.append("seal:\(distributionId)")
+            let origin = E2EELiveLocationOrigin(
+                conversationId: LiveLocationTestShare.conversation, senderUserId: String(repeating: "a1", count: 12), senderDeviceId: 3
+            )
+            if case .admitted(let point) = E2EELiveLocationReader.openSealedPoint(padded, from: origin) {
+                lock.withLock { sealed.append(point) }
+            }
             return Data("sealed:\(distributionId)".utf8)
         }
         func process(_ key: E2EELiveLocationKey, in transaction: any E2EERecordTransaction) throws {}
@@ -130,6 +140,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         let journal: Journal
         let courier: FakeCourier
         let points: FakePoints
+        let senderKeys: FakeSenderKeys
         let sender: E2EELiveLocationShareSender
 
         func move(to instant: Int64) { clock.withLock { $0 = instant } }
@@ -141,19 +152,15 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         let journal = Journal()
         let courier = FakeCourier(journal: journal)
         let points = FakePoints()
+        let senderKeys = FakeSenderKeys(journal: journal)
         let sender = E2EELiveLocationShareSender(
-            share: share, local: local, senderKeys: FakeSenderKeys(journal: journal), courier: courier, points: points,
+            share: share, local: local, senderKeys: senderKeys, courier: courier, points: points,
             now: { Date(timeIntervalSince1970: Double(clock.withLock { $0 }) / 1000) }
         )
-        return Bench(clock: clock, journal: journal, courier: courier, points: points, sender: sender)
+        return Bench(clock: clock, journal: journal, courier: courier, points: points, senderKeys: senderKeys, sender: sender)
     }
 
-    private func point(_ bench: Bench, seq: Int64, shareId: String = LiveLocationTestShare.shareId) -> E2EELiveLocationPoint {
-        E2EELiveLocationPoint(
-            header: E2EELiveLocationHeader(conversationId: LiveLocationTestShare.conversation, sentAt: bench.now, authorUserId: alice, authorDeviceId: 3),
-            shareId: shareId, seq: seq, window: window, latitude: 48.8566, longitude: 2.3522
-        )
-    }
+    private let fix = E2EELiveLocationFix(latitude: 48.8566, longitude: 2.3522)
 
     private func keys(_ bench: Bench) -> [E2EELiveLocationKey] {
         bench.courier.signals.compactMap { signal in
@@ -167,7 +174,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
     func test_theFirstPoint_distributesAKeyFirst_thenSealsUnderIt_andRelaysToItsAudience() async throws {
         let bench = makeBench()
 
-        let outcome = try await bench.sender.send(point(bench, seq: 1))
+        let outcome = try await bench.sender.send(fix)
 
         let key = try XCTUnwrap(keys(bench).first)
         XCTAssertEqual(outcome, .sent(recipients: 1))
@@ -186,9 +193,9 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
     func test_aSecondPointOfTheSameEpoch_distributesNoKey() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
 
-        _ = try await bench.sender.send(point(bench, seq: 2))
+        _ = try await bench.sender.send(fix)
 
         XCTAssertEqual(keys(bench).count, 1)
         XCTAssertEqual(bench.points.relayed.count, 2)
@@ -196,27 +203,27 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
     func test_nearingAnHour_theNextKeyLeavesAhead_andTakesOverAtTheHour() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
         let first = try XCTUnwrap(keys(bench).first)
 
         bench.move(to: bench.now + E2EELiveLocationEpochPolicy.maxAgeMs - E2EELiveLocationEpochPolicy.leadMs)
-        _ = try await bench.sender.send(point(bench, seq: 2))
+        _ = try await bench.sender.send(fix)
         let second = try XCTUnwrap(keys(bench).last)
         XCTAssertEqual(second.epoch, 1)
         XCTAssertEqual(bench.journal.all.last, "seal:\(first.distributionId)", "sous l'ancienne clé, tant que la nouvelle n'a pas fait son préavis")
 
         bench.move(to: bench.now + E2EELiveLocationEpochPolicy.leadMs)
-        _ = try await bench.sender.send(point(bench, seq: 3))
+        _ = try await bench.sender.send(fix)
         XCTAssertEqual(keys(bench).count, 2, "la clé suivante était déjà partie")
         XCTAssertEqual(bench.journal.all.last, "seal:\(second.distributionId)")
     }
 
     func test_aMembershipChange_rotatesTheKeyAtOnce() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
 
         await bench.sender.noteMembersChanged()
-        _ = try await bench.sender.send(point(bench, seq: 2))
+        _ = try await bench.sender.send(fix)
 
         XCTAssertEqual(keys(bench).map(\.epoch), [0, 1])
         XCTAssertEqual(bench.journal.all.last, "seal:\(keys(bench)[1].distributionId)")
@@ -226,14 +233,14 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
     /// `retire(dropped.key)` de la branche `.rotate`, ce qui laisse au coffre une clé que plus rien ne servira.
     func test_aMembershipChange_afterTheNextKeyLeft_erasesThatDroppedKey() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
         bench.move(to: bench.now + E2EELiveLocationEpochPolicy.maxAgeMs - E2EELiveLocationEpochPolicy.leadMs)
-        _ = try await bench.sender.send(point(bench, seq: 2))
+        _ = try await bench.sender.send(fix)
         let dropped = try XCTUnwrap(keys(bench).last)
         XCTAssertEqual(dropped.epoch, 1)
 
         await bench.sender.noteMembersChanged()
-        _ = try await bench.sender.send(point(bench, seq: 3))
+        _ = try await bench.sender.send(fix)
 
         XCTAssertEqual(keys(bench).map(\.epoch), [0, 1, 2])
         XCTAssertTrue(bench.journal.all.contains("forget-key:\(dropped.distributionId)"),
@@ -246,12 +253,12 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
     /// après l'`await` de la remise (le changement est effacé, le point part sous la clé 1).
     func test_aMembershipChangeNotedWhileTheRotatedKeyIsInFlight_rotatesOnceMore_beforeAnyPointIsSealed() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
         let sender = bench.sender
         bench.courier.duringNextKey { await sender.noteMembersChanged() }
         await bench.sender.noteMembersChanged()
 
-        let outcome = try await bench.sender.send(point(bench, seq: 2))
+        let outcome = try await bench.sender.send(fix)
 
         XCTAssertEqual(outcome, .sent(recipients: 1))
         let distributed = keys(bench)
@@ -267,17 +274,17 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
     /// que l'appareil retiré lit encore).
     func test_aMembershipRotationWhoseKeyIsNotDelivered_stillRotatesAtTheNextPoint() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
         await bench.sender.noteMembersChanged()
         bench.courier.failNext()
 
         do {
-            _ = try await bench.sender.send(point(bench, seq: 2))
+            _ = try await bench.sender.send(fix)
             XCTFail("une clé tournée non remise ne laisse partir aucun point")
         } catch {
             XCTAssertEqual(bench.points.relayed.count, 1)
         }
-        let outcome = try await bench.sender.send(point(bench, seq: 3))
+        let outcome = try await bench.sender.send(fix)
 
         XCTAssertEqual(outcome, .sent(recipients: 1))
         let distributed = keys(bench)
@@ -290,7 +297,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         let bench = makeBench()
         bench.points.refuse(times: 1)
 
-        let outcome = try await bench.sender.send(point(bench, seq: 1))
+        let outcome = try await bench.sender.send(fix)
 
         XCTAssertEqual(outcome, .sent(recipients: 1))
         let distributed = keys(bench).map(\.distributionId)
@@ -302,7 +309,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         let bench = makeBench()
         bench.points.refuse(times: 5)
 
-        let outcome = try await bench.sender.send(point(bench, seq: 1))
+        let outcome = try await bench.sender.send(fix)
 
         XCTAssertEqual(outcome, .skipped(.audienceUnresolved))
         XCTAssertEqual(bench.points.relayed.count, 2)
@@ -313,33 +320,33 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         bench.courier.failNext()
 
         do {
-            _ = try await bench.sender.send(point(bench, seq: 1))
+            _ = try await bench.sender.send(fix)
             XCTFail("une clé non remise ne laisse partir aucun point")
         } catch {
             XCTAssertTrue(bench.points.relayed.isEmpty)
             XCTAssertFalse(bench.journal.all.contains { $0.hasPrefix("seal:") })
         }
-        let next = try await bench.sender.send(point(bench, seq: 2))
+        let next = try await bench.sender.send(fix)
         XCTAssertEqual(next, .sent(recipients: 1), "le point suivant redistribue")
     }
 
     func test_stop_forgetsTheKeysBeforeTheStopLeaves_andNothingIsSentAfter() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
 
         try await bench.sender.stop()
 
         XCTAssertEqual(Array(bench.journal.all.suffix(2)), ["forget:\(alice).3:\(LiveLocationTestShare.shareId)", "stop"])
         guard case .stop(let stop) = bench.courier.signals.last else { return XCTFail("aucun arrêt remis") }
         XCTAssertEqual(stop.shareId, LiveLocationTestShare.shareId)
-        let after = try await bench.sender.send(point(bench, seq: 2))
+        let after = try await bench.sender.send(fix)
         XCTAssertEqual(after, .skipped(.ended))
         XCTAssertEqual(bench.points.relayed.count, 1)
     }
 
     func test_aStopPastTheWindow_onlyForgetsTheKeys() async throws {
         let bench = makeBench()
-        _ = try await bench.sender.send(point(bench, seq: 1))
+        _ = try await bench.sender.send(fix)
         bench.move(to: window.expiresAt + E2EELiveLocationContract.clockToleranceMs + 1)
 
         try await bench.sender.stop()
@@ -348,15 +355,35 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertFalse(bench.courier.signals.contains { if case .stop = $0 { return true } else { return false } })
     }
 
-    func test_aPointOfAnotherShare_orAfterTheWindow_isSkipped() async throws {
+    func test_aFixOutsideTheContract_orAfterTheWindow_isSkipped_andDistributesNoKey() async throws {
         let bench = makeBench()
 
-        let foreign = try await bench.sender.send(point(bench, seq: 1, shareId: LiveLocationTestShare.otherShareId))
+        let outside = try await bench.sender.send(E2EELiveLocationFix(latitude: 91, longitude: 2.3522))
         bench.move(to: window.expiresAt + 1)
-        let late = try await bench.sender.send(point(bench, seq: 2))
+        let late = try await bench.sender.send(fix)
 
-        XCTAssertEqual(foreign, .skipped(.notThisShare))
+        XCTAssertEqual(outside, .skipped(.unpreparable))
         XCTAssertEqual(late, .skipped(.ended))
         XCTAssertTrue(bench.courier.signals.isEmpty, "aucune clé pour un point qui ne part pas")
+    }
+
+    /// #25002 : le SDK écrit l'en-tête, le partage, la fenêtre et la `seq` de chaque point. La `seq` croît d'un point à
+    /// l'autre et saute d'une époque à la suivante. Mutation qui le fait tomber : une `seq` qui repart à 0 à chaque
+    /// époque (le premier point de l'époque 1 aurait la `seq` 0).
+    func test_theSenderStampsEachPoint_withItsShare_itsClock_andASequenceThatGrowsAcrossEpochs() async throws {
+        let bench = makeBench()
+        _ = try await bench.sender.send(fix)
+        bench.move(to: bench.now + 1_000)
+        _ = try await bench.sender.send(fix)
+        await bench.sender.noteMembersChanged()
+        _ = try await bench.sender.send(fix)
+
+        let sealed = bench.senderKeys.sealedPoints
+        XCTAssertEqual(sealed.map(\.seq), [0, 1, E2EELiveLocationEpochPolicy.sequenceStride])
+        XCTAssertEqual(sealed.map(\.header.sentAt), [Self.start + 1_000, Self.start + 2_000, Self.start + 2_000])
+        XCTAssertTrue(sealed.allSatisfy { $0.shareId == LiveLocationTestShare.shareId && $0.window == window })
+        XCTAssertTrue(sealed.allSatisfy { $0.header.authorUserId == alice && $0.header.authorDeviceId == 3 })
+        let last = await bench.sender.lastSequence
+        XCTAssertEqual(last, E2EELiveLocationEpochPolicy.sequenceStride)
     }
 }
