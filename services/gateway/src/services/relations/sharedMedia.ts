@@ -63,21 +63,13 @@ const KIND_WHERE: Readonly<Record<SharedAttachmentKind, Record<string, unknown>>
   video: { mimeType: { startsWith: 'video/' } },
   audio: { mimeType: { startsWith: 'audio/' } },
   // `file` est le REPLI, exactement comme en mémoire (`sharedMediaKindOf` rend
-  // `found ?? 'file'`) — et le repli doit donc nommer l'absence du champ.
-  //
-  // `MessageAttachment.mimeType` est un `String?`, et sur le connecteur MongoDB
-  // un champ absent ne matche ni `null` ni `NOT null` : la seule négation
-  // écartait donc la pièce sans type des QUATRE genres à la fois — `startsWith`
-  // l'excluant des trois premiers et `NOT` du quatrième. Invisible sous tout
-  // filtre, pendant que la mémoire la déclarait `file`. Le symptôme n'était pas
-  // une erreur mais une ABSENCE (#19285, garde #8309).
+  // `found ?? 'file'`). `MessageAttachment.mimeType` est un `String`
+  // OBLIGATOIRE : Prisma refuse `isSet` sur lui (« Unknown argument `isSet` »),
+  // et la clause qui le lui demandait faisait planter chaque demande de
+  // l'onglet « Fichiers » (#25225, qui défait la branche de #19285 écrite pour
+  // un `String?`). La négation seule suffit : le champ est toujours écrit.
   file: {
-    OR: [
-      {
-        NOT: [{ mimeType: { startsWith: 'image/' } }, { mimeType: { startsWith: 'video/' } }, { mimeType: { startsWith: 'audio/' } }],
-      },
-      { mimeType: { isSet: false } },
-    ],
+    NOT: [{ mimeType: { startsWith: 'image/' } }, { mimeType: { startsWith: 'video/' } }, { mimeType: { startsWith: 'audio/' } }],
   },
 };
 
