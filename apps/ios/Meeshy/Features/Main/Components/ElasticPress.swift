@@ -61,12 +61,17 @@ private struct ElasticPressResponse: ViewModifier {
 /// L'appui observé par un geste SIMULTANÉ : il ne consomme ni le toucher, ni
 /// l'appui long, ni le défilement, et se relâche seul quand un autre geste
 /// prend la main.
+///
+/// `isEnabled` plutôt qu'un `if` chez l'appelant : l'identité de la vue reste stable, seule l'observation s'éteint.
+/// Une carte qui n'ouvre rien ne s'enfonce pas.
 struct ElasticPress: ViewModifier {
     let scale: CGFloat
+    let isEnabled: Bool
     @GestureState private var isPressed = false
 
-    init(scale: CGFloat = ElasticPressLaw.pressScale) {
+    init(scale: CGFloat = ElasticPressLaw.pressScale, isEnabled: Bool = true) {
         self.scale = scale
+        self.isEnabled = isEnabled
     }
 
     func body(content: Content) -> some View {
@@ -76,7 +81,8 @@ struct ElasticPress: ViewModifier {
                 DragGesture(minimumDistance: 0)
                     .updating($isPressed) { value, pressed, _ in
                         pressed = ElasticPressLaw.holds(translation: value.translation)
-                    }
+                    },
+                including: isEnabled ? .all : .subviews
             )
     }
 }

@@ -98,9 +98,9 @@ final class CardTapEffectTests: XCTestCase {
         let publication = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedPostLocationView.swift"))
 
-        XCTAssertEqual(thread.components(separatedBy: ".opensLocationCard {").count - 1, 2, "carte fixe et carte en direct")
-        XCTAssertTrue(focal.contains(".opensLocationCard {"), "le repli du focal sans expéditeur")
-        XCTAssertEqual(publication.components(separatedBy: ".opensCard(").count - 1, 2, "pastille et carte pleine")
+        XCTAssertEqual(thread.components(separatedBy: "OpensLocationCard {").count - 1, 2, "carte fixe et carte en direct")
+        XCTAssertTrue(focal.contains("OpensLocationCard {"), "le repli du focal sans expéditeur")
+        XCTAssertEqual(publication.components(separatedBy: "OpensCard(").count - 1, 2, "pastille et carte pleine")
         XCTAssertFalse(publication.contains(".buttonStyle(.plain)"), "la pastille ne répond plus par un simple fondu")
         XCTAssertFalse(publication.contains(".onTapGesture"))
     }
@@ -113,9 +113,9 @@ final class CardTapEffectTests: XCTestCase {
         let profile = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleProfileLinkCard.swift"))
 
-        XCTAssertTrue(preview.contains(".opensCard {"))
+        XCTAssertTrue(preview.contains("OpensCard {"))
         XCTAssertFalse(preview.contains(".buttonStyle(.plain)"))
         XCTAssertTrue(conversation.contains("CardTapEffect.opensConversationCard(model.actions)"))
-        XCTAssertTrue(profile.contains(".opensCard {"))
+        XCTAssertTrue(profile.contains("OpensCard {"))
     }
 }

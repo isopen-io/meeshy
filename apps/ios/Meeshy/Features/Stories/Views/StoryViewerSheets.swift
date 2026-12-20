@@ -171,7 +171,7 @@ struct StoryViewerSheets: ViewModifier {
                 address: wrapper.place.address,
                 accentColor: currentGroup?.avatarColor ?? MeeshyColors.brandPrimaryHex,
                 senderName: currentGroup?.username
-            )
+            ).closesForConversationOpening(.place)
         }
     }
 }

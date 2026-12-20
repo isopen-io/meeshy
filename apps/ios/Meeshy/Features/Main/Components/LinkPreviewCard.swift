@@ -57,12 +57,7 @@ struct LinkPreviewCard: View {
     }
 
     var body: some View {
-        Button {
-            showSafari = true
-        } label: {
-            content
-        }
-        .buttonStyle(.plain)
+        content
         // VoiceOver swept the card as disconnected fragments (uppercase site
         // name, title, description, thumbnail) with no coherent identity, no
         // "opens in browser" affordance, and no link trait. Collapse the
@@ -72,6 +67,9 @@ struct LinkPreviewCard: View {
         .accessibilityLabel(accessibilityLabelText)
         .accessibilityHint(accessibilityHintText)
         .accessibilityAddTraits(.isLink)
+        // Toucher d'une carte (#25071) : elle s'enfonce, puis ouvre le lien au toucher franc.
+        .contentShape(Rectangle())
+        .modifier(OpensCard { showSafari = true })
         // Resolve OG metadata into LOCAL state, keyed by url so it runs once per
         // URL (and re-runs only if this recycled cell rebinds to a different
         // message). The store returns cached/known-failed data instantly; a real
