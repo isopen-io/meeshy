@@ -45,6 +45,9 @@ struct SettingsView: View {
     @State private var lentilleListEnabled: Bool = LentilleFeatureFlag.isLentilleListEnabled
     @State private var readingModesEnabled: Bool = LentilleFeatureFlag.isReadingModesEnabled
     @State private var riviereModeEnabled: Bool = LentilleFeatureFlag.isRiviereModeEnabled
+    /// Miroir de la bêta des gestes des messages (#25116), écrit par
+    /// `MessageGestureBetaFlag.setEnabled` : le drapeau reste la seule source.
+    @State private var messageGesturesEnabled: Bool = MessageGestureBetaFlag.isOn
 
     private let accentColor = MeeshyColors.brandPrimaryHex
 
@@ -225,6 +228,7 @@ struct SettingsView: View {
         case .lentilleList: lentilleListRow
         case .readingModes: readingModesRow
         case .riviereMode: riviereModeRow
+        case .messageGestures: messageGesturesRow
         case .switchAccount: SettingsSwitchAccountButton(isDisabled: isLoggingOut) { open(.switchAccount) }
         case .logout: SettingsLogoutButton(isDisabled: isLoggingOut) { open(.logout) }
         case .deleteAccount: SettingsDeleteAccountButton(isDisabled: isLoggingOut) { open(.deleteAccount) }
@@ -383,6 +387,34 @@ struct SettingsView: View {
                 .contentTransition(.opacity)
         }
         .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, value: readingModesEnabled)
+    }
+
+    // MARK: - Bêta
+
+    /// La bêta des gestes des messages (#25116, D5) : visible dans tous les
+    /// builds, allumée par défaut en Debug seulement. L'éteindre rend les
+    /// gestes d'avant à la prochaine ouverture d'une conversation.
+    private var messageGesturesRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            settingsRow(icon: "hand.tap.fill", title: messageGesturesTitle, color: MeeshyColors.indigo600Hex) {
+                Toggle("", isOn: Binding(
+                    get: { messageGesturesEnabled },
+                    set: { value in
+                        messageGesturesEnabled = value
+                        MessageGestureBetaFlag.setEnabled(value)
+                    }
+                ))
+                .labelsHidden()
+                .tint(Color(hex: accentColor))
+                .accessibilityLabel(messageGesturesTitle)
+                .accessibilityValue(messageGesturesEnabled ? String(localized: "settings.value.active", bundle: .main) : String(localized: "settings.value.disabled", bundle: .main))
+            }
+            SettingsRowSentence(text: SettingsOrientation.messageGestures)
+        }
+    }
+
+    private var messageGesturesTitle: String {
+        String(localized: "settings.beta.message_gestures", defaultValue: "Nouveaux gestes des messages", bundle: .main)
     }
 
     private func featureToggle(_ flag: LentilleFeatureFlag, title: String, isOn: Binding<Bool>) -> some View {

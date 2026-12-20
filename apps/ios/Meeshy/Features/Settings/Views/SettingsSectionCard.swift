@@ -161,8 +161,12 @@ enum SettingsOrientation {
         String(localized: "settings.interface.reading_modes.orientation", defaultValue: "Lisez une conversation en Bulles, Script, Résumé, Focal ou Rivière.", bundle: .main)
     }
 
+    static var messageGestures: String {
+        String(localized: "settings.beta.message_gestures.hint", defaultValue: "Tenir un message pour y répondre, toucher deux fois pour ouvrir toutes ses actions. Fonction en test.", bundle: .main)
+    }
+
     static var all: [String] {
-        [voice, transcription, packs, progression, affiliate, lentilleList, readingModes, riviereMode, riviereUnavailable, encryption]
+        [voice, transcription, packs, progression, affiliate, lentilleList, readingModes, riviereMode, riviereUnavailable, encryption, messageGestures]
     }
 }
 
