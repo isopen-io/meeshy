@@ -470,22 +470,8 @@ enum BubbleImageSourceLaw {
         targetWidthPx: Int,
         isOnDevice: (String) -> Bool
     ) -> String? {
-        guard !originalURL.isEmpty else { return nil }
-        let networkPick = ImageVariantSelector.bestImageURL(
-            variants: variants,
-            originalURL: originalURL,
-            originalWidth: originalWidth,
-            targetWidthPx: targetWidthPx
-        )
-        if isOnDevice(networkPick) { return networkPick }
-        let coveringOnDevice = variants
-            .filter { !$0.url.isEmpty && $0.width >= targetWidthPx && $0.url != networkPick }
-            .sorted { ($0.width, $0.url) < ($1.width, $1.url) }
-            .map(\.url)
-            .first(where: isOnDevice)
-        if let coveringOnDevice { return coveringOnDevice }
-        if originalURL != networkPick, isOnDevice(originalURL) { return originalURL }
-        return networkPick
+        ImageVariantSelector.displayedURL(variants: variants, originalURL: originalURL, originalWidth: originalWidth,
+                                          targetWidthPx: targetWidthPx, isOnDevice: isOnDevice)
     }
 
     /// Le critère de production : celui-là même qui lève la politique dans

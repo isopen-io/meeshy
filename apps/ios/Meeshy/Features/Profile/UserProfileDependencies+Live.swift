@@ -126,10 +126,21 @@ final class LiveProfileInCommonLoading: ProfileInCommonLoading {
         try await service.inCommon(with: userId, mediaKind: mediaKind)
     }
 
+    /// La page suivante d'un type (#25225) : jamais gravée, comme toute page d'un seul type.
+    func fetchInCommonMedia(with userId: String, kind: InCommonMediaKind, cursor: String) async throws -> UserInCommon {
+        try await service.inCommon(with: userId, mediaKind: kind, cursor: cursor)
+    }
+
     func storeInCommon(_ inCommon: UserInCommon) async {
         await bestEffort("profileInCommon.save", category: .cache) {
             try await CacheCoordinator.shared.profileInCommon.save([inCommon], for: inCommon.id)
         }
+    }
+
+    /// La loi des bulles (#25225) : la tuile de la fiche lit la même présence locale que la conversation, hors du fil
+    /// principal (#25254).
+    nonisolated var imageOnDeviceProbe: @Sendable (String) -> Bool {
+        { BubbleImageSourceLaw.isOnDevice($0) }
     }
 }
 

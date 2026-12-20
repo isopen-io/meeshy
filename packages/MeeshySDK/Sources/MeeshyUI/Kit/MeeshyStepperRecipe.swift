@@ -224,6 +224,15 @@ public nonisolated enum MeeshyStepperTrackLaw {
                                              isFilled: index < selectedIndex)
         }
     }
+
+    /// Le jour laissé entre le trait et un médaillon de jalon, qui ondule : le trait s'arrête à sa périphérie, comme
+    /// celui d'une précision de lieu, jamais en son centre.
+    public static let milestoneGap: Double = 4
+
+    public static func milestoneSegments(width: Double, count: Int, disc: Double, selectedIndex: Int) -> [MeeshyStepperTrackSegment] {
+        segments(width: width, diameters: Array(repeating: disc + 2 * milestoneGap, count: max(count, 0)),
+                 selectedIndex: selectedIndex)
+    }
 }
 
 /// Les mots dits : la voix annonce la valeur, pas le geste.
