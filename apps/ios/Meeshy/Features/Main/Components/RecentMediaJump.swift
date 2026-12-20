@@ -1,33 +1,14 @@
 import Foundation
-import Photos
 
 /// **Un saut demandé par la poignée de la Galerie** (#22445) : le mois tiré,
 /// borné par ses deux dates (`start` inclus, `end` exclu) ; `token` rejoue un
 /// même mois tiré deux fois. Le saut vise une DATE, jamais un rang : un rang
-/// se décale dès que la photothèque change, une date non.
+/// se décale dès que la photothèque change, une date non. La grille le pose
+/// par dichotomie dans la pellicule (`RecentMediaRoll.landing(for:)`).
 nonisolated struct RecentMediaJump: Equatable, Sendable {
     let start: Date
     let end: Date
     let token: Int
-
-    /// Le rang du premier média du mois dans ce que la grille porte déjà
-    /// (le plus récent d'abord) ; `nil` : la grille relit une fenêtre qui
-    /// commence à lui (`RecentMediaStripModel.anchor(before:)`).
-    func landing(in dates: [Date?]) -> Int? {
-        dates.firstIndex { date in date.map { $0 >= start && $0 < end } ?? false }
-    }
-}
-
-/// Ce qui dit qu'une nouvelle fenêtre est arrivée : une fenêtre ancrée sur un
-/// autre mois a souvent le MÊME nombre de médias, d'où sa première tuile.
-nonisolated struct RecentMediaHeadKey: Equatable {
-    let first: String?
-    let count: Int
-
-    init(_ assets: [PHAsset]) {
-        first = assets.first?.localIdentifier
-        count = assets.count
-    }
 }
 
 /// **Ce que la grille montre en haut** (#22445) : les cellules à l'écran et
