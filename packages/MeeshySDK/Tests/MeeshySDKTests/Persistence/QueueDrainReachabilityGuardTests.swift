@@ -54,19 +54,57 @@ final class QueueDrainReachabilityGuardTests: XCTestCase {
     }
 
     /// Le corpus PROUVE qu'il voit quelque chose avant qu'on lise ses silences.
+    ///
+    /// **Et il faut dire ce qu'il ne prouve pas.** Au 2026-12-19 le corpus compte
+    /// UN fichier, et il est exempté : la loi n'a donc, aujourd'hui, de dents que
+    /// PROSPECTIVES — elle attrapera la prochaine file qui observe l'état réseau
+    /// sans autre chemin de reprise. « Le corpus n'est pas vide » est vrai
+    /// pendant que « rien n'est effectivement vérifié » l'est aussi, et c'est
+    /// exactement la forme de confort que la leçon du jour décrit
+    /// (`tasks/lessons/2026-12-19-un-script-qui-sort-0-en-annoncant-une-baisse-est-juge-rouge-par-son-temoin.md`).
+    /// Écrit ici plutôt que tu, pour qu'un lecteur ne prenne pas ce vert pour
+    /// une mesure. Ce témoin ne juge QUE la non-vacuité du corpus — il ne compte
+    /// pas les fichiers réellement soumis à la loi, et une assertion qui
+    /// prétendrait le faire serait une tautologie.
     func test_theReachabilityCorpusIsNotVacuous() throws {
+        let corpus = try filesObservingReachability()
         XCTAssertFalse(
-            try filesObservingReachability().isEmpty,
+            corpus.isEmpty,
             "aucun fichier de persistance n'observe `$isOffline` : le balayage ne lit plus les arbres "
             + "qu'il croit lire, et tous ses silences sont faux"
         )
     }
 
+    /// **Les files dont le front n'est PAS le seul chemin** — chacune nommant
+    /// le sien.
+    ///
+    /// La loi est « le front montant est le chemin RAPIDE, **jamais le seul** ».
+    /// Un balayage qui refuse tout `dropFirst()` dit donc quelque chose de plus
+    /// STRICT qu'elle : il refuse le chemin rapide même là où l'autre existe.
+    /// L'ancienne liste de suspects écrite à la main n'avait pas ce défaut par
+    /// vertu — elle ne nommait qu'un fichier, celui qui n'avait effectivement
+    /// aucun autre chemin. En dérivant le corpus (#24933), le témoin a gagné de
+    /// ne plus pouvoir devenir vide, et perdu cette distinction : il faut la lui
+    /// rendre explicitement.
+    ///
+    /// Une entrée se VÉRIFIE : si le fichier cesse d'écarter la valeur
+    /// courante, l'exemption est périmée et rougit — une exemption gardée « au
+    /// cas où » ferait de cette carte une liste d'autorisations.
+    private static let restartedWithoutAFront: [String: String] = [
+        "OutboxDrainTriggers.swift":
+            "l'outbox se draine À CHAQUE démarrage à froid, sans aucun front : "
+            + "`MeeshyApp.drainOutboxAtBoot` appelle `OfflineQueue.bootRecovery()` puis "
+            + "`OutboxFlusher.flush()` inconditionnellement, et arme `OutboxRetryScheduler`. "
+            + "Ses deux observateurs (socket et réseau) ne sont que les chemins RAPIDES.",
+    ]
+
     /// `.dropFirst()` sur un flux d'état réseau écarte la valeur COURANTE : la
-    /// file ne réagit plus qu'aux fronts. Sur une file persistante, c'est la
-    /// garantie de ne jamais repartir après un relancement en ligne.
+    /// file ne réagit plus qu'aux fronts. Sur une file persistante dont c'est le
+    /// SEUL déclencheur, c'est la garantie de ne jamais repartir après un
+    /// relancement en ligne.
     func test_persistentQueues_doNotDropTheCurrentNetworkState() throws {
         for file in try filesObservingReachability() {
+            guard Self.restartedWithoutAFront[file.path] == nil else { continue }
             guard let range = file.code.range(of: "$isOffline") else { continue }
             let end = file.code.index(range.upperBound, offsetBy: 260, limitedBy: file.code.endIndex) ?? file.code.endIndex
             let chain = String(file.code[range.upperBound ..< end])
@@ -75,7 +113,31 @@ final class QueueDrainReachabilityGuardTests: XCTestCase {
                 chain.contains("dropFirst"),
                 "\(file.path) écarte la valeur courante de `$isOffline` avec `dropFirst()`. " +
                 "Sa file survit à un kill : relancée alors que l'appareil est déjà " +
-                "en ligne, aucun front ne viendra jamais et elle ne se videra pas."
+                "en ligne, aucun front ne viendra jamais et elle ne se videra pas. " +
+                "Si elle repart par un AUTRE chemin, l'inscrire dans `restartedWithoutAFront` " +
+                "en nommant ce chemin."
+            )
+        }
+    }
+
+    /// Une exemption PÉRIMÉE rougit : son fichier doit encore être dans le
+    /// corpus, et y écarter la valeur courante. Sinon la carte ne dit plus
+    /// « repart autrement » mais « je l'affirme ».
+    func test_everyDeclaredExemptionIsStillOneThatDropsTheCurrentState() throws {
+        let corpus = try filesObservingReachability()
+
+        for (path, reason) in Self.restartedWithoutAFront {
+            XCTAssertFalse(reason.isEmpty, "l'exemption de \(path) n'a aucune raison écrite")
+
+            guard let file = corpus.first(where: { $0.path == path }) else {
+                return XCTFail("\(path) n'observe plus l'état réseau : son exemption est périmée")
+            }
+            let range = try XCTUnwrap(file.code.range(of: "$isOffline"))
+            let end = file.code.index(range.upperBound, offsetBy: 260, limitedBy: file.code.endIndex) ?? file.code.endIndex
+            XCTAssertTrue(
+                file.code[range.upperBound ..< end].contains("dropFirst"),
+                "\(path) n'écarte plus la valeur courante : retirer son exemption, "
+                + "sans quoi un retour en arrière y passerait inaperçu"
             )
         }
     }

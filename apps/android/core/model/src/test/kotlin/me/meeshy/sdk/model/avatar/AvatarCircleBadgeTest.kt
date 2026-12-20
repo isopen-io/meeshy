@@ -27,8 +27,9 @@ class AvatarCircleBadgeTest {
     }
 
     @Test
-    fun `le diametre est celui de la loi des ornements, borne entre 14 et 30 dp`() {
-        assertThat(AvatarCircleBadge.diameter(28f)).isEqualTo(14f)
+    fun `le diametre est celui de la loi des ornements, borne entre 10 et 30 dp`() {
+        assertThat(AvatarCircleBadge.diameter(28f)).isWithin(0.001f).of(10.08f)
+        assertThat(AvatarCircleBadge.diameter(20f)).isEqualTo(10f)
         assertThat(AvatarCircleBadge.diameter(44f)).isWithin(0.001f).of(15.84f)
         assertThat(AvatarCircleBadge.diameter(52f)).isWithin(0.001f).of(18.72f)
         assertThat(AvatarCircleBadge.diameter(88f)).isWithin(0.001f).of(25.344f)

@@ -258,8 +258,7 @@ final class ComposerVoiceBandTests: XCTestCase {
     func test_counter_hasOneBlinkingDot_andTheGaugeSpansTheBand() throws {
         let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
         XCTAssertTrue(band.contains("showsDot: false, showsGauge: false"), "le compteur ne porte plus un second point ni sa petite jauge")
-        XCTAssertTrue(band.contains("MeeshyMotion.loopAnimation(.pulse, isRunning: true, reduce: reduceMotion), value: dimmed)"),
-                      "le grand point rouge est celui qui clignote, par la boucle du kit")
+        XCTAssertTrue(band.contains(".repeatForever(autoreverses: true), value: dimmed)"), "le grand point rouge est celui qui clignote")
         XCTAssertTrue(band.contains("ComposerVoiceProgress("), "la jauge du plafond court d'un bord à l'autre de la pastille")
     }
 

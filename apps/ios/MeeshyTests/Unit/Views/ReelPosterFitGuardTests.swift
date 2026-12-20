@@ -61,11 +61,9 @@ final class ReelPosterFitGuardTests: XCTestCase {
 
         // Et il est APPLIQUÉ. C'est l'assertion qui compte : le calcul seul,
         // non branché, laisserait le défaut intact tout en ayant l'air corrigé.
-        // Depuis #24944 (décision porteur, `ReelVideoFill`), une vidéo proche du
-        // 9:16 remplit la page : la boîte du poster est alors la page entière,
-        // et la boîte AJUSTÉE reste celle de tout autre format.
+        // Une vidéo proche du 9:16 remplit la page ; tout autre format garde la boîte ajustée (#24944).
         XCTAssertTrue(src.contains("fill == .fill ? container : posterFit(in: container)"),
-                      "hors remplissage 9:16, la boîte du poster est la boîte ajustée au média")
+                      "hors 9:16, la boîte du poster est la boîte ajustée au média")
         XCTAssertTrue(src.contains(".frame(width: posterBox(in: geo.size).width, height: posterBox(in: geo.size).height)"),
                       "la boîte calculée doit CADRER le poster, pas seulement exister")
     }
@@ -73,9 +71,7 @@ final class ReelPosterFitGuardTests: XCTestCase {
     func test_leFondFlouEstMonteSousLePoster() throws {
         let src = try source()
         guard let fond = src.range(of: "ReelImageBackdrop(media: media).equatable()"),
-              let poster = src.range(of: "ReelPoster(thumbHash: media.thumbHash, url: media.thumbnailUrl ?? media.url, color: media.thumbnailColor,"),
-              src[poster.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-                .hasPrefix("contentMode: fill == .fill ? .fill : .fit)")
+              let poster = src.range(of: "ReelPoster(thumbHash: media.thumbHash, url: media.thumbnailUrl ?? media.url, color: media.thumbnailColor,\n                           contentMode: fill == .fill ? .fill : .fit)")
         else { return XCTFail("fond flou ou poster absent du lecteur plein écran") }
 
         // L'ORDRE dans le ZStack décide de qui est dessous. Inversé, le fond

@@ -90,18 +90,15 @@ struct BubbleLocationSender: Equatable {
     let avatarURL: String?
     let accentColor: String
     let ring: ServedProfileDecorItem?
-    /// La présence SERVIE de l'expéditeur, la même que l'avatar de la bulle ; nil pour moi, ou absente ⇒ aucun point.
-    let presence: PresenceState?
 
     /// Mes propres messages portent mon nom et mon avatar ; à défaut, ceux du compte connecté.
-    static func of(_ message: MeeshyMessage, name: String?, fallbackColor: String, presence: PresenceState?,
+    static func of(_ message: MeeshyMessage, name: String?, fallbackColor: String,
                    me: MeeshyUser? = AuthManager.shared.currentUser) -> BubbleLocationSender {
         let mine = message.isMe ? me : nil
         let resolvedName = name ?? message.senderName ?? mine?.displayName ?? mine?.username ?? "?"
         return BubbleLocationSender(userId: message.senderId, name: resolvedName,
                                     avatarURL: message.senderAvatarURL ?? mine?.avatar,
-                                    accentColor: message.senderColor ?? fallbackColor, ring: message.senderRing,
-                                    presence: message.isMe ? nil : presence)
+                                    accentColor: message.senderColor ?? fallbackColor, ring: message.senderRing)
     }
 }
 
@@ -115,8 +112,8 @@ struct BubbleLocationSenderPin: View {
     var body: some View {
         VStack(spacing: 0) {
             MeeshyAvatar(name: sender.name, context: .custom(Self.diameter), accentColor: sender.accentColor,
-                         avatarURL: sender.avatarURL, storyState: storyRing, presenceState: sender.presence,
-                         ring: sender.ring, circleUserId: sender.userId)
+                         avatarURL: sender.avatarURL, storyState: storyRing, ring: sender.ring,
+                         circleUserId: sender.userId)
                 .shadow(color: Color(hex: sender.accentColor).opacity(0.35), radius: 4, y: 2)
             BubbleLocationPinTip()
                 .fill(Color(hex: sender.accentColor))

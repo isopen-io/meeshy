@@ -38,7 +38,6 @@ final class ScrollToBottomPlacementRenderTests: XCTestCase {
         ZStack {
             Color(white: 0.94)
             VStack {
-                Spacer()
                 VStack(spacing: 0) {
                     RoundedRectangle(cornerRadius: 22)
                         .fill(Color(white: 0.82))
@@ -48,6 +47,7 @@ final class ScrollToBottomPlacementRenderTests: XCTestCase {
                             Color.clear.onAppear { frames.bar = proxy.frame(in: .global) }
                         })
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .ignoresSafeArea(.container, edges: .bottom)
             }
             ConversationScrollToBottomBranch(

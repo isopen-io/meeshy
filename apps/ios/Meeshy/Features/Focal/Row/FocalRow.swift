@@ -632,8 +632,7 @@ struct FocalRow: View {
                 onTapLocation: actions.onTapLocation,
                 locationSender: BubbleLocationSender(userId: input.senderId, name: input.senderDisplayName,
                                                      avatarURL: input.senderAvatarURL, accentColor: input.senderColorHex,
-                                                     ring: input.senderRing,
-                                                     presence: content.isMe ? nil : input.senderPresence),
+                                                     ring: input.senderRing),
                 sentAt: input.sentAt,
                 onShareFile: actions.onShareFile
             )
