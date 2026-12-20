@@ -54,6 +54,7 @@ import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
+import { PieceTransfer } from './transfer-badge';
 
 /**
  * LES WIDGETS DE MÉDIA DU FIL (#5805, redécoupé #6221 « la grille de
@@ -422,6 +423,8 @@ function VoiceAttachment({
           <AudioRemainingCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} restingFraction={restingFraction} data={VOICE_TIME_DATA} className="flex h-11 items-center" />
         ) : null}
         <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
+        {/* LE TRANSFERT SE LIT SUR LE LECTEUR (#25141) — envoi ou enregistrement de CETTE piste. */}
+        <PieceTransfer attachmentId={attachment.id} placement="inline" />
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
@@ -540,6 +543,7 @@ function FileAttachmentRow({
         {badge}
       </span>
       <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
+      <PieceTransfer attachmentId={attachment.id} placement="inline" />
       {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
     </a>
   );

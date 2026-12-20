@@ -6,6 +6,7 @@ import { anySignal, timeoutSignal } from './abort';
 import { accountOfIdentityKey, deletedAccountOf, ownDeletedAccount } from './account-deleted';
 import { guestAccessEndOf, type GuestAccessEnd } from './guest-access-end';
 import type { RenewalOutcome } from './session-renewal';
+import { xhrFetch, type UploadProgressListener, type XhrFetchInit } from './xhr-fetch';
 
 /**
  * LE CLIENT HTTP RÉEL (#5605, T2) — le transport que `apiConfig`/`session.ts`
@@ -225,6 +226,13 @@ export type HttpRequest = {
    * doit pas disputer le réseau aux requêtes que l'utilisateur attend
    * (#21151). Un navigateur qui ne la connaît pas l'ignore. */
   readonly priority?: RequestPriority;
+  /**
+   * LES OCTETS PARTIS d'un corps `FormData` (#25141) — `fetch` ne rend aucune
+   * progression d'envoi : un appel qui la demande part par `XMLHttpRequest`
+   * (`xhr-fetch.ts`), le reste du transport (renouvellement, enveloppe, 401) est
+   * inchangé. Sans effet sur un corps JSON, trop petit pour se mesurer.
+   */
+  readonly onUploadProgress?: UploadProgressListener;
 };
 
 export type HttpTransportOptions = {
@@ -239,6 +247,8 @@ export type HttpTransportOptions = {
    */
   readonly identity?: () => string | null;
   readonly deviceLocale?: () => string | null;
+  /** La voie des corps `FormData` qui demandent leur progression (#25141) — `XMLHttpRequest` par défaut, injectable par les témoins. */
+  readonly uploadFetchImpl?: (url: string, init: XhrFetchInit, options: { readonly onUploadProgress: UploadProgressListener }) => Promise<Response>;
   /** Notifié sur un 401 PORTANT un crédential, et seulement là. Un 403
    * (interdit) ou un 500 (panne) ne disent rien du jeton courant — et un 401
    * sur un appel qui n'a présenté AUCUN jeton non plus : `POST /auth/login`
@@ -442,6 +452,7 @@ function refusalOf(envelope: Record<string, unknown>): UnauthorizedRefusal {
 
 export function createHttpTransport(options: HttpTransportOptions): HttpTransport {
   const fetchImpl = options.fetchImpl ?? fetch;
+  const uploadFetch = options.uploadFetchImpl ?? xhrFetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   async function request<T>(req: HttpRequest, tries = 0): Promise<ApiResult<T>> {
@@ -484,14 +495,21 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
 
     let response: Response;
     try {
-      response = await fetchImpl(url, {
-        method: req.method,
-        headers,
-        ...(signal !== undefined ? { signal } : {}),
-        ...(req.keepalive === true ? { keepalive: true } : {}),
-        ...(req.priority !== undefined ? { priority: req.priority } : {}),
-        ...(req.body !== undefined ? { body: formBody ?? JSON.stringify(req.body) } : {}),
-      });
+      response =
+        formBody !== undefined && req.onUploadProgress !== undefined
+          ? await uploadFetch(
+              url,
+              { method: req.method, headers, ...(signal !== undefined ? { signal } : {}), body: formBody },
+              { onUploadProgress: req.onUploadProgress },
+            )
+          : await fetchImpl(url, {
+              method: req.method,
+              headers,
+              ...(signal !== undefined ? { signal } : {}),
+              ...(req.keepalive === true ? { keepalive: true } : {}),
+              ...(req.priority !== undefined ? { priority: req.priority } : {}),
+              ...(req.body !== undefined ? { body: formBody ?? JSON.stringify(req.body) } : {}),
+            });
     } catch (error) {
       if (staleForReader()) return NEVER;
       const code = abortCode(error, { callerSignal: req.signal, timeoutSignal });
