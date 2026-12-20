@@ -179,4 +179,33 @@ final class UnifiedMapCardRowModelTests: XCTestCase {
     func test_followedPeople_areTheMountedPersonPages_neverMyCard() {
         XCTAssertEqual(UnifiedMapCardPages.people(in: [me, "awa", "lina"]), ["awa", "lina"])
     }
+
+    // MARK: - Les amis dont je connais la dernière position ont leur page (#25070)
+
+    func test_pages_knownFriendsFollowTheLocatedOnes_inRailOrder() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: ["awa"], known: ["noe", "ines"]), [me, "awa", "noe", "ines"])
+    }
+
+    /// Depuis ma fiche, glisser à gauche mène à l'ami suivant du rail, même s'il n'est pas localisé en direct.
+    func test_swipingLeftFromMyCard_reachesAKnownFriend_whenNobodyIsLive() {
+        let pages = UnifiedMapCardPages.ids(people: [], known: ["noe"])
+
+        XCTAssertEqual(UnifiedMapCardRow.settledId(scrolled: stride, metrics: metrics, rail: pages), "noe")
+    }
+
+    func test_pages_aFriendLiveAndKnown_hasOnePage_andMyIdNeverRepeats() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: ["awa"], known: ["awa", me, "noe", "noe"]), [me, "awa", "noe"])
+    }
+
+    func test_settled_onAKnownFriend_asksForHisLastPosition() {
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: "noe", known: ["noe"]), .known("noe"))
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: "awa", known: ["noe"]), .person("awa"))
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: me, known: ["noe"]), .me)
+    }
+
+    func test_centered_aKnownFriendShownInTheRow_staysCentered() {
+        let pages = UnifiedMapCardPages.ids(people: ["awa"], known: ["noe"])
+
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: "noe", in: pages), "noe")
+    }
 }
