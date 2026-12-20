@@ -72,8 +72,15 @@ export type SharedLocationKv = {
   /**
    * La COMPARAISON-ÉCRITURE (#25016) : si la valeur rangée vaut exactement `expected` (`null` : clé absente),
    * range `next` (ou efface la clé si `next` vaut `null`) et rend `true` ; sinon ne touche à rien et rend `false`.
+   * Avec `barredBy` (#25076), une clé du même créneau dont la seule PRÉSENCE refuse l'écriture : la pierre tombale
+   * qu'une purge pose avant d'effacer.
    */
-  swap(key: string, expected: string | null, next: { readonly value: string; readonly ttlSeconds: number } | null): Promise<boolean>;
+  swap(
+    key: string,
+    expected: string | null,
+    next: { readonly value: string; readonly ttlSeconds: number } | null,
+    options?: { readonly barredBy?: string },
+  ): Promise<boolean>;
 };
 
 const CLAIM = `
@@ -105,6 +112,7 @@ end
 return previous`;
 
 const SWAP = `
+if KEYS[2] and redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
 local current = redis.call('GET', KEYS[1])
 if ARGV[1] == '1' then
   if current ~= ARGV[2] then return 0 end
@@ -181,10 +189,11 @@ export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
     unhold: async (key, members) => {
       if (members.length > 0) await redis.zrem(key, ...members);
     },
-    swap: async (key, expected, next) => {
+    swap: async (key, expected, next, options) => {
       const expecting = expected === null ? ['0', ''] : ['1', expected];
       const writing = next === null ? ['0', '', '0'] : ['1', next.value, String(next.ttlSeconds)];
-      return (await redis.eval(SWAP, 1, key, ...expecting, ...writing)) === 1;
+      const keys = options?.barredBy === undefined ? [key] : [key, options.barredBy];
+      return (await redis.eval(SWAP, keys.length, ...keys, ...expecting, ...writing)) === 1;
     },
   };
 }

@@ -1,7 +1,8 @@
 /**
  * #25016 — la COMPARAISON-ÉCRITURE du magasin du partage sur un `redis-server` RÉEL. Le double en mémoire compare
  * deux chaînes JavaScript ; seul Redis dit ce que le script Lua fait d'une clé absente (`GET` y rend `false`, pas
- * `nil`), d'une valeur attendue qui ne correspond pas, et de la durée de vie qu'il pose.
+ * `nil`), d'une valeur attendue qui ne correspond pas, de la durée de vie qu'il pose, et de la pierre tombale qui
+ * refuse l'écriture d'un compte purgé (#25076).
  *
  * @jest-environment node
  */
@@ -63,5 +64,18 @@ describeWithRedisServer('la comparaison-écriture des jetons d’Activité sur u
     expect(await kv.swap(CLE, 'v2', null)).toBe(false);
     expect(await kv.swap(CLE, 'v3', null)).toBe(true);
     expect(await redis.exists(CLE)).toBe(0);
+  });
+
+  it('#25076 — une pierre tombale présente refuse l’écriture, même attendue juste ; absente, elle ne gêne rien', async () => {
+    const kv = redisSharedLocationKv(redis);
+    const TOMBE = 'shared-location-la-purged:{6300000000000000000000f1}';
+    await redis.del(CLE, TOMBE);
+    expect(await kv.swap(CLE, null, { value: 'v1', ttlSeconds: 60 }, { barredBy: TOMBE })).toBe(true);
+    await redis.set(TOMBE, '1', 'EX', 60);
+    await redis.del(CLE);
+    expect(await kv.swap(CLE, null, { value: 'v2', ttlSeconds: 60 }, { barredBy: TOMBE })).toBe(false);
+    expect(await redis.exists(CLE)).toBe(0);
+    expect(await kv.swap(CLE, null, { value: 'v2', ttlSeconds: 60 })).toBe(true);
+    await redis.del(CLE, TOMBE);
   });
 });
