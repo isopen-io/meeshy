@@ -114,6 +114,38 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
                        ProfileWhereStamp.justNow.text(now: t0))
     }
 
+    /// Un Sang garde sa position au serveur : son dernier relevé se date en jour et heure (#25070).
+    func test_whereAndWhen_aBloodReadingOlderThanAnHour_saysTheDayAndTime() {
+        let model = card(pin(circle: .blood))
+        let now = t0.addingTimeInterval(26 * 3_600)
+
+        XCTAssertEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: now),
+                       "Bastille · \(LocationDayTime.text(t0, now: now))")
+    }
+
+    func test_whereAndWhen_aBloodReadingOfMinutes_keepsTheRelativeAge() {
+        let model = card(pin(circle: .blood))
+        let now = t0.addingTimeInterval(11 * 60)
+
+        XCTAssertEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: now),
+                       "Bastille · \(ProfileWhereStamp.minutesAgo(11).text(now: now))")
+    }
+
+    func test_whereAndWhen_aFriendsOldReading_neverSaysTheDayAndTime() {
+        let model = card(pin(circle: .friend))
+        let now = t0.addingTimeInterval(26 * 3_600)
+
+        XCTAssertNotEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: now),
+                          "Bastille · \(LocationDayTime.text(t0, now: now))")
+    }
+
+    func test_knownAge_bloodSaysTheDayAndTime_othersTheRelativeAge() {
+        let now = t0.addingTimeInterval(26 * 3_600)
+
+        XCTAssertEqual(UnifiedMapKnownCopy.age(at: t0, now: now, isBlood: true), LocationDayTime.text(t0, now: now))
+        XCTAssertEqual(UnifiedMapKnownCopy.age(at: t0, now: now, isBlood: false), LocationKnownAge.text(since: t0, now: now))
+    }
+
     func test_whereAndWhen_neverSaysTheLiveSentence() {
         let model = card(pin(circle: .friend))
         let now = t0.addingTimeInterval(12)

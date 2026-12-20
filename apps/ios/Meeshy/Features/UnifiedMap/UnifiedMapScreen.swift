@@ -112,6 +112,8 @@ struct UnifiedMapStageView: View {
     /// La hauteur de la carte et celle qu'occupe ma fiche ouverte : la réserve du bas se mesure (#22231).
     @State private var mapHeight: Double = 0
     @State private var selfCardHeight: Double = 0
+    /// La page d'un ami connu, arrêtée au centre de la rangée (#25070).
+    @State private var rowKnownId: String?
     /// Où s'ouvre une zone : en feuille, ou en panneau à droite quand la carte garde sa place (#22663).
     @State private var zonePlacement = UnifiedMapZonePlacement.sheet
 
@@ -259,7 +261,8 @@ struct UnifiedMapStageView: View {
 
     /// Ma pastille est choisie quand ma fiche est ouverte (#24115).
     private var railEntries: [UnifiedMapRailEntry] {
-        let selected = model.selectedPersonId ?? openKnownId ?? (mounted.showsSelfCard ? UnifiedMapRailModel.meId : nil)
+        let selected = model.selectedPersonId ?? openKnownId ?? rowKnownId
+            ?? (mounted.showsSelfCard ? UnifiedMapRailModel.meId : nil)
         return UnifiedMapRailModel.entries(rail: model.rail, known: UnifiedMapRailModel.knownOrder(knownLive.shownKnown),
                                            ended: people.ended.map(\.id), selected: selected)
     }
@@ -321,12 +324,11 @@ struct UnifiedMapStageView: View {
     /// est la réserve du cadrage (#22231).
     private var cardRow: some View {
         UnifiedMapPersonCardRow(
-            cards: railCards, faces: faces, selectedId: centeredPage,
+            cards: railCards, known: knownPageIds, faces: faces, selectedId: centeredPage,
             onSettle: { settle in settled(settle) },
             onDismiss: { foldCardRow() },
-            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie) {
-                selfCard
-            }
+            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie,
+            myCard: { selfCard }, knownCard: { knownCard($0, isPage: true) })
             .padding(.bottom, UnifiedMapSizing.cardPadding)
             .background {
                 GeometryReader { row in
@@ -337,22 +339,26 @@ struct UnifiedMapStageView: View {
             }
     }
 
-    /// La page au centre : la personne choisie, sinon ma fiche.
+    /// La page au centre : la personne choisie, sinon l'ami connu arrêté au centre, sinon ma fiche.
     private var centeredPage: String {
-        UnifiedMapCardPages.centered(selected: mounted.showsCards ? model.selectedPersonId : nil,
-                                     in: UnifiedMapCardPages.ids(people: railCards.map(\.id)))
+        UnifiedMapCardPages.centered(selected: mounted.showsCards ? model.selectedPersonId : rowKnownId,
+                                     in: UnifiedMapCardPages.ids(people: railCards.map(\.id), known: knownPageIds))
     }
 
     private func settled(_ settle: UnifiedMapCardSettle) {
         switch settle {
         case .me: openSelf(springs: true)
-        case .person(let personId): model.swiped(to: personId)
+        case .person(let personId):
+            rowKnownId = nil
+            model.swiped(to: personId)
+        case .known(let userId): showKnownPage(userId)
         }
     }
 
     /// Tirer la rangée vers le bas rend la carte : plus personne de choisi, ma fiche repliée en sa poignée.
     private func foldCardRow() {
         model.deselect()
+        rowKnownId = nil
         selfPanel = .folded
     }
 
@@ -477,8 +483,24 @@ struct UnifiedMapStageView: View {
         actions.sheet = .known(userId: userId)
     }
 
+    /// Les amis connus qui ont leur page dans la rangée, dans l'ordre du rail : ceux dont l'épingle se peint.
+    private var knownPageIds: [String] {
+        let pinned = Set(knownPins.map(\.id))
+        return UnifiedMapRailModel.knownOrder(knownLive.shownKnown).filter(pinned.contains)
+    }
+
+    /// Glisser jusqu'à un ami connu : la carte se pose sur sa dernière position, sa page reste dans la rangée.
+    private func showKnownPage(_ userId: String) {
+        guard let pin = knownPins.first(where: { $0.id == userId }) else { return }
+        model.deselect()
+        rowKnownId = userId
+        selfPanel = .open
+        camera.knownChosen(UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude),
+                           bottomClearance: selfCardClearance, reduceMotion: reducesMotion)
+    }
+
     @ViewBuilder
-    private func knownCard(_ userId: String) -> some View {
+    private func knownCard(_ userId: String, isPage: Bool = false) -> some View {
         if let pin = knownPins.first(where: { $0.id == userId }) {
             let reach = actions.handlers(for: userId)
             UnifiedMapKnownCard(
@@ -487,7 +509,8 @@ struct UnifiedMapStageView: View {
                 onAsk: { Task { await LocationAskGestures.ask(userId) } },
                 onWrite: reach.onWrite.map { write in { actions.sheet = nil; write() } },
                 onCall: reach.onCall.map { call in { actions.sheet = nil; call() } },
-                onWithdraw: { actions.sheet = nil; Task { await LocationAskGestures.withdraw(userId) } })
+                onWithdraw: { actions.sheet = nil; Task { await LocationAskGestures.withdraw(userId) } },
+                isBlood: bloodIds.contains(userId), isPage: isPage)
         }
     }
 
@@ -527,6 +550,7 @@ struct UnifiedMapStageView: View {
     /// en ressort quand on y arrive en balayant les fiches. Sans position connue, le toucher la demande d'abord.
     private func openSelf(springs: Bool = false) {
         model.deselect()
+        rowKnownId = nil
         selfPanel = .open
         guard let me = model.myPosition else {
             locate()
