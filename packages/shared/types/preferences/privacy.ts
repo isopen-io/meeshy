@@ -12,6 +12,17 @@ export const PrivacyPreferenceSchema = z.object({
   showReadReceipts: z.boolean().default(true),
   showTypingIndicator: z.boolean().default(true),
 
+  // MODE FANTÔME (#25120, directive porteur 2026-12-20) — quatre traces de plus,
+  // RÉCIPROQUES. SANS défaut stocké : un défaut écrirait `true` à la première
+  // écriture de la catégorie et romprait l'héritage qui reproduit le
+  // comportement d'avant (remise ← `showReadReceipts`, présence dans la
+  // conversation ← `showOnlineStatus`, consommation d'un média ← lecture).
+  // Lues par `sharesTrace` (`utils/trace-visibility.ts`), jamais à la main.
+  showDeliveryReceipts: z.boolean().optional(),
+  showStoryViews: z.boolean().optional(),
+  showConversationPresence: z.boolean().optional(),
+  showMediaConsumption: z.boolean().optional(),
+
   // Réciprocité de la source des transferts — OPT-OUT (défaut `true`).
   // Bilatérale : la source d'un transfert n'est servie que si son AUTEUR et
   // son LECTEUR l'autorisent tous deux. Un seul refus masque, dans les deux

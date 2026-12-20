@@ -28,7 +28,6 @@
  * reste un fait écrit, jamais un angle mort. Un dénombrement qui tairait sa
  * propre frontière serait la version « garde locale sur défaut global » que
  * cette famille de gardes existe pour éviter.
- *
  * @jest-environment node
  */
 
@@ -550,6 +549,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       'Global pour proposer des personnes à suivre, jamais un contenu servi. ' +
       "Le masquage personnel porte sur l'historique affiché, pas sur qui parle.",
   },
+  'traces/storyViewTrace.ts': { kind: 'exempt', reads: 1, why: "Mode fantôme (#25120) : ne lit que les `senderId` des réponses en message à une story, pour savoir qui y a réagi ; aucun contenu servi. Effacer son historique ne défait pas qu'on ait répondu." },
   'relations/pairHistory.ts': { kind: 'exempt', reads: 1, why: "« Notre histoire » (#19378) : des DATES et un comptage, jamais un contenu servi — effacer son historique ne défait pas qu'on se soit parlé." },
   'posts/directContactVisibility.ts': {
     kind: 'exempt', reads: 1,

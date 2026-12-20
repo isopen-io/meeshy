@@ -333,7 +333,9 @@ export function registerMessagesAdvancedReadRoutes(
       // qu'au résumé ; il y manquait entièrement.
       const visibleParticipantIds = new Set(
         (await readStatusService.filterReadReceiptVisible(
-          messages.flatMap(message => message.statusEntries.map(entry => entry.participant))
+          messages.flatMap(message => message.statusEntries.map(entry => entry.participant)),
+          // Mode fantôme (#25120) — réciprocité : un lecteur qui tait ses accusés ne lit que les siens.
+          { viewerUserId: authRequest.authContext.isAnonymous ? null : authRequest.authContext.userId }
         )).map(participant => participant.id)
       );
 

@@ -194,7 +194,7 @@ async function broadcastWith(options: {
       io: { to: (room: string) => chain(room) } as any,
       prisma,
       readStatusService,
-      privacyPreferencesService: { shouldShowReadReceipts: async () => true },
+      privacyPreferencesService: { shouldShowReadReceipts: async () => true, readersWithholdingTrace: async () => new Set<string>() },
       ...(options.withBridge === false
         ? {}
         : { bridgeService: new ConversationBridgeService(prisma) }),
