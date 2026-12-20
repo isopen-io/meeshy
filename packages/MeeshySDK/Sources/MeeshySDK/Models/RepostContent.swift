@@ -22,7 +22,7 @@ public struct RepostContent: Identifiable, Sendable {
     /// Mood emoji of the reposted STATUS (nil for non-status sources). Lets the
     /// feed quote-block render the mood instead of an empty body.
     public let moodEmoji: String?
-    public let storyEffects: StoryEffects?
+    @HeapBoxed public var storyEffects: StoryEffects?
     /// Une scène était servie, mais ce client n'a pas su la lire (schéma plus
     /// récent, champ malformé) : `storyEffects` vaut alors `nil` sans que la
     /// publication soit simple. Ce qui exige une preuve de simplicité (le
