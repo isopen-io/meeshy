@@ -58,6 +58,14 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         }
 
         var lastPoint: E2EELiveLocationPointReception? { lock.withLock { pointReceptions.last } }
+        /// Les arrêts que Bob a admis.
+        var stopsReceived: Int {
+            lock.withLock {
+                keyReceptions.filter { reception in
+                    if case .stopped? = reception { return true } else { return false }
+                }.count
+            }
+        }
         /// Les clés qu'Alice a mises sur le fil, perdues ou refusées par Bob comprises : ce qui QUITTE son appareil.
         var keysDelivered: Int { lock.withLock { keysSent } }
 
@@ -105,8 +113,12 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         private let lock = NSLock()
         private var armed = false
         private var contended = false
+        private var draws = 0
 
         init(_ real: E2EELiveLocationSenderKeys) { self.real = real }
+
+        /// Les numéros demandés au coffre (`nextEpoch`), refusés compris.
+        var numbersDrawn: Int { lock.withLock { draws } }
 
         func failNextForget() { lock.withLock { armed = true } }
         func contendNextDistribution() { lock.withLock { contended = true } }
@@ -120,7 +132,10 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
             try real.forget(distributionId: distributionId, of: author)
         }
 
-        func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? { try real.nextEpoch(of: shareId, by: author) }
+        func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? {
+            lock.withLock { draws += 1 }
+            return try real.nextEpoch(of: shareId, by: author)
+        }
         func distribution(for epoch: E2EELiveLocationEpochKey, keeping sealing: E2EELiveLocationEpochKey?) throws -> Data {
             let contends = lock.withLock { () -> Bool in
                 defer { contended = false }
@@ -489,21 +504,35 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(try bench.aliceRows(.liveLocationEpochMark).count, 1, "la pierre tombale reste au coffre")
     }
 
-    /// #25065 : un partage qui a tiré son plafond de numéros ne distribue plus rien, même sous une instance neuve. Mutation
-    /// qui le fait tomber : aucun plafond (la clé `maxEpochsPerShare` partirait vers Bob).
-    func test_aShareThatReachedItsEpochCap_distributesNoKey_andEnds() async throws {
+    /// #25065 : un partage qui a tiré son plafond de numéros ne distribue plus rien, même sous une instance neuve. Étendu
+    /// pour #25098 (constat F-a) : il s'arrête comme un arrêt. Ses clés s'effacent, sa pierre tombale refuse tout numéro
+    /// après une relance, Bob reçoit l'arrêt, et le point suivant ne rouvre pas le coffre. Mutations qui le font tomber :
+    /// aucun plafond (la clé `maxEpochsPerShare` partirait vers Bob) ; l'ancien `current = nil` sans arrêt (la dernière
+    /// clé reste au coffre, Bob attend, chaque point tire de nouveau un numéro).
+    func test_aShareThatReachedItsEpochCap_distributesNoKey_andStopsLikeAStop() async throws {
         let bench = try makeBench()
         let last = LiveLocationTestShare.epochKey(
             distributionId: LiveLocationTestShare.distributionId(), epoch: E2EELiveLocationEpochPolicy.maxEpochsPerShare - 1, window: Self.window
         )
         _ = try bench.keys().distribution(for: last, keeping: nil)
-        let sender = bench.sender()
+        let keys = FaultyKeys(bench.keys())
+        let sender = bench.sender(keys: keys)
 
         let outcome = try await sender.send(Bench.fix)
+        bench.move(by: Self.retryDelay)
+        let after = try await sender.send(Bench.fix)
 
         XCTAssertEqual(outcome, .skipped(.ended))
+        XCTAssertEqual(after, .skipped(.ended))
         XCTAssertEqual(bench.bob.keysDelivered, 0)
         XCTAssertNil(bench.bob.lastPoint)
+        XCTAssertEqual(bench.bob.stopsReceived, 1, "Bob est prévenu que le partage s'arrête")
+        XCTAssertEqual(try bench.aliceRows(.senderKey), [], "la dernière clé s'efface")
+        XCTAssertEqual(keys.numbersDrawn, 1, "le point suivant ne rouvre pas le coffre")
+        let author = LiveLocationTestShare.author(Self.alice, Self.aliceDevice)
+        XCTAssertThrowsError(try bench.keys().nextEpoch(of: LiveLocationTestShare.shareId, by: author)) { error in
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .shareStopped, "la pierre tombale tient après une relance")
+        }
     }
 
     /// #25003 (constat R6) : une marque d'époque illisible arrête la distribution (repli fermé). Le partage ne tire plus

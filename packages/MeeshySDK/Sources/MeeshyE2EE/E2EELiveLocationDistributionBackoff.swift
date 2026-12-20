@@ -4,8 +4,13 @@ import Foundation
 /// pendant un préavis ou une rotation, CHAQUE point créait, scellait et postait une clé neuve, et une passerelle qui
 /// accepte puis lève remplissait la boîte du destinataire, chaque clé y laissant une marque de signal gardée 37 jours.
 ///
-/// Après le n-ième échec consécutif, aucune tentative ne part avant `firstDelayMs × 2^(n−1)`, plafonné à `maxDelayMs`.
-/// Un succès remet le compte à zéro. Une horloge qui recule sous l'instant de l'échec ne prolonge jamais l'attente.
+/// Après le n-ième échec, aucune tentative ne part avant `firstDelayMs × 2^(n−1)`, plafonné à `maxDelayMs`. Un échec est
+/// une remise ratée, ou le remplacement d'une clé distribuée il y a moins de `maxDelayMs` (#25097).
+///
+/// Le délai ne se relâche qu'avec le TEMPS, jamais sur une issue que la passerelle affirme (#25097) : un palier par
+/// `maxDelayMs` écoulé sans échec. Une remise ou un relais réussis ne le remettent donc pas à zéro, et une passerelle
+/// hostile ne fait jamais tirer plus de deux numéros par `maxDelayMs` en régime établi. Une horloge qui recule sous
+/// l'instant de l'échec ne prolonge jamais l'attente et ne relâche rien.
 struct E2EELiveLocationDistributionBackoff: Equatable, Sendable {
     static let firstDelayMs: Int64 = 2_000
     static let maxDelayMs: Int64 = 64_000
@@ -26,12 +31,13 @@ struct E2EELiveLocationDistributionBackoff: Equatable, Sendable {
     }
 
     mutating func failed(at now: Int64) {
-        failures = min(failures + 1, Self.maxDoublings + 1)
+        failures = min(relaxed(at: now) + 1, Self.maxDoublings + 1)
         failedAt = now
     }
 
-    mutating func succeeded() {
-        failures = 0
-        failedAt = nil
+    /// Les échecs qui comptent encore à `now` : un de moins par `maxDelayMs` écoulé depuis le dernier.
+    func relaxed(at now: Int64) -> Int {
+        guard let failedAt, now > failedAt else { return failures }
+        return max(failures - Int(min((now - failedAt) / Self.maxDelayMs, Int64(Self.maxDoublings + 1))), 0)
     }
 }

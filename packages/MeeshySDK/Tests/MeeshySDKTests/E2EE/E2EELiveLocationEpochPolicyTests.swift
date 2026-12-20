@@ -89,8 +89,10 @@ struct E2EELiveLocationEpochPolicyTests {
     }
 
     /// #25003 (constat R5) : le délai entre deux tentatives de distribution part de 2 s, double à chaque échec, plafonne à
-    /// 64 s, ne se prolonge pas quand l'horloge recule, et repart du premier palier après un succès.
-    @Test func theDistributionBackoff_doublesFromTwoSeconds_capsAtSixtyFour_andASuccessResetsIt() {
+    /// 64 s et ne se prolonge pas quand l'horloge recule. Réécrit pour #25097 : aucun succès ne le remet à zéro ; il se
+    /// relâche d'un palier par 64 s sans échec, et une horloge qui recule ne relâche rien. Mutations qui le font tomber :
+    /// un délai qui ne se relâche jamais, ou qui se relâche en entier d'un coup.
+    @Test func theDistributionBackoff_doublesFromTwoSeconds_capsAtSixtyFour_andRelaxesOneStepPerSixtyFourSeconds() {
         var backoff = E2EELiveLocationDistributionBackoff()
         #expect(backoff.allowsAttempt(at: Self.start))
         var delays: [Int64] = []
@@ -102,10 +104,16 @@ struct E2EELiveLocationEpochPolicyTests {
         #expect(!backoff.allowsAttempt(at: Self.start + 63_999))
         #expect(backoff.allowsAttempt(at: Self.start + 64_000))
         #expect(backoff.allowsAttempt(at: Self.start - 1), "une horloge qui recule ne prolonge pas l'attente")
-        backoff.succeeded()
-        #expect(backoff.allowsAttempt(at: Self.start))
-        backoff.failed(at: Self.start)
-        #expect(backoff.delayMs == 2_000)
+        let step = E2EELiveLocationDistributionBackoff.maxDelayMs
+        #expect(backoff.relaxed(at: Self.start + step - 1) == 6)
+        #expect(backoff.relaxed(at: Self.start + 2 * step - 1) == 5)
+        #expect(backoff.relaxed(at: Self.start - step) == 6, "une horloge qui recule ne relâche rien")
+        backoff.failed(at: Self.start + 4 * step)
+        #expect(backoff.delayMs == 8_000, "quatre paliers relâchés, puis un échec : le troisième palier")
+        backoff.failed(at: Self.start + 4 * step + 1_000)
+        #expect(backoff.delayMs == 16_000)
+        backoff.failed(at: Self.start + 20 * step)
+        #expect(backoff.delayMs == 2_000, "après assez de temps sans échec, le délai repart du premier palier")
     }
 
     /// #25000 : au-delà de la borne, la plus ancienne (celle que l'auteur scelle encore) et la plus récente restent ;
