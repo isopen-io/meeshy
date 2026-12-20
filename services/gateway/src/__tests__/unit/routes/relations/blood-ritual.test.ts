@@ -1,6 +1,6 @@
 /**
  * #13933 — le rituel du Sang : un jeton synchronisé, une fenêtre courte, une double
- * confirmation, un consentement feature par feature — pour tous les âges.
+ * confirmation, et l'accord à tout ce que le Sang ouvre (#25261) — pour tous les âges.
  *
  * @jest-environment node
  */
@@ -40,7 +40,8 @@ jest.mock('../../../../services/sharedLocation/sharedLocationDeps', () => ({
 }));
 
 import { relationsRoutes } from '../../../../routes/relations';
-import { pointVeilOf, ownersHidingFrom } from '../../../../services/bloodLocation/bloodLocationVeil';
+import { pointVeilOf, ownersHidingFrom, readersSparedByGlobalGhost } from '../../../../services/bloodLocation/bloodLocationVeil';
+import { bloodLockStateBetween } from '../../../../services/relations/bloodLock';
 import { messagingWorld, table, type Row } from '../../../helpers/messaging-circle-world';
 import { lowerPair } from '../../../../services/relations/userRelationWriter';
 import { RELATION_RITUAL_SHARE_WITHDRAWN_AT } from '@meeshy/shared/types/relation-person-settings';
@@ -54,6 +55,9 @@ const LOW = MOI < AUTRE ? MOI : AUTRE;
 const HIGH = MOI < AUTRE ? AUTRE : MOI;
 const PREFIXE = '/api/v1/relations';
 const REQUETE = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+/** L'accord au palier courant : la seule confirmation qui scelle un Sang (#25261). */
+const PALIER = { acceptsBloodBundle: true, version: BLOOD_BUNDLE_VERSION };
+/** Les quatre interrupteurs d'un client qui ne montre pas la liste : ils ne scellent rien (#25261). */
 const TOUS = { listeningTitle: true, locationLive: true, locationHistory: true, locationProximity: true };
 
 const pret = (extra: AppOptions = {}): AppOptions => ({
@@ -121,7 +125,7 @@ describe('#13933 — le jeton : démarrer et rejoindre', () => {
 
   it.each(['hold', 'confirm'])('%s sans start préalable : RELATION_RITUAL_INVALID', async (phase) => {
     const app = await appli();
-    const res = await moi(app, { phase, token: 'x'.repeat(24), consents: TOUS });
+    const res = await moi(app, { phase, token: 'x'.repeat(24), consents: PALIER });
     await app.close();
 
     expect(res.status).toBe(409);
@@ -209,7 +213,7 @@ describe('#13933 — tenir l’écran ensemble', () => {
     const app = await appli();
     const { token } = (await moi(app, { phase: 'start' })).body.data;
     await moi(app, { phase: 'hold', token });
-    const res = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const res = await moi(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(res.status).toBe(409);
@@ -222,7 +226,7 @@ describe('#13933 — tenir l’écran ensemble', () => {
     const { token } = await jusquAuxDeuxHolds(app);
     avance(16_000);
     await moi(app, { phase: 'hold', token });
-    const res = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const res = await moi(app, { phase: 'confirm', token, consents: PALIER });
     const apres = await autre(app, { phase: 'hold', token });
     await app.close();
 
@@ -235,11 +239,11 @@ describe('#13933 — tenir l’écran ensemble', () => {
   });
 });
 
-describe('#13933 — la double confirmation et le consentement feature par feature', () => {
+describe('#13933 — la double confirmation, et l’accord à tout ce que le Sang ouvre (#25261)', () => {
   it('une seule confirmation n’élève rien : le lien reste Proche', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    const res = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const res = await moi(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(res.status).toBe(200);
@@ -251,8 +255,8 @@ describe('#13933 — la double confirmation et le consentement feature par featu
   it('les DEUX confirment : demande acceptée, deux accords à Sang, consentements écrits pour chacun', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    const fin = await autre(app, { phase: 'confirm', token, consents: { ...TOUS, locationLive: false } });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    const fin = await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(fin.status).toBe(200);
@@ -261,14 +265,14 @@ describe('#13933 — la double confirmation et le consentement feature par featu
     expect(app.store.friendRequests()[0]).toMatchObject({ status: 'accepted' });
     expect(app.consents).toHaveLength(2);
     expect(app.consents.find((c) => c.ownerId === MOI)).toMatchObject({ otherId: AUTRE, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true });
-    expect(app.consents.find((c) => c.ownerId === AUTRE)).toMatchObject({ otherId: MOI, locationShared: false, proximityShared: true });
+    expect(app.consents.find((c) => c.ownerId === AUTRE)).toMatchObject({ otherId: MOI, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true });
   });
 
   it('émet relation:ritual-completed et relation:level-raised aux DEUX, avec l’identifiant de l’autre', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     for (const event of ['relation:ritual-completed', 'relation:level-raised']) {
@@ -282,25 +286,13 @@ describe('#13933 — la double confirmation et le consentement feature par featu
   it('#16987 — le Sang scellé rejoue la projection de la position partagée de la paire, une fois, et seulement à l’achèvement', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
     expect(rejeuPosition).not.toHaveBeenCalled();
-    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(rejeuPosition).toHaveBeenCalledTimes(1);
     expect(rejeuPosition.mock.calls[0][1]).toMatchObject({ userA: AUTRE, userB: MOI });
-  });
-
-  it('refuser un partage ne bloque pas le Sang : il est enregistré à faux, par feature', async () => {
-    const app = await appli();
-    const { token } = await jusquAuxDeuxHolds(app);
-    const refus = { listeningTitle: false, locationLive: false, locationHistory: false, locationProximity: false };
-    await moi(app, { phase: 'confirm', token, consents: refus });
-    await autre(app, { phase: 'confirm', token, consents: refus });
-    await app.close();
-
-    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'BLOOD', grantedByHigh: 'BLOOD' });
-    expect(app.consents.every((c) => c.listeningTitleShared === false && c.locationShared === false && c.locationHistoryShared === false && c.proximityShared === false)).toBe(true);
   });
 
   it.each([
@@ -311,7 +303,7 @@ describe('#13933 — la double confirmation et le consentement feature par featu
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
     const res = await moi(app, { phase: 'confirm', token, ...(consents === undefined ? {} : { consents }) });
-    const ensuite = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    const ensuite = await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(res.status).toBe(400);
@@ -324,8 +316,8 @@ describe('#13933 — la double confirmation et le consentement feature par featu
     const app = await appli(pret({ naissances: { [MOI]: new Date('2012-03-04'), [AUTRE]: new Date('1988-01-01') } }));
     const { token } = await jusquAuxDeuxHolds(app);
     const sans = await moi(app, { phase: 'confirm', token });
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    const fin = await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(sans.body.code).toBe('RELATION_CONSENT_REQUIRED');
@@ -335,8 +327,8 @@ describe('#13933 — la double confirmation et le consentement feature par featu
   it('confirmer deux fois de suite n’achève pas le rituel à soi seul', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    const encore = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    const encore = await moi(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(encore.body.data).toMatchObject({ completed: false });
@@ -346,8 +338,8 @@ describe('#13933 — la double confirmation et le consentement feature par featu
   it('un rituel achevé ne se rejoue pas : le jeton est consommé', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    await autre(app, { phase: 'confirm', token, consents: PALIER });
     const encore = await moi(app, { phase: 'hold', token });
     await app.close();
 
@@ -357,10 +349,10 @@ describe('#13933 — la double confirmation et le consentement feature par featu
   it('la demande qui ne s’accepte plus à l’achèvement (course) n’enregistre RIEN : ni Sang, ni consentement', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
     jest.spyOn(app.prisma.friendRequest as { update: (args: unknown) => Promise<unknown> }, 'update')
       .mockRejectedValueOnce(Object.assign(new Error('déjà tranchée'), { code: 'P2025' }));
-    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    const fin = await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(fin.status).toBe(409);
@@ -372,8 +364,8 @@ describe('#13933 — la double confirmation et le consentement feature par featu
   it('solde la notification de demande du RECEVEUR : elle ne propose plus d’accepter un Sang déjà scellé', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(app.notifier.markFriendRequestNotificationsAsRead).toHaveBeenCalledWith(AUTRE, REQUETE);
@@ -382,8 +374,8 @@ describe('#13933 — la double confirmation et le consentement feature par featu
   it('ne notifie personne par une notification persistée : le rituel parle par ses événements', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(app.notifier.createSystemNotification).not.toHaveBeenCalled();
@@ -404,8 +396,8 @@ describe('#14924 — course rituel ↔ baisse : un Sang qui tombe pendant l’é
       }
       return upsert(args);
     };
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    const fin = await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(fin.status).toBe(200);
@@ -427,8 +419,8 @@ describe('#14924 — course rituel ↔ baisse : un Sang qui tombe pendant l’é
       }
       return upsert(args);
     };
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     const dates = Object.values(RELATION_RITUAL_SHARE_WITHDRAWN_AT);
@@ -447,8 +439,8 @@ describe('#14924 — course rituel ↔ baisse : un Sang qui tombe pendant l’é
       }
       return upsert(args);
     };
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    const fin = await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(fin.status).toBe(200);
@@ -460,8 +452,6 @@ describe('#14924 — course rituel ↔ baisse : un Sang qui tombe pendant l’é
 });
 
 describe('#20362 — le rituel recueille UN accord, celui du palier entier, versionné', () => {
-  const PALIER = { acceptsBloodBundle: true, version: BLOOD_BUNDLE_VERSION };
-
   it('l\'accord au palier s\'écrit daté et versionné pour chacun, avec les partages du rituel ouverts', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
@@ -478,17 +468,17 @@ describe('#20362 — le rituel recueille UN accord, celui du palier entier, vers
     }
   });
 
-  it('un ancien client (quatre booléens) achève le rituel sans accord au palier : ses refus restent écrits (C4)', async () => {
+  it('#25261 — un ancien client qui garde un partage fermé n’achève pas le rituel face à l’accord au palier : 400, rien d’écrit, pas même l’accord de l’autre', async () => {
     const app = await appli();
     const { token } = await jusquAuxDeuxHolds(app);
     await moi(app, { phase: 'confirm', token, consents: PALIER });
     const fin = await autre(app, { phase: 'confirm', token, consents: { ...TOUS, locationLive: false } });
     await app.close();
 
-    expect(fin.body.data).toMatchObject({ completed: true });
-    const ancien = app.consents.find((c) => c.ownerId === AUTRE);
-    expect(ancien).toMatchObject({ locationShared: false, proximityShared: true });
-    expect(ancien?.bloodBundleAcceptedAt ?? null).toBeNull();
+    expect([fin.status, fin.body.code]).toEqual([400, 'RELATION_CONSENT_REQUIRED']);
+    expect(app.consents).toEqual([]);
+    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'CLOSE', grantedByHigh: 'CLOSE' });
+    expect(app.store.friendRequests()[0]).toMatchObject({ status: 'pending' });
   });
 
   it('une version périmée ou un accord refusé ne confirme pas : 409 RELATION_BLOOD_BUNDLE_OUTDATED, 400 RELATION_CONSENT_REQUIRED', async () => {
@@ -502,17 +492,17 @@ describe('#20362 — le rituel recueille UN accord, celui du palier entier, vers
     expect([refus.status, refus.body.code]).toEqual([400, 'RELATION_CONSENT_REQUIRED']);
   });
 
-  it('un rituel confirmé en v1 efface un accord au palier antérieur : une acceptation périmée ne survit pas au nouveau rituel', async () => {
-    const ancien = { ownerId: AUTRE, otherId: MOI, bloodBundleAcceptedAt: new Date('2026-11-01T00:00:00.000Z'), bloodBundleVersion: BLOOD_BUNDLE_VERSION };
+  it('un nouveau rituel confirmé en quatre « oui » réécrit l’accord à sa propre date : une acceptation d’un rituel passé ne survit pas', async () => {
+    const ancien = { ownerId: AUTRE, otherId: MOI, bloodBundleAcceptedAt: new Date('2026-11-01T00:00:00.000Z'), bloodBundleVersion: '2020-01-01' };
     const app = await appli(pret({ reglages: [ancien] }));
     const { token } = await jusquAuxDeuxHolds(app);
     await moi(app, { phase: 'confirm', token, consents: PALIER });
-    const fin = await autre(app, { phase: 'confirm', token, consents: { ...TOUS, locationLive: false } });
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
     await app.close();
 
     expect(fin.body.data).toMatchObject({ completed: true });
     const ligne = app.reglages().find((r) => r.ownerId === AUTRE && r.otherId === MOI);
-    expect(ligne).toMatchObject({ locationShared: false, bloodBundleAcceptedAt: null, bloodBundleVersion: null });
+    expect(ligne).toMatchObject({ locationShared: true, bloodBundleAcceptedAt: NOW, bloodBundleVersion: BLOOD_BUNDLE_VERSION });
   });
 
   it('constat A par le rituel — 14 ans face à 30 : les partages s\'écrivent, JAMAIS l\'accord au palier, et à la majorité le fantôme global masque encore', async () => {
@@ -546,31 +536,139 @@ describe('#20362 — le rituel recueille UN accord, celui du palier entier, vers
   });
 });
 
-describe('#23353 — un rituel qui ferme la proximité retire les alertes « tout près » que l’autre tenait', () => {
+describe('#25261 — entrer en Sang vaut accord à tout ce que le Sang ouvre, quel que soit le client', () => {
+  const ADULTES = { [MOI]: new Date('1990-01-01T00:00:00.000Z'), [AUTRE]: new Date('1988-01-01T00:00:00.000Z') };
+  const scelle = async (moiDit: Record<string, unknown>, autreDit: Record<string, unknown>, options: AppOptions = pret({ naissances: ADULTES })) => {
+    const app = await appli(options);
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: moiDit });
+    const fin = await autre(app, { phase: 'confirm', token, consents: autreDit });
+    await app.close();
+    return { app, fin };
+  };
+  const ligneDe = (app: TestApp, ownerId: string, otherId: string) => app.reglages().find((r) => r.ownerId === ownerId && r.otherId === otherId);
+  const OUVERT = { listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true };
+
+  it('bout en bout — un Sang scellé par quatre « oui » est épargné par le fantôme de position et verrouillé, sur les vraies gardes', async () => {
+    const { app, fin } = await scelle(TOUS, TOUS);
+
+    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    const monde = messagingWorld({
+      links: [[MOI, AUTRE, 'BLOOD']],
+      users: [{ id: MOI, birthDate: ADULTES[MOI], locationGhostAt: NOW }, { id: AUTRE, birthDate: ADULTES[AUTRE], locationGhostAt: NOW }],
+    });
+    const lignes = table(app.reglages() as Row[]);
+    const reglages = { ...lignes, findUnique: (args: { where: Row; select?: Record<string, unknown> }) => lignes.findUnique({ ...args, where: (args.where.ownerId_otherId as Row | undefined) ?? args.where }) };
+    const prisma = { ...monde.prisma, relationFeatureSetting: reglages } as never;
+
+    expect([...(await readersSparedByGlobalGhost(prisma, MOI))]).toEqual([AUTRE]);
+    expect([...(await readersSparedByGlobalGhost(prisma, AUTRE))]).toEqual([MOI]);
+    expect((await bloodLockStateBetween(prisma, MOI, AUTRE)).locked).toBe(true);
+    expect((await bloodLockStateBetween(prisma, AUTRE, MOI)).locked).toBe(true);
+  });
+
+  it('quatre « oui » des deux côtés : chacun porte l’accord au palier, à la version courante, datée du scellement, et les quatre partages ouverts', async () => {
+    const { app } = await scelle(TOUS, TOUS);
+
+    for (const [ownerId, otherId] of [[MOI, AUTRE], [AUTRE, MOI]]) {
+      expect(ligneDe(app, ownerId, otherId)).toMatchObject({ ...OUVERT, bloodBundleVersion: BLOOD_BUNDLE_VERSION, bloodBundleAcceptedAt: NOW });
+    }
+  });
+
+  it('un côté en quatre « oui », l’autre en accord au palier : les deux portent l’accord', async () => {
+    const { app, fin } = await scelle(TOUS, { acceptsBloodBundle: true, version: BLOOD_BUNDLE_VERSION });
+
+    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    for (const [ownerId, otherId] of [[MOI, AUTRE], [AUTRE, MOI]]) {
+      expect(ligneDe(app, ownerId, otherId)).toMatchObject({ ...OUVERT, bloodBundleVersion: BLOOD_BUNDLE_VERSION, bloodBundleAcceptedAt: NOW });
+    }
+  });
+
+  it.each(['listeningTitle', 'locationLive', 'locationHistory', 'locationProximity'])('garder « %s » fermé n’entre pas en Sang : 400, rien d’écrit, rien dit à l’autre, la demande attend, et le rituel se rejoue', async (ferme) => {
+    const app = await appli(pret({ naissances: ADULTES }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    const avant = app.emissions.length;
+    const refus = await moi(app, { phase: 'confirm', token, consents: { ...TOUS, [ferme]: false } });
+    const emisAuRefus = app.emissions.slice(avant);
+    const seul = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    const ecritAvantRejeu = [...app.consents];
+    const etatAvantRejeu = { relation: app.store.relations()[0], demande: app.store.friendRequests()[0] };
+    const rejeu = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect([refus.status, refus.body.code]).toEqual([400, 'RELATION_CONSENT_REQUIRED']);
+    expect(emisAuRefus).toEqual([]);
+    expect(seul.body.data).toMatchObject({ completed: false });
+    expect(ecritAvantRejeu).toEqual([]);
+    expect(etatAvantRejeu.relation).toMatchObject({ grantedByLow: 'CLOSE', grantedByHigh: 'CLOSE' });
+    expect(etatAvantRejeu.demande).toMatchObject({ status: 'pending' });
+    expect(rejeu.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    expect(ligneDe(app, MOI, AUTRE)).toMatchObject({ ...OUVERT, bloodBundleVersion: BLOOD_BUNDLE_VERSION });
+  });
+
+  it('un « non » donné des DEUX côtés : aucun Sang, aucune ligne', async () => {
+    const ferme = { ...TOUS, locationLive: false };
+    const { app, fin } = await scelle(ferme, ferme);
+
+    expect([fin.status, fin.body.code]).toEqual([400, 'RELATION_CONSENT_REQUIRED']);
+    expect(app.consents).toEqual([]);
+    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'CLOSE', grantedByHigh: 'CLOSE' });
+  });
+
+  it('sous la protection d’un mineur, quatre « oui » écrivent les partages, JAMAIS l’accord (C7, ré-audit #20361 constat 2)', async () => {
+    const naissances = { [MOI]: new Date('2012-03-04T00:00:00.000Z'), [AUTRE]: new Date('1996-01-01T00:00:00.000Z') };
+    const { app, fin } = await scelle(TOUS, TOUS, pret({ naissances }));
+
+    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    for (const [ownerId, otherId] of [[MOI, AUTRE], [AUTRE, MOI]]) {
+      const ligne = ligneDe(app, ownerId, otherId);
+      expect(ligne).toMatchObject(OUVERT);
+      expect([ligne?.bloodBundleAcceptedAt ?? null, ligne?.bloodBundleVersion ?? null]).toEqual([null, null]);
+    }
+  });
+
+  it('un rituel ouvert AVANT ce lot, où l’autre a confirmé un refus à l’ancienne : sa confirmation ne compte pas, rien ne se scelle', async () => {
+    const app = await appli(pret({ naissances: ADULTES }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    const cle = `relation:ritual:${LOW}:${HIGH}`;
+    const stocke = cache.get(cle);
+    if (!stocke) throw new Error('état du rituel absent');
+    const etat = JSON.parse(stocke.value) as Record<string, unknown>;
+    cache.set(cle, { ...stocke, value: JSON.stringify({ ...etat, confirms: { [AUTRE]: { ...TOUS, locationLive: false } } }) });
+    const fin = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(fin.body.data).toMatchObject({ completed: false });
+    expect(app.consents).toEqual([]);
+    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'CLOSE', grantedByHigh: 'CLOSE' });
+  });
+});
+
+describe('#23353 / #25261 — un rituel ne ferme plus la proximité : les alertes « tout près » restent', () => {
   const alerte = (id: string, ownerId: string, readerId: string) =>
     ({ id, userId: readerId, type: BLOOD_PROXIMITY_NOTIFICATION_TYPE, actor: { id: ownerId } });
   const accordEquipe = { ownerId: AUTRE, otherId: MOI, proximityShared: true, consentedAt: new Date(NOW.getTime() - DAY) };
 
-  it('AUTRE refuse la proximité au rituel : l’alerte qui le nommait chez MOI disparaît, celles des autres restent', async () => {
+  it('AUTRE refuse la proximité au rituel : refusé, la ligne de l’accord d’équipe et toutes les alertes restent', async () => {
     const app = await appli(pret({
       reglages: [accordEquipe],
       notifications: [alerte('n1', AUTRE, MOI), alerte('n2', TIERS, MOI), alerte('n3', MOI, AUTRE)],
     }));
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
     const fin = await autre(app, { phase: 'confirm', token, consents: { ...TOUS, locationProximity: false } });
     await app.close();
 
-    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
-    expect(app.reglages().find((r) => r.ownerId === AUTRE && r.otherId === MOI)).toMatchObject({ proximityShared: false });
-    expect(app.notifications().map((n) => n.id).sort()).toEqual(['n2', 'n3']);
+    expect([fin.status, fin.body.code]).toEqual([400, 'RELATION_CONSENT_REQUIRED']);
+    expect(app.reglages().find((r) => r.ownerId === AUTRE && r.otherId === MOI)).toMatchObject({ proximityShared: true });
+    expect(app.notifications().map((n) => n.id).sort()).toEqual(['n1', 'n2', 'n3']);
   });
 
   it('AUTRE garde la proximité : rien n’est retiré', async () => {
     const app = await appli(pret({ reglages: [accordEquipe], notifications: [alerte('n1', AUTRE, MOI), alerte('n3', MOI, AUTRE)] }));
     const { token } = await jusquAuxDeuxHolds(app);
-    await moi(app, { phase: 'confirm', token, consents: TOUS });
-    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await moi(app, { phase: 'confirm', token, consents: PALIER });
+    await autre(app, { phase: 'confirm', token, consents: PALIER });
     await app.close();
 
     expect(app.notifications().map((n) => n.id).sort()).toEqual(['n1', 'n3']);

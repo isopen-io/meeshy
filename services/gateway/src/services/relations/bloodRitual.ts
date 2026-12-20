@@ -1,7 +1,9 @@
 /**
  * LE RITUEL DU SANG (#13933) : le seul chemin vers le niveau Sang. Un jeton
- * SYNCHRONISÉ, une fenêtre COURTE, une DOUBLE confirmation, un consentement feature
- * par feature — le même pour tous les âges (décision porteur 2026-10-31).
+ * SYNCHRONISÉ, une fenêtre COURTE, une DOUBLE confirmation — la même pour tous les âges
+ * (décision porteur 2026-10-31). Entrer en Sang vaut accord à tout ce que le Sang ouvre
+ * (décision porteur 2026-12-21, #25261) : chaque confirmation porte cet accord, et le
+ * rituel l'enregistre pour les deux membres.
  *
  * ## Les trois temps (`POST /relations/:userId/ritual { phase }`)
  *
@@ -12,9 +14,12 @@
  *   (le refus ne se lit pas) ;
  * - `hold` dit « je tiens l'écran » ; il se REJOUE, et ne vaut que 15 s ;
  * - `confirm` exige que les DEUX tiennent l'écran (ou que l'autre ait déjà confirmé),
- *   un jeton exact et l'accord explicite des quatre partages. Quand les deux ont
- *   confirmé, la demande est acceptée, les deux accords valent Sang, les
- *   consentements sont écrits.
+ *   un jeton exact et l'accord à la liste COURANTE de ce que le Sang ouvre
+ *   (`{ acceptsBloodBundle: true, version }`). Les quatre interrupteurs des anciens
+ *   clients ne scellent rien, quelles que soient leurs valeurs. Quand les deux ont
+ *   confirmé, la demande est acceptée, les deux accords valent Sang, et l'accord de
+ *   chacun est écrit, daté — sauf sous la protection d'un mineur, où seules les
+ *   colonnes s'écrivent.
  *
  * ## Lâcher
  *
@@ -52,7 +57,6 @@ import { judgeRelationRequest } from './relationRequestGate';
 import { recordLevel } from './userRelationWriter';
 import { forgetBloodBundleBetween, withdrawRitualSharesBetween } from './ritualShareWithdrawal';
 import { niveauEffectif } from '../friendship';
-import { bloodProximityRetractorOf } from '../bloodLocation/bloodProximityRetraction';
 import { minorProtectedBetween } from '@meeshy/shared/utils/age';
 
 export const RITUAL_TTL_MS = 60_000;
@@ -229,31 +233,58 @@ async function start(deps: RitualDeps, actorId: string, otherId: string): Promis
   return { ok: true, data: { token: state.token, requestId: state.requestId, expiresAt, holdWindowMs: RITUAL_HOLD_VALID_MS } };
 }
 
+/** Les deux accords au palier qui scellent le Sang : celui de l'acteur, celui de l'autre. */
+type RitualBundles = { readonly actor: RelationRitualBundleConsent; readonly other: RelationRitualBundleConsent };
+
 type Transition =
   | { readonly kind: 'refuse'; readonly outcome: RitualOutcome; readonly drop?: boolean }
   | { readonly kind: 'save'; readonly state: RitualState; readonly data: Record<string, unknown>; readonly stage: 'held' | 'confirmed' }
-  | { readonly kind: 'complete'; readonly state: RitualState };
+  | { readonly kind: 'complete'; readonly state: RitualState; readonly bundles: RitualBundles };
 
 const holdIsFresh = (state: RitualState, userId: string, now: number): boolean =>
   state.holds[userId] !== undefined && now - state.holds[userId] <= RITUAL_HOLD_VALID_MS;
 
-/** L'accord reçu, ou le refus motivé : version périmée (409), ou ni l'accord au palier ni les quatre réponses (400). */
-function confirmationOf(consents: unknown): RelationRitualConfirmation | Transition {
-  if (isBundleConsent(consents)) {
-    return isCurrentBloodBundle(consents.version)
-      ? consents
-      : { kind: 'refuse', outcome: refuse(409, 'RELATION_BLOOD_BUNDLE_OUTDATED', 'La liste de ce que le Sang ouvre a changé : relis-la') };
+/** L'accord au palier qu'une confirmation NOMME (#25261) ; aucun autre corps n'en porte. */
+const bundleOf = (confirmation: unknown): RelationRitualBundleConsent | null =>
+  isBundleConsent(confirmation) ? confirmation : null;
+
+/**
+ * Les quatre interrupteurs d'un client qui ne montre pas la liste de ce que le Sang ouvre (#25261) : ils
+ * ne scellent rien, quelles que soient leurs valeurs. L'accord enregistré est la preuve de la liste
+ * MONTRÉE, et ces clients montrent le contraire (« Chaque partage est refusable »).
+ *
+ * Le code est `RELATION_RITUAL_INVALID` parce que seuls ces clients le reçoivent, et que les trois le
+ * lisent comme une fin : l'écran dit « Le rituel n'est plus possible » et se referme. Un code qu'ils ne
+ * connaissent pas les ferait rejouer la confirmation à chaque tenue de l'autre (« tiens encore
+ * l'écran »), et `RELATION_CONSENT_REQUIRED` les renverrait aux interrupteurs, en boucle.
+ */
+const CLIENT_WITHOUT_BUNDLE = refuse(409, 'RELATION_RITUAL_INVALID', 'Mets à jour Meeshy pour entrer en Sang : cette version ne montre pas ce que le Sang ouvre');
+
+/** L'accord reçu, ou le refus motivé : client sans la liste (409), version périmée (409), aucun accord (400). */
+function confirmationOf(consents: unknown): RelationRitualBundleConsent | Transition {
+  const bundle = bundleOf(consents);
+  if (bundle === null) {
+    const outcome = isConsents(consents) && !namesBundle(consents)
+      ? CLIENT_WITHOUT_BUNDLE
+      : refuse(400, 'RELATION_CONSENT_REQUIRED', 'Le Sang demande ton accord explicite');
+    return { kind: 'refuse', outcome };
   }
-  if (!namesBundle(consents) && isConsents(consents)) return consents;
-  return { kind: 'refuse', outcome: refuse(400, 'RELATION_CONSENT_REQUIRED', 'Le Sang demande ton accord explicite') };
+  return isCurrentBloodBundle(bundle.version)
+    ? bundle
+    : { kind: 'refuse', outcome: refuse(409, 'RELATION_BLOOD_BUNDLE_OUTDATED', 'La liste de ce que le Sang ouvre a changé : relis-la') };
 }
 
-const isTransition = (value: RelationRitualConfirmation | Transition): value is Transition => 'kind' in value;
+const isTransition = (value: RelationRitualBundleConsent | Transition): value is Transition => 'kind' in value;
 
+/**
+ * La confirmation de l'autre ne compte que si elle nomme l'accord au palier : un état écrit par la
+ * version précédente (60 s de vie au plus) peut porter quatre interrupteurs, qui ne scellent rien.
+ */
 function confirmTransition(state: RitualState, actorId: string, otherId: string, consents: unknown, now: number): Transition {
   const confirmation = confirmationOf(consents);
   if (isTransition(confirmation)) return confirmation;
-  const otherConfirmed = state.confirms[otherId] !== undefined;
+  const otherBundle = bundleOf(state.confirms[otherId]);
+  const otherConfirmed = otherBundle !== null;
   const neverHeld = state.holds[actorId] === undefined || (!otherConfirmed && state.holds[otherId] === undefined);
   if (neverHeld) {
     return { kind: 'refuse', outcome: refuse(409, 'RELATION_RITUAL_NOT_SYNCHRONISED', 'Les deux doivent tenir l\'écran') };
@@ -262,7 +293,9 @@ function confirmTransition(state: RitualState, actorId: string, otherId: string,
     return { kind: 'refuse', drop: true, outcome: refuse(409, 'RELATION_RITUAL_LAPSED', 'L\'autre a lâché, rien n\'est enregistré') };
   }
   const next: RitualState = { ...state, confirms: { ...state.confirms, [actorId]: confirmation } };
-  return otherConfirmed ? { kind: 'complete', state: next } : { kind: 'save', state: next, data: { completed: false }, stage: 'confirmed' };
+  return otherBundle === null
+    ? { kind: 'save', state: next, data: { completed: false }, stage: 'confirmed' }
+    : { kind: 'complete', state: next, bundles: { actor: confirmation, other: otherBundle } };
 }
 
 function nextTransition(
@@ -291,47 +324,40 @@ const CONSENT_COLUMN: Readonly<Record<RelationRitualConsentKey, string>> = {
   locationProximity: 'proximityShared',
 };
 
-const consentColumns = (consents: RelationRitualConsents): Record<string, boolean> =>
-  Object.fromEntries(RELATION_RITUAL_CONSENT_KEYS.map((key) => [CONSENT_COLUMN[key], consents[key]]));
-
 /**
- * Une confirmation v1 EFFACE tout accord au palier antérieur : le nouveau rituel en est le seul
- * accord, et une acceptation d'un rituel passé n'y survit pas.
+ * Ce que le rituel écrit pour un membre (#25261) : l'accord au palier, daté du scellement et à la
+ * version qu'il a acceptée, et les quatre colonnes du rituel ouvertes. L'accord ÉCRIT, plutôt que
+ * déduit du niveau à la lecture, est la preuve datée de ce qui a été accepté ; un nouveau rituel le
+ * réécrit à sa propre date, et une acceptation d'un rituel passé n'y survit pas.
  *
- * L'accord au palier ouvre aussi les quatre colonnes du rituel : un serveur ramené en arrière, ou un
- * miroir qui ne lit pas encore l'accord, sert ce que la personne a accepté — jamais moins.
+ * Les colonnes ouvertes servent ce que la personne a accepté à un serveur ramené en arrière, ou à un
+ * miroir qui ne lit pas encore l'accord — jamais moins.
  *
- * Sous la protection d'un mineur (`minorProtectedBetween`, symétrique), l'accord au palier s'écrit
- * comme une confirmation v1 aux quatre partages ouverts : les colonnes, JAMAIS l'accord — sinon, à la
- * majorité, il lèverait le fantôme que la protection tenait (ré-audit #20361, constat 2), comme
- * `PUT /relations/:userId/blood-bundle` le neutralise déjà.
+ * Sous la protection d'un mineur (`minorProtectedBetween`, symétrique), les colonnes s'écrivent,
+ * JAMAIS l'accord — sinon, à la majorité, il lèverait le fantôme que la protection tenait (ré-audit
+ * #20361, constat 2), comme `PUT /relations/:userId/blood-bundle` le neutralise déjà.
  */
-const confirmationColumns = (confirmation: RelationRitualConfirmation, at: Date, minorProtected: boolean): Record<string, boolean | Date | string | null> => {
-  if (!isBundleConsent(confirmation)) return { ...consentColumns(confirmation), bloodBundleAcceptedAt: null, bloodBundleVersion: null };
+const confirmationColumns = (bundle: RelationRitualBundleConsent, at: Date, minorProtected: boolean): Record<string, boolean | Date | string | null> => {
   const shares = Object.fromEntries(RELATION_RITUAL_CONSENT_KEYS.map((key) => [CONSENT_COLUMN[key], true]));
   return minorProtected
     ? { ...shares, bloodBundleAcceptedAt: null, bloodBundleVersion: null }
-    : { ...shares, bloodBundleAcceptedAt: at, bloodBundleVersion: confirmation.version };
+    : { ...shares, bloodBundleAcceptedAt: at, bloodBundleVersion: bundle.version };
 };
 
-type ConsentWrite = { readonly ownerId: string; readonly otherId: string; readonly consents: RelationRitualConfirmation; readonly at: Date; readonly minorProtected: boolean };
+type ConsentWrite = { readonly ownerId: string; readonly otherId: string; readonly bundle: RelationRitualBundleConsent; readonly at: Date; readonly minorProtected: boolean };
 
 /**
- * #23353 — un rituel qui écrit la proximité FERMÉE peut l'éteindre sur une ligne qu'un accord
- * d'équipe hors rituel avait allumée (#16623) : les alertes « X est tout près » que l'autre en
- * tenait disaient où X se trouvait, et partent avec elle. Le retrait suit l'écriture : une panne
- * n'empêche pas la proximité de se fermer, elle laisse l'alerte (journalisée par `reportAfterSeal`).
+ * Le rituel n'écrit plus jamais de partage fermé (#25261) : le retrait des alertes « tout près » que
+ * #23353 accrochait ici n'a plus de cas. Elles se retirent hors du rituel : par une baisse, ou par le
+ * réglage de la personne, partage par partage.
  */
 async function writeConsents(deps: RitualDeps, write: ConsentWrite) {
-  const shares = confirmationColumns(write.consents, write.at, write.minorProtected);
-  const columns = { ...shares, consentedAt: write.at };
+  const columns = { ...confirmationColumns(write.bundle, write.at, write.minorProtected), consentedAt: write.at };
   await deps.prisma.relationFeatureSetting.upsert({
     where: { ownerId_otherId: { ownerId: write.ownerId, otherId: write.otherId } },
     create: { ownerId: write.ownerId, otherId: write.otherId, ...columns },
     update: columns,
   });
-  if (shares[CONSENT_COLUMN.locationProximity] !== false) return;
-  await bloodProximityRetractorOf(deps.prisma)({ kind: 'at', ownerId: write.ownerId, readerId: write.otherId });
 }
 
 /** La protection du mineur entre les deux, lue au scellement ; une lecture qui échoue protège (fail-closed). */
@@ -361,7 +387,7 @@ async function withdrawIfSealLost(deps: RitualDeps, actorId: string, otherId: st
   }
 }
 
-async function complete(deps: RitualDeps, key: string, state: RitualState, actorId: string, otherId: string): Promise<RitualOutcome> {
+async function complete(deps: RitualDeps, key: string, sealed: { readonly state: RitualState; readonly bundles: RitualBundles }, actorId: string, otherId: string): Promise<RitualOutcome> {
   const checked = await checkPreconditions(deps, actorId, otherId);
   if (checked.ok === false) {
     await deps.cache.del(key);
@@ -389,8 +415,8 @@ async function complete(deps: RitualDeps, key: string, state: RitualState, actor
   // échoue n'enregistre rien. Leur échec laisse les partages à faux (fail-closed).
   const minorProtected = await minorProtectedPair(deps, actorId, otherId, at);
   const afterSeal = await Promise.allSettled([
-    writeConsents(deps, { ownerId: actorId, otherId, consents: state.confirms[actorId], at, minorProtected }),
-    writeConsents(deps, { ownerId: otherId, otherId: actorId, consents: state.confirms[otherId], at, minorProtected }),
+    writeConsents(deps, { ownerId: actorId, otherId, bundle: sealed.bundles.actor, at, minorProtected }),
+    writeConsents(deps, { ownerId: otherId, otherId: actorId, bundle: sealed.bundles.other, at, minorProtected }),
     deps.settleRequestNotification(checked.request.receiverId, checked.request.id),
   ]);
   afterSeal.forEach((result) => {
@@ -400,7 +426,7 @@ async function complete(deps: RitualDeps, key: string, state: RitualState, actor
 
   await deps.cache.del(key);
   await deps.forgetFriends([actorId, otherId]);
-  emitRitualCompleted(deps.io, { userA: actorId, userB: otherId, token: state.token, level: 'BLOOD', at });
+  emitRitualCompleted(deps.io, { userA: actorId, userB: otherId, token: sealed.state.token, level: 'BLOOD', at });
   emitRelationLevelRaised(deps.io, { userA: actorId, userB: otherId, level: 'BLOOD', at });
   return { ok: true, data: { completed: true, level: 'BLOOD' } };
 }
@@ -427,7 +453,7 @@ async function advance(
     }
     if (step.kind === 'complete') {
       await writeState(deps.cache, key, step.state, now);
-      return complete(deps, key, step.state, actorId, otherId);
+      return complete(deps, key, step, actorId, otherId);
     }
     await writeState(deps.cache, key, step.state, now);
     if (!state.muted) emitRitualProgress(deps.io, { toUserId: otherId, fromUserId: actorId, token: state.token, stage: step.stage });
