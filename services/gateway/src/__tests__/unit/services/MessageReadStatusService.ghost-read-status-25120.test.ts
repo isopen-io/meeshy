@@ -13,7 +13,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterAll } from '@jest/globals';
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
@@ -34,7 +34,9 @@ const GUEST_P = '507f1f77bcf86cd799439315';
 
 type Privacy = Record<string, boolean>;
 
-function makePrisma(privacyByUser: Record<string, Privacy>, options: { preferencesFail?: boolean } = {}) {
+type FixtureOptions = { preferencesFail?: boolean; frozenEntries?: boolean };
+
+function makePrisma(privacyByUser: Record<string, Privacy>, options: FixtureOptions = {}) {
   const createdAt = new Date('2026-12-01T10:00:00Z');
   const deliveredAt = new Date('2026-12-01T10:01:00Z');
   const readAt = new Date('2026-12-01T10:02:00Z');
@@ -59,12 +61,28 @@ function makePrisma(privacyByUser: Record<string, Privacy>, options: { preferenc
   return {
     message: { findUnique: jest.fn<any>().mockResolvedValue({ createdAt, conversationId: CONVERSATION, senderId: AUTHOR_P }) },
     conversationReadCursor: {
-      findMany: jest.fn<any>().mockResolvedValue([
-        { participantId: ALICE_P, lastDeliveredAt: deliveredAt, lastReadAt: readAt },
-        { participantId: GUEST_P, lastDeliveredAt: deliveredAt, lastReadAt: readAt },
-      ]),
+      findMany: jest.fn<any>().mockResolvedValue(
+        options.frozenEntries
+          ? []
+          : [
+              { participantId: ALICE_P, lastDeliveredAt: deliveredAt, lastReadAt: readAt },
+              { participantId: GUEST_P, lastDeliveredAt: deliveredAt, lastReadAt: readAt },
+            ],
+      ),
     },
-    messageStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    messageStatusEntry: {
+      findMany: jest.fn<any>().mockResolvedValue(
+        options.frozenEntries
+          ? [ALICE_P, GUEST_P].map((participantId) => ({
+              participantId,
+              deliveredAt,
+              receivedAt: deliveredAt,
+              readAt,
+              viewedLanguages: ['fr'],
+            }))
+          : [],
+      ),
+    },
     participant: {
       findMany: jest.fn(async ({ where }: { where: { id?: { in: string[] } } }) =>
         participants.filter((p) => !where.id || where.id.in.includes(p.id)),
@@ -97,18 +115,44 @@ const serviceOn = (prisma: ReturnType<typeof makePrisma>) => new MessageReadStat
 
 
 describe('getMessageReadStatus sous le mode fantôme (#25120)', () => {
-  beforeEach(() => clearPrivacyPreferencesCache());
-  const svc = (privacy: Record<string, Privacy>, opts = {}) => serviceOn(makePrisma(privacy, opts));
+  const CUTOVER_ENV = 'EXACT_READ_TRACKING_SINCE';
+  const cutoverOfThisRunner = process.env[CUTOVER_ENV];
+  beforeEach(() => {
+    clearPrivacyPreferencesCache();
+    delete process.env[CUTOVER_ENV];
+  });
+  afterAll(() => {
+    if (cutoverOfThisRunner !== undefined) process.env[CUTOVER_ENV] = cutoverOfThisRunner;
+  });
+  const svc = (privacy: Record<string, Privacy>, opts: FixtureOptions = {}) => serviceOn(makePrisma(privacy, opts));
   const ids = (rows: ReadonlyArray<{ participantId: string }>) => rows.map((r) => r.participantId);
 
-  it('préférences ILLISIBLES ⇒ la fiche RETIENT au lieu de nommer (repli fermé)', async () => {
+  it('préférences ILLISIBLES ⇒ la fiche ne nomme plus personne d’autre que le lecteur, invité compris, listes et médias', async () => {
     const res = await svc({}, { preferencesFail: true }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
-    expect(ids(res.readBy)).not.toContain(ALICE_P);
-    expect(ids(res.receivedBy)).not.toContain(ALICE_P);
-    expect(ids(res.notSeenBy)).not.toContain(ALICE_P);
+    expect(ids(res.readBy)).toEqual([]);
+    expect(ids(res.receivedBy)).toEqual([]);
+    expect(ids(res.notSeenBy)).toEqual([]);
+    expect(res.attachmentConsumption.flatMap((a) => ids(a.participants))).toEqual([AUTHOR_P]);
   });
 
-  it('une participante qui tait sa lecture n’est nommée nulle part, et les compteurs se recalculent', async () => {
+  it('accusés FIGÉS par message (chemin de la production) : la même porte, réciprocité comprise', async () => {
+    const open = await svc({}, { frozenEntries: true }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
+    expect(ids(open.readBy).sort()).toEqual([ALICE_P, GUEST_P].sort());
+
+    clearPrivacyPreferencesCache();
+    const ghost = { [ALICE_U]: { showReadReceipts: false } };
+    const servedToAuthor = await svc(ghost, { frozenEntries: true }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
+    expect(ids(servedToAuthor.readBy)).toEqual([GUEST_P]);
+    expect(ids(servedToAuthor.receivedBy)).toEqual([GUEST_P]);
+
+    clearPrivacyPreferencesCache();
+    const servedToGhost = await svc(ghost, { frozenEntries: true }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: ALICE_U });
+    expect(ids(servedToGhost.readBy)).toEqual([ALICE_P]);
+    expect(ids(servedToGhost.receivedBy)).toEqual([ALICE_P]);
+    expect(ids(servedToGhost.notSeenBy)).toEqual([]);
+  });
+
+  it('non-régression : une participante qui tait sa lecture n’est nommée nulle part, et les compteurs se recalculent', async () => {
     const res = await svc({ [ALICE_U]: { showReadReceipts: false } }).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
     expect(ids(res.readBy)).toEqual([GUEST_P]);
     expect(ids(res.receivedBy)).toEqual([GUEST_P]);
@@ -139,7 +183,7 @@ describe('getMessageReadStatus sous le mode fantôme (#25120)', () => {
     expect(ids(res.readBy)).toEqual([ALICE_P, GUEST_P]);
   });
 
-  it('aucun réglage posé : tout le monde reste nommé (aucune régression)', async () => {
+  it('non-régression : aucun réglage posé, tout le monde reste nommé', async () => {
     const res = await svc({}).getMessageReadStatus(MESSAGE, CONVERSATION, { viewerUserId: AUTHOR_U });
     expect(ids(res.readBy).sort()).toEqual([ALICE_P, GUEST_P].sort());
     expect(res.totalMembers).toBe(2);
