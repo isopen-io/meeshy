@@ -24,7 +24,11 @@ nonisolated struct ProfileSaveTransport {
 
     /// La couture : ce qui remet la charge à la file. Injectée pour qu'un
     /// témoin éprouve la composition sans base SQLite.
-    typealias Enqueue = @Sendable (UpdateProfilePayload) async throws -> Void
+    ///
+    /// `@concurrent` écrit : sans isolement, le type deviendrait
+    /// `nonisolated(nonsending)`, dont les métadonnées tuent l'app sur iOS 16
+    /// et 17 (#8182, `LegacyRuntimeAsyncFunctionTypeGuardTests`).
+    typealias Enqueue = @Sendable @concurrent (UpdateProfilePayload) async throws -> Void
 
     private let enqueue: Enqueue
     private let logger: Logger
