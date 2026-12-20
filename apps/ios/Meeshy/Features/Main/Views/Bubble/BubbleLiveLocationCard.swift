@@ -76,7 +76,7 @@ enum BubbleLocationLines {
 // MARK: - La vue
 
 /// **Le lieu d'une bulle** : la carte en direct quand le message en porte la fenêtre, la carte fixe sinon. Les deux
-/// portent le visage de l'expéditeur et disent, dans leur pied, l'heure de la position montrée (#25010).
+/// portent le visage de l'expéditeur ; seule une carte en direct qui porte une action ou une fin a un pied (#25086).
 /// Les deux répondent au toucher comme la carte d'une publication (`OpensLocationCard`, #25071) : la carte s'enfonce
 /// et n'ouvre le lieu qu'au toucher franc — jamais au relâché d'un appui long qui a ouvert le menu du message.
 struct BubbleLocationCard: View {
@@ -113,17 +113,13 @@ struct BubbleLocationCard: View {
         return LocationMessageView(place: named, accentColor: accentColor, detail: detail,
                                    onTapFullscreen: { onOpen(place) },
                                    pin: { BubbleLocationSenderPin(sender: sender) },
-                                   footer: {
-                                       BubbleLocationFooter(phase: nil,
-                                                            footnote: .of(phase: nil, sentAt: sentAt, now: sentAt),
-                                                            onStop: nil)
-                                   })
+                                   footer: { EmptyView() })
             .modifier(OpensLocationCard { onOpen(place) })
     }
 }
 
-/// **La carte d'un partage de position en direct dans le fil** (#24831) : la mini-carte suit l'expéditeur, son pied
-/// dit l'heure du dernier relevé et le temps restant, et l'émetteur l'arrête d'ici. Seules ces cartes lisent les points
+/// **La carte d'un partage de position en direct dans le fil** (#24831) : la mini-carte suit l'expéditeur ; mon pied
+/// dit le temps restant et arrête le partage, celui d'un partage terminé dit quand il a pris fin (#25086). Seules ces cartes lisent les points
 /// de la conversation : un relevé ne réévalue jamais le reste du fil.
 struct BubbleLiveLocationCard: View {
     let place: SharedPlace
@@ -160,16 +156,29 @@ struct BubbleLiveLocationCard: View {
             distance: BubbleLocationLines.distance(to: shown, from: NearbyLocationProvider.shared.lastLocation,
                                                    isMe: isMe),
             now: now)
-        return LocationMessageView(place: named, accentColor: accentColor, detail: detail,
-                                   onTapFullscreen: { onOpen(shown) },
-                                   pin: { BubbleLocationSenderPin(sender: sender) },
-                                   footer: {
-                                       BubbleLocationFooter(phase: phase,
-                                                            footnote: .of(phase: phase, sentAt: sentAt, now: now),
-                                                            onStop: isMe && phase.isLive ? myShare?.stop : nil)
-                                   })
-            .modifier(OpensLocationCard { onOpen(shown) })
-            .task(id: point) { await places.resolve(at: point, precision: .exact) }
+        let footnote = BubbleLocationFootnote.of(phase: phase, isMe: isMe, endsAt: live.expiry(sentAt: sentAt),
+                                                 now: now)
+        let onStop = isMe && phase.isLive ? myShare?.stop : nil
+        return Group {
+            if let footnote {
+                mapCard(named, detail: detail, shown: shown) {
+                    BubbleLocationFooter(footnote: footnote, now: now, onStop: onStop)
+                }
+            } else {
+                mapCard(named, detail: detail, shown: shown) { EmptyView() }
+            }
+        }
+        .modifier(OpensLocationCard { onOpen(shown) })
+        .task(id: point) { await places.resolve(at: point, precision: .exact) }
+    }
+
+    /// Sans pied, la carte ne réserve pas sa rangée : `LocationMessageView` la retire quand le pied est `EmptyView`.
+    private func mapCard<Footer: View>(_ named: SharedPlace, detail: String, shown: SharedPlace,
+                                       @ViewBuilder footer: () -> Footer) -> some View {
+        LocationMessageView(place: named, accentColor: accentColor, detail: detail,
+                            onTapFullscreen: { onOpen(shown) },
+                            pin: { BubbleLocationSenderPin(sender: sender) },
+                            footer: footer)
     }
 }
 
