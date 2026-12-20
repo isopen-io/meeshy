@@ -51,7 +51,7 @@ import { STICKER_REF_LIMITS, isFilledStickerText } from '@meeshy/shared/types/st
 import type { StickerLibraryUpdatedEventData } from '@meeshy/shared/types/socketio-events';
 import { parseStickerSemantics, type StickerSemantics } from '@meeshy/shared/types/sticker-copy';
 import { judgeStickerWebp } from '@meeshy/shared/utils/sticker-webp-format';
-import { normalizeStickerImage, type StickerImageOutcome, type StickerImageRefusal } from './stickerImage';
+import { normalizeStickerImage, type NormalizedStickerImage, type StickerImageOutcome, type StickerImageRefusal } from './stickerImage';
 import { admitStickerAsset, type StickerAssetGate, type StickerAssetRefusalReason } from './stickerAssetGate';
 import { EngagementService } from '../engagement/EngagementService';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -420,20 +420,15 @@ export class StickerLibrary {
     if (reused !== null) return 'sticker' in reused ? addressed(reused) : reused;
     if (await this.isFull(userId)) return { kind: 'library-full' };
 
-    const admitted = await this.gate(input.bytes, { format: 'webp' });
-    if (admitted.ok === false) {
-      return { kind: 'refused', reason: admitted.refusals.some((refusal) => NOT_AN_IMAGE.has(refusal.reason)) ? 'not-an-image' : 'not-convertible' };
-    }
-    const verdict = judgeStickerWebp(admitted.asset.bytes);
-    if (verdict.ok === false) return { kind: 'refused', reason: 'not-convertible' };
-    const { width, height, animated } = verdict.image;
+    const webp = await this.asWebp(input.bytes);
+    if ('refusal' in webp) return { kind: 'refused', reason: webp.refusal };
     const stored = await this.store(userId, {
       sourceKey: input.sourceKey,
       contentHash,
       extras,
       origin: input.origin,
       name: input.name,
-      image: { bytes: admitted.asset.bytes, mimeType: 'image/webp', width, height, animated },
+      image: webp.image,
     });
     return 'sticker' in stored ? addressed(stored) : stored;
   }
@@ -448,7 +443,24 @@ export class StickerLibrary {
 
     const outcome = await this.normalize(input.bytes);
     if (outcome.ok === false) return { kind: 'refused', reason: outcome.reason };
-    return this.store(userId, { contentHash, extras, origin: input.origin, name: input.name, image: outcome.image });
+    const webp = await this.asWebp(outcome.image.bytes);
+    if ('refusal' in webp) return { kind: 'refused', reason: 'not-an-image' };
+    return this.store(userId, { contentHash, extras, origin: input.origin, name: input.name, image: webp.image });
+  }
+
+  /**
+   * Deux formats, et deux seulement (#23141 § 3) : toute image entre en WebP, par le portail des actifs, quelle que
+   * soit la route. L'ancienne route rangeait le PNG et le GIF tels quels — un troisième et un quatrième format.
+   */
+  private async asWebp(bytes: Buffer): Promise<{ readonly image: NormalizedStickerImage } | { readonly refusal: AddStickerRefusal }> {
+    const admitted = await this.gate(bytes, { format: 'webp' });
+    if (admitted.ok === false) {
+      return { refusal: admitted.refusals.some((refusal) => NOT_AN_IMAGE.has(refusal.reason)) ? 'not-an-image' : 'not-convertible' };
+    }
+    const verdict = judgeStickerWebp(admitted.asset.bytes);
+    if (verdict.ok === false) return { refusal: 'not-convertible' };
+    const { width, height, animated } = verdict.image;
+    return { image: { bytes: admitted.asset.bytes, mimeType: 'image/webp', width, height, animated } };
   }
 
   async markUsed(userId: string, stickerId: string): Promise<StickerDefinition | null> {
