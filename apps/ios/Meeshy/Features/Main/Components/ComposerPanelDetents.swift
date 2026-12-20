@@ -37,12 +37,16 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     private var galleryZone: CGFloat?
     /// La barre mesurée, qui reste au-dessus du panneau tant que le doigt le porte.
     private var chrome: CGFloat = 0
+    /// La hauteur de la fenêtre de l'hôte ; `nil` hors d'une barre.
+    private var windowHeight: CGFloat?
 
     /// Le (+) ouvre le panneau à la MOITIÉ du viewport : la barre remonte au-dessus et la
     /// navigation dans les pièces garde de la place (#23181).
     static let openingViewportRatio: CGFloat = 0.5
     /// La poignée monte TOUTE la zone — panneau et barre — jusqu'à 90 % du viewport (#23181).
     static let largeZoneRatio: CGFloat = 0.9
+    /// Entrer en sélection dans la Galerie monte la zone à au moins 4/5 de la fenêtre (#25154).
+    static let selectionZoneRatio: CGFloat = 0.8
 
     /// En deçà, la grande hauteur ne se distingue pas de la compacte : une
     /// seule détente reste (paysage, fenêtre courte).
@@ -88,7 +92,22 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         detents.mediumHeight = min(max((windowHeight * openingViewportRatio).rounded(), resting), detents.largeHeight)
         detents.chrome = measuredChrome
         detents.galleryZone = offersGallery ? windowHeight - safeAreaTop : nil
+        detents.windowHeight = windowHeight
         return detents
+    }
+
+    /// **La détente d'une sélection de la Galerie** (#25154) : la plus basse dont la zone — panneau et barre —
+    /// couvre au moins 4/5 de la fenêtre ; à défaut, la grande. La sélection ne fait que MONTER le panneau
+    /// (`raised(to:)`), jamais le baisser.
+    var selectionDetent: ComposerPanelDetent {
+        let fallback: ComposerPanelDetent = offered.contains(.large) ? .large : (offered.last ?? .compact)
+        guard let windowHeight, windowHeight > 0 else { return fallback }
+        let target = windowHeight * Self.selectionZoneRatio
+        return offered.first { zone($0) >= target } ?? fallback
+    }
+
+    private func zone(_ detent: ComposerPanelDetent) -> CGFloat {
+        detent == .gallery ? height(.gallery) : height(detent) + chrome
     }
 
     /// La détente où le (+) ouvre le panneau : la moyenne quand elle est offerte, sinon la seule.

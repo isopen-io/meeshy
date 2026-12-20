@@ -220,7 +220,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 filters: wholeGallery ? [:] : Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
                 marks: Self.marks(tabs: tabs, wiring: wiring)
                     .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
-                header: header
+                header: { panelHeader(tabs: tabs) }
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
                     .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
@@ -232,6 +232,17 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         }
         // G4 : la galerie entière revient sous le champ sur la Galerie.
         .adaptiveOnChange(of: wholeGallery) { _, whole in if whole, tabs.contains(.gallery) { selection = .gallery } }
+    }
+
+    /// L'en-tête de l'hôte, puis sur la Galerie qui porte la grille la bande de
+    /// recherche, de densité et de sélection, juste au-dessus des puces (#25154).
+    @ViewBuilder
+    private func panelHeader(tabs: [ComposerDrawerTab]) -> some View {
+        header()
+        if let band = wiring.gallery?.band, wiring.galleryIsGrid, tabs.contains(.gallery),
+           (selection ?? seed.openingTab(among: tabs)) == .gallery {
+            RecentMediaGridBand(wiring: band, tint: tint)
+        }
     }
 
     /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand
@@ -419,7 +430,9 @@ struct ComposerAddPanelSheet: View {
                 jump: drawer.galleryJump,
                 onTopDate: recentMedia.gallery.topDateRelay,
                 confirmsWithHostVerb: true,
-                commitRequest: commitRequest
+                commitRequest: commitRequest,
+                session: recentMedia.grid,
+                inline: recentMedia.inline
             )
             .modifier(ComposerGalleryLoading(holder: recentMedia, selection: $drawer, seed: seed))
         }

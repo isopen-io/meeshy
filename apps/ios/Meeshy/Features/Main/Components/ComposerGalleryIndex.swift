@@ -285,6 +285,8 @@ struct ComposerGalleryWiring {
     var onMark: (ComposerGalleryMark) -> Void = { _ in }
     /// Le nombre de médias de la collection choisie, pour sa carte.
     var total: Int?
+    /// La bande au-dessus des puces — recherche, densité, sélection (#25154, #25156) ; `nil`, pas de bande.
+    var band: RecentMediaGridBandWiring?
 
     /// Le repère que la poignée montre : la grille d'abord, jamais un mois
     /// tiré qu'on a quitté au doigt.
@@ -296,7 +298,8 @@ extension ComposerGalleryWiring {
     /// sélection du panneau. Changer de collection repart du haut ; tirer un
     /// repère demande un saut, rejoué même pour le même mois.
     @MainActor
-    static func bar(index: ComposerGalleryIndex, selection: Binding<ComposerDrawerSelection>) -> ComposerGalleryWiring {
+    static func bar(index: ComposerGalleryIndex, selection: Binding<ComposerDrawerSelection>,
+                    band: RecentMediaGridBandWiring? = nil) -> ComposerGalleryWiring {
         let chosen = selection.wrappedValue.galleryCollection
         return ComposerGalleryWiring(
             collections: index.collections,
@@ -314,7 +317,8 @@ extension ComposerGalleryWiring {
                 selection.wrappedValue.galleryMark = mark.id
                 selection.wrappedValue.galleryJump = mark.jump(token: token)
             },
-            total: chosen.flatMap { index.loadedScope == .collection($0) ? index.total : nil }
+            total: chosen.flatMap { index.loadedScope == .collection($0) ? index.total : nil },
+            band: band
         )
     }
 }

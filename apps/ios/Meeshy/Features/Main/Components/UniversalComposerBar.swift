@@ -237,6 +237,8 @@ struct UniversalComposerBar: View {
     /// Les assets déjà dans la zone d'attachement, dérivés d'elle par l'hôte :
     /// la grille les marque et refuse de les reprendre (#9683).
     var recentAttachedAssetIds: [String] = []
+    /// L'hôte qui sait envoyer attend ici ses pièces en préparation : « Envoyer (n) » de la Galerie existe (#25154).
+    var awaitHostPreparations: (() async -> Void)? = nil
 
     /// Called when the user opens the full photo library from the recent-media
     /// strip, carrying the asset identifiers already multi-selected there so
