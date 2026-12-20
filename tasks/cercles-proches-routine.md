@@ -4030,3 +4030,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   (elle se poserait alors à la source, dans la projection servie, pour les deux).
 - Prochain : #25076 ; enregistrer le jeton du compte à rebours (`shared-location`) côté iOS ; #23359 et #24709
   attendent Jacques.
+
+## 2026-12-20 — réveil de 09 h 14 UTC (verrou) : la purge d'un compte ne laisse aucun jeton d'Activité (#25076)
+
+- Verrou pris (« libre » depuis 204 min). Aucune PR de la routine ouverte ; #25076 libre (`lot-libre.mjs` : 0).
+  Passerelle seule.
+- La purge pose d'abord une pierre tombale `shared-location-la-purged:{id}` (8 h, la durée du plus long partage) puis
+  efface la liste. La comparaison-écriture prend `barredBy` : le script Lua refuse d'écrire si la pierre existe (même
+  créneau `{id}`). Un enregistrement en vol pendant la purge ne range plus rien et rend `null` (404 au client), parce
+  qu'il vérifie que son jeton est tenu après l'écriture.
+- Audit adversarial : non bloquant ; corrigé dans le lot le cas « pierre posée, effacement en panne » — la liste
+  restée sous la pierre n'est plus servie et le premier qui la croise (lecture ou rédacteur) l'efface.
+- Valeur illisible avec une clé de scellement valide (en clair, ou scellée sous une ancienne clé) : deux témoins
+  prouvent qu'elle n'est jamais servie et que l'enregistrement suivant la remplace par une valeur scellée.
+- Témoins : `sharedLocationLiveActivity.purge-25076.test.ts` (6), `sharedLocationKv.swap-real-redis-25016` (+1, vrai
+  Redis). Suites position 367/367, tsc passerelle vert, cliquet tsc des tests vert, cliquets transverses : seuls
+  rouges = binaires d'image absents (verdict partiel attendu).
+- Prochain : enregistrer côté iOS le jeton du compte à rebours (`shared-location`) ; #23359 et #24709 attendent Jacques.
