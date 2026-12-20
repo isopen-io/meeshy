@@ -1,9 +1,12 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -26,10 +29,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.bubble.LocalThreadRowSettle
+import me.meeshy.ui.component.bubble.ThreadRowSettle
 import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
@@ -57,11 +64,22 @@ internal fun ChatMessageList(
     topInset: Dp = 0.dp,
     /** La réserve basse sous laquelle flotte la barre de composition : les bulles passent dessous. */
     bottomInset: Dp = 0.dp,
+    /** La pose du fil (#25181) : l'arrivée d'un message et la téléportation des drapeaux d'une suite. */
+    settle: ThreadSettleState? = null,
+    /** Script / Focal : les drapeaux d'une suite vivent sous son dernier membre traduisible. */
+    flatRows: Boolean = false,
     itemContent: @Composable (ChatListItem) -> Unit,
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val rowKeys = remember(renderedItems) { layoutKeys(renderedItems) }
     val reduce = LocalReduceMotion.current
+    val composerBandPx = with(LocalDensity.current) { bottomInset.toPx() }
+    val rowKeys = remember(renderedItems) {
+        layoutKeys(renderedItems).also { keys ->
+            settle?.observe(renderedItems, keys, flatRows, composerBandPx, reduce, System.currentTimeMillis())
+        }
+    }
+    val settlePlayKey = settle?.playKey
+    LaunchedEffect(settle, settlePlayKey) { settle?.play() }
     Box(modifier = modifier) {
         LazyColumn(
             state = listState,
@@ -76,13 +94,29 @@ internal fun ChatMessageList(
             // at the visual TOP — so the "loading older history" spinner
             // goes AFTER `items(renderedItems)` (not before, as it did
             // pre-flip) to land above the oldest currently-loaded message.
-            itemsIndexed(renderedItems, key = { index, _ -> rowKeys[index] }, contentType = { _, item -> item.contentType }) { _, item ->
-                Box(Modifier.fillMaxWidth().animateItem(
-                    fadeInSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
-                    placementSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
-                    fadeOutSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
-                )) {
-                    itemContent(item)
+            itemsIndexed(renderedItems, key = { index, _ -> rowKeys[index] }, contentType = { _, item -> item.contentType }) { index, item ->
+                // Pendant une pose, la liste pose ses rangées d'un coup : la pose seule les déplace et les révèle.
+                val rowKey = rowKeys[index]
+                val settling = settle != null && settle.isSettling
+                val arrives = settling && settle?.arrivalKey == rowKey
+                val fadeInSpec: FiniteAnimationSpec<Float>? =
+                    if (settling) null else meeshySpec<Float>(reduce, MeeshyMotion.springDefault())
+                val placementSpec: FiniteAnimationSpec<IntOffset>? =
+                    if (settling) null else meeshySpec<IntOffset>(reduce, MeeshyMotion.springDefault())
+                val settleLayer: Modifier = if (settle != null && settling) Modifier.threadSettle(settle, rowKey) else Modifier
+                val rowSettle = remember(settle, rowKey, arrives) {
+                    if (settle == null) ThreadRowSettle.Rest else ThreadRowSettle(arrives = arrives, traveled = { settle.traveled(rowKey) })
+                }
+                Box(
+                    Modifier.fillMaxWidth().animateItem(
+                        fadeInSpec = fadeInSpec,
+                        placementSpec = placementSpec,
+                        fadeOutSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                    ).then(settleLayer),
+                ) {
+                    CompositionLocalProvider(LocalThreadRowSettle provides rowSettle) {
+                        itemContent(item)
+                    }
                 }
             }
             if (isLoadingOlder) {
