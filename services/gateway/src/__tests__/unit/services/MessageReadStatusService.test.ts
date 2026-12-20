@@ -4642,7 +4642,7 @@ describe('MessageReadStatusService', () => {
       // the latest message survives.
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
       mockPrisma.messageStatusEntry.findMany.mockResolvedValue([
-        { participantId: 'p1', deliveredAt: new Date('2024-06-01T10:01:00Z'), receivedAt: null, readAt: null },
+        { messageId: 'm-latest', participantId: 'p1', deliveredAt: new Date('2024-06-01T10:01:00Z'), receivedAt: null, readAt: null },
       ]);
 
       const result = await service.getLatestMessageSummary(testConversationId);
@@ -4662,7 +4662,7 @@ describe('MessageReadStatusService', () => {
       mockPrisma.participant.findMany.mockResolvedValue([{ id: 'p1' }]);
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
       mockPrisma.messageStatusEntry.findMany.mockResolvedValue([
-        { participantId: 'p1', deliveredAt: new Date('2024-06-01T10:01:00Z'), receivedAt: null, readAt: new Date('2024-06-01T10:02:00Z') },
+        { messageId: 'm-latest', participantId: 'p1', deliveredAt: new Date('2024-06-01T10:01:00Z'), receivedAt: null, readAt: new Date('2024-06-01T10:02:00Z') },
       ]);
 
       const result = await service.getLatestMessageSummary(testConversationId);
@@ -4702,7 +4702,7 @@ describe('MessageReadStatusService', () => {
         { participantId: 'p1', lastDeliveredAt: new Date('2024-06-01T10:01:00Z'), lastReadAt: new Date('2024-06-01T10:02:00Z') },
       ]);
       mockPrisma.messageStatusEntry.findMany.mockResolvedValue([
-        { participantId: 'p1', deliveredAt: new Date('2024-06-01T10:01:00Z'), receivedAt: null, readAt: new Date('2024-06-01T10:02:00Z') },
+        { messageId: 'm-latest', participantId: 'p1', deliveredAt: new Date('2024-06-01T10:01:00Z'), receivedAt: null, readAt: new Date('2024-06-01T10:02:00Z') },
       ]);
 
       const result = await service.getLatestMessageSummary(testConversationId);
@@ -5038,10 +5038,10 @@ describe('MessageReadStatusService', () => {
       expect(result.readCount).toBe(2);
     });
 
-    it('a preference lookup failure keeps everyone visible rather than blanking the feature', async () => {
-      // Repli ouvert, cohérent avec PrivacyPreferencesService.fetchFromDatabase
-      // qui retombe déjà sur les défauts. Échouer fermé masquerait les accusés
-      // de TOUS sur un incident transitoire.
+    it('a preference lookup failure withholds the subject from the summary (fail-closed, #25121)', async () => {
+      // Repli FERMÉ depuis #25121 : une trace de tiers ne se publie pas sur la
+      // foi d'un incident. Le repli ouvert qui précédait est révoqué par l'issue,
+      // et le compteur ne sert rien plutôt qu'un accusé que le sujet a peut-être tu.
       mockPrisma.message.findFirst.mockResolvedValue({
         createdAt: new Date('2024-06-01T10:00:00Z'),
         senderId: 'sender-p'
@@ -5056,8 +5056,8 @@ describe('MessageReadStatusService', () => {
 
       const result = await service.getLatestMessageSummary(testConversationId);
 
-      expect(result.totalMembers).toBe(1);
-      expect(result.readCount).toBe(1);
+      expect(result.totalMembers).toBe(0);
+      expect(result.readCount).toBe(0);
     });
   });
 

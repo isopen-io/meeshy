@@ -523,6 +523,23 @@ describe('#4349 critère 3 — les gardes communes', () => {
     expect(atReadCap.json().data.detail).toBe('summary');
   });
 
+  it('`detail=summary` déclare le LECTEUR au résumé — ses compteurs suivent sa réciprocité (#25121)', async () => {
+    const app = await buildApp();
+
+    await app.inject({
+      method: 'GET',
+      url: `/conversations/${CONVERSATION_ID}/receipts?messageIds=${MESSAGE_ID}`,
+      headers: AUTH,
+    });
+
+    expect(mockGetConversationReadStatuses).toHaveBeenCalledWith(
+      CONVERSATION_ID,
+      [MESSAGE_ID],
+      null,
+      { viewerUserId: USER_ID }
+    );
+  });
+
   it('`detail=people` déclare le LECTEUR aux deux gardes — réciprocité du mode fantôme (#25120)', async () => {
     mockGetMessageStatusDetails.mockResolvedValue({
       statuses: [

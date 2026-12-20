@@ -14,8 +14,15 @@
  */
 
 import { readDedupKey, receivedDedupKey } from './messaging/readStatusDedupKey';
-import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
-import { nominativeTraceOptOuts } from './traces/traceSharing';
+import { nominativeTraceOptOuts, nominativeTraceOptOutsByKind } from './traces/traceSharing';
+import { readMessageReadStatus, type MessageReadStatusSheet } from './messaging/messageReadStatusSheet';
+import {
+  readConversationReadStatuses,
+  readLatestMessageSummary,
+  type LatestMessageSummary,
+  type ReadStatusSummaryRow,
+  type SummaryViewer,
+} from './messaging/readStatusSummaries';
 import { PrismaClient } from "@meeshy/shared/prisma/client";
 import { MessageMediaConsumptionService, type MediaConsumptionServed } from './MessageMediaConsumptionService';
 // `withRetry` a suivi ses cinq appelants dans le module de consommation média
@@ -25,9 +32,8 @@ import { MessageMediaConsumptionService, type MediaConsumptionServed } from './M
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
-import { computeContiguousPrefix, computeRecipientCount, resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../utils/read-exactness';
+import { computeContiguousPrefix, resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../utils/read-exactness';
 import { getExactReadTrackingCutover } from '../config/read-exactness-config';
-import { loadPrivacyPreferencesCached } from './preferences/privacy-cache';
 import {
   NO_PERSONAL_HIDING,
   provenPersonalHistoryHidingByConversation,
@@ -45,7 +51,6 @@ import {
   type MeasuredUnreadCount,
   type MeasuredUnreadCounts,
 } from './unreadVerdict';
-import { withoutCaptureNotices } from './messaging/captureNoticeVisibility';
 import {
   freezeMessageStatus,
   type FreezeMessageStatusParams,
@@ -65,13 +70,6 @@ import {
 } from '../utils/playback-trace';
 import { languageBreakdown } from '../utils/viewed-languages';
 import { coveredDurationMs } from '../utils/playback-segments';
-// #4179 — le plancher d'historique borne déjà `GET /conversations/:id/status`
-// (messages-advanced.ts) ; les trois autres lecteurs d'accusés de CE service ne
-// l'appliquaient pas, alors qu'un accusé NOMINATIF (qui a reçu/lu, et quand) EST
-// de l'historique au même titre que le texte. `applyHistoryFloor` est la même
-// fonction pure que celle déjà éprouvée par `/status` et `threads.ts` : on la
-// RÉUTILISE, on ne réécrit pas la règle une quatrième fois.
-import { applyHistoryFloor } from './historyFloor';
 import { guardedInterval } from '../utils/guarded-timer';
 
 // Logger dédié pour MessageReadStatusService
@@ -1392,24 +1390,6 @@ export class MessageReadStatusService {
   }
 
   /**
-   * Participants dont le propriétaire a désactivé ses accusés de lecture.
-   *
-   * Ils sortent du **numérateur et du dénominateur** des statuts exposés aux
-   * autres. Les retirer du seul numérateur rendrait le total définitivement
-   * inatteignable, ce qui trahirait leur existence ; garder le compteur en
-   * masquant leur nom laisserait déduire trivialement qu'ils ont lu.
-   *
-   * Une seule requête indexée, sur la clé issue de sa source de vérité plutôt
-   * que dupliquée ici. Les participants anonymes et bots n'ont pas de `userId`,
-   * donc pas de préférence stockée : ils restent visibles (défaut `true`).
-   *
-   * Repli **ouvert** en cas d'erreur — tout le monde reste visible. C'est la
-   * convention déjà retenue par `PrivacyPreferencesService.fetchFromDatabase`,
-   * et échouer fermé masquerait les accusés de TOUS sur un incident transitoire.
-   *
-   * @see docs/superpowers/specs/2026-07-24-read-exactness-design.md
-   */
-  /**
    * Ne garde que les participants dont les accusés peuvent être MONTRÉS.
    *
    * Version publique de la règle ci-dessus, pour les appelants qui exposent des
@@ -1429,47 +1409,6 @@ export class MessageReadStatusService {
   ): Promise<T[]> {
     const optedOut = await nominativeTraceOptOuts(this.prisma, participants, options.viewerUserId, 'read');
     return participants.filter((p) => !optedOut.has(p.id));
-  }
-
-  private async _loadReadReceiptOptOuts(
-    participants: ReadonlyArray<{ id: string; userId?: string | null }>
-  ): Promise<Set<string>> {
-    const participantsByUserId = new Map<string, string[]>();
-    for (const participant of participants) {
-      if (!participant.userId) continue;
-      const known = participantsByUserId.get(participant.userId);
-      if (known) known.push(participant.id);
-      else participantsByUserId.set(participant.userId, [participant.id]);
-    }
-
-    if (participantsByUserId.size === 0) return new Set();
-
-    const excluded = new Set<string>();
-
-    try {
-      // Même résolveur ET même cache que les cinq autres portes de diffusion :
-      // la règle « où la préférence est-elle rangée ? » n'a qu'un seul endroit,
-      // et sa mémoire aussi. La lire ici en propre l'avait déjà fait diverger
-      // une fois (cf. `decisions.md` § 2026-08-13), puis une seconde fois en
-      // silence en n'interrogeant que les lignes clé/valeur héritées que
-      // l'application n'écrit plus (§ 2026-08-16) ; la mémoïser ici en propre
-      // rendait cette porte SOURDE aux purges d'écriture (§ 2026-08-16 bis).
-      const stored = await loadPrivacyPreferencesCached(this.prisma, [
-        ...participantsByUserId.keys(),
-      ]);
-
-      for (const [userId, participantIds] of participantsByUserId) {
-        if (sharesTrace(stored.get(userId), 'read')) continue;
-        for (const participantId of participantIds) excluded.add(participantId);
-      }
-      return excluded;
-    } catch (error) {
-      logger.error(
-        "[MessageReadStatus] _loadReadReceiptOptOuts failed — everyone stays visible:",
-        error
-      );
-      return new Set();
-    }
   }
 
   /**
@@ -1636,364 +1575,16 @@ export class MessageReadStatusService {
     return freezeMessageStatus(this.prisma, params);
   }
 
-  /**
-   * Récupère le statut de lecture d'un message spécifique via les curseurs
-   */
+  /** La fiche « qui a vu » d'UN message — voir `messaging/messageReadStatusSheet.ts`. */
   async getMessageReadStatus(
     messageId: string,
     conversationId: string,
     options: { readonly viewerUserId: string | null }
-  ): Promise<{
-    messageId: string;
-    totalMembers: number;
-    receivedCount: number;
-    readCount: number;
-    notSeenCount: number;
-    receivedBy: Array<{ participantId: string; displayName: string; avatarURL: string | null; receivedAt: Date }>;
-    readBy: Array<{
-      participantId: string;
-      displayName: string;
-      avatarURL: string | null;
-      readAt: Date;
-      viewedLanguages: string[];
-    }>;
-    notSeenBy: Array<{ participantId: string; displayName: string; avatarURL: string | null }>;
-    attachmentConsumption: Array<{
-      attachmentId: string;
-      participants: Array<{
-        participantId: string;
-        displayName: string;
-        avatarURL: string | null;
-        lastPlayPositionMs: number | null;
-        listenedComplete: boolean;
-        lastWatchPositionMs: number | null;
-        watchedComplete: boolean;
-        listenCoverage: Array<{ startMs: number; endMs: number }>;
-        watchCoverage: Array<{ startMs: number; endMs: number }>;
-        listenStretchCount: number;
-        watchStretchCount: number;
-        viewCount: number;
-        viewedLanguages: string[];
-      }>;
-      languageBreakdown: Array<{ language: string; count: number }>;
-    }>;
-    /** Répartition des LECTEURS du message par version linguistique consultée. */
-    languageBreakdown: Array<{ language: string; count: number }>;
-  }> {
+  ): Promise<MessageReadStatusSheet> {
     try {
-      const message = await this.prisma.message.findUnique({
-        where: { id: messageId },
-        select: { createdAt: true, senderId: true },
-      });
-
-      if (!message) throw new Error(`Message ${messageId} not found`);
-
-      const allParticipants = await this.prisma.participant.findMany({
-        where: { conversationId, isActive: true },
-        select: {
-          id: true,
-          userId: true,
-          displayName: true,
-          avatar: true,
-          user: { select: { avatar: true } },
-        },
-      });
-
-      // Filtré EN AMONT : les opt-out disparaissent ainsi du dénominateur
-      // (`totalMembers`) comme du numérateur, sans traitement séparé. Mode
-      // fantôme (#25120) : même loi que la jumelle `getMessageStatusDetails`,
-      // RÉCIPROQUE (un lecteur qui tait sa lecture ne voit que sa ligne, donc
-      // `notSeenBy` ne révèle rien par complément) et FERMÉE sur l'échec.
-      const [readOptOuts, mediaOptOuts] = await Promise.all([
-        nominativeTraceOptOuts(this.prisma, allParticipants, options.viewerUserId, 'read'),
-        nominativeTraceOptOuts(this.prisma, allParticipants, options.viewerUserId, 'mediaConsumption'),
-      ]);
-      const participants = allParticipants.filter((p) => !readOptOuts.has(p.id));
-      const mediaParticipantById = new Map(
-        allParticipants.filter((p) => !mediaOptOuts.has(p.id)).map((p) => [p.id, p])
-      );
-
-      // Denominator = active recipients EXCLUDING the sender, by IDENTITY. A
-      // blind `participants.length - 1` drops an active recipient when the
-      // sender has LEFT the conversation (absent from `participants`), lighting
-      // up "received/read by all" one recipient too early. Mirrors
-      // `computeRecipientCount` (messages route) and `getLatestMessageSummary`.
-      const totalMembers = participants.filter(p => p.id !== message.senderId).length;
-
-      // NOTE: `include: { participant }` is intentionally avoided here.
-      // Prisma + MongoDB does not enforce referential integrity on relation
-      // fields, so a `ConversationReadCursor` can outlive its `Participant`
-      // (e.g. participant deleted / banned / data migration). When that
-      // happens, `include` lifts the JOIN to strict mode and Prisma raises
-      // `PrismaClientUnknownRequestError: Inconsistent query result: Field
-      // participant is required to return data, got null instead`, which
-      // crashes the entire endpoint. We therefore read the cursors raw and
-      // join the participants we already loaded above in JS.
-      const cursors = await this.prisma.conversationReadCursor.findMany({
-        where: {
-          conversationId,
-          participantId: { not: message.senderId },
-        },
-        select: {
-          participantId: true,
-          lastDeliveredAt: true,
-          lastReadAt: true,
-        },
-      });
-
-      const participantById = new Map(
-        participants.map(p => [p.id, p])
-      );
-
-      // Précision absolue : les dates FIGÉES par message (write-once) priment
-      // sur la dérivation curseur — exactement comme `getMessageStatusDetails`.
-      // Le curseur `lastDeliveredAt`/`lastReadAt` ré-avance à chaque ouverture
-      // de conversation : l'utiliser ici afficherait la DERNIÈRE visite du
-      // participant, pas le moment où il a réellement reçu / lu CE message
-      // (incohérence de gestion de statut). Le fallback curseur ne sert que
-      // pour les messages franchis AVANT l'introduction du gel (legacy).
-      const frozenEntries = await this.prisma.messageStatusEntry.findMany({
-        where: { messageId },
-        select: {
-          participantId: true,
-          deliveredAt: true,
-          receivedAt: true,
-          readAt: true,
-          viewedLanguages: true,
-        },
-      });
-      const frozenByParticipant = new Map(
-        frozenEntries.map(e => [e.participantId, e])
-      );
-
-      const receivedBy: Array<{
-        participantId: string;
-        displayName: string;
-        avatarURL: string | null;
-        receivedAt: Date;
-      }> = [];
-      const readBy: Array<{
-        participantId: string;
-        displayName: string;
-        avatarURL: string | null;
-        readAt: Date;
-        /**
-         * Versions linguistiques dans lesquelles ce lecteur a consulté le
-         * message. Vide pour une lecture antérieure à la mesure, ou pour un
-         * client qui ne rapporte pas encore sa langue.
-         */
-        viewedLanguages: string[];
-      }> = [];
-
-      const cursorByParticipant = new Map(cursors.map(c => [c.participantId, c]));
-
-      // Énumère l'UNION des participants ayant un curseur ET de ceux ayant une
-      // entrée figée (`MessageStatusEntry`) pour CE message. `cleanupObsoleteCursors`
-      // peut supprimer un curseur (son `lastReadMessageId` pointe vers un message
-      // effacé) alors que le reçu figé write-once de CE message-ci survit : énumérer
-      // par les seuls curseurs ferait disparaître silencieusement ce reçu. Le sender
-      // est exclu (les curseurs le filtrent déjà ; le gel ne crée jamais d'entrée
-      // pour l'auteur de son propre message).
-      const evaluatedParticipantIds = new Set<string>();
-      for (const c of cursors) evaluatedParticipantIds.add(c.participantId);
-      for (const e of frozenEntries) {
-        if (e.participantId !== message.senderId) evaluatedParticipantIds.add(e.participantId);
-      }
-
-      for (const participantId of evaluatedParticipantIds) {
-        const participant = participantById.get(participantId);
-        if (!participant) continue; // orphan/inactive — participant deleted/banned/inactive
-
-        const avatarURL = resolveParticipantAvatar(participant);
-
-        const cursor = cursorByParticipant.get(participantId);
-        const cursorDelivered = resolveCursorDeliveredAt({
-          cursorLastDeliveredAt: cursor?.lastDeliveredAt ?? null,
-          messageCreatedAt: message.createdAt,
-          cutover: getExactReadTrackingCutover(),
-        });
-        const frozen = frozenByParticipant.get(participantId);
-        const readAt = resolveReadAt({
-          frozenReadAt: frozen?.readAt ?? null,
-          cursorLastReadAt: cursor?.lastReadAt ?? null,
-          messageCreatedAt: message.createdAt,
-          cutover: getExactReadTrackingCutover(),
-        });
-        // « On ne lit pas ce qu'on n'a pas reçu » — la lecture est le
-        // DERNIER repli de la réception. Sans elle, un participant qui
-        // marque lu sans accusé de livraison comptait comme lecteur sans
-        // compter comme destinataire : `Distribué 0` en face de `Lu 2`.
-        const receivedAt = resolveReceivedAt({
-          frozenReceivedAt: frozen?.receivedAt ?? null,
-          frozenDeliveredAt: frozen?.deliveredAt ?? null,
-          cursorDeliveredAt: cursorDelivered,
-          readAt,
-        });
-
-        if (receivedAt) {
-          receivedBy.push({
-            participantId,
-            displayName: participant.displayName,
-            avatarURL,
-            receivedAt,
-          });
-        }
-
-        if (readAt) {
-          readBy.push({
-            participantId,
-            displayName: participant.displayName,
-            avatarURL,
-            readAt,
-            viewedLanguages: frozen?.viewedLanguages ?? [],
-          });
-        }
-      }
-
-      // Per-attachment, per-participant media consumption (audio/video positions).
-      // Mirrors the read-receipt detail above: surfaces how far EACH
-      // participant — author included (user 2026-08-18 : « remonter les
-      // lectures de l'audio même si c'est l'auteur qui le lit ») — listened
-      // to an audio / watched a video on this message. Read straight from
-      // AttachmentStatusEntry (per-user rows the gateway already persists on
-      // consumption). Gated by its OWN trace, `mediaConsumption` (#25120) —
-      // which inherits the effective read receipt when unset — exactly like
-      // `getAttachmentStatusDetails`.
-      const consumptionEntries = await this.prisma.attachmentStatusEntry.findMany({
-        where: {
-          messageId,
-        },
-        select: {
-          attachmentId: true,
-          participantId: true,
-          lastPlayPositionMs: true,
-          listenedComplete: true,
-          lastWatchPositionMs: true,
-          watchedComplete: true,
-          listenSegments: true,
-          watchSegments: true,
-          viewCount: true,
-          viewedLanguages: true,
-        },
-      });
-
-      const consumptionByAttachment = new Map<
-        string,
-        Array<{
-          participantId: string;
-          displayName: string;
-          avatarURL: string | null;
-          lastPlayPositionMs: number | null;
-          listenedComplete: boolean;
-          lastWatchPositionMs: number | null;
-          watchedComplete: boolean;
-          /**
-           * Portions réellement parcourues, un passage réécouté ne comptant
-           * qu'une fois — de quoi dessiner une barre de couverture. C'est le
-           * RÉSUMÉ : la trace détaillée, avec les motifs d'arrêt, n'est servie
-           * que par `getAttachmentStatusDetails`, à l'ouverture de la feuille.
-           */
-          listenCoverage: Array<{ startMs: number; endMs: number }>;
-          watchCoverage: Array<{ startMs: number; endMs: number }>;
-          /** Nombre d'écoutes / visionnages ININTERROMPUS. */
-          listenStretchCount: number;
-          watchStretchCount: number;
-          /** Nombre d'ouvertures, pour une image. */
-          viewCount: number;
-          viewedLanguages: string[];
-        }>
-      >();
-
-      for (const entry of consumptionEntries) {
-        const participant = mediaParticipantById.get(entry.participantId);
-        if (!participant) continue; // orphan entry — participant deleted/banned/inactive
-
-        const listenTrace = parsePlaybackTrace(entry.listenSegments);
-        const watchTrace = parsePlaybackTrace(entry.watchSegments);
-
-        // Ne garder que les lignes porteuses d'un signal de consommation. Le
-        // compteur d'ouvertures et les langues comptent désormais au même titre
-        // que la position : une image ouverte trois fois est une consommation,
-        // même sans piste de lecture.
-        const hasMediaSignal =
-          entry.lastPlayPositionMs != null ||
-          entry.listenedComplete ||
-          entry.lastWatchPositionMs != null ||
-          entry.watchedComplete ||
-          entry.viewCount > 0 ||
-          listenTrace.length > 0 ||
-          watchTrace.length > 0 ||
-          (entry.viewedLanguages?.length ?? 0) > 0;
-        if (!hasMediaSignal) continue;
-
-        const list = consumptionByAttachment.get(entry.attachmentId) ?? [];
-        list.push({
-          participantId: entry.participantId,
-          displayName: participant.displayName,
-          avatarURL: resolveParticipantAvatar(participant),
-          lastPlayPositionMs: entry.lastPlayPositionMs ?? null,
-          listenedComplete: entry.listenedComplete,
-          lastWatchPositionMs: entry.lastWatchPositionMs ?? null,
-          watchedComplete: entry.watchedComplete,
-          listenCoverage: traceCoverage(listenTrace),
-          watchCoverage: traceCoverage(watchTrace),
-          listenStretchCount: listenTrace.length,
-          watchStretchCount: watchTrace.length,
-          viewCount: entry.viewCount ?? 0,
-          viewedLanguages: entry.viewedLanguages ?? [],
-        });
-        consumptionByAttachment.set(entry.attachmentId, list);
-      }
-
-      const attachmentConsumption = Array.from(consumptionByAttachment.entries()).map(
-        ([attachmentId, participants]) => ({
-          attachmentId,
-          participants,
-          // Répartition par langue du média lui-même, calculée sur les SEULS
-          // participants déjà retenus ci-dessus : ceux qui taisent leur
-          // consommation sont sortis en amont et ne doivent pas reparaître par
-          // ce biais.
-          languageBreakdown: languageBreakdown(participants),
-        })
-      );
-
-      // Compute not-seen participants (active but no cursor matching this message)
-      const receivedIds = new Set(receivedBy.map(r => r.participantId));
-      const readIds = new Set(readBy.map(r => r.participantId));
-      const notSeenBy: Array<{ participantId: string; displayName: string; avatarURL: string | null }> = [];
-
-      for (const p of participants) {
-        if (p.id === message.senderId) continue;
-        if (receivedIds.has(p.id) || readIds.has(p.id)) continue;
-        notSeenBy.push({
-          participantId: p.id,
-          displayName: p.displayName,
-          avatarURL: resolveParticipantAvatar(p),
-        });
-      }
-
-      return {
-        messageId,
-        totalMembers,
-        receivedCount: receivedBy.length,
-        readCount: readBy.length,
-        notSeenCount: notSeenBy.length,
-        receivedBy,
-        readBy,
-        notSeenBy,
-        attachmentConsumption,
-        // Prisme linguistique du message : combien de lecteurs par version.
-        // Dérivé de `readBy`, donc déjà purgé des participants qui refusent les
-        // accusés de lecture. Un lecteur qui a basculé compte dans chacune des
-        // versions qu'il a consultées — la somme peut dépasser `readCount`, et
-        // c'est exact.
-        languageBreakdown: languageBreakdown(readBy),
-      };
+      return await readMessageReadStatus(this.prisma, messageId, conversationId, options);
     } catch (error) {
-      logger.error(
-        "[MessageReadStatus] Error getting message read status:",
-        error
-      );
+      logger.error("[MessageReadStatus] Error getting message read status:", error);
       throw error;
     }
   }
@@ -2027,173 +1618,13 @@ export class MessageReadStatusService {
   async getConversationReadStatuses(
     conversationId: string,
     messageIds: string[],
-    historyFloor: Date | null = null
-  ): Promise<
-    Map<
-      string,
-      {
-        totalMembers: number;
-        receivedCount: number;
-        readCount: number;
-        deliveredToAllAt: Date | null;
-        readByAllAt: Date | null;
-      }
-    >
-  > {
+    historyFloor: Date | null = null,
+    viewer: SummaryViewer = {}
+  ): Promise<Map<string, ReadStatusSummaryRow>> {
     try {
-      // Les quatre lectures ne dépendent pas les unes des autres : les tenir en
-      // séquence coûtait quatre allers-retours sur le chemin de rattrapage le
-      // plus chaud du produit (la liste de messages les demande à chaque
-      // démarrage à froid). Seul `_loadReadReceiptOptOuts` doit attendre — il
-      // lui faut les participants.
-      const [messages, allActiveParticipants, cursors, frozenEntries] = await Promise.all([
-        this.prisma.message.findMany({
-          where: applyHistoryFloor({ id: { in: messageIds }, conversationId }, historyFloor),
-          select: { id: true, createdAt: true, senderId: true },
-        }),
-        this.prisma.participant.findMany({
-          where: { conversationId, isActive: true },
-          select: { id: true, userId: true },
-        }),
-        this.prisma.conversationReadCursor.findMany({
-          where: { conversationId },
-          select: { participantId: true, lastReadAt: true, lastDeliveredAt: true },
-        }),
-        // Précision absolue : les dates FIGÉES par message (write-once) priment sur
-        // la dérivation curseur — même règle que `getMessageReadStatus` /
-        // `getMessageStatusDetails`. Sans cette union, un curseur supprimé par
-        // `cleanupObsoleteCursors` (son `lastReadMessageId` pointe vers un message
-        // effacé) ferait disparaître un reçu de livraison/lecture figé toujours
-        // valide → cette variante batch sous-comptait par rapport aux deux
-        // méthodes mono-message pour EXACTEMENT les mêmes données.
-        this.prisma.messageStatusEntry.findMany({
-          where: { messageId: { in: messageIds }, conversationId },
-          select: {
-            messageId: true,
-            participantId: true,
-            deliveredAt: true,
-            receivedAt: true,
-            readAt: true,
-          },
-        }),
-      ]);
-
-      // Même règle que les trois autres lecteurs : l'opt-out est retiré avant
-      // tout comptage, donc absent du numérateur comme du dénominateur.
-      const optedOut = await this._loadReadReceiptOptOuts(allActiveParticipants);
-      const activeParticipantIds = new Set(
-        allActiveParticipants.filter(p => !optedOut.has(p.id)).map(p => p.id)
-      );
-
-      // Only consider cursors from active participants
-      const activeCursors = cursors.filter(c => activeParticipantIds.has(c.participantId));
-      const cursorByParticipant = new Map(activeCursors.map(c => [c.participantId, c]));
-
-      const frozenByMessage = new Map<
-        string,
-        Map<string, { deliveredAt: Date | null; receivedAt: Date | null; readAt: Date | null }>
-      >();
-      for (const e of frozenEntries) {
-        let inner = frozenByMessage.get(e.messageId);
-        if (!inner) {
-          inner = new Map();
-          frozenByMessage.set(e.messageId, inner);
-        }
-        inner.set(e.participantId, e);
-      }
-
-      const statusMap = new Map<
-        string,
-        {
-          totalMembers: number;
-          receivedCount: number;
-          readCount: number;
-          deliveredToAllAt: Date | null;
-          readByAllAt: Date | null;
-        }
-      >();
-
-      for (const msg of messages) {
-        const totalMembers = computeRecipientCount(activeParticipantIds, msg.senderId);
-        let receivedCount = 0;
-        let readCount = 0;
-        // Le seuil « tous servis » date du DERNIER destinataire servi, jamais
-        // du premier : c'est l'instant où la promesse devient vraie.
-        let lastReceivedAt: Date | null = null;
-        let lastReadAt: Date | null = null;
-
-        // Union des participants ayant un curseur actif ET de ceux ayant un reçu
-        // figé actif pour CE message (sender exclu). Un participant figé-seul
-        // (curseur nettoyé) reste compté ; un figé dont le participant n'est plus
-        // actif est ignoré — parité exacte avec `getMessageReadStatus`.
-        const frozenForMsg = frozenByMessage.get(msg.id);
-        const evaluatedParticipantIds = new Set<string>();
-        for (const c of activeCursors) {
-          if (c.participantId !== msg.senderId) evaluatedParticipantIds.add(c.participantId);
-        }
-        if (frozenForMsg) {
-          for (const participantId of frozenForMsg.keys()) {
-            if (participantId !== msg.senderId && activeParticipantIds.has(participantId)) {
-              evaluatedParticipantIds.add(participantId);
-            }
-          }
-        }
-
-        for (const participantId of evaluatedParticipantIds) {
-          const cursor = cursorByParticipant.get(participantId);
-          const cursorDelivered = resolveCursorDeliveredAt({
-            cursorLastDeliveredAt: cursor?.lastDeliveredAt ?? null,
-            messageCreatedAt: msg.createdAt,
-            cutover: getExactReadTrackingCutover(),
-          });
-          const frozen = frozenForMsg?.get(participantId);
-          const readAt = resolveReadAt({
-            frozenReadAt: frozen?.readAt ?? null,
-            cursorLastReadAt: cursor?.lastReadAt ?? null,
-            messageCreatedAt: msg.createdAt,
-            cutover: getExactReadTrackingCutover(),
-          });
-          // « On ne lit pas ce qu'on n'a pas reçu » — la lecture est le
-          // DERNIER repli de la réception. Sans elle, un participant qui
-          // marque lu sans accusé de livraison comptait comme lecteur sans
-          // compter comme destinataire : `Distribué 0` en face de `Lu 2`.
-          const receivedAt = resolveReceivedAt({
-            frozenReceivedAt: frozen?.receivedAt ?? null,
-            frozenDeliveredAt: frozen?.deliveredAt ?? null,
-            cursorDeliveredAt: cursorDelivered,
-            readAt,
-          });
-
-          if (receivedAt) {
-            receivedCount++;
-            if (!lastReceivedAt || receivedAt > lastReceivedAt) lastReceivedAt = receivedAt;
-          }
-          if (readAt) {
-            readCount++;
-            if (!lastReadAt || readAt > lastReadAt) lastReadAt = readAt;
-          }
-        }
-
-        // Aucune garde `totalMembers > 0` n'est nécessaire, et en ajouter une
-        // serait du code qu'aucun test ne peut rougir : `totalMembers` ne vaut
-        // zéro que si l'ensemble des destinataires évalués est vide, auquel cas
-        // les deux maxima sont `null` de toute façon. Le seuil trivialement
-        // franchi rend donc déjà `null`.
-        statusMap.set(msg.id, {
-          totalMembers,
-          receivedCount,
-          readCount,
-          deliveredToAllAt: receivedCount >= totalMembers ? lastReceivedAt : null,
-          readByAllAt: readCount >= totalMembers ? lastReadAt : null,
-        });
-      }
-
-      return statusMap;
+      return await readConversationReadStatuses(this.prisma, conversationId, messageIds, historyFloor, viewer);
     } catch (error) {
-      logger.error(
-        "[MessageReadStatus] Error getting conversation read statuses:",
-        error
-      );
+      logger.error("[MessageReadStatus] Error getting conversation read statuses:", error);
       throw error;
     }
   }
@@ -2326,11 +1757,13 @@ export class MessageReadStatusService {
           })
         : [];
 
-      // Absents de `participantById`, les opt-out sont ignorés par la boucle
-      // (`continue` sur participant introuvable) et disparaissent donc aussi
-      // bien de la liste que de son total.
-      const optedOut = await nominativeTraceOptOuts(this.prisma, allParticipants, viewerUserId, 'read');
-      const participants = allParticipants.filter(p => !optedOut.has(p.id));
+      // Mode fantôme (#25121) — la REMISE décide qui est servi, la LECTURE
+      // seulement si `readAt` l'est : un sujet qui ne tait que sa lecture reste
+      // « reçu ». Absents de `participantById`, les opt-out de remise sont
+      // ignorés par la boucle et disparaissent de la liste comme de son total.
+      const optOuts = await nominativeTraceOptOutsByKind(this.prisma, allParticipants, viewerUserId, ['delivery', 'read']);
+      const [deliveryOptedOut, readOptedOut] = [optOuts.get('delivery') ?? new Set<string>(), optOuts.get('read') ?? new Set<string>()];
+      const participants = allParticipants.filter(p => !deliveryOptedOut.has(p.id));
 
       const participantById = new Map(
         participants.map(p => [p.id, p])
@@ -2363,7 +1796,7 @@ export class MessageReadStatusService {
         // panneau « Qui a vu » annoncer une date de remise que le compteur
         // venait de retirer.
         const deliveredAt = frozen?.deliveredAt ?? cursorDelivered;
-        const readAt = resolveReadAt({
+        const trueReadAt = resolveReadAt({
           frozenReadAt: frozen?.readAt ?? null,
           cursorLastReadAt: cursor?.lastReadAt ?? null,
           messageCreatedAt: message.createdAt,
@@ -2377,9 +1810,11 @@ export class MessageReadStatusService {
           frozenReceivedAt: frozen?.receivedAt ?? null,
           frozenDeliveredAt: frozen?.deliveredAt ?? null,
           cursorDeliveredAt: cursorDelivered,
-          readAt,
+          readAt: trueReadAt,
         });
-        const readDevice = frozen?.readDevice ?? null;
+        const readServed = !readOptedOut.has(participantId);
+        const readAt = readServed ? trueReadAt : null;
+        const readDevice = readServed ? frozen?.readDevice ?? null : null;
 
         if (filter === "delivered" && !deliveredAt) continue;
         if (filter === "read" && !readAt) continue;
@@ -2771,106 +2206,10 @@ export class MessageReadStatusService {
     return this.media.getAttachmentStatus(attachmentId, participantId);
   }
 
-  async getLatestMessageSummary(
-    conversationId: string
-  ): Promise<{ totalMembers: number; deliveredCount: number; readCount: number; messageId?: string }> {
+  /** Le résumé du DERNIER message — voir `messaging/readStatusSummaries.ts`. */
+  async getLatestMessageSummary(conversationId: string, viewer: SummaryViewer = {}): Promise<LatestMessageSummary> {
     try {
-      // #9629 — le résumé part à TOUTE la conversation : il ne nomme jamais un avis de capture.
-      const latestMessage = await this.prisma.message.findFirst({
-        where: withoutCaptureNotices({ conversationId, deletedAt: null }),
-        orderBy: { createdAt: 'desc' },
-        select: { id: true, createdAt: true, senderId: true }
-      });
-
-      if (!latestMessage) {
-        return { totalMembers: 0, deliveredCount: 0, readCount: 0 };
-      }
-
-      const allActiveParticipants = await this.prisma.participant.findMany({
-        where: { conversationId, isActive: true, id: { not: latestMessage.senderId } },
-        select: { id: true, userId: true }
-      });
-
-      // Ce résumé alimente les events READ_STATUS_UPDATED diffusés à toute la
-      // conversation. Sans ce filtre, la lecture d'un participant opt-out y
-      // ressortait, contournant le gate d'émission posé côté route.
-      const optedOut = await this._loadReadReceiptOptOuts(allActiveParticipants);
-      const activeParticipants = allActiveParticipants.filter(p => !optedOut.has(p.id));
-      const totalMembers = activeParticipants.length;
-      const activeIds = new Set(activeParticipants.map(p => p.id));
-
-      const cursors = await this.prisma.conversationReadCursor.findMany({
-        where: { conversationId, participantId: { not: latestMessage.senderId } },
-        select: { participantId: true, lastDeliveredAt: true, lastReadAt: true }
-      });
-
-      // Only count cursors from active participants
-      const activeCursors = cursors.filter(c => activeIds.has(c.participantId));
-      const cursorByParticipant = new Map(activeCursors.map(c => [c.participantId, c]));
-
-      // Précision absolue : les dates FIGÉES par message (write-once) priment sur la
-      // dérivation curseur — même union que getMessageReadStatus /
-      // getConversationReadStatuses / getMessageStatusDetails. Sans elle, un curseur
-      // supprimé par `cleanupObsoleteCursors` (son lastReadMessageId pointe vers un
-      // message effacé) ferait disparaître un reçu de livraison/lecture figé toujours
-      // valide, et ce résumé — qui alimente le champ `summary` des events
-      // READ_STATUS_UPDATED émis à l'expéditeur — sous-compterait par rapport aux
-      // méthodes mono-message (coche livré/lu qui régresse chez l'expéditeur).
-      const frozenEntries = await this.prisma.messageStatusEntry.findMany({
-        where: { messageId: latestMessage.id, conversationId },
-        select: { participantId: true, deliveredAt: true, receivedAt: true, readAt: true }
-      });
-      const frozenByParticipant = new Map(
-        frozenEntries
-          .filter(e => e.participantId !== latestMessage.senderId && activeIds.has(e.participantId))
-          .map(e => [e.participantId, e])
-      );
-
-      // Union des participants ayant un curseur actif ET de ceux ayant un reçu figé
-      // survivant pour CE message (sender exclu, inactifs ignorés) — parité exacte
-      // avec les trois méthodes sœurs.
-      const evaluatedParticipantIds = new Set<string>([
-        ...activeCursors.map(c => c.participantId),
-        ...frozenByParticipant.keys(),
-      ]);
-
-      let deliveredCount = 0;
-      let readCount = 0;
-      for (const participantId of evaluatedParticipantIds) {
-        const cursor = cursorByParticipant.get(participantId);
-        const cursorDelivered = resolveCursorDeliveredAt({
-          cursorLastDeliveredAt: cursor?.lastDeliveredAt ?? null,
-          messageCreatedAt: latestMessage.createdAt,
-          cutover: getExactReadTrackingCutover(),
-        });
-        const frozen = frozenByParticipant.get(participantId);
-        const readAt = resolveReadAt({
-          frozenReadAt: frozen?.readAt ?? null,
-          cursorLastReadAt: cursor?.lastReadAt ?? null,
-          messageCreatedAt: latestMessage.createdAt,
-          cutover: getExactReadTrackingCutover(),
-        });
-        // « On ne lit pas ce qu'on n'a pas reçu » — la lecture est le
-        // DERNIER repli de la réception. Sans elle, un participant qui
-        // marque lu sans accusé de livraison comptait comme lecteur sans
-        // compter comme destinataire : `Distribué 0` en face de `Lu 2`.
-        const receivedAt = resolveReceivedAt({
-          frozenReceivedAt: frozen?.receivedAt ?? null,
-          frozenDeliveredAt: frozen?.deliveredAt ?? null,
-          cursorDeliveredAt: cursorDelivered,
-          readAt,
-        });
-
-        if (receivedAt) deliveredCount++;
-        if (readAt) readCount++;
-      }
-
-      // #7433 — le résumé NOMME le message qu'il décrit. Le dernier message du
-      // fil n'est pas forcément celui de l'expéditeur qui reçoit l'événement :
-      // quand c'est celui du PAIR, ces compteurs disent si l'expéditeur, lui,
-      // l'a lu. Un client qui ne sait pas de quel message il s'agit les
-      // applique aux siens — de faux « Lu » sur des messages jamais ouverts.
-      return { totalMembers, deliveredCount, readCount, messageId: latestMessage.id };
+      return await readLatestMessageSummary(this.prisma, conversationId, viewer);
     } catch (error) {
       logger.error('[MessageReadStatus] Error computing summary:', error);
       return { totalMembers: 0, deliveredCount: 0, readCount: 0 };

@@ -325,7 +325,10 @@ export function registerMessagesAdvancedReadRoutes(
       // qui se contredisait elle-même.
       const summaries = await readStatusService.getConversationReadStatuses(
         conversationId,
-        messages.map(message => message.id)
+        messages.map(message => message.id),
+        null,
+        // Mode fantôme (#25121) — les compteurs aussi suivent la réciprocité du lecteur.
+        { viewerUserId: authRequest.authContext.isAnonymous ? null : authRequest.authContext.userId }
       );
 
       // Ces `entries` exposent des accusés NOMINATIFS — identité et horodatage
