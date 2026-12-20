@@ -79,14 +79,7 @@ enum MessageExitTransport {
                   guard let attachmentId else { return true }
                   return candidate.id == attachmentId && !MessagePieceTarget.isProtected(candidate, in: message)
               }) else { return nil }
-        return MediaSaveRequest(
-            kind: attachment.kind,
-            origin: .transmitted,
-            remoteURLString: attachment.fileUrl.isEmpty ? (attachment.thumbnailUrl ?? "") : attachment.fileUrl,
-            suggestedFileName: attachment.originalName.isEmpty ? nil : attachment.originalName,
-            attachmentId: attachment.id.isEmpty ? nil : attachment.id,
-            mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType
-        )
+        return pieceRequest(for: attachment)
     }
 
     /// Enregistre la pièce que le menu désigne par le coordinateur de l'hôte,
@@ -114,6 +107,70 @@ enum MessageExitTransport {
     static func mayShare(_ message: Message) -> Bool {
         message.exitOffer.offers(.share)
     }
+
+    /// **Ce que « Partager » emporte hors de Meeshy** (#25184) : le FICHIER de
+    /// la pièce visée — sinon de la première qui n'est pas un lieu —, avec le
+    /// texte affiché s'il y en a un ; le texte seul pour un message sans média.
+    /// Une pièce protégée — elle ou son message : vue unique, flou, chiffrement,
+    /// flamme — ne quitte jamais Meeshy ; la légende suit alors la loi de
+    /// sortie du message. `nil` : rien à partager.
+    static func shareOutPayload(for message: Message, caption: String, piece attachmentId: String? = nil) -> MessageShareOutPayload? {
+        guard mayShare(message) else { return nil }
+        let text = caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : caption
+        let pieces = message.attachments.filter { $0.type != .location }
+        if let attachmentId {
+            guard let piece = pieces.first(where: { $0.id == attachmentId }),
+                  !MessagePieceTarget.isProtected(piece, in: message) else { return nil }
+            return .media(pieceRequest(for: piece), caption: text)
+        }
+        if let piece = pieces.first, !MessagePieceTarget.isProtected(piece, in: message) {
+            return .media(pieceRequest(for: piece), caption: text)
+        }
+        return text.map(MessageShareOutPayload.text)
+    }
+
+    /// Ce que la feuille système reçoit : le texte tel quel, ou le fichier
+    /// préparé par le coordinateur — sous le portillon DE CE MESSAGE — suivi de
+    /// sa légende. `nil` quand le fichier n'a pas pu être préparé : l'échec se
+    /// dit par un toast, et rien ne part sans le média.
+    static func shareOutItems(_ payload: MessageShareOutPayload, of message: Message,
+                              through coordinator: MediaSaveCoordinator) async -> [Any]? {
+        switch payload {
+        case .text(let text):
+            return [text]
+        case .media(let request, let caption):
+            coordinator.exitGate = message.exitGate
+            do {
+                let file = try await coordinator.stageForShare(request)
+                return [file] + (caption.map { [$0] } ?? [])
+            } catch {
+                FeedbackToastManager.shared.showError(error.localizedDescription)
+                return nil
+            }
+        }
+    }
+
+    /// La requête qui résout le fichier d'une pièce transmise — enregistrer et
+    /// partager la composent de la même façon.
+    private static func pieceRequest(for attachment: MessageAttachment) -> MediaSaveRequest {
+        MediaSaveRequest(
+            kind: attachment.kind,
+            origin: .transmitted,
+            remoteURLString: attachment.fileUrl.isEmpty ? (attachment.thumbnailUrl ?? "") : attachment.fileUrl,
+            suggestedFileName: attachment.originalName.isEmpty ? nil : attachment.originalName,
+            attachmentId: attachment.id.isEmpty ? nil : attachment.id,
+            mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType
+        )
+    }
+}
+
+/// Ce que la feuille de partage système reçoit d'un message (#25184).
+enum MessageShareOutPayload: Equatable {
+    /// Un message sans média partageable : le texte que la bulle affiche.
+    case text(String)
+    /// Le fichier de la pièce, résolu depuis le cache ou téléchargé, et la
+    /// légende quand il y en a une.
+    case media(MediaSaveRequest, caption: String?)
 }
 
 /// **L'aperçu d'une pièce du composeur, AVANT l'envoi** (#9573).
