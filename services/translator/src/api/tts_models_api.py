@@ -16,12 +16,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from api.service_auth import require_service_token
+import asyncio
 import logging
 
 logger = logging.getLogger(__name__)
 
 MODEL_DOWNLOAD_FAILED_DETAIL = "Model download failed"
 MODEL_SWITCH_FAILED_DETAIL = "Model switch failed"
+
+BACKGROUND_DOWNLOAD_TASKS: set[asyncio.Task] = set()
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -361,8 +364,9 @@ def create_tts_models_router(unified_tts_service=None) -> APIRouter:
                 except Exception as e:
                     logger.error(f"[TTS] ❌ Erreur téléchargement {model_name}: {type(e).__name__}")
 
-            import asyncio
-            asyncio.create_task(background_download())
+            task = asyncio.create_task(background_download())
+            BACKGROUND_DOWNLOAD_TASKS.add(task)
+            task.add_done_callback(BACKGROUND_DOWNLOAD_TASKS.discard)
 
             return TTSModelDownloadResponse(
                 model=model_name,
