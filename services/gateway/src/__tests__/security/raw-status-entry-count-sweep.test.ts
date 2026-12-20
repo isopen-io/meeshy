@@ -9,6 +9,11 @@
  * par l'omission de son schéma. Aucun client ne le lit : le retrait se fait à
  * la source, sur la requête.
  *
+ * Deux contournements sont fermés avec lui (contre-audit du lot) : `_count:
+ * true`, qui compte TOUTES les relations d'une ligne, `statusEntries` comprise,
+ * et un compte demandé directement à la table des entrées. Le seul `_count:
+ * true` admis est déclaré avec sa raison.
+ *
  * Limite écrite : une sélection composée par ÉTALEMENT d'une constante
  * (`...UNE_CONSTANTE`) n'est pas résolue. Le balayage lit ce qui est écrit dans
  * le littéral, imbrications comprises.
@@ -53,6 +58,18 @@ const sweep = () =>
 
 const asksForStatusEntries = (fields: string): boolean => /\bstatusEntries\b/.test(fields);
 
+const WHOLE_COUNT = /_count\s*:\s*true\b/;
+const RAW_ENTRY_COUNT = /\bmessageStatusEntry\s*\.\s*(count|groupBy|aggregate)\b/;
+const WHOLE_COUNTS_DECLARED: Readonly<Record<string, string>> = {
+  'routes/admin/broadcasts.ts': 'un `groupBy` sur `user` : il compte des lignes, aucune relation',
+};
+
+const filesMatching = (pattern: RegExp): ReadonlyArray<string> =>
+  sourceFiles(SRC)
+    .filter((path) => pattern.test(readFileSync(path, 'utf8')))
+    .map((path) => relative(SRC, path))
+    .sort();
+
 describe('aucun compte brut des entrées d’accusés (#25121)', () => {
   it('le balayage lit bien les sélections de compte du dépôt', () => {
     const found = sweep();
@@ -77,5 +94,20 @@ describe('aucun compte brut des entrées d’accusés (#25121)', () => {
 
   it('aucune sélection ne demande `statusEntries`', () => {
     expect(sweep().filter((entry) => asksForStatusEntries(entry.fields)).map((entry) => entry.file)).toEqual([]);
+  });
+
+  it('le discriminant voit le compte de toutes les relations et le compte direct de la table', () => {
+    expect(WHOLE_COUNT.test('select: { id: true, _count: true }')).toBe(true);
+    expect(WHOLE_COUNT.test('_count: { select: { reactions: true } }')).toBe(false);
+    expect(RAW_ENTRY_COUNT.test('prisma.messageStatusEntry.count({ where })')).toBe(true);
+    expect(RAW_ENTRY_COUNT.test('prisma.messageStatusEntry.findMany({ where })')).toBe(false);
+  });
+
+  it('aucun `_count: true` hors de ceux déclarés avec leur raison', () => {
+    expect(filesMatching(WHOLE_COUNT)).toEqual(Object.keys(WHOLE_COUNTS_DECLARED).sort());
+  });
+
+  it('aucun compte demandé directement à la table des entrées d’accusés', () => {
+    expect(filesMatching(RAW_ENTRY_COUNT)).toEqual([]);
   });
 });

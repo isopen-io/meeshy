@@ -23,8 +23,11 @@
  *   reçoit que la lecture SERVIE à ce lecteur, sinon son instant sort sous le
  *   nom « remis à ».
  * - « À tous » veut dire toute l'audience. Pour un lecteur qui retient sa
- *   remise, le dénominateur reste l'audience entière : ses Sangs sont comptés,
- *   et « lu par mes Sangs » ne se lit jamais « lu par tous ».
+ *   remise ET compte un Sang dans la conversation, le dénominateur est
+ *   l'audience entière : « lu par mes Sangs » ne se lit jamais « lu par tous ».
+ *   Sans Sang, tout vaut zéro (#25170) : aucun compteur ne lui parvient, et un
+ *   dénominateur nul est la forme que les clients ignorent au lieu d'afficher
+ *   « personne n'a lu ».
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { readerTraceGate, type ReaderTraceDb } from '../traces/traceSharing';
@@ -124,7 +127,7 @@ export function summarizeMessage(params: {
 
   const received = traces.flatMap((t) => (t.receivedAt ? [t.receivedAt] : []));
   const read = traces.flatMap((t) => (t.readAt ? [t.readAt] : []));
-  const totalMembers = gate.readerWithholdsDelivery ? recipients.length : audience.size;
+  const totalMembers = gate.readerWithholdsDelivery && audience.size > 0 ? recipients.length : audience.size;
   return {
     totalMembers,
     receivedCount: received.length,

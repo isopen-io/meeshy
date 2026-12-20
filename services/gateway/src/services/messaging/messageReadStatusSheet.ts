@@ -246,12 +246,16 @@ export async function readMessageReadStatus(
   const seenIds = new Set([...receivedBy, ...readBy].map((row) => row.participantId));
   const notSeen = deliveryAudience.filter((p) => !seenIds.has(p.id));
   const countedRead = read.filter(({ participant }) => countable('read')(participant));
+  const countedAudience = deliveryAudience.filter(countable('delivery')).length;
 
   const mediaServable = new Map(allParticipants.filter(visible('mediaConsumption')).map((p) => [p.id, p]));
 
   return {
     messageId,
-    totalMembers: deliveryAudience.filter(countable('delivery')).length,
+    totalMembers:
+      gate.readerShares('delivery') || countedAudience === 0
+        ? countedAudience
+        : allParticipants.filter((p) => p.id !== message.senderId).length,
     receivedCount: received.filter(({ participant }) => countable('delivery')(participant)).length,
     readCount: countedRead.length,
     notSeenCount: notSeen.filter(countable('delivery')).length,
