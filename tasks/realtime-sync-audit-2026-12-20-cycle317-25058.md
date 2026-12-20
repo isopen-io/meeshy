@@ -105,7 +105,7 @@ retrouve intacte.
 
 | gate | résultat |
 |---|---|
-| `check-grdb-enum-column-fallback.mjs --self-test` | **vert** — 12 propriétés |
+| `check-grdb-enum-column-fallback.mjs --self-test` | **vert** — 14 propriétés |
 | `check-grdb-enum-column-fallback.mjs` | **vert** — 3 colonnes, 3 remèdes |
 | `check_house_rules.sh` | **vert** — 42 règles |
 | `check_cohesion_budget.sh` | **vert** — aucun contrevenant neuf |
@@ -126,6 +126,27 @@ retrouve intacte.
 Le second a d'abord ressemblé à un rouge d'arbre. Le discriminant a été la
 commande que le `CLAUDE.md` prescrit — rejouer la garde sur `dev` NU
 (`git stash`) : **42 règles tenues**, donc le rouge était bien à moi.
+
+**Et un troisième défaut, qu'aucun rouge n'a signalé — c'est le pire des
+trois.** Le premier jet déclarait la racine `apps/ios/MeeshyNotificationService`,
+qui **n'existe pas** : la cible s'appelle `MeeshyNotificationExtension`.
+`existsSync` la sautait en silence, et le cliquet rendait un verdict VERT en
+ayant lu une racine de moins que ce qu'il annonçait. Trouvé en relisant mon
+propre diff pendant que les runs attendaient, pas par un témoin.
+
+> **Le cliquet venait de reproduire, dans sa propre plomberie, le défaut qu'il
+> existe pour fermer.** Son en-tête cite la doctrine du dépôt — « un relevé vide
+> rend zéro contrevenant, et zéro contrevenant a la forme d'une autorisation » —
+> et il l'appliquait à son CORPUS de records sans se l'appliquer à ses RACINES.
+> Un corpus amputé et un corpus vide se trompent de la même façon ; seul le
+> second avait un garde.
+
+Une racine déclarée et absente est désormais un **échec** (code 2), jamais un
+saut, et deux propriétés de plus le tiennent. La liste couvre les cinq cibles
+embarquées, pas seulement `Sources` — une extension persiste, elle aussi. La
+mesure le confirme : le corpus est passé de **595 à 596 enums** à rawValue
+scalaire. Le verdict, lui, n'a pas bougé (3 colonnes, 11 records) — ce qui est
+la seule raison pour laquelle ce défaut n'a coûté que de la relecture.
 
 ### Dimensions
 

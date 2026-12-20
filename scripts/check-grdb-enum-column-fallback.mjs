@@ -73,10 +73,24 @@ import { join, relative } from 'node:path';
 
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 
+// Les racines de SOURCE livrée. Un record peut naître ailleurs que dans le SDK
+// — une extension persiste, elle aussi — donc la liste couvre les cibles
+// embarquées, pas seulement `Sources`.
+//
+// **Une racine absente est un ÉCHEC, pas un saut** (`assertRootsExist`). Le
+// premier jet déclarait `apps/ios/MeeshyNotificationService`, qui n'existe pas
+// (la cible s'appelle `MeeshyNotificationExtension`) : `existsSync` la sautait
+// en silence, et le cliquet rendait un verdict en ayant lu une racine de moins
+// que ce qu'il annonçait. Un corpus amputé rend ZÉRO contrevenant, et zéro
+// contrevenant a la forme d'une autorisation.
 const SOURCE_ROOTS = [
   'packages/MeeshySDK/Sources',
   'apps/ios/Meeshy',
-  'apps/ios/MeeshyNotificationService',
+  'apps/ios/MeeshyNotificationExtension',
+  'apps/ios/MeeshyNotificationContentExtension',
+  'apps/ios/MeeshyShareExtension',
+  'apps/ios/MeeshyBroadcastExtension',
+  'apps/ios/MeeshyWidgets',
 ];
 
 const EXCLUDED_DIR_NAMES = new Set([
@@ -510,6 +524,17 @@ function selfTest() {
     stalePurge.problems.length === 1 && stalePurge.problems[0].includes('ne dérive plus'),
   );
 
+  // Chaque racine DÉCLARÉE est sur le disque — une racine fantôme ampute le
+  // corpus sans rien dire (c'est le défaut qu'a porté le premier jet).
+  check(
+    `chaque racine déclarée existe (manquantes : ${missingRoots().join(', ') || 'aucune'})`,
+    missingRoots().length === 0,
+  );
+  check(
+    'une racine fantôme est DÉTECTÉE comme telle',
+    missingRoots(['apps/ios/MeeshyNoSuchTarget']).length === 1,
+  );
+
   // Non-vacuité du corpus RÉEL : le cliquet doit voir des records, des enums à
   // rawValue et au moins une colonne. Un corpus vide rendrait zéro
   // contrevenant, ce qui a la forme d'une autorisation.
@@ -523,7 +548,13 @@ function selfTest() {
     for (const failure of failures) console.error(`  · ${failure}`);
     process.exit(1);
   }
-  console.log(`✓ auto-test — 12 propriétés de dérivation tenues (dont la non-vacuité du corpus réel).`);
+  console.log(`✓ auto-test — 14 propriétés de dérivation tenues (dont la non-vacuité du corpus réel).`);
+}
+
+/// Les racines déclarées qui ne sont pas sur le disque. Une racine renommée ou
+/// retirée doit NOMMER son absence : sans cela, le corpus rétrécit en silence.
+export function missingRoots(roots = SOURCE_ROOTS) {
+  return roots.filter((root) => !existsSync(join(REPO, root)));
 }
 
 function readRealCorpus() {
@@ -542,6 +573,15 @@ function main() {
   if (process.argv.includes('--self-test')) {
     selfTest();
     return;
+  }
+
+  const absent = missingRoots();
+  if (absent.length > 0) {
+    console.error(
+      `✗ racine(s) de source DÉCLARÉE(S) mais absente(s) du disque : ${absent.join(', ')}. ` +
+        'Le corpus serait amputé sans le dire — corriger SOURCE_ROOTS, ou rétablir la racine.',
+    );
+    process.exit(2);
   }
 
   const sources = readRealCorpus();
