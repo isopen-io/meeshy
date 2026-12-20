@@ -167,13 +167,13 @@ describe('la fin de l\'Activité', () => {
       ...m.deps,
       cache: new Proxy(cache, {
         get: (target, prop) =>
-          prop === 'set'
-            ? async (key: string, value: string, ttl: number) => {
-                if (key.startsWith('shared-location-la:') && baisse === null) {
+          prop === 'swap'
+            ? async (...args: Parameters<typeof cache.swap>) => {
+                if (args[0].startsWith('shared-location-la:') && baisse === null) {
                   baisse = startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'neighborhood' }], durationMinutes: 60 });
                   await baisse;
                 }
-                return target.set(key, value, ttl);
+                return target.swap(...args);
               }
             : Reflect.get(target, prop),
       }) as typeof cache,
