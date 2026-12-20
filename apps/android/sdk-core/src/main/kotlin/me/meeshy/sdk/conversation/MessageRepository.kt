@@ -215,7 +215,7 @@ class MessageRepository internal constructor(
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
         origin: ContentOrigin? = null,
-        beforeQueueing: suspend () -> Unit = {},
+        beforeQueueing: (suspend () -> Unit)? = null,
     ): String = history.returnToPresent(conversationId).let { sends.sendOptimistic(
         conversationId = conversationId,
         content = content,

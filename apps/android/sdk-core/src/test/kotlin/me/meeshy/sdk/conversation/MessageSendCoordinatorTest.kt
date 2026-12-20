@@ -535,3 +535,5 @@ class MessageSendCoordinatorTest {
         assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
     }
 }
+
+private const val ATTACHMENT_RIGHT_REASON = "Refused: HTTP 403 ATTACHMENT_RIGHT_NOT_PERMITTED"
