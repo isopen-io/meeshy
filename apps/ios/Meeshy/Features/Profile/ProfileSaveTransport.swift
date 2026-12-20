@@ -24,7 +24,7 @@ nonisolated struct ProfileSaveTransport {
 
     /// La couture : ce qui remet la charge à la file. Injectée pour qu'un
     /// témoin éprouve la composition sans base SQLite.
-    typealias Enqueue = @Sendable (UpdateProfilePayload) async throws -> Void
+    typealias Enqueue = @concurrent @Sendable (UpdateProfilePayload) async throws -> Void
 
     private let enqueue: Enqueue
     private let logger: Logger
