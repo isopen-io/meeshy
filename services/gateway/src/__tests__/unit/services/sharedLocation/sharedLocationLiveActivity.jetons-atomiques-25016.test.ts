@@ -248,13 +248,13 @@ describe('ce qui dit un jeton d\'Activité mort', () => {
   it.each([['Push disabled'], ['APNS production client not initialized'], ['APNS sandbox client not initialized']])(
     '« %s », sans verdict passager déclaré, n\'accuse pas le jeton',
     (error) => {
-      expect(liveActivityTokenIsDead({ success: false, tokenId: 'live-activity', error })).toBe(false);
+      expect(liveActivityTokenIsDead({ success: false, error })).toBe(false);
     },
   );
 
   it('un envoi réussi, ou un échec déclaré passager, n\'accuse jamais le jeton', () => {
-    expect(liveActivityTokenIsDead({ success: true, tokenId: 'live-activity' })).toBe(false);
-    expect(liveActivityTokenIsDead({ success: false, tokenId: 'live-activity', error: 'BadDeviceToken', transient: true })).toBe(false);
+    expect(liveActivityTokenIsDead({ success: true })).toBe(false);
+    expect(liveActivityTokenIsDead({ success: false, error: 'BadDeviceToken', transient: true })).toBe(false);
   });
 });
 

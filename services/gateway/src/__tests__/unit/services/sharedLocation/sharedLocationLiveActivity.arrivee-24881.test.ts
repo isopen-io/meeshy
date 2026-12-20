@@ -38,6 +38,7 @@ function pousseur() {
     },
     liveActivityUpdate: async (target, state, options) => {
       poussees.push({ event: 'update', token: target.token, state: { ...state }, options: { ...options } });
+      return undefined;
     },
   };
   return { push, poussees };
