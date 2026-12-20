@@ -34,6 +34,10 @@ final class StickerTemplateCharacterizationTests: XCTestCase {
             return [StickerSlotFiller.dateSlot: "1 septembre 2026"]
         case .text:
             return [StickerSlotFiller.textSlot: "Bon anniversaire"]
+        case .link:
+            return [SceneLink.urlSlot: "https://meeshy.me/p/1",
+                    SceneLink.titleSlot: "Meeshy",
+                    SceneLink.hostSlot: "meeshy.me"]
         case .weather, .joy, .surprise, .mood, .greeting, .reaction, .party,
              .availability, .nature, .cheer, .answer, .food, .sport,
              .travel, .work, .music:
@@ -135,4 +139,5 @@ final class StickerTemplateCharacterizationTests: XCTestCase {
     func test_travel_rendersExactlyAsCharacterized() { assertFamily(.travel) }
     func test_work_rendersExactlyAsCharacterized() { assertFamily(.work) }
     func test_music_rendersExactlyAsCharacterized() { assertFamily(.music) }
+    func test_link_rendersExactlyAsCharacterized() { assertFamily(.link) }
 }
