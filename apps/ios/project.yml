@@ -274,6 +274,9 @@ targets:
       # d'un avatar du widget (déclarée dans les deux cibles, exécutée dans l'app).
       # Gardes : `LocationShareActivityLawTests`, `ClosePeopleWidgetTests`.
       - path: MeeshyWidgets/LocationShareActivityAttributes.swift
+      # #24881 — l'heure d'arrivée d'un Proche : l'app l'OUVRE (pour APNs), la passerelle la met à jour app
+      # suspendue, l'extension la PEINT. Garde : `SharedLocationArrivalActivityLawTests`.
+      - path: MeeshyWidgets/SharedLocationArrivalActivityAttributes.swift
       - path: MeeshyWidgets/ClosePeopleWidgetContract.swift
       # #20562 — « Ma Flamme » : l'app PUBLIE la Flamme et les actes du jour lus dans le cache du Jeu, le widget
       # les PEINT. Foundation seul ; gardes : `MenuActsRingStoreTests`, `GameDeepLinkTests`.

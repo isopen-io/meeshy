@@ -3984,3 +3984,26 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   absents (ExifStrip, avif-variants).
 - Prochain : la moitié iOS de #24881 ; #25016 ; #23359 attend sa décision d'échéance ; #24709 (arrêt du partage
   entier à l'arrivée ?) attend la réponse de Jacques.
+
+## 2026-12-20 — réveil de 01 h 14 UTC (verrou) : l'heure d'arrivée d'un Proche en Activité en direct sur iOS (#24881, moitié iOS)
+
+- Verrou `claude/cercles-verrou` pris (« libre » depuis 176 min). Aucune PR de la routine ouverte ; #24881 libre
+  (`lot-libre.mjs` : 0). iOS et SDK seuls ; la passerelle est sur `dev` depuis #25017.
+- SDK : `LiveActivityTokenService` range le jeton (`POST /me/live-activity-tokens`, sorte `shared-location-arrival`,
+  hexadécimal minuscule, environnement APNs de la build) ; un 404 rend `nil` (arrivée plus servie), une panne lève.
+- App : `SharedLocationArrivalActivityLaw` (une Activité, un Proche nommé, précision EXACTE exigée même si servie,
+  le Proche montré reste montré, l'arrivée la plus proche suivante prend la place, aucune coordonnée) ; son
+  coordinateur, branché au lancement à côté de celui du compte à rebours ; l'hôte ActivityKit s'ouvre pour APNs
+  (`pushType: .token`) et ne relaie que les jetons de l'activité TENUE — un jeton d'une activité close ou remplacée ne
+  part jamais. L'identité est celle de `LocationShareActivityLaw` (aucune jumelle).
+- Widget : îlot (avatar + heure) et écran verrouillé (« X est en route », heure, distance) ; l'état a les noms et
+  types exacts du fil APNs, tous optionnels, pour décoder `event: update` comme `event: end`. Quatre libellés × 7
+  langues.
+- Cliquet `check-swift-catalog-dead-entries` : l'exception `MeEndpoint.liveActivityTokens` (#19463) se retire, la
+  route a son appelant.
+- Gardes locales : règles maison (42), cohésion, inscription des tests, guillemets pbxproj, traductions, verbosité,
+  couleurs d'accent : vertes. iOS ne se compile pas en conteneur : la preuve est `ios.yml` + `sdk-tests` sur la PR.
+- Question ouverte : l'Activité d'arrivée COEXISTE avec celle du compte à rebours du même Proche (deux îlots). La
+  fondre exigerait que la passerelle pousse aussi l'échéance dans l'état d'arrivée.
+- Prochain : #25016 (jetons atomiques, jeton mort purgé) ; le jeton du compte à rebours (`shared-location`) n'est
+  toujours enregistré par aucun client (même mécanique, une ligne au coordinateur) ; #23359 et #24709 attendent Jacques.
