@@ -49,6 +49,7 @@ import type { SwipeOutcome } from '@/lib/view/swipe';
 import type { StoryRingOf } from '@/lib/view/use-author-story-rings';
 import { useScreenCaptureReports } from '@/lib/capture/use-screen-capture-reports';
 import { captureProps, sealedProps } from '@/lib/view/content-exit';
+import { flagMotionOf } from '@/lib/view/flag-handoff';
 import { threadRowKeyOf, useArrivalMotion } from '@/lib/view/use-arrival-motion';
 import type { RowExitState } from '@/lib/view/row-exit-motion';
 import { useThreadRowExit } from '@/lib/view/use-thread-row-exit';
@@ -417,7 +418,7 @@ export function ThreadModes({
      retour au fil pour une arrivée. */
   const arrivingKey = useArrivalMotion(placedMessages);
   /* UN MESSAGE MASQUÉ « POUR MOI » SORT EN SE REPLIANT (#12634, `use-thread-row-exit.ts`). */
-  const { exit: rowExit, listRef: rowListRef, settling: rowsSettling } = useThreadRowExit({
+  const { exit: rowExit, listRef: rowListRef, settling: rowsSettling, flagMotion: rowFlagMotion } = useThreadRowExit({
     placed,
     virtualizer,
     arrival: { key: arrivingKey, mine: arrivingKey !== null && placedMessages.some((m) => threadRowKeyOf(m) === arrivingKey && isMineOf(m, viewerId)) },
@@ -890,6 +891,7 @@ export function ThreadModes({
                           onJumpToMessage={jumpToMessage}
                           highlighted={highlightedId === p.message.id}
                           elected={isElected}
+                          {...flagMotionOf(rowFlagMotion, threadRowKeyOf(p.message))}
                           expired={rowExpired}
                           ephemeralDeadline={rowDeadline}
                           revealable={!rowWithheld}

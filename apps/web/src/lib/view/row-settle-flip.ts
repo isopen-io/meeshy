@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
+import { ARRIVAL_MOTION_MS } from './arrival-motion';
 import { markProgrammaticScroll } from './programmatic-scroll';
 import { prefersReducedMotion } from './reduced-motion';
 import { ROW_EXIT_CURVE, ROW_EXIT_MS } from './row-exit-motion';
@@ -88,7 +89,7 @@ const atEndOf = (scroller: HTMLElement | null): boolean =>
 
 const playing = new WeakMap<Element, Animation>();
 
-function replay(li: HTMLElement, params: { readonly previous: SettleFrame; readonly next: SettleFrame }): void {
+function replay(li: HTMLElement, params: { readonly previous: SettleFrame; readonly next: SettleFrame; readonly duration: number }): void {
   const key = li.dataset.rowKey ?? '';
   const start = params.next.starts.get(key);
   const before = params.previous.starts.get(key);
@@ -103,7 +104,7 @@ function replay(li: HTMLElement, params: { readonly previous: SettleFrame; reado
   const offset = settleOffset({ previousFrameTop: params.previous.frameTop, previousTop, frameTop: params.next.frameTop, start });
   if (Math.abs(offset) < 0.5) return;
   const animation = li.animate([{ transform: `translateY(${start + offset}px)` }, { transform: `translateY(${start}px)` }], {
-    duration: ROW_EXIT_MS,
+    duration: params.duration,
     easing: ROW_EXIT_CURVE,
   });
   playing.set(li, animation);
@@ -124,6 +125,13 @@ function replay(li: HTMLElement, params: { readonly previous: SettleFrame; reado
  * calé en bas, ou mon propre envoi (`followEnd`, la même loi que
  * `use-thread-open-scroll.ts`) — sinon le recalage de l'image suivante,
  * lui, sauterait. Un lecteur remonté dans son historique ne bouge pas.
+ *
+ * **UNE ARRIVÉE SE POSE D'UN SEUL MOUVEMENT** (#25180). Les voisines d'une
+ * rangée qui entre glissent sur la durée de SON arrivée (`ARRIVAL_MOTION_MS`),
+ * plus sur celle d'une sortie : le fil monte avec le message, il ne le devance
+ * pas. Le passage des drapeaux d'une suite (`shifting`, `use-flag-handoff.ts`)
+ * décale lui aussi des rangées, parfois sans aucune arrivée (une traduction
+ * qui atterrit) : il se rejoue depuis le cadre retenu, sur la même durée.
  */
 type Remembered = { readonly frame: SettleFrame; readonly settling: boolean };
 
@@ -133,10 +141,11 @@ export function useRowSettle(params: {
   readonly settling: boolean;
   readonly entering?: boolean;
   readonly followEnd?: boolean;
+  readonly shifting?: boolean;
   readonly rows: readonly SettleRow[];
   readonly total: number;
 }): void {
-  const { list, scroller, settling, entering = false, followEnd = false, rows, total } = params;
+  const { list, scroller, settling, entering = false, followEnd = false, shifting = false, rows, total } = params;
   const memory = useRef<Remembered | null>(null);
 
   useLayoutEffect(() => {
@@ -146,7 +155,8 @@ export function useRowSettle(params: {
       return;
     }
     const last = memory.current;
-    const previous = last !== null && (entering || (settling && last.settling)) ? last.frame : null;
+    const posed = entering || shifting;
+    const previous = last !== null && (posed || (settling && last.settling)) ? last.frame : null;
     const scrollElement = scroller();
     if (previous !== null && scrollElement !== null && (holdsEnd(previous, total) || (entering && followEnd && total > previous.total))) {
       scrollElement.scrollTop = scrollElement.scrollHeight;
@@ -160,7 +170,7 @@ export function useRowSettle(params: {
     };
     memory.current = { frame: next, settling };
     if (previous === null || !layoutMoved(previous, next)) return;
-    element.querySelectorAll<HTMLElement>(':scope > li[data-row-key]').forEach((li) => replay(li, { previous, next }));
+    element.querySelectorAll<HTMLElement>(':scope > li[data-row-key]').forEach((li) => replay(li, { previous, next, duration: posed ? ARRIVAL_MOTION_MS : ROW_EXIT_MS }));
   });
 
   useEffect(() => {
