@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreLocation
 import MeeshySDK
 import MeeshyUI
 
@@ -42,6 +43,36 @@ enum BubbleLiveLocationPhase: Equatable {
     }
 }
 
+// MARK: - Le titre et la ligne de détail
+
+/// **Ce que la carte du fil dit sous sa vignette** (#25070) : le lieu par son nom ou son adresse, sinon par ce que le
+/// géocodeur en trouve — jamais « Position partagée » quand un nom est connu —, puis depuis quand et la distance à moi.
+enum BubbleLocationLines {
+    static func named(_ place: SharedPlace, found: String?) -> SharedPlace {
+        guard isBlank(place.name), isBlank(place.address), let found, !isBlank(found) else { return place }
+        return SharedPlace(latitude: place.latitude, longitude: place.longitude, name: place.name, address: found,
+                           category: place.category, id: place.id, live: place.live)
+    }
+
+    /// La distance de ma position à ce lieu ; aucune sur ma propre carte, ni sans ma position.
+    static func distance(to place: SharedPlace, from me: CLLocation?, isMe: Bool,
+                         locale: Locale = .current) -> String? {
+        guard !isMe, let me else { return nil }
+        let measured = UnifiedMapDistance.resolve(
+            from: UnifiedMapPoint(latitude: me.coordinate.latitude, longitude: me.coordinate.longitude),
+            to: UnifiedMapPoint(latitude: place.latitude, longitude: place.longitude), precision: .exact)
+        return UnifiedMapPublicationCopy.fromMe(measured, locale: locale)
+    }
+
+    static func point(of place: SharedPlace) -> UnifiedMapPoint {
+        UnifiedMapPoint(latitude: place.latitude, longitude: place.longitude)
+    }
+
+    private static func isBlank(_ value: String?) -> Bool {
+        value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+    }
+}
+
 // MARK: - La vue
 
 /// **Le lieu d'une bulle** : la carte en direct quand le message en porte la fenêtre, la carte fixe sinon. Les deux
@@ -54,19 +85,37 @@ struct BubbleLocationCard: View {
     let accentColor: String
     let onOpen: (SharedPlace) -> Void
 
+    @StateObject private var places = LocationPlaceNamer()
+
     var body: some View {
         if let live = place.live {
             BubbleLiveLocationCard(place: place, live: live, sender: sender, sentAt: sentAt, isMe: isMe,
                                    accentColor: accentColor, onOpen: onOpen)
         } else {
-            LocationMessageView(place: place, accentColor: accentColor, onTapFullscreen: { onOpen(place) },
-                                pin: { BubbleLocationSenderPin(sender: sender) },
-                                footer: {
-                                    BubbleLocationFooter(phase: nil,
-                                                         footnote: .of(phase: nil, sentAt: sentAt, now: sentAt),
-                                                         onStop: nil)
-                                })
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                fixedCard(now: context.date)
+            }
+            .task(id: BubbleLocationLines.point(of: place)) {
+                await places.resolve(at: BubbleLocationLines.point(of: place), precision: .exact)
+            }
         }
+    }
+
+    private func fixedCard(now: Date) -> some View {
+        let named = BubbleLocationLines.named(
+            place, found: places.name(at: BubbleLocationLines.point(of: place), precision: .exact))
+        let detail = BubbleLocationSince.of(phase: nil, sentAt: sentAt, now: now).detail(
+            distance: BubbleLocationLines.distance(to: place, from: NearbyLocationProvider.shared.lastLocation,
+                                                   isMe: isMe),
+            now: now)
+        return LocationMessageView(place: named, accentColor: accentColor, detail: detail,
+                                   onTapFullscreen: { onOpen(place) },
+                                   pin: { BubbleLocationSenderPin(sender: sender) },
+                                   footer: {
+                                       BubbleLocationFooter(phase: nil,
+                                                            footnote: .of(phase: nil, sentAt: sentAt, now: sentAt),
+                                                            onStop: nil)
+                                   })
     }
 }
 
@@ -84,6 +133,7 @@ struct BubbleLiveLocationCard: View {
 
     @Environment(\.liveSenderStates) private var states
     @Environment(\.liveLocationMyShare) private var myShare
+    @StateObject private var places = LocationPlaceNamer()
 
     var body: some View {
         if let states {
@@ -101,13 +151,21 @@ struct BubbleLiveLocationCard: View {
         let phase = BubbleLiveLocationPhase.of(live: live, sentAt: sentAt, now: now, isMe: isMe,
                                                myShareExpiresAt: myShare?.expiresAt, lastPoint: lastPoint)
         let shown = BubbleLiveLocationPhase.shownPlace(place, phase: phase, lastPoint: lastPoint)
-        return LocationMessageView(place: shown, accentColor: accentColor, onTapFullscreen: { onOpen(shown) },
+        let point = BubbleLocationLines.point(of: shown)
+        let named = BubbleLocationLines.named(shown, found: places.name(at: point, precision: .exact))
+        let detail = BubbleLocationSince.of(phase: phase, sentAt: sentAt, now: now).detail(
+            distance: BubbleLocationLines.distance(to: shown, from: NearbyLocationProvider.shared.lastLocation,
+                                                   isMe: isMe),
+            now: now)
+        return LocationMessageView(place: named, accentColor: accentColor, detail: detail,
+                                   onTapFullscreen: { onOpen(shown) },
                                    pin: { BubbleLocationSenderPin(sender: sender) },
                                    footer: {
                                        BubbleLocationFooter(phase: phase,
                                                             footnote: .of(phase: phase, sentAt: sentAt, now: now),
                                                             onStop: isMe && phase.isLive ? myShare?.stop : nil)
                                    })
+            .task(id: point) { await places.resolve(at: point, precision: .exact) }
     }
 }
 

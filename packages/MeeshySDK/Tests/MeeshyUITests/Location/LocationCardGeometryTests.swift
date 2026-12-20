@@ -125,6 +125,25 @@ final class LocationCardGeometryTests: XCTestCase {
         XCTAssertNil(lines.subtitle)
     }
 
+    // MARK: - La ligne de détail de l'hôte (#25070)
+
+    func test_infoLines_withADetail_theDetailIsTheSubtitle_underTheName() {
+        let lines = LocationCardMetrics.infoLines(name: "Tour Eiffel", address: "Champ de Mars", detail: "En direct")
+        XCTAssertEqual(lines.title, "Tour Eiffel")
+        XCTAssertEqual(lines.subtitle, "En direct")
+    }
+
+    func test_infoLines_withADetail_theAddressTakesTheTitle_whenNoNameIsKnown() {
+        let lines = LocationCardMetrics.infoLines(name: nil, address: "Champ de Mars", detail: "En direct")
+        XCTAssertEqual(lines.title, "Champ de Mars")
+        XCTAssertEqual(lines.subtitle, "En direct")
+    }
+
+    func test_infoLines_aBlankDetail_changesNothing() {
+        let lines = LocationCardMetrics.infoLines(name: "Tour Eiffel", address: "Champ de Mars", detail: " ")
+        XCTAssertEqual(lines.subtitle, "Champ de Mars")
+    }
+
     // MARK: - Rendu réel
 
     func test_renderedCard_heightIsTheSame_withOrWithoutPlaceDetails() {

@@ -71,8 +71,12 @@ enum UnifiedMapPeopleCopy {
         return place
     }
 
+    /// Un Sang garde sa position au serveur : passé l'heure, son relevé se date en jour et heure (#25070). Pour les
+    /// autres cercles, la position ne vit que dans le cache local, et l'âge relatif reste.
     private static func age(_ card: UnifiedMapPersonCardModel, now: Date) -> String? {
-        ProfileWhereStamp.of(card.updatedAt, now: now)?.text(now: now)
+        let stamp = ProfileWhereStamp.of(card.updatedAt, now: now)
+        if card.circle == .blood, case .at(let instant)? = stamp { return LocationDayTime.text(instant, now: now) }
+        return stamp?.text(now: now)
     }
 
     /// La distance à moi, sans phrase : « 1,2 km » ; `nil` sans ma position.
