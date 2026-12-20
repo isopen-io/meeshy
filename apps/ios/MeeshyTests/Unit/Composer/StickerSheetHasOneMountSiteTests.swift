@@ -95,8 +95,8 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
         XCTAssertTrue(scene.contains("ComposerAddPanelSheet(") && scene.contains("wiring: .scene(pose: { choisirDansLesStickers($0) }"),
                       "la scène d'un post, d'un réel ou d'une story présente le panneau d'ajout en feuille (#22700), "
                           + "dont l'onglet Stickers monte la feuille unique")
-        XCTAssertTrue(try source("ComposerAddPanelView.swift").contains("stickers: StickerSheetDestination(diesCut: false)"),
-                      "la scène pose ses stickers nus, sans contour")
+        XCTAssertTrue(try source("ComposerAddPanelView.swift").contains("stickers: StickerSheetDestination(diesCut: false, posesSceneLinks: true)"),
+                      "la scène pose ses stickers nus, sans contour, et ses liens (#25072)")
         XCTAssertTrue(try source("ComposerDrawerPages.swift").contains("MeeshyStickerSheet("),
                       "l'onglet Stickers du panneau monte la feuille unique")
         XCTAssertTrue(try source("MeeshyComposerHost+Portals.swift").contains(".storyStickerSheetRequestProvided"),

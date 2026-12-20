@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sceneLinkPayloadIssues } from '@meeshy/shared/utils/scene-link';
 
 /**
  * Les BORNES que la passerelle impose à ce que `StoryEffectsSchema` laisse passer en `passthrough` (#13586).
@@ -35,9 +36,18 @@ export const StoryKeyframeBoundsSchema = z.object({
 
 export const StoryKeyframesBoundsSchema = z.array(StoryKeyframeBoundsSchema).nullish();
 
+// Un lien posé sur la scène (#25072) n'ouvre que le web, même hors du chemin v3 strict.
 const ObjectBoundsSchema = z.object({
+  kind: z.unknown().optional(),
+  payload: z.unknown().optional(),
   timing: z.object({ keyframes: StoryKeyframesBoundsSchema }).passthrough().nullish(),
-}).passthrough();
+}).passthrough().superRefine((object, ctx) => {
+  const payload = object.payload;
+  if (typeof object.kind !== 'string' || typeof payload !== 'object' || payload === null) return;
+  for (const message of sceneLinkPayloadIssues(object.kind, payload as Record<string, unknown>)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['payload', 'slots'] });
+  }
+});
 
 const SceneBoundsSchema = z.object({
   objects: z.array(ObjectBoundsSchema).optional(),

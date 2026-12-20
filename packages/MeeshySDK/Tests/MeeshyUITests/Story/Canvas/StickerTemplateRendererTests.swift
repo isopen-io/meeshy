@@ -46,6 +46,10 @@ final class StickerTemplateRendererTests: XCTestCase {
             return [:]
         case .text:
             return [StickerSlotFiller.textSlot: "Bon anniversaire"]
+        case .link:
+            return [SceneLink.urlSlot: "https://meeshy.me/p/1",
+                    SceneLink.titleSlot: "Meeshy",
+                    SceneLink.hostSlot: "meeshy.me"]
         case .joy, .surprise, .mood, .greeting, .reaction, .party, .availability,
              .nature, .cheer, .answer, .food, .sport,
              .travel, .work, .music:

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readStickerRef } from './sticker-ref.js';
+import { sceneLinkPayloadIssues } from '../utils/scene-link.js';
 
 /** Kinds réservés (O1/S5/O10) — nomenclature connue, REFUSÉS en v1. */
 export const RESERVED_KINDS = ['hashtag', 'annotation', 'interactive'] as const;
@@ -93,7 +94,13 @@ export const ObjectV3Schema = z.object({
   //
   // La charge reste permissive : on ne contraint QUE ces quatre clés, et
   // seulement là où elles ont un sens.
-  for (const issue of [...mediaCropIssues(o.kind, o.payload), ...stickerRefIssues(o.kind, o.payload)]) {
+  // Un lien posé sur la scène (#25072) n'ouvre que le web : `sceneLinkPayloadIssues`.
+  const issues = [
+    ...mediaCropIssues(o.kind, o.payload),
+    ...stickerRefIssues(o.kind, o.payload),
+    ...sceneLinkPayloadIssues(o.kind, o.payload),
+  ];
+  for (const issue of issues) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue });
   }
 });

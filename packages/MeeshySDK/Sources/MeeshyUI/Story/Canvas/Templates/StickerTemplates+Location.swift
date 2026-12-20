@@ -6,7 +6,7 @@ import MeeshySDK
 
 enum LocationStickerTemplates: StickerTemplateFamilyDrawing {
     static let family: StickerTemplateFamily = .location
-    static let drawers: [StickerTemplateDrawer] = locationDrawers + locationMoreDrawers
+    static let drawers: [StickerTemplateDrawer] = locationDrawers + locationMoreDrawers + locationCardDrawers
 
 
     // MARK: Les emplacements, lus une fois

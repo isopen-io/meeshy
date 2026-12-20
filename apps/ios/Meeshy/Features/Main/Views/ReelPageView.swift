@@ -294,7 +294,7 @@ struct ReelPageView: View {
                 address: item.place.address,
                 accentColor: reel.authorColor,
                 senderName: reel.author
-            )
+            ).closesForConversationOpening(.place)
         }
         // Site UNIQUE de la composition (`socialMediaGallery`) : la sélection des
         // médias, l'auteur servi à chaque page et la LÉGENDE sont les mêmes que

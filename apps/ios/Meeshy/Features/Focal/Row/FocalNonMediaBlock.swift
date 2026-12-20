@@ -100,6 +100,7 @@ struct FocalNonMediaBlock: View, Equatable {
                     accentColor: accentHex,
                     onTapFullscreen: { onTapLocation?(place) }
                 )
+                .modifier(OpensLocationCard { onTapLocation?(place) })
                 .accessibilityLabel(locationLabel)
             } else if hasSharedPlace {
                 Text(locationLabel)
