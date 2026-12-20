@@ -28,6 +28,8 @@ public enum E2EELiveLocationSenderKeyError: Error, Equatable {
     /// Une marque d'époque illisible a été trouvée au coffre (#25003) : aucun numéro ne se tire, pour aucun partage de cet
     /// appareil, jusqu'à ce que tout partage qu'elle pouvait numéroter soit fini (`E2EELiveLocationNumberingHalt`).
     case numberingHalted
+    /// Un numéro d'époque au-delà du plafond du partage (`E2EELiveLocationEpochPolicy.maxEpochsPerShare`, #25065).
+    case shareExhausted
 }
 
 /// Ce qu'une Sender Key de position en direct laisse au coffre À CÔTÉ de sa ligne `senderKey` : son auteur, son
@@ -90,7 +92,8 @@ struct E2EELiveLocationNumberingHalt: Codable, Equatable, Sendable {
 /// un autre émetteur (`groupDecrypt` vérifie la signature de l'AUTEUR sous lequel la clé est rangée).
 public protocol E2EELiveLocationSenderKeysProviding: Sendable {
     /// Le numéro de la prochaine époque d'un partage de `author` (cet appareil) : au-dessus de tout numéro déjà
-    /// consommé ou encore au coffre, même par une instance précédente de l'émetteur. `nil` au-delà de `UInt32.max`.
+    /// consommé ou encore au coffre, même par une instance précédente de l'émetteur. `nil` au-delà du plafond du partage
+    /// (`E2EELiveLocationEpochPolicy.maxEpochsPerShare`).
     func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32?
     /// Crée la Sender Key de cet appareil pour une époque, et rend sa distribution (`SenderKeyDistributionMessage`).
     /// Consomme le numéro de l'époque ; lève `epochAlreadyUsed` s'il ne dépasse pas tout numéro déjà consommé.
@@ -156,7 +159,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         try ensureNumbering(at: at)
         return try underLock { (transaction: any E2EERecordTransaction) throws -> UInt32? in
             guard let highest = try Self.highestEpoch(of: shareId, by: author, at: at, in: transaction) else { return 0 }
-            return highest == UInt32.max ? nil : highest + 1
+            return highest < E2EELiveLocationEpochPolicy.maxEpochsPerShare - 1 ? highest + 1 : nil
         }
     }
 
@@ -318,6 +321,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
     /// Refuse un numéro déjà consommé, puis le consomme : une seule marque par partage, réécrite à chaque numéro.
     private static func consume(_ lease: E2EELiveLocationKeyLease, at now: Int64, in transaction: any E2EERecordTransaction) throws {
         try ensureNumbering(at: now, in: transaction)
+        guard lease.epoch < E2EELiveLocationEpochPolicy.maxEpochsPerShare else { throw E2EELiveLocationSenderKeyError.shareExhausted }
         let highest = try highestEpoch(of: lease.shareId, by: lease.author, at: now, in: transaction)
         if let highest, lease.epoch <= highest { throw E2EELiveLocationSenderKeyError.epochAlreadyUsed }
         let existing = try marks(at: now, in: transaction).filter { $0.mark.author == lease.author && $0.mark.shareId == lease.shareId }

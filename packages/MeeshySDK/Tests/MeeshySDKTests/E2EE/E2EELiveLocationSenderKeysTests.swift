@@ -327,6 +327,29 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertEqual(try relaunched.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author), 0, "chaque partage a sa propre suite")
     }
 
+    /// #25065 : un partage ne tire pas plus de `maxEpochsPerShare` numéros, relance comprise, puisque la marque les compte.
+    /// Mutation qui le fait tomber : aucun plafond (`nextEpoch` rendrait le numéro suivant, et une app qui se relance en
+    /// boucle distribuerait une clé par relance).
+    func test_aShare_drawsNoEpochNumberBeyondItsCap_evenAfterARelaunch() throws {
+        let aliceIPhone = try device(alice, 3)
+        let author = LiveLocationTestShare.author(alice, 3)
+        let window = LiveLocationTestShare.window()
+        let cap = E2EELiveLocationEpochPolicy.maxEpochsPerShare
+        let last = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: cap - 1, window: window)
+        _ = try aliceIPhone.keys.distribution(for: last, keeping: nil)
+        let relaunched = E2EELiveLocationSenderKeys(
+            local: aliceIPhone.test.address, store: aliceIPhone.test.store, vault: aliceIPhone.test.vault, lock: aliceIPhone.test.lock
+        )
+
+        XCTAssertNil(try relaunched.nextEpoch(of: LiveLocationTestShare.shareId, by: author))
+        let beyond = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: cap, window: window)
+        XCTAssertThrowsError(try relaunched.distribution(for: beyond, keeping: nil)) { error in
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .shareExhausted)
+        }
+        XCTAssertEqual(try rows(.senderKey, of: aliceIPhone).count, 1, "aucune clé au-delà du plafond")
+        XCTAssertEqual(try relaunched.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author), 0, "le plafond est par partage")
+    }
+
     func test_theEpochMark_isErasedWithItsShare_andAfterTheRetention() throws {
         let window = LiveLocationTestShare.window()
         let later = Date(timeIntervalSince1970: Double(window.expiresAt + E2EELiveLocationContract.keyRetentionMs + 1) / 1000)

@@ -53,6 +53,11 @@ public enum E2EELiveLocationEpochPolicy {
     public static let maxIterations = 3_600
     public static let leadMs: Int64 = 2 * 60_000
     public static let leadIterations = 240
+    /// Les numéros d'époque qu'un partage tire au plus, remises ratées et relances comprises (#25065). Un partage de 8 h
+    /// tourne une fois par heure, et le délai entre deux distributions ratées plafonne à 64 s : moins de 600 numéros. Au-delà,
+    /// le partage ne distribue plus rien : chaque clé laissant une marque de signal chez le destinataire, un partage n'y en
+    /// laisse jamais plus que ce nombre.
+    public static let maxEpochsPerShare: UInt32 = 1_024
 
     public static func decide(
         current: E2EELiveLocationEpochUsage?,

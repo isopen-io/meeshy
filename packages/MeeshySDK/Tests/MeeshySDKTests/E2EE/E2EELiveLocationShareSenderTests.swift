@@ -310,8 +310,11 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertEqual(bench.journal.all.last, "seal:\(distributed[1].distributionId)")
     }
 
+    /// Un 409 sous une clé qu'un point a déjà traversée dit qu'un appareil a changé : la clé tourne et le point repart une
+    /// fois. Réécrit pour #25065 : le premier point passe d'abord, sans quoi le 409 compterait comme une distribution ratée.
     func test_aSesameRefusalOfThePoint_rotatesTheKey_andResendsTheSamePointOnce() async throws {
         let bench = makeBench()
+        _ = try await bench.sender.send(fix)
         bench.points.refuse(times: 1)
 
         let outcome = try await bench.sender.send(fix)
@@ -319,17 +322,63 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertEqual(outcome, .sent(recipients: 1))
         let distributed = keys(bench).map(\.distributionId)
         XCTAssertEqual(distributed.count, 2)
-        XCTAssertEqual(bench.points.relayed.map(\.body), distributed.map { Data("sealed:\($0)".utf8).base64EncodedString() })
+        guard distributed.count == 2 else { return }
+        let expected = [distributed[0], distributed[0], distributed[1]].map { Data("sealed:\($0)".utf8).base64EncodedString() }
+        XCTAssertEqual(bench.points.relayed.map(\.body), expected)
     }
 
+    /// Réécrit pour #25065 : le premier point passe d'abord, puis le relais refuse le second, et la clé tournée aussi.
     func test_aSesameRefusalThatPersists_skipsThePoint() async throws {
         let bench = makeBench()
+        _ = try await bench.sender.send(fix)
         bench.points.refuse(times: 5)
 
         let outcome = try await bench.sender.send(fix)
 
         XCTAssertEqual(outcome, .skipped(.audienceUnresolved))
-        XCTAssertEqual(bench.points.relayed.count, 2)
+        XCTAssertEqual(bench.points.relayed.count, 3)
+        XCTAssertEqual(keys(bench).count, 2)
+    }
+
+    /// #25065 (constat M1) : un 409 sous une clé qu'aucun point n'a encore traversée compte comme une distribution ratée.
+    /// Le point est sauté (`awaitingKey`), jamais scellé sous la clé à remplacer, et la clé suivante attend le délai.
+    /// Mutation qui le fait tomber : une remise de clé réussie qui remet le délai à zéro (l'ancien `backoff.succeeded()`),
+    /// la seconde clé partirait aussitôt.
+    func test_aSesameRefusalUnderAKeyNoPointHasCrossed_countsAsAFailedDistribution() async throws {
+        let bench = makeBench()
+        bench.points.refuse(times: 1)
+
+        let refused = try await bench.sender.send(fix)
+        XCTAssertEqual(refused, .skipped(.awaitingKey))
+        XCTAssertEqual(keys(bench).count, 1)
+        XCTAssertEqual(bench.points.relayed.count, 1)
+
+        bench.move(to: bench.now + E2EELiveLocationDistributionBackoff.firstDelayMs)
+        let outcome = try await bench.sender.send(fix)
+        XCTAssertEqual(outcome, .sent(recipients: 1))
+        XCTAssertEqual(keys(bench).count, 2)
+    }
+
+    /// #25065 (constat M1) : un relais qui rend 409 à CHAQUE point ne force plus une clé par point. Mutation qui le fait
+    /// tomber : le délai remis à zéro par chaque remise de clé réussie (60 tentatives en 30 points), ou un point scellé
+    /// sous une clé déjà refusée.
+    func test_thirtyPointsUnderARelayThatAlwaysRefuses_distributeAtMostSixKeys() async throws {
+        for relayedFirst in [false, true] {
+            let bench = makeBench()
+            if relayedFirst { _ = try await bench.sender.send(fix) }
+            let before = bench.journal.all.count
+            bench.points.refuse(times: 1_000)
+            var outcomes: [E2EELiveLocationSendOutcome] = []
+            for second in Int64(1)...30 {
+                bench.move(to: Self.start + 1_000 + second * 1_000)
+                outcomes.append(try await bench.sender.send(fix))
+            }
+
+            XCTAssertLessThanOrEqual(bench.courier.keyAttempts, 6, "relayé d'abord : \(relayedFirst)")
+            XCTAssertFalse(outcomes.contains(.sent(recipients: 1)))
+            let seals = bench.journal.all.dropFirst(before).filter { $0.hasPrefix("seal:") }
+            XCTAssertEqual(Set(seals).count, seals.count, "jamais deux points sous une même clé refusée")
+        }
     }
 
     /// #25041 (constat F5) : un arrêt survenu pendant un relais refusé en 409 ne distribue aucune clé. Le premier point a
