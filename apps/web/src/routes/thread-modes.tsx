@@ -417,7 +417,11 @@ export function ThreadModes({
      retour au fil pour une arrivée. */
   const arrivingKey = useArrivalMotion(placedMessages);
   /* UN MESSAGE MASQUÉ « POUR MOI » SORT EN SE REPLIANT (#12634, `use-thread-row-exit.ts`). */
-  const { exit: rowExit, listRef: rowListRef, settling: rowsSettling } = useThreadRowExit({ placed, virtualizer });
+  const { exit: rowExit, listRef: rowListRef, settling: rowsSettling } = useThreadRowExit({
+    placed,
+    virtualizer,
+    arrival: { key: arrivingKey, mine: arrivingKey !== null && placedMessages.some((m) => threadRowKeyOf(m) === arrivingKey && isMineOf(m, viewerId)) },
+  });
 
   /**
    * LE REGISTRE DES PHASES DE RÉVÉLATION (#7142) — déclaré ICI, avant le

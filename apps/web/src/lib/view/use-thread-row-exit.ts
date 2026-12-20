@@ -22,6 +22,8 @@ import { threadRowKeyOf } from './use-arrival-motion';
 export function useThreadRowExit(params: {
   readonly placed: readonly PlacedMessage[];
   readonly virtualizer: Virtualizer<HTMLElement, Element>;
+  /** #25131 — la clé de la rangée qui ENTRE (`useArrivalMotion`), et si elle est de moi : mon envoi recale toujours le fil. */
+  readonly arrival?: { readonly key: string | null; readonly mine: boolean };
 }): { readonly exit: RowExitState; readonly listRef: { current: HTMLOListElement | null }; readonly settling: boolean } {
   const exit = useRowExit();
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -32,7 +34,7 @@ export function useThreadRowExit(params: {
   });
   const { virtualizer } = params;
   const scroller = useCallback((): HTMLElement | null => (virtualizer.scrollElement instanceof HTMLElement ? virtualizer.scrollElement : null), [virtualizer]);
-  useRowSettle({ list: listRef, scroller, settling, rows, total: virtualizer.getTotalSize() });
+  useRowSettle({ list: listRef, scroller, settling, entering: params.arrival?.key != null, followEnd: params.arrival?.mine === true, rows, total: virtualizer.getTotalSize() });
 
   useEffect(() => {
     if (exit.leaving.size === 0 || typeof document === 'undefined') return;
