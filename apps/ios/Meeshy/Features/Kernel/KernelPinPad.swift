@@ -2,8 +2,9 @@ import MeeshyUI
 import SwiftUI
 import UIKit
 
-/// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, pavé de
-/// 44 pt, bascule vers un code alphanumérique, secousse et haptique d'échec.
+/// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, touches de verre
+/// qui prennent la place que leur surface leur donne (#25157 : grandes en plein écran, 44 pt au moins dans le
+/// panneau d'ajout), bascule vers un code alphanumérique, secousse et haptique d'échec, haptique léger au code validé.
 /// Vivant (#23088) : les touches rebondissent, les points grossissent à la couleur de l'hôte (`KernelPinPadLook`).
 /// Le dernier chiffre remplit son point avant la soumission, et les points pleins ondulent tant que l'hôte
 /// vérifie le code et charge ce qu'il ouvre (#23671). VoiceOver annonce « chiffre saisi », jamais le chiffre.
@@ -30,9 +31,8 @@ struct KernelPinPad: View {
     @Environment(\.scenePhase) private var scenePhase
     /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
     @FocusState private var focus: KernelPinField?
-    /// Les touches suivent la taille du texte : un chiffre ne se rogne jamais aux tailles d'accessibilité.
-    @ScaledMetric(relativeTo: .title) private var keyWidth: CGFloat = 72
-    @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 56
+    /// La place que la surface donne au pavé (#25157) : la touche s'en déduit (`KernelPinPadLook.keySide`).
+    @State private var viewport: CGSize?
     /// L'accent de l'hôte : la conversation dans le fil, le post ou la scène dans le compositeur.
     @Environment(\.composerPanelTint) private var hostTint
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -48,6 +48,7 @@ struct KernelPinPad: View {
         ScrollView {
             pinContent.frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
         .onDisappear(perform: cancelLastDotBeat)
         .adaptiveOnChange(of: scenePhase) { _, phase in
@@ -70,7 +71,7 @@ struct KernelPinPad: View {
             if alphanumeric { submitButton } else { pad }
             if allowsAlphanumeric { typeSwitch }
         }
-        .padding(.horizontal, MeeshySpacing.xxl)
+        .padding(.horizontal, KernelPinPadLook.horizontalInset)
         .padding(.vertical, MeeshySpacing.lg)
         .modifier(KernelShake(amount: shake))
         .adaptiveOnChange(of: rejection) { _, _ in
@@ -145,17 +146,22 @@ struct KernelPinPad: View {
 
     private var pad: some View {
         let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: MeeshyControlSize.tapTarget, maximum: keyWidth + 4), spacing: 18), count: 3), spacing: 10) {
+        let side = viewport.map(KernelPinPadLook.keySide(in:)) ?? KernelPinPadLook.restingKey
+        // Le chiffre suit sa touche ET la taille du texte : il se réduit plutôt que de se rogner.
+        let digit = MeeshyFont.relative(KernelPinPadLook.digitSize(side: side), weight: .medium, design: .rounded)
+        let columns = Array(repeating: GridItem(.fixed(side), spacing: KernelPinPadLook.columnSpacing(side: side)), count: 3)
+        return LazyVGrid(columns: columns, spacing: KernelPinPadLook.rowSpacing(side: side)) {
             ForEach(keys, id: \.self) { key in
                 if key.isEmpty {
-                    Color.clear.frame(height: keyHeight)
+                    Color.clear.frame(width: side, height: side)
                 } else {
                     Button { tap(key) } label: {
-                        Text(key).font(.title.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
-                            .frame(maxWidth: keyWidth, minHeight: keyHeight)
-                            .background(Circle().fill(Color(.secondarySystemBackground)))
+                        Text(key).font(digit)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .frame(width: side, height: side)
+                            .contentShape(Circle())
                     }
-                    .buttonStyle(KernelPinKeyStyle(reduceMotion: reduceMotion))
+                    .buttonStyle(KernelPinKeyStyle(reduceMotion: reduceMotion, isGlass: key != "⌫"))
                     .accessibilityLabel(key == "⌫"
                         ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
                         : key)
@@ -163,6 +169,7 @@ struct KernelPinPad: View {
                 }
             }
         }
+        .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: side)
     }
 
     private func tap(_ key: String) {
@@ -186,6 +193,7 @@ struct KernelPinPad: View {
                 return
             }
             lastDotBeat = nil
+            HapticFeedback.soft()
             onSubmit(code)
         }
     }
@@ -198,8 +206,11 @@ struct KernelPinPad: View {
         entry.clear()
     }
 
+    /// Le code validé vibre, légèrement (#25157) ; un code trop court ne part pas et ne vibre pas.
     private func submit() {
-        entry.submit(minimumLength: minimumLength).map(onSubmit)
+        guard let code = entry.submit(minimumLength: minimumLength) else { return }
+        HapticFeedback.soft()
+        onSubmit(code)
     }
 }
 
@@ -215,6 +226,33 @@ nonisolated enum KernelPinPadLook {
     static let wavePeriod: Double = 0.9
     static let waveLag: Double = 0.12
     static let waveAmplitude: CGFloat = 0.28
+
+    /// La touche la plus petite : la cible tactile (panneau d'ajout compact).
+    static let smallestKey: CGFloat = 44
+    /// La plus grande : celle du verrouillage du système, en plein écran.
+    static let largestKey: CGFloat = 88
+    /// Avant la première mesure de la surface.
+    static let restingKey: CGFloat = 64
+    /// La marge latérale du pavé (`MeeshySpacing.xxl`).
+    static let horizontalInset: CGFloat = 24
+    /// La hauteur que prennent le titre, les points, l'avertissement possible et la bascule de type.
+    static let chromeHeight: CGFloat = 236
+
+    static func columnSpacing(side: CGFloat) -> CGFloat { side * 0.3 }
+    static func rowSpacing(side: CGFloat) -> CGFloat { side * 0.2 }
+
+    /// **La touche prend la place que sa surface lui donne** (#25157) : quatre rangées dans la hauteur laissée
+    /// par le reste du pavé, trois colonnes dans la largeur, bornées entre la cible tactile et le plafond.
+    /// En plein écran les touches grandissent ; dans la petite zone d'attachement elles rapetissent, et le pavé
+    /// défile plutôt que de passer sous 44 pt.
+    static func keySide(in available: CGSize) -> CGFloat {
+        let byWidth = (available.width - horizontalInset * 2) / 3.6
+        let byHeight = (available.height - chromeHeight) / 4.6
+        return min(largestKey, max(smallestKey, min(byWidth, byHeight)))
+    }
+
+    /// Le chiffre grandit avec sa touche.
+    static func digitSize(side: CGFloat) -> CGFloat { max(22, side * 0.4) }
 
     /// L'accent de l'hôte (`composerPanelTint`), la marque Meeshy à défaut (les réglages).
     static func accent(host: Color?) -> Color { host ?? MeeshyColors.brandPrimary }
@@ -242,12 +280,19 @@ nonisolated enum KernelPinPadLook {
     static func motion(reduceMotion: Bool) -> Animation? { MeeshyMotion.animation(.morph, reduce: reduceMotion) }
 }
 
-/// Une touche du pavé s'enfonce sous le doigt et rebondit en le quittant.
+/// Une touche du pavé, en verre liquide du kit (#25157), s'enfonce sous le doigt et rebondit en le quittant.
+/// La touche d'effacement reste nue, comme sur le verrouillage du système.
 private struct KernelPinKeyStyle: ButtonStyle {
     let reduceMotion: Bool
+    let isGlass: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .background {
+                if isGlass {
+                    Color.clear.meeshyGlass(in: Circle(), tone: .theme, isInteractive: true, isPressed: configuration.isPressed)
+                }
+            }
             .scaleEffect(KernelPinPadLook.keyScale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
             .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: configuration.isPressed)
     }
