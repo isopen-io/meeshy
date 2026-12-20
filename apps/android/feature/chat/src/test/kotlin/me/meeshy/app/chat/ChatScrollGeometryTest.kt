@@ -289,4 +289,18 @@ class ChatScrollGeometryBottomMarginTest {
         org.junit.Assert.assertEquals(60f, ChatScrollGeometry.distanceFromBottomPx(0, 60, 120f), 0.001f)
         org.junit.Assert.assertEquals(300f, ChatScrollGeometry.distanceFromBottomPx(2, 60, 120f), 0.001f)
     }
+
+    @Test
+    fun `arrivalKey stays the client id when the server id replaces the optimistic one`() {
+        val optimistic = ChatScrollGeometry.arrivalKey(clientMessageId = "cid_1", messageId = "cid_1")
+        val acknowledged = ChatScrollGeometry.arrivalKey(clientMessageId = "cid_1", messageId = "srv_1")
+
+        assertThat(acknowledged).isEqualTo(optimistic)
+    }
+
+    @Test
+    fun `arrivalKey falls back to the message id for a message that never had a client id`() {
+        assertThat(ChatScrollGeometry.arrivalKey(clientMessageId = null, messageId = "srv_2")).isEqualTo("srv_2")
+        assertThat(ChatScrollGeometry.arrivalKey(clientMessageId = null, messageId = null)).isNull()
+    }
 }

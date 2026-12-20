@@ -27,11 +27,23 @@ class IncomingMessageBufferTest {
     }
 
     @Test
-    fun `a burst of 50 messages over 5 conversations is written as one batch per window`() = runTest {
+    fun `an isolated message is written at once, without paying the window`() = runTest {
+        val batches = mutableListOf<List<ApiMessage>>()
+        val buffer = buffer(batches)
+
+        buffer.offer(message("m1"))
+        runCurrent()
+
+        assertThat(batches.map { batch -> batch.map { it.id } }).containsExactly(listOf("m1"))
+    }
+
+    @Test
+    fun `a burst offered in one instant is written as one batch`() = runTest {
         val batches = mutableListOf<List<ApiMessage>>()
         val buffer = buffer(batches)
 
         repeat(50) { index -> buffer.offer(message("m$index", conversationId = "c${index % 5}")) }
+        runCurrent()
         closeWindow()
 
         assertThat(batches).hasSize(1)
@@ -40,15 +52,21 @@ class IncomingMessageBufferTest {
     }
 
     @Test
-    fun `nothing is written before the window closes`() = runTest {
+    fun `messages arriving behind the first one wait for the window and share one batch`() = runTest {
         val batches = mutableListOf<List<ApiMessage>>()
         val buffer = buffer(batches)
 
         buffer.offer(message("m1"))
+        runCurrent()
+        buffer.offer(message("m2"))
+        buffer.offer(message("m3"))
         advanceTimeBy(WINDOW - 1)
         runCurrent()
+        assertThat(batches.map { batch -> batch.map { it.id } }).containsExactly(listOf("m1"))
 
-        assertThat(batches).isEmpty()
+        closeWindow()
+
+        assertThat(batches.map { batch -> batch.map { it.id } }).containsExactly(listOf("m1"), listOf("m2", "m3")).inOrder()
     }
 
     @Test
@@ -56,13 +74,15 @@ class IncomingMessageBufferTest {
         val batches = mutableListOf<List<ApiMessage>>()
         val buffer = buffer(batches)
 
+        buffer.offer(message("m0"))
+        runCurrent()
         buffer.offer(message("m1", content = "v1"))
         buffer.offer(message("m2"))
         buffer.offer(message("m1", content = "v2"))
         closeWindow()
 
-        assertThat(batches.single().map { it.id }).containsExactly("m2", "m1").inOrder()
-        assertThat(batches.single().last().content).isEqualTo("v2")
+        assertThat(batches.last().map { it.id }).containsExactly("m2", "m1").inOrder()
+        assertThat(batches.last().last().content).isEqualTo("v2")
     }
 
     @Test
@@ -97,10 +117,12 @@ class IncomingMessageBufferTest {
         val buffer = buffer(batches)
 
         buffer.offer(message("m1"))
+        runCurrent()
+        buffer.offer(message("m2"))
         buffer.clear()
         closeWindow()
 
-        assertThat(batches).isEmpty()
+        assertThat(batches.map { batch -> batch.map { it.id } }).containsExactly(listOf("m1"))
     }
 
     private companion object {

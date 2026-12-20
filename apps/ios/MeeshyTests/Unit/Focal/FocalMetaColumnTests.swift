@@ -205,4 +205,31 @@ final class FocalMetaColumnWidthTests: XCTestCase {
             .fixedSize())
         return host.sizeThatFits(in: CGSize(width: 1_000, height: 1_000)).width
     }
+
+    // MARK: - Le sablier hors ligne paraît en Focal (#25135)
+
+    func test_metaRow_equality_seesTheOfflineState() {
+        let online = FocalMetaRow(isMe: true, timeString: "23:59", deliveryStatus: .sending, isDark: false)
+        var offline = online
+        offline.isOffline = true
+        XCTAssertNotEqual(online, offline)
+
+        let column = FocalMetaColumn(isMe: true, timeString: "23:59", deliveryStatus: .sending, isDark: false)
+        var offlineColumn = column
+        offlineColumn.isOffline = true
+        XCTAssertNotEqual(column, offlineColumn)
+    }
+
+    func test_focalSurfaces_neHardCodentPlusLeHorsLigne() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Focal/Row")
+        for name in ["FocalMetaRow.swift", "FocalFocusChrome.swift"] {
+            let source = try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertFalse(source.contains("BubbleDeliveryCheck(status: status, isOffline: false"), name)
+        }
+        let row = try String(contentsOf: root.appendingPathComponent("FocalRow.swift"), encoding: .utf8)
+        XCTAssertTrue(row.contains("isOffline: !NetworkMonitor.shared.isOnline"), "FocalRow doit relayer l'état réseau à la colonne")
+    }
 }

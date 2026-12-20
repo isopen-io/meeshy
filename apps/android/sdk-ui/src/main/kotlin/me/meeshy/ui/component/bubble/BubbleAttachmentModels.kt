@@ -30,6 +30,8 @@ public data class BubbleImage(
     val isViewOnce: Boolean = false,
     /** Combien de fois la vue unique a été ouverte (le compteur du coin de la case). */
     val viewOnceCount: Int = 0,
+    /** L'empreinte ThumbHash (base64) de la pièce : le flou peint tant que l'image n'est pas là, sans réseau. */
+    val thumbHash: String? = null,
 )
 
 @Immutable
@@ -80,6 +82,8 @@ public data class BubbleVideo(
     val isBlurred: Boolean = false,
     val isViewOnce: Boolean = false,
     val viewOnceCount: Int = 0,
+    /** L'empreinte ThumbHash (base64) de l'affiche : le flou peint avant la vignette. */
+    val thumbHash: String? = null,
 ) {
     /** Le ratio servi par la métadonnée (niveau 3 de [me.meeshy.sdk.model.media.VideoDisplayAspect]) ; `null` sans dimensions. */
     val metadataRatio: Double?

@@ -183,7 +183,7 @@ class AccountCacheWriteRaceTest {
     }
 
     @Test
-    fun `a socket window of A still open when A signs out is dropped, the next account's window lands`(): Unit = runBlocking {
+    fun `a socket window of A still holding a message when A signs out is dropped, the next account's window lands`(): Unit = runBlocking {
         val received = MutableSharedFlow<ApiMessage>(extraBufferCapacity = 8)
         val socket: MessageSocketManager = mockk { every { messageReceived } returns received }
         val scheduler = TestCoroutineScheduler()
@@ -199,6 +199,8 @@ class AccountCacheWriteRaceTest {
         )
         try {
             binding.attach()
+            scheduler.runCurrent()
+            received.tryEmit(ApiMessage(id = "socket-amorce", conversationId = "c0", content = "ouvre la fenêtre"))
             scheduler.runCurrent()
             received.tryEmit(ApiMessage(id = "socket-de-A", conversationId = "c1", content = "pour A"))
             scheduler.runCurrent()

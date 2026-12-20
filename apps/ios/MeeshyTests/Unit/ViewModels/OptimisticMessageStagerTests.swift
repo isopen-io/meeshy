@@ -216,4 +216,41 @@ final class OptimisticMessageStagerTests: XCTestCase {
         XCTAssertNil(persistence.records.first?.content)
         XCTAssertNotEqual(engine.lastSentFacet?.preview, "légende secrète")
     }
+
+    // MARK: - Pièces + lieu : la carte se pose au tap (#25135)
+
+    func test_stageMedia_withLocation_writesTheLocationColumn_soTheCardIsThereBeforeTheEcho() async throws {
+        let (sut, persistence, _, _) = makeSUT()
+        let place = SharedPlace(latitude: 48.85, longitude: 2.35, name: "Paris")
+
+        sut.stageMedia(
+            OptimisticMediaDraft(
+                conversationId: "conv-1", tempId: "temp_place", content: "", attachments: [], messageType: .text,
+                replyToId: nil, storyReplyToId: nil, replyReference: nil, originalLanguage: "fr", sticker: nil,
+                protection: .none, location: place
+            ),
+            author: author
+        )
+
+        await waitUntil { persistence.records.count == 1 }
+        let json = try XCTUnwrap(persistence.records.first?.locationJson, "sans lieu en colonne, la carte attend l'écho")
+        let decoded = try JSONDecoder().decode(SharedPlace.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.latitude, 48.85, accuracy: 0.0001)
+        XCTAssertEqual(persistence.records.first?.toMessage(currentUserId: "p-me").location?.name, "Paris")
+    }
+
+    func test_stageMedia_withoutLocation_leavesTheLocationColumnEmpty() async {
+        let (sut, persistence, _, _) = makeSUT()
+
+        sut.stageMedia(
+            OptimisticMediaDraft(
+                conversationId: "conv-1", tempId: "temp_plain", content: "", attachments: [], messageType: .image,
+                replyToId: nil, storyReplyToId: nil, replyReference: nil, originalLanguage: "fr", sticker: nil, protection: .none
+            ),
+            author: author
+        )
+
+        await waitUntil { persistence.records.count == 1 }
+        XCTAssertNil(persistence.records.first?.locationJson)
+    }
 }
