@@ -205,7 +205,9 @@ class AccountCacheWriteRaceTest {
             received.tryEmit(ApiMessage(id = "socket-de-A", conversationId = "c1", content = "pour A"))
             scheduler.runCurrent()
 
-            signOutThenSignInAsB()
+            val signOut = async { signOutThenSignInAsB() }
+            pumpUntil(scheduler) { signOut.isCompleted }
+            signOut.await()
             scheduler.advanceTimeBy(WINDOW_MILLIS + 1)
             scheduler.runCurrent()
 
