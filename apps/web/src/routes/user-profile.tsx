@@ -36,6 +36,7 @@ import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { browserIdle } from '@/lib/view/screen-preload';
 import { Link, navigate } from '@/routes/route-table';
 import { openWriteOf, ProfileSignInButton, ProfileTalkButton } from '@/routes/user-profile-talk';
 import { visitorSignInHref } from '@/lib/view/visitor-sign-in';
@@ -46,7 +47,7 @@ import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { ProfileInCommonSection } from '@/routes/user-profile-in-common';
 import { ProfileCardSection } from '@/routes/user-profile-card';
-import { preloadRelationRows, ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
+import { preloadRelationRowsWhenIdle, ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
 import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 import {
@@ -256,7 +257,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
   useEffect(() => {
     if (!showsFaces) return;
     void loadProfileNextCatalog(language).catch(() => undefined);
-    void preloadRelationRows().catch(() => undefined);
+    preloadRelationRowsWhenIdle(browserIdle);
   }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
 
