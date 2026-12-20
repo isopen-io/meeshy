@@ -303,7 +303,7 @@ final class LiveLocationKeyLedgerTests: XCTestCase {
         let one = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
         let tolerance = E2EELiveLocationContract.clockToleranceMs
 
-        let skewed = bench.ledger.admit(point(seq: 1, sentAt: bench.now - tolerance - 1), decryptedUnder: one)
+        let skewed = bench.ledger.admit(point(seq: 1, sentAt: bench.now + tolerance + 1), decryptedUnder: one)
 
         XCTAssertEqual(skewed, LiveLocationPointVerdict(admission: .refused(.clockSkew), superseded: []))
         XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.first), zero)
