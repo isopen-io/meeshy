@@ -153,13 +153,16 @@ struct MeeshyMapPinTests {
     func sites_useTheKitPieces() throws {
         let sites = [
             "apps/ios/Meeshy/Features/SharedLocation/Map/LocationMapPinsLayer.swift",
-            "apps/ios/Meeshy/Features/SharedLocation/Map/ShareMyLocationSheet.swift",
+            "apps/ios/Meeshy/Features/SharedLocation/Map/ShareMyLocationPoint.swift",
         ]
         for path in sites {
             let code = try String(contentsOf: KitAtomVectors.repositoryRoot.appendingPathComponent(path), encoding: .utf8)
             #expect(code.contains("MeeshyMapPinOwnContent()"), "\(path) ne pose pas MeeshyMapPinOwnContent")
             #expect(!code.contains("Image(systemName: \"person.fill\")"), "\(path) redessine mon épingle")
         }
+        let sheet = try String(contentsOf: KitAtomVectors.repositoryRoot
+            .appendingPathComponent("apps/ios/Meeshy/Features/SharedLocation/Map/ShareMyLocationSheet.swift"), encoding: .utf8)
+        #expect(!sheet.contains("Image(systemName: \"person.fill\")"), "la feuille redessine mon épingle")
         let layer = try String(contentsOf: KitAtomVectors.repositoryRoot
             .appendingPathComponent(sites[0]), encoding: .utf8)
         #expect(layer.contains("MeeshyMapPinPresenceDot(color:"), "le point de présence vient du kit")

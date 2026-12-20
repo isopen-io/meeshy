@@ -83,6 +83,7 @@ final class CallCameraMirrorTests: XCTestCase {
         let sites = [
             "Views/CallView.swift",
             "Views/CallView+Connected.swift",
+            "Views/CallView+AudioStage.swift",
             "Views/CallView+Panels.swift",
             "Views/GroupCallStageView.swift",
         ]
