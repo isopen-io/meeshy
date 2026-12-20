@@ -104,4 +104,23 @@ enum QuickReactionBarPlacement {
         let above = anchor.minY - gap - barHeight
         return Result(inset: min(max(above, ceiling), floor) - container.minY)
     }
+
+    /// **Ce qui manque à la barre armée pour tenir AU-DESSUS de la bulle**
+    /// (#25182, retour porteur : « positionner le message correctement de sorte
+    /// que la rail de réaction au-dessus soit toujours visible »). Une bulle
+    /// haute, que le clavier remonte encore, laissait la barre bornée sous
+    /// l'en-tête, posée SUR la bulle. Le fil descend de cette distance ; une
+    /// bulle sortie par le haut revient sous la barre.
+    static func roomShortfall(
+        anchor: CGRect?,
+        container: CGRect,
+        barHeight: CGFloat,
+        topLimit: CGFloat,
+        gap: CGFloat
+    ) -> CGFloat {
+        guard let anchor, container.height > 0 else { return 0 }
+        let needed = container.minY + topLimit + barHeight + gap
+        return max(0, needed - anchor.minY)
+    }
 }
+

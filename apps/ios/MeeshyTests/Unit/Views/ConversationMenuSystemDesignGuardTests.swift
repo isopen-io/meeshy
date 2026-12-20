@@ -560,10 +560,10 @@ final class ConversationMenuSystemDesignGuardTests: XCTestCase {
             overlaySource.contains("MessageActionsMenu("),
             "MessageOverlayMenu doit composer la liste d'actions restylée MessageActionsMenu."
         )
-        XCTAssertTrue(
+        XCTAssertFalse(
             overlaySource.contains("chrome: .none"),
-            "La barre d'émojis de l'appui long se pose nue sur le voile, comme " +
-            "celle d'une story (#9043) — aucune capsule autour."
+            "Sous le voile léger (#25182), le fil se lit derrière le menu : la " +
+            "barre d'émojis retrouve sa capsule pour trancher sur lui."
         )
     }
 
