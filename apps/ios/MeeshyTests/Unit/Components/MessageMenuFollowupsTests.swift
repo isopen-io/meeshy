@@ -581,6 +581,12 @@ final class MessageMenuRecetteTests: XCTestCase {
                       "« Envoyer » de ma story : le mot et l'avion en papier du lecteur de stories")
     }
 
+    func test_forwardSwipe_showsThePaperPlaneOfTheMenu() throws {
+        let swipe = try source("Features/Main/Views/BubbleSwipeContainer.swift")
+        XCTAssertTrue(swipe.contains("isReplyDir ? \"arrowshape.turn.up.left.fill\" : \"paperplane.fill\""),
+                      "le glissé « Envoyer » montre l'avion en papier du menu, plus la flèche de « Transférer »")
+    }
+
     func test_composerOverflowShare_isAnOutsideShare_neverForward() {
         XCTAssertEqual(ComposerOverflowCopy.label(.share),
                        String(localized: "composer.rail.title.share", defaultValue: "Partager", bundle: .main),

@@ -552,7 +552,7 @@ final class MessagePieceTargetTests: XCTestCase {
 
     func test_shareSheets_shareThePayload_neverTheBareText() throws {
         let sheets = try source("Meeshy/Features/Main/Views/ConversationView+Forward.swift")
-        XCTAssertTrue(sheets.contains("MessageExitTransport.shareOutPayload("),
+        XCTAssertTrue(sheets.contains("MessageExitTransport.sendSheetShareOut("),
                       "« Partager », dans la feuille d'envoi, passe par la loi qui emporte le média (#25184, #25346)")
         XCTAssertFalse(sheets.contains("translatedContent ?? msg.content])"),
                        "la feuille système ne reçoit plus la seule légende")

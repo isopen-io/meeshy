@@ -1118,7 +1118,8 @@ final class MessageExitOfferTests: XCTestCase {
         // #25184, #25346 — « Partager » vit dans la feuille d'envoi : « Plus… » n'ouvre plus de
         // feuille système à part, et ce qu'emporte la feuille d'envoi passe par la loi de sortie.
         XCTAssertFalse(host.contains("overlayState.shareMessage"))
-        XCTAssertTrue(try source("Views/ConversationView+Forward.swift").contains("MessageExitTransport.shareOutPayload("))
+        XCTAssertTrue(try source("Views/ConversationView+Forward.swift").contains("MessageExitTransport.sendSheetShareOut("))
+        XCTAssertTrue(try source("Services/MessageExitTransport.swift").contains("returnshareOutPayload(for:message,"))
         XCTAssertTrue(try source("Services/MessageExitTransport.swift")
             .contains("MessageShareOutPayload?{guardmayShare(message)else{returnnil}"))
     }

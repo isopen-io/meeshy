@@ -49,7 +49,11 @@ final class LocalizationConsistencyTests: XCTestCase {
     static let sdkCatalogPath = "packages/MeeshySDK/Sources/MeeshyUI/Resources/Localizable.xcstrings"
 
     /// Documented exceptions. Keep empty; add a key only with a justifying comment.
-    private static let orphanAllowlist: Set<String> = []
+    private static let orphanAllowlist: Set<String> = [
+        // #25346 : « Transférer » est devenu « Envoyer » (#21305). Ces trois clés ne sont plus lues ;
+        // elles quittent le catalogue dans le lot qui le rouvre, et leur ligne d'ici avec elles.
+        "message-detail.tab.forward", "story.mine.forward", "focal.author.block.menu.forward",
+    ]
     private static let rawAllowlist: Set<String> = []
 
     // MARK: - Tests
@@ -452,6 +456,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Settings/ViewModels/PhoneChangeFlowModel.swift",  // 2
         "apps/ios/Meeshy/Features/Contacts/PhonePromptSheet.swift",  // 11
         "apps/ios/Meeshy/Features/Settings/Views/NotificationSettingsView.swift",  // 56
+        "apps/ios/Meeshy/Features/Settings/Views/SyncPillSettingsSection.swift",  // #25336
         "apps/ios/Meeshy/Features/Main/Views/ConversationView.swift",  // 49
         // Cohésion de `ConversationView` : le cliquet suit le CODE, pas le chemin (leçon 578). Les
         // clés ont quitté l'hôte avec leur code — le consentement vocal, la bannière d'erreur, les
