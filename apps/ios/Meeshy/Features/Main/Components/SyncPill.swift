@@ -576,9 +576,7 @@ struct SyncPill: View {
             return String(localized: "sync.pill.a11y.retry.hint", defaultValue: "Touchez pour réessayer l’opération.", bundle: .main)
         case .navigate:
             return String(localized: "sync.pill.a11y.openLocation.hint", defaultValue: "Touchez pour ouvrir l'emplacement de l'opération.", bundle: .main)
-        case .openAnnouncement:
-            return String(localized: "sync.pill.a11y.openAnnouncement.hint", defaultValue: "Touchez pour ouvrir.", bundle: .main)
-        case .advance, .none:
+        case .openAnnouncement, .advance, .none:
             return ""
         }
     }
