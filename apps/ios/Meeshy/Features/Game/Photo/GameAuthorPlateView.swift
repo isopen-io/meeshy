@@ -69,7 +69,6 @@ struct GameAuthorPlateView: View {
             if showsAvatar, let avatar = plate.avatar {
                 MeeshyAvatar(name: plate.name, context: .custom(62), avatarURL: avatar, enablePulse: false, isDark: true)
                     .frame(width: 62, height: 62)
-                    .clipShape(Circle())
             } else {
                 Text(plate.monogram)
                     .font(Self.fixedFont(25, .heavy))

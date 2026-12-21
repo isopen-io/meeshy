@@ -37,7 +37,7 @@ function Harness({ initial = '', communities = true }: { readonly initial?: stri
       away={false}
       reduced={false}
       barRef={() => {}}
-      communities={communities && focused && query === '' ? (glassClass: string) => <p data-probe-communities className={glassClass}>Mes communautés</p> : null}
+      communities={communities && focused && query === '' ? () => <p data-probe-communities>Mes communautés</p> : null}
     />
   );
 }
@@ -143,5 +143,60 @@ describe('ListSearchBar — sous mouvement réduit, la barre ne bouge plus, elle
     const fade = /@keyframes list-search-fade\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     expect(fade).toContain('opacity');
     expect(fade).not.toContain('transform');
+  });
+});
+
+describe('ListSearchBar — compacte au repos, une seule plaque qui s’agrandit au focus (#25393)', () => {
+  const plate = (host: HTMLElement): HTMLElement => host.querySelector('[data-search-plate]') as HTMLElement;
+
+  test('au repos, la plaque occupe la moitié de la largeur, centrée', async () => {
+    const host = await mounter.mount(<Harness />);
+    expect(plate(host).getAttribute('data-expanded')).toBe('false');
+    expect(plate(host).style.width).toBe('50%');
+    expect(plate(host).className).toContain('mx-auto');
+  });
+
+  test('au focus, elle prend toute la largeur', async () => {
+    const host = await mounter.mount(<Harness />);
+    await act(async () => {
+      input(host).focus();
+    });
+    expect(plate(host).getAttribute('data-expanded')).toBe('true');
+    expect(plate(host).style.width).toBe('100%');
+  });
+
+  test('une requête en cours la garde agrandie', async () => {
+    const host = await mounter.mount(<Harness initial="ami" />);
+    expect(plate(host).style.width).toBe('100%');
+  });
+
+  test('les communautés vivent DANS la plaque, au-dessus du champ : un seul verre', async () => {
+    const host = await mounter.mount(<Harness />);
+    await act(async () => {
+      input(host).focus();
+    });
+    const band = host.querySelector('[data-search-communities-band]') as HTMLElement;
+    expect(plate(host).contains(band)).toBe(true);
+    const box = host.querySelector('[data-search-box]') as HTMLElement;
+    expect(band.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.querySelectorAll('.glass-prominent')).toHaveLength(1);
+    expect(plate(host).classList.contains('glass-prominent')).toBe(true);
+    expect(band.className).not.toContain('absolute');
+  });
+
+  test('toutes les actions restent atteignables au repos : champ nommé et recherche globale de 44 px', async () => {
+    const host = await mounter.mount(<Harness />);
+    expect(input(host).getAttribute('aria-label')).not.toBeNull();
+    expect(host.querySelector('a[aria-label="Recherche globale"]')?.className).toContain('size-11');
+  });
+
+  test('le morph s’ouvre en découpe depuis la capsule, jamais en largeur animée, et plus du tout sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/list-search-bar.css', import.meta.url), 'utf8');
+    expect(/\[data-search-plate\]\[data-expanded='true'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('animation: list-search-plate-open var(--motion-morph-duration) var(--motion-morph)');
+    const open = /@keyframes list-search-plate-open\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(open).toContain('clip-path: inset(0 25% round 22px)');
+    expect(css).not.toMatch(/transition:\s*width/);
+    const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(reduced).toMatch(/\[data-search-plate\][^{]*\{[^}]*animation:\s*none/);
   });
 });

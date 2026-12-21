@@ -159,9 +159,8 @@ public nonisolated struct MeeshyGlassButtonRecipe: Equatable, Sendable {
     private static let activeShadow = MeeshyGlassButtonShadow(opacity: 0.22, radius: activeShadowBlur / 2, y: 4)
 
     /// `tone` est le ton EFFECTIF (celui de l'hôte quand le bouton n'en pose pas).
-    /// `isNested` : le bouton est posé dans un verre du kit. Sous le Liquid
-    /// Glass comme dessous, il se tient alors comme dans un verre dessiné : fond
-    /// plein pour l'actif, le destructif et le doux, aucun second verre (#25335).
+    /// `isNested` : le bouton est posé dans un verre dessiné du kit ; sans effet
+    /// sous le Liquid Glass.
     public static func resolve(
         kind: MeeshyGlassButtonKind,
         size: MeeshyGlassButtonSize,
@@ -173,7 +172,7 @@ public nonisolated struct MeeshyGlassButtonRecipe: Equatable, Sendable {
         isEnabled: Bool = true,
         glyphTint: Color? = nil
     ) -> MeeshyGlassButtonRecipe {
-        let liquid = material == .liquid && !isNested
+        let liquid = material == .liquid
         let pressed = isPressed && isEnabled
         let hovered = isHovered && isEnabled && !pressed
         let glass = glassRequest(kind: kind, liquid: liquid)

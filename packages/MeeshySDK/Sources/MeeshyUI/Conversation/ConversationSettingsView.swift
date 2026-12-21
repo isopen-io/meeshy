@@ -215,10 +215,7 @@ public struct ConversationSettingsView: View {
                     accentColor: viewModel.accentColor,
                     avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
                 )
-                .overlay(
-                    Circle()
-                        .stroke(theme.backgroundPrimary, lineWidth: 4)
-                )
+                .avatarCutout(theme.backgroundPrimary, width: 2)
 
                 PhotosPicker(selection: $avatarItem, matching: .images) {
                     Image(systemName: "pencil.circle.fill")
@@ -432,15 +429,13 @@ public struct ConversationSettingsView: View {
         return HStack(spacing: MeeshySpacing.md) {
             MeeshyAvatar(
                 name: displayName,
-                context: .userListItem,
+                context: .custom(MeeshyControlSize.regular),
                 accentColor: DynamicColorGenerator.colorForName(displayName),
                 avatarURL: participant.resolvedAvatar,
                 presenceState: presenceResolver?(participant.userId ?? participant.id)
                     ?? participant.isOnline.map { UserPresence(isOnline: $0, lastActiveAt: participant.lastActiveAt).state },
                 ring: participant.avatarRing
             )
-            .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-            .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(displayName)
