@@ -514,7 +514,11 @@ export default function DiscoverScreen() {
     frame.current?.querySelector(`[data-friends-section="${focus}"]`)?.scrollIntoView({ block: 'start' });
   }, [focus, focusReady, receivedRows.length, suggestionRows.length, pendingRows.length, searching]);
 
-  const nextLanding = () => frame.current?.querySelector<HTMLElement>('[data-friends-section-heading]') ?? frame.current?.querySelector<HTMLElement>('[data-discover-search]') ?? null;
+  /* Le titre d'une section qui se replie est inerte (#25411) : le focus va au premier titre qui reste. */
+  const nextLanding = () =>
+    [...(frame.current?.querySelectorAll<HTMLElement>('[data-friends-section-heading]') ?? [])].find((heading) => heading.closest('[inert]') === null)
+    ?? frame.current?.querySelector<HTMLElement>('[data-discover-search]')
+    ?? null;
   const receivedFocus = useFocusSuccessor(nextLanding);
   const suggestionFocus = useFocusSuccessor(nextLanding);
   const sentFocus = useFocusSuccessor(nextLanding);
