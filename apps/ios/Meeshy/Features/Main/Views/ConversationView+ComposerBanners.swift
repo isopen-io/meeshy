@@ -40,43 +40,37 @@ extension ConversationView {
     /// quand il est dans la fenêtre, fait foi.
     func composerReplyBanner(_ reply: ReplyReference) -> some View {
         let quoted = viewModel.messages.first { $0.id == reply.messageId }
-        return composerReplyBannerBody(reply)
+        let place = BubbleLocationLines.quotedPlace(of: quoted, isProtected: reply.quotedMediaIsProtected)
+        return composerReplyBannerBody(reply, place: place.map { composerQuotedPlaceLines($0) })
             .captureShield(reply.quotedCapture(quotedMessage: quoted).shieldsCapture())
     }
 
-    private func composerReplyBannerBody(_ reply: ReplyReference) -> some View {
+    /// Le lieu cité tel que sa carte le nomme (#25302) : le nom trouvé est celui
+    /// que la carte a déjà résolu pendant la session, jamais une nouvelle demande.
+    private func composerQuotedPlaceLines(_ place: SharedPlace) -> BubbleLocationLines.Quoted {
+        let found = LocationPlaceNamer.knownName(at: BubbleLocationLines.point(of: place), precision: .exact)
+        return BubbleLocationLines.quoted(place, found: found)
+    }
+
+    private func composerReplyBannerBody(_ reply: ReplyReference, place: BubbleLocationLines.Quoted?) -> some View {
         // Les faits du média cité — « 1024×768 · 0:42 · 1,2 Mo » —, résolus UNE
         // fois : la ligne qui les montre et l'énoncé VoiceOver les partagent.
         // `nil` pour un média protégé (règle partagée, site unique).
         let quotedDetails = QuotedReplyPresentation.detailsLabel(for: reply)
+        let authorTint = Color(hex: reply.isMe ? accentColor : reply.authorColor)
         return HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(Color(hex: reply.isMe ? accentColor : reply.authorColor))
+                .fill(authorTint)
                 .frame(width: 3, height: 36)
             VStack(alignment: .leading, spacing: 2) {
-                if let emoji = reply.moodEmoji {
-                    // Réponse à un mood : le titre garde sa ligne — l'aperçu
-                    // d'un mood n'est pas `previewText` seul, il porte l'emoji
-                    // et la date, que le flot ne saurait pas composer.
-                    Text(QuotedReplyPresentation.title(author: composerReplyTitle(reply)))
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                        .foregroundStyle(Color(hex: reply.isMe ? accentColor : reply.authorColor))
-                        .lineLimit(QuotedReplyPresentation.titleLineLimit)
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Text(emoji)
-                            .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                        if let date = reply.storyPublishedAt {
-                            Text(date, style: .relative)
-                                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                                .foregroundStyle(theme.textMuted)
-                        }
-                        if !reply.previewText.isEmpty {
-                            Text(reply.previewText)
-                                .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                                .foregroundStyle(theme.textSecondary)
-                                .lineLimit(QuotedReplyPresentation.previewLineLimit(for: .composer))
-                        }
-                    }
+                if let place {
+                    ComposerQuotedPlaceRow(
+                        title: QuotedReplyPresentation.title(author: composerReplyTitle(reply)),
+                        titleColor: authorTint,
+                        place: place, accentColor: accentColor,
+                        lineColor: theme.textSecondary, mutedColor: theme.textMuted)
+                } else if let emoji = reply.moodEmoji {
+                    composerReplyMoodLine(reply, emoji: emoji, tint: authorTint)
                 } else {
                     // **Le texte part du deux-points de l'auteur** (#5103),
                     // troisième et dernière peau. Deux `Text` concaténés
@@ -91,7 +85,7 @@ extension ConversationView {
                         }
                         ComposerQuotedFlow(
                             title: QuotedReplyPresentation.title(author: composerReplyTitle(reply)),
-                            titleColor: Color(hex: reply.isMe ? accentColor : reply.authorColor),
+                            titleColor: authorTint,
                             preview: reply.previewText,
                             previewColor: theme.textSecondary)
                     }
@@ -102,7 +96,7 @@ extension ConversationView {
                 // et les trois la suivent ensemble. Elle ne se dessine JAMAIS
                 // pour un média protégé — la garde vit dans
                 // `composerReplyAttachmentPreview`.
-                if let attType = reply.attachmentType {
+                if place == nil, let attType = reply.attachmentType {
                     composerReplyAttachmentPreview(type: attType, reply: reply)
                         .quotedExtraPieces(reply)
                 }
@@ -146,8 +140,34 @@ extension ConversationView {
             // (« Photo, 800×600 · 0:05 ») : la citation ANNONCE ce qu'elle
             // montre. La forme du catalogue reste à DEUX `%@` — en ajouter un
             // troisième ferait diverger la clé de ses sept traductions.
-            defaultValue: "Réponse à \(reply.isMe ? String(localized: "bubble.reply.you", defaultValue: "Vous", bundle: .main) : reply.authorName) : \(QuotedReplyPresentation.spokenPreview(preview: reply.previewText, details: quotedDetails))",
+            defaultValue: "Réponse à \(reply.isMe ? String(localized: "bubble.reply.you", defaultValue: "Vous", bundle: .main) : reply.authorName) : \(QuotedReplyPresentation.spokenPreview(preview: place?.spoken ?? reply.previewText, details: quotedDetails))",
             bundle: .main))
+    }
+
+    /// Réponse à un mood : le titre garde sa ligne — l'aperçu d'un mood n'est
+    /// pas `previewText` seul, il porte l'emoji et la date, que le flot ne
+    /// saurait pas composer.
+    @ViewBuilder
+    private func composerReplyMoodLine(_ reply: ReplyReference, emoji: String, tint: Color) -> some View {
+        Text(QuotedReplyPresentation.title(author: composerReplyTitle(reply)))
+            .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+            .foregroundStyle(tint)
+            .lineLimit(QuotedReplyPresentation.titleLineLimit)
+        HStack(spacing: MeeshySpacing.xs) {
+            Text(emoji)
+                .font(MeeshyFont.relative(MeeshyFont.smallSize))
+            if let date = reply.storyPublishedAt {
+                Text(date, style: .relative)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                    .foregroundStyle(theme.textMuted)
+            }
+            if !reply.previewText.isEmpty {
+                Text(reply.previewText)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(QuotedReplyPresentation.previewLineLimit(for: .composer))
+            }
+        }
     }
 
     // MARK: - Edit Banner
@@ -273,7 +293,7 @@ extension ConversationView {
             // ce qu'il y a à dire.
             EmptyView()
         } else if type == "location" {
-            composerReplyLocationTile
+            ComposerQuotedPlacePin(accentColor: accentColor)
         } else if let kind = BubbleQuotedReply.resolveAttachmentKind(type) {
             switch kind {
             case .image:
@@ -369,39 +389,6 @@ extension ConversationView {
         )
     }
 
-    /// La tuile de LIEU cité. Hors du `switch` par genre : « location » n'est
-    /// pas une famille d'`AttachmentKind` (elle décrit un lieu, pas un
-    /// fichier), et seule la bulle optimiste pose ce rawValue.
-    private var composerReplyLocationTile: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                .fill(
-                    LinearGradient(
-                        colors: [MeeshyColors.success.opacity(MeeshyOpacity.light), MeeshyColors.success.opacity(MeeshyOpacity.subtle)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                        .stroke(MeeshyColors.success.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline)
-                )
-
-            VStack(spacing: 1) {
-                Image(meeshySymbol: MeeshySymbol.pin)
-                    // Doctrine 86i : glyphe décoratif borné par la vignette fixe 40×40 → figé + masqué.
-                    .font(.system(size: 18))
-                    .foregroundStyle(MeeshyColors.success, MeeshyColors.success.opacity(MeeshyOpacity.light))
-                    .accessibilityHidden(true)
-                Circle()
-                    .fill(MeeshyColors.success.opacity(MeeshyOpacity.medium))
-                    .frame(width: 6, height: 3)
-                    .scaleEffect(x: 1.8, y: 1)
-            }
-        }
-    }
-
     private func replyAttachmentFallbackBadge(icon: String, color: Color) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: MeeshyRadius.xs)
@@ -455,6 +442,69 @@ private struct ComposerQuotedFlow: View {
             .font(MeeshyFont.relative(MeeshyFont.smallSize))
             .foregroundColor(previewColor))
         .lineLimit(QuotedReplyPresentation.previewLineLimit(for: .composer))
+    }
+}
+
+/// **La citation d'une carte de position** au-dessus du champ (#25302) : le
+/// repère à gauche, l'auteur puis le lieu tel que sa carte le nomme à droite.
+private struct ComposerQuotedPlaceRow: View {
+    let title: String
+    let titleColor: Color
+    let place: BubbleLocationLines.Quoted
+    let accentColor: String
+    let lineColor: Color
+    let mutedColor: Color
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            ComposerQuotedPlacePin(accentColor: accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                    .foregroundStyle(titleColor)
+                    .lineLimit(QuotedReplyPresentation.titleLineLimit)
+                Text(place.title)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize))
+                    .foregroundStyle(lineColor)
+                    .lineLimit(1)
+                if let subtitle = place.subtitle {
+                    Text(subtitle)
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                        .foregroundStyle(mutedColor)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+}
+
+/// Le repère d'un lieu cité, sur la teinte de la conversation.
+struct ComposerQuotedPlacePin: View {
+    let accentColor: String
+
+    var body: some View {
+        let accent = Color(hex: accentColor)
+        ZStack {
+            RoundedRectangle(cornerRadius: MeeshyRadius.xs)
+                .fill(LinearGradient(colors: [accent.opacity(MeeshyOpacity.light), accent.opacity(MeeshyOpacity.subtle)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
+                .overlay(
+                    RoundedRectangle(cornerRadius: MeeshyRadius.xs)
+                        .stroke(accent.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline)
+                )
+            VStack(spacing: 1) {
+                Image(meeshySymbol: MeeshySymbol.pin)
+                    // Doctrine 86i : glyphe décoratif borné par la vignette fixe 40×40 → figé + masqué.
+                    .font(.system(size: 18))
+                    .foregroundStyle(accent, accent.opacity(MeeshyOpacity.light))
+                    .accessibilityHidden(true)
+                Circle()
+                    .fill(accent.opacity(MeeshyOpacity.medium))
+                    .frame(width: 6, height: 3)
+                    .scaleEffect(x: 1.8, y: 1)
+            }
+        }
     }
 }
 

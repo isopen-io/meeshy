@@ -37,9 +37,8 @@ final class SettingsInterfaceFeatureTogglesSourceGuardTests: XCTestCase {
     // MARK: - La bêta GLOBALE a disparu
 
     /// #6482 a retiré la préférence UNIQUE « Activer les bêta », qui allumait
-    /// tout d'un coup. Le bloc « Bêta » revenu le 2026-12-20 (#25116, D5) n'en
-    /// est pas le retour : chacune de ses rangées gouverne UNE fonction par son
-    /// propre drapeau. Ce qui reste interdit, c'est l'interrupteur global.
+    /// tout d'un coup. Le bloc « Bêta » du 2026-12-20 (#25116, D5) n'en était
+    /// pas le retour, et il est reparti avec sa seule rangée (#25301).
     func test_settings_hasNoGlobalBetaPreferenceLeft() throws {
         let settings = try settingsCode()
         for leftover in ["betaSection", "betaFeaturesList", "BetaFeaturesPreference", "beta_features_enabled"] {
@@ -47,13 +46,13 @@ final class SettingsInterfaceFeatureTogglesSourceGuardTests: XCTestCase {
         }
     }
 
-    func test_betaMessageGestures_mirrorsItsFlag_andWritesThroughSetEnabled() throws {
+    /// #25301 — un contrôle existe s'il a un effet : l'interrupteur des
+    /// gestes des messages n'en avait plus, sa rangée est partie.
+    func test_settings_carriesNoMessageGesturesToggle() throws {
         let settings = try settingsCode()
-        XCTAssertTrue(settings.contains("case .messageGestures: messageGesturesRow"), "La rangée bêta des gestes n'est pas rendue.")
-        XCTAssertTrue(settings.contains("@State private var messageGesturesEnabled: Bool = MessageGestureBetaFlag.isOn"),
-                      "Le miroir doit naître du drapeau — sinon l'interrupteur affiche un état qu'il n'applique pas.")
-        XCTAssertTrue(settings.contains("MessageGestureBetaFlag.setEnabled(value)"), "La bascule persiste par le drapeau.")
-        XCTAssertTrue(settings.contains("String(localized: \"settings.beta.message_gestures\""), "Clé « settings.beta.message_gestures » absente.")
+        for leftover in ["messageGestures", "MessageGestureBetaFlag", "settings.beta.message_gestures"] {
+            XCTAssertFalse(settings.contains(leftover), "SettingsView contient encore « \(leftover) » (#25301).")
+        }
     }
 
     func test_retiredBetaPreferenceType_isReferencedNowhereInTheApp() throws {
