@@ -59,6 +59,15 @@ describe('AdminIdentityHeader — le VRAI nom', () => {
     expectNoRawIdentifiers(host);
   });
 
+  test('sous le h1 de la page, la carte ne redit pas le nom : pas de h2, l’avatar garde son nom accessible', async () => {
+    const host = await mount(
+      <AdminIdentityHeader language="fr" name="Awa Diop" secondary="@awa" avatar={{ initials: 'AD', color: 'var(--color-ios-brand)' }} />,
+    );
+    expect(host.querySelector('h2')).toBeNull();
+    expect(host.querySelector('[data-admin-identity]')?.textContent).not.toContain('Awa Diop');
+    expect(host.querySelector('[data-admin-identity] [aria-label="Awa Diop"], [data-admin-identity] [title="Awa Diop"], [data-admin-identity] img[alt="Awa Diop"]')).not.toBeNull();
+  });
+
   test('sans avatar, le glyphe du genre tient lieu de visuel', async () => {
     const host = await mount(<AdminIdentityHeader language="fr" title="Signalement · Harcèlement" glyph="flag" />);
     expect(host.querySelector('[data-admin-identity] svg')).not.toBeNull();

@@ -109,7 +109,8 @@ describe('la fiche — nommée, métadonnées interprétées', () => {
     const host = await open(fakeServer());
 
     const identity = host.querySelector('[data-admin-identity]')?.textContent ?? '';
-    expect(identity).toContain('Soirée du vendredi');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Soirée du vendredi');
+    expect(identity).not.toContain('Soirée du vendredi');
     expect(identity).toContain('Le lien posté dans le groupe des voisins');
     expect(identity).toContain('Actif');
     expect(host.querySelector('[data-admin-stat="uses"]')?.textContent).toContain('12 sur 50');
@@ -124,7 +125,7 @@ describe('la fiche — nommée, métadonnées interprétées', () => {
     const host = await open(fakeServer({ link: servedShareLinkFiche({ name: null, description: null }) }));
 
     expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Lien sans nom');
-    expect(host.querySelector('[data-admin-identity] h2')?.textContent).toBe('Lien sans nom');
+    expect(host.querySelector('h1')?.textContent).toBe('Lien sans nom');
     expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Créé par Awa Diop');
     expectNoRawIdentifiers(host);
   });

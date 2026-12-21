@@ -137,7 +137,8 @@ describe('la fiche — nommée, métadonnées interprétées', () => {
     const host = await open(fakeServer());
 
     const identity = host.querySelector('[data-admin-identity]')?.textContent ?? '';
-    expect(identity).toContain('Lancement de rentrée');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Lancement de rentrée');
+    expect(identity).not.toContain('Lancement de rentrée');
     expect(identity).toContain('https://meeshy.me/l/Ab3xYz');
     expect(identity).toContain('Actif');
     const strip = (id: string) => (host.querySelector(`[data-admin-stat="${id}"]`)?.textContent ?? '').replace(/ | /g, ' ');

@@ -20,7 +20,6 @@ import {
   reportSummaryOf,
   type AdminReportSection,
 } from '@/lib/admin/report-summaries';
-import { reportLabel } from '@/lib/admin/interpret/labels';
 import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
 import type { AdminDeps } from '@/lib/api/admin';
@@ -152,8 +151,8 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
   }
 
   const clock = now();
-  const title = reportLabel({ type: report.reportType }, language);
   const target = reportedTargetOf(report, language);
+  const title = target.ref.label;
   const reporterName = reportPersonName(reportReporterOf(report, language), language);
   const received = adminMomentOf(report.createdAt, clock, language);
   const turnaround = reportTurnaround(report, clock);
@@ -218,7 +217,7 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
         header={
           <AdminIdentityHeader
             language={language}
-            title={target.ref.label}
+            name={target.ref.label}
             secondary={translateAdmin(language, 'admin.moderation.fiche.received', { reporter: reporterName, when: received?.relative ?? '—' })}
             glyph="flag"
             badges={

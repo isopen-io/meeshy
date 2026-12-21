@@ -127,7 +127,8 @@ describe('AdminPostPanel — identité : le nom de la publication, son auteur, s
   test('« {type} de {auteur} » en titre de page et de carte', async () => {
     const { host } = await ouvrir();
     expect(text(host, '[data-admin-page-title]')).toBe('Story de Awa Diop');
-    expect(text(host, '[data-admin-identity] h2')).toBe('Story de Awa Diop');
+    expect(text(host, 'h1')).toBe('Story de Awa Diop');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
   });
 
   test('le secondaire dit QUAND elle a été publiée, en absolu et en relatif', async () => {
@@ -539,7 +540,8 @@ describe('AdminPostPanel — les états dessinés', () => {
     expect(host.querySelector('[data-admin-error]')).not.toBeNull();
     await click(host.querySelector('[data-admin-retry]'));
     await mounter.settle();
-    expect(text(host, '[data-admin-identity] h2')).toBe('Story de Awa Diop');
+    expect(text(host, 'h1')).toBe('Story de Awa Diop');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
   });
 
   test('l’écran est fermé à qui n’a pas la capacité de modérer', async () => {
@@ -559,7 +561,8 @@ describe('AdminPostScreen — servi par la table des routes, dans les deux espac
     seed();
     const host = await mountAdminAt(mounter, `/admin/posts/${ID(9)}`, BIGBOSS, '[data-admin-screen="post"]');
     expect(host.querySelector('[data-admin-stub]') === null).toBe(true);
-    expect(text(host, '[data-admin-identity] h2')).toBe('Story de Awa Diop');
+    expect(text(host, 'h1')).toBe('Story de Awa Diop');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
     expect(host.querySelector('[data-admin-nav="posts"]')?.getAttribute('aria-current')).toBe('page');
     expect(host.querySelector('[data-admin-back]')?.getAttribute('href')).toBe('/admin/posts');
   });

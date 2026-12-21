@@ -311,7 +311,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
         header={
           <AdminIdentityHeader
             language={language}
-            title={name}
+            name={name}
             secondary={fiche.community === null ? typeLabel : `${typeLabel} · ${fiche.community.name}`}
             {...(fiche.avatar === null
               ? { glyph: 'chats' as const }

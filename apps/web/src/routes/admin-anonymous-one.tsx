@@ -164,7 +164,7 @@ export function AdminAnonymousFiche({
         header={
           <AdminIdentityHeader
             language={language}
-            title={entity.label}
+            name={entity.label}
             secondary={translateAdmin(language, 'admin.people.anonymous.kind')}
             avatar={{
               initials: initialsOf(entity.label),

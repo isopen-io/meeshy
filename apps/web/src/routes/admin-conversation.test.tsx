@@ -96,7 +96,8 @@ describe('l’identité et les chiffres', () => {
     const host = await open(deps);
 
     const identity = host.querySelector('[data-admin-identity]')?.textContent ?? '';
-    expect(identity).toContain('Atelier du jeudi');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Atelier du jeudi');
+    expect(identity).not.toContain('Atelier du jeudi');
     expect(identity).toContain('Groupe · Lycée Njanda');
     expect(identity).toContain('Active');
     expect(identity).toContain('Chiffrée sur le serveur');

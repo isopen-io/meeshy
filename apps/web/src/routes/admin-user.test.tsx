@@ -145,7 +145,8 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     expect(host.querySelector('[data-admin-user]')?.getAttribute('data-admin-user')).toBe(ID);
     expect(host.querySelector('[data-admin-fiche="user"]')).not.toBeNull();
     const identity = host.querySelector('[data-admin-identity]');
-    expect(identity?.querySelector('h2')?.textContent).toBe('Amina Diallo');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Amina Diallo');
+    expect(identity?.querySelector('h2')).toBeNull();
     expect(textOf(identity)).toContain('@amina');
     expect(identity?.querySelector('[data-presence]')?.getAttribute('data-presence')).toBe('online');
   });

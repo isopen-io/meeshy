@@ -147,7 +147,7 @@ export function AdminShareLinkPanel({ language, shareLinkId, reach, deps = apiDe
         header={
           <AdminIdentityHeader
             language={language}
-            title={title}
+            name={title}
             secondary={
               excerptOf(link.description, 120) ??
               translateAdmin(language, 'admin.shareLink.fiche.secondary', { creator: personLabel(link.creator, language), when: created?.relative ?? '—' })

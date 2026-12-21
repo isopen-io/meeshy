@@ -352,7 +352,7 @@ export function AdminCommunityPanel({
             {fiche.banner === null ? null : <Banner language={language} src={fiche.banner} />}
             <AdminIdentityHeader
               language={language}
-              title={ref.label}
+              name={ref.label}
               {...(ref.secondary === null || ref.secondary === undefined ? {} : { secondary: ref.secondary })}
               avatar={{ initials: initialsOf(ref.label), color: 'var(--color-ios-brand)', ...(photo === undefined ? {} : { src: photo }) }}
               badges={

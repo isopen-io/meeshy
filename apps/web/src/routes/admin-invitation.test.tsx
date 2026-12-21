@@ -95,7 +95,8 @@ describe('la fiche — deux membres nommés, métadonnées interprétées', () =
     const host = await open(fakeServer());
 
     const identity = host.querySelector('[data-admin-identity]')?.textContent ?? '';
-    expect(identity).toContain('Awa Diop → Jean Dupont');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Awa Diop → Jean Dupont');
+    expect(identity).not.toContain('Awa Diop → Jean Dupont');
     expect(identity).toContain('En attente');
     expect(identity).toContain('Demande de contact envoyée');
     expect(host.querySelector('[data-admin-person="sender"]')?.textContent).toContain('Awa Diop');

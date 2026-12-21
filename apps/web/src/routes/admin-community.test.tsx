@@ -125,7 +125,8 @@ describe('AdminCommunityPanel — identité, chiffres, description', () => {
   test('le VRAI nom en titre de page et de carte, l’identifiant public en secondaire, la bannière', async () => {
     const { host } = await ouvrir();
     expect(text(host, '[data-admin-page-title]')).toBe('Club de jazz');
-    expect(text(host, '[data-admin-identity] h2')).toBe('Club de jazz');
+    expect(text(host, 'h1')).toBe('Club de jazz');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
     expect(text(host, '[data-admin-identity]')).toContain('mshy_club-jazz');
     expect(host.querySelector('img')?.getAttribute('alt')).toBe('Bannière de la communauté');
   });
@@ -490,7 +491,8 @@ describe('AdminCommunityPanel — les états dessinés', () => {
     expect(host.querySelector('[data-admin-error]')).not.toBeNull();
     await click(host.querySelector('[data-admin-retry]'));
     await mounter.settle();
-    expect(text(host, '[data-admin-identity] h2')).toBe('Club de jazz');
+    expect(text(host, 'h1')).toBe('Club de jazz');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
   });
 
   test('l’écran est fermé à qui n’a pas la capacité des communautés', async () => {
@@ -513,7 +515,8 @@ describe('AdminCommunityScreen — servi par la table des routes, dans les deux 
     seed();
     const host = await mountAdminAt(mounter, `/admin/communities/${ID(3)}`, BIGBOSS, '[data-admin-screen="community"]');
     expect(host.querySelector('[data-admin-stub]') === null).toBe(true);
-    expect(text(host, '[data-admin-identity] h2')).toBe('Club de jazz');
+    expect(text(host, 'h1')).toBe('Club de jazz');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
     expect(host.querySelector('[data-admin-nav="communities"]')?.getAttribute('aria-current')).toBe('page');
     expect(host.querySelector('[data-admin-back]')?.getAttribute('href')).toBe('/admin/communities');
   });

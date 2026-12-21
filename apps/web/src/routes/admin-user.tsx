@@ -238,7 +238,7 @@ export function AdminUserFiche({
         header={
           <AdminIdentityHeader
             language={language}
-            title={entity.label}
+            name={entity.label}
             {...(entity.secondary === undefined || entity.secondary === null ? {} : { secondary: entity.secondary })}
             avatar={{
               initials: initialsOf(entity.label),

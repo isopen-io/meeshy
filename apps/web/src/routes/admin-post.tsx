@@ -310,7 +310,7 @@ export function AdminPostPanel({
         header={
           <AdminIdentityHeader
             language={language}
-            title={label}
+            name={label}
             {...(secondary === null ? {} : { secondary })}
             {...(fiche.author === null
               ? { glyph: 'newspaper' as const }
