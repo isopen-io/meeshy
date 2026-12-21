@@ -196,6 +196,7 @@ struct RecentMediaGridBand: View {
             .accessibilityIdentifier("composer.gallery.selection.more")
         }
         .foregroundStyle(Color.white)
+        .background(Capsule().fill(tint))
         .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
         .opacity(options.isEnabled(options.primary) ? 1 : 0.5)
     }
