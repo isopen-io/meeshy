@@ -48,13 +48,44 @@ describe('le menu ⋯ de la barre haute porte l’Aperçu', () => {
     expect(document.querySelector('[data-story-studio-preview] [data-scene-text]')?.textContent).toBe('Bonjour');
   });
 
-  test('à deux scènes, ⋯ › Supprimer cette scène retire la scène courante', () => {
+  test('à deux scènes, la croix de la vignette courante demande confirmation, puis retire la scène, et le ⋯ ne le redit pas (#25401)', async () => {
     const el = mount(harness({}).deps);
     click(el.querySelector('[data-story-option="add-page"]'));
     expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-2');
-    click(el.querySelector('[data-story-studio-more]'));
-    click(el.querySelector('[data-story-menu-item="remove-page"]'));
+    expect(el.querySelector('[data-story-studio-more]')).toBeNull();
+    await flush(() => el.querySelector('[data-story-studio-page-delete]') !== null);
+    click(el.querySelector('[data-story-studio-page-delete]'));
+    const ask = () => document.querySelector('dialog[data-confirm-dialog="studio-page-delete"]');
+    expect(ask()).not.toBeNull();
+    expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-2');
+    click(ask()!.querySelector('[data-confirm="confirm"]'));
+    await flush(() => el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page') === 'page-1');
     expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-1');
+    expect(ask()).toBeNull();
+  });
+
+  test('« Annuler » garde la scène et rend le focus à la vignette courante (#25401)', async () => {
+    const el = mount(harness({}).deps);
+    click(el.querySelector('[data-story-option="add-page"]'));
+    await flush(() => el.querySelector('[data-story-studio-page-delete]') !== null);
+    click(el.querySelector('[data-story-studio-page-delete]'));
+    const ask = () => document.querySelector('dialog[data-confirm-dialog="studio-page-delete"]');
+    act(() => {
+      ask()?.dispatchEvent(new Event('close'));
+    });
+    await flush(() => ask() === null);
+    expect(el.querySelectorAll('[data-story-studio-page-tile]')).toHaveLength(2);
+    await flush(() => document.activeElement?.getAttribute('aria-current') === 'true');
+    expect(document.activeElement?.getAttribute('data-story-studio-page')).toBe('page-2');
+  });
+
+  test('la scène ajoutée par (+) entre en rebondissant dans le rail (#25401)', async () => {
+    const el = mount(harness({}).deps);
+    click(el.querySelector('[data-story-option="add-page"]'));
+    const tile = () => el.querySelector('[data-story-studio-page="page-2"]');
+    await flush(() => tile()?.classList.contains('studio-rebound') === true);
+    expect(tile()?.classList.contains('studio-rebound')).toBe(true);
+    expect(el.querySelector('[data-story-studio-page="page-1"]')?.classList.contains('studio-rebound')).toBe(false);
   });
 });
 
@@ -96,7 +127,8 @@ describe('le rail droit : des TUILES libellées, et l’historique', () => {
     const tiles = [...el.querySelectorAll('[data-story-studio-rail] [data-story-tile]')];
     expect(tiles.map((tile) => tile.getAttribute('data-story-option'))).toEqual(['add', 'add-text']);
     expect(el.querySelector('[data-story-option="add-page"]')?.closest('[data-story-studio-rail]')).toBeNull();
-    expect(tiles.every((tile) => tile.textContent === '' && tile.getAttribute('aria-label') !== null && tile.className.split(' ').includes('glass'))).toBe(true);
+    const disc = (tile: Element) => (tile.classList.contains('kit-btn') ? tile : tile.querySelector('.kit-btn'));
+    expect(tiles.every((tile) => tile.textContent === '' && tile.getAttribute('aria-label') !== null && (disc(tile)?.className ?? '').split(' ').includes('glass'))).toBe(true);
   });
 
   test('Annuler n’existe qu’après un geste, défait la frappe ; Rétablir la rend', () => {
@@ -197,7 +229,7 @@ describe('le panneau Cadre (#8414)', () => {
     click(el.querySelector('[data-story-option="frame"]'));
     await flush(() => el.querySelector('[data-story-frame-panel]') !== null);
     const tokens = (el.querySelector('[data-story-frame-panel]')?.className ?? '').split(/\s+/);
-    const door = (el.querySelector('[data-story-option="add"]')?.className ?? '').split(/\s+/);
+    const door = (el.querySelector('[data-story-option="add"] .kit-btn')?.className ?? '').split(/\s+/);
     expect(tokens).toContain('glass');
     expect(door).toContain('glass');
     expect(tokens).not.toContain('glass-prominent');
@@ -231,13 +263,11 @@ describe('le panneau Cadre (#8414)', () => {
   });
 });
 
-/** « Une story reste visible vingt heures. » ne se dit que d'une STORY : sous
- * un post ou un réel, la phrase était FAUSSE (retour de revue #8425). Et le
- * socle ne garde pas une carte vide quand il n'a rien à dire. */
 describe('le message du socle suit le format', () => {
-  test('STORY : la durée de vie se dit', () => {
+  test('STORY vide : le socle se tait, comme celui d’iOS — ni la phrase, ni carte (#25401)', () => {
     const el = mount(harness({}).deps, 'STORY');
-    expect(el.querySelector('[data-story-studio-bottom]')?.textContent).toContain('vingt heures');
+    expect(el.querySelector('[data-story-studio-bottom]')?.textContent).not.toContain('vingt heures');
+    expect(el.querySelector('[data-story-studio-socle-card]')).toBeNull();
   });
 
   test('POST vide : ni la phrase, ni carte vide au-dessus de Publier', () => {
@@ -415,6 +445,7 @@ describe('lot 6 — la scène se touche sans s’entourer', () => {
     const actions = [...document.querySelectorAll('[data-story-object-menu] [data-story-object-action]')].map((a) => a.getAttribute('data-story-object-action'));
     expect(actions).toEqual(['duplicate', 'edit', 'remove']);
     click(document.querySelector('[data-story-object-action="duplicate"]'));
+    await flush(() => document.querySelector('[data-story-object-menu]') === null);
     expect(document.querySelector('[data-story-object-menu]')).toBeNull();
     await flush(() => el.querySelectorAll('[data-scene-text]').length === 2);
     expect(el.querySelectorAll('[data-scene-text]')).toHaveLength(2);
@@ -442,7 +473,9 @@ describe('lot 6 — la scène se touche sans s’entourer', () => {
     // #8713 : annuler reste en bas de la colonne, « même pour les outils ».
     expect(el.querySelector('[data-story-trailing-foot] [data-story-option="undo"]')?.closest('[inert]')).toBeNull();
     const close = el.querySelector('[data-story-frame-panel] [data-story-tool-close]');
-    expect(close?.getAttribute('aria-label')).toBe('Fermer l’outil');
+    expect(close?.textContent).toBe('OK');
+    expect(close?.hasAttribute('aria-label')).toBe(false);
+    expect(close?.querySelector('svg')).toBeNull();
     // La tuile qui l'a ouvert est devenue inerte : le focus entre dans l'outil.
     expect(document.activeElement).toBe(close);
 

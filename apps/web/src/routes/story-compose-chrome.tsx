@@ -1,9 +1,14 @@
+import '@/styles/kit-motion.css';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+import { meeshyGlassRecipe, type MeeshyGlassTone } from '@/components/kit/meeshy-glass-recipe';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useRovingMenu } from '@/lib/view/roving-menu';
+import { useRiseRebound } from '@/routes/studio-rebound';
 
 /**
  * **LE CHROME DU COMPOSER PLEIN ÉCRAN** (#8413, maquette
@@ -84,6 +89,7 @@ export function StudioTile({
   onPress,
   pressed,
   disabled = false,
+  glyphTint,
   children,
 }: {
   readonly label: string;
@@ -93,44 +99,58 @@ export function StudioTile({
   readonly onPress: () => void;
   readonly pressed?: boolean;
   readonly disabled?: boolean;
+  readonly glyphTint?: string;
   readonly children: ReactNode;
 }) {
+  const rebound = useRiseRebound(pressed === true);
   return (
-    <button
-      type="button"
-      data-story-option={probe}
-      data-story-tile
-      aria-label={hint ?? label}
-      title={hint ?? label}
-      {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
+    <MeeshyGlassButton
+      label={hint ?? label}
+      glyph={children}
+      onPress={onPress}
+      size={44}
+      tone="theme"
+      glyphTint={glyphTint}
       disabled={disabled}
-      onClick={onPress}
-      className={`${studioTileClass(pressed === true)} active:opacity-80`}
-      style={{ outlineColor: 'var(--color-ios-brand)', color: pressed === true ? '#fff' : 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
-    >
-      {children}
-    </button>
+      activation={pressed === undefined ? undefined : { toggle: pressed }}
+      className={`btn-press ${rebound}`.trim()}
+      data={{ 'data-story-option': probe, 'data-story-tile': '' }}
+    />
   );
 }
 
-/** Le disque d'une tuile de rail, en verre au repos, plein de la marque une
- * fois enfoncé : le même pour toute tuile, y compris la porte « Ajouter ».
- * Chaque bouton qui le porte pose aussi sa réponse d'appui. */
-export const studioTileClass = (pressed: boolean): string =>
-  `${pressed ? PRESSED_TILE : 'glass'} grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2`;
+/** L'HÔTE d'un disque du kit qui n'est pas un `<button>` du kit (un lien, une
+ * étiquette de fichier, un bouton qui porte une référence) : la cible de 44,
+ * la réponse d'appui et l'anneau de focus ; le disque vient de `StudioRoundFace`. */
+export const STUDIO_ROUND_HOST = 'btn-press grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2';
 
-/** Une tuile ENFONCÉE (Réglages ou Cadre ouverts) n'est plus du verre : elle
- * prend la couleur de marque pleine, comme la puce pressée du studio. */
-const PRESSED_TILE = 'bg-[var(--color-ios-brand)]';
+export const STUDIO_ROUND_HOST_STYLE = { outlineColor: 'var(--color-ios-brand)' } as const;
 
-/** Un bouton ROND en verre de la barre haute ou du socle — ✕, ⋯, texte du post. */
-export const ROUND_GLASS = 'glass grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2';
+export function StudioRoundFace({
+  glyph,
+  active = false,
+  disabled = false,
+  tone = 'theme',
+  glyphTint,
+}: {
+  readonly glyph: ReactNode;
+  readonly active?: boolean;
+  readonly disabled?: boolean;
+  readonly tone?: MeeshyGlassTone;
+  readonly glyphTint?: string;
+}) {
+  return <MeeshyGlassButtonFace size={44} tone={tone} kind={active ? 'active' : 'normal'} disabled={disabled} glyphTint={glyphTint} glyph={glyph} />;
+}
+
+/** Le verre DENSE du kit, celui des menus du studio (⋯, appui long d'un objet). */
+export const STUDIO_MENU_GLASS = meeshyGlassRecipe({ tone: 'theme', density: 'dense' });
 
 export type StudioMenuItem = { readonly id: string; readonly label: string; readonly onSelect: () => void };
 
 /**
  * **LE MENU ⋯ DE LA BARRE HAUTE** — les entrées qui ne décident ni de la
- * scène ni de l'envoi (l'Aperçu, supprimer la scène courante). Aucune entrée
+ * scène ni de l'envoi (l'Aperçu ; supprimer une scène vit sur sa vignette,
+ * jamais ici, comme iOS `ComposerMoreMenuPolicy`). Aucune entrée
  * ⇒ aucun bouton : un menu vide ne mène à rien (loi 4).
  */
 export function StudioMoreMenu({
@@ -145,6 +165,7 @@ export function StudioMoreMenu({
   const { open, setOpen, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown, closeAndFocusButton } = useRovingMenu({
     itemCount: items.length,
   });
+  const layer = useLayerPresence(open ? true : null);
   if (items.length === 0) return null;
   const label = translate(lang, 'story.studio.more');
   return (
@@ -159,18 +180,20 @@ export function StudioMoreMenu({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
-        className={ROUND_GLASS}
-        style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
+        className={STUDIO_ROUND_HOST}
+        style={STUDIO_ROUND_HOST_STYLE}
       >
-        <DotsMark size={20} />
+        <StudioRoundFace glyph={<DotsMark size={20} />} active={open} disabled={disabled} />
       </button>
-      {open ? (
+      {layer.value !== null ? (
         <div
           ref={menuRef}
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="glass-prominent absolute end-0 top-full z-30 mt-2 flex min-w-48 flex-col overflow-hidden rounded-2xl py-1 shadow-lg"
+          {...STUDIO_MENU_GLASS.attributes}
+          {...layerMotion(layer.leaving)}
+          className={`${STUDIO_MENU_GLASS.className} absolute end-0 top-full z-30 mt-2 flex min-w-48 flex-col overflow-hidden rounded-2xl py-1 shadow-lg`}
         >
           {items.map((item, index) => (
             <button
@@ -217,21 +240,17 @@ export function StudioPostTextButton({
 }) {
   const label = translate(lang, 'story.studio.postText');
   return (
-    <button
-      type="button"
-      data-story-post-text={written ? 'written' : 'empty'}
-      aria-label={label}
-      title={label}
+    <MeeshyGlassButton
+      label={label}
+      glyph={<Glyph name="file" size={18} />}
+      onPress={onOpen}
+      size={44}
+      tone="theme"
       disabled={disabled}
-      onClick={onOpen}
-      className={`${ROUND_GLASS} relative`}
-      style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
-    >
-      <Glyph name="file" size={18} />
-      {written ? (
-        <span aria-hidden="true" className="absolute end-2 top-2 size-2 rounded-full" style={{ backgroundColor: 'var(--color-ios-brand)' }} />
-      ) : null}
-    </button>
+      className="btn-press"
+      badge={written ? <span className="m-2 block size-2 rounded-full" style={{ backgroundColor: 'var(--color-ios-brand)' }} /> : null}
+      data={{ 'data-story-post-text': written ? 'written' : 'empty' }}
+    />
   );
 }
 
@@ -253,28 +272,30 @@ export function StudioAnimatedToggle({
   lang,
   active,
   onToggle,
+  rebound = '',
   disabled = false,
 }: {
   readonly lang: InterfaceLanguage;
   readonly active: boolean;
   readonly onToggle: () => void;
+  /** La classe de rebond, tenue par l'hôte : l'éclair change de rail quand la
+   * frise s'ouvre, et le rebond doit survivre à ce remontage. */
+  readonly rebound?: string;
   readonly disabled?: boolean;
 }) {
   const label = translate(lang, 'story.studio.animated');
   return (
-    <button
-      type="button"
-      data-story-animated={active ? 'on' : 'off'}
-      aria-pressed={active}
-      aria-label={label}
-      title={label}
+    <MeeshyGlassButton
+      label={label}
+      glyph={<BoltMark size={20} />}
+      onPress={onToggle}
+      size={44}
+      tone="theme"
       disabled={disabled}
-      onClick={onToggle}
-      className={`${active ? PRESSED_TILE : 'glass'} grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ outlineColor: 'var(--color-ios-brand)', color: active ? '#fff' : 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
-    >
-      <BoltMark size={20} />
-    </button>
+      activation={{ toggle: active }}
+      className={`btn-press ${rebound}`.trim()}
+      data={{ 'data-story-animated': active ? 'on' : 'off' }}
+    />
   );
 }
 
@@ -289,11 +310,11 @@ export function StudioAnimatedToggle({
 export const STUDIO_PLATE = 'mx-auto w-full min-w-0 max-w-xl';
 
 /**
- * **LE (X) DE L'OUTIL OUVERT** (#8654, jumelle de #8652) — un outil ouvert
- * prend toute la place : ses réglages et ce (X), rien d'autre. Le toucher
- * referme l'outil et rend la scène complète. `probe` garde l'attribut que les
- * témoins et les gates touchent (`data-story-section-done` pour les options
- * d'un objet, `data-story-frame-done` pour celles du fond).
+ * **LE « OK » DE L'OUTIL OUVERT** (#8654, #25401, miroir
+ * `ComposerPropertiesHeader`) — un outil ouvert prend toute la place : ses
+ * réglages et ce « OK », qui le referme et rend la scène complète. Un mot et
+ * non un second ✕ : le ✕ de la colonne quitte toute l'édition, lui seul.
+ * `probe` garde l'attribut que les témoins et les gates touchent.
  */
 export function StudioToolClose({
   lang,
@@ -305,7 +326,7 @@ export function StudioToolClose({
   readonly probe: 'section' | 'frame';
   readonly onClose: () => void;
   /** Le chrome qui portait le focus (la tuile qui a ouvert l'outil) vient de
-   * devenir inerte : le focus entre dans l'outil, par son (X). Jamais pour
+   * devenir inerte : le focus entre dans l'outil, par son « OK ». Jamais pour
    * l'édition d'un texte, dont la saisie garde le clavier. */
   readonly focusOnOpen?: boolean;
 }) {
@@ -321,11 +342,10 @@ export function StudioToolClose({
       {...{ [`data-story-${probe}-done`]: '' }}
       data-story-tool-close
       onClick={onClose}
-      aria-label={translate(lang, 'story.studio.tool.close')}
-      className={ROUND_GLASS}
-      style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
+      className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full px-2 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-brand)' }}
     >
-      <Glyph name="x" size={18} />
+      {translate(lang, 'story.studio.tool.done')}
     </button>
   );
 }

@@ -32,12 +32,12 @@
  *  7. Aucune erreur de page ; clair et sombre rendent la MÊME géométrie.
  *  8. L'AUDIENCE SE CHOISIT ET VOYAGE (#7683) : la pastille (`[data-story-
  *     audience]`) ≥ 44 px, dit FRIENDS/`default` sans choix (une story part à
- *     FRIENDS par défaut, `core.ts:421`), sans faire déborder la page ni
- *     réduire le message du pied ; sa feuille (chargée à la demande) offre les
+ *     FRIENDS par défaut, `core.ts:421`), sans faire déborder la page, et le
+ *     socle se tait au repos ; sa feuille (chargée à la demande) offre les
  *     six audiences dans l'ORDRE iOS, rangées ≥ 44 px, `ONLY`/`EXCEPT` grisés
  *     AVEC leur raison, le défaut désigné comme rangée courante, la note de
  *     portée ; choisir « Communautés » se lit sur la pastille ; le menu
- *     « Publier comme » dit l'audience de chaque format sans recouvrir sa
+ *     « Publier comme » ne la redit pas (#25401) et ne recouvre pas sa
  *     capsule ; le choix survit au rechargement ; et, PUBLIÉ puis le studio
  *     ROUVERT, le brouillon est purgé mais la mémoire du lecteur relue.
  *  9. PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT (#7684) : `/posts/new`
@@ -117,6 +117,10 @@ const twoFrames = (page) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }),
   );
+
+/** Le rebond d'une scène ajoutée ou de la capsule (#25401) se lit à son
+ * terme : mesurée en vol, une tuile n'a pas encore sa taille. */
+const settledMotion = (page) => auRepos(page, { selecteur: '*', timeout: 4000 });
 
 const readBox = async (page, selector) => {
   await auRepos(page);
@@ -395,18 +399,15 @@ async function runScheme(colorScheme) {
       `${tag} : une story sans audience choisie doit dire FRIENDS/default — ${JSON.stringify(defaultAudience)}`,
     );
     const footerFit = await page.evaluate(() => {
-      const hint = document.querySelector('footer p');
+      const hint = document.querySelector('[data-story-studio-socle-card] p');
       return {
         overflow: document.documentElement.scrollWidth - innerWidth,
-        hintWidth: hint === null ? 0 : hint.getBoundingClientRect().width,
+        hint: hint === null ? null : hint.getBoundingClientRect().width,
         viewport: innerWidth,
       };
     });
     check(footerFit.overflow <= 0, `${tag} : la page déborde horizontalement de ${footerFit.overflow} px avec la pastille`);
-    check(
-      footerFit.hintWidth >= footerFit.viewport - 40,
-      `${tag} : le message du pied n'a que ${round(footerFit.hintWidth)} px sur ${footerFit.viewport} — une erreur s'y lirait tronquée`,
-    );
+    check(footerFit.hint === null, `${tag} : au repos, le socle d'une story se tait comme celui d'iOS (#25401) — ${JSON.stringify(footerFit)}`);
     if (CAPTURES !== undefined) await page.screenshot({ path: join(CAPTURES, `audience-${colorScheme}-${viewport.width}x${viewport.height}-chip.png`) });
 
     await page.click('[data-story-audience]');
@@ -470,7 +471,7 @@ async function runScheme(colorScheme) {
       menuFit !== null && (menuFit.menuBottom <= menuFit.capsuleTop + 0.5 || menuFit.menuTop >= menuFit.capsuleBottom - 0.5) && menuFit.menuTop >= 0,
       `${tag} : le menu « Publier comme » recouvre la capsule qui l'ouvre — ${JSON.stringify(menuFit)}`,
     );
-    check(menuFit !== null && menuFit.lines.length === 3, `${tag} : chaque format du menu doit dire son audience — ${JSON.stringify(menuFit)}`);
+    check(menuFit !== null && menuFit.lines.length === 0, `${tag} : une audience choisie, déjà dite par la pastille, ne se répète pas dans le menu (#25401) — ${JSON.stringify(menuFit)}`);
     await page.keyboard.press('Escape');
 
     // L'effet qui persiste le brouillon n'est pas synchrone au choix : on
@@ -614,6 +615,7 @@ async function runScheme(colorScheme) {
       await pagesPage.waitForSelector('[data-asset-phase="ready"]', { timeout: 8000 });
     }
     await auRepos(pagesPage);
+    await settledMotion(pagesPage);
     const rail = await pagesPage.evaluate(() => {
       const box = (el) => {
         const r = el.getBoundingClientRect();
@@ -683,6 +685,7 @@ async function runScheme(colorScheme) {
     await pagesPage.click('[data-publish-kind-choice="POST"]');
     await pagesPage.waitForSelector('[data-publish-layout-choice="sine"]', { timeout: 4000 });
     await twoFrames(pagesPage);
+    await settledMotion(pagesPage);
     /* Le menu se lit AU REPOS : son entrée glisse encore de quelques dixièmes de pixel deux images
        après son apparition, et la comparaison clair / sombre ci-dessous rougissait au hasard des runs. */
     const layoutMenu = (await waitForValueSettled(pagesPage, () => {
@@ -979,6 +982,100 @@ for (const viewport of [
     );
   }
   await context.close();
+}
+
+/* ── 11. LE SOCLE EN ATTENTE (#25401) ─────────────────────────────────────
+ * Hors ligne, publication armée (l'envoi en vol peint la même rangée, sous
+ * `data-studio-pending="sending"`, et ne dure qu'un instant en fixtures),
+ * publication non envoyée d'une session précédente (intention `failed` semée
+ * dans le magasin de l'appareil) et appareil qui ne garde pas les médias :
+ * à 320 et 390 px, clair et sombre, plus l'arabe (RTL) à 390. Le socle ne
+ * défile jamais horizontalement, et chaque geste du bandeau (« Retirer »,
+ * « Supprimer ») garde sa cible de 44 px. Images sous STORY_STUDIO_CAPTURES. */
+const seedUnsent = (viewerId) =>
+  new Promise((resolve, reject) => {
+    const open = indexedDB.open('meeshy-send-queue', 1);
+    open.onupgradeneeded = () => {
+      if (!open.result.objectStoreNames.contains('jobs')) open.result.createObjectStore('jobs');
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('jobs', 'readwrite');
+      tx.objectStore('jobs').put({ slots: [], intent: { choice: { kind: 'POST', layout: null }, promoted: false, state: 'failed', keys: [] } }, `studio-outbox.${viewerId}.meta`);
+      tx.oncomplete = () => (open.result.close(), resolve(undefined));
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+
+const PENDING_STATES = [
+  { name: 'hors-ligne', band: '[data-studio-offline]', gestures: [] },
+  { name: 'armee', band: '[data-studio-pending="awaiting"]', gestures: ['[data-studio-cancel-send]'] },
+  { name: 'non-envoyee', band: '[data-studio-unsent]', gestures: ['[data-studio-unsent-discard]'] },
+  { name: 'volatile', band: '[data-studio-volatile]', gestures: [] },
+];
+
+for (const { colorScheme, viewport, language } of [
+  { colorScheme: 'light', viewport: { width: 320, height: 568 }, language: 'fr' },
+  { colorScheme: 'dark', viewport: { width: 320, height: 568 }, language: 'fr' },
+  { colorScheme: 'light', viewport: { width: 390, height: 844 }, language: 'fr' },
+  { colorScheme: 'dark', viewport: { width: 390, height: 844 }, language: 'fr' },
+  { colorScheme: 'light', viewport: { width: 390, height: 844 }, language: 'ar' },
+]) {
+  for (const state of PENDING_STATES) {
+    const tag = `[socle ${state.name} ${colorScheme} ${viewport.width}×${viewport.height} ${language}]`;
+    const viewerId = 'f'.repeat(24);
+    const context = await browser.newContext({ colorScheme, locale: language === 'ar' ? 'ar' : 'fr-FR', viewport, serviceWorkers: 'block', deviceScaleFactor: CAPTURES === undefined ? 1 : 2 });
+    await context.addInitScript(
+      ({ session, lang }) => {
+        localStorage.setItem('meeshy.session', session);
+        localStorage.setItem('meeshy.interface-language', lang);
+      },
+      { session: seedSession(viewerId), lang: language },
+    );
+    if (state.name === 'volatile') await context.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }));
+    const page = await context.newPage();
+    if (state.name === 'non-envoyee') {
+      await page.goto(`${BASE}/`, { waitUntil: 'load' });
+      await page.evaluate(seedUnsent, viewerId);
+    }
+    await page.goto(`${BASE}/stories/new`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-story-studio]', { timeout: 8000 });
+    if (state.name === 'hors-ligne') await context.setOffline(true);
+    if (state.name === 'armee') {
+      await writeAsAuthor(page, 'En attente du réseau', tag);
+      await auRepos(page);
+      await page.waitForSelector('[data-story-publish]:not([disabled])', { timeout: 8000 });
+      await context.setOffline(true);
+      await page.click('[data-story-publish]');
+    }
+    if (state.name === 'volatile') await addMedia(page, { name: 'fond.png', mimeType: 'image/png', buffer: icon });
+    const shown = await page.waitForSelector(state.band, { timeout: 8000 }).then(
+      () => true,
+      () => false,
+    );
+    check(shown, `${tag} : le bandeau ${state.band} doit paraître`);
+    if (shown) {
+      await twoFrames(page);
+      const measured = await page.evaluate((gestures) => {
+        const root = document.scrollingElement ?? document.documentElement;
+        const socle = document.querySelector('[data-story-studio-bottom]');
+        return {
+          pageScroll: root.scrollWidth - root.clientWidth,
+          socleScroll: socle === null ? 0 : socle.scrollWidth - socle.clientWidth,
+          targets: gestures.map((sel) => {
+            const r = document.querySelector(sel)?.getBoundingClientRect() ?? null;
+            return { sel, width: r?.width ?? 0, height: r?.height ?? 0 };
+          }),
+        };
+      }, state.gestures);
+      check(measured.pageScroll <= 0 && measured.socleScroll <= 0, `${tag} : le socle ne doit pas défiler horizontalement — ${JSON.stringify(measured)}`);
+      for (const target of measured.targets) {
+        check(target.width >= MIN_TARGET - 0.5 && target.height >= MIN_TARGET - 0.5, `${tag} : ${target.sel} doit garder une cible de 44 px — ${JSON.stringify(target)}`);
+      }
+      if (CAPTURES !== undefined) await page.screenshot({ path: join(CAPTURES, `socle-${state.name}-${colorScheme}-${viewport.width}x${viewport.height}-${language}.png`) });
+    }
+    await context.close();
+  }
 }
 
 await browser.close();

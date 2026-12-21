@@ -92,6 +92,35 @@ export function flashSliderShown({ flash, plan }: { readonly flash: boolean; rea
   return flash && plan === 'screen';
 }
 
+export function cameraHintShown({ base, hasTakenAPhoto }: { readonly base: boolean; readonly hasTakenAPhoto: boolean }): boolean {
+  return base && !hasTakenAPhoto;
+}
+
+type HintStorage = { readonly getItem: (key: string) => string | null; readonly setItem: (key: string, value: string) => void };
+
+const CAMERA_HINT_SEEN_KEY = 'meeshy.studio.camera.hintSeen';
+
+export function cameraHintSeen(storage: HintStorage | null): boolean {
+  try {
+    return storage?.getItem(CAMERA_HINT_SEEN_KEY) != null;
+  } catch {
+    return false;
+  }
+}
+
+export function markCameraHintSeen(storage: HintStorage | null): void {
+  try {
+    storage?.setItem(CAMERA_HINT_SEEN_KEY, '1');
+  } catch {
+    return;
+  }
+}
+
+export function filmClock(ms: number): string {
+  const seconds = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export { FLASH_INTENSITY_MIN, flashIntensityOf, readFlashIntensity, writeFlashIntensity } from '@/lib/stories/studio-flash-intensity';
 
 /** Le blanc du sol : plein à 1, un gris lumineux plus bas. */

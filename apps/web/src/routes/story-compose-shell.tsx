@@ -4,7 +4,8 @@ import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { PublicationKind, StudioOrigin } from '@/lib/stories/publication-kind';
-import { chromeFade, ROUND_GLASS } from '@/routes/story-compose-chrome';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { chromeFade, STUDIO_ROUND_HOST, STUDIO_ROUND_HOST_STYLE, StudioRoundFace } from '@/routes/story-compose-chrome';
 import { Link } from '@/routes/route-table';
 
 const TITLE_KEY = { STORY: 'story.studio.title', POST: 'story.studio.title.post', REEL: 'story.studio.title.reel' } as const;
@@ -61,24 +62,23 @@ export function StudioShell({
         className="relative z-20 mt-1.5 flex shrink-0 items-center gap-3 px-3 pt-safe pb-1"
       >
         {onCancel !== undefined ? (
-          <button
-            type="button"
-            data-story-retouch-cancel
-            onClick={onCancel}
-            aria-label={cancelLabel ?? translate(lang, 'story.studio.retouch.cancel')}
-            className={ROUND_GLASS}
-            style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-          >
-            <Glyph name="x" size={18} />
-          </button>
+          <MeeshyGlassButton
+            label={cancelLabel ?? translate(lang, 'story.studio.retouch.cancel')}
+            glyph={<Glyph name="x" size={18} />}
+            onPress={onCancel}
+            size={44}
+            tone="theme"
+            className="btn-press"
+            data={{ 'data-story-retouch-cancel': '' }}
+          />
         ) : (
           <Link
             to={origin === 'onboarding' ? 'onboarding' : kind === 'STORY' ? 'list' : 'feed'}
             aria-label={translate(lang, 'story.studio.cancel')}
-            className={ROUND_GLASS}
-            style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
+            className={STUDIO_ROUND_HOST}
+            style={STUDIO_ROUND_HOST_STYLE}
           >
-            <Glyph name="x" size={18} />
+            <StudioRoundFace glyph={<Glyph name="x" size={18} />} />
           </Link>
         )}
         {/* Aucun titre peint (maquette : ✕ et ⋯ seuls, « le type se choisit à
