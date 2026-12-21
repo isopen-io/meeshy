@@ -770,7 +770,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ENDED: {
         const ended = decodeEnded(payload);
         if (ended === null) return;
-        if (store.getState().waiting?.callId === ended.callId) store.setState({ waiting: null });
+        ring.waitingEnded(ended.callId);
         const call = read();
         if (call === null || call.callId !== ended.callId) return;
         if (call.phase.kind === 'incoming') {
@@ -785,7 +785,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ALREADY_ANSWERED: {
         const callId = decodeCallId(payload);
         if (callId === null) return;
-        if (store.getState().waiting?.callId === callId) store.setState({ waiting: null });
+        ring.waitingEnded(callId);
         const call = read();
         if (call?.callId !== callId) return;
         if (call.phase.kind === 'incoming') resetToIdle();
