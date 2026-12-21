@@ -163,3 +163,38 @@ final class ReelAudioControlAccentGuardTests: XCTestCase {
         XCTAssertTrue(page.contains("player: audioPlayer,\n                        accentColor: accentColor,"))
     }
 }
+
+/// #25461 (règle 8) — le lecteur de réels se parcourt au clavier sur iPad :
+/// ↓ suivant, ↑ précédent, Échap ferme, espace lit ou met en pause une vidéo.
+final class ReelKeyStepTests: XCTestCase {
+
+    func test_next_fromTheMiddle_isTheFollowingReel() {
+        XCTAssertEqual(ReelKeyStep.target(ids: ["a", "b", "c"], currentId: "b", step: .next), "c")
+    }
+
+    func test_previous_fromTheMiddle_isThePrecedingReel() {
+        XCTAssertEqual(ReelKeyStep.target(ids: ["a", "b", "c"], currentId: "b", step: .previous), "a")
+    }
+
+    func test_next_atTheEnd_goesNowhere() {
+        XCTAssertNil(ReelKeyStep.target(ids: ["a", "b"], currentId: "b", step: .next))
+    }
+
+    func test_previous_atTheStart_goesNowhere() {
+        XCTAssertNil(ReelKeyStep.target(ids: ["a", "b"], currentId: "a", step: .previous))
+    }
+
+    func test_unknownCurrent_goesNowhere() {
+        XCTAssertNil(ReelKeyStep.target(ids: ["a", "b"], currentId: "z", step: .next))
+        XCTAssertNil(ReelKeyStep.target(ids: ["a", "b"], currentId: nil, step: .next))
+    }
+
+    func test_player_wiresTheKeyCommands() throws {
+        let host = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView.swift"))
+        XCTAssertTrue(host.contains(".keyboardShortcut(.downArrow, modifiers: [])"))
+        XCTAssertTrue(host.contains(".keyboardShortcut(.upArrow, modifiers: [])"))
+        XCTAssertTrue(host.contains(".keyboardShortcut(.cancelAction)"))
+        XCTAssertTrue(host.contains(".keyboardShortcut(.space, modifiers: [])"))
+    }
+}

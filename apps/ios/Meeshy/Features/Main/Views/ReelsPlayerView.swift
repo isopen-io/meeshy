@@ -97,6 +97,7 @@ struct ReelsPlayerView: View {
             }
 
             backControls
+            keyCommands
         }
         // `edgeDrag` est désormais exprimé dans le sens de la LECTURE ; `.offset`,
         // lui, est en espace ÉCRAN et n'est PAS retourné par SwiftUI (contrairement
@@ -379,6 +380,38 @@ struct ReelsPlayerView: View {
         return { PostSaveAction.perform(reel, coordinator: mediaSaveCoordinator) }
     }
 
+    /// Le clavier d'un iPad (règle 8, #25461) : ↓ et ↑ passent au réel voisin,
+    /// Échap ferme, l'espace lit ou met en pause une vidéo.
+    private var keyCommands: some View {
+        ZStack {
+            Button(String(localized: "reels.key.next", defaultValue: "Réel suivant", bundle: .main)) { stepReel(.next) }
+                .keyboardShortcut(.downArrow, modifiers: [])
+            Button(String(localized: "reels.key.previous", defaultValue: "Réel précédent", bundle: .main)) { stepReel(.previous) }
+                .keyboardShortcut(.upArrow, modifiers: [])
+            Button(String(localized: "common.close", defaultValue: "Fermer", bundle: .main), action: onClose)
+                .keyboardShortcut(.cancelAction)
+            Button(String(localized: "reels.key.playPause", defaultValue: "Lire ou mettre en pause", bundle: .main)) { toggleVideoPlayback() }
+                .keyboardShortcut(.space, modifiers: [])
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    private func stepReel(_ step: ReelKeyStep.Step) {
+        guard let target = ReelKeyStep.target(ids: viewModel.reels.map(\.id), currentId: viewModel.currentId, step: step)
+        else { return }
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) { viewModel.currentId = target }
+    }
+
+    /// Seule la vidéo passe par le moteur partagé ; une scène et un son se
+    /// pilotent depuis leur page.
+    private func toggleVideoPlayback() {
+        guard let reel = currentReel, ReelSceneRouting.sceneDocument(for: reel) == nil,
+              reel.primaryReelDisplayMedia?.type == .video else { return }
+        SharedAVPlayerManager.shared.togglePlayPause()
+    }
+
     private var backControls: some View {
         ZStack(alignment: .topLeading) {
             // Left-edge drag strip — "retour angle gauche". Confined to the
@@ -434,5 +467,19 @@ struct ReelsPlayerView: View {
             .fullscreenChromeVisibility(!chromeHidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Le réel voisin au clavier (#25461), pur : rien au-delà des bords.
+enum ReelKeyStep {
+    enum Step: Equatable {
+        case next
+        case previous
+    }
+
+    static func target(ids: [String], currentId: String?, step: Step) -> String? {
+        guard let currentId, let index = ids.firstIndex(of: currentId) else { return nil }
+        let neighbor = step == .next ? index + 1 : index - 1
+        return ids.indices.contains(neighbor) ? ids[neighbor] : nil
     }
 }
