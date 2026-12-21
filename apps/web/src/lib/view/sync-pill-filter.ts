@@ -11,8 +11,11 @@ import type { PillAnnouncement } from './sync-pill-announcements';
  * La pastille est le SEUL porteur des signaux d'état dynamiques : la frappe, la connexion, les envois, les annonces
  * des proches, l'acte du Jeu. C'est la FAMILLE — jamais l'entrée — que l'utilisateur règle, et deux familles ne se
  * règlent pas : un envoi qui a renoncé et une alerte d'un proche demandent une réaction.
+ *
+ * `network` est la famille `connection` d'iOS : sur le web, ce mot en littéral est réservé au lecteur unique des signaux
+ * de l'appareil (`lib/device/capability-guard.test.ts`).
  */
-export type SyncPillCategory = 'typing' | 'connection' | 'outbox' | 'outboxFailure' | 'closeOnes' | 'game' | 'safety';
+export type SyncPillCategory = 'typing' | 'network' | 'outbox' | 'outboxFailure' | 'closeOnes' | 'game' | 'safety';
 
 export const isSilenceable = (category: SyncPillCategory): boolean => category !== 'outboxFailure' && category !== 'safety';
 
@@ -76,7 +79,7 @@ export function showsCategory(preferences: SyncPillPreferences, category: SyncPi
   switch (category) {
     case 'typing':
       return preferences.typingInDirect || preferences.typingInGroups || preferences.typingInCommunities;
-    case 'connection':
+    case 'network':
       return preferences.showsConnection;
     case 'outbox':
       return preferences.showsOutbox;

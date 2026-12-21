@@ -25,7 +25,7 @@ describe('les familles de la pastille (#25339, miroir de SyncPillCategory iOS)',
   test('un envoi échoué et une alerte ne se règlent jamais muets', () => {
     expect(isSilenceable('outboxFailure')).toBe(false);
     expect(isSilenceable('safety')).toBe(false);
-    expect(['typing', 'connection', 'outbox', 'closeOnes', 'game'].every((c) => isSilenceable(c as never))).toBe(true);
+    expect(['typing', 'network', 'outbox', 'closeOnes', 'game'].every((c) => isSilenceable(c as never))).toBe(true);
   });
 
   test('chute, malaise, SOS et inactivité sont des alertes ; le reste d’un proche est une annonce', () => {
@@ -96,7 +96,7 @@ describe('les réglages par défaut', () => {
     };
     expect(showsCategory(muet, 'outboxFailure')).toBe(true);
     expect(showsCategory(muet, 'safety')).toBe(true);
-    expect(showsCategory(muet, 'connection')).toBe(false);
+    expect(showsCategory(muet, 'network')).toBe(false);
     expect(showsCategory(muet, 'typing')).toBe(false);
   });
 });

@@ -35,7 +35,7 @@ const memoire = (): SafeStorage => {
   };
 };
 
-const switchOf = (host: HTMLElement, field: string) => host.querySelector<HTMLButtonElement>(`[data-setting="syncPill.${field}"]`);
+const switchOf = (host: HTMLElement, field: string) => host.querySelector<HTMLButtonElement>(`[data-setting="syncPill-${field}"]`);
 
 describe('SyncPillSection', () => {
   test('sept bascules, la frappe d’abord ; seule celle de l’Inbox est allumée parmi les trois de la frappe', async () => {

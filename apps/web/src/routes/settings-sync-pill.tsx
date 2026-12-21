@@ -40,7 +40,7 @@ export function SyncPillSection({ language, store = syncPillPreferences }: { rea
               <span className="min-w-0 flex-1 break-words text-body font-medium" style={{ color: SECTION_INK }}>
                 {name}
               </span>
-              <SettingsSwitch name={name} checked={preferences[field]} setting={`syncPill.${field}`} onToggle={(checked) => store.set({ [field]: checked })} />
+              <SettingsSwitch name={name} checked={preferences[field]} setting={`syncPill-${field}`} onToggle={(checked) => store.set({ [field]: checked })} />
             </div>
           );
         })}

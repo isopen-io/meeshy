@@ -66,7 +66,7 @@ export function TypingPillBody({ target }: { readonly target: TypingPillTarget }
       data-sync-pill="typing"
       data-sync-pill-conversation={target.conversationId}
       onClick={() => navigate(href('thread', { conversation: target.conversationId }))}
-      className="pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-chip px-4 py-2 text-body font-semibold shadow-lg"
+      className="btn-press pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-chip px-4 py-2 text-body font-semibold shadow-lg"
       style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
     >
       <TypingDots color="var(--color-brand)" />

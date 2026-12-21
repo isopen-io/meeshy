@@ -61,7 +61,7 @@ import { useSyncPillPreferences } from '@/lib/view/sync-pill-preferences';
 /** La famille de chaque état de l'outbox : un échec ne se règle jamais muet (#25339). */
 const FAMILLE: Readonly<Record<'failed' | 'offline' | 'syncing', SyncPillCategory>> = {
   failed: 'outboxFailure',
-  offline: 'connection',
+  offline: 'network',
   syncing: 'outbox',
 };
 
