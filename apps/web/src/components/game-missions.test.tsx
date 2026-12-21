@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { gameBlockFixture, gameFactsFixture } from '@/lib/api/game-fixture';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { recordRebounds } from '@/test-support/record-rebounds';
 
 import { GameMissions } from './game-missions';
 import { personalWindowLabel } from '@/lib/game/personal-outside-window';
@@ -524,12 +525,16 @@ describe('les gestes de la fiche Rêve sont des boutons de verre du kit, et ils 
     expect(open?.getAttribute('data-kind')).toBe('glass');
   });
 
-  test('pendant l’ouverture, le bouton reste et dit qu’il travaille ; le coffre rebondit au geste', async () => {
+  test('pendant l’ouverture, le bouton reste et dit qu’il travaille ; le coffre rebondit au geste, sans se remonter', async () => {
+    const played = recordRebounds();
     const host = await mount(<GameMissions {...done()} />);
-    expect(host.querySelector('[data-game-pop]')).toBeNull();
+    const disk = host.querySelector('[data-game-chest-disk]');
     await rerender(host, <GameMissions {...done()} chestOpening />);
+    played.restore();
     expect(host.querySelector('[data-game-chest-open]')?.getAttribute('aria-busy')).toBe('true');
-    expect(host.querySelector('[data-game-chest-disk][data-game-pop]')).not.toBeNull();
+    expect(host.querySelector('[data-game-chest-disk]')).toBe(disk);
+    expect(played.targets).toContain(disk as Element);
+    expect(host.querySelector('[data-game-pop]')).toBeNull();
   });
 
   test('« Changer » est un bouton de verre du kit qui garde son nom complet', async () => {

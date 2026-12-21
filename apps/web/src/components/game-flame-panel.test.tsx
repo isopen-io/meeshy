@@ -1,9 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { act } from 'react';
+
 import { gameBlockFixture } from '@/lib/api/game-fixture';
+import { daysLabel } from '@/lib/view/game-copy';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { recordRebounds } from '@/test-support/record-rebounds';
 
 import { GameFlamePanel } from './game-flame-panel';
 
@@ -342,10 +346,63 @@ describe('les gestes de la Flamme sont des boutons de verre du kit (#25400)', ()
     }
   });
 
-  test('un gel de plus : le compteur des gels rebondit', async () => {
+  test('un gel de plus : le compteur des gels rebondit, sans s’éteindre', async () => {
     const host = await mount(<GameFlamePanel {...props({ freezes: 0 })} />);
-    expect(host.querySelector('[data-game-freezes][data-game-pop]')).toBeNull();
+    expect(host.querySelector('[data-game-freezes] .kit-toggle-pop')).toBeNull();
     await rerender(host, <GameFlamePanel {...props({ freezes: 1 })} />);
-    expect(host.querySelector('[data-game-freezes][data-game-pop]')).not.toBeNull();
+    expect(host.querySelector('[data-game-freezes] .kit-toggle-pop')).not.toBeNull();
+    expect(host.querySelector('[data-game-freezes][data-game-pop]')).toBeNull();
+  });
+});
+
+describe('une pause prise, une Flamme rallumée : le geste se confirme là où il était (#25400)', () => {
+  test('la ligne de pause qui remplace le sélecteur rebondit et prend le focus', async () => {
+    const played = recordRebounds();
+    const host = await mount(<GameFlamePanel {...props()} />);
+    host.querySelector<HTMLElement>('[data-game-flame-pause]')?.focus();
+    await rerender(host, <GameFlamePanel {...props({ pause: { from: '2026-10-06', until: '2026-10-08' } })} />);
+    played.restore();
+    const line = host.querySelector<HTMLElement>('[data-game-flame-paused]');
+    expect(line).not.toBeNull();
+    expect(played.targets).toContain(line as Element);
+    expect(document.activeElement).toBe(line);
+  });
+
+  test('une pause déjà là au premier rendu ne vole pas le focus', async () => {
+    const host = await mount(<GameFlamePanel {...props({ pause: { from: '2026-10-06', until: '2026-10-08' } })} />);
+    expect(document.activeElement).not.toBe(host.querySelector('[data-game-flame-paused]'));
+  });
+
+  test('la Flamme rallumée : le titre du panneau rebondit et reprend le focus du bouton parti', async () => {
+    const played = recordRebounds();
+    const host = await mount(<GameFlamePanel {...props({ ...out, balance: 5 })} />);
+    host.querySelector<HTMLElement>('[data-game-relight]')?.focus();
+    await rerender(host, <GameFlamePanel {...props()} />);
+    played.restore();
+    const title = host.querySelector('#game-flame-panel-title');
+    expect(played.targets).toContain(title as Element);
+    expect(document.activeElement).toBe(title);
+  });
+});
+
+describe('la durée de pause se choisit au clavier, et se nomme (#25400)', () => {
+  test('chaque durée dit ses jours, un seul arrêt de tabulation', async () => {
+    const host = await mount(<GameFlamePanel {...props()} />);
+    const radios = [...host.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(radios[0]?.getAttribute('aria-label')).toBe(daysLabel(Number(radios[0]?.getAttribute('data-game-pause-days'))));
+    expect(radios.filter((radio) => radio.tabIndex === 0)).toHaveLength(1);
+    expect(radios.find((radio) => radio.tabIndex === 0)?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('la flèche coche la durée voisine et y porte le focus', async () => {
+    const host = await mount(<GameFlamePanel {...props()} />);
+    const checked = host.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    const days = Number(checked?.getAttribute('data-game-pause-days'));
+    await act(() => {
+      checked?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    const now = host.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    expect(Number(now?.getAttribute('data-game-pause-days'))).toBe(days - 1);
+    expect(document.activeElement).toBe(now);
   });
 });

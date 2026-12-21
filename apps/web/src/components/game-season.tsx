@@ -15,7 +15,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
 import { ConceptGauge } from './game-gauge';
-import { gamePopAttributes, useGamePop, useGamePopReplay } from './game-pop';
+import { useGameRebound } from './game-pop';
 import { MeeshyButton } from './kit/meeshy-button';
 import { SealMark } from './game/seal-mark';
 import { GameSpendLine, GameTouch, PRESS, touchProps } from './game-touch';
@@ -72,16 +72,13 @@ function Step({ season, step, online, busy, onClaim }: { readonly season: GameSe
   const reward = seasonStepReward(step, season.stepPoints);
   const special = reward !== null && reward.kind !== 'points';
   const tint = state === 'claimed' ? GAME_GOOD : state === 'ready' ? GAME_BRAND : GAME_INK_2;
-  const claimed = state === 'claimed';
-  const pop = useGamePop(claimed);
   const button = useRef<HTMLButtonElement | null>(null);
-  useGamePopReplay(button, claimed ? pop : 0);
+  useGameRebound(button, state === 'claimed');
   return (
     <li className="contents">
       <button
         ref={button}
         type="button"
-        {...gamePopAttributes(claimed ? pop : 0)}
         data-game-season-step={step}
         data-game-season-state={state}
         /* Prête, l'étape se RÉCLAME (le geste d'avant) ; réclamée ou à venir, elle se touche et dit ses précisions (#9563). */
@@ -94,7 +91,7 @@ function Step({ season, step, online, busy, onClaim }: { readonly season: GameSe
           minHeight: 44,
           minWidth: 44,
           color: tint,
-          backgroundColor: state === 'locked' ? 'transparent' : `color-mix(in srgb, ${tint} ${state === 'ready' ? 20 : 12}%, transparent)`,
+          backgroundColor: state === 'claimed' ? `color-mix(in srgb, ${tint} 12%, transparent)` : 'transparent',
           border: `1px solid color-mix(in srgb, ${tint} ${state === 'locked' ? 24 : 40}%, transparent)`,
         }}
       >
@@ -194,7 +191,8 @@ function GameSeasonUpcomingCard({ upcoming }: { readonly upcoming: GameUpcomingS
 export function GameSeason(props: GameSeasonProps) {
   const { season, held, online, claimingStep, buyingSeal, errors, onClaim, onBuySeal } = props;
   const language = currentInterfaceLanguage();
-  const sealPop = useGamePop(season?.sealOwned === true);
+  const sealRow = useRef<HTMLDivElement | null>(null);
+  useGameRebound(sealRow, season?.sealOwned === true);
 
   if (season === null && props.upcoming) return <GameSeasonUpcoming upcoming={props.upcoming} moment={props.moment} />;
   if (season === null && props.paused) return <GameSeasonPaused season={props.paused} />;
@@ -261,9 +259,9 @@ export function GameSeason(props: GameSeasonProps) {
             width="fill"
             tint={GAME_BRAND}
             title={`${gameText('game.season.claim', { step: formatCount(next.step) })} · ${rewardLabel(next.step, season.stepPoints)}`}
-            isPending={claimingStep !== null}
+            isPending={claimingStep === next.step}
             pendingLabel={gameText('game.season.claim', { step: formatCount(next.step) })}
-            disabled={!online}
+            disabled={!online || claimingStep !== null}
             onPress={() => onClaim(next.step)}
             data={{ 'data-game-season-claim': '' }}
           />
@@ -292,7 +290,7 @@ export function GameSeason(props: GameSeasonProps) {
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
           {gameText('game.season.seal.body', { every: formatCount(SEASON_SEAL_EVERY) })}
         </p>
-        <div key={sealPop} data-game-seal-row="" {...gamePopAttributes(sealPop)}>
+        <div ref={sealRow} data-game-seal-row="">
           <GameTouch detail={sealDetail(season)} named className="w-full rounded-chip">
             <ul aria-hidden="true" className="grid grid-cols-5 gap-x-1.5 gap-y-2">
               {sealSteps.map((step) => (

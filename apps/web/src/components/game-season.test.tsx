@@ -9,6 +9,7 @@ import { formatCount } from '@/lib/view/game-copy';
 import { gameBlockWithExtrasFixture } from '@/lib/api/game-fixture';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { recordRebounds } from '@/test-support/record-rebounds';
 
 import { GameSeason, type GameSeasonProps } from './game-season';
 
@@ -196,51 +197,82 @@ describe('réclamer et prendre le Sceau répondent au geste (#25400)', () => {
     }
   });
 
-  test('une étape qui passe à « réclamée » rebondit, elle seule', async () => {
+  test('une étape qui passe à « réclamée » rebondit, elle seule, sans s’éteindre', async () => {
+    const played = recordRebounds();
     const host = await mount(<GameSeason {...props()} />);
-    expect(host.querySelector('[data-game-pop]')).toBeNull();
+    expect(played.targets).toEqual([]);
     const before = season();
     await rerender(host, <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />);
-    expect([...host.querySelectorAll('[data-game-pop]')].map((node) => node.closest('[data-game-season-step]')?.getAttribute('data-game-season-step') ?? node.getAttribute('data-game-season-step'))).toEqual(['4']);
+    played.restore();
+    expect(played.targets.map((node) => node.getAttribute('data-game-season-step'))).toEqual(['4']);
+    expect(played.frames[0]?.every((frame) => !('opacity' in frame))).toBe(true);
+    expect(host.querySelector('[data-game-season-step] [data-game-pop], [data-game-season-step][data-game-pop]')).toBeNull();
   });
 
   test('l’étape réclamée au clavier garde le focus : le rebond ne remonte pas le bouton', async () => {
+    const played = recordRebounds();
     const host = await mount(<GameSeason {...props()} />);
     const step = host.querySelector<HTMLButtonElement>('[data-game-season-step="4"]');
     step?.focus();
     const before = season();
     await rerender(host, <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />);
+    played.restore();
     const after = host.querySelector('[data-game-season-step="4"]');
-    expect({ same: after === step, focused: document.activeElement === after, popped: after?.hasAttribute('data-game-pop') }).toEqual({ same: true, focused: true, popped: true });
+    expect({ same: after === step, focused: document.activeElement === after, rebounded: played.targets.includes(after as Element) }).toEqual({ same: true, focused: true, rebounded: true });
   });
 
-  test('une étape rendue à « prête » ne garde pas son rebond, et la réclamer encore le rejoue sur le même bouton', async () => {
+  test('réclamer de nouveau une étape rendue à « prête » rejoue le rebond sur le même bouton', async () => {
+    const played = recordRebounds();
     const host = await mount(<GameSeason {...props()} />);
     const before = season();
     const claimed = <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />;
     await rerender(host, claimed);
     const step = host.querySelector('[data-game-season-step="4"]');
     await rerender(host, <GameSeason {...props({ season: before })} />);
-    expect(step?.hasAttribute('data-game-pop')).toBe(false);
-    const removed: string[] = [];
-    const watcher = new MutationObserver((records) => {
-      for (const record of records) if (record.attributeName === 'data-game-pop' && !(record.target as Element).hasAttribute('data-game-pop')) removed.push('off');
-    });
     await rerender(host, claimed);
+    played.restore();
     expect(host.querySelector('[data-game-season-step="4"]')).toBe(step);
-    watcher.observe(step as Element, { attributes: true });
-    await rerender(host, <GameSeason {...props({ season: before })} />);
-    await rerender(host, claimed);
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    watcher.disconnect();
-    expect(step?.getAttribute('data-game-pop')).toBe('3');
-    expect(removed.length).toBeGreaterThanOrEqual(2);
+    expect(played.targets.filter((node) => node === step)).toHaveLength(2);
   });
 
-  test('le Sceau pris : sa rangée rebondit', async () => {
+  test('le Sceau pris : sa rangée rebondit, sans se remonter', async () => {
+    const played = recordRebounds();
     const host = await mount(<GameSeason {...props()} />);
+    const row = host.querySelector('[data-game-seal-row]');
     await rerender(host, <GameSeason {...props({ season: season({ sealOwned: true }) })} />);
-    expect(host.querySelector('[data-game-seal-row][data-game-pop]')).not.toBeNull();
+    played.restore();
+    expect(host.querySelector('[data-game-seal-row]')).toBe(row);
+    expect(played.targets).toContain(row as Element);
+  });
+
+  test('pendant l’envoi, le bouton montre déjà la halte suivante, au repos et suspendu', async () => {
+    const before = season();
+    const host = await mount(<GameSeason {...props({ claimingStep: 4, season: { ...before, claimedSteps: [...before.claimedSteps, 4], nextReward: { ...(before.nextReward ?? { step: 5 }), step: 5 } } })} />);
+    const button = host.querySelector('[data-game-season-claim]');
+    expect(button?.textContent).toContain('Réclamer la halte 5');
+    expect(button?.getAttribute('aria-busy')).toBeNull();
+    expect(button?.getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+describe('le bouton « Réclamer » se détache de la grille (#25400)', () => {
+  const html = renderToStaticMarkup(<GameSeason {...props()} />);
+  const host = (): HTMLElement => {
+    const node = document.createElement('div');
+    node.innerHTML = html;
+    return node;
+  };
+
+  test('une halte prête n’est pas remplie : un contour et un chiffre de la marque', () => {
+    const ready = host().querySelector<HTMLElement>('[data-game-season-state="ready"]');
+    expect(ready?.style.backgroundColor).toBe('transparent');
+    expect(ready?.getAttribute('style')).toContain('color-mix(in srgb, var(--color-ios-brand) 40%, transparent)');
+    expect(ready?.style.color).toBe('var(--color-ios-brand)');
+  });
+
+  test('seule une halte réclamée garde son fond', () => {
+    const claimed = host().querySelector<HTMLElement>('[data-game-season-state="claimed"]');
+    expect(claimed?.getAttribute('style')).toContain('12%');
   });
 });
 

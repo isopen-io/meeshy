@@ -18,7 +18,7 @@ import { chestDetail, missionDetail } from '@/lib/view/game-detail';
 
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_WARM, GameCard, GameChip } from './game-surface';
 import { GameFactChips, GameRequirementLine, GameSpendLine, GameTouch } from './game-touch';
-import { gamePopAttributes, useGamePop } from './game-pop';
+import { useGameRebound } from './game-pop';
 import { GamePhotoButton } from './game-photo-button';
 import { MeeshyButton } from './kit/meeshy-button';
 
@@ -322,13 +322,14 @@ function ChestCard({
 
   const state = opening || chest.status === 'claimed' ? (chest.reward === null ? 'opening' : 'claimed') : chest.status;
   const open = state === 'opening' || state === 'claimed';
-  const pop = useGamePop(open);
+  const disk = useRef<HTMLSpanElement | null>(null);
+  useGameRebound(disk, open);
   return (
     <div data-game-chest-state={state} data-fact="chest" className="flex flex-col items-center gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-warning) 8%, transparent)' }}>
       <div ref={ref} className="flex flex-col items-center gap-2">
         {chest.reward === null ? null : <Rewards reward={chest.reward} />}
         <GameTouch detail={chestDetail(chest)} named className="grid place-items-center rounded-card">
-          <span key={pop} data-game-chest-disk="" className="grid place-items-center" {...gamePopAttributes(pop)}>
+          <span ref={disk} data-game-chest-disk="" className="grid place-items-center">
             <Chest state={open ? 'open' : 'closed'} size={90} />
           </span>
         </GameTouch>
