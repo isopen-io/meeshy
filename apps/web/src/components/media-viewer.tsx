@@ -826,12 +826,14 @@ export default function MediaViewer({
      au bord de fin du plateau, elle ne prend aucune hauteur à la scène, et la
      barre de progression colle sous elle. Une page SCÈNE garde son pied posé
      sur elle (placement `overlay`), où la colonne partage la rangée de la
-     légende sans rien retrancher ; une page AUDIO aussi, dans le couloir : sa
-     colonne de commandes et sa transcription occupent toute la scène, une
-     colonne posée dessus les couvrirait. */
+     légende sans rien retrancher. */
   const floatsRail = currentSceneEntry === undefined && !audioPage;
+  /* LA COLONNE D'UN VOCAL SE POSE AUSSI SUR LA SCÈNE (#21668) : dans le couloir, elle
+     prenait ~305 px sous la page audio, qui n'en gardait que 380 à 360 × 740. La page
+     lui réserve sa marge de fin (`railClearance`) : rien de ses contrôles n'est dessous. */
+  const railOnStage = currentSceneEntry === undefined;
   const reactedHere = reacted !== null && reacted.attachmentId === current.id ? reacted.mine : null;
-  const floatingRail = floatsRail && rail !== undefined ? yieldingChrome({ hidden: chromeHidden, reducedMotion: prefersReducedMotion() }) : null;
+  const floatingRail = railOnStage && rail !== undefined ? yieldingChrome({ hidden: chromeHidden, reducedMotion: prefersReducedMotion() }) : null;
 
   return createPortal(
     <div
@@ -985,6 +987,7 @@ export default function MediaViewer({
                       pageIndex={i}
                       pageCount={items.length}
                       transcribable={actionsAt?.(i)?.transcribe ?? true}
+                      railClearance={i === index && floatingRail !== null}
                       onToggleRef={(fn) => {
                         if (i === index) activePlayToggleRef.current = fn;
                       }}
@@ -1089,7 +1092,7 @@ export default function MediaViewer({
           hidden={chromeHidden}
           probe={{ 'data-viewer-footer': '' }}
           {...(footer !== undefined ? { caption: footer } : {})}
-          {...(rail !== undefined ? { rail } : {})}
+          {...(rail !== undefined && !railOnStage ? { rail } : {})}
         >
           <div ref={setTransportSlot} data-viewer-transport-slot />
           {audioPage ? <ViewerInfoLine attachment={current} facts={showsFacts} duration={null} language={language} /> : null}
