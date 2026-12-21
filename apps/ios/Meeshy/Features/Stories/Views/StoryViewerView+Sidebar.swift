@@ -110,6 +110,9 @@ struct StoryActionSidebarView: View {
 
     /// Transient scale of the heart button — driven only by `bounceHeart()`.
     @State private var heartScale: CGFloat = 1.0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @State private var scrubHoveredLanguageIndex: Int?
     @State private var reactionTileFrames: [Int: CGRect] = [:]
@@ -134,10 +137,10 @@ struct StoryActionSidebarView: View {
     /// `storyCommentCount` (compteur vivant, mis à jour en temps réel par
     /// les réconciliations post-gel) — voir `sidebarContent` plus bas.
     private var liveRailPlan: StoryActionRailPlan {
-        resolvedRailPlan(commentCount: currentStory?.commentCount ?? 0, canCompose: composeTarget != nil)
+        resolvedRailPlan(commentCount: currentStory?.commentCount ?? 0)
     }
 
-    private func resolvedRailPlan(commentCount: Int, canCompose: Bool) -> StoryActionRailPlan {
+    private func resolvedRailPlan(commentCount: Int) -> StoryActionRailPlan {
         StoryActionRailPlan.resolve(
             isOwnStory: isOwnStory,
             canReply: onReplyToStory != nil,
@@ -145,29 +148,12 @@ struct StoryActionSidebarView: View {
             hasAudibleSound: storyHasAudibleSound,
             commentCount: commentCount,
             hasTranslatableContent: storyHasTranslatableContent,
-            canCompose: canCompose,
             isRepublishable: StoryActionRailPlan.isRepublishable(visibility: currentStory?.visibility),
             isPending: currentStory.map { PendingStoryMarker.isPending(storyId: $0.id) } ?? false
         )
     }
 
     private var railPlan: StoryActionRailPlan { frozenRailPlan ?? liveRailPlan }
-
-    /// La porte « Composer » de l'hôte (#6085) : le rail DEMANDE, le conteneur
-    /// présente. `nil` hors du lecteur (aperçu du composer) : aucun bouton.
-    @Environment(\.meeshyComposeSeedRequest) private var demanderComposer: ((ComposerSeedTarget) -> Void)?
-
-    /// La cible de « Composer » pour la slide COURANTE, par la même règle d'offre
-    /// que le menu « … ». Lue au gel du rail et au tap seulement — jamais à
-    /// chaque passe de rendu.
-    private var composeTarget: ComposerSeedTarget? {
-        guard demanderComposer != nil, !isOwnStory, let story = currentStory else { return nil }
-        return ComposerSeedTarget(
-            story: story,
-            // Défaut de COMPOSITION (langue proposée au composer, repli « fr ») — pas une lecture (#11832).
-            preferredLanguages: AuthManager.shared.currentUser?.preferredContentLanguages ?? []
-        )
-    }
 
     /// **Le contour de chaque action** — le son ouvert,
     /// le cœur posé, et l'anneau du cœur sur chaque geste déjà fait. `nil` ⇒ aucun.
@@ -190,17 +176,19 @@ struct StoryActionSidebarView: View {
         }
     }
 
-    /// Quick pop on the heart button that confirms the reaction landed —
-    /// ticked at the ARRIVAL of the reaction flight (`StoryReactionFlightView.onArrived`),
-    /// not at send time.
+    /// Le pop du cœur qui confirme qu'une réaction est ARRIVÉE — tiqué à
+    /// l'arrivée du vol (`StoryReactionFlightView.onArrived`), jamais à l'envoi.
+    /// Les deux temps de la célébration de K26 : le ressort `celebrate` monte au
+    /// sommet, puis le redescend après le second temps de la recette
+    /// (`MeeshyMotion.followUpDelay`). Aucun ressort local ni minuterie écrite en
+    /// dur ; sous « Réduire les animations », rien ne bouge (repli fixe).
     private func bounceHeart() {
-        withAnimation(.spring(response: 0.22, dampingFraction: 0.45)) {
-            heartScale = 1.35
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.55)) {
-                heartScale = 1.0
-            }
+        guard let celebrate = MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion) else { return }
+        withAnimation(celebrate) { heartScale = StoryHeartBounce.peak }
+        let settleAfter = Duration.seconds(MeeshyMotion.followUpDelay(reduce: reduceMotion))
+        Task { @MainActor in
+            do { try await Task.sleep(for: settleAfter) } catch {}
+            withAnimation(celebrate) { heartScale = 1.0 }
         }
     }
 
@@ -210,7 +198,7 @@ struct StoryActionSidebarView: View {
     /// ce bouton — la sélection se fait au tap sur une tuile de la barre
     /// (`EmojiReactionPicker.onReact`).
     private func toggleReactionBar() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showEmojiStrip.toggle()
         }
     }
@@ -233,7 +221,7 @@ struct StoryActionSidebarView: View {
         isScrubbingLanguages = true
         onScrubStateChanged(true)
         HapticFeedback.light()
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showLanguageOptions = true
         }
     }
@@ -316,11 +304,11 @@ struct StoryActionSidebarView: View {
                 case .select(let index):
                     onSelectLanguageOverride(StoryLanguageQuickBar.override(afterTapping: availableTranslationLanguages[index].id,
                                                                             current: activeLanguageCode))
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         showLanguageOptions = false
                     }
                 case .expand:
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         showLanguageOptions = false
                         showFullLanguagePicker = true
                     }
@@ -420,7 +408,6 @@ struct StoryActionSidebarView: View {
             FullscreenActionButton(
                 systemImage: bookmark.isBookmarked ? "bookmark.fill" : "bookmark",
                 label: label,
-                hint: StoryActionButton.hint(label: label, isActive: bookmark.isBookmarked),
                 style: .floating,
                 caption: ReelRailCaption.text(count: bookmark.count, label: label),
                 accessibilityValue: bookmark.count > 0 ? LocalizedNumber.exact(bookmark.count) : nil,
@@ -446,7 +433,7 @@ struct StoryActionSidebarView: View {
     }
 
     private var railPlanAfterCommentsReconciled: StoryActionRailPlan {
-        resolvedRailPlan(commentCount: storyCommentCount, canCompose: railPlan.showsCompose)
+        resolvedRailPlan(commentCount: storyCommentCount)
     }
 
     // Les blocs de ce rail ne sont plus NUMÉROTÉS. Ils l'étaient — « 1.
@@ -465,9 +452,8 @@ struct StoryActionSidebarView: View {
             bookmarkButton
             forwardButton
             repostOrViewsButton
-            composeButton
             imagerButton
-            StoryExportRailControl(story: currentStory, showsExport: railPlan.showsExport, saveService: saveService)
+            StoryExportRailControl(story: currentStory, saveService: saveService)
             commentsButton
             translationsButton
         }
@@ -534,7 +520,6 @@ struct StoryActionSidebarView: View {
             // la réaction posée, l'indigo tant que la barre est ouverte.
             FullscreenActionButton.react(
                 label: reactLabel,
-                hint: StoryActionButton.hint(label: reactLabel, isActive: reactIsActive),
                 caption: storyReactionCount > 0 ? "\(storyReactionCount)" : reactLabel,
                 accessibilityValue: storyReactionCount > 0 ? LocalizedNumber.exact(storyReactionCount) : nil,
                 systemImage: FullscreenChromeSymbol.likeActive,
@@ -572,12 +557,12 @@ struct StoryActionSidebarView: View {
                             triggerStoryReaction(emoji, index.flatMap { reactionTileFrames[$0] })
                         },
                         onDismiss: {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                 showEmojiStrip = false
                             }
                         },
                         onExpandFullPicker: {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                 showEmojiStrip = false
                                 showFullEmojiPicker = true
                             }
@@ -611,7 +596,6 @@ struct StoryActionSidebarView: View {
             let replyLabel = String(localized: "story.viewer.action.reply", defaultValue: "Répondre", bundle: .main)
             FullscreenActionButton.reply(
                 label: replyLabel,
-                hint: StoryActionButton.hint(label: replyLabel, isActive: false),
                 caption: replyLabel
             ) {
                 guard let story = currentStory, let group = currentGroup else { return }
@@ -639,7 +623,8 @@ struct StoryActionSidebarView: View {
         if railPlan.showsForward {
             StoryActionButton(
                 icon: "paperplane.fill",
-                label: storyShareCount > 0 ? "\(storyShareCount)" : String(localized: "story.viewer.action.send", defaultValue: "Envoyer", bundle: .main),
+                label: String(localized: "story.viewer.action.send", defaultValue: "Envoyer", bundle: .main),
+                count: storyShareCount,
                 outlineTint: outlineTint(.forward)
             ) {
                 if let story = currentStory, let group = currentGroup {
@@ -659,7 +644,8 @@ struct StoryActionSidebarView: View {
         if railPlan.showsRepost {
             StoryActionButton(
                 icon: "arrow.2.squarepath",
-                label: storyRepostCount > 0 ? "\(storyRepostCount)" : String(localized: "story.viewer.action.repost", defaultValue: "Repartager", bundle: .main),
+                label: String(localized: "story.viewer.action.repost", defaultValue: "Repartager", bundle: .main),
+                count: storyRepostCount,
                 outlineTint: outlineTint(.repost)
             ) {
                 guard let story = currentStory else { return }
@@ -668,23 +654,10 @@ struct StoryActionSidebarView: View {
         } else if railPlan.showsViews {
             StoryActionButton(
                 icon: "eye.fill",
-                label: storyViewCount > 0 ? "\(storyViewCount)" : String(localized: "story.viewer.action.views", defaultValue: "Vues", bundle: .main)
+                label: String(localized: "story.viewer.action.views", defaultValue: "Vues", bundle: .main),
+                count: storyViewCount
             ) {
                 showViewersSheet = true
-            }
-        }
-    }
-
-    // « Composer » au rail sur la story d'une AUTRE personne (#9953) :
-    // le même geste que l'entrée du menu « … » — la porte du conteneur.
-    @ViewBuilder
-    private var composeButton: some View {
-        if railPlan.showsCompose {
-            StoryActionButton(icon: FullscreenChromeSymbol.compose,
-                              label: String(localized: "message.compose.title", defaultValue: "Composer", bundle: .main)) {
-                guard let cible = composeTarget, let demanderComposer else { return }
-                pauseTimer()
-                demanderComposer(cible)
             }
         }
     }
@@ -704,11 +677,12 @@ struct StoryActionSidebarView: View {
         if railPlan.showsComments {
             StoryActionButton(
                 icon: FullscreenChromeSymbol.comments,
-                label: "\(storyCommentCount)",
+                label: String(localized: "story.viewer.action.comments", defaultValue: "Commentaires", bundle: .main),
+                count: storyCommentCount,
                 isActive: showCommentsOverlay,
                 outlineTint: outlineTint(.comments)
             ) {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showCommentsOverlay.toggle()
                 }
                 if showCommentsOverlay && isStoryCommentsEmpty {
@@ -735,21 +709,14 @@ struct StoryActionSidebarView: View {
                 outlineTint: outlineTint(.translations),
                 handlesTapViaGesture: true
             ) {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showLanguageOptions.toggle()
                 }
             }
             .highPriorityGesture(languageScrubGesture)
             .overlay(alignment: .topLeading) {
                 if let code = displayedLanguageCode, !code.isEmpty {
-                    Text(code.uppercased())
-                        .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, MeeshySpacing.xs)
-                        .padding(.vertical, MeeshySpacing.xxs)
-                        .background(Capsule().fill(MeeshyColors.indigo500))
-                        .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.strong), lineWidth: MeeshyBorder.hairline))
-                        .offset(x: -18, y: -2)
+                    MeeshyBadge(.code(code.uppercased()), surface: .solid, kind: .accent, size: .s18)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -766,12 +733,12 @@ struct StoryActionSidebarView: View {
                         activeLanguageCode: activeLanguageCode ?? displayedLanguageCode,
                         onSelect: { lang in
                             onSelectLanguageOverride(StoryLanguageQuickBar.override(afterTapping: lang, current: activeLanguageCode))
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                 showLanguageOptions = false
                             }
                         },
                         onOpenFullPicker: {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                 showLanguageOptions = false
                                 showFullLanguagePicker = true
                             }
@@ -806,4 +773,10 @@ struct StoryActionSidebarView: View {
         StoryGlobalMute.toggle($isGlobalMutedBinding)
     }
 
+}
+
+/// Le sommet du pop du cœur à l'arrivée d'une réaction — la seule valeur que le
+/// rebond ajoute à la recette `celebrate` de K26.
+nonisolated enum StoryHeartBounce {
+    static let peak: CGFloat = 1.35
 }
