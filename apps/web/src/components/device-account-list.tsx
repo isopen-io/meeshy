@@ -171,7 +171,7 @@ function ForgetMenu({
     if (openRequest > 0) setOpen(true);
   }, [openRequest]);
   return (
-    <span className="absolute end-0 top-1/2 -translate-y-1/2">
+    <span className={`absolute end-0 top-1/2 -translate-y-1/2${presence.value === null ? '' : ' z-20'}`}>
       <button
         ref={buttonRef}
         type="button"
