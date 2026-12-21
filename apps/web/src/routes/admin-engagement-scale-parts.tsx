@@ -302,6 +302,7 @@ function ScaleEditor({
           body={translateAdmin(language, 'admin.scale.reset.confirmBody')}
           confirmLabel={translateAdmin(language, 'admin.scale.reset')}
           tone="danger"
+          busy={false}
           onConfirm={reset}
           onCancel={() => setResetting(false)}
         />
