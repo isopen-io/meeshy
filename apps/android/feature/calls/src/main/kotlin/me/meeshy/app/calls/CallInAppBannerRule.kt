@@ -56,8 +56,8 @@ object CallInAppBannerRule {
      * l'appel), puis les looks de l'image quand l'appel est vidéo.
      */
     fun filterTray(isVideo: Boolean): List<CallBannerFilterEntry> =
-        listOf(CallBannerFilterEntry.VoiceIsolation) +
-            (if (isVideo) CallEffectsModeRule.colors.map(CallBannerFilterEntry::Look) else emptyList())
+        listOf<CallBannerFilterEntry>(CallBannerFilterEntry.VoiceIsolation) +
+            (if (isVideo) CallEffectsModeRule.colors.map { CallBannerFilterEntry.Look(it) } else emptyList())
 
     /** Un look choisi allume le contrôle du filtre ; le naturel le laisse au repos (iOS `selectedFilter == .natural`). */
     fun filterIsLit(selected: VideoFilterPreset): Boolean = selected != VideoFilterPreset.Natural

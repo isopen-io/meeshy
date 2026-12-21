@@ -61,7 +61,7 @@ class CallInAppBannerRuleTest {
 
     @Test fun `the filter tray of a video call lists the voice isolation then every look`() {
         assertThat(CallInAppBannerRule.filterTray(isVideo = true)).isEqualTo(
-            listOf(CallBannerFilterEntry.VoiceIsolation) + CallEffectsModeRule.colors.map { CallBannerFilterEntry.Look(it) },
+            listOf<CallBannerFilterEntry>(CallBannerFilterEntry.VoiceIsolation) + CallEffectsModeRule.colors.map { CallBannerFilterEntry.Look(it) },
         )
     }
 

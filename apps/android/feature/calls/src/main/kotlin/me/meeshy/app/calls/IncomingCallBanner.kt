@@ -53,8 +53,8 @@ fun IncomingCallBanner(
     // L'aperçu de l'appelant : sa vidéo n'existe que si lui l'a consentie (CallPreviewConsentStore), sinon l'avatar reste.
     val preview by viewModel.previewUi.collectAsStateWithLifecycle()
     val previewTrack = preview.video
-    val callerPreview: (@Composable () -> Unit)? = remember(previewTrack, viewModel) {
-        previewTrack?.let { track -> { VideoRenderer(track = track, eglContext = viewModel.eglBaseContext, modifier = Modifier.fillMaxSize()) } }
+    val callerPreview: (@Composable () -> Unit)? = previewTrack?.let { track ->
+        @Composable { VideoRenderer(track = track, eglContext = viewModel.eglBaseContext, modifier = Modifier.fillMaxSize()) }
     }
 
     val answer: (then: (CallBannerReduction) -> Unit) -> Unit = { then ->
