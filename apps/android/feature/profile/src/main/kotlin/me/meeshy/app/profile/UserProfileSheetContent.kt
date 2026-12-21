@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -49,6 +52,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
+import me.meeshy.sdk.model.profile.InCommonDigest
+import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.ProfileActionPlan
 import me.meeshy.sdk.model.profile.ProfileFace
 import me.meeshy.sdk.model.profile.ProfileFaceRule
@@ -57,31 +62,12 @@ import me.meeshy.sdk.model.profile.ProfileLayout
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.model.profile.ProfileTab
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.component.battery.BatteryPersonSection
-import me.meeshy.ui.component.battery.BatteryPersonSurface
-import me.meeshy.ui.component.fall.FallPersonSection
-import me.meeshy.ui.component.fall.FallPersonSurface
-import me.meeshy.ui.component.inactivity.InactivityPersonSection
-import me.meeshy.ui.component.inactivity.InactivityPersonSurface
-import me.meeshy.ui.component.localtime.LocalTimePersonLine
-import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
-import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
-import me.meeshy.ui.component.sleep.SleepPersonSection
-import me.meeshy.ui.component.sleep.SleepPersonSurface
-import me.meeshy.ui.component.motion.MotionPersonSection
-import me.meeshy.ui.component.motion.MotionPersonSurface
-import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
-import me.meeshy.ui.component.unwell.UnwellPersonSection
-import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSection
-import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSurface
-import me.meeshy.ui.component.unwell.UnwellPersonSurface
-import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSection
-import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSurface
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.ProvideMeeshyGlassTone
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.layout.VisibleSpacedColumn
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -106,6 +92,8 @@ internal fun ProfileSheetLoadedContent(
     isExpanded: Boolean,
     actions: ProfileActionCallbacks,
     sharedConversations: ProfileSharedConversationsState = ProfileSharedConversationsState(),
+    inCommon: ProfileInCommonState = ProfileInCommonState(),
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit = {},
 ) {
     val profile = state.profile ?: return
     val header = remember(profile) { ProfileHeaderBuilder.build(profile, System.currentTimeMillis()) }
@@ -120,6 +108,14 @@ internal fun ProfileSheetLoadedContent(
     val now by rememberPresenceClock()
     val plan = actionsState.plan?.takeIf { actionsState.userId == profile.id }
     val isBlockedByMe = plan?.layout == ProfileLayout.BLOCKED_BY_ME
+    val isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget
+    val conversations = rememberConversationsTab(
+        state = state,
+        plan = plan,
+        isInteractionDisabled = isInteractionDisabled,
+        sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
+        inCommon = inCommon.takeIf { it.userId == profile.id },
+    )
     val signs = ProfileHeaderSigns.of(live, profile, isBlockedByMe, state.isBlockedByTarget, now)
     val showsTabs = plan?.showsTabs ?: true
     val faces = ProfileFaceRule.offered(state.isSelf, plan)
@@ -216,103 +212,52 @@ internal fun ProfileSheetLoadedContent(
                     return@LazyColumn
                 }
                 item(key = "tab-content", contentType = "tab-content") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = MeeshySpacing.xl)
-                            .padding(top = MeeshySpacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
-                    ) {
-                        // L'épisode de la personne se lit aussi sur la Vitrine (planche « Avec Léo ») : la batterie (#14147)
-                        // et le téléphone injoignable (#18737), chacun muet hors épisode et hors lien qui l'ouvre.
-                        if (!state.isSelf) {
-                            BatteryPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = BatteryPersonSurface.PROFILE,
-                            )
-                            PhoneReachabilityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = PhoneReachabilityPersonSurface.PROFILE,
-                            )
-                            // La chute détectée (#18748) : son épisode, et le partage avec un Sang.
-                            FallPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = FallPersonSurface.PROFILE,
-                            )
-                            // La vérification d'inactivité (#18738) : son alerte, et le partage avec un Sang.
-                            InactivityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = InactivityPersonSurface.PROFILE,
-                            )
-                            // En appel (#18753) : son état, et le partage avec un Sang.
-                            PhoneCallPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = PhoneCallPersonSurface.PROFILE,
-                            )
-                            // Son heure locale (#18739) : seulement quand nos heures diffèrent maintenant.
-                            LocalTimePersonLine(userId = profile.id)
-                            // Son sommeil (#18740) : « Dort depuis 23:40 », et « Partager mon sommeil avec X » dès Proche.
-                            SleepPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = SleepPersonSurface.PROFILE,
-                            )
-                            // Son malaise (#18749) : son état, et « Prévenir X si je ne me sens pas bien » au Sang.
-                            UnwellPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = UnwellPersonSurface.PROFILE,
-                            )
-                            // Dispo pour un appel (#18743) : « Dispo pour un appel jusqu'à 18:30 », et « Lui montrer quand je
-                            // suis dispo pour un appel » dès Ami, coché par défaut.
-                            CallAvailabilityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = CallAvailabilityPersonSurface.PROFILE,
-                            )
-                            // Ses pas du jour (#18750) : son état, et « Partager mes pas du jour avec X » au Sang.
-                            DailyActivityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = DailyActivityPersonSurface.PROFILE,
-                            )
-                            // Son mode de déplacement (#18742) : son état, et le partage au Sang, jamais pré-coché.
-                            MotionPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = MotionPersonSurface.PROFILE,
-                            )
-                            // Sa distance (#18752) : « à 3,2 km », rien sans état ou une fois expiré.
-                            BloodDistancePersonLine(userId = profile.id, name = header.displayName)
-                        }
-                        AnimatedContent(
-                            targetState = tabs.selected,
-                            transitionSpec = { profileTabTransition(initialState, targetState, reduceMotion) },
-                            label = "profile-tab-content",
-                        ) { tab ->
-                            Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
-                                ProfileSheetTabContent(
-                                    tab = tab,
-                                    state = state,
-                                    profile = profile,
-                                    header = header,
-                                    details = details,
-                                    accent = accent,
-                                    plan = plan,
-                                    isOpeningConversation = actionsState.isOpeningConversation,
-                                    isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget,
-                                    environment = environment,
-                                    actions = actions,
-                                    sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
-                                )
+                    // La fiche se pose sur le THÈME, comme `ProfileView` iOS (#19925) : sans ce ton, le kit prend celui du
+                    // verre sombre des médias, et ses disques virent au gris sous une encre claire (#22558).
+                    ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+                        VisibleSpacedColumn(
+                            space = MeeshySpacing.lg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = MeeshySpacing.xl)
+                                .padding(top = MeeshySpacing.lg),
+                        ) {
+                            // La Vitrine ne lit que les épisodes en direct de la personne (batterie, injoignable) ; ses
+                            // interrupteurs de partage vivent sur la face Actions, comme sur iOS (#21930).
+                            if (!state.isSelf) {
+                                ProfilePersonTools.VITRINE.forEach { tool ->
+                                    ProfilePersonToolSection(tool = tool, userId = profile.id, name = header.displayName)
+                                }
+                            }
+                            AnimatedContent(
+                                targetState = tabs.selected,
+                                transitionSpec = { profileTabTransition(initialState, targetState, reduceMotion) },
+                                label = "profile-tab-content",
+                            ) { tab ->
+                                Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
+                                    ProfileSheetTabContent(
+                                        tab = tab,
+                                        profile = profile,
+                                        details = details,
+                                        accent = accent,
+                                        environment = environment,
+                                        conversations = conversations,
+                                    )
+                                }
                             }
                         }
                     }
+                }
+                if (tabs.selected == ProfileTab.CONVERSATIONS) {
+                    conversationsTabItems(
+                        model = conversations,
+                        isOpeningConversation = actionsState.isOpeningConversation,
+                        onOpenConversation = environment.onOpenConversation,
+                        onSendMessage = actions.onSendMessage,
+                        accentHex = state.accentHex,
+                        onSelectInCommonFilter = onSelectInCommonFilter,
+                        onOpenImage = { url -> fullscreen = ProfileFullscreenImage.opening(url, header.displayName) },
+                    )
                 }
             } else {
                 item(key = "blocked", contentType = "blocked") {
@@ -381,40 +326,93 @@ private fun rememberPresenceClock(): State<Long> = produceState(System.currentTi
     }
 }
 
-/** Le contenu de l'onglet choisi (miroir de `tabContent` iOS). */
+/** Le contenu de l'onglet choisi (miroir de `tabContent` iOS) ; les rangées de Conversations sont émises à part. */
 @Composable
 private fun ProfileSheetTabContent(
     tab: ProfileTab,
-    state: UserProfileSheetUiState,
     profile: MeeshyUser,
-    header: ProfileHeaderPresentation,
     details: ProfileDetailsPresentation,
     accent: Color,
-    plan: ProfileActionPlan?,
-    isOpeningConversation: Boolean,
-    isInteractionDisabled: Boolean,
     environment: ProfileSheetEnvironment,
-    actions: ProfileActionCallbacks,
-    sharedConversations: ProfileSharedConversationsState?,
+    conversations: ProfileConversationsTabModel,
 ) {
     when (tab) {
         ProfileTab.POSTS -> environment.postsContent?.invoke(profile.id)
             ?: ProfilePostsRow(onClick = { environment.onViewPosts(profile.id) })
-        ProfileTab.CONVERSATIONS -> {
-            val rows = sharedConversations?.rows.orEmpty()
-            ProfileConversationsTab(
-                view = ProfileConversationsView.of(
-                    hasRows = rows.isNotEmpty(),
-                    interactionsDisabled = isInteractionDisabled,
-                    canMessage = !state.isSelf && plan?.canMessage == true,
-                ),
-                rows = rows,
-                isOpeningConversation = isOpeningConversation,
-                onOpen = environment.onOpenConversation,
-                onSendMessage = actions.onSendMessage,
-            )
-        }
+        ProfileTab.CONVERSATIONS -> conversations.digest?.let { ProfileInCommonHeader(it) }
         ProfileTab.DETAILS -> ProfileDetailsTab(details = details, accent = accent)
+    }
+}
+
+/** L'onglet Conversations, résolu UNE fois pour son en-tête animé et pour ses éléments paresseux. */
+@Immutable
+private class ProfileConversationsTabModel(
+    val rows: List<SharedConversationRow>,
+    val view: ProfileConversationsView,
+    val digest: InCommonDigest?,
+    val served: ProfileInCommonState?,
+)
+
+@Composable
+private fun rememberConversationsTab(
+    state: UserProfileSheetUiState,
+    plan: ProfileActionPlan?,
+    isInteractionDisabled: Boolean,
+    sharedConversations: ProfileSharedConversationsState?,
+    inCommon: ProfileInCommonState?,
+): ProfileConversationsTabModel {
+    val rows = sharedConversations?.rows.orEmpty()
+    val served = inCommon?.takeIf { !state.isSelf && !isInteractionDisabled }
+    val digest = remember(rows.size, served?.inCommon) {
+        served?.let { InCommonDigest.resolve(conversations = rows.size, inCommon = it.inCommon) }
+    }
+    val view = ProfileConversationsView.of(
+        hasRows = rows.isNotEmpty(),
+        interactionsDisabled = isInteractionDisabled,
+        canMessage = !state.isSelf && plan?.canMessage == true,
+        isNothingInCommon = digest?.isNothingInCommon == true && sharedConversations?.isLoaded == true,
+    )
+    return ProfileConversationsTabModel(rows = rows, view = view, digest = digest, served = served)
+}
+
+/** Les rangées de l'onglet Conversations puis ce que l'on partage d'autre, chacun dans le défilement de la fiche. */
+private fun LazyListScope.conversationsTabItems(
+    model: ProfileConversationsTabModel,
+    isOpeningConversation: Boolean,
+    onOpenConversation: (String) -> Unit,
+    onSendMessage: () -> Unit,
+    accentHex: String,
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit,
+    onOpenImage: (String) -> Unit,
+) {
+    if (model.digest != null) {
+        item(key = "conversations-gap", contentType = "gap") { Spacer(Modifier.height(MeeshySpacing.lg)) }
+    }
+    profileConversationsTab(
+        view = model.view,
+        rows = model.rows,
+        isOpeningConversation = isOpeningConversation,
+        onOpen = onOpenConversation,
+        onSendMessage = onSendMessage,
+        horizontalPadding = MeeshySpacing.xl,
+    )
+    val served = model.served ?: return
+    val digest = model.digest ?: return
+    item(key = "in-common-parts", contentType = "in-common-parts") {
+        ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+            val shownFilter = served.shownFilter(digest)
+            Column(Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.xl).padding(top = MeeshySpacing.lg)) {
+                ProfileInCommonParts(
+                    digest = digest,
+                    shownFilter = shownFilter,
+                    shownMedia = shownFilter?.let { served.media(it, digest) }.orEmpty(),
+                    accentHex = accentHex,
+                    onSelectFilter = onSelectInCommonFilter,
+                    onOpenImage = onOpenImage,
+                    onOpenConversation = onOpenConversation,
+                )
+            }
+        }
     }
 }
 

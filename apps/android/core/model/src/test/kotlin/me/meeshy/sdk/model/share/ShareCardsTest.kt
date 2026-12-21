@@ -14,16 +14,18 @@ class ShareCardsTest {
     }
 
     @Test
-    fun `a post and a reel leave as the post link, the single address law of the feed`() {
-        assertThat(ShareCards.post("p1", "Mon post").messageText).isEqualTo("https://meeshy.me/feeds/post/p1")
-        assertThat(ShareCards.reel("r1", "Mon réel").url).isEqualTo("https://meeshy.me/feeds/post/r1")
+    fun `a post and a reel each leave at the canonical address of their kind`() {
+        assertThat(ShareCards.post("p1", "Mon post").messageText).isEqualTo("https://meeshy.me/post/p1")
+        assertThat(ShareCards.post("p1", "Mon post").url).isEqualTo("https://meeshy.me/post/p1")
+        assertThat(ShareCards.reel("r1", "Mon réel").url).isEqualTo("https://meeshy.me/reel/r1")
+        assertThat(ShareCards.reel("r1", "Mon réel").messageText).isEqualTo("https://meeshy.me/reel/r1")
         assertThat(ShareCards.reel("r1", "Mon réel").kind).isEqualTo(ShareCardKind.REEL)
     }
 
     @Test
     fun `a post leaves as its sentence like a story, and its tracked link replaces the address inside it`() {
-        val card = ShareCards.post("p1", "Mon post", messageText = "🔗 Publication de Léa : https://meeshy.me/feeds/post/p1")
-        assertThat(card.messageText).isEqualTo("🔗 Publication de Léa : https://meeshy.me/feeds/post/p1")
+        val card = ShareCards.post("p1", "Mon post", messageText = "🔗 Publication de Léa : https://meeshy.me/post/p1")
+        assertThat(card.messageText).isEqualTo("🔗 Publication de Léa : https://meeshy.me/post/p1")
         assertThat(TrackedShareCard.withLink(card, "https://meeshy.me/l/abc").messageText).isEqualTo("🔗 Publication de Léa : https://meeshy.me/l/abc")
     }
 

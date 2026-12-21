@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { namedMentionMembers } from '../../../__tests__/helpers/named-mention-members';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 
 // ── Module-level mocks ─────────────────────────────────────────────────────
@@ -38,25 +39,20 @@ jest.mock('../../../middleware/validation', () => ({
 }));
 
 const mockValidateMessageLength = jest.fn() as jest.Mock<any>;
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
 
 const mockCheckLimit = jest.fn() as jest.Mock<any>;
 const mockGetRateLimitInfo = jest.fn() as jest.Mock<any>;
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-  }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
-    MESSAGE_EDIT: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:edit' },
-    MESSAGE_DELETE: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:delete' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockIsBlockedBetween = jest.fn() as jest.Mock<any>;
 jest.mock('../../../utils/blocking', () => ({
@@ -292,7 +288,7 @@ function makeReadStatusService() {
 
 function makePrivacyService() {
   return {
-    shouldShowReadReceipts: jest.fn() as jest.Mock<any>,
+    readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn() as jest.Mock<any>,
     getPreferencesForUsers: jest.fn() as jest.Mock<any>,
   };
 }
@@ -753,8 +749,22 @@ describe('MessageHandler — handleMessageEdit', () => {
 
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited' }, callback);
 
+    // LE MARQUEUR DE MENTION FAIT PARTIE DE LA FORME DE CET ACCUSÉ (#23639, #23791).
+    //
+    // Ces `deps` ne posent AUCUN service de mentions — `makeMentionService()`
+    // n'est fourni que par les témoins qui en ont besoin, plus bas — donc
+    // `reconcileEditedMentions` rend `UNRESOLVED` et l'accusé porte
+    // légitimement `mentionsUnresolved: true`. Ce n'est pas un détail de
+    // harnais à masquer : c'est le troisième état du contrat
+    // (`services/messaging/mentionsResolutionField.ts`), et son contrat PROPRE
+    // vit dans `MessageHandlerEditedContract.test.ts` § #23639.
+    //
+    // L'assertion reste sur l'objet ENTIER, et non sur un `objectContaining` :
+    // ce témoin existe pour geler la forme de l'accusé, et un
+    // `objectContaining` ne verrait plus un champ APPARAÎTRE — ce qui est
+    // exactement ce qui vient de se produire. Le gel est le service qu'il rend.
     expect(callback).toHaveBeenCalledWith({
-      success: true, data: { messageId: VALID_MSG_ID },
+      success: true, data: { messageId: VALID_MSG_ID, mentionsUnresolved: true },
     });
   });
 
@@ -1051,6 +1061,9 @@ describe('MessageHandler — handleMessageEdit et les mentions', () => {
   // `message:edited` ne fan qu'au salon de la conversation : quelqu'un que
   // l'édition vient de nommer n'y est pas forcément.
   it('émet mention:created dans le salon PERSONNEL de l’entrant', async () => {
+    // #24377 — l'entrant est un participant vivant : sans participation, rien ne
+    // lui part d'une conversation qui ne se lit pas sans y participer.
+    (deps.prisma.participant.findMany as jest.Mock<any>).mockImplementation(async (args: unknown) => namedMentionMembers(args));
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'salut @bob' }, callback);
 
     const targetedRooms = (deps.io.to as jest.Mock<any>).mock.calls.map((c: any[]) => c[0]);

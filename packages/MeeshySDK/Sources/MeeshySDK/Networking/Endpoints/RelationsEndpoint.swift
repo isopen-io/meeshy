@@ -14,17 +14,23 @@ import Foundation
 public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case activity
     case battery
+    case batteryAsksByAskIdAnswer(askId: String)
+    case bloodBundle
     case byUserId(userId: String)
     case byUserIdActivitySettings(userId: String)
     case byUserIdBattery(userId: String)
+    case byUserIdBatteryAsk(userId: String)
     case byUserIdBatteryPull(userId: String)
     case byUserIdBatterySettings(userId: String)
     case byUserIdBloodBundle(userId: String)
     case byUserIdCallAvailabilitySettings(userId: String)
+    case byUserIdCheckAsk(userId: String)
     case byUserIdFallSettings(userId: String)
     case byUserIdInactivitySettings(userId: String)
     case byUserIdLevel(userId: String)
+    case byUserIdLocationAsk(userId: String)
     case byUserIdLocationHistory(userId: String)
+    case byUserIdLocationKnown(userId: String)
     case byUserIdLocationRequest(userId: String)
     case byUserIdMotionSettings(userId: String)
     case byUserIdPhoneCallSettings(userId: String)
@@ -36,11 +42,13 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdSosAck(userId: String)
     case byUserIdUnwellSettings(userId: String)
     case callAvailability
+    case checksByAskIdAnswer(askId: String)
     case config
     case distances
     case falls
     case inactivity
     case localTimes
+    case locationAsksByAskIdAnswer(askId: String)
     case locations
     case locationsMine
     case motion
@@ -57,17 +65,23 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         switch self {
         case .activity: return "/api/v1/relations/activity"
         case .battery: return "/api/v1/relations/battery"
+        case .batteryAsksByAskIdAnswer(let askId): return "/api/v1/relations/battery/asks/\(askId)/answer"
+        case .bloodBundle: return "/api/v1/relations/blood-bundle"
         case .byUserId(let userId): return "/api/v1/relations/\(userId)"
         case .byUserIdActivitySettings(let userId): return "/api/v1/relations/\(userId)/activity/settings"
         case .byUserIdBattery(let userId): return "/api/v1/relations/\(userId)/battery"
+        case .byUserIdBatteryAsk(let userId): return "/api/v1/relations/\(userId)/battery/ask"
         case .byUserIdBatteryPull(let userId): return "/api/v1/relations/\(userId)/battery/pull"
         case .byUserIdBatterySettings(let userId): return "/api/v1/relations/\(userId)/battery/settings"
         case .byUserIdBloodBundle(let userId): return "/api/v1/relations/\(userId)/blood-bundle"
         case .byUserIdCallAvailabilitySettings(let userId): return "/api/v1/relations/\(userId)/call-availability/settings"
+        case .byUserIdCheckAsk(let userId): return "/api/v1/relations/\(userId)/check/ask"
         case .byUserIdFallSettings(let userId): return "/api/v1/relations/\(userId)/fall/settings"
         case .byUserIdInactivitySettings(let userId): return "/api/v1/relations/\(userId)/inactivity/settings"
         case .byUserIdLevel(let userId): return "/api/v1/relations/\(userId)/level"
+        case .byUserIdLocationAsk(let userId): return "/api/v1/relations/\(userId)/location/ask"
         case .byUserIdLocationHistory(let userId): return "/api/v1/relations/\(userId)/location/history"
+        case .byUserIdLocationKnown(let userId): return "/api/v1/relations/\(userId)/location/known"
         case .byUserIdLocationRequest(let userId): return "/api/v1/relations/\(userId)/location/request"
         case .byUserIdMotionSettings(let userId): return "/api/v1/relations/\(userId)/motion/settings"
         case .byUserIdPhoneCallSettings(let userId): return "/api/v1/relations/\(userId)/phone-call/settings"
@@ -79,11 +93,13 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdSosAck(let userId): return "/api/v1/relations/\(userId)/sos/ack"
         case .byUserIdUnwellSettings(let userId): return "/api/v1/relations/\(userId)/unwell/settings"
         case .callAvailability: return "/api/v1/relations/call-availability"
+        case .checksByAskIdAnswer(let askId): return "/api/v1/relations/checks/\(askId)/answer"
         case .config: return "/api/v1/relations/config"
         case .distances: return "/api/v1/relations/distances"
         case .falls: return "/api/v1/relations/falls"
         case .inactivity: return "/api/v1/relations/inactivity"
         case .localTimes: return "/api/v1/relations/local-times"
+        case .locationAsksByAskIdAnswer(let askId): return "/api/v1/relations/location/asks/\(askId)/answer"
         case .locations: return "/api/v1/relations/locations"
         case .locationsMine: return "/api/v1/relations/locations/mine"
         case .motion: return "/api/v1/relations/motion"

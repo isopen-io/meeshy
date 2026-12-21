@@ -245,6 +245,90 @@ final class BubbleStickerRenderingTests: XCTestCase {
         XCTAssertEqual(source, .template(id: StickerTemplateCatalog.ID.loveSince))
     }
 
+    // MARK: - Les stickers du catalogue (#22856)
+
+    /// Un sticker du catalogue joue son FILM par-dessus l'image jointe : la
+    /// source garde l'image, que la bulle montre en attendant le film.
+    func test_renderSource_catalogueTemplateWithPicture_keepsThePictureUnderItsFilm() {
+        let picture = makePicture()
+        let sticker = makeSticker(templateId: "cat.animes.duo-calin", emoji: "🤗", picture: picture)
+
+        let source = BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }
+
+        XCTAssertEqual(source, .filmed(templateId: "cat.animes.duo-calin", picture: picture))
+    }
+
+    /// Sans image jointe (ou avec une image sans adresse), le film peut encore
+    /// arriver : la source reste celle du catalogue, l'emoji tient la place.
+    func test_renderSource_catalogueTemplateWithoutUsablePicture_staysACatalogueSticker() {
+        let bare = makeSticker(templateId: "cat.animes.duo-calin", emoji: "🤗")
+        let emptyUrl = makeSticker(templateId: "cat.animes.duo-calin", emoji: "🤗", picture: makePicture(fileUrl: ""))
+
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: bare) { _ in false },
+                       .filmed(templateId: "cat.animes.duo-calin", picture: nil))
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: emptyUrl) { _ in false },
+                       .filmed(templateId: "cat.animes.duo-calin", picture: nil))
+    }
+
+    // MARK: - Les stickers de packs de créateurs (#22862)
+
+    /// Un sticker de pack de créateur peut avoir un film, que son pack annonce : la source garde l'image jointe,
+    /// que la bulle montre en attendant, et qui reste quand le pack n'annonce aucun film.
+    func test_renderSource_creatorPackStickerWithPicture_keepsThePictureUnderItsFilm() {
+        let picture = makePicture()
+        let sticker = makeSticker(templateId: "pack.ours.calin", emoji: "🐻", picture: picture)
+
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false },
+                       .filmed(templateId: "pack.ours.calin", picture: picture))
+    }
+
+    /// Sans image jointe, un sticker de pack n'a rien à montrer en attendant : il suit le chemin ordinaire.
+    func test_renderSource_creatorPackStickerWithoutPicture_fallsBackToTheEmoji() {
+        let sticker = makeSticker(templateId: "pack.ours.calin", emoji: "🐻")
+
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }, .emoji("🐻"))
+    }
+
+    /// Un `templateId` qui ressemble à celui d'un pack sans en être un ne demande aucun film.
+    func test_renderSource_malformedPackTemplate_fallsBackToThePicture() {
+        let picture = makePicture()
+
+        for templateId in ["pack.ours", "pack.Ours.calin", "pack.ours.calin.entier", "pack..calin"] {
+            let sticker = makeSticker(templateId: templateId, emoji: "🐻", picture: picture)
+
+            XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }, .picture(picture), templateId)
+        }
+    }
+
+    /// Un `templateId` qui ressemble au catalogue sans en être un ne demande
+    /// aucun film : il suit le chemin d'un gabarit inconnu, l'image jointe.
+    func test_renderSource_malformedCatalogueTemplate_fallsBackToThePicture() {
+        let picture = makePicture()
+
+        for templateId in ["cat.animes", "cat.animes.duo.calin", "cat.Animes.duo-calin", "cat.animes.../secret"] {
+            let sticker = makeSticker(templateId: templateId, emoji: "🤗", picture: picture)
+
+            XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }, .picture(picture), templateId)
+        }
+    }
+
+    /// Un gabarit que ce binaire sait dessiner passe avant le catalogue.
+    func test_renderSource_templateKnownToTheRegistry_winsOverTheCatalogue() {
+        let sticker = makeSticker(templateId: "cat.animes.duo-calin", picture: makePicture())
+
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in true },
+                       .template(id: "cat.animes.duo-calin"))
+    }
+
+    /// Le film ne joue que si la surface anime et qu'aucun « Réduire les
+    /// animations » ne s'y oppose — celui du système comme celui de Meeshy.
+    func test_catalogueFilmRule_playsOnlyWhenNothingReducesMotion() {
+        XCTAssertTrue(CatalogueStickerFilmRule.plays(animates: true, systemReduceMotion: false, userForcedReduceMotion: false))
+        XCTAssertFalse(CatalogueStickerFilmRule.plays(animates: false, systemReduceMotion: false, userForcedReduceMotion: false))
+        XCTAssertFalse(CatalogueStickerFilmRule.plays(animates: true, systemReduceMotion: true, userForcedReduceMotion: false))
+        XCTAssertFalse(CatalogueStickerFilmRule.plays(animates: true, systemReduceMotion: false, userForcedReduceMotion: true))
+    }
+
     // MARK: - Les mesures
 
     func test_fittedSize_neverUpscales() {

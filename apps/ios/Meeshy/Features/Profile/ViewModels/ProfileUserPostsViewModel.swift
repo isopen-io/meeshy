@@ -66,6 +66,8 @@ final class ProfileUserPostsViewModel: ObservableObject {
     private let userService: UserServiceProviding
     private let languageProvider: LanguageProviding
     private let socialSocket: SocialSocketProviding
+    /// Retraits et corrections d'un post : toutes ses copies, miroir des cartes de contenu compris (#19365).
+    private let feedCache: any FeedCacheStoring
     private let currentUserIdProvider: @MainActor () -> String?
 
     /// Une révélation/pagination est déjà programmée : sans cette garde, les
@@ -91,6 +93,7 @@ final class ProfileUserPostsViewModel: ObservableObject {
         userService: UserServiceProviding = UserService.shared,
         languageProvider: LanguageProviding = AuthManagerLanguageProvider(),
         socialSocket: SocialSocketProviding = SocialSocketManager.shared,
+        feedCache: any FeedCacheStoring = SharedFeedCache(),
         currentUserIdProvider: @MainActor @escaping () -> String? = { AuthManager.shared.currentUser?.id }
     ) {
         self.userId = userId
@@ -99,6 +102,7 @@ final class ProfileUserPostsViewModel: ObservableObject {
         self.userService = userService
         self.languageProvider = languageProvider
         self.socialSocket = socialSocket
+        self.feedCache = feedCache
         self.currentUserIdProvider = currentUserIdProvider
         subscribeToSocketUpdates()
     }
@@ -434,11 +438,10 @@ final class ProfileUserPostsViewModel: ObservableObject {
         guard let index = posts.firstIndex(where: { $0.id == postId }) else { return }
         let removed = posts.remove(at: index)
         do {
-            try await withdrawal.perform(postId: postId, with: postService)
             // Le cache vit sous PLUSIEURS clés (`user:<id>`, main-feed, la clé
             // détail, bookmarks) : sans cette purge, la carte supprimée
             // ressortait à la réouverture du profil, servie cache-first.
-            await CacheCoordinator.shared.feed.removeEverywhere(itemId: postId)
+            try await withdrawal.perform(postId: postId, with: postService, forgettingIn: feedCache)
             FeedbackToastManager.shared.showSuccess(withdrawal.successText(deleted: String(localized: "feed.post.deleted", defaultValue: "Publication supprimée", bundle: .main)))
         } catch {
             // Défaire CE retrait (`OptimisticRollback`) : un post supprimé par
@@ -510,7 +513,7 @@ final class ProfileUserPostsViewModel: ObservableObject {
                 // aux likes/commentaires) : sans ce patch, la réouverture du
                 // profil ressert l'ANCIEN texte depuis le cache. Fraîcheur
                 // préservée — c'est une mutation locale, pas un fetch.
-                await CacheCoordinator.shared.feed.patchEverywhere(itemId: postId) { $0 = edited }
+                await feedCache.patchEverywhere(itemId: postId) { $0 = edited }
             }
             FeedbackToastManager.shared.showSuccess(String(localized: "feed.post.edited", defaultValue: "Publication modifiée", bundle: .main))
         } catch {

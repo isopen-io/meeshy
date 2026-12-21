@@ -82,6 +82,23 @@ const fr = {
   'conversationManage.header.muted': 'Notifications désactivées',
   'conversationManage.pinned.title': 'Messages épinglés',
   'conversationManage.pinned.see_all': 'Voir les {count} messages épinglés',
+  'conversationManage.banned.section': 'Bannis',
+  'conversationManage.banned.lift': 'Lever le bannissement',
+  'conversationManage.banned.lift_named': 'Lever le bannissement de {name}',
+  'conversationManage.banned.lifted': 'Bannissement levé',
+  'conversationManage.banned.withheld.title': 'Bannissement levé, sans retour dans la conversation',
+  'conversationManage.banned.withheld.conversation_closed': 'Cette conversation est close : la personne n’y revient pas.',
+  'conversationManage.banned.withheld.conversation_unverifiable': 'Conversation non vérifiée : la personne n’y revient pas. Réessayez.',
+  'conversationManage.banned.withheld.community_invite_forbidden': 'Seuls les admins de cette communauté privée peuvent y faire revenir quelqu’un.',
+  'conversationManage.banned.withheld.community_not_addable': 'Cette personne ne peut plus rejoindre la communauté de cette conversation.',
+  'conversationManage.banned.withheld.community_budget': 'Trop d’ajouts récents dans la communauté : la personne n’y revient pas encore.',
+  'conversationManage.banned.withheld.community_admission_failed': 'L’entrée dans la communauté a échoué : la personne n’y revient pas. Réessayez.',
+  'conversationManage.banned.withheld.community_withdrawn': 'La personne a été retirée de la communauté entre-temps.',
+  'conversationManage.banned.withheld.community_unverifiable': 'Appartenance à la communauté non vérifiée : la personne n’y revient pas.',
+  'conversationManage.banned.withheld.pair_full': 'Cette conversation reste à deux : la personne n’y revient pas.',
+  'conversationManage.banned.withheld.pair_superseded': 'Vous avez une conversation plus récente avec cette personne : ouvrez-la.',
+  'conversationManage.banned.withheld.retry_after': 'Réessayez dans {delay}.',
+  'conversationManage.banned.withheld.open_conversation': 'Ouvrir la conversation',
 } as const;
 
 export default fr;

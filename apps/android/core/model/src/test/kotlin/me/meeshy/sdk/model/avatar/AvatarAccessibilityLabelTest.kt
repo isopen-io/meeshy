@@ -27,4 +27,32 @@ class AvatarAccessibilityLabelTest {
     fun `un nom vide retombe sur le libelle de repli`() {
         assertThat(spoken("  ", here = true)).isEqualTo("Avatar, Dans la conversation")
     }
+
+    @Test
+    fun `le cercle se dit juste apres le nom, avant l'humeur`() {
+        val label = AvatarAccessibilityLabel.spokenName(
+            name = "Ada",
+            moodEmoji = "😀",
+            isHere = true,
+            moodLabel = { "humeur $it" },
+            hereLabel = "Dans la conversation",
+            circleLabel = "cercle Proche",
+        )
+        assertThat(label).isEqualTo("Ada, cercle Proche, humeur 😀, Dans la conversation")
+    }
+
+    @Test
+    fun `ce qui s'ecoute se dit en dernier, meme quand l'orbite ne se dessine pas`() {
+        val label = AvatarAccessibilityLabel.spokenName(
+            name = "Ada",
+            moodEmoji = null,
+            isHere = false,
+            moodLabel = { "humeur $it" },
+            hereLabel = "Dans la conversation",
+            circleLabel = "cercle Proche",
+            listeningLabel = "En ce moment : Flowers · Spotify",
+        )
+        assertThat(label).isEqualTo("Ada, cercle Proche, En ce moment : Flowers · Spotify")
+        assertThat(AvatarAccessibilityLabel.spokenName("Ada", null, false, { it }, "", listeningLabel = " ")).isEqualTo("Ada")
+    }
 }

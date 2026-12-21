@@ -1,4 +1,5 @@
 import { INK, PAPER, escapeSvg } from './art';
+import { MEE_CADRE, framedScene } from './cadre';
 import { meeSlotsFor } from './catalog';
 import { motionCss } from './motion';
 import type { MeeSlots, MeeSticker } from './types';
@@ -24,7 +25,7 @@ export function renderMeeSticker(sticker: MeeSticker, o: { readonly uid?: string
   const root = `mee-s-${uid}`;
   const animated = o.animated !== false && sticker.motion !== null;
   const style = animated && sticker.motion !== null ? `<style>${motionCss(root, sticker.motion)}</style>` : '';
-  const scene = sticker.scene(`g${uid}`, meeSlotsFor(sticker, o.slots ?? {}));
+  const scene = framedScene(sticker.scene(`g${uid}`, meeSlotsFor(sticker, o.slots ?? {})), MEE_CADRE[sticker.id]);
   const size = o.size !== undefined ? String(o.size) : '100%';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MEE_VIEWBOX}" width="${size}" height="${size}" class="mee-sticker ${root}" role="img" aria-label="${escapeSvg(sticker.title)}">${dieCut(`${root}-cut`)}<g filter="url(#${root}-cut)">${scene}</g>${style}</svg>`;
 }

@@ -220,7 +220,9 @@ struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
 
 /// **La grappe d'actions de l'en-tête, en type NOMINAL** (#6194).
 ///
-/// Appel + recherche + mode de lecture. Le commentaire qu'elle remplace
+/// Appel + recherche. Le mode d'affichage du fil (Bulles, Script, Focal…) a
+/// quitté l'en-tête (#24154) : il se règle avec le fond, dans
+/// les préférences de la conversation. Le commentaire qu'elle remplace
 /// racontait la bonne histoire avec le mauvais remède : « éraser un cran plus
 /// bas ne suffisait pas — l'APPELANT doit quand même résoudre le type opaque
 /// COMPOSITE, TOUS ses enfants combinés ». C'est exact, et c'est précisément ce
@@ -230,17 +232,15 @@ struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
 /// défilement et revient à l'arrêt. Le retour, l'avatar et le titre ne la
 /// suivent pas — on doit pouvoir quitter la conversation et savoir où l'on est,
 /// même en plein défilement.
-struct ConversationHeaderActionsCluster<Call: View, Search: View, ReadingMode: View>: View {
+struct ConversationHeaderActionsCluster<Call: View, Search: View>: View {
 
     @ViewBuilder let callButtons: () -> Call
     @ViewBuilder let searchButton: () -> Search
-    @ViewBuilder let readingModeCluster: () -> ReadingMode
 
     var body: some View {
         HStack(spacing: 0) {
             callButtons().layoutPriority(1)
             searchButton()
-            readingModeCluster()
         }
         .hiddenWhileScrolling()
     }
@@ -282,6 +282,8 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
     /// et la pill de jour doit démarrer sous elle. Dépliée, la pill se retire
     /// — sa hauteur n'est pas publiée, pour ne pas faire sauter le fil.
     let onBandHeightChange: (CGFloat) -> Void
+    /// Le bas qu'atteint, dans la bande, ce qui pend sous elle — la flamme (#25194).
+    let onHangingBottomChange: (CGFloat) -> Void
 
     var body: some View {
         VStack {
@@ -291,6 +293,10 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
                 typingBar()
             } else {
                 expandedBand()
+                    .coordinateSpace(name: HeaderFlameHanging.space)
+                    .onPreferenceChange(HeaderHangingBottomKey.self) { bottom in
+                        if measuresBandHeight { onHangingBottomChange(bottom) }
+                    }
                     .hiddenTowardsEdge(hidesBandForScroll, .top)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         if measuresBandHeight { onBandHeightChange(height) }
@@ -462,7 +468,6 @@ struct ConversationHeaderOpenFullButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             ConversationHeaderGlassGlyph(systemName: "arrow.up.left.and.arrow.down.right", accentColor: accentColor, secondaryColor: secondaryColor)
@@ -479,9 +484,20 @@ struct ConversationHeaderState {
     var searchQuery = ""
     /// Hauteur MESURÉE de la bande d'en-tête repliée (#7998).
     var bandHeight: CGFloat = 0
+    /// Le bas, dans la bande, de ce qui pend sous elle (la flamme, #25194) ; 0 sans rien.
+    var hangingBottom: CGFloat = 0
     /// La flamme du jour touchée par le lecteur (#9031) — elle revient au
     /// prochain dépliement ; retenue par `ConversationHeaderMemory`.
     var flameDismissed = false
+    /// Ce que l'en-tête cède au panneau d'ajout de la barre quand il prend tout l'écran (#24592).
+    let panelCover = ComposerPanelHostCover()
+
+    /// L'en-tête déclaré à la barre : son bas dans la fenêtre, une fois la bande mesurée, sous la flamme qui pend
+    /// d'elle (#25194) ; l'aperçu n'en déclare pas.
+    func composerHost(safeAreaTop: CGFloat, isPreview: Bool) -> ComposerHostHeader? {
+        guard bandHeight > 0, !isPreview else { return nil }
+        return ComposerHostHeader(bottom: safeAreaTop + max(bandHeight, hangingBottom), cover: panelCover)
+    }
 }
 
 /// **L'en-tête d'un direct ouvert suit son pair** (#9359).

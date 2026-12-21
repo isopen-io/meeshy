@@ -44,6 +44,7 @@ extension MessageListView: Equatable {
         let scrollToMessageId: String?
         let scrollToMessageTrigger: Int
         let flushSeenTrigger: Int
+        let contentNudge: MessageListContentNudge?
         let isSearchingQuotedMessage: Bool
         let isHeaderExpanded: Bool
         let overlaidMessageId: String?
@@ -67,6 +68,7 @@ extension MessageListView: Equatable {
             scrollToMessageId: scrollToMessageId,
             scrollToMessageTrigger: scrollToMessageTrigger,
             flushSeenTrigger: flushSeenTrigger,
+            contentNudge: contentNudge,
             isSearchingQuotedMessage: isSearchingQuotedMessage,
             isHeaderExpanded: isHeaderExpanded,
             overlaidMessageId: overlaidMessageId,

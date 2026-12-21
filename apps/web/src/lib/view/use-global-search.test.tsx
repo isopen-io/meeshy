@@ -68,7 +68,7 @@ describe('affiner une recherche déjà servie garde ses résultats et le dit', (
       pages: [{ hits: [{ id: 'm-1' }], nextCursor: null }],
       pageParams: [null],
     });
-    void appQueryClient.prefetchInfiniteQuery({ queryKey: globalSearchKey('messages', 'plages'), queryFn: pending, initialPageParam: null });
+    void appQueryClient.prefetchInfiniteQuery({ queryKey: globalSearchKey('messages', 'plages'), queryFn: pending, initialPageParam: null, getNextPageParam: () => undefined });
     const host = await mounter.mount(wrap(<MessagesProbe raw="plage" />));
     expect(read(host, 'data-hits')).toBe('m-1');
     await mounter.rerender(host, wrap(<MessagesProbe raw="plages" />));

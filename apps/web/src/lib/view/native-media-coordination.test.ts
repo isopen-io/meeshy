@@ -107,3 +107,32 @@ describe('coordinateNativeMedia — un lecteur aux contrôles natifs ne joue pas
     expect(coordinator.active()).not.toBeNull();
   });
 });
+
+describe('coordinateNativeMedia { over } — le vocal d’un commentaire rend la main à la vidéo qu’il recouvre (#24200)', () => {
+  test('la vidéo recouverte se met en pause, puis reprend à la fin du vocal', () => {
+    const coordinator = createMediaCoordinator();
+    let paused = 0;
+    let resumed = 0;
+    coordinator.claim('video-du-post', () => void (paused += 1), () => void (resumed += 1));
+    const vocal = document.createElement('audio');
+    coordinateNativeMedia(vocal, coordinator, { over: true });
+
+    vocal.dispatchEvent(new Event('play'));
+    expect({ paused, resumed }).toEqual({ paused: 1, resumed: 0 });
+
+    vocal.dispatchEvent(new Event('ended'));
+    expect({ paused, resumed }).toEqual({ paused: 1, resumed: 1 });
+  });
+
+  test('sans l’option, la vidéo reste arrêtée à la fin du vocal', () => {
+    const coordinator = createMediaCoordinator();
+    let resumed = 0;
+    coordinator.claim('video-du-post', () => undefined, () => void (resumed += 1));
+    const vocal = document.createElement('audio');
+    coordinateNativeMedia(vocal, coordinator);
+
+    vocal.dispatchEvent(new Event('play'));
+    vocal.dispatchEvent(new Event('ended'));
+    expect(resumed).toBe(0);
+  });
+});

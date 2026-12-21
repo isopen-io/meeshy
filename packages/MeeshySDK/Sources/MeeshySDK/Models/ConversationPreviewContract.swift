@@ -49,6 +49,18 @@ public enum PreviewParam: Codable, Sendable, Hashable {
     }
 }
 
+/// Les CONTENUS PARTAGÉS d'un dernier message (#21958, #21959) : les réels, stories, publications et humeurs que
+/// désignent ses liens. `kinds` compte par type (`PostType.rawValue` : `POST`, `REEL`, `STORY`, `STATUS`).
+public struct LastMessageSharedContentSummary: Codable, Sendable, Hashable {
+    public let count: Int
+    public let kinds: [String: Int]
+
+    public init(count: Int, kinds: [String: Int]) {
+        self.count = count
+        self.kinds = kinds
+    }
+}
+
 /// Le résumé de TOUTES les pièces jointes du dernier message. `kinds` compte
 /// par famille (`image`, `video`, `audio`, `file`) ; une famille absente vaut 0.
 public struct LastMessageAttachmentSummary: Codable, Sendable, Hashable {
@@ -163,12 +175,15 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
         )
     }
 
-    /// La même nature, déclarée chiffrée de bout en bout (#12999).
+    /// La même nature, déclarée chiffrée de bout en bout (#12999). Un sticker
+    /// scellé est un clair (#23431) : la nature n'en garde ni le résumé, ni le
+    /// type `sticker`, que la passerelle ne voit d'ailleurs jamais.
     public var sealedEndToEnd: LastMessageNature {
         LastMessageNature(
-            messageType: messageType, effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
+            messageType: messageType == MeeshyMessage.MessageType.sticker.rawValue ? MeeshyMessage.MessageType.text.rawValue : messageType,
+            effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
             isEncrypted: true, isForwarded: isForwarded, systemEvent: systemEvent,
-            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: sticker
+            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: nil
         )
     }
 
@@ -296,7 +311,9 @@ public extension LastMessageNature {
             isForwarded: message.forwardedFromId != nil,
             callSummary: call,
             attachmentSummary: LastMessageAttachmentSummary(attachments: message.attachments),
-            sticker: message.sticker.map { ConversationPreviewSticker(templateId: $0.templateId, emoji: $0.emoji) }
+            sticker: message.sticker.map {
+                ConversationPreviewSticker(templateId: $0.templateId, emoji: $0.emoji, alt: $0.ref?.emojiAlt)
+            }
         )
     }
 }

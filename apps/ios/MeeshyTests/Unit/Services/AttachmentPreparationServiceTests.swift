@@ -12,6 +12,23 @@ import UIKit
 @MainActor
 final class AttachmentPreparationServiceTests: XCTestCase {
 
+    // MARK: - Le pourcentage de la tuile (#23823)
+
+    func test_shownFraction_followsTheStages_untilAnExplicitProgressTakesOver() {
+        XCTAssertEqual(AttachmentPreparationStage.loading.fraction, 0.1)
+        XCTAssertEqual(AttachmentPreparationStage.compressing.fraction, 0.4)
+        XCTAssertEqual(AttachmentPreparationStage.thumbnailing.fraction, 0.75)
+        XCTAssertEqual(AttachmentPreparationStage.hashing.fraction, 0.9)
+        XCTAssertEqual(AttachmentPreparationStage.ready.fraction, 1)
+        XCTAssertNil(AttachmentPreparationStage.failed("x").fraction)
+
+        let prep = PreparingAttachment(kind: .image, accentColor: "9B59B6")
+        prep.stage = .compressing
+        XCTAssertEqual(prep.shownFraction, 0.4)
+        prep.progress = 0.62
+        XCTAssertEqual(prep.shownFraction, 0.62)
+    }
+
     // MARK: - Audio (synchronous path)
 
     func test_prepareAudio_returnsReadyImmediately_withDurationFloor() async {
@@ -190,5 +207,31 @@ final class AttachmentPreparationServiceTests: XCTestCase {
             ctx.fill(CGRect(origin: .zero, size: size))
         }
     }
-}
 
+    // MARK: - Dimensions d'affichage d'une vidéo (#25135)
+
+    func test_displaySize_portraitVideoStoredLandscape_swapsWidthAndHeight() throws {
+        let rotate90 = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1080, ty: 0)
+
+        let size = try XCTUnwrap(AttachmentPreparationService.displaySize(
+            naturalSize: CGSize(width: 1920, height: 1080), preferredTransform: rotate90))
+
+        XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
+    }
+
+    func test_displaySize_landscapeIdentity_keepsTheNaturalSize() throws {
+        let size = try XCTUnwrap(AttachmentPreparationService.displaySize(
+            naturalSize: CGSize(width: 1920, height: 1080), preferredTransform: .identity))
+
+        XCTAssertEqual(size, CGSize(width: 1920, height: 1080))
+    }
+
+    func test_displaySize_emptyTrack_isNil() {
+        XCTAssertNil(AttachmentPreparationService.displaySize(naturalSize: .zero, preferredTransform: .identity))
+    }
+
+    func test_videoDisplaySize_unreadableFile_isNil() async {
+        let size = await AttachmentPreparationService.videoDisplaySize(url: URL(fileURLWithPath: "/tmp/absent-\(UUID().uuidString).mp4"))
+        XCTAssertNil(size)
+    }
+}

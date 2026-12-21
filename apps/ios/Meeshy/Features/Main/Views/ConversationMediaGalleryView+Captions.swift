@@ -58,6 +58,12 @@ extension ConversationMediaGalleryView {
         return String(localized: "gallery.image", defaultValue: "Image", bundle: .main)
     }
 
+    /// #25195 — la page vidéo se dit comme la page image : sa légende servie,
+    /// sinon « Vidéo, 0:12 ».
+    func videoAccessibilityLabel(_ attachment: MessageAttachment) -> String {
+        MediaPieceSpeech.galleryVideo(caption: servedCaption(attachment.id), durationMs: attachment.duration)
+    }
+
     /// La rangée de langues de la légende (`GalleryCaptionLanguageRow`) — absente
     /// dès qu'il n'y a rien à basculer (loi 4).
     @ViewBuilder

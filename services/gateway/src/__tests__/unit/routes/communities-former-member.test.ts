@@ -215,11 +215,11 @@ describe('GET /communities — la liste de mes communautés', () => {
 });
 
 describe('GET /communities/:id/conversations — les salons d’une communauté', () => {
-  it('refuse (403) une communauté privée quittée', async () => {
+  it('refuse (404) une communauté privée quittée', async () => {
     const app = await build();
     const res = await app.inject({ method: 'GET', url: `/communities/${LEFT_PRIVATE}/conversations` });
 
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect((app as any).prisma.conversation.findMany).not.toHaveBeenCalled();
     await app.close();
   });
@@ -234,14 +234,14 @@ describe('GET /communities/:id/conversations — les salons d’une communauté'
 });
 
 describe('POST /communities/:id/conversations/:conversationId — rattacher un salon', () => {
-  it('refuse (403) un ANCIEN administrateur de la communauté cible, sans rien écrire', async () => {
+  it('refuse (404) un ANCIEN administrateur de la communauté cible, sans rien écrire', async () => {
     const app = await build();
     const res = await app.inject({
       method: 'POST',
       url: `/communities/${LEFT_PRIVATE}/conversations/${CONV_FROM_KEPT_SOURCE}`,
     });
 
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect((app as any).prisma.conversation.update).not.toHaveBeenCalled();
     await app.close();
   });

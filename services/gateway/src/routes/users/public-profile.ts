@@ -2,16 +2,20 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { sendNotFound } from '../../utils/response';
 import { selectForFields, type ColumnPlan, type FieldSet } from '../../utils/sparse-fieldset';
-import { gateProfilePresence } from './presence-gate';
+import { gateProfilePresence, gateProfilePresenceFor } from './presence-gate';
 import { servedProfileDecor, servedProfileDecorJsonSchema } from '../../services/appearance/profileDecor';
 import { startupPackIndex } from '../../services/packs/PackIndex';
-import { withServedCity } from './profile-city';
+import { withServedCityFor } from './profile-city';
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
-import { withServedAddresses } from './profile-addresses';
+import { withServedAddressesFor } from './profile-addresses';
+import { withServedBioFor } from './profile-bio';
 import { withOpenCommunities } from './profile-open-communities';
+import type { OpenCommunity } from '../../services/profile-communities/open-communities';
 import { resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-helpers';
 import { isFieldServed } from '../../utils/sparse-fieldset';
-import { targetHasBlockedViewer } from './profile-block-gate';
+import { profileViewerId, targetHasBlockedReader, targetHasBlockedViewer } from './profile-block-gate';
+import type { PresenceViewer } from '../../services/PresenceVisibilityService';
+import { admitProfileIdentity } from './profile-identity-budget';
 import { isGuestViewer, sendAccountRequired, type GuestViewerContext } from '../../services/guests/guestMemberVisibility';
 
 /**
@@ -106,6 +110,14 @@ export const publicProfileSchema = {
     avatar: { type: 'string', nullable: true },
     banner: { type: 'string', nullable: true },
     bio: { type: 'string', nullable: true },
+    // #19395 : la langue d'origine de la bio, et sa traduction dans le Prisme du lecteur
+    // (`null` ⇒ l'original). Absents quand la fiche est fermée ou la bio vide.
+    bioLanguage: { type: 'string', nullable: true },
+    bioTranslation: {
+      type: 'object',
+      nullable: true,
+      properties: { language: { type: 'string' }, text: { type: 'string' } },
+    },
     role: { type: 'string' },
     isOnline: { type: ['boolean', 'null'] },
     lastActiveAt: { type: 'string', format: 'date-time', nullable: true },
@@ -204,6 +216,10 @@ export const publicUserSelect = {
   avatar: true,
   banner: true,
   bio: true,
+  // #19395 : chargés, jamais servis tels quels — `withServedBio` en compose `bioLanguage` et
+  // `bioTranslation` pour CE lecteur ; la carte brute ne sort pas.
+  bioLanguage: true,
+  bioTranslations: true,
   role: true,
   isOnline: true,
   lastActiveAt: true,
@@ -284,6 +300,8 @@ export const publicProfilePlan: ColumnPlan<typeof publicUserSelect> = {
     openCommunities: [],
     profileDecor: ['equippedAvatarRing', 'equippedBanner', 'equippedBannerFrame'],
     languages: ['systemLanguage', 'regionalLanguage', 'customDestinationLanguage'],
+    bioLanguage: ['bio', 'bioLanguage'],
+    bioTranslation: ['bio', 'bioLanguage', 'bioTranslations'],
   },
 };
 
@@ -306,14 +324,14 @@ type DeclaredLanguageColumns = {
  * garde inopérante au typage.
  */
 export function buildPublicProfile<
-  T extends { voiceModel?: VoiceModelFields | null; equippedAvatarRing?: string | null; equippedBanner?: string | null; equippedBannerFrame?: string | null; profileAccentColor?: string | null; deactivatedAt?: Date | null } & DeclaredLanguageColumns,
+  T extends { bioTranslations?: unknown; voiceModel?: VoiceModelFields | null; equippedAvatarRing?: string | null; equippedBanner?: string | null; equippedBannerFrame?: string | null; profileAccentColor?: string | null; deactivatedAt?: Date | null } & DeclaredLanguageColumns,
 >(user: T) {
   // `autoTranslateEnabled: true` était écrit EN DUR — un champ de contrat qui
   // ne disait rien de vrai, et qu'un client pouvait croire refléter la
   // préférence de la personne. `email: ''` et `phoneNumber: undefined`
   // prétendaient masquer ce qu'il suffit de ne pas charger. Les trois sont
   // retirés (#4161).
-  const { equippedAvatarRing, equippedBanner, equippedBannerFrame, systemLanguage, regionalLanguage, customDestinationLanguage, ...visible } = user;
+  const { bioTranslations: _bioTranslations, equippedAvatarRing, equippedBanner, equippedBannerFrame, systemLanguage, regionalLanguage, customDestinationLanguage, ...visible } = user;
   // #19373 : la fiche d'un compte DÉSACTIVÉ ne dit plus ses langues — un compte parti
   // ne garde pas ses préférences en vitrine.
   const languages = visible.deactivatedAt
@@ -347,7 +365,8 @@ export function buildPublicProfile<
  * La détection identifiant/pseudo est celle de `/users/:id` — `isValidObjectId`
  * — donc aucune sémantique nouvelle.
  *
- * Rend `null` quand la personne n'existe pas ET a déjà répondu 404 : l'appelant
+ * Rend `null` quand la réponse est déjà partie — 404 (personne, ou un bloqueur),
+ * 403 (invité de lien), 429 / 503 (budget d'identités, #23295) : l'appelant
  * n'a plus qu'à propager.
  *
  * ## `fields` réduit la REQUÊTE, pas seulement la réponse (#4356)
@@ -382,6 +401,9 @@ export async function servirProfilPublic(
     select: selectForFields(publicProfilePlan, fields),
   });
 
+  // #23295 — la fiche puise dans le budget d'identités distinctes de `GET /users/identities`, inconnu compris.
+  if (!(await admitProfileIdentity(fastify, request, reply, { handle, targetId: user ? String(user.id) : undefined }))) return null;
+
   if (!user) {
     sendNotFound(reply, 'User not found');
     return null;
@@ -410,13 +432,71 @@ export async function servirProfilPublic(
  * (#18862). Une porte qui composerait sans ce site servirait `city` et `cityCircle` bruts : le
  * `select` les charge et `publicProfileSchema` les déclare.
  */
-export async function composePublicProfile<
-  T extends Parameters<typeof gateProfilePresence>[2] & { id: string; city?: string | null; cityCircle?: string | null; voiceModel?: VoiceModelFields | null },
->(fastify: FastifyInstance, request: FastifyRequest, user: T, fields: FieldSet = null) {
-  const gated = await gateProfilePresence(fastify, request, user);
-  const withCity = await withServedCity(fastify, request, gated);
+export async function composePublicProfile<T extends ComposableProfileRow>(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  user: T,
+  fields: FieldSet = null,
+) {
+  return composeForReader(fastify, user, fields, {
+    viewerId: profileViewerId(request),
+    gate: (row) => gateProfilePresence(fastify, request, row),
+    communities: (row) => withOpenCommunities(fastify, request, row),
+  });
+}
+
+/**
+ * Le lecteur d'une fiche composée HORS requête : son compte (`id`, `undefined` = sans compte) et ce que la loi de
+ * présence sait de lui (`presence`, son rôle compris). `composePublicProfile` le tire de la requête ; la fiche
+ * poussée en direct à chaque lecteur (#24912) le nomme.
+ */
+export type ProfileReader = { readonly id: string | undefined; readonly presence: PresenceViewer };
+
+type ComposableProfileRow = Parameters<typeof gateProfilePresence>[2] & {
+  id: string;
+  city?: string | null;
+  cityCircle?: string | null;
+  voiceModel?: VoiceModelFields | null;
+};
+
+/**
+ * La fiche que CE lecteur recevrait de `GET /directory/people/:handle`, composée par les mêmes portes dans le même
+ * ordre — blocage, présence et fuseau, ville, adresses, bio dans son Prisme. `null` quand le sujet a bloqué le
+ * lecteur : la route lui rendrait 404, la poussée ne lui sert rien. Les communautés ouvertes n'y entrent pas : elles
+ * se lisent sur la fiche ouverte, jamais en poussée.
+ */
+export async function composePublicProfileFor<T extends ComposableProfileRow>(
+  fastify: FastifyInstance,
+  reader: ProfileReader,
+  user: T,
+  fields: FieldSet = null,
+) {
+  if (await targetHasBlockedReader(fastify.prisma, reader.id, String(user.id))) return null;
+  return composeForReader(fastify, user, fields, {
+    viewerId: reader.id,
+    gate: (row) => gateProfilePresenceFor(fastify, reader.presence, row),
+    communities: async (row) => row,
+  });
+}
+
+/** Les deux portes qui lisent le lecteur autrement que par son identifiant : la présence (son rôle) et les communautés. */
+type ReaderSteps<T extends ComposableProfileRow> = {
+  readonly viewerId: string | undefined;
+  readonly gate: (row: T) => ReturnType<typeof gateProfilePresenceFor<T>>;
+  readonly communities: <R extends { id: string }>(row: R) => Promise<R & { openCommunities?: OpenCommunity[] }>;
+};
+
+async function composeForReader<T extends ComposableProfileRow>(
+  fastify: FastifyInstance,
+  user: T,
+  fields: FieldSet,
+  steps: ReaderSteps<T>,
+) {
+  const gated = await steps.gate(user);
+  const withCity = await withServedCityFor(fastify, steps.viewerId, gated);
   const addressParts = { addresses: isFieldServed(fields, 'addresses'), lockedAddresses: isFieldServed(fields, 'lockedAddresses') };
-  const withAddresses = await withServedAddresses(fastify, request, withCity, addressParts);
-  const composed = isFieldServed(fields, 'openCommunities') ? await withOpenCommunities(fastify, request, withAddresses) : withAddresses;
+  const withAddresses = await withServedAddressesFor(fastify, steps.viewerId, withCity, addressParts);
+  const withCommunities = isFieldServed(fields, 'openCommunities') ? await steps.communities(withAddresses) : withAddresses;
+  const composed = await withServedBioFor(fastify, steps.viewerId, withCommunities, fields);
   return buildPublicProfile(composed);
 }

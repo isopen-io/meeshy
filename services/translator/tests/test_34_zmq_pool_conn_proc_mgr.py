@@ -539,12 +539,12 @@ class TestTranslateSingleLanguage:
         assert result["translatedText"] == task.text
 
     async def test_general_exception_returns_fallback(self):
-        from services.zmq_pool.translation_processor import _translate_single_language
+        from services.zmq_pool.translation_processor import TRANSLATION_FAILED_ERROR, _translate_single_language
         svc = MagicMock()
         svc.translate_with_structure = AsyncMock(side_effect=RuntimeError("boom"))
         result = await _translate_single_language(_task(), "fr", "w1", svc, None)
         assert "error" in result
-        assert "boom" in result["error"]
+        assert result["error"] == TRANSLATION_FAILED_ERROR
 
 
 class TestCreateErrorResult:

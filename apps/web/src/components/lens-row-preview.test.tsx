@@ -87,6 +87,7 @@ function conversationOf(input: ConversationPreviewInput): Conversation {
       location: m.location,
       sticker: m.sticker,
       attachmentSummary: m.attachmentSummary,
+      sharedContentSummary: m.sharedContentSummary,
     }).filter(([, value]) => value !== undefined && value !== null),
   );
   return {
@@ -175,7 +176,7 @@ describe('LensRow — ce que la ligne n’affiche pas (#7547)', () => {
   test('un appel en cours se dit sur la ligne 2, et « Rejoindre » vit hors du lien de la rangée', () => {
     const entry = CASES.find((c) => c.id === 'active-call')!;
     const line = renderCase(entry);
-    expect(line.textContent).toContain('Appel en cours');
+    expect(line.textContent).toContain('3 👥');
     expect(line.querySelector('button')).toBeNull();
 
     const html = renderToStaticMarkup(

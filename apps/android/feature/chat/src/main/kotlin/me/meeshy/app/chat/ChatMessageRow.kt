@@ -64,6 +64,8 @@ internal class ChatMessageRowActions(
     val onLocationClick: (messageId: String, location: me.meeshy.ui.component.bubble.BubbleLocation) -> Unit = { _, _ -> },
     val onReplyPreviewClick: (messageId: String) -> Unit = {},
     val onFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
+    /** Un drapeau de la ligne basse d'une rangée plate (#24663) : la langue vaut pour toute la suite du message. */
+    val onGroupFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
     /** Le drapeau d'une langue de PISTE d'un vocal (jamais un texte à traduire) : voix, texte et karaoké suivent. */
     val onAudioLanguage: (messageId: String, code: String) -> Unit = { _, _ -> },
     val onReplyCountTap: (messageId: String) -> Unit = {},
@@ -192,6 +194,11 @@ internal fun ChatMessageRow(
                         BubbleFlagTap.Action.OpenSecondary, BubbleFlagTap.Action.CloseSecondary, BubbleFlagTap.Action.None -> Unit
                     }
                 }
+            },
+            onGroupFlagTap = { code ->
+                flagHaptics.light()
+                val voiceTrack = bubble.voiceFlagTrack(code)
+                if (voiceTrack != null) actions.onAudioLanguage(messageId, voiceTrack) else actions.onGroupFlagTap(messageId, code)
             },
             onTranslate = { actions.onTranslationDetail(messageId) },
             onShowReadStatus = { actions.onLongPress(messageId) },
@@ -324,6 +331,7 @@ internal fun ChatMessageRow(
         isOutgoing = bubble.isOutgoing,
         createdAtIso = bubble.createdAtIso,
         resistance = swipeResistance,
+        accentColor = accentColor,
         hiddenForOverlay = hiddenForOverlay,
         onReply = onSwipeReply.takeUnless { selecting },
         onForward = onSwipeForward.takeUnless { selecting },

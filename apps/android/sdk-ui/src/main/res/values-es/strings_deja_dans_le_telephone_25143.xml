@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_duplicate_title">Ya está en tu teléfono</string>
+    <string name="gallery_duplicate_message">Este contenido ya está en tu galería. No se añadió nada.</string>
+    <string name="gallery_duplicate_view">Ver</string>
+    <string name="gallery_duplicate_copy">Guardar una copia</string>
+    <string name="gallery_duplicate_copy_saved">Copia guardada</string>
+    <string name="gallery_duplicate_copy_failed">No se pudo guardar una copia</string>
+</resources>

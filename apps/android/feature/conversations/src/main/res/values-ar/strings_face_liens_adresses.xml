@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_face_address_new_title">عنوان جديد</string>
+    <string name="links_face_address_edit_title">تعديل العنوان</string>
+    <string name="links_face_address_field_title">الاسم</string>
+    <string name="links_face_address_field_title_placeholder">موسيقاي</string>
+    <string name="links_face_address_field_url">العنوان</string>
+    <string name="links_face_address_field_url_placeholder">موقعك.com</string>
+    <string name="links_face_address_url_invalid">عنوان ويب عام، http أو https</string>
+    <string name="links_face_address_title_invalid">من 1 إلى 24 حرفًا، بدون وسوم</string>
+    <string name="links_face_address_glyph">الأيقونة</string>
+    <string name="links_face_address_circle">من يراه</string>
+    <string name="links_face_address_shown">إظهار في ملفي الشخصي</string>
+    <string name="links_face_address_save">حفظ</string>
+    <string name="links_face_address_add">إضافة عنوان</string>
+    <string name="links_face_address_manage">تعديل عناويني</string>
+    <string name="links_face_address_done">تم</string>
+    <string name="links_face_address_empty">أضف موقعك وموسيقاك وصورك</string>
+    <string name="links_face_address_pending">جارٍ الإرسال…</string>
+    <string name="links_face_address_hide_a11y">إخفاء %1$s من ملفي الشخصي</string>
+    <string name="links_face_address_show_a11y">إظهار %1$s في ملفي الشخصي</string>
+    <string name="links_face_address_edit_a11y">تعديل %1$s</string>
+    <string name="links_face_address_delete_a11y">حذف %1$s</string>
+    <string name="links_face_address_delete">حذف</string>
+    <string name="links_face_address_delete_confirm">هل تريد إزالة «%1$s» من ملفك الشخصي؟</string>
+    <string name="links_face_address_move_up">نقل لأعلى</string>
+    <string name="links_face_address_move_down">نقل لأسفل</string>
+    <string name="links_face_address_move_to_start">إلى الأعلى تمامًا</string>
+    <string name="links_face_address_move_to_end">إلى الأسفل تمامًا</string>
+    <string name="links_face_address_moved">%1$s، الترتيب %2$d من %3$d</string>
+    <string name="links_face_address_error_invalid">هذا العنوان أو هذا الاسم غير صالح.</string>
+    <string name="links_face_address_error_still_sending">ما زال هذا العنوان قيد الإرسال. حاول مرة أخرى بعد قليل.</string>
+    <string name="links_face_address_error_limit">يمكنك الاحتفاظ بـ 12 عنوانًا كحد أقصى.</string>
+    <string name="links_face_address_error_rejected">لم تنجح العملية. عادت عناوينك كما كانت.</string>
+    <string name="links_face_glyph_site">موقع</string>
+    <string name="links_face_glyph_music">موسيقى</string>
+    <string name="links_face_glyph_photos">صور</string>
+    <string name="links_face_glyph_videos">فيديو</string>
+    <string name="links_face_glyph_shop">متجر</string>
+    <string name="links_face_glyph_contact">اتصال</string>
+    <string name="links_face_glyph_agenda">أجندة</string>
+    <string name="links_face_glyph_favorite">المفضلة</string>
+</resources>

@@ -166,3 +166,13 @@ export const meeshyMotionNamed = (name: MeeshyMotionNamedName, reduce = false): 
 
 /** Joue le retour d'un jeton, une fois ; `none` laisse l'hôte jouer le sien. */
 export const meeshyMotionPlay = (haptic: MeeshyMotionHaptic): boolean => (haptic === 'none' ? false : impact(haptic));
+
+export type MeeshyReboundHost = { readonly animate?: (keyframes: Keyframe[], options: KeyframeAnimationOptions) => unknown };
+
+export function playMeeshyRebound(host: MeeshyReboundHost | null, reduced: boolean): void {
+  if (host === null || reduced || typeof host.animate !== 'function') return;
+  host.animate(
+    MEESHY_MOTION_REBOUND.scales.map((scale) => ({ scale: String(scale) })),
+    { duration: MEESHY_MOTION_REBOUND.durationMs, easing: meeshyMotionRecipe('morph', false).easing },
+  );
+}

@@ -301,6 +301,27 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
     expect(result.retryAfter).toBe(300);
   });
 
+  test('un 409 COMMUNITY_ADDITION_TOO_MANY_ENTRANTS rend `limit`, le plafond servi à la racine (#22208)', async () => {
+    const { impl } = fakeFetch({
+      status: 409,
+      body: { success: false, error: 'Un même geste ne peut pas ajouter plus de 30 personnes à une communauté.', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit: 30 },
+    });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    const result = await transport.request({ method: 'PUT', path: '/api/v1/communities/c1' });
+    if (result.ok) throw new Error('unreachable');
+    expect(result.limit).toBe(30);
+  });
+
+  for (const limit of [0, -3, 2.5, '30', null]) {
+    test(`un plafond qui n'est pas un entier positif (${String(limit)}) ne passe pas (#22208)`, async () => {
+      const { impl } = fakeFetch({ status: 409, body: { success: false, error: 'x', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit } });
+      const transport = createHttpTransport({ base: '', fetchImpl: impl });
+      const result = await transport.request({ method: 'PUT', path: '/api/v1/communities/c1' });
+      if (result.ok) throw new Error('unreachable');
+      expect('limit' in result).toBe(false);
+    });
+  }
+
   test('un corps sans retryAfter rend un échec SANS la clé', async () => {
     const { impl } = fakeFetch({
       status: 409,
@@ -311,6 +332,18 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('unreachable');
     expect('retryAfter' in result).toBe(false);
+  });
+
+  test('un 429 de limite du jour rend `resetAt` — forme daily-gesture-refusal.ts (#9670)', async () => {
+    const { impl } = fakeFetch({
+      status: 429,
+      body: { success: false, error: 'Limite du jour', code: 'DAILY_COMMENT_LIMIT', retryAfter: 3600, resetAt: '2026-12-07T23:00:00.000Z', limit: 50 },
+    });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    const result = await transport.request({ method: 'POST', path: '/api/v1/posts/p1/comments' });
+    if (result.ok) throw new Error('unreachable');
+    expect(result.code).toBe('DAILY_COMMENT_LIMIT');
+    expect(result.resetAt).toBe('2026-12-07T23:00:00.000Z');
   });
 });
 

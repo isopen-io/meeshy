@@ -132,7 +132,6 @@ struct BubbleReactionsOverlay: View, Equatable {
             .meeshyTapTarget()
             .padding(-MeeshyTapTarget.inset(forVisualSide: Self.hitDiameter))
             .onTapGesture {
-                HapticFeedback.light()
                 onAddReaction?(messageId)
             }
             .onLongPressGesture(minimumDuration: 0.4) {
@@ -157,7 +156,6 @@ struct BubbleReactionsOverlay: View, Equatable {
 
     private func overflowPill(count: Int, accent: Color) -> some View {
         Button {
-            HapticFeedback.light()
             onShowReactions?(messageId)
         } label: {
             Text("+\(count)")
@@ -197,24 +195,6 @@ struct BubbleReactionsOverlay: View, Equatable {
         .padding(.horizontal, reaction.count > 1 ? 6 : 5)
         .frame(height: 22)
 
-        // Différenciation amplifiée des pills où le user connecté a réagi :
-        //  - fill saturé : 0.65 dark / 0.50 light (vs 0.08 / 0.04 pour les autres)
-        //    → la pill "moi" se lit comme un bouton actif chargé en couleur
-        //  - stroke 2.5pt vs 0.5pt → 5× plus épais, immédiatement repérable
-        //  - shadow plus marquée pour donner un léger relief
-        let fillColor: Color = reaction.includesMe
-            ? (isDark ? accent.opacity(MeeshyOpacity.heavy) : accent.opacity(MeeshyOpacity.strong))
-            : MeeshyColors.surfaceFill(isDark: isDark)
-
-        let strokeColor: Color = reaction.includesMe
-            ? accent.opacity(isDark ? 0.95 : 0.80)
-            : accent.opacity(isDark ? 0.15 : 0.10)
-
-        let strokeWidth: CGFloat = reaction.includesMe ? 2.5 : 0.5
-
-        let shadowColor: Color = reaction.includesMe ? accent.opacity(0.40) : .clear
-        let shadowRadius: CGFloat = reaction.includesMe ? 5 : 0
-
         // Une pill ne joue son animation d'entree (comete) QUE si elle vient
         // d'etre ajoutee — toggle local ou broadcast socket `reaction:added`,
         // les deux marquent `ReactionAnimationGate`. Le simple recyclage d'une
@@ -223,18 +203,15 @@ struct BubbleReactionsOverlay: View, Equatable {
         let isNew = ReactionAnimationGate.shouldAnimate(messageId: messageId, emoji: reaction.emoji)
 
         return pillContent
-            .background(
-                Capsule()
-                    .fill(fillColor)
-                    .overlay(
-                        Capsule()
-                            .stroke(strokeColor, lineWidth: strokeWidth)
-                    )
-                    .shadow(color: shadowColor, radius: shadowRadius, y: 2)
-            )
+            .background {
+                if reaction.includesMe {
+                    Self.minePillBackground(accent: accent, isDark: isDark)
+                } else {
+                    Self.othersPillBackground(accent: accent, isDark: isDark)
+                }
+            }
             .modifier(CometPillModifier(isNew: isNew))
             .onTapGesture {
-                HapticFeedback.light()
                 onToggleReaction?(reaction.emoji)
             }
             .onLongPressGesture(minimumDuration: 0.4) {
@@ -247,12 +224,34 @@ struct BubbleReactionsOverlay: View, Equatable {
             .accessibilityAction { onToggleReaction?(reaction.emoji) }
     }
 
+    /// **Ma réaction se lit à la SEULE teinte de la couleur du message**
+    /// (#24943, directive porteur) : un fond plein à l'accent de la
+    /// conversation, sans cercle ni ombre autour.
+    private static func minePillBackground(accent: Color, isDark: Bool) -> some View {
+        Capsule().fill(isDark ? accent.opacity(MeeshyOpacity.heavy) : accent.opacity(MeeshyOpacity.strong))
+    }
+
+    /// Celle des autres reste neutre : la surface du fil, et le filet qui lui
+    /// donne sa forme sur un fond presque transparent.
+    private static func othersPillBackground(accent: Color, isDark: Bool) -> some View {
+        Capsule()
+            .fill(MeeshyColors.surfaceFill(isDark: isDark))
+            .overlay(Capsule().stroke(accent.opacity(isDark ? 0.15 : 0.10), lineWidth: MeeshyBorder.hairline))
+    }
+
     // MARK: - Accessibility helper (was: reactionPillAccessibilityLabel)
 
     nonisolated static func pillAccessibilityLabel(_ reaction: ReactionSummary) -> String {
         let count = String.localizedStringWithFormat(String(localized: "bubble.reactions.pill.count", bundle: .main), reaction.count)
-        let base = "\(reaction.emoji) \(count)"
-        guard reaction.includesMe else { return base }
+        return mineAccessibilityLabel("\(reaction.emoji) \(count)", isMine: reaction.includesMe)
+    }
+
+    /// **Ce que la teinte dit à l'œil, le libellé le dit à VoiceOver** (#24943).
+    /// Une réaction qui est la mienne ne porte plus de cercle : seule la couleur
+    /// du message la distingue, donc « vous avez réagi » s'ajoute au nom sur
+    /// CHAQUE surface — bulle, Focal, commentaire.
+    nonisolated static func mineAccessibilityLabel(_ base: String, isMine: Bool) -> String {
+        guard isMine else { return base }
         return String(format: String(localized: "bubble.reactions.pill.includes_me", defaultValue: "%@, vous avez réagi", bundle: .main), base)
     }
 }
@@ -334,7 +333,6 @@ private struct CometPillModifier: ViewModifier {
                 // final.
                 guard !reduceMotion else {
                     progress = 1
-                    HapticFeedback.light()
                     return
                 }
                 startCometLanding()
@@ -347,7 +345,6 @@ private struct CometPillModifier: ViewModifier {
         withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)) {
             progress = 1
         }
-        HapticFeedback.light()
 
         // Phase 3 — shake : declenche a l'impact (~0.18s apres le lancement).
         // On amorce `shake` a 1, on fait avancer `wobblePhase` lineairement

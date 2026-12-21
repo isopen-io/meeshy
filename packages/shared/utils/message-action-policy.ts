@@ -9,7 +9,7 @@
  * ⇒ 0. Réagir n'est pas écrire : `ReactionService.addReaction` ne lit ni rang
  * d'écriture, ni canal d'annonces, ni règle des mineurs. E2EE au sens de
  * `sharedTranslationServerReadsMessage` (régime inconnu ⇒ chiffré) : ni édition
- * ni transfert, traduction sur l'appareil, services qui lisent le clair ABSENTS.
+ * ni transfert, traduction sur l'appareil (offerte seulement si `deviceTranslation` vaut `'available'`, absent ⇒ indisponible, #24612), services qui lisent le clair ABSENTS.
  * Chiffré au repos (`server`/`hybrid`) : lisible par le serveur, l'édition y est rescellée par la passerelle (décision porteur 2026-11-01).
  * Transférer, copier, enregistrer : `contentExitLaw`.
  */
@@ -69,7 +69,16 @@ export type MessageActionSubject = MessageContentSubject & {
   readonly capturedMessageIsMine?: boolean | null;
 };
 
-export type MessageActionInput = { readonly message: MessageActionSubject; readonly conversation: ActionConversation; readonly viewer: ActionViewer; readonly now: number };
+/** L'appareil sait-il exécuter seul le modèle de traduction ? Absent ⇒ `'unavailable'` (fail-closed). */
+export type DeviceTranslationCapability = 'available' | 'unavailable';
+
+export type MessageActionInput = {
+  readonly message: MessageActionSubject;
+  readonly conversation: ActionConversation;
+  readonly viewer: ActionViewer;
+  readonly now: number;
+  readonly deviceTranslation?: DeviceTranslationCapability;
+};
 
 export type MessageActionId =
   | 'retry' | 'reply' | 'openLink' | 'copyLink' | 'openInMaps' | 'copyAddress' | 'saveContact' | 'viewResults'
@@ -289,7 +298,7 @@ function verdictsOf(ctx: Context): MessageActionVerdicts {
     report: ctx.live && ctx.registered && ctx.viewer.isActiveMember && !notice && !ctx.isMine,
     canReact: reacts,
     canReply: writes && (!notice || ctx.quotableNotice) && !flags.viewOnce && viewerCanWrite(ctx.conversation, ctx.viewer),
-    translate: ctx.hasText && ctx.readable && ctx.live ? (ctx.e2ee ? 'device' : 'served-switch') : null,
+    translate: ctx.hasText && ctx.readable && ctx.live ? (ctx.e2ee ? (ctx.deviceTranslation === 'available' ? 'device' : null) : 'served-switch') : null,
     transcribe: serverFeature(kind === 'audio'),
     sentiment: serverFeature(ctx.hasText),
     forward: ctx.live && !notice && !ctx.e2ee && !ctx.piecesNotServerCopyable && exit.forward.allowed,

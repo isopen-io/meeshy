@@ -57,7 +57,13 @@ extension PostService {
     ///   n'arrondit `location` : la coordonnée part telle qu'elle a été
     ///   remise, le serveur seul quantifie.
     public func create(content: String?, type: String, visibility: String, visibilityUserIds: [String]?, moodEmoji: String?, mediaIds: [String]?, audioUrl: String?, audioDuration: Int?, originalLanguage: String?, mobileTranscription: MobileTranscriptionPayload?, repostOfId: String?, location: SharedPlace?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]? = nil, discoverabilityPrecision: DiscoverabilityPrecision?) async throws -> APIPost {
-        let body = CreatePostRequest(content: content, type: type, visibility: visibility, moodEmoji: moodEmoji, visibilityUserIds: visibilityUserIds, mediaIds: mediaIds, audioUrl: audioUrl, audioDuration: audioDuration, originalLanguage: originalLanguage, mobileTranscription: mobileTranscription, repostOfId: repostOfId, location: location, allowSoundExtraction: allowSoundExtraction, mentions: mentions, mediaAlt: mediaAlt, mediaCaption: mediaCaption, discoverabilityPrecision: discoverabilityPrecision)
+        try await create(content: content, type: type, visibility: visibility, visibilityUserIds: visibilityUserIds, moodEmoji: moodEmoji, mediaIds: mediaIds, audioUrl: audioUrl, audioDuration: audioDuration, originalLanguage: originalLanguage, mobileTranscription: mobileTranscription, repostOfId: repostOfId, location: location, mentions: mentions, allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt, mediaCaption: mediaCaption, discoverabilityPrecision: discoverabilityPrecision, originPosition: nil)
+    }
+
+    /// Le terminal porteur de la VILLE d'origine (spec « ville des publications » § 1) : `originPosition` arrive déjà ramené à la
+    /// grille CITY par `PostOriginPosition` ; `nil` omet la clé.
+    public func create(content: String?, type: String, visibility: String, visibilityUserIds: [String]?, moodEmoji: String?, mediaIds: [String]?, audioUrl: String?, audioDuration: Int?, originalLanguage: String?, mobileTranscription: MobileTranscriptionPayload?, repostOfId: String?, location: SharedPlace?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, discoverabilityPrecision: DiscoverabilityPrecision?, originPosition: PostOriginPosition?) async throws -> APIPost {
+        let body = CreatePostRequest(content: content, type: type, visibility: visibility, moodEmoji: moodEmoji, visibilityUserIds: visibilityUserIds, mediaIds: mediaIds, audioUrl: audioUrl, audioDuration: audioDuration, originalLanguage: originalLanguage, mobileTranscription: mobileTranscription, repostOfId: repostOfId, location: location, allowSoundExtraction: allowSoundExtraction, mentions: mentions, mediaAlt: mediaAlt, mediaCaption: mediaCaption, discoverabilityPrecision: discoverabilityPrecision, originPosition: originPosition)
         let response: APIResponse<APIPost> = try await api.post(PostsEndpoint.root, body: body)
         return response.data
     }
@@ -159,12 +165,22 @@ extension PostService {
     }
 
     public func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?) async throws -> APIPost {
+        try await createCanvasPost(type: type, content: content, storyEffects: storyEffects, visibility: visibility,
+                                   visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage,
+                                   mediaIds: mediaIds, repostOfId: repostOfId, mentions: mentions,
+                                   allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                   mediaCaption: mediaCaption, alsoAsReel: alsoAsReel,
+                                   clientMutationId: clientMutationId, originPosition: nil)
+    }
+
+    /// Le terminal du canevas porteur de la VILLE d'origine (spec « ville des publications » § 1).
+    public func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost {
         // Strip composer-local `file://` paths from mediaObjects before the
         // payload hits the wire — they only resolve in the author's sandbox
         // and break the canvas for every reader (cf. StoryEffects+Sanitization
         // and StoryMediaLayer.swift:132-134).
         let sanitizedEffects = storyEffects?.sanitizedForServerPublish()
-        let body = CreateStoryRequest(type: type.rawValue, content: content, storyEffects: sanitizedEffects, visibility: visibility, visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage, mediaIds: mediaIds, repostOfId: repostOfId, mentions: mentions, allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt, mediaCaption: mediaCaption, alsoAsReel: alsoAsReel)
+        let body = CreateStoryRequest(type: type.rawValue, content: content, storyEffects: sanitizedEffects, visibility: visibility, visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage, mediaIds: mediaIds, repostOfId: repostOfId, mentions: mentions, allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt, mediaCaption: mediaCaption, alsoAsReel: alsoAsReel, originPosition: originPosition)
         guard let clientMutationId else {
             let response: APIResponse<APIPost> = try await api.post(PostsEndpoint.root, body: body)
             return response.data

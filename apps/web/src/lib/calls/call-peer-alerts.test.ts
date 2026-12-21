@@ -31,8 +31,16 @@ describe('les alertes d’un pair pendant l’appel (#8047)', () => {
     expect(peerAlert(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'c1', userId: 'u-nadia', isCapturing: true, kind: 'screenshot' }, resolve)).toEqual({ callId: 'c1', userId: 'u-nadia', patch: { capturing: true }, clearAfterMs: SCREENSHOT_ALERT_TTL_MS, reset: { capturing: false }, capture: 'screenshot', recording: null });
   });
 
-  test('#16665 — la fin d’un enregistrement d’écran éteint la puce sans rien inscrire', () => {
-    expect(peerAlert(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'c1', userId: 'u-nadia', isCapturing: false, kind: 'recording' }, resolve)?.capture).toBeNull();
+  /* Témoin qui ÉVOLUE (#24130, directive du 2026-12-16) : la fin d'un enregistrement d'écran éteignait la puce sans rien inscrire ; elle entre désormais au journal. */
+  test('#24130 — la fin d’un enregistrement d’écran éteint la puce ET s’inscrit au journal', () => {
+    const alert = peerAlert(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'c1', userId: 'u-nadia', isCapturing: false, kind: 'recording' }, resolve);
+    expect(alert?.patch).toEqual({ capturing: false });
+    expect(alert?.capture).toBe('recording-stopped');
+    expect(alert?.recording).toBe(false);
+  });
+
+  test('#24130 — un client d’avant #16665 (sans `kind`) qui arrête son enregistrement s’inscrit de même', () => {
+    expect(peerAlert(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'c1', userId: 'u-nadia', isCapturing: false }, resolve)?.capture).toBe('recording-stopped');
   });
 
   test('une charge mal formée, un pair inconnu ou un autre événement ne rendent rien', () => {

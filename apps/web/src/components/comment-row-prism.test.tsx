@@ -204,6 +204,60 @@ describe('Un commentaire VOCAL porte aussi ses drapeaux (#16541)', () => {
   });
 });
 
+describe('un commentaire VOCAL se lit comme le vocal d’un message (#24125)', () => {
+  const vocal = () =>
+    commentaire({
+      content: '',
+      translations: {},
+      media: [
+        {
+          id: 'pm-voice',
+          mimeType: 'audio/mp4',
+          fileUrl: '/voice-es.m4a',
+          duration: 2_000,
+          transcription: { text: 'Hola a todos', language: 'es', segments: [{ startMs: 0, endMs: 900, text: 'Hola' }, { startMs: 900, endMs: 2_000, text: 'a todos' }] },
+          translations: {
+            en: { type: 'audio', transcription: 'Hello everyone', url: '/voice-en.m4a', segments: [{ startMs: 0, endMs: 700, text: 'Hello' }, { startMs: 700, endMs: 1_800, text: 'everyone' }] },
+          },
+        } as unknown as NonNullable<PostComment['media']>[number],
+      ],
+    });
+  const transcript = (host: HTMLElement) => host.querySelector('[data-comment-media] [data-comment-transcript]');
+  const segment = (host: HTMLElement, text: string) =>
+    [...host.querySelectorAll<HTMLElement>('[data-comment-media] [data-karaoke]')].find((node) => node.textContent === text) ?? null;
+
+  test('la transcription servie s’affiche sous le lecteur, dans la langue de la piste', async () => {
+    const host = await monter(vocal());
+    expect(transcript(host)?.textContent).toContain('Hello');
+    expect(transcript(host)?.textContent).toContain('everyone');
+    expect(transcript(host)?.getAttribute('lang')).toBe('en');
+  });
+
+  test('un drapeau change la piste ET le texte, et remonte un élément audio neuf', async () => {
+    const host = await monter(vocal());
+    const before = host.querySelector('[data-comment-media] audio');
+    await act(async () => drapeau(host, 'es')?.click());
+    const after = host.querySelector('[data-comment-media] audio');
+    expect(after?.getAttribute('src')).toContain('voice-es.m4a');
+    expect(after).not.toBe(before);
+    expect(transcript(host)?.textContent).toContain('Hola');
+    expect(transcript(host)?.getAttribute('lang')).toBe('es');
+  });
+
+  test('toucher un segment y amène la lecture et la lance', async () => {
+    const host = await monter(vocal());
+    const audio = host.querySelector('[data-comment-media] audio') as HTMLAudioElement;
+    let plays = 0;
+    audio.play = () => {
+      plays += 1;
+      return Promise.resolve();
+    };
+    await act(async () => segment(host, 'everyone')?.click());
+    expect(audio.currentTime).toBeCloseTo(0.7, 5);
+    expect(plays).toBe(1);
+  });
+});
+
 describe('la bascule original ↔ traduction se fond, comme sur iOS', () => {
   test('au repos le texte est posé ; après le geste il entre en fondu', async () => {
     const host = await monter(commentaire());

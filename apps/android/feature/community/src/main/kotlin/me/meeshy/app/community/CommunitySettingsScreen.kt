@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.feature.community.R
 import me.meeshy.sdk.model.ImageUploadTarget
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.ui.component.retouch.EntityImageRetouchHost
 import me.meeshy.ui.component.retouch.rememberEntityImagePicker
 import me.meeshy.ui.component.retouch.rememberEntityImageRetouch
@@ -64,6 +65,8 @@ import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.chrome.MeeshyBackButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -72,6 +75,9 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
+
+/** L'empreinte de l'avatar de la communauté, qui mord sur sa bannière de la morsure de la loi. */
+private val SettingsAvatar = 80.dp
 
 private val PresetColors = listOf(
     "FF2E63", "A855F7", "08D9D6", "FF6B6B", "4ECDC4", "45B7D1",
@@ -159,45 +165,47 @@ fun CommunitySettingsScreen(
                 ) {
                     val fields = draft.current
                     val accent = remember(fields.color) { hexColor(fields.color) }
-                    Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp))) {
-                        CommunityBanner(fields.bannerUrl.ifEmpty { null }, fields.color, Modifier.fillMaxSize())
-                        Row(
-                            Modifier
-                                .align(Alignment.BottomEnd).padding(10.dp)
-                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
-                                .pressableScale(onClick = { pick(ImageUploadTarget.BANNER) }, enabled = state.uploading == null)
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(MeeshyIcons.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Text(stringResource(R.string.community_settings_banner_edit), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                        if (state.uploading == ImageUploadTarget.BANNER) UploadScrim()
-                    }
-                    Column(Modifier.fillMaxWidth().offset(y = (-40).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box {
-                            MeeshyAvatar(
-                                name = fields.name, size = 80.dp, containerColor = accent,
-                                imageUrl = fields.avatarUrl.ifEmpty { null },
-                                modifier = Modifier.border(4.dp, tokens.backgroundPrimary, CircleShape),
-                            )
-                            Box(
-                                Modifier.align(Alignment.BottomEnd).size(48.dp).offset(x = 8.dp, y = 8.dp)
-                                    .pressableScale(onClick = { pick(ImageUploadTarget.AVATAR) }, enabled = state.uploading == null)
-                                    .semantics { contentDescription = fields.name },
-                                contentAlignment = Alignment.Center,
+                    Column {
+                        Box(Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD).clip(RoundedCornerShape(16.dp))) {
+                            CommunityBanner(fields.bannerUrl.ifEmpty { null }, fields.color, Modifier.fillMaxSize())
+                            Row(
+                                Modifier
+                                    .align(Alignment.BottomEnd).padding(10.dp)
+                                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                                    .pressableScale(onClick = { pick(ImageUploadTarget.BANNER) }, enabled = state.uploading == null)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Box(Modifier.size(28.dp).clip(CircleShape).background(accent).border(2.dp, tokens.backgroundPrimary, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(MeeshyIcons.EditFilled, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                }
+                                Icon(MeeshyIcons.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text(stringResource(R.string.community_settings_banner_edit), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
-                            if (state.uploading == ImageUploadTarget.AVATAR) Box(Modifier.matchParentSize().clip(CircleShape)) { UploadScrim() }
+                            if (state.uploading == ImageUploadTarget.BANNER) UploadScrim()
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text(fields.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = tokens.textPrimary, maxLines = 1)
+                        Column(Modifier.fillMaxWidth().entityBannerBite(SettingsAvatar), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box {
+                                MeeshyAvatar(
+                                    name = fields.name, size = SettingsAvatar, containerColor = accent,
+                                    imageUrl = fields.avatarUrl.ifEmpty { null },
+                                    modifier = Modifier.border(4.dp, tokens.backgroundPrimary, CircleShape),
+                                )
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).size(48.dp).offset(x = 8.dp, y = 8.dp)
+                                        .pressableScale(onClick = { pick(ImageUploadTarget.AVATAR) }, enabled = state.uploading == null)
+                                        .semantics { contentDescription = fields.name },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(accent).border(2.dp, tokens.backgroundPrimary, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(MeeshyIcons.EditFilled, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                                if (state.uploading == ImageUploadTarget.AVATAR) Box(Modifier.matchParentSize().clip(CircleShape)) { UploadScrim() }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(fields.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = tokens.textPrimary, maxLines = 1)
+                        }
                     }
-                    Column(Modifier.offset(y = (-40).dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         SettingsCard(stringResource(R.string.community_settings_color)) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PresetColors.forEachIndexed { index, hex ->
@@ -223,18 +231,20 @@ fun CommunitySettingsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.community_settings_privacy_title), fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                                 Text(
-                                    stringResource(if (fields.isPrivate) R.string.community_settings_privacy_by_invitation else R.string.community_settings_privacy_open_to_all),
+                                    stringResource(communityPrivacyLabel(fields.isPrivate)),
                                     fontSize = 13.sp, color = tokens.textSecondary,
                                 )
                             }
                             Switch(checked = fields.isPrivate, onCheckedChange = { haptics.selection(); viewModel.onPrivate(it) })
                         }
                         SectionTitle(stringResource(R.string.community_settings_section_danger))
-                        val creator = viewModel.isCreator
+                        val danger = CommunityDangerAction.forReader(isCreator = viewModel.isCreator)
+                        val deletes = danger == CommunityDangerAction.DELETE
                         DangerButton(
-                            label = stringResource(if (creator) R.string.community_settings_delete_label else R.string.community_settings_leave_label),
-                            busy = if (creator) state.isDeleting else state.isLeaving,
-                            onClick = { haptics.warning(); if (creator) confirmDelete = true else confirmLeave = true },
+                            action = danger,
+                            label = stringResource(if (deletes) R.string.community_settings_delete_label else R.string.community_settings_leave_label),
+                            busy = if (deletes) state.isDeleting else state.isLeaving,
+                            onClick = { haptics.warning(); if (deletes) confirmDelete = true else confirmLeave = true },
                         )
                         Spacer(Modifier.navigationBarsPadding())
                     }
@@ -244,11 +254,13 @@ fun CommunitySettingsScreen(
         FeedbackToastHost(toasts = toasts, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 
+    state.additionRefusal?.let { refusal ->
+        CommunityErrorAlert(message = communityAdditionRefusalText(refusal), onDismiss = viewModel::dismissError)
+    }
     state.errorMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissError,
-            text = { Text(message.ifBlank { stringResource(R.string.community_settings_error_default) }) },
-            confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.community_common_ok)) } },
+        CommunityErrorAlert(
+            message = message.ifBlank { stringResource(R.string.community_settings_error_default) },
+            onDismiss = viewModel::dismissError,
         )
     }
     if (confirmPrivate) {
@@ -294,8 +306,8 @@ fun CommunitySettingsScreen(
 }
 
 @Composable
-private fun DangerButton(label: String, busy: Boolean, onClick: () -> Unit) {
-    val error = MeeshyTheme.tokens.error
+private fun DangerButton(action: CommunityDangerAction, label: String, busy: Boolean, onClick: () -> Unit) {
+    val error = action.tone.color()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(error.copy(alpha = 0.1f))
             .pressableScale(onClick = onClick, enabled = !busy)
@@ -303,7 +315,7 @@ private fun DangerButton(label: String, busy: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = error)
-        else Icon(MeeshyIcons.DeleteFilled, null, tint = error, modifier = Modifier.size(18.dp))
+        else Icon(action.icon, null, tint = error, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, color = error, fontWeight = FontWeight.SemiBold)
     }

@@ -60,6 +60,23 @@ export interface LastMessageAttachmentSummary {
 }
 
 /**
+ * Les CONTENUS PARTAGÉS d'un dernier message (#21958, #21959) : les réels,
+ * stories, publications et humeurs que désignent ses liens. La ligne les dit par
+ * leur nom et leur nombre (« Réel », « 3 réels »), jamais par leur adresse.
+ *
+ * - `count` : le nombre de contenus désignés ;
+ * - `kinds` : leur répartition par type (`ContentKind` de `utils/content-link`).
+ *
+ * La passerelle le sert quand elle a résolu les liens (un lien suivi
+ * `/l/<jeton>` ne dit pas son type) ; sans lui, le composeur compte les adresses
+ * directes typées qu'il lit dans le texte.
+ */
+export interface LastMessageSharedContentSummary {
+  readonly count: number;
+  readonly kinds: Readonly<Partial<Record<'POST' | 'REEL' | 'STORY' | 'STATUS', number>>>;
+}
+
+/**
  * Un appel TERMINÉ (ou encore en cours, `outcome: 'ongoing'`) dont le message
  * de synthèse est le dernier de la conversation. Lu depuis
  * `Message.metadata` (`CallSummaryMetadata`, `utils/call-summary.ts`) —

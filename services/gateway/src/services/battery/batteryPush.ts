@@ -15,7 +15,7 @@ import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-
 import type { NotificationService } from '../notifications/NotificationService';
 import type { BatteryPush, BatteryPusher } from './batteryRelay';
 
-type PushedKind = DeviceBatteryNotificationMetadata['batteryKind'];
+type PushedKind = Exclude<DeviceBatteryNotificationMetadata['batteryKind'], 'ask' | 'answer'>;
 
 const PUSHED_KIND: Partial<Record<BatteryAnnouncement['kind'], PushedKind>> = {
   critical: 'critical',

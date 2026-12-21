@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_media_autosave_photos">Enregistrer les photos reçues</string>
+    <string name="settings_media_autosave_videos">Enregistrer les vidéos reçues</string>
+</resources>

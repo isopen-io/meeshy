@@ -39,17 +39,17 @@ jest.mock('../../utils/socket-helpers', () => ({
 }));
 
 jest.mock('../../../middleware/validation', () => ({ validateSocketEvent: jest.fn() }));
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: jest.fn(() => ({ isValid: true })),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: jest.fn(), getRateLimitInfo: jest.fn() }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'a' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'b' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn(), resetIn: (...a: unknown[]) => (jest.fn())(...a) as { resetIn: number } },
+  });
+});
 jest.mock('../../../utils/blocking', () => ({ isBlockedBetween: jest.fn() }));
 jest.mock('../../utils/participant-resolver', () => ({ resolveParticipant: jest.fn() }));
 jest.mock('../../utils/message-payload-filter', () => ({
@@ -203,7 +203,7 @@ function makeDeps({ optedOut = [], participantsFail = false }: Options) {
       getLatestMessageSummary: jest.fn<any>().mockResolvedValue(null),
     } as any,
     privacyPreferencesService: {
-      shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),
+      readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),
       getPreferencesForUsers: jest.fn<any>().mockResolvedValue(new Map()),
     } as any,
     // `connectedUsers` reste VIDE : tout le monde est hors ligne, donc tout le

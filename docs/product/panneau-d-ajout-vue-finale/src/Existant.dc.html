@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Aujourd'hui — l'ajout sur iOS</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+.ph{width:300px;height:640px;border-radius:40px;background:#0B0B14;border:6px solid #1F1F2E;box-sizing:border-box;position:relative;overflow:hidden;color:#F4F4F8}
+.chip{padding:5px 10px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;background:#1C1C2B;color:#C7C9D9}
+.on{background:#6366F1;color:#fff}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#B45309}
+.cap{font-size:13px;line-height:1.45;color:#3A3A4A;margin:0}
+.src{font-size:11px;font-family:ui-monospace,Menlo,monospace;color:#6B7280;margin:0}
+</style>
+</helmet>
+<div style="width:1420px;box-sizing:border-box;padding:40px 48px;background:#FBF8F3;font-family:Inter,system-ui,sans-serif;color:#141420;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="lbl">Existant · relevé dans le code iOS (dev, 2026-12-06)</span>
+<h1 style="margin:0;font-size:34px;line-height:1.1">Six surfaces, trois sélections qui ne se cumulent pas</h1>
+<p class="cap" style="font-size:15px;max-width:1100px">Pour ajouter quelque chose, iOS fait passer l'utilisateur par une surface différente selon l'origine (pellicule, Sources, Fichiers) et selon l'hôte (conversation ou scène). Chaque surface a sa propre sélection et se referme en rendant la main.</p>
+</div>
+
+<div style="display:flex;gap:32px;align-items:flex-start">
+
+<!-- E1 tiroir -->
+<div style="display:flex;flex-direction:column;gap:10px;width:300px">
+<div class="ph">
+<div style="position:absolute;left:0;right:0;top:150px;padding:8px 12px;display:flex;gap:8px;align-items:center;background:#11111C">
+<div style="width:36px;height:36px;border-radius:50%;background:#23233A;display:flex;align-items:center;justify-content:center;font-size:13px"></div>
+<div style="flex:1;height:36px;border-radius:18px;background:#1C1C2B;font-size:12px;color:#8B8DA3;display:flex;align-items:center;padding:0 12px">Message</div>
+<div style="width:36px;height:36px;border-radius:50%;background:#23233A"></div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;top:210px;background:#161624;padding:6px 12px 0;display:flex;flex-direction:column;gap:12px">
+<div style="align-self:center;width:36px;height:4px;border-radius:2px;background:#4B4B63"></div>
+<div style="display:flex;gap:6px"><span class="chip">Récents</span><span class="chip">Stickers</span><span class="chip">Emoji</span><span class="chip on">Plus</span></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 6px;padding-top:6px">
+<sc-for list="{{tiles}}" as="t" hint-placeholder-count="5">
+<div style="display:flex;flex-direction:column;align-items:center;gap:5px"><div style="width:46px;height:46px;border-radius:50%;background:{{t.c}}"></div><span style="font-size:10px;color:#C7C9D9">{{t.l}}</span></div>
+</sc-for>
+</div>
+<div style="font-size:10px;color:#8B8DA3;line-height:1.4;margin-top:6px">Onglet Récents : une bande de la pellicule. Sa poignée ouvre la photothèque du système.</div>
+</div>
+</div>
+<span class="lbl">E1 · Conversation : tiroir du (+)</span>
+<p class="cap">Onglets Récents · Stickers · Emoji · Plus. « Plus » ne contient que des portes vers AILLEURS : Fichier ouvre l'app Fichiers, Sources ouvre une autre feuille. Le tiroir se referme à chaque porte.</p>
+<p class="src">UniversalComposerBar+Attachments.swift · ComposerAttachmentLadder.swift</p>
+</div>
+
+<!-- E2 Sources -->
+<div style="display:flex;flex-direction:column;gap:10px;width:300px">
+<div class="ph">
+<div style="padding:40px 14px 0;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#A5B4FC">Fermer</span><b>Sources</b><span style="color:#A5B4FC">Fichiers</span></div>
+<div style="display:flex;background:#1C1C2B;border-radius:9px;padding:2px;font-size:11px;font-weight:600"><span style="flex:1;text-align:center;background:#3A3A55;border-radius:7px;padding:5px 0">Scènes</span><span style="flex:1;text-align:center;padding:5px 0;color:#C7C9D9">Conversations</span><span style="flex:1;text-align:center;padding:5px 0;color:#C7C9D9">Kernel</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px">
+<sc-for list="{{scenes}}" as="s" hint-placeholder-count="9">
+<div style="aspect-ratio:9/16;border-radius:6px;background:{{s}}"></div>
+</sc-for>
+</div>
+</div>
+</div>
+<span class="lbl">E2 · Feuille « Sources »</span>
+<p class="cap">Modale séparée, ouverte depuis la tuile Sources. Scènes, Conversations, Kernel — mais pas la pellicule. Un choix validé la referme ; on ne peut pas mélanger une story et une photo.</p>
+<p class="src">Features/Kernel/SourcesSheet.swift</p>
+</div>
+
+<!-- E3 systèmes -->
+<div style="display:flex;flex-direction:column;gap:10px;width:300px">
+<div class="ph" style="background:#F2F2F7;color:#111">
+<div style="padding:40px 14px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#007AFF">Annuler</span><b>Photos</b><span style="color:#007AFF;font-weight:600">Ajouter</span></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px">
+<sc-for list="{{photos}}" as="p" hint-placeholder-count="16">
+<div style="aspect-ratio:1;background:{{p}}"></div>
+</sc-for>
+</div>
+<div style="background:#fff;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:12px"><b>Fichiers (app du système)</b><span style="color:#6B7280">iCloud Drive › Documents</span><span>Interview.mp3</span><span>Contrat.pdf</span></div>
+</div>
+</div>
+<span class="lbl">E3 · Sélecteurs du système</span>
+<p class="cap">La photothèque (images et vidéos, 10 au plus) et l'app Fichiers (documents, sons). Deux interfaces Apple, deux sélections. Aucun son n'est trouvable autrement qu'en fouillant Fichiers.</p>
+<p class="src">ComposerOpeningLibrarySheet.swift · .fileImporter</p>
+</div>
+
+<!-- E4 scène -->
+<div style="display:flex;flex-direction:column;gap:10px;width:300px">
+<div class="ph">
+<div style="position:absolute;inset:0;background:linear-gradient(180deg,#3B2A6B,#0B0B14 70%)"></div>
+<div style="position:absolute;left:10px;top:70px;display:flex;flex-direction:column;gap:9px">
+<sc-for list="{{rail}}" as="r" hint-placeholder-count="6">
+<div style="display:flex;align-items:center;gap:8px"><div style="width:32px;height:32px;border-radius:50%;background:{{r.c}}"></div><span style="font-size:10px;color:#E5E7EB">{{r.l}}</span></div>
+</sc-for>
+</div>
+<div style="position:absolute;left:96px;top:72px;right:12px;background:rgba(22,22,36,.95);border-radius:12px;padding:10px;font-size:10px;line-height:1.5;display:flex;flex-direction:column;gap:6px">
+<span><b>Média</b> → photothèque du système</span>
+<span><b>Appui long</b> → « Prendre une photo · Fichier »</span>
+<span><b>Son</b> → feuille Création audio / bibliothèque</span>
+<span><b>Sticker</b> → feuille des stickers</span>
+<span style="color:#FBBF24">Ni Sources, ni Kernel, ni médias des conversations</span>
+</div>
+</div>
+<span class="lbl">E4 · Scène : rail « Ajouter à la scène »</span>
+<p class="cap">Une porte par genre, chacune vers sa propre surface. La scène n'atteint pas les origines que la conversation atteint ; la conversation n'atteint pas les sons que la scène propose.</p>
+<p class="src">ComposerRailCopy.swift · MeeshyComposerHost+Portals.swift</p>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+<div style="background:#fff;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><b style="font-size:13px">6 surfaces</b><p class="cap">Tiroir, Sources, photothèque, Fichiers, feuille son, feuille stickers.</p></div>
+<div style="background:#fff;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><b style="font-size:13px">Sélection non cumulable</b><p class="cap">Une story + une photo + un PDF = trois allers-retours.</p></div>
+<div style="background:#fff;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><b style="font-size:13px">L'audio n'a pas de maison</b><p class="cap">Vocaux reçus, sons de stories et musiques du Kernel ne se retrouvent pas par genre.</p></div>
+<div style="background:#fff;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><b style="font-size:13px">Deux hôtes, deux mondes</b><p class="cap">Conversation et scène n'offrent pas les mêmes origines.</p></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1420,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tiles = [
+      { l: 'Fichier', c: '#38BDF8' }, { l: 'Sources', c: '#3B82F6' }, { l: 'Contact', c: '#5B8DEF' },
+      { l: 'Sondage', c: '#14B8A6' }, { l: 'Position', c: '#10B981' }
+    ];
+    const cs = ['#22D3EE','#EC4899','#6366F1','#F59E0B','#A855F7','#34D399','#F97316','#3B82F6','#818CF8'];
+    const scenes = cs.map((c) => 'linear-gradient(180deg,' + c + ',#1C1C2B)');
+    const photos = cs.concat(cs.slice(0, 7)).map((c) => 'linear-gradient(135deg,' + c + ',#E5E7EB)');
+    const rail = [
+      { l: 'Média', c: '#6366F1' }, { l: 'Son', c: '#A855F7' }, { l: 'Sticker', c: '#F59E0B' },
+      { l: 'Texte', c: 'rgba(255,255,255,.2)' }, { l: 'Lieu', c: 'rgba(255,255,255,.2)' }, { l: 'Fond', c: 'rgba(255,255,255,.2)' }
+    ];
+    return { tiles, scenes, photos, rail };
+  }
+}
+</script>
+</body>
+</html>

@@ -370,7 +370,7 @@ describe('POST /attachments/upload — service error', () => {
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 500 when uploadMultiple throws', async () => {
+  it('rend 500 SANS le texte de l’exception quand uploadMultiple lève (#24770)', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/attachments/upload',
@@ -378,6 +378,8 @@ describe('POST /attachments/upload — service error', () => {
       payload: multipartFileBuffer('photo.jpg', 'image/jpeg', JPEG_HEADER),
     });
     expect(res.statusCode).toBe(500);
+    expect(res.json().error).toBe('Error uploading files');
+    expect(res.body).not.toContain('storage failure');
   });
 
   it('returns 500 with fallback message when error has no message property', async () => {

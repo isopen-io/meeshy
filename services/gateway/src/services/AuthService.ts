@@ -608,11 +608,12 @@ export class AuthService {
    * tant que le propriétaire restait connecté ailleurs, le cas nominal.
    * Émission et butoir de transition : `./auth/session-jwt`.
    */
-  generateToken(user: SocketIOUser, sessionId?: string | null): string {
+  generateToken(user: SocketIOUser, sessionId?: string | null, generation?: number | null): string {
     return signSessionToken({
       user,
       secret: this.jwtSecret,
       sessionId,
+      generation,
       expiresIn: TOKEN_TTL,
     });
   }

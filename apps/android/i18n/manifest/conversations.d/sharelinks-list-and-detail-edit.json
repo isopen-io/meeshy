@@ -36,12 +36,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "conversationCard.expired",
-          "androidName": "conversationCard_expired",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "participantProfile.linkExpires",
           "androidName": "participantProfile_linkExpires",
           "status": "adopted"

@@ -50,13 +50,11 @@ struct ComposerLookFilterChips: View {
                     ForEach(ComposerLookTypeChip.allCases, id: \.self) { type in
                         CallFrameMoodChip(title: ComposerLookFilterCopy.typeName(type), isSelected: filter.type == type) {
                             guard filter.type != type else { return }
-                            HapticFeedback.light()
                             onChange(filter.selecting(type: type))
                         }
                     }
                     ForEach(ComposerLookStripFilterRule.moods(for: filter.type), id: \.self) { mood in
                         CallFrameMoodChip(title: CallFrameCopy.moodName(mood), isSelected: filter.mood == mood) {
-                            HapticFeedback.light()
                             onChange(filter.toggling(mood: mood))
                         }
                     }

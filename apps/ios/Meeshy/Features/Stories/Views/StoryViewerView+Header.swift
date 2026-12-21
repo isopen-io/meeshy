@@ -27,7 +27,7 @@ import MeeshyUI
 /// geste n'est pas disponible (VoiceOver, Switch Control).
 ///
 /// Le même menu pour TOUT lecteur, sa story ou celle d'un autre : la lecture
-/// (plein écran, transcription ▸ langue), « Composer », « Exporter en vidéo »,
+/// (plein écran, transcription ▸ langue), « Composer », « Enregistrer »,
 /// l'action sur la story (signaler, ou supprimer la sienne), puis « Fermer ».
 ///
 /// **Le menu ne double pas le rail** (porteur, #12644). « Envoyer » ouvre la
@@ -47,12 +47,16 @@ nonisolated enum StoryOptionsMenuEntry: Hashable {
     /// hors de Meeshy.
     case share
     case compose
-    /// La feuille d'export au choix de la LANGUE (`StoryExportShareSheet`) :
-    /// une vidéo avec tous les objets de la scène, son intro et sa sortie.
-    case exportVideo
+    /// « Enregistrer » (#22722) : la story rendue avec son
+    /// prélude et son générique de fin, puis la feuille du SYSTÈME aussitôt —
+    /// Enregistrer la vidéo, Messages, AirDrop… Aucune feuille intermédiaire.
+    case save
     /// « Imager » (#13871) : la même vidéo, rangée dans Photos, à la longueur
     /// choisie au-delà d'une minute.
     case imager
+    /// « Ajouter au Kernel » (#22451, G4) : les médias de la story, juste après
+    /// « Enregistrer » — absent sans Kernel disponible ou sans média.
+    case keepInKernel
     case report
     /// #11535 — la modération rend PRIVÉE la story d'un autre, avec un motif.
     case makePrivate
@@ -71,9 +75,9 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
 
     var entries: [StoryOptionsMenuEntry] { sections.flatMap { $0 } }
 
-    /// L'export vidéo est offert sur toute story — comme l'était « Enregistrer »
-    /// (#8823) : le fichier ne quitte l'appareil que par le geste de l'auteur
-    /// de l'export, et la feuille Meeshy garde la loi d'audience du lien.
+    /// « Enregistrer » est offert sur toute story (#8823, #22722) : le fichier ne
+    /// quitte l'appareil que par le geste de celui qui l'enregistre, et la
+    /// feuille Meeshy garde la loi d'audience du lien.
     static func resolve(
         hasStory: Bool,
         isOwnStory: Bool,
@@ -81,7 +85,8 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         canCompose: Bool,
         canRemove: Bool = false,
         isPending: Bool = false,
-        canToggleComments: Bool = false
+        canToggleComments: Bool = false,
+        offersKernel: Bool = false
     ) -> StoryOptionsMenuPlan {
         let reading: [StoryOptionsMenuEntry] = hasAudioTranscript ? [.fullscreen, .transcript] : [.fullscreen]
         guard hasStory else {
@@ -90,7 +95,8 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         guard !isPending else {
             return StoryOptionsMenuPlan(sections: [reading, [.cancelSend], [.close]])
         }
-        let making: [StoryOptionsMenuEntry] = canCompose ? [.share, .compose, .exportVideo, .imager] : [.share, .exportVideo, .imager]
+        let saving: [StoryOptionsMenuEntry] = offersKernel ? [.save, .keepInKernel, .imager] : [.save, .imager]
+        let making: [StoryOptionsMenuEntry] = (canCompose ? [.share, .compose] : [.share]) + saving
         let moderation: [StoryOptionsMenuEntry] = isOwnStory ? [.delete] : (canRemove ? [.report, .makePrivate, .remove] : [.report])
         let acting = (canToggleComments ? [StoryOptionsMenuEntry.commentSettings] : []) + moderation
         return StoryOptionsMenuPlan(sections: [reading, making, acting, [.close]])
@@ -154,9 +160,9 @@ struct StoryHeaderView: View {
     /// Meeshy (#14311), la feuille du système portée par `outgoing`.
     @Binding var sharedContentWrapper: SharedContentWrapper?
 
-    /// « Exporter en vidéo » (#9953) : la feuille d'export au choix
-    /// de la langue, présentée par le lecteur.
-    @Binding var showExportShareSheet: Bool
+    /// « Enregistrer » (#22722) : l'en-tête DEMANDE, le conteneur rend la story
+    /// sous l'anneau du rail puis présente la feuille du système.
+    @Binding var storySaveRequested: Bool
 
     /// `nil` : l'auteur supprime ; un motif : la modération retire (#11151).
     let deleteCurrentStory: (_ reason: String?) -> Void
@@ -168,14 +174,11 @@ struct StoryHeaderView: View {
     let dismissViewer: () -> Void
     let reportStory: @MainActor (_ storyId: String, _ reportType: String, _ reason: String?) async throws -> Void
     /// Toggle mode plein écran (session-scoped) exposé dans le menu hamburger.
-    /// Quand `true`, le chrome est caché par défaut pour la session entière
-    /// jusqu'au prochain toggle. Reseté par le parent quand le viewer se
-    /// ferme — pas de persistance cross-session voulue.
+    /// Quand `true`, le chrome est masqué pour la session entière jusqu'au
+    /// prochain toggle. Reseté par le parent quand le viewer se ferme — pas de
+    /// persistance cross-session voulue. L'en-tête ne pose PAS le chrome : le
+    /// lecteur le dérive de cet état (`StoryReaderChromeLaw`, #21966).
     @Binding var isFullscreenStorySession: Bool
-    /// Visibilité courante du chrome — utilisée pour synchroniser
-    /// instantanément le glissement à l'activation du mode plein écran
-    /// (`isFullscreenStorySession = true` ⇒ `chromeVisible = false`).
-    @Binding var chromeVisible: Bool
 
     /// **L'en-tête DEMANDE, il ne présente pas** (#6085).
     ///
@@ -196,6 +199,9 @@ struct StoryHeaderView: View {
     /// Le menu « … » ouvert fait BOUCLER la story (#9821) : l'en-tête le dit au
     /// lecteur, qui seul survit aux ticks de la barre.
     @Environment(\.storyOptionsMenuPresenceChange) private var optionsMenuPresenceChange: ((Bool) -> Void)?
+    /// « Ajouter au Kernel » (#22451) : l'en-tête DEMANDE, `StoryViewerSheets`
+    /// garde — c'est lui qui tient le flux d'enregistrement.
+    @Environment(\.storyKernelKeep) private var storyKernelKeep: (([MediaSaveRequest]) -> Void)?
 
     /// La cible résolue pour la slide COURANTE. Cachée : l'en-tête est reconstruit à chaque
     /// tick de la barre de progression, et le contenu d'un `Menu` est construit
@@ -242,7 +248,6 @@ struct StoryHeaderView: View {
         HStack(spacing: FullscreenChromeMetrics.barSpacing) {
             if let group = currentGroup {
                 Button {
-                    HapticFeedback.light()
                     selectedProfileUser = .from(storyGroup: group)
                 } label: {
                     // Vue `2f` — l'heure appartient à la ligne du NOM : elle qualifie
@@ -445,8 +450,15 @@ struct StoryHeaderView: View {
             canCompose: composableSlide != nil && demanderComposer != nil,
             canRemove: ContentRemovalPolicy.mayRemovePublication(authoredByViewer: isOwnStory, platformRole: AuthManager.shared.currentUser?.role),
             isPending: StoryHeaderTime.showsPendingClock(for: currentStory),
-            canToggleComments: toggleComments != nil
+            canToggleComments: toggleComments != nil,
+            offersKernel: storyKernelKeep != nil && !storyKernelRequests.isEmpty
+                && KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isAvailable(),
+                                                      isRegistered: KernelEntryAvailability.accountIsRegistered)
         )
+    }
+
+    private var storyKernelRequests: [MediaSaveRequest] {
+        currentStory.map { StoryKernelKeep.requests(for: $0, in: currentGroup, viewerId: AuthManager.shared.currentUser?.id) } ?? []
     }
 
     /// « Envoyer » (#21306) : le ⋯ ouvre la vue d'envoi Meeshy, présentée par
@@ -466,14 +478,10 @@ struct StoryHeaderView: View {
     private func optionsMenuItem(_ entry: StoryOptionsMenuEntry) -> some View {
         switch entry {
         case .fullscreen:
-            // Plein écran (session) : au repos, le chrome suit le mode — caché
-            // s'il est actif, visible sinon ; le touch-and-hold l'inverse.
+            // Plein écran (session) : le lecteur masque le chrome tant qu'il
+            // est actif (`StoryReaderChromeLaw`) ; aucun geste ne le révèle.
             Button {
-                HapticFeedback.light()
                 isFullscreenStorySession.toggle()
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                    chromeVisible = !isFullscreenStorySession
-                }
             } label: {
                 Label(
                     isFullscreenStorySession
@@ -501,7 +509,6 @@ struct StoryHeaderView: View {
             // L'en-tête DEMANDE, le conteneur présente.
             if let cible = composableSlide, let demanderComposer {
                 Button {
-                    HapticFeedback.light()
                     pauseTimer()
                     demanderComposer(cible)
                 } label: {
@@ -513,24 +520,8 @@ struct StoryHeaderView: View {
             if let story = currentStory, let group = currentGroup {
                 sendButton(story: story, group: group)
             }
-        case .exportVideo:
-            // La feuille d'export EXISTANTE, au choix de la langue, présentée
-            // par le lecteur. Posée SUR la story : elle boucle (#9821).
-            Button {
-                HapticFeedback.light()
-                showExportShareSheet = true
-            } label: {
-                Label(String(localized: "story.export.share.title", defaultValue: "Exporter en vidéo", bundle: .main), systemImage: "film")
-            }
-        case .imager:
-            if let story = currentStory {
-                Button {
-                    HapticFeedback.light()
-                    MessageCardExportPresenter.present(ImagerCardRequest.story(story, author: currentGroup.map { StoryExportAuthor.served(from: $0) }, accentColor: currentGroup?.avatarColor ?? MeeshyColors.brandPrimaryHex))
-                } label: {
-                    Label(MessageCardExportMenu.imageLabel, systemImage: MessageCardExportMenu.imageSymbol)
-                }
-            }
+        case .save, .keepInKernel, .imager:
+            savingMenuItem(entry)
         case .report, .makePrivate, .remove, .delete, .cancelSend, .commentSettings:
             actingMenuItem(entry)
         case .close:
@@ -540,6 +531,44 @@ struct StoryHeaderView: View {
                 Label(String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
                       systemImage: FullscreenChromeSymbol.close)
             }
+        }
+    }
+
+    /// Ce que le lecteur GARDE de la story : l'enregistrer, la garder dans le
+    /// Kernel (#22451), l'imager.
+    @ViewBuilder
+    private func savingMenuItem(_ entry: StoryOptionsMenuEntry) -> some View {
+        switch entry {
+        case .save:
+            // L'en-tête DEMANDE (#6085) ; `StoryViewerSheets` rend la story
+            // habillée — prélude, générique de fin —, puis présente la feuille
+            // du système. La story boucle jusque-là (#9821).
+            Button {
+                storySaveRequested = true
+            } label: {
+                Label(String(localized: "story.viewer.action.save", defaultValue: "Enregistrer", bundle: .main),
+                      systemImage: "square.and.arrow.down")
+            }
+        case .imager:
+            if let story = currentStory {
+                Button {
+                    MessageCardExportPresenter.present(ImagerCardRequest.story(story, author: currentGroup.map { StoryExportAuthor.served(from: $0) }, accentColor: currentGroup?.avatarColor ?? MeeshyColors.brandPrimaryHex))
+                } label: {
+                    Label(MessageCardExportMenu.imageLabel, systemImage: MessageCardExportMenu.imageSymbol)
+                }
+            }
+        case .keepInKernel:
+            if let storyKernelKeep {
+                Button {
+                    pauseTimer()
+                    storyKernelKeep(storyKernelRequests)
+                } label: {
+                    Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+                }
+            }
+        case .fullscreen, .transcript, .share, .compose, .report, .makePrivate, .remove,
+             .commentSettings, .delete, .cancelSend, .close:
+            EmptyView()
         }
     }
 
@@ -554,14 +583,12 @@ struct StoryHeaderView: View {
             }
         case .makePrivate:
             Button {
-                HapticFeedback.medium()
                 ContentRemovalPresenter.present(.story, gesture: .makePrivate) { makeCurrentStoryPrivate($0) }
             } label: {
                 Label(ContentModerationGesture.makePrivate.actionLabel, systemImage: ContentModerationGesture.privateSymbol)
             }
         case .remove:
             Button(role: .destructive) {
-                HapticFeedback.medium()
                 ContentRemovalPresenter.present(.story) { deleteCurrentStory($0) }
             } label: {
                 Label(String(localized: "moderation.removal.action", defaultValue: "Retirer", bundle: .main), systemImage: ContentRemovalKind.symbol)
@@ -586,7 +613,7 @@ struct StoryHeaderView: View {
             }
         // Exhaustif, sans `default:` : une entrée nouvelle (#11535 a ajouté
         // `.makePrivate`) ne disparaît plus du menu en silence (#11151).
-        case .fullscreen, .transcript, .share, .compose, .exportVideo, .imager, .close:
+        case .fullscreen, .transcript, .share, .compose, .save, .keepInKernel, .imager, .close:
             EmptyView()
         }
     }
@@ -598,7 +625,6 @@ struct StoryHeaderView: View {
     private var transcriptMenuContent: some View {
         if showAudioTranscript {
             Button {
-                HapticFeedback.light()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = false }
             } label: {
                 Label(String(localized: "story.viewer.transcript.hide", defaultValue: "Masquer la transcription", bundle: .main),
@@ -608,7 +634,6 @@ struct StoryHeaderView: View {
         if transcriptMenu.languages.isEmpty {
             if !showAudioTranscript {
                 Button {
-                    HapticFeedback.light()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = true }
                 } label: {
                     Label(String(localized: "story.viewer.transcript.show", defaultValue: "Afficher la transcription", bundle: .main),
@@ -618,7 +643,6 @@ struct StoryHeaderView: View {
         } else {
             ForEach(transcriptMenu.languages) { language in
                 Button {
-                    HapticFeedback.light()
                     // La langue déjà servie s'affiche sans rien changer d'autre :
                     // seule une AUTRE langue fait basculer toute la story.
                     if !StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
@@ -657,7 +681,6 @@ struct StoryHeaderView: View {
 /// canvas, jamais l'un sans l'autre.
 enum StoryGlobalMute {
     static func toggle(_ isMuted: Binding<Bool>) {
-        HapticFeedback.light()
         isMuted.wrappedValue.toggle()
         NotificationCenter.default.post(
             name: isMuted.wrappedValue ? .storyComposerMuteCanvas : .storyComposerUnmuteCanvas,

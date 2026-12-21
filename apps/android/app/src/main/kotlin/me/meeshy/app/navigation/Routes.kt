@@ -108,8 +108,8 @@ object Routes {
     const val POST_DETAIL = "feed/post/{${PostDetailViewModel.POST_ID_ARG}}?${PostDetailViewModel.SHOW_COMMENTS_ARG}={${PostDetailViewModel.SHOW_COMMENTS_ARG}}&${PostDetailViewModel.COMMENT_ID_ARG}={${PostDetailViewModel.COMMENT_ID_ARG}}&${PostDetailViewModel.PARENT_COMMENT_ID_ARG}={${PostDetailViewModel.PARENT_COMMENT_ID_ARG}}"
 
     /**
-     * The receiving half of [PostShareLink]: the canonical `/feeds/post/{id}` link every
-     * client shares, and the legacy `/post/{id}` the gateway's tracked links still mint —
+     * The receiving half of [PostShareLink]: the canonical `/post/{id}` link every client
+     * shares (#22422), and the former `/feeds/post/{id}` shape links already sent still carry —
      * on both hosts. Before these, a shared post link opened the browser, never the app.
      */
     val POST_SHARE_DEEP_LINKS: List<String> =
@@ -123,14 +123,6 @@ object Routes {
     val REEL_SHARE_DEEP_LINKS: List<String> =
         listOf(PostShareLink.WEB_HOST, PostShareLink.WWW_HOST).map { host -> "https://$host/reel/{seed}" }
 
-    /**
-     * Le lien d'une story (`/story/{id}`, `/stories/{id}`) : une story est un post du meme espace d'identifiants, donc
-     * l'ouverture connectee est le detail du post — comme iOS quand la story a expire ou n'est pas dans le plateau.
-     */
-    val STORY_SHARE_DEEP_LINKS: List<String> =
-        listOf(PostShareLink.WEB_HOST, PostShareLink.WWW_HOST).flatMap { host ->
-            listOf("story", "stories").map { segment -> "https://$host/$segment/{${PostDetailViewModel.POST_ID_ARG}}" }
-        }
     const val CALLS = "calls"
     const val CONTACTS = "contacts"
     const val CONTACTS_DISCOVER = "contacts/discover"
@@ -150,6 +142,10 @@ object Routes {
     const val PACK_SHOP = "settings/packs"
     /** Lien profond de la Boutique (iOS `meeshy://settings/packs?domaine=…&pack=…`) ; `domaine` alimente l'argument `domain`. */
     const val PACK_SHOP_DEEP_LINK = "meeshy://$PACK_SHOP?domaine={domain}&pack={pack}"
+    /** La fiche d'un créateur de packs (#24018) : la seule porte de ses boutiques. */
+    const val PUBLISHER = "settings/publishers/{slug}"
+    /** Une boutique d'un créateur : `stickers`, `decorations` ou `achievements`. */
+    const val PUBLISHER_SHOP = "settings/publishers/{slug}/shops/{shop}"
     const val PRIVACY = "settings/privacy"
     const val ACTIVE_SESSIONS = "settings/sessions"
     const val ENCRYPTED_DEVICES = "settings/encrypted-devices"
@@ -241,8 +237,10 @@ object Routes {
     fun packShop(domain: String? = null, pack: String? = null): String =
         listOfNotNull(domain?.let { "domain=${Uri.encode(it)}" }, pack?.let { "pack=${Uri.encode(it)}" })
             .joinToString("&").let { query -> if (query.isEmpty()) PACK_SHOP else "$PACK_SHOP?$query" }
-    fun call(conversationId: String, peerName: String, isVideo: Boolean): String =
-        CallRoute.path(conversationId, peerName, isVideo)
+    fun publisher(slug: String): String = "settings/publishers/${Uri.encode(slug)}"
+    fun publisherShop(slug: String, shop: String): String = "settings/publishers/${Uri.encode(slug)}/shops/${Uri.encode(shop)}"
+    fun call(conversationId: String, peerName: String, isVideo: Boolean, isGroupConversation: Boolean = false): String =
+        CallRoute.path(conversationId, peerName, isVideo, isGroupConversation)
 }
 
 /** La porte « nouvelle story » : l'hôte unique ouvert sur la caméra/scène, jamais l'ancien écran seul. */

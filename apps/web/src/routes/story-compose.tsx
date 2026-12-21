@@ -89,7 +89,8 @@ import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
 import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
-import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { StudioAddPanel } from '@/routes/story-compose-add';
 import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
@@ -340,6 +341,9 @@ function StoryStudio({
   const [backgroundEdit, setBackgroundEdit] = useState<StudioBackgroundEdit | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [postTextOpen, setPostTextOpen] = useState(false);
+  /** Le panneau de la porte « Ajouter » (#23033), et la caméra qu'il ouvre : sa prise se POSE au lieu de remplacer le fond. */
+  const [addOpen, setAddOpen] = useState(false);
+  const cameraAdds = useRef(false);
   /** La prise de la caméra de la barre (#9123) — rendue telle quelle si l'auteur n'y touche pas. */
   const takenRef = useRef<File | null>(null);
   /** Les pièces du message posées en scènes (#9126) — et la page de chacune. */
@@ -411,7 +415,7 @@ function StoryStudio({
     [],
   );
 
-  const { place, importMedia } = studioPlacer({
+  const { place, importMedia, add } = studioPlacer({
     latest: latestDraft,
     edit,
     setDraft,
@@ -816,10 +820,12 @@ function StoryStudio({
     ...(retouching ? { maxFilmMs: CAPTURED_VIDEO_MAX_MS } : {}),
     onTake: (file) => {
       takenRef.current = file;
-      place('visual', file);
+      if (cameraAdds.current) (setAddOpen(false), add([file]));
+      else place('visual', file);
     },
     ...(cameraEngine !== undefined ? { engine: cameraEngine } : {}),
   });
+  const cameraToAdd = () => ((cameraAdds.current = true), quick.retake());
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
@@ -851,7 +857,7 @@ function StoryStudio({
         setEditingId(null);
         backgroundTools.enter(null);
       },
-      onRetake: quick.retake,
+      onRetake: () => ((cameraAdds.current = false), quick.retake()),
       onForward: () => {
         forgetUpload(page.id, 'visual');
         edit(withBackgroundForward);
@@ -932,7 +938,7 @@ function StoryStudio({
             {animatedToggle}
           </div>
         ) : (
-          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} hidden={!chrome.leadingRail} {...(retouching ? {} : { onImport: importMedia, onCamera: quick.retake })}>
+          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} hidden={!chrome.leadingRail} {...(retouching ? {} : { add: { open: addOpen && !publishing, onToggle: () => setAddOpen((open) => !open), onCamera: cameraToAdd } })}>
             {/* L'ÉCLAIR puis le CADRE, après les portes (#8713). */}
             {retouching ? null : animatedToggle}
             {page.background !== null ? (
@@ -1075,22 +1081,10 @@ function StoryStudio({
           </div>
         ) : null}
         {retouching ? (
-          <div data-story-socle-row className={`flex items-center justify-end gap-2.5 pb-3 ${chrome.socleRow ? '' : 'hidden'}`}>
-            {retouchFailed ? (
-              <p role="alert" className="flex-1 text-caption" style={{ color: 'var(--color-error)' }}>
-                {translate(lang, 'story.studio.retouch.failed')}
-              </p>
-            ) : null}
-            <button
-              type="button"
-              data-story-retouch-done
-              disabled={finishing}
-              onClick={() => void finishRetouch()}
-              className="h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
-            >
-              {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
-            </button>
+          <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
+        ) : addOpen && !publishing ? (
+          <div className="pb-3">
+            <StudioAddPanel lang={lang} onAdd={add} onCamera={cameraToAdd} onClose={() => setAddOpen(false)} />
           </div>
         ) : postTextOpen && kind === 'POST' ? (
           <div className="pb-3">

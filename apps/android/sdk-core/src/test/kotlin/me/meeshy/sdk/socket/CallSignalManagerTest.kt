@@ -8,6 +8,7 @@ import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallJoinResult
@@ -248,6 +249,16 @@ class CallSignalManagerTest {
         managerAndSocket.first.endedCalls.test {
             deliver(handlers, "call:missed", """{"callId":"c8"}""")
             assertThat(awaitItem()).isEqualTo(CallEndedSignal("c8", CallEvent.RingTimeout))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a force-leave frame republishes an identity-carrying RemoteHangUp on endedCalls`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.endedCalls.test {
+            deliver(handlers, "call:force-leave", """{"callId":"c9","reason":"removed"}""")
+            assertThat(awaitItem()).isEqualTo(CallEndedSignal("c9", CallEvent.RemoteHangUp))
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -511,6 +522,57 @@ class CallSignalManagerTest {
     }
 
     @Test
+    fun `the ring join waits 6 seconds for its ack where the answer join waits 5`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val ack = slot<(Array<Any>) -> Unit>()
+        every { socket.emit("call:join", any(), capture(ack)) } returns Unit
+
+        val answerJoin = async { manager.emitJoinAwaitingAck("call-9") }
+        val ringJoin = async { manager.emitRingJoinAwaitingAck("call-9") }
+        runCurrent()
+        advanceTimeBy(5_001)
+        runCurrent()
+
+        assertThat(answerJoin.isCompleted).isTrue()
+        assertThat(ringJoin.isCompleted).isFalse()
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertThat(ringJoin.await()).isInstanceOf(CallJoinResult.Failure::class.java)
+    }
+
+    @Test
+    fun `the ring join declares itself with the additive onRing marker that an older gateway drops`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:join", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true,"data":{"iceServers":[]}}""")))
+        }
+
+        val result = manager.emitRingJoinAwaitingAck("call-9")
+
+        assertThat(result).isInstanceOf(CallJoinResult.Success::class.java)
+        assertThat(payload.captured.getString("callId")).isEqualTo("call-9")
+        assertThat(payload.captured.getBoolean("onRing")).isTrue()
+    }
+
+    @Test
+    fun `the answer join carries no ring marker so the gateway reads it as the pickup`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:join", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true,"data":{"iceServers":[]}}""")))
+        }
+
+        manager.emitJoinAwaitingAck("call-9")
+
+        assertThat(payload.captured.keys().asSequence().toList()).containsExactly("callId")
+    }
+
+    @Test
     fun `an initiate whose socket never connects times out fast without emitting`() = runTest {
         val state = MutableStateFlow(SocketConnectionState.DISCONNECTED)
         val (managerAndSocket, _) = managerWithHandlers(state)
@@ -555,6 +617,38 @@ class CallSignalManagerTest {
     }
 
     // --- Outbound: the WebRTC-plumbing emits (iOS payload-key parity) ---
+
+    @Test
+    fun `clearStaleLines emits force-leave by conversation then waits 250 ms`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+
+        val settled = async { manager.clearStaleLines("conv-7") }
+        runCurrent()
+
+        verify(exactly = 1) { socket.emit("call:force-leave", capture(payload)) }
+        assertThat(payload.captured.getString("conversationId")).isEqualTo("conv-7")
+        assertThat(settled.isCompleted).isFalse()
+        testScheduler.advanceTimeBy(250L)
+        runCurrent()
+        assertThat(settled.isCompleted).isTrue()
+    }
+
+    @Test
+    fun `a pre-flight on a socket that is down holds call initiate back by the settle only, never by a second connect wait`() = runTest {
+        val state = MutableStateFlow(SocketConnectionState.DISCONNECTED)
+        val (managerAndSocket, _) = managerWithHandlers(state)
+        val (manager, socket) = managerAndSocket
+
+        val settled = async { manager.clearStaleLines("conv-7") }
+        runCurrent()
+
+        verify(exactly = 1) { socket.emit("call:force-leave", any()) }
+        testScheduler.advanceTimeBy(250L)
+        runCurrent()
+        assertThat(settled.isCompleted).isTrue()
+    }
 
     @Test
     fun `emitRequestIceServers sends call request-ice-servers with the callId payload`() {
@@ -757,5 +851,67 @@ class CallSignalManagerTest {
             assertThat(awaitItem()).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    // --- L'offre et la réponse SDP acquittées (#24460, iOS `emitCallSignalWithAck`, 3 s) ---
+
+    @Test
+    fun `an acknowledged offer resolves true and carries its epoch on call signal`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:signal", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true}""")))
+        }
+
+        val acked = manager.emitOfferAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 2)
+
+        assertThat(acked).isTrue()
+        assertThat(payload.captured.getString("callId")).isEqualTo("call-9")
+        val signal = payload.captured.getJSONObject("signal")
+        assertThat(signal.getString("type")).isEqualTo("offer")
+        assertThat(signal.getString("to")).isEqualTo("peer")
+        assertThat(signal.getInt("negotiationId")).isEqualTo(2)
+    }
+
+    @Test
+    fun `an answer an older gateway never acknowledges resolves false after its budget`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+
+        val acked = manager.emitAnswerAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 0)
+
+        assertThat(acked).isFalse()
+        verify(exactly = 1) { socket.emit("call:signal", match { it.getJSONObject("signal").getString("type") == "answer" }, any()) }
+    }
+
+    @Test
+    fun `a refused signal resolves false`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        every { socket.emit("call:signal", any(), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":false,"error":{"code":"RATE_LIMITED"}}""")))
+        }
+
+        assertThat(manager.emitOfferAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 0)).isFalse()
+    }
+
+    @Test
+    fun `an offer placed while the socket reconnects leaves once it is back instead of being lost`() = runTest {
+        val state = MutableStateFlow(SocketConnectionState.CONNECTING)
+        val (managerAndSocket, _) = managerWithHandlers(state)
+        val (manager, socket) = managerAndSocket
+        every { socket.emit("call:signal", any(), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true}""")))
+        }
+
+        val pending = async { manager.emitOfferAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 0) }
+        runCurrent()
+        verify(exactly = 0) { socket.emit("call:signal", any(), any()) }
+
+        state.value = SocketConnectionState.CONNECTED
+
+        assertThat(pending.await()).isTrue()
+        verify(exactly = 1) { socket.emit("call:signal", any(), any()) }
     }
 }

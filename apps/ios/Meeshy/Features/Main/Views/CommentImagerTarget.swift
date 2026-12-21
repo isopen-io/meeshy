@@ -57,24 +57,26 @@ struct CommentImagerTarget {
 }
 
 struct CommentImagerButton: View {
-    let target: CommentImagerTarget
+    /// Sur le tas : la cible porte le commentaire, sa racine, ses réponses et le post, et le bouton vit dans CHAQUE
+    /// rangée de commentaire — le code générique de SwiftUI réserve la taille de la vue sur la pile (#24909).
+    @Indirect var target: CommentImagerTarget
     var glyphSize: CGFloat = 14
     var tint: Color = .secondary
 
     var body: some View {
-        if target.canImagine, let request = target.ownRequest {
+        if target.canImagine {
+            let target = target
             ImagerWandButton(
                 hint: String(localized: "comment.imager.hint", defaultValue: "Fait de ce commentaire une carte image.", bundle: .main),
                 glyphSize: glyphSize,
                 tint: tint,
-                action: { Self.present(request) },
-                quick: MessageCardExportMenu.hasDefaultFormat ? { Self.present(request.quickly) } : nil
+                action: { target.ownRequest.map(Self.present) },
+                quick: MessageCardExportMenu.hasDefaultFormat ? { target.ownRequest.map { Self.present($0.quickly) } } : nil
             )
         }
     }
 
     private static func present(_ request: MessageCardExportRequest) {
-        HapticFeedback.light()
         MessageCardExportPresenter.present(request)
     }
 }

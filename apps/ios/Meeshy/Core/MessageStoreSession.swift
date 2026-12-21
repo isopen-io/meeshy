@@ -26,8 +26,16 @@ nonisolated final class MessageStoreSession: Sendable {
         self.key = key
         self.path = database.path
         self.database = database
-        self.messagePersistence = MessagePersistenceActor(dbWriter: database.pool, currentUserId: key?.userId)
+        self.messagePersistence = MessagePersistenceActor(
+            dbWriter: database.pool, currentUserId: key?.userId, conversationSeals: Self.rememberedConversationSeals
+        )
         self.feedPersistence = FeedPersistenceActor(dbWriter: database.pool)
+    }
+
+    /// La mémoire du compte : cet appareil a-t-il vu cette conversation chiffrée de bout en bout (#24408) ? Ce que
+    /// la passerelle annonce en clair n'y atteint aucun message (`ServedSignalAdmission`).
+    static let rememberedConversationSeals: ServedSignalAdmission.ConversationSeals = { conversationId in
+        EndToEndRegimeMemory.shared.resolve(conversationId: conversationId, served: .serverReadable).isEndToEnd
     }
 
     var diagnostics: DatabaseInitDiagnostics { database.diagnostics }

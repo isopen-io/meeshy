@@ -37,6 +37,6 @@
     <string name="map_share_replace_message">Un autre appareil montre un point choisi. La tienne le remplacera.</string>
     <string name="map_share_replace_confirm">Montrer ma position réelle</string>
     <string name="map_share_replace_keep">Garder le point choisi</string>
-    <string name="map_zone_title">Publications de cette zone</string>
+    <string name="map_zone_title">Dans cette zone</string>
     <string name="map_zone_open">Ouvrir les publications de cette zone</string>
 </resources>

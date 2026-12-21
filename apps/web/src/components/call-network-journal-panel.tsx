@@ -33,6 +33,7 @@ const PROFILE = {
   wifi: 'call.quality.profile.wifi',
   cellular: 'call.quality.profile.cellular',
   economy: 'call.quality.profile.economy',
+  degraded: 'call.quality.profile.degraded',
 } as const satisfies Record<DataProfile, string>;
 
 const END = {

@@ -53,10 +53,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "data_export_info_body",
-          "status": "android-only"
-        },
-        {
           "androidName": "data_storage_cache_question",
           "status": "android-only"
         },
@@ -102,10 +98,6 @@
         },
         {
           "androidName": "pack_shop_state_embedded",
-          "status": "android-only"
-        },
-        {
-          "androidName": "privacy_encryption_status_soon",
           "status": "android-only"
         },
         {
@@ -289,10 +281,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "settings_notif_more_options",
-          "status": "android-only"
-        },
-        {
           "androidName": "privacy_save_media",
           "status": "android-only"
         },
@@ -386,14 +374,6 @@
         },
         {
           "androidName": "settings_security_orientation",
-          "status": "android-only"
-        },
-        {
-          "androidName": "settings_share_links_orientation",
-          "status": "android-only"
-        },
-        {
-          "androidName": "settings_tools_progression_orientation",
           "status": "android-only"
         },
         {

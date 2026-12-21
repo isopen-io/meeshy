@@ -1,0 +1,131 @@
+import AVFoundation
+import XCTest
+@testable import Meeshy
+
+/// L'affiche d'une vidéo du Kernel (#23119) : tirée du clair EN MÉMOIRE, jamais écrite, scellée ensuite avec le
+/// manifeste comme la vignette d'une image.
+final class KernelVideoPosterTests: XCTestCase {
+
+    func test_video_givesAJPEGPoster_atMost256Pixels() async throws {
+        let data = try await Self.tinyMovie()
+        let poster = await KernelVideoPoster.make(from: data, mimeType: "video/mp4")
+        let image = try XCTUnwrap(poster.flatMap(UIImage.init(data:)), "une vidéo lisible a son affiche")
+        XCTAssertLessThanOrEqual(max(image.size.width, image.size.height) * image.scale, 256)
+        XCTAssertEqual(poster?.prefix(3), Data([0xFF, 0xD8, 0xFF]), "l'affiche est un JPEG, comme la vignette d'une image")
+    }
+
+    func test_notAVideo_orUnreadable_givesNoPoster() async {
+        let notVideo = await KernelVideoPoster.make(from: Data("bonjour".utf8), mimeType: "application/pdf")
+        XCTAssertNil(notVideo)
+        let broken = await KernelVideoPoster.make(from: Data(repeating: 7, count: 512), mimeType: "video/mp4")
+        XCTAssertNil(broken)
+    }
+
+    func test_thumbnailFor_aVideoIncoming_isItsPoster_andAnImageKeepsItsVignette() async throws {
+        let movie = try await Self.tinyMovie()
+        let videoThumb = await KernelThumbnail.make(from: movie, mimeType: "video/mp4", existing: nil)
+        XCTAssertNotNil(videoThumb)
+        let kept = Data([1, 2, 3])
+        let already = await KernelThumbnail.make(from: movie, mimeType: "video/mp4", existing: kept)
+        XCTAssertEqual(already, kept, "une vignette déjà faite ne se refait pas")
+    }
+
+    /// L'affiche ne lit qu'une partie de la vidéo (#25159) : l'en-tête, l'index et la première image. Le chargeur
+    /// sert par tranches et AVFoundation annule la demande dès qu'il a ce qu'il lui faut — l'ancien chargeur
+    /// recopiait la vidéo entière à chaque affiche.
+    func test_poster_ofAVideoOfSeveralMegabytes_readsOnlyAPartOfIt() async throws {
+        let data = try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000)
+        XCTAssertGreaterThan(data.count, 16 * KernelMemoryResourceLoader.chunk, "le témoin vaut de nombreuses tranches")
+        let poster = await KernelVideoPoster.poster(from: data, mimeType: "video/mp4")
+        let result = try XCTUnwrap(poster)
+        XCTAssertEqual(result.poster.prefix(3), Data([0xFF, 0xD8, 0xFF]))
+        XCTAssertLessThan(result.servedBytes, data.count / 2, "servi \(result.servedBytes) sur \(data.count) octets")
+    }
+
+    /// Une demande « jusqu'à la fin » est servie par FENÊTRE, puis close : AVFoundation redemande la suite s'il en
+    /// a besoin. Sur iOS 26.1, il n'annulait pas la première demande avant d'aller lire l'index en fin de fichier,
+    /// et le chargeur poussait la vidéo entière (24,9 Mo servis sur 24,9 Mo). Une plage explicite reste servie
+    /// telle quelle.
+    func test_servedEnd_ofAnOpenEndedRequest_stopsAtTheWindow() {
+        let count = 40 * KernelMemoryResourceLoader.chunk
+        let window = KernelMemoryResourceLoader.window
+        XCTAssertEqual(KernelMemoryResourceLoader.servedEnd(start: 0, requestedLength: count, toEnd: true, count: count),
+                       window)
+        XCTAssertEqual(KernelMemoryResourceLoader.servedEnd(start: count - 10, requestedLength: 2, toEnd: true, count: count),
+                       count, "une fenêtre ne dépasse jamais la fin du média")
+        XCTAssertEqual(KernelMemoryResourceLoader.servedEnd(start: 100, requestedLength: 3 * window, toEnd: false, count: count),
+                       100 + 3 * window, "une plage explicite est servie entière")
+        XCTAssertLessThan(window, count / 2)
+    }
+
+    /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).
+    static func tinyMovie() async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 32, AVVideoHeightKey: 32
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 32, kCVPixelBufferHeightKey as String: 32
+        ])
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<10 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 32, 32, kCVPixelFormatType_32BGRA, nil, &buffer)
+            guard let buffer else { throw URLError(.cannotCreateFile) }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            memset(CVPixelBufferGetBaseAddress(buffer), Int32(frame * 20), CVPixelBufferGetDataSize(buffer))
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        return try Data(contentsOf: url)
+    }
+}
+
+/// Hors de la classe de test : une méthode statique `async` à paramètres `Int` d'une sous-classe d'`XCTestCase`
+/// reçoit un thunk Objective-C, et sa génération fait planter le compilateur Swift 6.2.1 de la CI.
+enum KernelNoiseMovie {
+    /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul.
+    static func make(side: Int, frames: Int, bitRate: Int) async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitRate],
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: side, kCVPixelBufferHeightKey as String: side,
+        ])
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        var seed: UInt32 = 0x9E37_79B9
+        for frame in 0..<frames {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, side, side, kCVPixelFormatType_32BGRA, nil, &buffer)
+            guard let buffer else { throw URLError(.cannotCreateFile) }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let words = CVPixelBufferGetDataSize(buffer) / 4
+            let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt32.self)
+            for index in 0..<words {
+                seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5
+                base?[index] = seed
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        return try Data(contentsOf: url)
+    }
+}

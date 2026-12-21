@@ -57,6 +57,9 @@ object IncomingCallChoices {
 /** Le glyphe de « Répondre » (P17.11). */
 enum class IncomingAcceptGlyph { Video, Phone }
 
+/** La légende du bouton vert : « Accepter » sur l'écran audio, « Répondre » sur la vue P17 (iOS `IncomingCallLayout.AcceptCaption`). */
+enum class IncomingAcceptCaption { Accept, Answer }
+
 /** La disposition de l'écran entrant : la vue P17 pour un appel vidéo, l'écran livré (#8480) pour un appel audio, que la planche ne redessine pas. */
 enum class IncomingCallLayout {
     Audio,
@@ -71,6 +74,9 @@ enum class IncomingCallLayout {
 
     /** P17.10 — sur la vue P17, les légendes des boutons ronds sont blanches ; l'écran audio garde les légendes teintées (iOS `whiteCaptions`). */
     val whiteCaptions: Boolean get() = this == VideoPreview
+
+    /** La légende du bouton vert (iOS `acceptCaption`). */
+    val acceptCaption: IncomingAcceptCaption get() = if (this == VideoPreview) IncomingAcceptCaption.Answer else IncomingAcceptCaption.Accept
 
     companion object {
         fun of(isVideoCall: Boolean): IncomingCallLayout = if (isVideoCall) VideoPreview else Audio

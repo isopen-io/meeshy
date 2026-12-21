@@ -22,9 +22,11 @@
  *     continuent d'augmenter à chaque seconde ;
  *  5. le réseau revient : les pastilles s'effacent, les images reviennent chez
  *     le pair, l'audio n'a jamais cessé ;
- *  6. les alertes du pair : `call:quality-alert` dit « la connexion de Nadia
- *     Benali est instable », `call:screen-capture-alert` est une ALERTE
- *     (`role="alert"`) qui s'efface quand la capture cesse ;
+ *  6. les alertes du pair : `call:quality-alert` pose une pastille dont le nom
+ *     accessible dit « la connexion de Nadia Benali est instable »,
+ *     `call:screen-capture-alert` est une ALERTE (`role="alert"`) qui dit
+ *     « Nadia Benali enregistre l’écran » (#24123) et s'efface quand la
+ *     capture cesse ;
  *  7. au raccroché, `call:analytics` part avec le codec RÉELLEMENT négocié,
  *     une répartition de qualité qui somme à 1 et `platform: 'web'` ;
  *  8. aucune erreur de page.
@@ -42,6 +44,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 const served = await startDistServer(DIST, { serviceWorker: false });
@@ -151,6 +154,7 @@ try {
       // ------------------------------------------------ 2. l'indicateur et son détail
       check(await appears(page, INDICATOR), `${label} : l'indicateur de qualité paraît dans l'en-tête`);
       const indicator = page.locator(INDICATOR);
+      await auRepos(page);
       const box = await indicator.boundingBox();
       check(box !== null && box.width >= TAP_FLOOR && box.height >= TAP_FLOOR, `${label} : l'indicateur fait au moins ${TAP_FLOOR} (${JSON.stringify(box && [Math.round(box.width), Math.round(box.height)])})`);
       const name = (await indicator.getAttribute('aria-label')) ?? '';
@@ -165,6 +169,7 @@ try {
       check(inViewport(await page.locator('[data-call-quality-detail]').boundingBox(), width, height), `${label} : le détail tient dans l'écran`);
       await capture(page, `detail-${width}x${height}`);
       const close = page.locator('[data-call-quality-close]');
+      await auRepos(page);
       const closeBox = await close.boundingBox();
       check(closeBox !== null && closeBox.width >= TAP_FLOOR && closeBox.height >= TAP_FLOOR, `${label} : « Fermer » fait au moins ${TAP_FLOOR}`);
       await close.click();
@@ -177,7 +182,7 @@ try {
 
         // ------------------------------------------------ 4. le réseau se dégrade
         await network(page, 'bad');
-        check(await appears(page, '[data-call-pill="poor-network"]', 8000), `${label} : réseau dégradé — la pastille « Connexion instable » paraît`);
+        check(await appears(page, '[data-call-pill="weak-network"]', 8000), `${label} : réseau dégradé — la pastille « Connexion instable » paraît`);
         check((await indicator.getAttribute('data-call-quality')) === 'poor', `${label} : l'indicateur passe au niveau faible`);
         const frozen = await whileAudioFlows(page, () => page.$('[data-call-banner-stack] [data-call-video-notice="reduced"]').then((el) => el !== null), 15_000);
         check(frozen.reached, `${label} : un lien mauvais tenu GÈLE la vidéo (« Vidéo réduite » dans la pile du haut, #18227)`);
@@ -214,12 +219,12 @@ try {
         // ------------------------------------------------ 6. les alertes du pair
         await page.evaluate(() => window.__meeshyFixtureCallPeer?.alertQuality());
         check(await appears(page, '[data-call-alert="weak-network"]'), `${label} : call:quality-alert s'affiche`);
-        const weak = await page.$eval('[data-call-alert="weak-network"]', (el) => el.textContent ?? '').catch(() => '');
-        check(weak === `La connexion de ${PEER_NAME} est instable`, `${label} : l'alerte nomme le pair (« ${weak} »)`);
+        const weak = await page.$eval('[data-call-alert="weak-network"]', (el) => el.getAttribute('aria-label') ?? '').catch(() => '');
+        check(weak === `La connexion de ${PEER_NAME} est instable`, `${label} : la pastille de l'alerte nomme le pair à qui ne la voit pas (« ${weak} »)`);
         await page.evaluate(() => window.__meeshyFixtureCallPeer?.capture(true));
         check(await appears(page, '[role="alert"][data-call-alert="capturing"]'), `${label} : call:screen-capture-alert est annoncé comme une ALERTE`);
         const capturing = await page.$eval('[data-call-alert="capturing"]', (el) => el.textContent ?? '').catch(() => '');
-        check(capturing === `${PEER_NAME} capture l’écran de l’appel`, `${label} : l'alerte de capture nomme le pair (« ${capturing} »)`);
+        check(capturing === `${PEER_NAME} enregistre l’écran`, `${label} : l'alerte de capture nomme le pair (« ${capturing} »)`);
         await capture(page, 'alertes');
         const overlaps = await page.evaluate(() => {
           const capsule = document.querySelector('[data-call-alert="capturing"]')?.getBoundingClientRect();

@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 
 // ============================================================================
 // MARK: - RecentMediaAsset
@@ -22,6 +23,15 @@ nonisolated struct RecentMediaAsset {
 
     let assetId: String
     let payload: Payload
+
+    /// Des médias résolus que personne ne prendra : la copie temporaire d'une
+    /// vidéo ne reste pas en clair dans `tmp`.
+    static func discardTemporaryCopies(_ assets: [RecentMediaAsset]) {
+        assets.forEach {
+            guard case .video(let file) = $0.payload else { return }
+            FileManager.default.removeItemLogging(at: file, context: "recent-media kernel temporary cleanup")
+        }
+    }
 }
 
 // ============================================================================
@@ -126,11 +136,12 @@ nonisolated enum RecentMediaCachingWindow {
     static let rowsBefore = 2
     static let rowsAfter = 4
 
-    static func ids(around id: String, in ids: [String], columns: Int) -> [String] {
-        guard let index = ids.firstIndex(of: id) else { return [] }
-        let lower = max(0, index - rowsBefore * columns)
-        let upper = min(ids.count, index + (rowsAfter + 1) * columns)
-        return Array(ids[lower..<upper])
+    /// La même fenêtre en RANGS de la pellicule (#25155) : la grille ne lit
+    /// que ces rangs, jamais la liste entière.
+    static func ranks(around rank: Int, count: Int, columns: Int) -> Range<Int> {
+        guard (0..<count).contains(rank) else { return 0..<0 }
+        let width = max(1, columns)
+        return max(0, rank - rowsBefore * width)..<min(count, rank + (rowsAfter + 1) * width)
     }
 
     static func delta(from previous: [String], to next: [String]) -> Delta {

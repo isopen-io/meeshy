@@ -13,6 +13,7 @@
  * Source de vérité TS ; les miroirs Swift (`MeeshySDK/.../Relations`) et Kotlin
  * (`core/model/.../relation`) arrivent avec la loi d'accès.
  */
+import type { ServedProfileDecorItem } from './profile-decor.js';
 
 export const RELATION_LEVELS = ['PUBLIC', 'COMMUNITY', 'ACQUAINTANCE', 'FRIEND', 'CLOSE', 'BLOOD'] as const;
 
@@ -216,3 +217,18 @@ export type RelationLinkView = {
   };
   readonly eligibleFor: 'CLOSE' | 'BLOOD' | null;
 };
+
+/**
+ * L'identité PUBLIQUE d'une personne de mes cercles (#19401), servie par `GET /relations?expand=identity` :
+ * la forme publique d'un résumé de personne — jamais la présence, le pays, le fuseau ni un champ voisin.
+ * `avatarRing` est le contour ÉQUIPÉ résolu au registre (`null` : aucun), comme `profileDecor.avatarRing`.
+ */
+export type RelationLinkIdentity = {
+  readonly username: string;
+  readonly displayName: string | null;
+  readonly avatar: string | null;
+  readonly avatarRing: ServedProfileDecorItem | null;
+};
+
+/** Un lien de `GET /relations?expand=identity` : le lien d'avant, plus `identity` (additif, jamais sans `expand`). */
+export type RelationLinkWithIdentity = RelationLinkView & { readonly identity?: RelationLinkIdentity };

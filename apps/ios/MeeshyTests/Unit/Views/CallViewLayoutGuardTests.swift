@@ -138,7 +138,7 @@ final class CallViewLayoutGuardTests: XCTestCase {
             "répond 0 dans un sous-arbre qui ignore la safe area."
         )
         XCTAssertEqual(
-            source.components(separatedBy: ".padding(.top, Self.chromeTopInset)").count - 1, 1,
+            source.components(separatedBy: ".padding(.top, topInset)").count - 1 + source.components(separatedBy: ".padding(.top, Self.chromeTopInset)").count - 1, 1,
             "Une seule rangée de chrome haut (Réduire, Conversation, puce durée) " +
             "porte l'encart — une seconde rangée se désalignerait d'elle (#8394)."
         )

@@ -37,6 +37,6 @@
     <string name="map_share_replace_message">Un altro dispositivo mostra un punto scelto. La tua lo sostituirà.</string>
     <string name="map_share_replace_confirm">Mostra la mia posizione reale</string>
     <string name="map_share_replace_keep">Mantieni il punto scelto</string>
-    <string name="map_zone_title">Pubblicazioni di questa zona</string>
+    <string name="map_zone_title">In questa zona</string>
     <string name="map_zone_open">Apri le pubblicazioni di questa zona</string>
 </resources>

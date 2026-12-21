@@ -31,6 +31,11 @@ data class MessageMergeGuards(
     val pendingDelete: Boolean = false,
     val pendingReaction: Boolean = false,
     val pendingPin: Boolean = false,
+    /**
+     * La conversation est apprise chiffrée de bout en bout : les réactions et l'épingle de TOUTES ses lignes, celles écrites
+     * avant l'activation comprises, voyagent en signaux (#24343, iso iOS `MergeGuards.signalsAreLocal`).
+     */
+    val signalsAreLocal: Boolean = false,
 )
 
 /**
@@ -74,17 +79,25 @@ object MessageMergePolicy {
         incoming: ApiMessage,
         guards: MessageMergeGuards = MessageMergeGuards(),
     ): MessageMergeOutcome {
+        val kept = if (guards.signalsAreLocal || signalsAreLocal(existing, incoming)) guards.copy(pendingReaction = true, pendingPin = true) else guards
         var next = incoming
         next = mergedEdit(next, existing, incoming, guards)
         next = mergedDeletion(next, existing, incoming, guards)
         next = mergedReceipts(next, existing, incoming)
-        next = mergedReactions(next, existing, guards)
-        next = mergedPin(next, existing, guards)
+        next = mergedReactions(next, existing, kept)
+        next = mergedPin(next, existing, kept)
         next = mergedLightFields(next, existing, incoming)
         next = next.copy(attachments = mergedAttachments(existing.attachments, incoming.attachments))
         next = ConversationEventDeltas.sealedIfOpened(next, openedHere = false)
         return MessageMergeOutcome(message = next, changed = next != existing)
     }
+
+    /**
+     * Un message chiffré de bout en bout : ses réactions et son épinglage voyagent en signaux chiffrés (#13142), la passerelle
+     * n'en sait rien. Une page servie ne les efface donc jamais (iso iOS `MergeGuards.signalsAreLocal`).
+     */
+    private fun signalsAreLocal(existing: ApiMessage, incoming: ApiMessage): Boolean =
+        EndToEndRegime.sealsRow(existing) || EndToEndRegime.sealsRow(incoming)
 
     /**
      * #18915 — [merge] d'une page servie dans une ligne qu'une AUTRE écriture a touchée pendant le vol de cette page (une

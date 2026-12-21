@@ -83,7 +83,6 @@ struct ParticipantsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        HapticFeedback.light()
                         dismiss()
                     } label: {
                         Image(systemName: "chevron.backward")
@@ -96,7 +95,6 @@ struct ParticipantsView: View {
                 if canManageMembers {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            HapticFeedback.light()
                             showAddSheet = true
                         } label: {
                             HStack(spacing: MeeshySpacing.xs) {
@@ -304,7 +302,7 @@ struct ParticipantsView: View {
                 presenceState: presence,
                 isHere: presenceManager.here(userId: participant.viewingKey, conversationId: conversationId),
                 // LE CONTOUR DU MEMBRE (#10713) — l'avatar le pose dans son empreinte (#10946).
-                ring: participant.avatarRing,
+                ring: participant.avatarRing, personId: participant.personId,
                 onMoodTap: statusViewModel.moodTapHandler(for: participant.viewingKey)
             )
             .countsImpression(of: statusViewModel.statusForUser(userId: participant.viewingKey)?.id) {
@@ -468,7 +466,6 @@ struct ParticipantsView: View {
 
     private var leaveGroupButton: some View {
         Button {
-            HapticFeedback.medium()
             confirmLeave = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

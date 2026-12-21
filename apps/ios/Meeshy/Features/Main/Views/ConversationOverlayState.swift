@@ -50,7 +50,12 @@ struct ConversationOverlayState {
     var moreSheetInitialItem: MoreItem? = nil
     /// Message dont le picker d'emoji complet (réaction) est présenté.
     @Indirect var fullReactionPickerMessage: Message? = nil
-    var quickReactionMessageId: String? = nil
+    var quickReactionMessageId: String? = nil {
+        didSet { if quickReactionMessageId == nil { quickReactionArming = nil } }
+    }
+    /// La barre armée par l'appui long (#25117) ; `nil` ⇒ barre du « + ».
+    /// Elle vit autant que la barre : la fermer la retire.
+    @Indirect var quickReactionArming: QuickReactionArming? = nil
 
     /// Bubble cell frame (window coordinates) of the message whose
     /// add-reaction button opened the quick-reaction bar. Anchors the bar's

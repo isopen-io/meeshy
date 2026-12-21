@@ -25,6 +25,7 @@ import { revokePasswordResetTokensForEmailChange } from '../../utils/password-re
 import { cutTogetherWhere } from '../together/togetherDeps';
 import type { AccountExitFinish } from '../relations/accountExitLive';
 import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
+import { bioWrittenFields } from '../profile/bioTranslation';
 
 type UserSortKey = NonNullable<UserFilters['sortBy']>;
 
@@ -348,6 +349,8 @@ export class UserManagementService {
         ...data,
         ...(email !== undefined ? { email } : {}),
         ...(searchTokens ? { searchTokens } : {}),
+        // #19395 : une bio réécrite par l'administration porte SA langue, jamais celle de l'ancienne.
+        ...(data.bio !== undefined ? bioWrittenFields(data.bio ?? '') : {}),
         // Une coordonnée CHANGÉE par l'administration n'a pas été prouvée :
         // elle perd son état vérifié (spec 2026-10-04 § 7). Resoumettre la
         // même valeur ne touche à rien.

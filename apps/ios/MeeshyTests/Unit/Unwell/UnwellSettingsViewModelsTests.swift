@@ -26,7 +26,7 @@ final class UnwellSettingsViewModelsTests: XCTestCase {
         if let settings { service.consentSettingsResult = .success(settings) }
         let center = UnwellCenter(
             store: UnwellStateStore(persistence: MemoryUnwellStatePersistence(), now: { clock }),
-            feed: UnwellAnnouncementFeed(now: { clock }),
+            announcer: CloseOneAnnouncerSpy(),
             service: service,
             viewerId: { "me" },
             displayName: { _ in nil },

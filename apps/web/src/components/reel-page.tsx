@@ -564,7 +564,15 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
                 />
               </div>
               {model.text !== undefined ? (
-                <ReelCaption text={model.text} mentions={model.validatedMentions} language={language} expandable className="text-body whitespace-pre-wrap" ink="var(--color-on-media)" />
+                <ReelCaption
+                  text={model.text}
+                  mentions={model.validatedMentions}
+                  language={language}
+                  expandable
+                  className="text-body whitespace-pre-wrap"
+                  ink="var(--color-on-media)"
+                  contentCard={{ excludePostId: model.id }}
+                />
               ) : null}
             </>
           }

@@ -511,6 +511,17 @@ class CallViewModelTest {
     }
 
     @Test
+    fun `starting an outgoing call clears the stale lines of the conversation before initiate`() = runTest {
+        val vm = vm()
+        vm.start(outgoingVideo)
+
+        coVerifyOrder {
+            signalManager.clearStaleLines("conv-1")
+            signalManager.emitInitiate("conv-1", true)
+        }
+    }
+
+    @Test
     fun `an outgoing call rings immediately even before the ACK decides the id`() = runTest {
         coEvery { signalManager.emitInitiate(any(), any()) } returns
             CallInitiateResult.Success(CallInitiateAck(callId = "call-77"))
@@ -1064,9 +1075,7 @@ class CallViewModelTest {
     fun `exhausting every attempt ends the call as connectionLost on the wire too`() = runTest {
         val vm = reconnecting()
 
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
+        repeat(8) { reconnectBudgetFlow.emit(Unit) }
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
         assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.ConnectionLost)
@@ -1078,12 +1087,10 @@ class CallViewModelTest {
     fun `the terminal escalation reports connectionLost analytics`() = runTest {
         reconnecting()
 
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
+        repeat(8) { reconnectBudgetFlow.emit(Unit) }
 
         assertThat(analyticsFields()["endReason"]).isEqualTo("connectionLost")
-        assertThat(analyticsFields()["reconnectionCount"]).isEqualTo(3)
+        assertThat(analyticsFields()["reconnectionCount"]).isEqualTo(8)
     }
 
     @Test

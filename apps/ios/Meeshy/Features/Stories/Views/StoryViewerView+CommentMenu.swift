@@ -42,7 +42,6 @@ struct StoryCommentThreadWriter {
             )
         }
         guard let failure else { return }
-        HapticFeedback.error()
         if CommentsClosure.isRefusal(failure) {
             onCommentsClosed()
             return FeedbackToastManager.shared.showError(CommentsClosedNotice.text)
@@ -54,10 +53,14 @@ struct StoryCommentThreadWriter {
     func remove(_ target: FeedComment, reason: String) async {
         let removal = FeedCommentThread(roots: comments, replies: replies).removing(target)
         let failure = await commit(comments: removal.thread.roots, replies: removal.thread.replies, countDelta: -removal.removedCount) {
-            try await service.deleteComment(postId: postId, commentId: target.id, reason: reason)
+            // Réseau coupé, le retrait entre dans la file durable au lieu
+            // d'être perdu (#24930) ; `commit` ne rend le fil que si la FILE
+            // elle-même refuse la ligne.
+            try await CommentDeletionTransport.deliverOrThrow(
+                commentId: target.id, postId: postId, reason: reason
+            ) { try await service.deleteComment(postId: postId, commentId: target.id, reason: reason) }
         }
         guard failure == nil else {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
             return
@@ -102,9 +105,7 @@ extension StoryViewerView {
         StoryCommentRowView(
             comment: comment,
             readerLanguages: readerLanguages,
-            isLiked: commentSession.hearts.isLiked(comment.id),
-            likeCount: commentSession.hearts.displayedLikes(of: comment),
-            isInFlight: commentSession.hearts.isInFlight(comment.id),
+            reactions: commentSession.hearts.tally(of: comment),
             onReply: {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                     commentSession.replyTarget = comment
@@ -124,12 +125,8 @@ extension StoryViewerView {
                 // sur le runloop suivant.
                 composerFocusTrigger = false
                 DispatchQueue.main.async { composerFocusTrigger = true }
-                HapticFeedback.light()
             },
-            onToggleLike: {
-                HapticFeedback.light()
-                Task { await commentSession.toggleLike(comment) }
-            },
+            onReact: { emoji in Task { await commentSession.toggleLike(comment, emoji: emoji) } },
             root: comment.parentId.flatMap { parentId in commentSession.thread.roots.first { $0.id == parentId } },
             loadedReplies: comment.parentId == nil ? (commentSession.thread.replies[comment.id] ?? []) : [],
             story: commentCardStory,
@@ -138,7 +135,9 @@ extension StoryViewerView {
             },
             onRemove: ContentRemovalOffer.comment(comment) { reason in
                 Task { await storyCommentWriter?.remove(comment, reason: reason) }
-            }, commentsClosed: currentStory?.commentsClosed == true
+            }, commentsClosed: currentStory?.commentsClosed == true,
+            onRequestTranslation: CommentSheetRules.translationRequester(postId: currentStory?.id, commentId: comment.id),
+            onViewProfile: { selectedProfileUser = .from(feedComment: comment) }
         )
     }
 

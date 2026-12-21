@@ -203,10 +203,7 @@ struct ProgressionConceptContent: View {
                 MeeshyInfoNoted(note: ConceptText.howNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
                     sentence(ConceptText.why(concept), strong: true)
                 }
-                ProgressionConceptRow(
-                    title: GameText.doorRules, symbol: "questionmark.circle",
-                    identifier: "progression.concept.rules", action: { onOpenRules(concept) }
-                )
+                GameRulesDoor(identifier: "progression.concept.rules", action: { onOpenRules(concept) })
             }
             section(ConceptText.ficheEarn) {
                 sentence(ConceptText.tip1(concept))

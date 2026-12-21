@@ -7,14 +7,14 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { BATTERY_CONFIG } from '@meeshy/shared/types/battery';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { isViewingConversation } from '../../socketio/conversationViewingProbe';
+import { isViewingAnyConversation } from '../../socketio/conversationViewingProbe';
 import { batteryContextReaderOf } from '../battery/batteryContext';
 import { batteryRelayDepsOf } from '../battery/batteryDeps';
 import { isTrackedPhone } from '../phoneReachability/phoneReachabilityDeps';
 import type { SleepRelayDeps } from './sleepRelay';
 
 export function sleepRelayDepsOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined }): SleepRelayDeps {
-  const context = batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingConversation });
+  const context = batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingAnyConversation });
   return {
     prisma: params.prisma,
     cache: batteryRelayDepsOf(params).cache,

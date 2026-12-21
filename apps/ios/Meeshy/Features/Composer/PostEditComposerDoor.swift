@@ -135,7 +135,6 @@ struct PostEditComposerDoor: View {
     }
 
     private func refuse(_ raison: PostEditComposerRefusal) -> Bool {
-        HapticFeedback.error()
         FeedbackToastManager.shared.showError(PostEditComposerCopy.refusal(raison))
         return false
     }

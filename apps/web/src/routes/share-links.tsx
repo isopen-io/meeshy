@@ -67,7 +67,7 @@ export default function ShareLinksScreen() {
 
   const body =
     links === null ? (
-      <li>{list.isError ? <LinksLoadError language={language} onRetry={() => void list.refetch()} /> : <ShareLinksSkeleton language={language} />}</li>
+      <li>{list.isError ? <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} /> : <ShareLinksSkeleton language={language} />}</li>
     ) : links.length === 0 ? (
       <li>
         <ShareLinksEmpty language={language} />

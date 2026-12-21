@@ -75,6 +75,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { waitForValueSettled } from './lib/settle-value.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -169,7 +170,7 @@ const peerReceives = async (page) => {
 };
 
 /** Les rails glissent (300 ms) : on mesure et on touche posés, jamais en route (#17327). */
-const railsSettled = (page) => page.waitForFunction(() => document.querySelector('[data-call-screen]')?.getAnimations({ subtree: true }).every((animation) => !(animation instanceof CSSTransition) || animation.playState !== 'running') ?? true, undefined, { timeout: 3000 }).then(() => true, () => false);
+const railsSettled = (page) => auRepos(page, { selecteur: '[data-call-screen]' });
 
 const openActions = async (page) => {
   await appears(page, '[data-call-chrome="shown"]');
@@ -304,8 +305,9 @@ const COMPACT_CASES = [
   { mode: 'effects', width: 568, height: 200 },
 ];
 
-const barReach = (page) =>
-  page.evaluate(() => {
+const barReach = async (page) => {
+  await auRepos(page);
+  return page.evaluate(() => {
     const bar = document.querySelector('[data-call-mode-bar]')?.getBoundingClientRect();
     const buttons = [...document.querySelectorAll('[data-call-mode-quit], [data-call-effects-settings-toggle], [data-call-effects-add-look]')].map((button) => {
       const box = button.getBoundingClientRect();
@@ -314,6 +316,7 @@ const barReach = (page) =>
     });
     return { height: window.innerHeight, width: window.innerWidth, bar: bar === undefined ? null : { top: bar.top, bottom: bar.bottom }, buttons };
   });
+};
 
 const compactCase = async (browser, { mode, width, height }) => {
   const label = `hauteur compacte ${width}×${height}, ${mode === 'montage' ? 'Montage, cadre choisi' : 'Effets, deux couches'}`;
@@ -402,6 +405,7 @@ try {
       check(await startConnectedVideoCall(page), `${label} : l'appel se connecte et la caméra s'allume`);
 
       // ------------------------------------------------ 2. l'en-tête
+      await auRepos(page);
       const header = await page.$$eval('[data-call-header] button', (buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label'), glass: button.className.includes('glass-call'), w: button.getBoundingClientRect().width, h: button.getBoundingClientRect().height })));
       const conversationAt = header.findIndex((button) => button.label === 'Conversation');
       const between = header.slice(1, Math.max(conversationAt, 1)).map((button) => button.label);
@@ -413,10 +417,12 @@ try {
 
       // ------------------------------------------------ 3. le rail de mon image
       check((await page.$('[data-call-row="mine"]')) === null && (await page.$('[data-call-self-controls], [data-call-self-row]')) === null, `${label} : le (…) ne double pas les commandes de ma caméra, et rien ne les pose autour de ma vignette`);
+      await auRepos(page);
       const mine = await page.$$eval('[data-call-rail="mine"] button', (buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label'), blur: ['glass-call', 'glass-call-prominent'].some((token) => button.classList.contains(token)), disc: button.classList.contains('glass-call-disc') || button.querySelector('.glass-call-disc') !== null, solid: (button.getAttribute('style') ?? '').includes('background'), w: button.getBoundingClientRect().width, h: button.getBoundingClientRect().height })));
       const labels = mine.map((button) => button.label).filter((name) => name !== 'Retourner la caméra');
       check(JSON.stringify(labels) === JSON.stringify(['Couper la caméra', 'Effets de ma caméra', 'Partager l’écran']), `${label} : le rail de mon image : Caméra · Effets · Écran — ${mine.map((b) => b.label).join(' · ')}`);
       check(mine.every((button) => (button.disc || button.solid) && !button.blur && button.w >= TAP_FLOOR && button.h >= TAP_FLOOR), `${label} : les boutons du rail font ${TAP_FLOOR}, portent leur disque de verre (ou leur plein, enclenchés) et n'ont pas de flou à eux (#17345)`);
+      await auRepos(page);
       const zoomStep = await page.$$eval('[data-call-corner-frame] [data-call-self-zoom] [data-call-self-control="zoom"]', (buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label'), w: button.getBoundingClientRect().width, h: button.getBoundingClientRect().height })));
       check(zoomStep.length === 1 && zoomStep[0].label === 'Zoom de ma caméra, 1×' && zoomStep[0].w >= TAP_FLOOR && zoomStep[0].h >= TAP_FLOOR, `${label} : le cran du zoom (#8441) reste dans le coin de ma vignette, ${TAP_FLOOR} px (${JSON.stringify(zoomStep)})`);
 
@@ -464,6 +470,7 @@ try {
         return { center: Math.round(box.left + box.width / 2), bottom: Math.round(box.bottom), overflowX: getComputedStyle(element.querySelector('[data-call-row-scroll]')).overflowX };
       });
       check(Math.abs(carousel.center - width / 2) <= 2 && carousel.bottom > height * 0.6 && carousel.overflowX === 'auto', `${label} : UN carrousel, centré en bas, qui défile (${JSON.stringify(carousel)})`);
+      await auRepos(page);
       const faces = await page.$$eval('[data-call-mode="effects"] [data-carousel-item]', (chips) => chips.map((chip) => ({ id: chip.getAttribute('data-carousel-item'), h: chip.getBoundingClientRect().height, glyph: chip.querySelector('svg') !== null })));
       check(JSON.stringify(faces.map((chip) => chip.id)) === JSON.stringify(['none', 'smoothing', 'toad', 'angel', 'demon', 'volcano', 'baby']) && faces.every((chip) => chip.h >= TAP_FLOOR && chip.glyph), `${label} : sept effets de visage de ${TAP_FLOOR}, « Bébé » au bout (#19779), chacun son aperçu`);
       check((await nestedGlass(page)) === 0, `${label} : aucun verre posé dans un verre, mode ouvert`);
@@ -577,6 +584,7 @@ try {
       check(await holdAddLook(page), `${label} : l'appui long sur (+) liste les effets appliqués`);
       const layers = await page.$$eval('[data-call-effect-layers] [data-call-effect-layer]', (items) => items.map((item) => item.getAttribute('data-call-effect-layer')));
       check(layers.length >= 1 && layers.length <= 3 && layers[0] === 'face' && layers.includes('color'), `${label} : du dessus au dessous, trois couches au plus — « Éruption », posée après « Doré », est au-dessus (${layers.join(' > ')})`);
+      await auRepos(page);
       const undoHeights = await page.$$eval('[data-call-effect-layer-undo]', (buttons) => buttons.map((button) => button.getBoundingClientRect().height));
       check(undoHeights.length > 0 && undoHeights.every((height) => height >= TAP_FLOOR - 0.5), `${label} : chaque ligne de la liste fait ${TAP_FLOOR} au moins`);
       check((await page.getAttribute('[data-call-effects-add-look]', 'aria-keyshortcuts')) === 'Shift+Enter', `${label} : le clavier a sa voie : Maj + Entrée sur (+)`);
@@ -655,6 +663,7 @@ try {
       check(await paintedAll('[data-call-capture-preview]'), `${label} : la couverture se peint`);
       await capture(page, `montage-couverture-${slug}`);
       // ------------------------------------------------ 8 ter. la barre du Montage est celle d'Effets (#17903, #16979)
+      await auRepos(page);
       const montageBar = await page.evaluate(() => {
         const bar = document.querySelector('[data-call-mode="montage"] [data-call-mode-bar]');
         const sizes = [...(bar?.querySelectorAll('[data-call-mode-quit], [data-call-effects-settings-toggle], [data-call-effects-add-look]') ?? [])].map((button) => button.getBoundingClientRect().height);
@@ -709,6 +718,7 @@ try {
       const clipBytes = clipDownload === null ? 0 : (await stat(await clipDownload.path())).size;
       check(/^meeshy-appel-cover-\d{8}-\d{6}\.(webm|mp4)$/.test(clipName) && clipBytes > 1000, `${label} : stop télécharge la vidéo (${clipName}, ${clipBytes} octets)`);
       check(await until(page, () => document.querySelector('[data-call-capture-status]')?.textContent === 'Vidéo enregistrée') && (await page.$('[data-call-recording]')) === null, `${label} : « Vidéo enregistrée », le stop part`);
+      await auRepos(page);
       const tiles = await page.$$eval('video[data-call-stream]', (videos) => videos.filter((video) => video.videoWidth > 0).length);
       const downloads = [];
       page.on('download', (item) => downloads.push(item.suggestedFilename()));
@@ -810,7 +820,7 @@ try {
         const canvas = document.querySelector('canvas[data-call-live-frame-surface]');
         return { bounds: box('[data-call-live-frame-bounds]'), stage: box('[data-call-stage-surface]'), column: box('[data-call-journal-column]:not([data-leaving])'), canvas: canvas === null ? null : { cw: canvas.clientWidth, ch: canvas.clientHeight, w: canvas.width, h: canvas.height }, viewport: window.innerWidth };
       });
-    const settled = () => page.waitForFunction(() => (document.querySelector('[data-call-live-frame-bounds]')?.getAnimations({ subtree: true }) ?? []).every((animation) => animation.playState !== 'running'), undefined, { timeout: 4000 }).then(() => true, () => false);
+    const settled = () => auRepos(page, { selecteur: '[data-call-live-frame-bounds]', timeout: 4000 });
     /** La toile redimensionnée est repeinte à sa place : sa matrice a le rapport de sa case (aucune attente à durée fixe). */
     const repainted = () => until(page, () => { const canvas = document.querySelector('canvas[data-call-live-frame-surface]'); return canvas !== null && canvas.clientWidth > 0 && Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight) < 0.02; });
     const near = (a, b) => a !== undefined && b !== undefined && Math.abs(a - b) <= 1.5;
@@ -898,6 +908,7 @@ try {
     check(await appears(page, '[data-call-zoom]'), 'zoom : mon image en plein écran montre la capsule, sur le bord');
     const value = () => page.$eval('[data-call-zoom-value]', (el) => el.textContent ?? '');
     check((await value()) === '1×', `zoom : l’indicateur dit « ${await value()} »`);
+    await auRepos(page);
     const plus = await page.locator('[data-call-zoom-in]').boundingBox();
     check(plus !== null && plus.width >= TAP_FLOOR && plus.height >= TAP_FLOOR, `zoom : « Zoomer » fait ${TAP_FLOOR} au moins`);
     await page.click('[data-call-zoom-in]');

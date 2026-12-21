@@ -64,6 +64,20 @@ const mountScreen = async (address = '/discover') => {
   return host;
 };
 
+/** La vue Amis v2 (#22495) s'ouvre sur la puce « Amis » : « Tout » montre les demandes, les suggestions et l'invitation. */
+const showAll = async (host: ParentNode) => {
+  const all = host.querySelector<HTMLElement>('[data-friends-chip="all"]');
+  if (all === null || all.getAttribute('aria-checked') === 'true') return;
+  await act(async () => all.click());
+  await settle();
+};
+
+const mountAll = async () => {
+  const host = await mountScreen();
+  await showAll(host);
+  return host;
+};
+
 const recordCues = (): HapticCue[] => {
   const cues: HapticCue[] = [];
   installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
@@ -115,8 +129,8 @@ const typeInto = async (field: HTMLInputElement | null, value: string) => {
 
 describe('les gestes de la vue Amis se sentent, comme sur iOS', () => {
   test('écarter une suggestion donne un retour léger', async () => {
+    const host = await mountAll();
     const cues = recordCues();
-    const host = await mountScreen();
     await click(host.querySelector('[data-suggestion-dismiss]'));
     expect(cues).toEqual(['light']);
   });
@@ -130,8 +144,8 @@ describe('les gestes de la vue Amis se sentent, comme sur iOS', () => {
   });
 
   test('une invitation envoyée se sent comme une réussite, refusée comme un avertissement', async () => {
+    const host = await mountAll();
     const cues = recordCues();
-    const host = await mountScreen();
     await typeInto(host.querySelector<HTMLInputElement>('[data-discover-invite-email]'), 'nouvelle@exemple.fr');
     await act(async () => host.querySelector<HTMLFormElement>('[data-discover-invite]')?.requestSubmit());
     await settle();
@@ -146,7 +160,7 @@ describe('les gestes de la vue Amis se sentent, comme sur iOS', () => {
 describe('la dernière ligne d’une section sort en se repliant, la section avec elle', () => {
   test('annuler l’unique demande en attente : la section « En attente » se replie avant de quitter le DOM', async () => {
     animated();
-    const host = await mountScreen();
+    const host = await mountAll();
     const section = host.querySelector('[data-friends-section="sent"]');
     expect(section?.querySelectorAll('[data-request-cancel]').length).toBe(1);
     await click(section?.querySelector('[data-request-cancel]'));
@@ -166,7 +180,7 @@ describe('la dernière ligne d’une section sort en se repliant, la section ave
 
 describe('les lignes du dessous remontent en glissant (FLIP de la liste)', () => {
   test('chaque ligne de la vue Amis et des bloqués porte son identité de rangée', async () => {
-    const host = await mountScreen();
+    const host = await mountAll();
     expect(host.querySelectorAll('[data-request-bucket="received"][data-row]').length).toBe(3);
     expect(host.querySelectorAll('[data-suggestion][data-row]').length).toBeGreaterThan(0);
     expect(host.querySelectorAll('[data-request-bucket="sent"][data-row]').length).toBe(1);
@@ -177,7 +191,7 @@ describe('les lignes du dessous remontent en glissant (FLIP de la liste)', () =>
 
   test('refuser la première demande fait glisser celles du dessous', async () => {
     animated();
-    const host = await mountScreen();
+    const host = await mountAll();
     const first = host.querySelector('[data-request-bucket="received"]');
     const below = [...host.querySelectorAll('[data-request-bucket="received"]')].slice(1).map((row) => row.getAttribute('data-row'));
     await click(first?.querySelector('[data-request-reject]'));

@@ -124,7 +124,6 @@ extension AudioPlayerView {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     hasManuallyRevealedTranscription = true
                 }
-                HapticFeedback.light()
             }
             .transition(.opacity)
         } else if !displaySegments.isEmpty {
@@ -155,7 +154,6 @@ extension AudioPlayerView {
                     isTranscribing = true
                 }
                 onRequest()
-                HapticFeedback.light()
             }
             .transition(.opacity)
         }
@@ -206,7 +204,6 @@ extension AudioPlayerView {
                     isTranscribing = true
                 }
                 onRequest()
-                HapticFeedback.light()
             }
             .transition(.opacity)
         }
@@ -258,7 +255,6 @@ extension AudioPlayerView {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isTranscriptionExpanded.toggle()
             }
-            HapticFeedback.light()
         } label: {
             Image(systemName: isTranscriptionExpanded ? "chevron.up" : "chevron.down")
                 .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
@@ -416,8 +412,7 @@ extension AudioPlayerView {
                 ? player.currentTime >= single.endTime
                 : (!player.isPlaying && player.progress >= 0.999))
             Button {
-                player.seekToTime(single.startTime)
-                HapticFeedback.light()
+                playFromSegment(single.startTime)
             } label: {
                 Text(single.text)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isActive ? .bold : .regular))
@@ -448,8 +443,7 @@ extension AudioPlayerView {
                     let isPast = activeIdx != nil && index < activeIdx!
 
                     Button {
-                        player.seekToTime(segment.startTime)
-                        HapticFeedback.light()
+                        playFromSegment(segment.startTime)
                     } label: {
                         Text(segment.text + " ")
                             .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isActive ? .bold : .regular))

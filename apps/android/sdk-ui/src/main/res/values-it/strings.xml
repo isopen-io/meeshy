@@ -18,13 +18,14 @@
     <string name="bubble_burned_a11y">Messaggio visto ed eliminato</string>
     <string name="emoji_react_with">Reagisci con %1$s</string>
     <string name="language_strip_select">Leggi in %1$s</string>
-    <string name="time_relative_now">ora</string>
-    <string name="time_relative_seconds">%1$d s</string>
-    <string name="time_relative_minutes">%1$d min</string>
-    <string name="time_relative_hours">%1$d h</string>
-    <string name="time_relative_days">%1$d g</string>
-    <string name="time_relative_weeks">%1$d sett.</string>
-    <string name="time_relative_months">%1$d mesi</string>
+    <string name="time_relative_seconds">%1$dsec</string>
+    <string name="time_relative_minutes">%1$dmin</string>
+    <string name="time_relative_hours">%1$dh</string>
+    <string name="time_relative_days">%1$dg</string>
+    <string name="time_relative_weeks">%1$dsett</string>
+    <string name="time_relative_months">%1$dmesi</string>
+    <string name="time_relative_year">%1$da</string>
+    <string name="time_relative_years">%1$da</string>
     <string name="time_relative_long_now">adesso</string>
     <string name="time_relative_long_yesterday">ieri</string>
     <string name="time_relative_long_seconds">%1$d s fa</string>
@@ -41,4 +42,5 @@
     <string name="skeleton_link_row_loading">Caricamento di un link</string>
     <string name="talkie_send_voice">Il walkie-talkie ora non passa: invia un messaggio vocale.</string>
     <string name="use_this_phone_number">Usa il numero di questo telefono</string>
+    <string name="viewer_keep_in_kernel_audio_hint">Conserva una copia cifrata di questo audio nel Kernel, senza la trascrizione.</string>
 </resources>

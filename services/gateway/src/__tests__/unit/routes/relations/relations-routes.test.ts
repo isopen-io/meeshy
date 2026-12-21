@@ -176,6 +176,10 @@ describe('#13933 — POST /relations/:userId/level — baisser ou sortir', () =>
 
     expect(app.emissions).toEqual([{
       room: `user:${MOI}`,
+      event: 'location:share-forgotten',
+      payload: { userId: AUTRE, at: NOW.toISOString() },
+    }, {
+      room: `user:${MOI}`,
       event: 'relation:level-lowered',
       payload: { userId: AUTRE, grantedByMe: 'ACQUAINTANCE', effectiveLevel: 'ACQUAINTANCE', at: NOW.toISOString() },
     }]);

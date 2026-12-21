@@ -131,8 +131,6 @@ enum SyncPillLabels {
             return String(localized: "sync.pill.other.block", defaultValue: "Blocage utilisateur", bundle: bundle, locale: locale)
         case "unblockUser":
             return String(localized: "sync.pill.other.unblock", defaultValue: "Déblocage utilisateur", bundle: bundle, locale: locale)
-        case "createConversation":
-            return String(localized: "sync.pill.other.createConversation", defaultValue: "Création de conversation", bundle: bundle, locale: locale)
         case "updateConversation":
             return String(localized: "sync.pill.other.updateConversation", defaultValue: "Mise à jour conversation", bundle: bundle, locale: locale)
         case "updateProfile":
@@ -173,8 +171,6 @@ enum SyncPillLabels {
             return String(localized: "sync.pill.failed.block", defaultValue: "Blocage non effectué", bundle: bundle, locale: locale)
         case "unblockUser":
             return String(localized: "sync.pill.failed.unblock", defaultValue: "Déblocage non effectué", bundle: bundle, locale: locale)
-        case "createConversation":
-            return String(localized: "sync.pill.failed.createConversation", defaultValue: "Conversation non créée", bundle: bundle, locale: locale)
         case "updateConversation":
             return String(localized: "sync.pill.failed.updateConversation", defaultValue: "Conversation non mise à jour", bundle: bundle, locale: locale)
         case "updateProfile":

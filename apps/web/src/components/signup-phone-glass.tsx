@@ -124,7 +124,7 @@ export function SignupPhoneGlass({
           placeholder={translate(language, 'signup.phone.placeholder')}
           className="w-0 min-w-0 flex-1 bg-transparent py-3 ps-2 text-input outline-none"
           style={{ color: 'var(--color-ios-ink)' }}
-          aria-describedby={error !== undefined ? 'signup-phone-error signup-phone-hint' : 'signup-phone-hint'}
+          aria-describedby={error !== undefined ? 'signup-phone-error' : undefined}
           aria-invalid={error !== undefined}
           aria-required="true"
         />
@@ -134,9 +134,6 @@ export function SignupPhoneGlass({
           {error}
         </p>
       ) : null}
-      <p id="signup-phone-hint" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, 'signup.phone.benefit')}
-      </p>
     </div>
   );
 }

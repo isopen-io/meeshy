@@ -71,6 +71,11 @@ nonisolated enum CallTopBannerStack {
         return selfTileClearance(counted: present, heights: heights)
     }
 
+    /// #24227 — le bas de la pile, depuis le bord de l'écran ; `nil` quand aucun bandeau ne compte pour ma vignette.
+    static func bottom(chromeTopInset: CGFloat, clearance: CGFloat) -> CGFloat? {
+        clearance > 0 ? topInset(chromeTopInset: chromeTopInset) + clearance : nil
+    }
+
     /// Le haut de la pile, depuis le bord de l'écran.
     static func topInset(chromeTopInset: CGFloat) -> CGFloat {
         chromeTopInset + headerRowClearance

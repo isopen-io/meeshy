@@ -194,7 +194,7 @@ describe('ConversationDetailsSheet — ce que la feuille montre (#7829)', () => 
     expect(erreur?.textContent).toContain('Impossible de charger les membres.');
     act(() => erreur?.querySelector('button')?.click());
     await settle();
-    expect(calls().filter((call) => call.path.includes('/participants')).length).toBe(2);
+    expect(calls().filter((call) => call.path.includes('/participants?')).length).toBe(2);
   });
 
   test('toucher un membre ouvre son profil', async () => {
@@ -385,11 +385,8 @@ describe('ThreadHeader — les portes vers les détails (#7829)', () => {
           expanded={options.expanded}
           onToggleExpanded={() => ouvertures.push('bascule')}
           onOpenDetails={() => ouvertures.push('details')}
-          currentRowTitle=""
-          isAuto
           readingMenuRows={[]}
           onSelectReadingMode={() => {}}
-          onResetReadingModeToAuto={() => {}}
         />,
       );
     });

@@ -13,10 +13,12 @@ import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { isViewingConversation } from '../../socketio/conversationViewingProbe';
+import { isViewingAnyConversation } from '../../socketio/conversationViewingProbe';
 import { SOCKET_SESSION_ID } from '../../socketio/disconnectSession';
 import { batteryContextReaderOf } from './batteryContext';
 import { batteryPusherOf } from './batteryPush';
+import type { BatteryAskDeps } from './batteryAsk';
+import { batteryAskNotifierOf } from './batteryAskPush';
 import type { BatteryPullDeps } from './batteryPull';
 import { captureBatteryAccess, refreshBatteryBetween, refreshBatteryReaders, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
 import type { BatteryCache } from './batteryStore';
@@ -164,7 +166,7 @@ export function batteryRelayDepsOf(params: { readonly prisma: PrismaClient; read
     cache: lazyCache,
     io: params.io,
     now: () => Date.now(),
-    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingConversation }),
+    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingAnyConversation }),
     push: batteryPusherOf({ prisma: params.prisma, notifications: getSharedNotificationService() ?? null }),
     isTrackedDevice: ({ userId, sessionId }) => isTrackedBatteryDevice(params.prisma, { userId, sessionId, now: new Date() }),
     trackedDeviceConnected: (userId) => isTrackedBatteryDeviceConnected({ prisma: params.prisma, io: params.io, userId, now: new Date() }),
@@ -191,6 +193,17 @@ export function batteryPullDepsOf(params: { readonly prisma: PrismaClient; reado
     io: params.io,
     now: () => Date.now(),
     wake: (emitterId, requestedAt) => wakeForBatteryPull(params.prisma, emitterId, requestedAt),
+  };
+}
+
+/** « Tu as la charge ? » — la demande visible (`batteryAsk.ts`). */
+export function batteryAskDepsOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined }): BatteryAskDeps {
+  return {
+    prisma: params.prisma,
+    cache: lazyCache,
+    io: params.io,
+    now: () => Date.now(),
+    notify: batteryAskNotifierOf({ prisma: params.prisma, notifications: getSharedNotificationService() ?? null }),
   };
 }
 

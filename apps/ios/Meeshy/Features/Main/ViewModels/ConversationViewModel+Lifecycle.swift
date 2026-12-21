@@ -192,9 +192,9 @@ extension ConversationViewModel {
         // seconde suivant le tap, pour un contenu identique.
         //
         // Et l'ordre n'est pas une préférence de style : `loadMessages()` doit
-        // lire APRÈS avoir drainé les messages pré-récupérés par la NSE et
-        // réconcilié les lignes d'envoi orphelines. Une lecture lancée ici les
-        // manquerait toutes, puis publierait une fenêtre incomplète AVANT que
+        // lire APRÈS avoir drainé les messages que la NSE a pré-récupérés pour
+        // cette conversation. Une lecture lancée ici les
+        // manquerait tous, puis publierait une fenêtre incomplète AVANT que
         // les traductions ne soient hydratées — le contraire de la publication
         // atomique que `loadInitialSnapshot` + `apply` construisent.
         messageStore.startObserving()

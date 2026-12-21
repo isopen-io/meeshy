@@ -7,6 +7,7 @@ import { COMMUNITIES_QUERY_PREFIX, communityQueryKey, decodeCommunity, type Comm
 import { applyCommunityDeletedEvent } from './community-deleted-live';
 import { applyCommunityJoinRequestDecidedEvent, applyCommunityJoinRequestedEvent } from './community-join-request-live';
 import { applyCommunityMemberEvent, COMMUNITY_MEMBER_EVENTS } from './community-member-live';
+import { closeCommunitySalonsScope, rereadClosedCommunitySalons } from './community-salon-scope-live';
 
 /**
  * **L'IDENTITÉ D'UNE COMMUNAUTÉ SUIT SES RÉGLAGES** (#18435) —
@@ -54,6 +55,10 @@ export function applyCommunityUpdatedEvent(queryClient: QueryClient, payload: un
   const update = decodeUpdate(payload);
   if (update === null) return;
   const { communityId, patch } = update;
+
+  /* #24810 : la portée @ des salons ouverts suit la confidentialité. */
+  if (patch.isPrivate) closeCommunitySalonsScope(queryClient, communityId);
+  else rereadClosedCommunitySalons(queryClient, communityId);
 
   const detail = queryClient.getQueryData<CommunitySummary>(communityQueryKey(communityId));
   if (detail !== undefined) queryClient.setQueryData<CommunitySummary>(communityQueryKey(communityId), { ...detail, ...patch });

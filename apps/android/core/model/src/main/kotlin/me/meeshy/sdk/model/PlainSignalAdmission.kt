@@ -15,9 +15,19 @@ import me.meeshy.sdk.model.translation.DeviceTranslationEligibility
  */
 object PlainSignalAdmission {
 
-    /** Ce que l'appareil sait de la conversation, le fil compris : un fil qui MONTRE du bout en bout la ferme (#13099). */
-    fun clearanceOf(conversation: ConversationClearance, threadShowsEndToEnd: Boolean): ConversationClearance =
-        if (threadShowsEndToEnd) ConversationClearance.END_TO_END else conversation
+    /**
+     * Ce que l'appareil sait de la conversation, le fil compris : un fil qui MONTRE du bout en bout la ferme (#13099), sauf
+     * quand CET appareil scelle les gestes de ce tête-à-tête en signaux chiffrés ([sealsSignals], #14618).
+     */
+    fun clearanceOf(
+        conversation: ConversationClearance,
+        threadShowsEndToEnd: Boolean,
+        sealsSignals: Boolean = false,
+    ): ConversationClearance = when {
+        !threadShowsEndToEnd -> conversation
+        sealsSignals -> ConversationClearance.CLEAR
+        else -> ConversationClearance.END_TO_END
+    }
 
     /** Menu, barre d'emoji, bulle, sélection : le geste n'existe que vers une conversation CONNUE claire. */
     fun offers(clearance: ConversationClearance): Boolean = clearance == ConversationClearance.CLEAR

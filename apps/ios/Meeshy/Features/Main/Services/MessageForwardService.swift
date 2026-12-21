@@ -142,7 +142,8 @@ extension MessageForwardServiceProviding {
 ///   feuille, jamais plus que la source —, en ligne comme en file (#9573).
 /// - Jamais d'`attachmentIds` ni de re-upload — le gateway copie les
 ///   attachments de la source (`MessageProcessor.copyForwardedAttachments`),
-///   tous, ou les seuls `forwardedAttachmentIds` choisis (#9914).
+///   tous, ou les seuls `forwardedAttachmentIds` choisis (#9914). Un sticker
+///   PAR SA RÉFÉRENCE part comme un nouvel envoi de la même référence (`ForwardCopy`, #23147).
 /// - Une conversation source inconnue s'OMET (`""` cassait l'écriture Prisma
 ///   `@db.ObjectId` côté serveur).
 /// - Un retry APRÈS ÉCHEC vers la même cible rejoue le MÊME `clientMessageId` :
@@ -223,17 +224,17 @@ final class MessageForwardService: MessageForwardServiceProviding {
         let dedupKey = "\(message.id)\(pieces.map { "#" + $0.joined(separator: ",") } ?? "")→\(targetConversationId)"
         let clientMessageId = clientMessageIds[dedupKey] ?? ClientMessageId.generate()
         clientMessageIds[dedupKey] = clientMessageId
-        let sourceId = (sourceConversationId?.isEmpty == false) ? sourceConversationId : nil
+        let copy = ForwardCopy(message: message, sourceConversationId: sourceConversationId, pieces: pieces)
 
         guard isOnline() else {
             do {
                 try await queue.enqueue(OfflineQueueItem(
                     conversationId: targetConversationId,
-                    content: pieces != nil ? "" : message.content,
+                    content: copy.content ?? "",
                     clientMessageId: clientMessageId,
-                    forwardedFromId: message.id,
-                    forwardedFromConversationId: sourceId,
-                    sticker: message.sticker?.ifWireWorthy,
+                    forwardedFromId: copy.forwardedFromId,
+                    forwardedFromConversationId: copy.forwardedFromConversationId,
+                    sticker: copy.sticker,
                     forwardedAttachmentIds: pieces,
                     protection: MessageProtectionIntent(ephemeralDurationSeconds: ephemeralDuration)
                 ))
@@ -245,13 +246,12 @@ final class MessageForwardService: MessageForwardServiceProviding {
 
         do {
             let body = SendMessageRequest(
-                // Une PIÈCE seule part sans le texte de son message (V2).
-                content: pieces != nil || message.content.isEmpty ? nil : message.content,
-                forwardedFromId: message.id,
-                forwardedFromConversationId: sourceId,
+                content: copy.content,
+                forwardedFromId: copy.forwardedFromId,
+                forwardedFromConversationId: copy.forwardedFromConversationId,
                 ephemeralDuration: ephemeralDuration,
                 clientMessageId: clientMessageId,
-                sticker: message.sticker?.ifWireWorthy,
+                sticker: copy.sticker,
                 forwardedAttachmentIds: pieces
             )
             let _: APIResponse<SendMessageResponseData> = try await api.post(

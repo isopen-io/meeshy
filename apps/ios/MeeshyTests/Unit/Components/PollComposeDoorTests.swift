@@ -2,16 +2,18 @@ import XCTest
 import MeeshySDK
 @testable import Meeshy
 
-/// Où la tuile « Sondage » existe (#12640) : jamais en conversation chiffrée
+/// Où l'onglet « Sondage » existe (#12640) : jamais en conversation chiffrée
 /// de bout en bout — la question partirait en clair avant le refus de la
-/// passerelle —, jamais pour un invité dont le lien restreint les pièces.
+/// passerelle —, jamais pour un invité (planche `panneau-d-ajout-vue-finale`,
+/// loi 3, #22444), que son lien restreigne ou non les pièces.
 final class PollComposeDoorTests: XCTestCase {
 
     private func isOffered(
         allowance: GuestAttachmentAllowance = .unrestricted,
-        endToEndRefusal: EndToEndSendRefusal? = nil
+        endToEndRefusal: EndToEndSendRefusal? = nil,
+        isGuest: Bool = false
     ) -> Bool {
-        PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal)
+        PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest)
     }
 
     func test_isOffered_accountInPlaintextConversation_isTrue() {
@@ -25,7 +27,7 @@ final class PollComposeDoorTests: XCTestCase {
     }
 
     func test_isOffered_guestWithRestrictedLink_isFalse() {
-        XCTAssertFalse(isOffered(allowance: GuestAttachmentAllowance(kinds: [.text, .audio])))
+        XCTAssertFalse(isOffered(allowance: GuestAttachmentAllowance(kinds: [.text, .audio]), isGuest: true))
     }
 
     func test_isOffered_closedAllowance_isFalse() {
@@ -38,7 +40,9 @@ final class PollComposeDoorTests: XCTestCase {
         XCTAssertFalse(isOffered(allowance: GuestAttachmentAllowance.unrestricted.sealing(.contentUnsealable)))
     }
 
-    func test_isOffered_guestWithUnrestrictedLink_isTrue() {
-        XCTAssertTrue(isOffered(allowance: GuestAttachmentAllowance(kinds: nil)))
+    /// Planche `panneau-d-ajout-vue-finale`, loi 3 : « pour un invité, pas de
+    /// Sondage » — un lien sans restriction n'en fait pas un compte.
+    func test_isOffered_guestWithUnrestrictedLink_isFalse() {
+        XCTAssertFalse(isOffered(allowance: GuestAttachmentAllowance(kinds: nil), isGuest: true))
     }
 }

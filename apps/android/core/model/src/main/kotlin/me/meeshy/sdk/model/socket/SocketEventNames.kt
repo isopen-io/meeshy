@@ -24,6 +24,11 @@ object SocketEventNames {
     const val BATTERY_PULL = "battery:pull"
     const val BATTERY_PULL_REQUESTED = "battery:pull-requested"
     const val BATTERY_REPORT = "battery:report"
+    // « Tu as la charge ? » : la demande et la réponse (client -> serveur), reçues par le destinataire et le demandeur
+    const val BATTERY_ASK = "battery:ask"
+    const val BATTERY_ASK_ANSWER = "battery:ask-answer"
+    const val BATTERY_ASKED = "battery:asked"
+    const val BATTERY_ASK_ANSWERED = "battery:ask-answered"
 
     // téléphone injoignable (#18737, TEL-01) : serveur -> client, `user:<lecteur>` ; aucun événement montant
     const val PHONE_UNREACHABLE = "phone:unreachable"
@@ -68,6 +73,10 @@ object SocketEventNames {
     // distance d'un Sang (#18752, PRX-01) : serveur -> client, `user:<lecteur>` ; aucun événement montant (calculée par la passerelle)
     const val BLOOD_DISTANCE_UPDATED = "blood-distance:updated"
     const val BLOOD_DISTANCE_CLEARED = "blood-distance:cleared"
+
+    // écoute partagée d'un Proche ou d'un Sang (#13934, #16686) : serveur -> client, `user:<lecteur>`, tronquée au niveau du lecteur
+    const val NOW_PLAYING_CHANGED = "now-playing:changed"
+    const val NOW_PLAYING_CLEARED = "now-playing:cleared"
 
     // connection health
     const val HEARTBEAT_ACK = "heartbeat:ack"
@@ -177,6 +186,9 @@ object SocketEventNames {
     // e2ee (#14591) — vers la room de la GÉNÉRATION de l'appareil, jamais de l'utilisateur
     const val E2EE_ENVELOPE = "e2ee:envelope"
 
+    // kernel (#23850) — l'état du coffre My Kernel, vers `user:<moi>` seulement, sans aucun secret
+    const val KERNEL_STATE = "kernel:state"
+
     // location
     const val LOCATION_LIVE_START = "location:live-start"
     const val LOCATION_LIVE_STARTED = "location:live-started"
@@ -278,6 +290,8 @@ object SocketEventNames {
     const val RELATION_RITUAL_STARTED = "relation:ritual-started"
     const val RELATION_RITUAL_PROGRESS = "relation:ritual-progress"
     const val RELATION_RITUAL_COMPLETED = "relation:ritual-completed"
+    // un réglage accordé à une personne a changé sur un de MES appareils (#19397, #22123) : à MA seule room
+    const val RELATION_SETTINGS_CHANGED = "relation:settings-changed"
     const val BRING_STOPPED = "bring:stopped"
 
     // talkie (#13935, #16675) : serveur -> client, sur la room `user:<id>` ; le fragment voyage en binaire natif
@@ -314,6 +328,7 @@ object SocketEventNames {
     const val TYPING_STOP = "typing:stop"
 
     // user
+    const val USER_IDENTITY_UPDATED = "user:identity-updated"
     const val USER_PREFERENCES_UPDATED = "user:preferences-updated"
     const val USER_PREFERENCES_REORDERED = "user:preferences-reordered"
     const val USER_STATUS = "user:status"
@@ -370,6 +385,10 @@ object SocketEventNames {
         BATTERY_PULL,
         BATTERY_PULL_REQUESTED,
         BATTERY_REPORT,
+        BATTERY_ASK,
+        BATTERY_ASK_ANSWER,
+        BATTERY_ASKED,
+        BATTERY_ASK_ANSWERED,
         PHONE_UNREACHABLE,
         PHONE_REACHABLE,
         INACTIVITY_ALERT,
@@ -392,6 +411,8 @@ object SocketEventNames {
         ACTIVITY_CLEARED,
         BLOOD_DISTANCE_UPDATED,
         BLOOD_DISTANCE_CLEARED,
+        NOW_PLAYING_CHANGED,
+        NOW_PLAYING_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
         AUDIO_TRANSLATION_READY,
         AUTH_SESSION_REVOKED,
@@ -492,6 +513,7 @@ object SocketEventNames {
         GAME_UPDATED,
         GROUP_CHALLENGE_PROGRESSED,
         LOCATION_LIVE_START,
+        KERNEL_STATE,
         LOCATION_LIVE_STARTED,
         LOCATION_LIVE_STOP,
         LOCATION_LIVE_STOPPED,
@@ -554,6 +576,7 @@ object SocketEventNames {
         RELATION_RITUAL_STARTED,
         RELATION_RITUAL_PROGRESS,
         RELATION_RITUAL_COMPLETED,
+        RELATION_SETTINGS_CHANGED,
         BRING_STOPPED,
         TALKIE_INCOMING,
         TALKIE_CHUNK,
@@ -576,6 +599,7 @@ object SocketEventNames {
         STORY_VIEWED,
         TYPING_START,
         TYPING_STOP,
+        USER_IDENTITY_UPDATED,
         USER_PREFERENCES_UPDATED,
         USER_PREFERENCES_REORDERED,
         USER_STATUS,

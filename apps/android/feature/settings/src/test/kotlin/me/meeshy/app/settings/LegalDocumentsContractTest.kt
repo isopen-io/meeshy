@@ -32,6 +32,55 @@ class LegalDocumentsContractTest {
     }
 
     @Test
+    fun `the terms say once what KLIPY receives, in every written language`() {
+        (listOf<String?>(null) + writtenLocales).forEach { locale ->
+            val body = Tree.entriesOf(locale, legal).getValue("legal_tos_third_party_body").text
+            assertWithMessage("values-$locale").that(body).contains("KLIPY")
+            assertWithMessage("values-$locale").that(body).contains("IP")
+        }
+    }
+
+    @Test
+    fun `the terms say how sign-up and sign-in work, in every written language`() {
+        (listOf<String?>(null) + writtenLocales).forEach { locale ->
+            val body = Tree.entriesOf(locale, legal).getValue("legal_tos_account_access_body").text
+            listOf("7 ", "28 ", "365 ", "30 ", "10 ").forEach { figure ->
+                assertWithMessage("values-$locale $figure").that(body).contains(figure)
+            }
+        }
+    }
+
+    @Test
+    fun `the terms say the minimum age and the rules for minors, in every written language`() {
+        (listOf<String?>(null) + writtenLocales).forEach { locale ->
+            val body = Tree.entriesOf(locale, legal).getValue("legal_tos_minors_body").text
+            listOf("13", "17", "safety@meeshy.me", "privacy@meeshy.me", "meeshy.me/minors").forEach { expected ->
+                assertWithMessage("values-$locale $expected").that(body).contains(expected)
+            }
+            listOf("15", "16").forEach { otherAge ->
+                assertWithMessage("values-$locale $otherAge").that(body).doesNotContain(otherAge)
+            }
+        }
+    }
+
+    @Test
+    fun `the terms say what the Blood circle opens, in every written language`() {
+        val expected = mapOf(
+            null to listOf("Ghost mode holds back none", "delivery receipts", "read receipts", "story views", "presence in the conversation", "typing indicator", "media you have viewed", "whatever your age", "from Blood to Close", "report them"),
+            "fr" to listOf("Le mode fantôme ne retient aucune", "accusés de remise", "accusés de lecture", "vues de stories", "présence dans la conversation", "indicateur de frappe", "médias que vous avez consultés", "quel que soit votre âge", "de Sang à Proche", "signalez-le"),
+            "es" to listOf("El modo fantasma no retiene ninguno", "confirmaciones de entrega", "confirmaciones de lectura", "vistas de historias", "presencia en la conversación", "indicador de escritura", "contenido multimedia que has visto", "sea cual sea tu edad", "de Sangre a Cercano", "denúncialo"),
+            "pt" to listOf("O modo fantasma não retém nenhum", "confirmações de entrega", "confirmações de leitura", "visualizações de stories", "presença na conversa", "indicador de digitação", "mídias que viu", "seja qual for a sua idade", "de Sangue para Próximo", "denuncie-a"),
+        )
+        assertThat(expected.keys).containsExactlyElementsIn(listOf<String?>(null) + writtenLocales)
+        expected.forEach { (locale, phrases) ->
+            val entries = Tree.entriesOf(locale, legal)
+            assertWithMessage("values-$locale titre").that(entries.getValue("legal_tos_blood_circle_title").text).isNotEmpty()
+            val body = entries.getValue("legal_tos_blood_circle_body").text
+            phrases.forEach { phrase -> assertWithMessage("values-$locale $phrase").that(body).contains(phrase) }
+        }
+    }
+
+    @Test
     fun `german italian and arabic have no legal file and fall back to english`() {
         Tree.exemptedLegalLocales.forEach { locale ->
             assertWithMessage("values-$locale/$legal").that(Tree.files(locale).map { it.name }).doesNotContain(legal)

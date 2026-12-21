@@ -78,6 +78,15 @@ public struct StoryItem: Identifiable, Codable, Sendable {
     /// est `commentsClosed`. `nil` sur les charges et caches antérieurs : ouvert.
     public var commentsDisabled: Bool? = nil
     public var sourceCommentsDisabled: Bool? = nil
+    /// La COPIE détachée d'une story d'un autre (`APIPost.copiesEphemeralSource`) :
+    /// `repostOfId` peut valoir `nil`, l'œuvre reste étrangère. `nil` = non.
+    public var copiesEphemeralSource: Bool? = nil
+
+    /// Le marque-page du lecteur sur cette story et le compteur servi (#22636),
+    /// comme sur un post du fil (`APIPost.isBookmarkedByMe` / `bookmarkCount`).
+    /// `nil` sur les charges et caches antérieurs : inconnu, lu « pas enregistrée ».
+    public var isBookmarkedByMe: Bool? = nil
+    public var bookmarkCount: Int? = nil
 
     /// Count of reposts that pointed back to this story (Partager label).
     /// `nil` when not yet enriched.
@@ -264,6 +273,9 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.anonymousViewCount = anonymousViewCount
         copy.commentsDisabled = commentsDisabled
         copy.sourceCommentsDisabled = sourceCommentsDisabled
+        copy.copiesEphemeralSource = copiesEphemeralSource
+        copy.isBookmarkedByMe = isBookmarkedByMe
+        copy.bookmarkCount = bookmarkCount
         return copy
     }
 
@@ -299,6 +311,9 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.anonymousViewCount = anonymousViewCount
         copy.commentsDisabled = commentsDisabled
         copy.sourceCommentsDisabled = sourceCommentsDisabled
+        copy.copiesEphemeralSource = copiesEphemeralSource
+        copy.isBookmarkedByMe = isBookmarkedByMe
+        copy.bookmarkCount = bookmarkCount
         return copy
     }
 }
@@ -384,8 +399,7 @@ extension Array where Element == APIPost {
                                  mentions: post.mentions,
                                  trackingLinks: post.trackingLinks)
             item.anonymousViewCount = post.anonymousViewCount
-            item.commentsDisabled = post.commentsDisabled
-            item.sourceCommentsDisabled = post.repostOf?.commentsDisabled
+            Self.applyServedFlags(of: post, to: &item)
             if var existing = grouped[authorId] {
                 existing.stories.append(item); grouped[authorId] = existing
             } else {
@@ -417,6 +431,18 @@ extension Array where Element == APIPost {
 }
 
 extension Array where Element == APIPost {
+    /// Les drapeaux servis qui ne composent pas la story mais la QUALIFIENT :
+    /// commentaires fermés (la sienne, celle de sa source), copie d'une
+    /// source éphémère — que `repostOfId` soit encore là ou non — et le
+    /// marque-page du lecteur avec son compteur (#22636).
+    static func applyServedFlags(of post: APIPost, to item: inout StoryItem) {
+        item.commentsDisabled = post.commentsDisabled
+        item.sourceCommentsDisabled = post.repostOf?.commentsDisabled
+        item.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true ? true : nil
+        item.isBookmarkedByMe = post.isBookmarkedByMe
+        item.bookmarkCount = post.bookmarkCount
+    }
+
     /// Les médias d'une story du plateau.
     fileprivate static func trayMedia(_ mediaSource: [APIPostMedia]) -> [FeedMedia] {
         mediaSource.map { m in

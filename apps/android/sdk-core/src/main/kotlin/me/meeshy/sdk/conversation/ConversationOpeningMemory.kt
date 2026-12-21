@@ -25,11 +25,20 @@ class ConversationOpeningMemory @Inject constructor() : PerAccountCache {
     private val conversations = BoundedRecency<ApiConversation>(MAX_CONVERSATIONS)
     private val windows = BoundedRecency<List<LocalMessage>>(MAX_WINDOWS)
 
-    fun rememberConversations(served: List<ApiConversation>) = served.forEach(::rememberConversation)
+    /** #22174 — la dernière liste entière lue du cache, dans son ordre : la première image de la liste la peint. */
+    @Volatile
+    private var lastList: List<ApiConversation> = emptyList()
+
+    fun rememberConversations(served: List<ApiConversation>) {
+        lastList = served
+        served.forEach(::rememberConversation)
+    }
 
     fun rememberConversation(conversation: ApiConversation) = conversations.put(conversation.id, conversation)
 
     fun conversation(id: String): ApiConversation? = conversations[id]
+
+    fun list(): List<ApiConversation> = lastList
 
     fun rememberWindow(conversationId: String, messages: List<LocalMessage>) {
         if (messages.isEmpty()) windows.remove(conversationId) else windows.put(conversationId, messages)
@@ -38,6 +47,7 @@ class ConversationOpeningMemory @Inject constructor() : PerAccountCache {
     fun window(conversationId: String): List<LocalMessage>? = windows[conversationId]
 
     override suspend fun clear() {
+        lastList = emptyList()
         conversations.clear()
         windows.clear()
     }

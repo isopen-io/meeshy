@@ -442,7 +442,7 @@ final class HashtagResultsViewModelTests: XCTestCase {
 
         let link = await sut.shareLink(for: "card")
 
-        XCTAssertEqual(link?.url.absoluteString, "https://meeshy.me/feeds/post/card",
+        XCTAssertEqual(link?.url.absoluteString, "https://meeshy.me/post/card",
                        "l'utilisateur n'est jamais laissé sans rien à partager")
         XCTAssertEqual(sut.posts[0].shareCount, 4)
     }

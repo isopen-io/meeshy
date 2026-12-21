@@ -132,6 +132,13 @@ public final class ConversationAudioCoordinator: ObservableObject {
     /// et la composition. Clé = URL d'avatar retenue ("" = icône seule).
     var _nowPlayingArtworkKey: String?
     var _nowPlayingArtwork: UIImage?
+    /// Le post, le réel ou la story sous le vocal d'un commentaire : en pause
+    /// le temps du vocal, rendus à sa fin (#24148). Remplaçable par les témoins.
+    var mediaHold = MediaUnderVoiceHold()
+    /// Une piste vient d'être confiée au moteur et n'a pas encore pris la
+    /// parole : la retombée à l'arrêt qu'il publie en se rechargeant (langue
+    /// changée, piste suivante) n'est pas la fin du vocal.
+    private var awaitsTrackStart = false
     /// Capturé À L'ENTRÉE de la suspension, avant que `PlaybackCoordinator.stopAll()`
     /// n'écrase `isPlaying`. Décide si la fin d'appel relance la lecture.
     private var _wasPlayingBeforeSystemCall = false
@@ -206,6 +213,7 @@ public final class ConversationAudioCoordinator: ObservableObject {
         // donc identique, comme attendu.
         queue[0] = head.playing(url: urlString, language: language, isTranslated: isTranslated)
         activeTrack = queue[0]
+        awaitsTrackStart = true
         engine.play(urlString: urlString)
     }
 
@@ -423,6 +431,9 @@ public final class ConversationAudioCoordinator: ObservableObject {
     /// pendant cette suspension, RTCAudioSession peut générer des
     /// interruptions parasites — tout est ignoré ici.
     func handleSessionEvent(_ event: MediaSessionCoordinator.Event) {
+        // L'interruption que le vocal vient d'émettre pour figer la story
+        // revient ici : elle ne le concerne pas (#24148).
+        guard !mediaHold.absorbsEcho(of: event) else { return }
         guard !_isSuspendedBySystemCall else { return }
         guard activeContext != nil else { return }
         // La fin d'un appel Meeshy a son propre chemin (`resumeAfterSystemCall`,
@@ -513,6 +524,7 @@ public final class ConversationAudioCoordinator: ObservableObject {
         derniereFin = .fermee
         activeContext = nil
         activeTrack = nil
+        releaseMediaHold()
     }
 
     public func seek(toFraction fraction: Double) { engine.seek(to: fraction) }
@@ -589,14 +601,44 @@ public final class ConversationAudioCoordinator: ObservableObject {
             derniereFin = .epuisee
             activeContext = nil
             activeTrack = nil
+            releaseMediaHold()
             return
         }
         activeContext = ActiveAudioContext(
             from: head, conversationName: currentName, conversationArtworkURL: currentArtwork
         )
         activeTrack = head
+        holdMedia(under: head)
         engine.attachmentId = head.attachmentId
         engine.play(urlString: head.fileUrl)
+    }
+
+    // MARK: - Médias sous le vocal (#24148)
+
+    /// Le vocal d'un commentaire ou d'un post fige ce qu'il recouvre AVANT de
+    /// parler ; un vocal de conversation le rend (il arrête tout, comme avant).
+    private func holdMedia(under head: QueuedAudio) {
+        engine.playsOverHeldMedia = head.playsOverMedia
+        awaitsTrackStart = true
+        if head.playsOverMedia { mediaHold.begin() } else { mediaHold.end() }
+    }
+
+    private func releaseMediaHold() {
+        awaitsTrackStart = false
+        mediaHold.end()
+    }
+
+    /// Le vocal se tait (pause, arrêt par un autre lecteur) : la story repart.
+    /// Il reprend la parole : elle se fige de nouveau.
+    private func followVoiceEdge(isPlaying playing: Bool) {
+        guard playing else {
+            guard !awaitsTrackStart else { return }
+            mediaHold.end()
+            return
+        }
+        awaitsTrackStart = false
+        guard queue.first?.playsOverMedia == true else { return }
+        mediaHold.begin()
     }
 
     private func advanceQueue() {
@@ -621,6 +663,7 @@ public final class ConversationAudioCoordinator: ObservableObject {
             derniereFin = .epuisee
             activeContext = nil
             activeTrack = nil
+            releaseMediaHold()
             endAdvanceBackgroundTask()
         } else {
             beginAdvanceBackgroundTask()
@@ -647,6 +690,11 @@ public final class ConversationAudioCoordinator: ObservableObject {
             .filter { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.endAdvanceBackgroundTask() }
+            .store(in: &cancellables)
+        engine.isPlayingPublisher
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] playing in self?.followVoiceEdge(isPlaying: playing) }
             .store(in: &cancellables)
     }
 

@@ -35,7 +35,26 @@ function monde(messages: readonly Row[], viewing: ReadonlySet<string> = new Set(
     ]),
     message,
   };
-  return batteryContextReaderOf({ prisma: prisma as never, isViewing: (userId, conversationId) => viewing.has(`${userId}:${conversationId}`) });
+  // LA SONDE EST PLURIELLE ET ASYNCHRONE depuis #23599, et ce double avait gardé
+  // l'ANCIENNE signature — unitaire et synchrone — en restant VERT. Deux
+  // infidélités s'y annulaient, chacune pour une raison qui n'est pas une
+  // garantie :
+  //
+  //  • rendre un booléen là où le port déclare une promesse passe, parce que
+  //    `Promise.all` accepte un non-thenable ;
+  //  • recevoir le TABLEAU `conversationIds` dans un gabarit écrit pour un
+  //    identifiant unique donne la bonne clé, parce qu'un tableau d'UN élément
+  //    se stringifie en cet élément.
+  //
+  // La seconde aurait menti dès qu'une paire partage DEUX tête-à-tête, et la
+  // première a cessé de passer à la seconde que l'appelant a posé le `.catch`
+  // que son port autorise. **Un double qui porte une signature périmée peut
+  // rester vert pour des raisons qui ne sont pas la justesse** — c'est la
+  // question de #22161 posée non au type mais à la SIGNATURE.
+  return batteryContextReaderOf({
+    prisma: prisma as never,
+    isViewing: async (userId, conversationIds) => conversationIds.some(id => viewing.has(`${userId}:${id}`)),
+  });
 }
 
 const at = (minutesAgo: number) => new Date(NOW.getTime() - minutesAgo * 60_000);

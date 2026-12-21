@@ -84,7 +84,6 @@ extension MeeshyComposerHost {
     func tapInlineSection(_ section: ComposerObjectEditorSection) {
         guard let edition = activeInlineEdit else { return }
         inlineEdit = ComposerInlineEditing.tapped(section, in: edition)
-        HapticFeedback.light()
     }
 
     /// **Le `(x)` rend la gestion de la scène** — audience, publication,
@@ -101,7 +100,6 @@ extension MeeshyComposerHost {
         comparingLookObjectId = nil
         selectedSceneItemId = nil
         selectedSceneItemKind = nil
-        HapticFeedback.light()
         UIAccessibility.post(notification: .announcement, argument: ComposerInlineEditCopy.left)
     }
 

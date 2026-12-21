@@ -17,6 +17,10 @@ public protocol BatteryServiceProviding: Sendable {
     func updateEmitterSettings(sharingEnabled: Bool) async throws -> BatteryEmitterSettings
     /// `POST /me/device/battery` — le relevé par REST, quand la socket est absente.
     func report(_ report: BatteryReport) async -> BatteryReportOutcome
+    /// `POST /relations/:userId/battery/ask` — « Tu as la charge ? », mon relevé joint (`own`).
+    func ask(userId: String, own: BatteryReport?) async -> BatteryAskOutcome
+    /// `POST /relations/battery/asks/:askId/answer` — Oui / Non et mon relevé ; le chemin des actions de notification.
+    func answerAsk(askId: String, answer: BatteryAskAnswer, report: BatteryReport) async -> BatteryAskAnswerOutcome
 }
 
 public final class BatteryService: BatteryServiceProviding, Sendable {
@@ -95,6 +99,33 @@ public final class BatteryService: BatteryServiceProviding, Sendable {
         }
     }
 
+    public func ask(userId: String, own: BatteryReport?) async -> BatteryAskOutcome {
+        do {
+            let response: APIResponse<AskAccepted> = try await api.post(
+                RelationsEndpoint.byUserIdBatteryAsk(userId: userId), body: BatteryAskBody(own: own)
+            )
+            return .asked(askId: response.data.askId, at: WireDate.date(from: response.data.askedAt) ?? Date())
+        } catch MeeshyError.rejected(let rejection) {
+            return BatteryAskOutcome.refused(code: rejection.code, statusCode: rejection.statusCode)
+        } catch {
+            return .failed
+        }
+    }
+
+    public func answerAsk(askId: String, answer: BatteryAskAnswer, report: BatteryReport) async -> BatteryAskAnswerOutcome {
+        do {
+            let response: APIResponse<AnswerAccepted> = try await api.post(
+                RelationsEndpoint.batteryAsksByAskIdAnswer(askId: askId),
+                body: BatteryAskAnswerBody(answer: answer, report: report)
+            )
+            return .answered(at: WireDate.date(from: response.data.answeredAt) ?? Date())
+        } catch MeeshyError.rejected(let rejection) {
+            return BatteryAskAnswerOutcome.refused(code: rejection.code, statusCode: rejection.statusCode)
+        } catch {
+            return .failed
+        }
+    }
+
     /// Le refus du relevé à la demande, lu par son code ; un 403 sans code reste un refus de droit.
     static func pullOutcome(code: String?, statusCode: Int) -> BatteryPullOutcome {
         switch code {
@@ -112,4 +143,6 @@ public final class BatteryService: BatteryServiceProviding, Sendable {
     private struct EmptyBody: Encodable {}
     private struct PullAccepted: Decodable { let requestedAt: String }
     private struct ReportAccepted: Decodable { let tracked: Bool }
+    private struct AskAccepted: Decodable { let askId: String; let askedAt: String }
+    private struct AnswerAccepted: Decodable { let answeredAt: String }
 }

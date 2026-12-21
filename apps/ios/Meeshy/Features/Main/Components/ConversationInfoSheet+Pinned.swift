@@ -21,7 +21,6 @@ extension ConversationInfoSheet {
         let pinned = pinnedMessages
         if !pinned.isEmpty {
             Button {
-                HapticFeedback.light()
                 showAllPinnedMessages = true
             } label: {
                 VStack(spacing: 0) {

@@ -48,6 +48,7 @@ public object ApiRoutesConversations {
     public const val BY_ID_NEW_LINK: String = "conversations/{id}/new-link"
     public const val BY_ID_OBSOLETE: String = "conversations/{id}/obsolete"
     public const val BY_ID_PARTICIPANTS: String = "conversations/{id}/participants"
+    public const val BY_ID_PARTICIPANTS_BANNED: String = "conversations/{id}/participants/banned"
     public const val BY_ID_PARTICIPANTS_BY_PARTICIPANT_ID_PROFILE: String = "conversations/{id}/participants/{participantId}/profile"
     public const val BY_ID_PARTICIPANTS_BY_PARTICIPANT_ID_RIGHTS: String = "conversations/{id}/participants/{participantId}/rights"
     public const val BY_ID_PARTICIPANTS_BY_PARTICIPANT_KEY: String = "conversations/{id}/participants/{participantKey}"

@@ -8,7 +8,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useMinuteClock } from '@/lib/phone-call/use-phone-call';
 
 import { BLOOD_DISTANCE_QUERY_KEY, bloodDistancesOf, servedBloodDistance, type BloodDistances } from './distance-states';
-import { bloodDistanceSpoken, bloodDistanceText } from './distance-view';
+import { bloodDistanceSpoken, bloodDistanceText, distanceFigure } from './distance-view';
 
 /**
  * **LA DISTANCE D'UN SANG, PRÊTE À PEINDRE** (#18752, PRX-01) — l'en-tête d'un direct, la fiche et le profil OBSERVENT
@@ -29,7 +29,13 @@ export function useBloodDistanceState(userId: string | undefined, now: number, c
   return data ?? null;
 }
 
-export type BloodDistanceHeadline = { readonly text: string; readonly spoken: string; readonly bucket: BloodDistanceState['distance']['bucket'] };
+export type BloodDistanceHeadline = {
+  readonly text: string;
+  /** Le chiffre seul (« 3,2 km »), pour qui l'écrit derrière un glyphe ; `null` pour « tout près ». */
+  readonly figure: string | null;
+  readonly spoken: string;
+  readonly bucket: BloodDistanceState['distance']['bucket'];
+};
 
 /** « à 3,2 km » et sa forme lue « Awa est à 3,2 kilomètres » ; absente sans état servi, ou passé son échéance. */
 export function useBloodDistanceHeadline(userId: string | undefined, name: string, language: InterfaceLanguage, client: QueryClient = appQueryClient): BloodDistanceHeadline | undefined {
@@ -37,5 +43,5 @@ export function useBloodDistanceHeadline(userId: string | undefined, name: strin
   const state = useBloodDistanceState(userId, now, client);
   const ready = useDistanceCatalog(language, state !== null);
   if (state === null || !ready) return undefined;
-  return { text: bloodDistanceText(state.distance, language), spoken: bloodDistanceSpoken(name, state.distance, language), bucket: state.distance.bucket };
+  return { text: bloodDistanceText(state.distance, language), figure: distanceFigure(state.distance, language, 'short'), spoken: bloodDistanceSpoken(name, state.distance, language), bucket: state.distance.bucket };
 }

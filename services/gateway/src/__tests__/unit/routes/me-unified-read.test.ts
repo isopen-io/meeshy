@@ -246,9 +246,11 @@ describe('GET /api/v1/me — JWT (utilisateur enregistré)', () => {
     // suffit. `findUnique` n'est appelé que par le middleware lui-même, et par
     // la relecture du DÉCOR de profil (#10632) — deux colonnes que le cache d'auth
     // ne porte pas (un contour équipé à l'instant doit se lire à l'instant), et
-    // qui ne s'ouvre que lorsque `profileDecor` est servi.
+    // qui ne s'ouvre que lorsque `profileDecor` est servi — et la ville déclarée (#19389) dans la même lecture.
     expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
-    expect(prisma.user.findUnique.mock.calls[1][0].select).toEqual({ equippedAvatarRing: true, equippedBanner: true, equippedBannerFrame: true });
+    expect(prisma.user.findUnique.mock.calls[1][0].select).toEqual({
+      equippedAvatarRing: true, equippedBanner: true, equippedBannerFrame: true, city: true, cityCircle: true,
+    });
   });
 
   it('sert des permissions ADMIN pour un rôle ADMIN — via servedUserPermissions, la loi centrale', async () => {
@@ -353,6 +355,71 @@ describe('GET /api/v1/me — « Ma voix » (#19374)', () => {
     const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { 'x-session-token': 'session-anonyme-1' } });
     expect(prisma.userVoiceModel.findUnique).not.toHaveBeenCalled();
     expect('voicePublic' in res.json().data.user).toBe(false);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════
+// #19389 — la lecture de soi rend à son propriétaire SA ville et SON cercle
+// ═════════════════════════════════════════════════════════════════════════
+
+function rowWithCity(city: string | null, cityCircle: string | null) {
+  return async (args: { select?: Record<string, unknown> }) =>
+    args?.select && 'city' in args.select
+      ? { equippedAvatarRing: null, equippedBanner: null, equippedBannerFrame: null, city, cityCircle }
+      : registeredUserRow();
+}
+
+describe('GET /api/v1/me — la ville déclarée (#19389)', () => {
+  it('sert au propriétaire sa ville rognée et son cercle, sur les DEUX adresses, en une seule relecture', async () => {
+    prisma.user.findUnique.mockImplementation(rowWithCity('  Douala ', 'FRIEND'));
+    for (const url of [PREFIXE_ME, '/api/v1/auth/me']) {
+      prisma.user.findUnique.mockClear();
+      const res = await app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${signJwt()}` } });
+      expect(res.json().data.user).toMatchObject({ city: 'Douala', cityCircle: 'FRIEND' });
+      const reads = prisma.user.findUnique.mock.calls.filter(([args]: any[]) => args?.select && 'city' in args.select);
+      expect(reads).toHaveLength(1);
+      expect(reads[0][0].select).toMatchObject({ equippedAvatarRing: true, city: true, cityCircle: true });
+    }
+  });
+
+  it('une ville effacée se sert `null`, pour qu\'un client voie l\'effacement fait ailleurs', async () => {
+    prisma.user.findUnique.mockImplementation(rowWithCity(null, null));
+    const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { authorization: `Bearer ${signJwt()}` } });
+    const user = res.json().data.user;
+    expect(user.city).toBeNull();
+    expect(user.cityCircle).toBeNull();
+  });
+
+  it('un cercle inconnu en base ne part pas tel quel : il se sert `null`', async () => {
+    prisma.user.findUnique.mockImplementation(rowWithCity('Douala', 'EVERYONE'));
+    const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { authorization: `Bearer ${signJwt()}` } });
+    expect(res.json().data.user.cityCircle).toBeNull();
+  });
+
+  it('une panne de lecture n\'affirme rien : ni `city` ni `cityCircle`, et « qui suis-je » reste servi', async () => {
+    prisma.user.findUnique.mockImplementation(async (args: { select?: Record<string, unknown> }) => {
+      if (args?.select && 'city' in args.select) throw new Error('mongo down');
+      return registeredUserRow();
+    });
+    const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { authorization: `Bearer ${signJwt()}` } });
+    expect(res.statusCode).toBe(200);
+    expect('city' in res.json().data.user).toBe(false);
+    expect('cityCircle' in res.json().data.user).toBe(false);
+  });
+
+  it('?fields= qui ne nomme pas la ville ne la lit pas ; qui la nomme ne sert qu\'elle', async () => {
+    prisma.user.findUnique.mockImplementation(rowWithCity('Douala', 'CLOSE'));
+    await app.inject({ method: 'GET', url: `${PREFIXE_ME}?fields=id,username`, headers: { authorization: `Bearer ${signJwt()}` } });
+    expect(prisma.user.findUnique.mock.calls.some(([args]: any[]) => args?.select && 'city' in args.select)).toBe(false);
+
+    const res = await app.inject({ method: 'GET', url: `${PREFIXE_ME}?fields=id,city`, headers: { authorization: `Bearer ${signJwt()}` } });
+    expect(res.json().data.user).toEqual({ id: USER_ID, city: 'Douala' });
+  });
+
+  it('un participant anonyme n\'a pas de ville : aucun champ', async () => {
+    const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { 'x-session-token': 'session-anonyme-1' } });
+    expect('city' in res.json().data.user).toBe(false);
+    expect('cityCircle' in res.json().data.user).toBe(false);
   });
 });
 

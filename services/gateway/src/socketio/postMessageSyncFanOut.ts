@@ -3,6 +3,7 @@ import type { Message } from '@meeshy/shared/types/index';
 import type { ServerEmitIO } from './serverEmit';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueDeps } from './offlineParticipantQueue';
 import type { OfflineSignedDecision } from './offlineSignedPayload';
+import type { LiveAudienceAddress } from './offlineParticipantQueue';
 import { fetchParticipantSuperset } from './participant-superset';
 import {
   emitUnreadCountsToRecipients,
@@ -62,6 +63,15 @@ export interface PostMessageSyncFanOutParams {
    * dans tous les cas : retenir le message n'est pas retenir la conversation.
    */
   readonly offlineSigned?: OfflineSignedDecision;
+  /**
+   * #23892 — l'adresse que l'émission `message:new` de l'APPELANT a employée.
+   *
+   * Ce délégué enfile pour le compte du producteur REST/ZMQ, qui est le seul à
+   * savoir quelle branche d'émission a servi. Absente, elle vaut
+   * `conversation-room` — la valeur qui ARME, donc celle qui sur-enfile plutôt
+   * que de perdre.
+   */
+  readonly liveAudience?: LiveAudienceAddress;
   /** #8686 — par clé de room personnelle, la mort de la chaîne citée : sa ligne de liste part « expirée ». */
   readonly quotedDeaths?: ReadonlyMap<string, Date>;
 }
@@ -158,6 +168,11 @@ export async function syncConversationListOnNewMessage(
       // #12822 — le clair d'une conversation chiffrée au repos part scellé dans Redis.
       atRest: isServerAtRestMode(message.encryptionMode),
       participants: allParticipants,
+      // #23892 — l'adresse de l'émission de l'appelant. Le régime NOMINAL de
+      // `message:new` n'adresse que le salon du fil pour un pair ordinaire :
+      // celui qui a fermé la conversation n'y est plus, et c'est cette entrée
+      // de file qui lui rend le message.
+      ...(params.liveAudience ? { liveAudience: params.liveAudience } : {}),
     }
   );
 

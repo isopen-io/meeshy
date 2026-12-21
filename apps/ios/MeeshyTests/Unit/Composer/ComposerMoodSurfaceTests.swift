@@ -175,8 +175,10 @@ final class ComposerMoodSurfaceTests: XCTestCase {
             .deletingLastPathComponent()   // .../apps/ios
             .appendingPathComponent("Meeshy/Features/Composer/ComposerMoodSurface.swift")
         let doorURL = url.deletingLastPathComponent().appendingPathComponent("MoodComposerDoor.swift")
+        let policyURL = url.deletingLastPathComponent().appendingPathComponent("ComposerMoodPolicy.swift")
         return AppSourceGuard.stripComments(
-            try String(contentsOf: url, encoding: .utf8) + "\n" + String(contentsOf: doorURL, encoding: .utf8))
+            try String(contentsOf: url, encoding: .utf8) + "\n" + String(contentsOf: doorURL, encoding: .utf8)
+                + "\n" + String(contentsOf: policyURL, encoding: .utf8))
     }
 
     private func hostSource() throws -> String {

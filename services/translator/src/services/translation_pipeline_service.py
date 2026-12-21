@@ -26,6 +26,9 @@ from .job_webhook import admitted_webhook_url, send_job_webhook
 # Configuration du logging
 logger = logging.getLogger(__name__)
 
+VOICE_JOB_FAILED = "Voice translation job failed"
+VOICE_LANGUAGE_FAILED = "Voice translation failed for this language"
+
 
 class JobStatus(str, Enum):
     """États possibles d'un job"""
@@ -678,7 +681,7 @@ class TranslationPipelineService:
                 # Fallback sur toutes les langues
                 for target_lang in job.target_languages:
                     result.translations[target_lang] = {
-                        "error": str(e),
+                        "error": VOICE_LANGUAGE_FAILED,
                         "success": False
                     }
 
@@ -725,7 +728,7 @@ class TranslationPipelineService:
             traceback.print_exc()
 
             job.status = JobStatus.FAILED
-            job.error = str(e)
+            job.error = VOICE_JOB_FAILED
             job.error_code = type(e).__name__
             job.completed_at = datetime.now(timezone.utc)
             self._stats["jobs_failed"] += 1

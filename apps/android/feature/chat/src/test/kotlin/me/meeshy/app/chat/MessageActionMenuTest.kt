@@ -435,6 +435,19 @@ class MessageActionMenuTest {
     }
 
     @Test
+    fun a_message_without_text_offers_neither_edit_nor_copy_like_ios() {
+        val actions = MessageActionMenu.actions(ctx(hasText = false, isOutgoing = true, canEdit = true))
+        assertThat(actions).containsNoneOf(MessageAction.Edit, MessageAction.Copy)
+        assertThat(actions).contains(MessageAction.Reply)
+    }
+
+    @Test
+    fun a_message_with_text_still_offers_edit_and_copy() {
+        val actions = MessageActionMenu.actions(ctx(hasText = true, isOutgoing = true, canEdit = true))
+        assertThat(actions).containsAtLeast(MessageAction.Edit, MessageAction.Copy)
+    }
+
+    @Test
     fun a_deleted_message_exposes_none_of_the_new_entries() {
         val actions = MessageActionMenu.actions(
             ctx(isDeleted = true, isEdited = true, pinAction = PinAction.Unavailable, hostedEntries = allHosted),

@@ -50,6 +50,15 @@ jest.mock('../../../../../utils/withMutationLog', () => ({
   withMutationLog: (...args: unknown[]) => mockWithMutationLog(...(args as [never])),
 }));
 
+// #14474 — l'arrêt des Brings en vol après une écriture de réception : on observe
+// qu'il est DEMANDÉ pour le bon compte, son effet a son propre témoin
+// (`services/bring/bring-reception-cut.test.ts`).
+const mockStopBringsAfterReceptionWrite = jest.fn();
+jest.mock('../../../../../routes/bring', () => ({
+  ...(jest.requireActual('../../../../../routes/bring') as object),
+  stopBringsAfterReceptionWrite: (...args: unknown[]) => mockStopBringsAfterReceptionWrite(...(args as [])),
+}));
+
 // ─── Imports après les mocks ──────────────────────────────────────────────────
 
 import { createUnifiedAuthMiddleware } from '../../../../../middleware/auth';
@@ -225,5 +234,32 @@ describe('« Recevoir des Bring » coupé survit aux remplacements et aux réini
     await app.close();
 
     expect(reinitialise(prisma)).toEqual({ notification: null });
+  });
+});
+
+describe('#14474 — écrire les notifications demande l’arrêt des Brings qui sonnent vers moi', () => {
+  it('PUT /me/preferences/notification le demande, pour MON compte', async () => {
+    const { app } = await buildApp();
+    await app.inject({ method: 'PUT', url: '/me/preferences/notification', payload: { bringEnabled: false } });
+    await app.close();
+
+    expect(mockStopBringsAfterReceptionWrite).toHaveBeenCalledTimes(1);
+    expect(mockStopBringsAfterReceptionWrite.mock.calls[0]?.[1]).toBe(USER_ID);
+  });
+
+  it('PATCH unifié qui touche les notifications le demande aussi', async () => {
+    const { app } = await buildApp();
+    await app.inject({ method: 'PATCH', url: '/me/preferences?mode=replace', payload: { notification: { bringEnabled: false } } });
+    await app.close();
+
+    expect(mockStopBringsAfterReceptionWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('une écriture d’une autre catégorie ne le demande pas', async () => {
+    const { app } = await buildApp();
+    await app.inject({ method: 'PUT', url: '/me/preferences/audio', payload: {} });
+    await app.close();
+
+    expect(mockStopBringsAfterReceptionWrite).not.toHaveBeenCalled();
   });
 });

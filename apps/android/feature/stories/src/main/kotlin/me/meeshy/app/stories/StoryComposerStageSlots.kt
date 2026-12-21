@@ -267,7 +267,7 @@ internal fun SlideMediaRows(state: StoryComposerUiState, viewModel: StoryCompose
 /** Ce que l'éditeur dit de lui-même, au bas de la scène et seulement quand il a quelque chose à dire. */
 @Composable
 internal fun sceneNotice(state: StoryComposerUiState): String? = when (val error = state.errorMessage) {
-    null -> publishFailedNotice(state.publishFailedFormats)
+    null, StoryPublishFailures.PUBLISH_FAILED -> publishFailedNotice(state.publishFailedFormats)
     StoryComposerUploadReducer.LOCATION_REFUSED -> stringResource(R.string.stories_composer_media_location_refused)
     StoryComposerUploadReducer.SLIDES_FULL -> stringResource(R.string.composer_slide_rail_capReached)
     StoryComposerViewModel.MEDIA_FAILED -> stringResource(R.string.story_composer_incoming_failed)
@@ -329,7 +329,6 @@ internal fun StoryComposerPanel(
     state: StoryComposerUiState,
     viewModel: StoryComposerViewModel,
     onPickMedia: () -> Unit,
-    onOpenSoundShelf: () -> Unit,
 ) {
         if (ComposerBandTools.showsPanel(state.isDrawingActive, state.isEditingTextElement)) {
             ComposerToolPanel(
@@ -349,9 +348,6 @@ internal fun StoryComposerPanel(
                 onFilterIntensityChange = viewModel::onFilterIntensityChange,
                 onSelectBackground = viewModel::onSlideBackgroundChange,
                 audio = state.selectedSlideAudio,
-                canAddSound = state.canBorrowSound,
-                soundCapRefusal = state.soundCapRefusal,
-                onOpenSoundShelf = onOpenSoundShelf,
                 selectedSoundId = state.selectedSoundId,
                 onSelectSound = { id -> viewModel.onSceneReduce { s -> StoryComposerSelectionReducer.soundSelected(s, id) } },
                 mediaExtras = { SlideMediaRows(state, viewModel) },

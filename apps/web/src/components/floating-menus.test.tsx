@@ -10,7 +10,11 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { FloatingMenus } from './floating-menus';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
 import { MENU_LADDER, floatingLadderExitMs } from '@/lib/view/floating-menu';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LES DEUX MENUS FLOTTANTS (#6104) — ce que la capture ne prouve pas.
@@ -129,6 +133,13 @@ describe('au repos', () => {
     const couche = host.querySelector<HTMLElement>('.floating-menus');
 
     expect(couche?.style.getPropertyValue('--float-top')).toContain('var(--safe-top');
+  });
+
+  test('le couloir haut descend de la hauteur que la bande épinglée publie : aucun disque ne se gare sur l’en-tête de section collant (#24573)', () => {
+    const host = monter();
+    const couche = host.querySelector<HTMLElement>('.floating-menus');
+
+    expect(couche?.style.getPropertyValue('--float-top')).toContain(PINNED_BAND_INSET);
   });
 
   test('les deux boutons sont là, et le menu s’annonce fermé', () => {

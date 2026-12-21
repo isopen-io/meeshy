@@ -78,6 +78,7 @@ const deStudioChrome = {
   'story.studio.camera.quick.video': 'Filmen',
   'story.studio.camera.title': 'Kamera',
   'story.studio.background.cameraHold': 'Gedrückt halten: Kamera öffnen',
+  'story.studio.add': 'Zur Szene hinzufügen',
   'story.studio.camera.close': 'Zurück zur Szene',
   'story.studio.camera.flip': 'Kamera wechseln',
   'story.studio.camera.frames': 'Rahmen',

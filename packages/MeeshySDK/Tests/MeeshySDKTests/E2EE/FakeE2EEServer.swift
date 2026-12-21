@@ -18,6 +18,8 @@ final class FakeE2EEServer: @unchecked Sendable {
         var oneTimePreKeys: [E2EEOneTimeKey]
         var kyberPreKeys: [E2EESignedKey]
         var retired = false
+        /// Ce que la génération a déclaré savoir faire (#19155) : l'enrôlement le remplace, `publishKeys` aussi s'il le porte.
+        var capabilities: [String] = []
     }
 
     private let lock = NSLock()
@@ -71,6 +73,11 @@ final class FakeE2EEServer: @unchecked Sendable {
         }
     }
 
+    /// Les capacités que la génération active d'un appareil a déclarées.
+    func capabilities(of userId: String, deviceId: UInt32) -> [String] {
+        activeDevices(of: userId).first { $0.deviceId == deviceId }?.capabilities ?? []
+    }
+
     /// Les enveloppes en attente d'un appareil (ce que la socket lui pousserait).
     func pending(userId: String, deviceId: UInt32) -> [E2EEServedEnvelope] {
         lock.withLock { queued["\(userId).\(deviceId)"] ?? [] }
@@ -107,6 +114,7 @@ final class FakeE2EEServer: @unchecked Sendable {
                 list[index].kyberLastResort = request.kyberLastResort
                 list[index].oneTimePreKeys += request.oneTimePreKeys
                 list[index].kyberPreKeys += request.kyberPreKeys
+                list[index].capabilities = request.capabilities ?? []
                 devices[userId] = list
                 return E2EEEnrollment(deviceId: list[index].deviceId, created: false)
             }
@@ -117,7 +125,8 @@ final class FakeE2EEServer: @unchecked Sendable {
             list.append(Device(
                 deviceId: slot, registrationId: request.registrationId, identityKey: request.identityKey, sessionId: sessionId,
                 signedPreKey: request.signedPreKey, kyberLastResort: request.kyberLastResort,
-                oneTimePreKeys: request.oneTimePreKeys, kyberPreKeys: request.kyberPreKeys
+                oneTimePreKeys: request.oneTimePreKeys, kyberPreKeys: request.kyberPreKeys,
+                capabilities: request.capabilities ?? []
             ))
             devices[userId] = list
             return E2EEEnrollment(deviceId: slot, created: true)
@@ -137,6 +146,7 @@ final class FakeE2EEServer: @unchecked Sendable {
             let index = devices[userId]!.firstIndex { $0.deviceId == device.deviceId && !$0.retired }!
             devices[userId]![index].oneTimePreKeys += request.oneTimePreKeys ?? []
             devices[userId]![index].kyberPreKeys += request.kyberPreKeys ?? []
+            if let capabilities = request.capabilities { devices[userId]![index].capabilities = capabilities }
             let updated = devices[userId]![index]
             return E2EEPreKeyStock(deviceId: updated.deviceId, oneTimePreKeys: updated.oneTimePreKeys.count, kyberPreKeys: updated.kyberPreKeys.count)
         }

@@ -1,14 +1,14 @@
-import { act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import { STUDIO_PAGE_MAX } from '@/lib/stories/studio';
 import { offerStudioSeedOf } from '@/lib/stories/studio-seed';
-import { flush, harness, mount, registerStudioBench } from '@/test-support/story-studio-bench';
+import { addDoor, addPanelInput, flush, harness, mount, pickFiles, registerStudioBench } from '@/test-support/story-studio-bench';
 
 /**
- * `StoryComposeScreen` — IMPORTER PLUSIEURS MÉDIAS D'UN GESTE (#8533) : la
- * porte du fond est `multiple` dès l'ouverture du studio, et N fichiers
- * choisis font N scènes, chacune montée par le chemin ordinaire.
+ * `StoryComposeScreen` — IMPORTER PLUSIEURS MÉDIAS D'UN GESTE (#8533), par la
+ * porte « Ajouter » (#23033) : la tuile Photos de son panneau est `multiple`,
+ * N fichiers choisis sur une scène vide font N scènes, et ce qu'on ajoute à une
+ * scène qui a déjà un fond se pose par-dessus, jamais à sa place.
  */
 
 registerStudioBench();
@@ -16,22 +16,16 @@ registerStudioBench();
 const pageTiles = (host: ParentNode) => host.querySelectorAll<HTMLButtonElement>('[data-story-studio-page-tile]');
 const media = (name: string, type = 'image/jpeg') => new File([new Uint8Array([1, 2, 3])], name, { type });
 
-function selectFiles(host: ParentNode, files: readonly File[]): void {
-  const input = host.querySelector<HTMLInputElement>('input[data-door="visual"]')!;
-  const transfer = new DataTransfer();
-  files.forEach((file) => transfer.items.add(file));
-  act(() => {
-    Object.defineProperty(input, 'files', { value: transfer.files, configurable: true });
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+function selectFiles(host: ParentNode, files: readonly File[], source: 'photo' | 'file' = 'photo'): void {
+  pickFiles(addPanelInput(host, source), files);
 }
 
 describe('StoryComposeScreen — importer plusieurs médias d’un geste (#8533)', () => {
-  test('la porte du fond accepte PLUSIEURS fichiers dès l’ouverture, au post comme à la story', () => {
+  test('la tuile Photos du panneau « Ajouter » accepte PLUSIEURS fichiers dès l’ouverture, au post comme à la story ; plus aucune porte de fichier pour le fond ou le calque', () => {
     for (const kind of ['POST', 'STORY'] as const) {
       const el = mount(harness({}).deps, kind);
-      expect(el.querySelector<HTMLInputElement>('input[data-door="visual"]')?.multiple).toBe(true);
-      expect(el.querySelector<HTMLInputElement>('input[data-door="overlay"]')?.multiple).toBe(false);
+      expect(addPanelInput(el, 'photo').multiple).toBe(true);
+      expect(el.querySelector('input[data-door="visual"], input[data-door="overlay"]')).toBeNull();
     }
   });
 
@@ -54,8 +48,18 @@ describe('StoryComposeScreen — importer plusieurs médias d’un geste (#8533)
     expect(refusal?.getAttribute('data-place-refusal')).toBe('import-max');
     expect(refusal?.textContent).toContain('2');
   });
+});
 
-  test('un seul fichier se pose comme avant : il remplace le fond de la page courante', async () => {
+describe('StoryComposeScreen — ce qu’on ajoute se pose, rien ne s’écrase (#23033)', () => {
+  test('choisir referme le panneau ; la porte n’est plus enfoncée', async () => {
+    const el = mount(harness({}).deps, 'POST');
+    selectFiles(el, [media('a.jpg')]);
+    await flush();
+    expect(el.querySelector('[data-story-studio-add]')).toBeNull();
+    expect(addDoor(el)?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('un média ajouté à une scène qui a déjà un fond se pose PAR-DESSUS, en calque, sans ouvrir de scène', async () => {
     const bench = harness({});
     const el = mount(bench.deps, 'POST');
     selectFiles(el, [media('a.jpg')]);
@@ -63,6 +67,50 @@ describe('StoryComposeScreen — importer plusieurs médias d’un geste (#8533)
     selectFiles(el, [media('b.jpg')]);
     await flush(() => bench.uploadCreations() === 2);
     expect(pageTiles(el)).toHaveLength(0);
+    expect(el.querySelector('[data-story-object-edit="overlay"]')).not.toBeNull();
+  });
+
+  test('une scène qui porte un fond ET un calque n’en perd aucun : le média suivant ouvre sa scène', async () => {
+    const bench = harness({});
+    const el = mount(bench.deps, 'POST');
+    selectFiles(el, [media('a.jpg')]);
+    selectFiles(el, [media('b.jpg')]);
+    await flush(() => bench.uploadCreations() === 2);
+    selectFiles(el, [media('c.jpg')]);
+    await flush(() => pageTiles(el).length === 2 && bench.uploadCreations() === 3);
+    expect(pageTiles(el)[1]?.getAttribute('aria-current')).toBe('true');
+  });
+
+  test('un son choisi par la tuile Fichier devient le son de la scène', async () => {
+    const bench = harness({});
+    const el = mount(bench.deps, 'POST');
+    selectFiles(el, [media('voix.mp3', 'audio/mpeg')], 'file');
+    await flush(() => el.querySelector('[data-story-studio-sound]') !== null);
+    expect(bench.uploadCreations()).toBe(1);
+    expect(pageTiles(el)).toHaveLength(0);
+  });
+
+  test('un fichier qu’aucune porte ne prend est refusé, et le pied le dit', async () => {
+    const el = mount(harness({}).deps, 'POST');
+    selectFiles(el, [media('notes.pdf', 'application/pdf')], 'file');
+    await flush(() => el.querySelector('[data-place-refusal]') !== null);
+    expect(el.querySelector('[data-place-refusal]')?.getAttribute('data-place-refusal')).toBe('door');
+  });
+
+  test('le panneau ne sert que ce qui a un effet sur une scène : Photos, Caméra, Fichier', () => {
+    const el = mount(harness({}).deps, 'POST');
+    addPanelInput(el, 'photo');
+    const sources = [...el.querySelectorAll('[data-story-studio-add] [data-composer-source]')].map((node) => node.getAttribute('data-composer-source'));
+    expect(sources).toEqual(['photo', 'camera', 'file']);
+  });
+
+  test('Échap referme le panneau sans rien poser', async () => {
+    const bench = harness({});
+    const el = mount(bench.deps, 'POST');
+    addPanelInput(el, 'photo');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flush(() => el.querySelector('[data-story-studio-add]') === null);
+    expect(bench.uploadCreations()).toBe(0);
   });
 });
 

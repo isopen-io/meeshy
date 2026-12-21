@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -35,12 +36,22 @@ import me.meeshy.sdk.engagement.EngagementProgressRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.game.GameDevicePrefsStore
 import me.meeshy.sdk.model.game.FriendsAttention
+import me.meeshy.sdk.model.relation.CircleAttention
+import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.notification.NotificationRepository
+import me.meeshy.sdk.relation.CirclesGateway
+import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.game.GameDuoBlock
 
+/** Ce que le cache d'amitié dit des demandes : les reçues en attente, le cran que chacune vise, et celles que j'ai envoyées. */
+private data class FriendRequestsHeld(val received: Int, val levels: List<String?>, val sentTo: Set<String>)
+
 /**
- * La pastille du bouton Amis des en-têtes Chats et Feed (#21316, #21604) : ce qui attend dans la vue Amis.
- * Les demandes d'amis REÇUES viennent du cache d'amitié partagé ; le duo vient du bloc `game` du cache de la
- * progression (cache d'abord, jamais lu sous « Jeu masqué »). La loi est [FriendsAttention].
+ * Le bouton Amis des en-têtes Chats et Feed (#21316, #21604, #22737) : ce qui attend dans la vue Amis.
+ * Les demandes d'amis REÇUES et le cran qu'elles visent viennent du cache d'amitié partagé ; le duo vient du bloc `game`
+ * du cache de la progression (cache d'abord, jamais lu sous « Jeu masqué ») ; les liens éligibles, du cache des cercles
+ * puis d'une relecture ; la promotion en Connaissance, des notifications non lues en cache. Les lois sont
+ * [FriendsAttention] et [CircleAttention].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -48,8 +59,28 @@ class FriendsEntryViewModel @Inject constructor(
     friendshipCache: FriendshipCache,
     engagement: EngagementProgressRepository,
     gamePrefs: GameDevicePrefsStore,
+    circles: CirclesGateway,
+    notifications: NotificationRepository,
 ) : ViewModel() {
-    private val pendingReceived = friendshipCache.version.map { friendshipCache.pendingReceivedCount }
+    private fun heldBy(cache: FriendshipCache) = FriendRequestsHeld(
+        received = cache.pendingReceivedCount,
+        levels = cache.currentReceivedPendingLevels,
+        sentTo = cache.currentSentPendingReceiverIds,
+    )
+
+    private val requests = friendshipCache.version.map { heldBy(friendshipCache) }.distinctUntilChanged()
+
+    private val links = flow {
+        emit(circles.cachedLinks().orEmpty())
+        (circles.refreshLinks() as? NetworkResult.Success)?.let { emit(it.data) }
+    }
+        .onStart { emit(emptyList()) }
+        .distinctUntilChanged()
+
+    private val unreadAcquaintance = notifications.notificationsStream()
+        .map { CircleAttention.hasUnreadAcquaintance(it.valueOrNull.orEmpty()) }
+        .onStart { emit(false) }
+        .distinctUntilChanged()
 
     /** Le duo servi, `null` sous « Jeu masqué » : les demandes se peignent sans attendre la progression. */
     private val shownDuo = gamePrefs.prefs
@@ -61,19 +92,32 @@ class FriendsEntryViewModel @Inject constructor(
         .onStart { emit(null) }
 
     val attention: StateFlow<FriendsAttention> =
-        combine(pendingReceived, shownDuo) { pending, duo -> FriendsAttention.of(pending, duo, gameHidden = false) }
+        combine(requests, shownDuo, links, unreadAcquaintance) { held, duo, known, promoted ->
+            FriendsAttention.of(held.received, duo, gameHidden = false).copy(
+                circles = CircleAttention.signals(
+                    requested = CircleAttention.requestedLevels(held.levels),
+                    links = known,
+                    awaiting = held.sentTo,
+                    unreadAcquaintance = promoted,
+                ),
+            )
+        }
             .distinctUntilChanged()
             .stateIn(
                 viewModelScope,
                 SharingStarted.Eagerly,
-                FriendsAttention.of(friendshipCache.pendingReceivedCount, duo = null, gameHidden = false),
+                heldBy(friendshipCache).let { now ->
+                    FriendsAttention.of(now.received, duo = null, gameHidden = false).copy(
+                        circles = CircleAttention.signals(CircleAttention.requestedLevels(now.levels), emptyList(), now.sentTo, unreadAcquaintance = false),
+                    )
+                },
             )
 }
 
 /** Où mène le bouton Amis : l'écran des contacts ouvert sur la vue Amis (la route « Découvrir », toujours servie). */
 internal const val FRIENDS_VIEW_ROUTE: String = Routes.CONTACTS_DISCOVER
 
-/** Ce que porte la pastille d'un bouton Amis : demandes reçues, invitation en duo, duo à jouer. */
+/** Ce que porte un bouton Amis : demandes reçues, invitation en duo, cercles qui m'attendent. */
 @Composable
 internal fun friendsAttentionBadge(): FriendsAttention {
     val friendsEntry: FriendsEntryViewModel = hiltViewModel()
@@ -96,7 +140,7 @@ internal fun conversationListFriendsEntry(
     val strip by stripViewModel.state.collectAsStateWithLifecycle()
     var friendsMapOpen by rememberSaveable { mutableStateOf(false) }
     if (friendsMapOpen) {
-        LocationMapDialog(focusUserId = null, displayName = null, onClose = { friendsMapOpen = false })
+        LocationMapDialog(focusUserId = null, displayName = null, onClose = { friendsMapOpen = false }, entry = UnifiedMapEntry.Chats)
     }
     val openFriends = { navController.pushFrom(entry, FRIENDS_VIEW_ROUTE) }
     val cards = strip.cards

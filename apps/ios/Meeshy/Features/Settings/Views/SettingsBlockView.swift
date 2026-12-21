@@ -32,7 +32,6 @@ struct SettingsNavigationRow: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             SettingsRowLabel(icon: content.icon, title: content.title, color: content.color, trailing: SettingsRowChevron())

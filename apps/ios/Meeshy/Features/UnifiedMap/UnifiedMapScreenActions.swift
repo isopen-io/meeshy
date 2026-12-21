@@ -4,16 +4,22 @@ import MeeshySDK
 
 /// Une feuille que la carte unifiée présente par-dessus elle.
 enum UnifiedMapScreenSheet: Identifiable, Equatable {
-    case shareMine([ShareMyLocationRecipient])
+    case shareMine([ShareMyLocationRecipient], door: UnifiedMapSharingDoor? = nil)
     case history(userId: String, name: String)
     /// Les réglages de ma position : ce qui part avec elle (batterie, mouvement, chute…), à la place, sans quitter la
     /// carte (#21561).
     case settings
+    /// La fiche d'un ami dont je connais la dernière position (#24949).
+    case known(userId: String)
+    /// La fiche du lieu partagé que la carte montre (#24950).
+    case place
 
     var id: String {
         switch self {
         case .settings: return "settings"
-        case .shareMine(let recipients): return "share-" + recipients.map(\.userId).joined(separator: ",")
+        case .place: return "place"
+        case .known(let userId): return "known-" + userId
+        case .shareMine(let recipients, _): return "share-" + recipients.map(\.userId).joined(separator: ",")
         case .history(let userId, _): return "history-" + userId
         }
     }
@@ -37,33 +43,54 @@ enum UnifiedMapViewerRecipients {
         let known = Dictionary((finished + located).map { ($0.userId, $0) }, uniquingKeysWith: { _, onMap in onMap })
         return viewerIds.map { id in
             known[id] ?? directory[id].map { person in
-                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL)
+                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL,
+                                         username: person.username)
             } ?? ShareMyLocationRecipient(userId: id, name: someone, circle: circle(id))
         }
     }
 }
 
-/// QUI LA FEUILLE DE PARTAGE PROPOSE QUAND PERSONNE NE ME VOIT ET QUE LA CARTE EST VIDE : mes cercles, d'Ami au Sang,
-/// du plus proche au plus lointain, nommés par l'annuaire — jamais une feuille sans personne à choisir (#21559). Qui
-/// a déjà quelqu'un à proposer le garde.
+/// QUI « GÉRER » PROPOSE : ceux que la carte offre déjà (qui me voient, ou les personnes de la carte), puis TOUS mes
+/// cercles d'Ami au Sang, du plus proche au plus lointain, nommés par l'annuaire — une seule fois chacun, et jamais une
+/// feuille sans personne à choisir (#21559). Que quelqu'un me voie ne retire plus mes amis de la feuille (#25032).
 enum UnifiedMapShareCandidates {
     static let floor = RelationLevel.friend
 
     static func make(recipients: [ShareMyLocationRecipient], links: [RelationLink],
                      directory: [String: CirclePerson]) -> [ShareMyLocationRecipient] {
-        guard recipients.isEmpty else { return recipients }
-        return links
-            .filter { $0.effectiveLevel >= floor }
-            .compactMap { link in
-                directory[link.userId].map { person in
-                    ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
-                                             avatarURL: person.avatarURL)
-                }
+        let offered = Set(recipients.map { $0.userId.lowercased() })
+        let kept: [RelationLink] = links.filter { $0.effectiveLevel >= floor && !offered.contains($0.userId.lowercased()) }
+        let circles: [ShareMyLocationRecipient] = kept.compactMap { link in
+            directory[link.userId].map { person in
+                ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
+                                         avatarURL: person.avatarURL, username: person.username)
             }
-            .sorted { lhs, rhs in
-                lhs.circle == rhs.circle ? lhs.name < rhs.name : (lhs.circle ?? .public) > (rhs.circle ?? .public)
-            }
+        }
+        return recipients + circles.sorted(by: closerFirst)
     }
+
+    private static func closerFirst(_ lhs: ShareMyLocationRecipient, _ rhs: ShareMyLocationRecipient) -> Bool {
+        let left: RelationLevel = lhs.circle ?? .public
+        let right: RelationLevel = rhs.circle ?? .public
+        guard left == right else { return left > right }
+        return lhs.name < rhs.name
+    }
+}
+
+/// PAR OÙ J'ENTRE DANS LA FEUILLE DE PARTAGE (#25032) : « Gérer » ouvre tout le monde — mes amis, et la plateforme par
+/// la recherche ; l'œil ouvre ceux qui me voient déjà, où « Arrêter » est à un geste.
+enum UnifiedMapSharingDoor: Equatable {
+    case manage
+    case viewers
+
+    var tab: ShareMyLocationTab {
+        switch self {
+        case .manage: return .all
+        case .viewers: return .seeing
+        }
+    }
+
+    var searchesPlatform: Bool { self == .manage }
 }
 
 /// De quoi joindre la personne d'entrée quand l'hôte le fournit (la fiche) ; les autres passent par `PersonMapReach`.
@@ -87,25 +114,36 @@ final class UnifiedMapScreenActions: ObservableObject {
     private var isPresented = false
     private var leave: () -> Void = {}
     private var located: () -> Void = {}
+    /// Ouvre la story d'une personne (#21406) ; `nil` hors d'une racine qui sait la présenter.
+    private var viewStory: ((String) -> Void)?
     private let reach: PersonMapReach
-    private let battery: BatteryServiceProviding
+    private let asker: BatteryAsking
+    private let locationAsker: LocationAsking
 
     nonisolated deinit {}
 
-    init(reach: PersonMapReach = .live, battery: BatteryServiceProviding = BatteryService.shared) {
+    init(reach: PersonMapReach = .live, asker: BatteryAsking? = nil, locationAsker: LocationAsking? = nil) {
         self.reach = reach
-        self.battery = battery
+        self.asker = asker ?? BatteryAskCenter.live
+        self.locationAsker = locationAsker ?? LocationAskCenter.live
+    }
+
+    /// Ma position exacte est-elle partie chez elle ? La fiche n'offre « Retirer ma position » que dans ce cas.
+    func hasSentMine(to personId: String) -> Bool {
+        locationAsker.hasSentMine(to: personId)
     }
 
     /// L'écran se présente : ses sources, sa manière de partir, et ce que « autoriser ma position » déclenche.
     func bind(model: UnifiedMapViewModel, asks: SharedLocationAskCenter, entryReach: UnifiedMapEntryReach?,
-              isPresented: Bool, leave: @escaping () -> Void, located: @escaping () -> Void) {
+              isPresented: Bool, leave: @escaping () -> Void, located: @escaping () -> Void,
+              viewStory: ((String) -> Void)? = nil) {
         self.model = model
         self.asks = asks
         self.entryReach = entryReach
         self.isPresented = isPresented
         self.leave = leave
         self.located = located
+        self.viewStory = viewStory
     }
 
     func handlers(for personId: String) -> UnifiedMapCardHandlers {
@@ -114,7 +152,7 @@ final class UnifiedMapScreenActions: ObservableObject {
             onWrite: leaving(onWrite(personId)),
             onOverflow: { [weak self] item in self?.overflow(item, for: personId) },
             onAuthorizeLocation: { [weak self] in self?.located() },
-            onViewStory: nil,
+            onViewStory: leaving(viewStory.map { open in { open(personId) } }),
             onStep: { [weak self] direction in self?.model?.step(direction) }
         )
     }
@@ -156,9 +194,6 @@ final class UnifiedMapScreenActions: ObservableObject {
 
     private func overflow(_ item: UnifiedMapCardOverflow, for personId: String) {
         switch item {
-        case .directions:
-            guard let pin = model?.people.pin(for: personId) else { return }
-            PersonLocationMapScreen.openDirections(to: pin)
         case .shareMine:
             shareMine(with: [personId])
         case .askExtend:
@@ -167,15 +202,25 @@ final class UnifiedMapScreenActions: ObservableObject {
             sheet = .history(userId: personId, name: model?.people.pin(for: personId)?.name ?? "")
         case .pullBattery:
             pullBattery(of: personId)
+        case .askWhere:
+            let asker = locationAsker
+            Task { await LocationAskGestures.ask(personId, asker: asker) }
+        case .askWellbeing:
+            Task { await RelationCheckGestures.ask(personId, kind: .wellbeing) }
+        case .askCall:
+            Task { await RelationCheckGestures.ask(personId, kind: .call) }
+        case .withdrawMine:
+            let asker = locationAsker
+            Task { await LocationAskGestures.withdraw(personId, asker: asker) }
         }
     }
 
     private func pullBattery(of personId: String) {
-        let battery = battery
+        let asker = asker
         Task {
-            switch await battery.pull(userId: personId) {
-            case .requested, .tooSoon:
-                FeedbackToastManager.shared.showSuccess(BatteryProfileWording.pullRequested)
+            switch await asker.ask(userId: personId) {
+            case .asked, .tooSoon:
+                FeedbackToastManager.shared.showSuccess(BatteryAskWording.requested)
             case .forbidden, .rateLimited, .failed:
                 FeedbackToastManager.shared.showError(UnifiedMapScreenCopy.batteryNotAsked)
             }

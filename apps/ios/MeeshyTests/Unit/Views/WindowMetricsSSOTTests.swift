@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 import SwiftUI
 import UIKit
 @testable import Meeshy
@@ -55,45 +56,60 @@ final class WindowMetricsSSOTTests: XCTestCase {
         "Meeshy/Features/Main/Views/VideoLegacySupport.swift",
         "Meeshy/Features/Main/Components/ComposerModels.swift",
         "Meeshy/Features/Main/Components/RecentMediaStrip.swift",
+        "Meeshy/Features/Main/Components/RecentMediaStripModel.swift",
         "Meeshy/Features/Main/Components/RecentMediaCell.swift",
         "Meeshy/Features/Main/Components/RecentMediaPreview.swift"
     ]
 
-    // MARK: - L'ancrage du bouton « redescendre en bas »
+    // MARK: - L'ancrage du bouton « redescendre en bas » (#24961)
 
-    /// Le défaut, en une assertion : le bouton suivait `composerHeight`, donc
-    /// chaque ligne tapée le faisait remonter — pendant que l'utilisateur
-    /// relisait son historique.
-    func test_scrollButtonAnchor_whileComposing_doesNotFollowTheGrowingComposer() {
-        let anchor = ConversationViewRules.resolvedScrollButtonAnchor(
-            current: 130,
-            composerHeight: 186,
-            isComposing: true
-        )
+    // Le porteur (2026-12-19) veut la bulle « plus proche de la barre de
+    // saisie ». L'ancrage GELÉ pendant la rédaction (#4949, témoins d'avant
+    // ce lot) servait un lecteur immobile qui voyait la bulle remonter sous son
+    // doigt ; la bulle n'étant plus montée au repos (`ScrollToBottomPresenceLaw`),
+    // le gel n'a plus rien à protéger et la bulle suit la barre.
 
-        XCTAssertEqual(anchor, 130,
-                       "écrire trois lignes ne doit pas déplacer le bouton de retour au bas")
+    func test_scrollButtonBottom_sitsATightGapAboveTheLiveBar() {
+        XCTAssertEqual(ConversationViewRules.scrollButtonBottom(composerContentHeight: 96), 96 + MeeshySpacing.xs)
+        XCTAssertEqual(ConversationViewRules.scrollButtonGap, MeeshySpacing.xs)
     }
 
-    func test_scrollButtonAnchor_withAnEmptyComposer_realignsOnIt() {
-        let anchor = ConversationViewRules.resolvedScrollButtonAnchor(
-            current: 130,
-            composerHeight: 164,
-            isComposing: false
-        )
+    /// Trois lignes tapées : la bulle suit la barre qui grandit.
+    func test_scrollButtonAnchor_whileComposing_followsTheGrowingBar() {
+        var anchor = ConversationScrollButtonAnchor()
+        anchor.measure(contentHeight: 96)
+        anchor.measure(contentHeight: 152)
 
-        XCTAssertEqual(anchor, 164,
-                       "champ vide : plus aucune position de lecture en jeu, l'ancrage se recale")
+        XCTAssertEqual(anchor.bottom, 152 + MeeshySpacing.xs)
     }
 
-    /// Les autres causes de redimensionnement — options ouvertes, barre de
-    /// réponse — ne sont pas « écrire » et doivent continuer de déplacer le
-    /// bouton : elles passent par `isComposing == false`.
-    func test_scrollButtonAnchor_shrinkingComposer_isFollowedWhenNotComposing() {
-        XCTAssertEqual(
-            ConversationViewRules.resolvedScrollButtonAnchor(current: 186, composerHeight: 130, isComposing: false),
-            130
-        )
+    /// À l'envoi, la barre redescend : la bulle aussi.
+    func test_scrollButtonAnchor_shrinkingBar_isFollowed() {
+        var anchor = ConversationScrollButtonAnchor()
+        anchor.measure(contentHeight: 186)
+        anchor.measure(contentHeight: 96)
+
+        XCTAssertEqual(anchor.bottom, 96 + MeeshySpacing.xs)
+    }
+
+    /// La bande au-dessus de la barre (mentions, emojis, plaque vocale) fait
+    /// partie de la hauteur mesurée : la bulle ne la recouvre jamais.
+    func test_scrollButtonAnchor_bandAboveTheBar_buttonClearsTheBand() {
+        var anchor = ConversationScrollButtonAnchor()
+        anchor.measure(contentHeight: 96)
+        anchor.measure(contentHeight: 152)
+
+        XCTAssertGreaterThan(anchor.bottom, 152)
+    }
+
+    /// Clavier levé ou baissé, la barre et la bulle partagent un repère (le
+    /// bord bas du conteneur, zone sûre comprise) : la zone sûre que la barre
+    /// laisse déjà sous elle ne s'ajoute plus — elle était comptée deux fois.
+    func test_scrollButtonAnchor_doesNotAddTheSafeAreaTheBarAlreadyClears() {
+        var anchor = ConversationScrollButtonAnchor()
+        anchor.measure(contentHeight: 140)
+
+        XCTAssertEqual(anchor.bottom, 140 + MeeshySpacing.xs)
     }
 
     // MARK: - The composer height rule, without a window
@@ -317,6 +333,23 @@ final class WindowMetricsSSOTTests: XCTestCase {
     /// graph update in progress: the story viewer crashed there on 2026-10-10
     /// (« Thread stack size exceeded »). The whole unit — the type and its
     /// extensions — measures the inset by layout instead.
+    /// #24156 — la vignette d'appel vit dans un `GeometryReader` qui ignore la zone sûre : son
+    /// `proxy.safeAreaInsets` y vaut zéro, et la vignette se posait sous l'îlot dynamique
+    /// (mesuré : y = 24 pt sur un iPhone 17 Pro). Elle lit les marges de la fenêtre comme le
+    /// bandeau (`TopChromeTint`), donc les deux formes réduites mesurent le même bord haut.
+    func test_callBubble_placesItselfAgainstTheWindowInsets_notTheIgnoredOnes() throws {
+        let code = codeLines(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+
+        XCTAssertFalse(
+            code.contains("geometry.safeAreaInsets"),
+            "Inside `.ignoresSafeArea()` the proxy reports zero insets: the bubble would sit under the Dynamic Island."
+        )
+        XCTAssertTrue(
+            code.contains("WindowInsets(published: sceneSafeAreaInsets)"),
+            "The bubble reads the window insets the call banner reads."
+        )
+    }
+
     func test_storyViewer_neverReadsWindowSafeAreaDuringBody() throws {
         let code = codeLines(try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerView.swift"))
 

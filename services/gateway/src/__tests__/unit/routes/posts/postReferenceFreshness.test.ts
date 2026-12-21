@@ -26,6 +26,14 @@ const mockCreatePost = jest.fn<any>();
 const mockUpdatePost = jest.fn<any>();
 const mockGetPostById = jest.fn<any>().mockResolvedValue(null);
 
+// Qui l'auteur a le droit de nommer est la loi de `postMentionReach`, gardée
+// par `postMentionReach-24657.test.ts` : ce double Prisma ne la modélise pas.
+jest.mock('../../../../services/posts/postMentionReach', () => ({
+  reachablePostMentions: jest.fn(async (_prisma: unknown, params: { candidateIds: readonly string[] }) =>
+    new Set(params.candidateIds)
+  ),
+}));
+
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     createPost: (...args: any[]) => mockCreatePost(...args),

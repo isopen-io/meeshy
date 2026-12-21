@@ -34,7 +34,11 @@ jest.mock('../../../../services/community-member-broadcast', () => ({
 }));
 
 import { registerCoreRoutes } from '../../../../routes/communities/core';
-import { COMMUNITY_ADDITION_BUDGET, COMMUNITY_ADDITION_BUDGET_CODE } from '../../../../utils/community-addition-budget';
+import {
+  COMMUNITY_ADDITION_BUDGET,
+  COMMUNITY_ADDITION_BUDGET_CODE,
+  COMMUNITY_ADDITION_TOO_MANY_CODE,
+} from '../../../../utils/community-addition-budget';
 
 const CREATEUR = '507f1f77bcf86cd799439011';
 const COMMUNAUTE = '507f1f77bcf86cd7994390aa';
@@ -117,15 +121,19 @@ afterEach(async () => {
 });
 
 describe('POST /communities/:id/conversations/:conversationId — le rattachement paie le budget des ajouts (#20694)', () => {
-  it('au-delà du plafond horaire de l’acteur : 429 nommé, ni membre écrit ni salon rattaché', async () => {
+  it('#20704 — plus d’entrants que le plafond horaire : 409 nommé avec le plafond, sans Retry-After, ni membre écrit ni salon rattaché', async () => {
     const prisma = prismaDouble({ isPrivate: true, participants: range(0, COMMUNITY_ADDITION_BUDGET.actorPerHour + 1) });
     const app = await build(prisma);
 
     const res = await attach(app);
 
-    expect(res.statusCode).toBe(429);
-    expect(res.json()).toMatchObject({ success: false, code: COMMUNITY_ADDITION_BUDGET_CODE });
-    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({
+      success: false,
+      code: COMMUNITY_ADDITION_TOO_MANY_CODE,
+      limit: COMMUNITY_ADDITION_BUDGET.actorPerHour,
+    });
+    expect(res.headers['retry-after']).toBeUndefined();
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
     expect(prisma.conversation.update).not.toHaveBeenCalled();
   });
@@ -147,7 +155,10 @@ describe('POST /communities/:id/conversations/:conversationId — le rattachemen
         { userId: personne(500), role: 'member', isActive: true, bannedAt: null },
       ],
     });
-    expect((await attach(app)).statusCode).toBe(429);
+    const refus = await attach(app);
+    expect(refus.statusCode).toBe(429);
+    expect(refus.json()).toMatchObject({ success: false, code: COMMUNITY_ADDITION_BUDGET_CODE });
+    expect(Number(refus.headers['retry-after'])).toBeGreaterThan(0);
   });
 
   it('un participant déjà membre actif ne coûte rien', async () => {

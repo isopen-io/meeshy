@@ -22,7 +22,6 @@ enum ComposerCropFlow {
         session.editAspect = before.aspect
         session.framing = before.framing
         session.activeEditTools.remove(.crop)
-        HapticFeedback.light()
     }
 
     /// Le preset que la scène réalise ; `nil` pour un recadrage libre.

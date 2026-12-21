@@ -81,8 +81,10 @@ struct ProfileInCommonFriends: View {
     @ViewBuilder
     private func avatar(at index: Int, diameter: CGFloat) -> some View {
         let friend = index < digest.friends.count ? digest.friends[index] : nil
-        MeeshyAvatar(name: friend?.shownName ?? "", context: .custom(diameter), accentColor: accentHex,
-                     avatarURL: friend?.avatar, enablePulse: false, isDark: colorScheme == .dark)
+        MeeshyKnownIdentity(friend?.id) { ring in
+            MeeshyAvatar(name: friend?.shownName ?? "", context: .custom(diameter), accentColor: accentHex,
+                         avatarURL: friend?.avatar, ring: ring, enablePulse: false, isDark: colorScheme == .dark)
+        }
     }
 
     private func row(_ friend: InCommonFriend) -> some View {
@@ -91,8 +93,10 @@ struct ProfileInCommonFriends: View {
                         levelImage: friend.level.map { ProfileInCommonCopy.circleGlyph($0) },
                         levelLabel: friend.level.map { ProfileInCommonCopy.circle($0) },
                         showsDivider: false) {
-            MeeshyAvatar(name: friend.shownName, context: .custom(40), accentColor: accentHex,
-                         avatarURL: friend.avatar, enablePulse: false, isDark: colorScheme == .dark)
+            MeeshyKnownIdentity(friend.id) { ring in
+                MeeshyAvatar(name: friend.shownName, context: .custom(40), accentColor: accentHex,
+                             avatarURL: friend.avatar, ring: ring, enablePulse: false, isDark: colorScheme == .dark)
+            }
         }
     }
 }

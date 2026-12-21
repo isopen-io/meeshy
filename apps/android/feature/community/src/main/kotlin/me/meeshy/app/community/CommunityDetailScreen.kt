@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -45,9 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,22 +64,30 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.feature.community.R
 import me.meeshy.sdk.model.Community
 import me.meeshy.sdk.model.CommunityAccess
+import me.meeshy.sdk.model.CommunityHeaderMenuItem
 import me.meeshy.sdk.model.CommunityJoinRefusal
 import me.meeshy.sdk.model.CommunityLoadFailure
 import me.meeshy.sdk.model.CommunityDetailAction
 import me.meeshy.sdk.model.ShareLinkDateFormat
+import me.meeshy.sdk.model.banner.EntityBannerSurface
+import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerAvatarOverlap
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 import java.time.Instant
+
+/** L'empreinte de l'avatar de la communauté, qui mord sur sa bannière de la morsure de la loi. */
+private val DetailAvatar = 72.dp
 
 /** Ce que l'hôte sait faire depuis le détail ; une destination absente (`null`) retire son bouton plutôt que de le laisser inerte. */
 data class CommunityDetailNavigation(
@@ -108,6 +119,7 @@ fun CommunityDetailScreen(
     val toasts = remember { MutableSharedFlow<FeedbackToastRequest>(extraBufferCapacity = 1) }
     var confirmLeave by remember { mutableStateOf(false) }
     var showAddChannel by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -118,6 +130,18 @@ fun CommunityDetailScreen(
                 CommunityDetailEffect.ActionFailed -> {
                     haptics.error()
                     toasts.emit(FeedbackToastRequest(R.string.community_action_failed, FeedbackKind.Error))
+                }
+                CommunityDetailEffect.Reported -> {
+                    haptics.success()
+                    toasts.emit(FeedbackToastRequest(R.string.community_report_success, FeedbackKind.Success))
+                }
+                CommunityDetailEffect.ReportUnreachable -> {
+                    haptics.error()
+                    toasts.emit(FeedbackToastRequest(R.string.community_report_not_found, FeedbackKind.Error))
+                }
+                CommunityDetailEffect.ReportFailed -> {
+                    haptics.error()
+                    toasts.emit(FeedbackToastRequest(R.string.community_report_error, FeedbackKind.Error))
                 }
             }
         }
@@ -136,6 +160,8 @@ fun CommunityDetailScreen(
                 onJoin = viewModel::join,
                 onLeave = { confirmLeave = true },
                 onAddChannel = { showAddChannel = true },
+                onReport = { showReport = true },
+                onLoadMoreChannels = viewModel::loadMoreChannels,
                 snackbar = snackbar,
             )
             state.showError -> state.failure?.let { failure ->
@@ -174,6 +200,17 @@ fun CommunityDetailScreen(
             },
         )
     }
+    if (showReport) {
+        CommunityReportSheet(
+            accent = remember(state.headerAccentHex) { hexColor(state.headerAccentHex ?: "6366F1") },
+            onSubmit = { reason ->
+                showReport = false
+                haptics.medium()
+                viewModel.report(reason, details = null)
+            },
+            onDismiss = { showReport = false },
+        )
+    }
     val sheet = navigation.addChannelSheet
     if (showAddChannel && sheet != null) {
         sheet(viewModel.communityId, { viewModel.reload() }, { showAddChannel = false })
@@ -190,13 +227,15 @@ private fun LoadedDetail(
     onJoin: () -> Unit,
     onLeave: () -> Unit,
     onAddChannel: () -> Unit,
+    onReport: () -> Unit,
+    onLoadMoreChannels: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
-    val accentHex = state.appearance?.color ?: "6366F1"
+    val accentHex = state.headerAccentHex ?: DynamicColorGenerator.colorForName(community.name)
     val postsSlot = navigation.postsItems
     val posts = if (state.tab == CommunityDetailTab.FEED && access.canReadPosts && postsSlot != null) postsSlot(community.id, access.canPublishPosts, snackbar) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item(key = "header", contentType = "header") { DetailHeader(community, accentHex) }
+        item(key = "header", contentType = "header") { DetailHeader(community, accentHex, state.headerEmoji) }
         item(key = "stats", contentType = "stats") { StatsRow(community) }
         item(key = "actions", contentType = "actions") {
             ActionsSection(
@@ -212,7 +251,7 @@ private fun LoadedDetail(
         }
         item(key = "tabs", contentType = "tabs") { TabPicker(state.tab, onTab) }
         when (state.tab) {
-            CommunityDetailTab.CHANNELS -> channelsSection(state, access, onAddChannel, navigation.onOpenChannel)
+            CommunityDetailTab.CHANNELS -> channelsSection(state, access, onAddChannel, navigation.onOpenChannel, onLoadMoreChannels)
             CommunityDetailTab.FEED -> if (posts != null) posts() else item(key = "feed", contentType = "feed") {
                 MeeshyEmptyState(
                     icon = MeeshyIcons.PhotoLibrary,
@@ -223,7 +262,7 @@ private fun LoadedDetail(
             }
         }
     }
-    DetailTopBar(access = access, navigation = navigation, communityId = community.id, onLeave = onLeave)
+    DetailTopBar(access = access, navigation = navigation, communityId = community.id, onLeave = onLeave, onReport = onReport)
 }
 
 @Composable
@@ -232,6 +271,7 @@ private fun DetailTopBar(
     navigation: CommunityDetailNavigation,
     communityId: String,
     onLeave: () -> Unit,
+    onReport: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -242,28 +282,10 @@ private fun DetailTopBar(
         Spacer(Modifier.weight(1f))
         if (access.showsHeaderMenu) {
             Box {
-                CommunityRoundButton(MeeshyIcons.MoreHorizontal, stringResource(R.string.community_detail_menu_settings), { menuOpen = true })
+                CommunityRoundButton(MeeshyIcons.MoreHorizontal, stringResource(R.string.community_menu_more), { menuOpen = true })
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    val openSettings = navigation.onOpenSettings
-                    if (access.canEditSettings && openSettings != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.community_detail_menu_settings)) },
-                            leadingIcon = { Icon(MeeshyIcons.SettingsFilled, contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                openSettings(communityId)
-                            },
-                        )
-                    }
-                    if (access.canLeave) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.community_detail_menu_leave), color = MeeshyTheme.tokens.error) },
-                            leadingIcon = { Icon(MeeshyIcons.SignOut, contentDescription = null, tint = MeeshyTheme.tokens.error) },
-                            onClick = {
-                                menuOpen = false
-                                onLeave()
-                            },
-                        )
+                    access.headerMenu.forEach { item ->
+                        HeaderMenuEntry(item, navigation, communityId, onLeave, onReport, close = { menuOpen = false })
                     }
                 }
             }
@@ -272,30 +294,72 @@ private fun DetailTopBar(
 }
 
 @Composable
-private fun DetailHeader(community: Community, accentHex: String) {
+private fun HeaderMenuEntry(
+    item: CommunityHeaderMenuItem,
+    navigation: CommunityDetailNavigation,
+    communityId: String,
+    onLeave: () -> Unit,
+    onReport: () -> Unit,
+    close: () -> Unit,
+) {
+    val error = MeeshyTheme.tokens.error
+    when (item) {
+        CommunityHeaderMenuItem.SETTINGS -> navigation.onOpenSettings?.let { openSettings ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.community_detail_menu_settings)) },
+                leadingIcon = { Icon(MeeshyIcons.SettingsFilled, contentDescription = null) },
+                onClick = {
+                    close()
+                    openSettings(communityId)
+                },
+            )
+        }
+        CommunityHeaderMenuItem.LEAVE -> DropdownMenuItem(
+            text = { Text(stringResource(R.string.community_detail_menu_leave), color = error) },
+            leadingIcon = { Icon(MeeshyIcons.SignOut, contentDescription = null, tint = error) },
+            onClick = {
+                close()
+                onLeave()
+            },
+        )
+        CommunityHeaderMenuItem.REPORT -> DropdownMenuItem(
+            text = { Text(stringResource(R.string.community_report_menu), color = error) },
+            leadingIcon = { Icon(MeeshyIcons.Report, contentDescription = null, tint = error) },
+            onClick = {
+                close()
+                onReport()
+            },
+        )
+    }
+}
+
+@Composable
+private fun DetailHeader(community: Community, accentHex: String, emoji: String?) {
     val tokens = MeeshyTheme.tokens
     val accent = remember(accentHex) { hexColor(accentHex) }
+    val bite = entityBannerAvatarOverlap(DetailAvatar)
     Column {
         Box {
-            CommunityBanner(community.banner, accentHex, Modifier.fillMaxWidth().height(190.dp))
+            CommunityBanner(community.banner, accentHex, Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD))
             Box(
                 Modifier.matchParentSize().background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.3f))),
                 ),
             )
+            emoji?.let { CommunityEmojiMark(it, Modifier.align(Alignment.TopEnd)) }
             MeeshyAvatar(
                 name = community.name,
-                size = 72.dp,
+                size = DetailAvatar,
                 containerColor = accent,
                 imageUrl = community.avatar,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 16.dp)
-                    .offset(y = 36.dp)
+                    .offset(y = bite)
                     .border(3.dp, tokens.backgroundPrimary, CircleShape),
             )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 44.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = bite + 8.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(community.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary)
                 community.description?.takeIf { it.isNotBlank() }?.let {
@@ -318,6 +382,24 @@ private fun DetailHeader(community: Community, accentHex: String) {
             }
         }
     }
+}
+
+/** L'emoji choisi pour la communauté, en coin de bannière (iOS `CommunityEmojiMark`) : décoratif, le nom est lu à côté. */
+@Composable
+private fun CommunityEmojiMark(emoji: String, modifier: Modifier = Modifier) {
+    Text(
+        emoji,
+        fontSize = 44.sp,
+        modifier = modifier
+            .padding(end = 14.dp, top = 12.dp)
+            .clearAndSetSemantics {}
+            .graphicsLayer {
+                rotationZ = -8f
+                translationX = 8.dp.toPx()
+                translationY = 6.dp.toPx()
+                alpha = 0.85f
+            },
+    )
 }
 
 @Composable
@@ -553,6 +635,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelsSection(
     access: CommunityAccess,
     onAddChannel: () -> Unit,
     onOpenChannel: (String) -> Unit,
+    onLoadMoreChannels: () -> Unit,
 ) {
     if (state.channels.isEmpty()) {
         item(key = "channels-empty", contentType = "empty") {
@@ -570,6 +653,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelsSection(
     }
     items(state.channels, key = { "channel-${it.id}" }, contentType = { "channel" }) { channel ->
         ChannelRow(channel, onClick = { onOpenChannel(channel.id) }, modifier = Modifier.animateItem())
+    }
+    if (state.hasMoreChannels) {
+        item(key = "channels-more", contentType = "more") {
+            LaunchedEffect(state.channels.size) { onLoadMoreChannels() }
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MeeshyTheme.tokens.textSecondary)
+            }
+        }
     }
 }
 
@@ -603,8 +694,8 @@ private fun ChannelRow(channel: CommunityChannelRow, onClick: () -> Unit, modifi
 @Composable
 private fun DetailSkeleton() {
     Column(Modifier.fillMaxSize()) {
-        MeeshySkeletonBox(Modifier.fillMaxWidth().height(190.dp), RoundedCornerShape(0.dp))
-        Spacer(Modifier.height(52.dp))
+        MeeshySkeletonBox(Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD), RoundedCornerShape(0.dp))
+        Spacer(Modifier.height(entityBannerAvatarOverlap(DetailAvatar) + 16.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MeeshySkeletonBox(Modifier.width(180.dp).height(24.dp))
             MeeshySkeletonBox(Modifier.fillMaxWidth().height(14.dp))

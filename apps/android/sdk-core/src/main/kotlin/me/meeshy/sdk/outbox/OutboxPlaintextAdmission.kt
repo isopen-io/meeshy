@@ -172,7 +172,8 @@ public class EndToEndOutboxAdmission @Inject constructor(
 
     override suspend fun judge(row: OutboxEntity): OutboxAdmissionVerdict {
         // #13804 — supprimer pour tous se juge sur la LIGNE, comme la passerelle : un message qu'elle lit déjà part en clair.
-        if (row.kindEnum == OutboxKind.DELETE_MESSAGE && cachedRowReadByServer(row.targetId)) return OutboxAdmissionVerdict.ADMIT
+        // Consommer une vue unique aussi (#14618) : scellée, son ouverture voyage en signal chiffré.
+        if (row.kindEnum in JUDGED_ON_THEIR_ROW && cachedRowReadByServer(row.targetId)) return OutboxAdmissionVerdict.ADMIT
         val conversations = conversationsOf(row)
         // #13790 — un geste en clair dont la conversation ne se retrouve pas ne part pas : rien ne dit qu'elle est claire.
         if (conversations.isEmpty() && row.kindEnum in PLAIN_SIGNAL_KINDS) return OutboxAdmissionVerdict.UNREACHABLE
@@ -294,6 +295,8 @@ public class EndToEndOutboxAdmission @Inject constructor(
                 .map { it.targetId }
         // #13790 — réagir, épingler, supprimer pour tous : des gestes en clair que le bout en bout refuse (canal des signaux).
         // La conversation inscrite par la ligne d'abord (file du message, charge), puis celle du message en cache.
+        OutboxKind.CONSUME_VIEW_ONCE ->
+            listOfNotNull(payloadOf<ConsumeViewOncePayload>(row)?.conversationId, messageConversation(row.targetId)).distinct()
         OutboxKind.DELETE_MESSAGE -> listOfNotNull(laneConversation(row.lane), messageConversation(row.targetId)).distinct()
         OutboxKind.ADD_REACTION, OutboxKind.REMOVE_REACTION ->
             listOfNotNull(payloadOf<ReactionPayload>(row)?.conversationId, messageConversation(row.targetId)).distinct()
@@ -336,6 +339,9 @@ public class EndToEndOutboxAdmission @Inject constructor(
         internal const val DRAIN_MODE_READ_BUDGET_MILLIS: Long = 10_000L
 
         private val MESSAGE_LANE_PREFIX: String = OutboxLanes.forMessage("")
+
+        /** Les gestes jugés d'abord sur la ligne du message : la passerelle lit déjà celui qui fut écrit en clair. */
+        private val JUDGED_ON_THEIR_ROW: Set<OutboxKind> = setOf(OutboxKind.DELETE_MESSAGE, OutboxKind.CONSUME_VIEW_ONCE)
 
         private val PLAIN_SIGNAL_KINDS: Set<OutboxKind> = setOf(
             OutboxKind.DELETE_MESSAGE,

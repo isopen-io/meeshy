@@ -89,6 +89,23 @@ const mediaSchema = {
     fileUrl: { type: 'string' },
     thumbnailUrl: { type: 'string', nullable: true },
     thumbHash: { type: 'string', nullable: true },
+    imageVariants: {
+      type: 'array',
+      nullable: true,
+      description: 'Responsive WebP variants, the same ones a message bubble loads and caches (#25225) — images only',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['width', 'url'],
+        properties: {
+          width: { type: 'number' },
+          height: { type: 'number' },
+          url: { type: 'string' },
+          size: { type: 'number' },
+          format: { type: 'string' },
+        },
+      },
+    },
     duration: { type: 'number', nullable: true },
     width: { type: 'number', nullable: true },
     height: { type: 'number', nullable: true },

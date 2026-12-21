@@ -34,6 +34,12 @@ export type MediaCoordinator = {
    * (facultatif) relance ce média à la fin d'une interruption (`interrupt`) : sans lui, il reste en pause.
    */
   readonly claim: (id: string, pause: () => void, resume?: () => void) => void;
+  /**
+   * Comme `claim`, mais le média recouvert n'est que SUSPENDU (#24200, jumelle de `MediaUnderVoiceHold` iOS) : quand
+   * `id` se relâche, il reprend par son `resume`, ou retrouve son exclusivité s'il n'en a pas. Un `claim` ordinaire
+   * pendant ce temps fait oublier le média recouvert ; un autre `claimOver` le garde.
+   */
+  readonly claimOver: (id: string, pause: () => void, resume?: () => void) => void;
   /** Relâche `id` — NO-OP si `id` n'est plus l'actif (déjà remplacé). */
   readonly release: (id: string) => void;
   readonly active: () => string | null;
@@ -56,6 +62,8 @@ export function createMediaCoordinator(): MediaCoordinator {
   let activeResume: (() => void) | null = null;
   let holds = 0;
   let suspendedResume: (() => void) | null = null;
+  let overId: string | null = null;
+  let covered: { readonly id: string; readonly pause: () => void; readonly resume: (() => void) | null } | null = null;
   const listeners = new Set<() => void>();
   const interruptionListeners = new Set<() => void>();
 
@@ -75,7 +83,20 @@ export function createMediaCoordinator(): MediaCoordinator {
       // et ne notifie personne — ce n'est pas un CHANGEMENT d'actif.
       if (id === activeId) return;
       suspendedResume = null;
+      overId = null;
+      covered = null;
       const previousPause = activePause;
+      setActive(id, pause, resume ?? null);
+      previousPause?.();
+    },
+    claimOver(id, pause, resume) {
+      if (id === activeId) return;
+      suspendedResume = null;
+      const previousPause = activePause;
+      if (activeId !== null && activeId !== overId && activePause !== null) {
+        covered = { id: activeId, pause: activePause, resume: activeResume };
+      }
+      overId = id;
       setActive(id, pause, resume ?? null);
       previousPause?.();
     },
@@ -109,7 +130,16 @@ export function createMediaCoordinator(): MediaCoordinator {
     },
     release(id) {
       if (id !== activeId) return;
+      const restored = id === overId ? covered : null;
+      overId = null;
+      covered = null;
       setActive(null, null, null);
+      if (restored === null) return;
+      if (restored.resume !== null) {
+        restored.resume();
+        return;
+      }
+      setActive(restored.id, restored.pause, null);
     },
     active: () => activeId,
     subscribe(listener) {

@@ -122,6 +122,12 @@ ENV VITE_READING_MODES=${VITE_READING_MODES}
 ARG VITE_DEVICE_TRANSLATION_RUNTIME=""
 ENV VITE_DEVICE_TRANSLATION_RUNTIME=${VITE_DEVICE_TRANSLATION_RUNTIME}
 
+# **LA CAPACITÉ `identity-ref` (#23274)** : absente ou `on`, le web reçoit les
+# personnes de `GET /conversations` réduites à leur identifiant et à leur version
+# et les résout dans son cache ; `off` la coupe sans nouvelle version du code.
+ARG VITE_IDENTITY_REF=""
+ENV VITE_IDENTITY_REF=${VITE_IDENTITY_REF}
+
 # **LA RÉVISION SERVIE DOIT ÊTRE LISIBLE DE L'EXTÉRIEUR, comme pour le gateway
 # (#6551).** `VCS_REF`/`BUILD_DATE` sont déjà poussés à CHAQUE image du
 # workflow (`docker.yml`, § build-args de `Build and push` — le bloc n'est
@@ -156,12 +162,12 @@ RUN bun -e "\
   fs.writeFileSync('dist/build-info.json', JSON.stringify(info)); \
 "
 
-# La preuve que les huit documents ET la révision sont là — ici, pas en
+# La preuve que les neuf documents ET la révision sont là — ici, pas en
 # production. Sans elle, une régression du greffon donnerait une image qui
 # démarre, sert l'application, et rend une page blanche sur /about au
 # deuxième passage ; sans la seconde, le gate de dérive rougirait sur CHAQUE
 # image plutôt que sur une seule périmée.
-RUN set -eu; for p in about child-safety contact faq help partners privacy terms; do \
+RUN set -eu; for p in about child-safety contact faq help minors partners privacy terms; do \
       test -s "/app/dist/$p.html" || { echo "MANQUE dist/$p.html"; exit 1; }; \
       test -s "/app/dist/$p/index.html" || { echo "MANQUE dist/$p/index.html"; exit 1; }; \
     done; \

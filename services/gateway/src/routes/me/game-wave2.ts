@@ -32,7 +32,6 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
-import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import { SHOWCASE_VISIBILITIES, orderShowcase, type ShowcaseVisibility } from '@meeshy/shared/utils/game/trophies';
 import { DuoService } from '../../services/game/DuoService';
 import { GameNotifier } from '../../services/game/GameNotifier';
@@ -60,9 +59,10 @@ import {
   showcaseOrderResponse,
   visibilityResponse,
 } from './game-wave2-schemas';
+import type { CreditGamePoints } from '../../services/game/GameCredit';
 
 export type GameWave2Options = {
-  readonly creditPoints: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>;
+  readonly creditPoints: CreditGamePoints;
   readonly grantFreeze: (userId: string) => Promise<void>;
 };
 

@@ -259,14 +259,14 @@ describe('le code de parrainage part AVEC l’inscription (#8058)', () => {
     forgetPendingVerification();
   });
 
-  test('compte qui attend son code dans la carte : `affiliateToken` est dans le corps, et le code mémorisé est oublié', async () => {
+  test('compte créé sans session, qui va saisir son code : `affiliateToken` est dans le corps, et le code mémorisé est oublié', async () => {
     const { el, sent } = mountRegistering('/signup?ref=aff_abc123', AWAITING_CODE);
     openIdentity(el);
     await submit(el);
     expect(sent.length).toBe(1);
     expect(sent[0]?.affiliateToken).toBe('aff_abc123');
     expect(window.localStorage.getItem(REFERRAL_MEMORY_KEY)).toBeNull();
-    expect(window.location.pathname).toBe('/signup');
+    expect(window.location.pathname).toBe('/auth/verify-email');
   });
 
   test('avec numéro (session immédiate) : `affiliateToken` est dans le corps, et le code mémorisé est oublié', async () => {

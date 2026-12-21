@@ -33,7 +33,8 @@ final class ContactRecentlyActiveRoutingTests: XCTestCase {
         source.components(separatedBy: "case .").dropFirst().compactMap { segment in
             guard let colon = segment.range(of: ":\n") else { return nil }
             let label = String(segment[..<colon.lowerBound])
-            let body = String(segment[colon.upperBound...])
+            let branch = String(segment[colon.upperBound...]).components(separatedBy: "\n    }\n")[0]
+            let body = AppSourceGuard.inliningLocalCalls(branch, from: source)
             let opensProfile = body.contains("router.deepLinkProfileUser = ProfileSheetUser(")
                 || body.contains("router.presentProfileSheet(ProfileSheetUser(")
             guard opensProfile,

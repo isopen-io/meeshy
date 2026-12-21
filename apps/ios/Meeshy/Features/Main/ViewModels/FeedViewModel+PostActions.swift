@@ -14,17 +14,16 @@ extension FeedViewModel {
         // Mirrors PostDetailViewModel.sendComment.
         let cmid = ClientMutationId.generate()
         let currentUser = AuthManager.shared.currentUser
-        let optimistic = FeedComment(
+        var optimistic = FeedComment(
             id: cmid,
             author: currentUser?.displayName ?? currentUser?.username ?? "",
             authorId: currentUser?.id ?? "",
             authorAvatarURL: currentUser?.avatar,
-            content: content,
-            timestamp: Date(),
-            likes: 0, replies: 0,
+            content: content, timestamp: Date(), likes: 0, replies: 0,
             parentId: parentId,
             effectFlags: effectFlags ?? 0, originalLanguage: originalLanguage, location: location
         )
+        optimistic.authorRing = currentUser?.profileDecor?.avatarRing
         posts[index].comments.insert(optimistic, at: 0)
         posts[index].commentCount += 1
 
@@ -105,7 +104,7 @@ extension FeedViewModel {
         let removedPost = removedIndex.map { posts.remove(at: $0) }
 
         do {
-            try await withdrawal.perform(postId: postId, with: postService)
+            try await withdrawal.perform(postId: postId, with: postService, forgettingIn: feedCache)
             debouncedCacheSave()
             if let persistence = feedPersistence {
                 Task.detached(priority: .utility) {

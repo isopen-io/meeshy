@@ -126,7 +126,8 @@ final class ReactionBarScaleParityTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/Bubble/AttachmentReactionPickerOverlay.swift",
         // L'aperçu d'UNE pièce (#9907) : sa bande réagit sur la pièce.
         "apps/ios/Meeshy/Features/Main/Components/MessagePieceOverlay.swift",
-        "apps/ios/Meeshy/Features/Main/Views/ConversationView+MessageRow.swift",
+        // La barre rapide a quitté `ConversationView+MessageRow` pour sa couche (#25117).
+        "apps/ios/Meeshy/Features/Main/Views/ConversationLayers/ConversationQuickReactionLayer.swift",
         "apps/ios/Meeshy/Features/Main/Views/PostReactionPalette.swift",
     ]
 

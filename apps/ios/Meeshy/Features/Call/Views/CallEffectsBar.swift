@@ -235,7 +235,6 @@ struct CallEffectsAddButton: View {
 
     private func showApplied() {
         guard hasLayers else { return }
-        HapticFeedback.medium()
         onShowApplied()
     }
 

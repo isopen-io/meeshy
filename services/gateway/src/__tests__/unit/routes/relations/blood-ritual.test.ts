@@ -44,6 +44,7 @@ import { pointVeilOf, ownersHidingFrom } from '../../../../services/bloodLocatio
 import { messagingWorld, table, type Row } from '../../../helpers/messaging-circle-world';
 import { lowerPair } from '../../../../services/relations/userRelationWriter';
 import { RELATION_RITUAL_SHARE_WITHDRAWN_AT } from '@meeshy/shared/types/relation-person-settings';
+import { BLOOD_PROXIMITY_NOTIFICATION_TYPE } from '@meeshy/shared/types/blood-location';
 import {
   AUTRE, DAY, MOI, NOW, TIERS, buildRelationApp, demande, freezeClock, lien, semaineActive, thawClock,
   type AppOptions, type TestApp,
@@ -542,5 +543,36 @@ describe('#20362 — le rituel recueille UN accord, celui du palier entier, vers
 
     expect([voileMoi.everyone, voileAutre.everyone]).toEqual([true, true]);
     expect([...caches]).toEqual([MOI]);
+  });
+});
+
+describe('#23353 — un rituel qui ferme la proximité retire les alertes « tout près » que l’autre tenait', () => {
+  const alerte = (id: string, ownerId: string, readerId: string) =>
+    ({ id, userId: readerId, type: BLOOD_PROXIMITY_NOTIFICATION_TYPE, actor: { id: ownerId } });
+  const accordEquipe = { ownerId: AUTRE, otherId: MOI, proximityShared: true, consentedAt: new Date(NOW.getTime() - DAY) };
+
+  it('AUTRE refuse la proximité au rituel : l’alerte qui le nommait chez MOI disparaît, celles des autres restent', async () => {
+    const app = await appli(pret({
+      reglages: [accordEquipe],
+      notifications: [alerte('n1', AUTRE, MOI), alerte('n2', TIERS, MOI), alerte('n3', MOI, AUTRE)],
+    }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const fin = await autre(app, { phase: 'confirm', token, consents: { ...TOUS, locationProximity: false } });
+    await app.close();
+
+    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    expect(app.reglages().find((r) => r.ownerId === AUTRE && r.otherId === MOI)).toMatchObject({ proximityShared: false });
+    expect(app.notifications().map((n) => n.id).sort()).toEqual(['n2', 'n3']);
+  });
+
+  it('AUTRE garde la proximité : rien n’est retiré', async () => {
+    const app = await appli(pret({ reglages: [accordEquipe], notifications: [alerte('n1', AUTRE, MOI), alerte('n3', MOI, AUTRE)] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(app.notifications().map((n) => n.id).sort()).toEqual(['n1', 'n3']);
   });
 });

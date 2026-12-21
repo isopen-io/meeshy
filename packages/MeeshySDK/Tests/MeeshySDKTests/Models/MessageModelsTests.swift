@@ -40,7 +40,8 @@ final class MessageModelsTests: XCTestCase {
 
     func testMessageTypeAllCases() {
         let cases = MeeshyMessage.MessageType.allCases
-        XCTAssertEqual(cases.count, 7)
+        XCTAssertEqual(cases.count, 8)
+        XCTAssertTrue(cases.contains(.sticker))
         XCTAssertTrue(cases.contains(.poll))
         XCTAssertTrue(cases.contains(.text))
         XCTAssertTrue(cases.contains(.image))
@@ -110,15 +111,17 @@ final class MessageModelsTests: XCTestCase {
         XCTAssertEqual(MeeshyMessageAttachment(mimeType: "application/octet-stream").type, .file)
     }
 
-    func testAttachmentFileSizeFormatted() {
-        let small = MeeshyMessageAttachment(fileSize: 512)
-        XCTAssertEqual(small.fileSizeFormatted, "0.5 KB")
+    func test_fileSizeFormatted_anyWeight_readsAsMediaFormatBytes() {
+        for weight in [512, 1_146, 177_218, 512_000, 5_060_794, 2_097_152] {
+            let attachment = MeeshyMessageAttachment(fileSize: weight)
+            XCTAssertEqual(attachment.fileSizeFormatted, MediaFormat.bytes(Int64(weight)), "\(weight) o")
+        }
+    }
 
-        let medium = MeeshyMessageAttachment(fileSize: 1024 * 500)
-        XCTAssertEqual(medium.fileSizeFormatted, "500.0 KB")
-
-        let large = MeeshyMessageAttachment(fileSize: 1024 * 1024 * 2)
-        XCTAssertEqual(large.fileSizeFormatted, "2.0 MB")
+    func test_fileSizeFormatted_fiveMegabyteVideo_isDecimalNotBinary() {
+        let video = MeeshyMessageAttachment(fileSize: 5_060_794)
+        XCTAssertFalse(video.fileSizeFormatted.contains("4.8"), video.fileSizeFormatted)
+        XCTAssertFalse(video.fileSizeFormatted.contains("4,8"), video.fileSizeFormatted)
     }
 
     func testAttachmentDurationFormatted() {

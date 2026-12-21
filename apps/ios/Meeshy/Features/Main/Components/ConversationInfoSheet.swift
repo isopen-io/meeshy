@@ -127,7 +127,11 @@ struct ConversationInfoSheet: View {
                             onConversationUpdated?(updated)
                             dismiss()
                         },
-                        onLeft: { dismiss() }
+                        onLeft: { dismiss() },
+                        onOpenConversation: { id in
+                            dismiss()
+                            NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+                        }
                     )
                 }
             }
@@ -160,8 +164,9 @@ struct ConversationInfoSheet: View {
         }
         .sheet(isPresented: $showSecurityVerification) {
             SecurityVerificationView(
-                conversationName: conversation.name,
-                safetyNumber: nil
+                accentColor: accentColor,
+                peerUserId: otherUserId ?? "",
+                account: AuthManager.shared.currentUser?.id ?? ""
             )
         }
         .sheet(isPresented: $showAllPinnedMessages) {
@@ -326,7 +331,6 @@ struct ConversationInfoSheet: View {
     private func tabButton(_ tab: InfoTab) -> some View {
         let isSelected = selectedTab == tab
         return Button {
-            HapticFeedback.light()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                 selectedTab = tab
             }

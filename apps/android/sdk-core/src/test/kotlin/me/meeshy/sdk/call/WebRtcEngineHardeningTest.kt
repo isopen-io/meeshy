@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.SocketIceServer
@@ -20,6 +21,7 @@ import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.initialDirection
 
 class WebRtcEngineHardeningTest {
 
@@ -55,12 +57,72 @@ class WebRtcEngineHardeningTest {
     }
 
     @Test
+    fun `l'offre d'un appel audio reserve une ligne video en reception, sans piste ni camera`() = runTest {
+        val rig = Rig()
+        rig.engine.createConnection(emptyList())
+        val init = slot<RtpTransceiver.RtpTransceiverInit>()
+
+        rig.engine.createOffer()
+
+        verify(exactly = 1) { rig.peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, capture(init)) }
+        assertThat(init.captured.initialDirection()).isEqualTo(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
+    }
+
+    @Test
+    fun `le repondeur qui renegocie n'ajoute aucune ligne video a l'appel audio qu'on lui a offert`() = runTest {
+        val rig = Rig()
+        rig.engine.createConnection(emptyList())
+        rig.engine.setRemoteDescription(SessionDescription(SessionDescription.Type.OFFER, validSdp))
+
+        rig.engine.createOffer()
+
+        verify(exactly = 0) {
+            rig.peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, any<RtpTransceiver.RtpTransceiverInit>())
+        }
+    }
+
+    @Test
     fun `ouvrir le pair n'attache aucune piste avant l'offre ou la reponse`() {
         val rig = Rig()
 
         rig.engine.createConnection(emptyList())
 
         verify(exactly = 0) { rig.peer.addTrack(any(), any()) }
+    }
+
+    @Test
+    fun `le pair de sonnerie n'ouvre aucune camera et n'attache rien avant le decroche`() = runTest {
+        val rig = Rig()
+
+        rig.engine.createWarmConnection(emptyList())
+
+        assertThat(rig.engine.warmPeer).isTrue()
+        assertThat(rig.engine.localVideoTrack).isNull()
+        verify(exactly = 0) { rig.peer.addTrack(any(), any()) }
+        verify(exactly = 0) { rig.sender.setTrack(any(), any()) }
+    }
+
+    @Test
+    fun `prendre le pair de sonnerie sans video le rend a l'appel et ne demande aucune camera`() {
+        val rig = Rig()
+        rig.engine.createWarmConnection(emptyList())
+
+        val videoUnavailable = rig.engine.commitWarmConnection(enableVideo = false)
+
+        assertThat(videoUnavailable).isFalse()
+        assertThat(rig.engine.warmPeer).isFalse()
+        assertThat(rig.engine.localVideoTrack).isNull()
+    }
+
+    @Test
+    fun `fermer le pair de sonnerie le libere`() {
+        val rig = Rig()
+        rig.engine.createWarmConnection(emptyList())
+
+        rig.engine.close()
+
+        assertThat(rig.engine.warmPeer).isFalse()
+        verify { rig.peer.dispose() }
     }
 
     @Test

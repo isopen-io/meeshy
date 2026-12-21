@@ -54,6 +54,10 @@ def _structure_kwargs(task: Any) -> dict:
 
 UNSUPPORTED_LANGUAGE = 'UNSUPPORTED_LANGUAGE'
 
+# #24668 — le libellé d'un échec : jamais le texte de l'exception, qui peut
+# citer le texte d'entrée (la parole d'un sous-titre d'appel, #16648).
+TRANSLATION_FAILED_ERROR = 'Translation failed'
+
 
 def unsupported_language(source_language: str, target_language: str) -> Optional[str]:
     """La langue de la paire que NLLB-200 ne connaît pas, ou None.
@@ -163,7 +167,7 @@ async def process_single_translation(
                     logger.error(
                         f"Translation error for {target_language} in {task.task_id}: {shown(str(e))}"
                     )
-                    error_result = _create_error_result(task, target_language, str(e))
+                    error_result = _create_error_result(task, target_language, TRANSLATION_FAILED_ERROR)
                     await publish_func(task.task_id, error_result, target_language)
 
         except Exception as e:
@@ -312,12 +316,11 @@ async def _process_batch(
                     translations_completed += 1
 
             except Exception as e:
-                failure = shown(str(e))
-                logger.error(f"[BATCH] Translation error for {target_lang}: {failure}")
+                logger.error(f"[BATCH] Translation error for {target_lang}: {shown(str(e))}")
             else:
                 continue
             for task in tasks:
-                error_result = _create_error_result(task, target_lang, failure)
+                error_result = _create_error_result(task, target_lang, TRANSLATION_FAILED_ERROR)
                 await _publish_under_task_regime(publish_func, task, error_result, target_lang)
 
         batch_time = (time.time() - batch_start) * 1000
@@ -490,7 +493,7 @@ async def _translate_single_language(
             'processingTime': processing_time,
             'modelType': 'fallback',
             'workerName': worker_name,
-            'error': str(e)
+            'error': TRANSLATION_FAILED_ERROR
         }
 
 

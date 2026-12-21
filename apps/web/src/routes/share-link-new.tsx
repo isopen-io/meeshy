@@ -14,6 +14,12 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { copyLinkText } from '@/lib/links/link-copy';
+import { noteCreatedAndCopied } from '@/lib/links/created-notice';
+import { publicWebOrigin } from '@/lib/links/public-origin';
+import { portailDuNavigateur } from '@/lib/view/invitation';
+import { success } from '@/lib/view/haptics';
+import { joinUrlOf } from '@/lib/links/view';
 import { avatarOf, titleOf } from '@/lib/view/conversation';
 import { eligibleForShareLink } from '@/lib/view/share-link-eligibility';
 import { LinksGlyph, LinksHeader, LinksOfflineNotice } from '@/routes/links-parts';
@@ -99,6 +105,9 @@ export default function ShareLinkNewScreen() {
       now: new Date(),
     });
     if (outcome.status === 'created') {
+      success();
+      const copied = await copyLinkText(joinUrlOf(outcome.link, publicWebOrigin(window.location.origin)), portailDuNavigateur());
+      if (copied === 'copied') noteCreatedAndCopied(outcome.link.linkId);
       navigate(href('shareLink', { link: outcome.link.linkId }), true);
       return;
     }

@@ -1,10 +1,13 @@
 package me.meeshy.app.navigation
 
+import me.meeshy.app.calls.CallConfig
+import me.meeshy.app.calls.CallStatus
 import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.model.composer.ComposerOrigin
 import me.meeshy.sdk.model.link.EmailLinkSecret
 import me.meeshy.sdk.model.push.PushPayload
 import me.meeshy.sdk.model.push.PushTapDestination
+import me.meeshy.sdk.model.relation.PositionRequestInbox
 import me.meeshy.sdk.model.story.StoryNotificationContext
 import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.GameRoutes
@@ -37,6 +40,10 @@ data class LaunchExtras(
     val composerSeed: String? = null,
     /** Le raccourci d'application touché ([LaunchShortcut]) : « Publier un post » ouvre le composeur du fil. */
     val shortcut: String? = null,
+    /** La sonnerie dit sa conversation de groupe (#23632) : l'appel le sait sans attendre la sonde. */
+    val isGroupConversation: Boolean = false,
+    /** Le nom du groupe que la sonnerie sert (#23709) : absent, la sonnerie est celle d'avant. */
+    val groupTitle: String? = null,
 ) {
     companion object {
         /** Le toucher d'une bannière rejoué après la bascule de compte qu'il a demandée (#21303). */
@@ -78,6 +85,8 @@ object LaunchRouter {
             isVideo = extras.isVideo,
             autoAnswer = extras.autoAnswer,
             callerId = extras.callerId.orEmpty(),
+            isGroupConversation = extras.isGroupConversation,
+            groupTitle = extras.groupTitle,
         )
         else -> tapRoute(extras, signedInUserId) ?: sharedMediaRoute(extras) ?: shortcutRoute(extras)
     }
@@ -102,6 +111,7 @@ object LaunchRouter {
     private fun tapRoute(extras: LaunchExtras, signedInUserId: String?): String? {
         if (isForAnotherAccount(extras.tap.recipientUserId, signedInUserId)) return null
         val payload = extras.tap.copy(conversationId = extras.conversationId?.takeIf { it.isNotBlank() } ?: extras.tap.conversationId)
+        PositionRequestInbox.shared.noteTapped(payload.type, payload.senderId, System.currentTimeMillis())
         return when (val destination = PushTapDestination.resolve(payload, extras.routeHint)) {
             is PushTapDestination.Conversation -> Routes.chat(destination.conversationId, destination.highlightMessageId)
             is PushTapDestination.Post -> Routes.postDetail(destination.postId)
@@ -149,9 +159,37 @@ object LaunchRouter {
                     callerId = offer.callerId,
                     callerName = offer.callerName,
                     isVideo = offer.isVideo,
+                    isGroupConversation = offer.isGroupConversation,
+                    groupTitle = offer.groupTitle,
                 ),
             )
         }
+
+    /**
+     * **Au premier plan, l'offre d'appel entrant sonne dans la grande bannière, pas en plein écran** (#23185, iOS
+     * `CallInAppBannerRule.incomingRingingMode`) : l'écran d'en dessous reste utilisable.
+     * - au repos (aucun appel, ou un appel réglé) ⇒ [IncomingOfferLanding.Banner], l'appel à faire sonner ;
+     * - sur l'écran d'appel, ou pendant qu'un appel sonne déjà hors de lui (bannière ou bandeau rangé) ⇒
+     *   [IncomingOfferLanding.Stay] : la même offre redélivrée ne tire jamais le plein écran par-dessus la bannière, et
+     *   une autre offre appartient à l'attente d'appel de `CallViewModel` ;
+     * - pendant un appel vivant réduit ⇒ le chemin d'avant la bannière ([routeIncomingSocketOffer]).
+     */
+    fun incomingOfferLanding(offer: WaitingCall, currentRoute: String?, status: CallStatus): IncomingOfferLanding = when {
+        currentRoute == CallRoute.PATTERN || status == CallStatus.INCOMING -> IncomingOfferLanding.Stay
+        status == CallStatus.IDLE || status == CallStatus.ENDED -> IncomingOfferLanding.Banner(
+            CallRoute.config(
+                conversationId = offer.conversationId,
+                peerName = offer.callerName,
+                isVideo = offer.isVideo,
+                callId = offer.callId,
+                incoming = true,
+                peerId = offer.callerId,
+                isGroupConversation = offer.isGroupConversation,
+                groupTitle = offer.groupTitle,
+            ),
+        )
+        else -> routeIncomingSocketOffer(offer, currentRoute)?.let { IncomingOfferLanding.Screen(it) } ?: IncomingOfferLanding.Stay
+    }
 
     /** Seules origines dont un lien d'e-mail ouvre une session : `meeshy.me` et `www.meeshy.me`, les deux hotes que le
      *  manifeste revendique (App Link verifie) — comme `DeepLinkRouter.meeshyHosts` d'iOS. Un hote revendique mais non lu
@@ -238,4 +276,16 @@ object LaunchRouter {
             .firstOrNull { it.startsWith("$name=") }
             ?.removePrefix("$name=")
             ?.takeIf { it.isNotBlank() }
+}
+
+/** Où mène une offre d'appel entrant reçue au premier plan ([LaunchRouter.incomingOfferLanding]). */
+sealed interface IncomingOfferLanding {
+    /** L'appel sonne dans la grande bannière : la racine le démarre, l'écran d'en dessous reste. */
+    data class Banner(val config: CallConfig) : IncomingOfferLanding
+
+    /** L'écran d'appel s'ouvre sur cette route. */
+    data class Screen(val route: String) : IncomingOfferLanding
+
+    /** Rien ne bouge : l'appel en cours garde la main. */
+    data object Stay : IncomingOfferLanding
 }

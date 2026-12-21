@@ -20,13 +20,14 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 const mockCheckLimit: any = jest.fn(async () => true);
 const mockGetRateLimitInfo: any = jest.fn(() => ({ resetIn: 5000 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-  }),
-  SOCKET_RATE_LIMITS: { MESSAGE_SEND: 'message:send' },
-}));
+// `requireActual` : énumérer les budgets à la main laisse tout budget NEUF à `undefined` (#21945).
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockValidateSocketEvent: any = jest.fn(() => ({ success: true, data: {} }));
 jest.mock('../../../middleware/validation.js', () => ({
@@ -34,7 +35,7 @@ jest.mock('../../../middleware/validation.js', () => ({
 }));
 
 const mockValidateMessageLength: any = jest.fn(() => ({ isValid: true, error: undefined }));
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
 }));
 
@@ -416,7 +417,15 @@ describe('MessageHandler.handleMessageSend — un sticker SEUL est un corps (#79
     expect(request).toMatchObject({ content: '', sticker: { emoji: '🎉' } });
   });
 
-  it.each([[{}], [{ emoji: '' }], [{ templateId: '../../etc' }], ['🎉']])(
+  it('#23142 — transmet un sticker par sa seule RÉFÉRENCE, sans texte ni pièce jointe', async () => {
+    const { messagingService } = await envoyer({ ref: { kind: 'emoji', key: '1f389' } });
+
+    const [request] = (messagingService.handleMessage as any).mock.calls[0];
+    expect(request).toMatchObject({ content: '', sticker: { ref: { kind: 'emoji', key: '1f389' } } });
+    expect(request.attachmentIds ?? []).toEqual([]);
+  });
+
+  it.each([[{}], [{ emoji: '' }], [{ templateId: '../../etc' }], ['🎉'], [{ ref: { kind: 'emoji', key: 'zz' } }]])(
     'refuse toujours un sticker INVALIDE seul (%p)',
     async (sticker) => {
       const { cb, messagingService } = await envoyer(sticker);

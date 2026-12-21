@@ -13,7 +13,10 @@ public protocol StatusServiceProviding: Sendable {
     /// `z.object()` écarte silencieusement les clés inconnues). L'attribution
     /// d'une republication voyage par `repostOfId`, seul. Le « via @X » qu'un
     /// composer affiche est un fait LOCAL, jamais une écriture.
-    func create(moodEmoji: String, content: String?, originalLanguage: String?, visibility: String, visibilityUserIds: [String]?, audioUrl: String?, repostOfId: String?, mentions: [PostMentionInput]?) async throws -> APIPost
+    ///
+    /// `originPosition` — la VILLE d'où part le mood (spec « ville des publications » § 1), déjà arrondie à la grille
+    /// CITY ; dans la requirement pour la même raison que `mentions`. `nil` omet la clé.
+    func create(moodEmoji: String, content: String?, originalLanguage: String?, visibility: String, visibilityUserIds: [String]?, audioUrl: String?, repostOfId: String?, mentions: [PostMentionInput]?, originPosition: PostOriginPosition?) async throws -> APIPost
     func delete(statusId: String) async throws
     func react(statusId: String, emoji: String) async throws
 }
@@ -21,9 +24,12 @@ public protocol StatusServiceProviding: Sendable {
 public final class StatusService: StatusServiceProviding, Sendable {
     public static let shared = StatusService()
     private let api: APIClientProviding
+    /// #23301 — les statuts annoncent `identity-ref-feed` et complètent leurs auteurs réduits.
+    private let identities: SurfaceIdentityHydrating
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared) {
         self.api = api
+        self.identities = identities
     }
 
     public enum Mode: String, Sendable {
@@ -45,11 +51,11 @@ public final class StatusService: StatusServiceProviding, Sendable {
     }
 
     public func list(mode: Mode = .friends, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        try await api.paginatedRequest(mode.endpoint, cursor: cursor, limit: limit)
+        try await identities.posts { try await api.paginatedRequest(mode.endpoint, cursor: cursor, limit: limit) }
     }
 
-    public func create(moodEmoji: String, content: String?, originalLanguage: String? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil) async throws -> APIPost {
-        let body = CreatePostRequest(content: content ?? "", type: "STATUS", visibility: visibility, moodEmoji: moodEmoji, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, originalLanguage: originalLanguage, repostOfId: repostOfId, mentions: mentions)
+    public func create(moodEmoji: String, content: String?, originalLanguage: String? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil, originPosition: PostOriginPosition? = nil) async throws -> APIPost {
+        let body = CreatePostRequest(content: content ?? "", type: "STATUS", visibility: visibility, moodEmoji: moodEmoji, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, originalLanguage: originalLanguage, repostOfId: repostOfId, mentions: mentions, originPosition: originPosition)
         let response: APIResponse<APIPost> = try await api.post(PostsEndpoint.root, body: body)
         return response.data
     }

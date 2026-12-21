@@ -66,7 +66,15 @@ final class FocalChromeReturnTests: XCTestCase {
         let band = try normalized("Meeshy/Features/Main/Views/ConversationExpandedHeaderBand.swift")
         let stage = try normalized("Meeshy/Features/Main/Views/ConversationLayers/ConversationBodyStage.swift")
         XCTAssertTrue(code.contains("hidesBandForScroll: hidesEntireHeaderForScroll"), "l'hôte remet à la section la loi de l'en-tête")
-        XCTAssertTrue(band.contains("expandedBand() .hiddenTowardsEdge(hidesBandForScroll, .top)"), "l'en-tête glisse vers le HAUT, DANS le corps de la section")
+        // La flamme pend sous la bande et se mesure sur la MÊME chaîne (#25194) : le glissement se lit sur la chaîne
+        // de `expandedBand()`, quels que soient les modificateurs posés entre les deux, pas en voisin immédiat.
+        let slide = band.range(of: ".hiddenTowardsEdge(hidesBandForScroll, .top)")
+        let bandCall = band.range(of: "expandedBand()")
+        let sameChain = slide.flatMap { slide in bandCall.map { bandCall in
+            let between = band[bandCall.upperBound..<max(bandCall.upperBound, slide.lowerBound)]
+            return bandCall.upperBound <= slide.lowerBound && !between.contains("} else") && !between.contains("Bar()")
+        } } ?? false
+        XCTAssertTrue(sameChain, "l'en-tête glisse vers le HAUT, DANS le corps de la section")
         XCTAssertTrue(code.contains("hidesComposerChrome: hidesComposerChromeForScroll"), "l'hôte remet à la scène la loi du composeur")
         XCTAssertTrue(stage.contains(".hiddenTowardsEdge(hidesComposerChrome, .bottom)"), "le composeur glisse vers le BAS")
         XCTAssertEqual(stage.components(separatedBy: ".hiddenTowardsEdge(hidesComposerChrome, .bottom)").count - 1, 1,

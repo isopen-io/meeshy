@@ -49,6 +49,14 @@ export const ACTOR_CONTENT_TYPES: ReadonlySet<NotificationType> = new Set<Notifi
   // Partage de position (#19204) : l'émetteur prévient, le destinataire demande — jamais à un bloqué.
   'location_share_started',
   'location_share_requested',
+  // « Tu es où ? » (#23174) : la demande et sa réponse — jamais à un bloqué.
+  'location_ask',
+  'location_ask_answered',
+  // « Tu vas bien ? » et « Dispo pour un appel ? » (#25268) : la demande et sa réponse — jamais à un bloqué.
+  'wellbeing_ask',
+  'wellbeing_answered',
+  'call_ask',
+  'call_ask_answered',
   // Un Sang s'approche (#20540) : son nom et sa distance, jamais vers un bloqué.
   'blood_proximity',
 ]);

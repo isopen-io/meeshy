@@ -24,7 +24,7 @@ public actor ClientInfoProvider {
     // MARK: - Public API
 
     public func buildHeaders() async -> [String: String] {
-        staticHeaders().merging(Self.localeHeaders()) { _, locale in locale }
+        staticHeaders().merging(Self.dynamicHeaders()) { _, live in live }
     }
 
     /// **L'identité du client, lisible sans l'acteur.**
@@ -37,7 +37,13 @@ public actor ClientInfoProvider {
     /// notification (#7804). `buildHeaders()` compose les MÊMES deux moitiés :
     /// il n'existe qu'une orthographe de l'identité cliente.
     public nonisolated static func identityHeaders() -> [String: String] {
-        makeStaticHeaders().merging(localeHeaders()) { _, locale in locale }
+        makeStaticHeaders().merging(dynamicHeaders()) { _, live in live }
+    }
+
+    /// Ce qui peut changer pendant la vie du processus : la locale, et les capacités qu'il a levées (#23276) — une
+    /// capacité de processus levée après la première requête doit partir à la suivante.
+    private nonisolated static func dynamicHeaders() -> [String: String] {
+        localeHeaders().merging([ClientCapabilities.headerName: ClientCapabilities.headerValue()]) { _, caps in caps }
     }
 
     /// La clé de `handshake.auth` sous laquelle la socket remet le relevé
@@ -129,11 +135,10 @@ public actor ClientInfoProvider {
             // ne sert qu'aux clients qui les déclarent — les autres lisent les cinq
             // paliers d'origine. Un NIVEAU, comme `X-Canvas-Caps`, jamais un booléen.
             GameRoutes.versionHeader: String(GameRoutes.waveVersion),
-            // Les capacités NOMMÉES de ce binaire (#9929) — l'étape `age` de
-            // l'onboarding n'est servie qu'à qui la déclare. Ici, comme les deux
-            // niveaux ci-dessus : le seul point par lequel passent les deux
-            // funnels et l'extension de notification.
-            ClientCapabilities.headerName: ClientCapabilities.headerValue(),
+            // Les capacités NOMMÉES (#9929) ne sont plus ici : celles d'un
+            // processus se lèvent après le lancement (#23276), d'où leur place
+            // dans `dynamicHeaders()`, que les deux funnels et l'extension de
+            // notification composent pareillement.
             // Porte de version cliente (C4a/C4b, spec §C3). Le gateway lit
             // `x-app-version` pour juger le binaire face à `MIN_APP_VERSION`
             // (`services/gateway/src/utils/appVersion.ts`) et `x-app-platform`

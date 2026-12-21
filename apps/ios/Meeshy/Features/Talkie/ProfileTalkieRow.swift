@@ -4,14 +4,16 @@ import MeeshyUI
 
 /// « Maintenir pour parler » sur la fiche d'un Proche ou d'un Sang (#16927, iso `user-profile-talkie.tsx`) : on
 /// MAINTIENT, on parle, on relâche — la voix sort chez l'autre sans qu'il ait à décrocher (D-4). Sur la face Actions,
-/// c'est la carte « Talkie » de la planche `Autre-Actions` (#19433), épurée par #19732 : l'étiquette et son (i), le
-/// bouton, UNE ligne.
+/// c'est le bloc « Talkie » de la planche `Autre-Actions` (#19433), épuré par #19732 : l'étiquette et son (i), le
+/// bouton, UNE ligne. Il n'a ni fond ni enveloppe (#24075) : il se pose à même la face.
 ///
 /// - Présent dès Proche (`ProfileCircleViewModel.offersTalkie`) : la décision se prend avant l'affichage. La passerelle
 ///   rejuge à chaque appui ; un refus ne fait plus disparaître la carte, il se dit sur sa ligne (`TalkieAftermath`).
 /// - Pendant la parole, la voix vit en ORBE née du centre du bouton, là où le doigt appuie (#20531, `TalkieHoldOrb`),
 ///   bornée à la marge du bouton ; elle remplace l'anneau du décompte, et les secondes restantes s'affichent
-///   par-dessus ; VoiceOver en dit quelques paliers. La voix d'un pair qui arrive y vit aussi.
+///   par-dessus ; VoiceOver en dit quelques paliers. La voix d'un pair qui arrive y vit aussi. Et tant que JE parle,
+///   le spectre de ma voix s'agrandit depuis le bouton jusqu'à tout le bloc (`TalkieSpectrumField`), au niveau réel du
+///   micro ; sous « Réduire les animations », un niveau fixe.
 /// - Au relâchement, « Envoyé » s'affiche un instant, avec la vibration et le son de `TalkieHoldModifier`.
 /// - Un micro refusé propose « Ouvrir les réglages » ; tout autre refus laisse le bouton, qui réessaie.
 struct ProfileTalkieRow: View {
@@ -88,11 +90,13 @@ struct ProfileTalkieRow: View {
                 .accessibilityIdentifier("talkie.openSettings")
             }
         }
-        .padding(MeeshySpacing.lg)
+        .padding(.vertical, MeeshySpacing.sm)
         .frame(maxWidth: .infinity)
         .meeshyAnimation(.easeOut(duration: 0.2), reduced: nil, value: line)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xxl))
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl), tone: .theme, tint: tint)
+        .background {
+            TalkieSpectrumField(userId: userId, tint: tint)
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xxl))
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("talkie.card")
     }

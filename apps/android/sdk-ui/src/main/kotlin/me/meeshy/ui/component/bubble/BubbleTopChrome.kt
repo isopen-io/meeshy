@@ -1,9 +1,16 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.theme.MeeshyMotion
 
 /**
  * La colonne posée AU-DESSUS de la bulle, sur le fond de conversation, alignée du côté de la bulle : épingle puis
@@ -13,14 +20,26 @@ import androidx.compose.ui.Modifier
 @Composable
 internal fun BubbleTopChrome(content: BubbleContent, modifier: Modifier = Modifier) {
     val badges = BubbleTopBadges.of(content)
-    if (!badges.pinned && !badges.forwarded) return
     Column(
         horizontalAlignment = if (content.isOutgoing) Alignment.End else Alignment.Start,
         modifier = modifier,
     ) {
-        if (badges.pinned) BubblePinBadge()
+        AnimatedPinBadge(pinned = badges.pinned)
         if (badges.forwarded) BubbleForwardBadge(content.forwardAttribution)
     }
+}
+
+/** L'épingle posée ou retirée depuis le menu arrive et repart au rebond Meeshy, la bulle glissant sur le ressort. */
+@Composable
+internal fun AnimatedPinBadge(pinned: Boolean, modifier: Modifier = Modifier) {
+    val reduce = LocalReduceMotion.current
+    MeeshyAnimatedVisibility(
+        value = Unit.takeIf { pinned },
+        enter = meeshyPopIn(reduce) + expandVertically(MeeshyMotion.springDefault()),
+        exit = meeshyPopOut(reduce) + shrinkVertically(MeeshyMotion.springDefault()),
+        modifier = modifier,
+        label = "pin-badge",
+    ) { BubblePinBadge() }
 }
 
 /** Quels badges la colonne montre, dans cet ordre : épingle, puis transfert ; aucun sur un message supprimé. */

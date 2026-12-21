@@ -376,6 +376,8 @@ data class CallQualityTick(
     val inboundAudioBytes: Long,
     val inboundVideoBytes: Long,
     val relayed: Boolean? = null,
+    /** Bande passante sortante estimée (TWCC/GCC, bps) ; `0` tant que l'estimateur n'a rien dit. */
+    val availableOutgoingBitrateBps: Int = 0,
 )
 
 /**

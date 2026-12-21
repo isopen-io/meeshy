@@ -20,12 +20,33 @@ jest.mock('../../../../services/CacheStore', () => ({
       const hit = cache.get(key);
       return hit && hit.expiresAt > Date.now() ? hit.value : null;
     },
+    getStrict: async (key: string) => {
+      const hit = cache.get(key);
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
     set: async (key: string, value: string, ttl = 3600) => { cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 }); },
     setStrict: async (key: string, value: string, ttl = 3600) => { cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 }); },
     setnx: async (key: string, value: string, ttl = 3600) => {
       const hit = cache.get(key);
       if (hit && hit.expiresAt > Date.now()) return false;
       cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return true;
+    },
+    setnxStrict: async (key: string, value: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      if (hit && hit.expiresAt > Date.now()) return false;
+      cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return true;
+    },
+    swapStrict: async (key: string, value: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
+    advanceStrict: async (key: string, from: string, to: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      if (!hit || hit.expiresAt <= Date.now() || hit.value !== from) return false;
+      cache.set(key, { value: to, expiresAt: Date.now() + ttl * 1000 });
       return true;
     },
     del: async (key: string) => { cache.delete(key); },
@@ -379,7 +400,7 @@ describe('#13936 — le blocage du Bring, par personne', () => {
     await app.close();
 
     expect(reglage.status).toBe(200);
-    expect(reglage.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
+    expect(reglage.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: false, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
   });
 
   it('bloqué par le destinataire : 403 BRING_NOT_ALLOWED neutre (#14677), et le bouton disparaît (available: false, 0 restant)', async () => {
@@ -391,7 +412,7 @@ describe('#13936 — le blocage du Bring, par personne', () => {
 
     expect(pose.status).toBe(200);
     // Sang sans accord au palier (décision B) : la coupure tient, et la catégorie d'écoute est active par défaut.
-    expect(pose.body.data).toEqual({ userId: MOI, bringBlocked: true, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
+    expect(pose.body.data).toEqual({ userId: MOI, bringBlocked: true, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: true, listeningCategoryShared: true, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('BRING_NOT_ALLOWED');
     expect(lecture.body.data).toMatchObject({ available: false, remainingToday: 0 });

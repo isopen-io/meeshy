@@ -3,6 +3,7 @@ package me.meeshy.app.stories
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,8 @@ class StoryViewerEntryViewModelTest {
         cached: List<ApiPost> = emptyList(),
         network: List<ApiPost> = emptyList(),
         single: ApiPost? = null,
+        heldByStoryCache: ApiPost? = null,
+        knownToDevice: ApiPost? = null,
         fixture: Fixture = Fixture(),
     ): StoryViewerViewModel {
         val session: SessionRepository = mockk(relaxed = true)
@@ -77,6 +80,8 @@ class StoryViewerEntryViewModelTest {
         coEvery { fixture.storyRepository.list(any(), any()) } returns NetworkResult.Success(network)
         coEvery { fixture.storyRepository.markViewed(any()) } returns NetworkResult.Success(Unit)
         single?.let { coEvery { fixture.postRepository.getPost(it.id) } returns NetworkResult.Success(it) }
+        heldByStoryCache?.let { every { fixture.storyRepository.cachedPost(it.id) } returns it }
+        knownToDevice?.let { coEvery { fixture.postRepository.knownPost(it.id) } returns it }
         val clock = object : CacheClock { override fun nowMillis(): Long = now }
         return StoryViewerViewModel(
             fixture.storyRepository, fixture.postRepository, session, socket, MeeshyConfig(), mockk(relaxed = true), clock,
@@ -115,9 +120,43 @@ class StoryViewerEntryViewModelTest {
     }
 
     @Test
-    fun `a story nobody can serve reports it as missing instead of an error`() = runTest {
+    fun `a story opened by id alone that nobody can serve shows the viewer's unavailable state, never the post detail`() = runTest {
         val vm = viewModel(mapOf(StoryViewerViewModel.STORY_ID_ARG to "ghost"), network = authorB)
-        assertThat(vm.state.value.missingStoryId).isEqualTo("ghost")
+        assertThat(vm.state.value.loadFailed).isTrue()
+        assertThat(vm.state.value.missingStoryId).isNull()
+        assertThat(vm.state.value.isDismissed).isFalse()
+        assertThat(vm.state.value.slides).isEmpty()
+    }
+
+    @Test
+    fun `a story opened by id alone that the story cache holds opens without the network`() = runTest {
+        val fixture = Fixture()
+        val held = post("z1", "z", 1)
+        val vm = viewModel(mapOf(StoryViewerViewModel.STORY_ID_ARG to "z1"), heldByStoryCache = held, fixture = fixture)
+
+        assertThat(vm.state.value.current?.id).isEqualTo("z1")
+        coVerify(exactly = 0) { fixture.storyRepository.list(any(), any()) }
+        coVerify(exactly = 0) { fixture.postRepository.getPost(any()) }
+    }
+
+    @Test
+    fun `a story opened by id alone that the device already knows opens without the network`() = runTest {
+        val fixture = Fixture()
+        val known = post("z1", "z", 1)
+        val vm = viewModel(mapOf(StoryViewerViewModel.STORY_ID_ARG to "z1"), knownToDevice = known, fixture = fixture)
+
+        assertThat(vm.state.value.current?.id).isEqualTo("z1")
+        coVerify(exactly = 0) { fixture.storyRepository.list(any(), any()) }
+        coVerify(exactly = 0) { fixture.postRepository.getPost(any()) }
+    }
+
+    @Test
+    fun `an expired story held in cache is not played and ends on the unavailable state`() = runTest {
+        val expired = post("z1", "z", 30)
+        val vm = viewModel(mapOf(StoryViewerViewModel.STORY_ID_ARG to "z1"), heldByStoryCache = expired, single = expired)
+
+        assertThat(vm.state.value.current).isNull()
+        assertThat(vm.state.value.loadFailed).isTrue()
     }
 
     @Test

@@ -25,6 +25,16 @@ final class NSEPendingMessageConsumer {
 
     private init() {}
 
+    /// Un message pré-récupéré attend-il pour CETTE conversation (#24171) ? Lecture des seuls noms du
+    /// dossier, `<conversationId>_<messageId>.json`, sans rien décoder : c'est ce qui permet à
+    /// l'ouverture de ne vider le dossier que lorsqu'il la concerne.
+    nonisolated static func hasPending(for conversationId: String, in directory: URL? = directoryURL()) -> Bool {
+        guard let directory,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return false }
+        let prefix = conversationId + "_"
+        return names.contains { $0.hasPrefix(prefix) && $0.hasSuffix(".json") }
+    }
+
     /// Un blob pré-récupéré, LU ET DÉCODÉ hors du fil principal.
     ///
     /// `nonisolated` EXPLICITE : la classe hôte est isolée au MainActor, et un

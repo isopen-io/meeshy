@@ -22,13 +22,21 @@ struct StoryLocationReaderTapOverlay: View {
     /// Côté minimal d'une cible : un badge à petite échelle reste touchable
     /// (HIG : 44 pt), sans jamais rétrécir la zone d'un badge plus grand.
     private static let minimumTouchSide: CGFloat = 44
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
 
     var body: some View {
         GeometryReader { geo in
             ForEach(locations, id: \.id) { location in
                 let frame = StoryLocationLayer.badgeFrame(for: location, canvasSize: geo.size)
                 Button {
-                    onTap(location.place)
+                    StorySceneObjectTap.bounceThenOpen(objectId: location.id, reduceMotion: reduceMotion) {
+                        onTap(location.place)
+                    }
                 } label: {
                     Color.clear
                         .frame(width: max(frame.width, Self.minimumTouchSide),

@@ -23,6 +23,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { ConversationMediaHub, SEARCH_DEBOUNCE_MS } from './conversation-media-hub';
 import { ConversationMediaSection } from './conversation-media-section';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **L'ÉCRAN « MÉDIAS, LIENS ET DOCUMENTS » (#8103)** — ce que l'utilisateur

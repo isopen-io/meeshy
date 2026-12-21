@@ -19,9 +19,14 @@ internal object StoryRoutes {
             "&${StoryViewerViewModel.COMMENT_ID_ARG}={${StoryViewerViewModel.COMMENT_ID_ARG}}" +
             "&${StoryViewerViewModel.PARENT_COMMENT_ID_ARG}={${StoryViewerViewModel.PARENT_COMMENT_ID_ARG}}"
 
-    /** `https://meeshy.me/story/{id}` et sa forme `www` : le lecteur, connecté ; la fiche du post en repli (story expirée). */
+    /**
+     * `https://meeshy.me/story/{id}`, `/stories/{id}` et leur forme `www` : le lecteur, connecté, positionné sur cette story ;
+     * son état « indisponible » quand personne ne la sert (expirée, hors audience, inconnue, réseau coupé).
+     */
     val STORY_LINKS: List<String> =
-        listOf(PostShareLink.WEB_HOST, PostShareLink.WWW_HOST).map { host -> "https://$host/story/{${StoryViewerViewModel.STORY_ID_ARG}}" }
+        listOf(PostShareLink.WEB_HOST, PostShareLink.WWW_HOST).flatMap { host ->
+            listOf("story", "stories").map { segment -> "https://$host/$segment/{${StoryViewerViewModel.STORY_ID_ARG}}" }
+        }
 
     fun storyPost(
         storyId: String,

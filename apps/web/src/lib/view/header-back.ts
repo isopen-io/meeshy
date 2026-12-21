@@ -1,4 +1,5 @@
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
+import { navigate } from '@/lib/router';
 
 /**
  * **LE CHEVRON D'EN-TÊTE REVIENT À L'ÉCRAN D'ORIGINE** (#18318, constat N3) —
@@ -13,4 +14,18 @@ export function returnToOrigin(event: { readonly preventDefault: () => void }): 
   if (reelsExitOf(currentHistory()) !== 'back') return;
   event.preventDefault();
   window.history.back();
+}
+
+/**
+ * **UN ÉCRAN QUI SE TERMINE REVIENT À SON ORIGINE** (#18318 N5) — la même
+ * lecture que le chevron, pour un geste qui n'est pas un lien (« Inviter »
+ * envoyé) : reculer l'historique quand l'entrée précédente est dans Meeshy,
+ * sinon REMPLACER l'adresse par le parent.
+ */
+export function leaveToOrigin(parentUrl: string): void {
+  if (reelsExitOf(currentHistory()) === 'back') {
+    window.history.back();
+    return;
+  }
+  navigate(parentUrl, true);
 }

@@ -12,6 +12,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { eraseProfileAddressesOf } from '../../../../services/profile-addresses/address-links';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 const PARTI = '507f1f77bcf86cd799439011';
 const AUTRE = '507f1f77bcf86cd799439022';
@@ -19,7 +20,7 @@ const AUTRE = '507f1f77bcf86cd799439022';
 type Row = Record<string, unknown> & { id: string };
 
 const fieldMatches = (row: Row, field: string, expected: unknown): boolean => {
-  if (field === 'NOT') return !matches(row, expected as Record<string, unknown>);
+  if (field === 'NOT') return matchesNegation(row, expected, matches);
   if (expected && typeof expected === 'object' && 'in' in (expected as object)) return (expected as { in: unknown[] }).in.includes(row[field]);
   if (expected && typeof expected === 'object' && 'isSet' in (expected as object)) return (row[field] !== undefined) === (expected as { isSet: boolean }).isSet;
   return row[field] === expected;

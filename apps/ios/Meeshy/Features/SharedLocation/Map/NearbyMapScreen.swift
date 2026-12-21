@@ -22,6 +22,8 @@ struct NearbyMapScreen: View {
     @State private var sheetHeight: CGFloat = 0
     /// « Autour de toi » se range d'un glissement vers le bas pour libérer la carte, et revient par son bouton (#19885).
     @State private var showsAround = true
+    @State private var style = LocationMapStyleMemory.load()
+    @State private var isLocationRefused = false
     @StateObject private var talkie = TalkieSender()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -82,7 +84,7 @@ struct NearbyMapScreen: View {
         Color.clear
             .background {
                 ZStack {
-                    LocationMapCanvas(focus: focus, onViewport: { viewport = $0 },
+                    LocationMapCanvas(focus: focus, style: style, onViewport: { viewport = $0 },
                                       onRegionSettled: { model.regionChanged($0.bounds) })
                     LocationMapPinsLayer(viewport: viewport, pins: shown, me: me,
                                          meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: nil),
@@ -103,15 +105,18 @@ struct NearbyMapScreen: View {
                 .meeshyGlassTone(.onLight)
             }
             .overlay(alignment: .bottom) {
-                HStack {
+                HStack(alignment: .bottom) {
                     if sizeClass != .regular, !showsAround {
                         MeeshyGlassButton(systemImage: "list.bullet", label: LocationMapCopy.showAround, size: .s44,
                                           action: { showsAround = true })
                             .accessibilityIdentifier("locationMap.nearby.showAround")
                     }
                     Spacer()
-                    MeeshyGlassButton(systemImage: "scope", label: LocationMapCopy.recenter, size: .s44,
-                                      action: { refocus(animated: true) })
+                    LocationMapControls(style: style,
+                                        locate: LocationMapLocateState.make(isRefused: isLocationRefused, viewport: viewport,
+                                                                            me: me.map { ($0.latitude, $0.longitude) }),
+                                        onCycleStyle: { style = LocationMapStyleMemory.cycled(from: style) },
+                                        onLocate: { locateMe() })
                 }
                 .padding(MeeshySpacing.lg)
                 .padding(.bottom, sizeClass == .regular || !showsAround ? 0 : sheetHeight)
@@ -252,7 +257,8 @@ struct NearbyMapScreen: View {
                         avatar: {
                             LivePresence { MeeshyAvatar(name: person.name, context: .custom(44),
                                          accentColor: DynamicColorGenerator.colorForName(person.name), avatarURL: person.avatarURL,
-                                         presenceState: PresenceManager.shared.knownPresenceState(for: person.id)) }
+                                         presenceState: PresenceManager.shared.knownPresenceState(for: person.id),
+                                         ring: KnownPeopleCache.shared.ring(for: person.id)) }
                         },
                         trailing: { reaskButton(person) }
                     )
@@ -338,6 +344,18 @@ struct NearbyMapScreen: View {
         await model.appeared()
         refocus(animated: false)
         for person in model.ended { await asks.prepare(person.id) }
+    }
+
+    /// « Ma position » : la carte vient sur moi, comme sur toutes les cartes (#24908).
+    private func locateMe() {
+        Task {
+            let outcome = await LocationMapOwnPosition.locate()
+            isLocationRefused = outcome.isRefused
+            guard let fix = outcome.fix else { return }
+            me = fix
+            guard let region = LocationMapRegion.fitting([(latitude: fix.latitude, longitude: fix.longitude, radiusMeters: 0)]) else { return }
+            focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1)
+        }
     }
 
     private func refocus(animated: Bool) {

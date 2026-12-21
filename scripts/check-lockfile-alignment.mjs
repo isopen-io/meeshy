@@ -94,7 +94,7 @@ const TRACKED_PACKAGES = [
 // entrée qui cesse de contredire ses manifestes fait rougir ce garde, pour que
 // la liste ne pourrisse pas en amnistie permanente. Sa résorption est l'issue
 // #4417 ; cette liste doit finir vide.
-const OVERRIDES_LAGGING_BEHIND_THEIR_MANIFESTS = ['dompurify', 'uuid'];
+const OVERRIDES_LAGGING_BEHIND_THEIR_MANIFESTS = ['uuid'];
 
 const isRecord = (value) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -734,7 +734,7 @@ const WEB_DEPENDENCIES = {
 };
 const WEB_DEV_DEPENDENCIES = { '@playwright/test': '^1.55.0' };
 const SHARED_DEV_DEPENDENCIES = { typescript: '^5.6.0' };
-const ROOT_OVERRIDES = { react: '19.1.0', uuid: '9.0.1', dompurify: '3.0.0' };
+const ROOT_OVERRIDES = { react: '19.1.0', uuid: '9.0.1', dompurify: '3.2.7' };
 
 const FIXTURE_WORLD = {
   manifests: [
@@ -779,7 +779,7 @@ const FIXTURE_WORLD = {
       preact: lockPackage('preact', '10.27.2'),
       'idb-keyval': lockPackage('idb-keyval', '6.2.2'),
       uuid: lockPackage('uuid', '9.0.1'),
-      dompurify: lockPackage('dompurify', '3.0.0'),
+      dompurify: lockPackage('dompurify', '3.2.7'),
       '@tanstack/react-virtual': lockPackage('@tanstack/react-virtual', '3.13.12'),
       '@playwright/test': lockPackage('@playwright/test', '1.55.1'),
       typescript: lockPackage('typescript', '5.9.3'),

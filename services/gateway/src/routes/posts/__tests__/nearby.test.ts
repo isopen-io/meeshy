@@ -270,8 +270,8 @@ describe('GET /posts/nearby/density', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toEqual([
-      { cellLat: 48.86, cellLng: 2.35, count: 12, byType: { POST: 7, REEL: 4, STORY: 1 } },
-      { cellLat: 48.87, cellLng: 2.36, count: 3, byType: { POST: 0, REEL: 3, STORY: 0 } },
+      { cellLat: 48.86, cellLng: 2.35, count: 12, byType: { POST: 7, REEL: 4, STORY: 1, STATUS: 0 } },
+      { cellLat: 48.87, cellLng: 2.36, count: 3, byType: { POST: 0, REEL: 3, STORY: 0, STATUS: 0 } },
     ]);
     expect(findMany).not.toHaveBeenCalled();
   });
@@ -280,7 +280,7 @@ describe('GET /posts/nearby/density', () => {
   it('test_nearbyDensity_smallCell_servesItsExactCountAndByType', async () => {
     const res = await densite([{ cellLat: 48.86, cellLng: 2.35, count: 2, post: 0, reel: 2, story: 0 }]);
 
-    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.35, count: 2, byType: { POST: 0, REEL: 2, STORY: 0 } }]);
+    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.35, count: 2, byType: { POST: 0, REEL: 2, STORY: 0, STATUS: 0 } }]);
   });
 
   /** Un STATUS ne se peint pas : une cellule de STATUS seuls reste une présence, sans type. */
@@ -291,7 +291,7 @@ describe('GET /posts/nearby/density', () => {
     ]);
 
     expect(res.json().data).toEqual([
-      { cellLat: 48.86, cellLng: 2.35, count: 3, byType: { POST: 0, REEL: 1, STORY: 0 } },
+      { cellLat: 48.86, cellLng: 2.35, count: 3, byType: { POST: 0, REEL: 1, STORY: 0, STATUS: 0 } },
       { cellLat: 48.87, cellLng: 2.36, count: 1 },
     ]);
   });
@@ -310,8 +310,8 @@ describe('GET /posts/nearby/density', () => {
     ]);
 
     expect(res.json().data).toEqual([
-      { cellLat: 48.90, cellLng: 2.40, count: 60, byType: { POST: 60, REEL: 0, STORY: 0 } },
-      { cellLat: 48.88, cellLng: 2.38, count: 40, byType: { POST: 0, REEL: 40, STORY: 0 } },
+      { cellLat: 48.90, cellLng: 2.40, count: 60, byType: { POST: 60, REEL: 0, STORY: 0, STATUS: 0 } },
+      { cellLat: 48.88, cellLng: 2.38, count: 40, byType: { POST: 0, REEL: 40, STORY: 0, STATUS: 0 } },
       { cellLat: 48.86, cellLng: 2.36, count: 1 },
       { cellLat: 48.89, cellLng: 2.39, count: 1 },
     ]);
@@ -348,7 +348,7 @@ describe('GET /posts/nearby/density', () => {
 
     expect(res.json()).toEqual({
       success: true,
-      data: [{ cellLat: 48.86, cellLng: 2.35, count: 3, byType: { POST: 3, REEL: 0, STORY: 0 } }],
+      data: [{ cellLat: 48.86, cellLng: 2.35, count: 3, byType: { POST: 3, REEL: 0, STORY: 0, STATUS: 0 } }],
     });
   });
 
@@ -361,6 +361,9 @@ describe('GET /posts/nearby/density', () => {
     expect(group.post).toEqual({ $sum: { $cond: [{ $eq: ['$type', 'POST'] }, 1, 0] } });
     expect(group.reel).toEqual({ $sum: { $cond: [{ $eq: ['$type', 'REEL'] }, 1, 0] } });
     expect(group.story).toEqual({ $sum: { $cond: [{ $eq: ['$type', 'STORY'] }, 1, 0] } });
+    expect(group.status).toEqual({ $sum: { $cond: [{ $eq: ['$type', 'STATUS'] }, 1, 0] } });
+    const project = cmd.pipeline.find((stage) => '$project' in stage)!.$project as Record<string, unknown>;
+    expect(project.status).toBe(1);
   });
 
   /**

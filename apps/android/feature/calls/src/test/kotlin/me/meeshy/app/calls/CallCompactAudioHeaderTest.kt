@@ -58,14 +58,16 @@ class CallCompactAudioHeaderTest {
     }
 
     @Test
-    fun `the compact header keeps the status pills while their cause lasts`() {
+    fun `the compact header keeps the state icons while their cause lasts, each read by TalkBack`() {
         rule.setContent {
             MeeshyTheme {
                 CallCompactAudioHeader(state = connected(peerAudio = false), peer = CallPeerVisual.EMPTY, signalingDegraded = true)
             }
         }
-        rule.onNodeWithText("Contact muted").assertExists()
-        rule.onNodeWithText("Server disconnected").assertExists()
+        rule.onNodeWithContentDescription("Contact muted").assertExists()
+        rule.onNodeWithContentDescription("Server disconnected").assertExists()
+        rule.onNodeWithText("Contact muted").assertDoesNotExist()
+        rule.onNodeWithText("Server disconnected").assertDoesNotExist()
     }
 
     @Test

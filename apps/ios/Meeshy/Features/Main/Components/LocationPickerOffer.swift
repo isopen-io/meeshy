@@ -20,4 +20,10 @@ nonisolated enum LocationPickerOffer {
             && abs(candidate.longitude - opening.longitude) < tolerance
         return immobile ? nil : candidate
     }
+
+    /// En feuille, la demande de position part à l'ouverture ; en ligne dans le panneau, seulement quand
+    /// l'onglet Position est la page montrée — jamais comme voisine montée d'avance, jamais à l'ouverture du (+).
+    static func asksPermission(inline: Bool, isCurrentPage: Bool) -> Bool {
+        !inline || isCurrentPage
+    }
 }

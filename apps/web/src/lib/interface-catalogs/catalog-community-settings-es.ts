@@ -33,6 +33,8 @@ const esCommunitySettings = {
   'community.settings.error.gone': "Esta comunidad ya no existe.",
   'community.settings.error.offline': "Sin conexión: no se envió nada.",
   'community.settings.error.default': "Error. Inténtalo de nuevo.",
+  'community.settings.error.tooMany': "Como máximo {limit} personas pueden entrar a la vez en una comunidad.",
+  'community.settings.error.throttled': "Demasiadas incorporaciones por ahora. Inténtalo más tarde.",
   'community.settings.delete.label': "Eliminar la comunidad",
   'community.settings.delete.confirm.title': "¿Eliminar «{name}»?",
   'community.settings.delete.confirm.body': "Sus miembros la abandonan y desaparece. Sus conversaciones se conservan, fuera de la comunidad. Es definitivo.",

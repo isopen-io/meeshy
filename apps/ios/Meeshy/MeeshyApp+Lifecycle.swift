@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import MeeshySDK
+import MeeshyUI
 import os
 
 /// Le corps des crochets de cycle de vie de l'APPLICATION (`AppLifecycleHooks`).
@@ -164,6 +165,13 @@ extension MeeshyApp {
             NotificationCoordinator.shared.reset()
         case .clearFriendships:
             FriendshipCache.shared.clear()
+        case .clearComposerRecents:
+            ComposerRecentsUsage.purgeAll()
+            RecentUsageLedger.shared.purgeAll()
+        case .clearStickerReads:
+            Task { await UserStickerStore.shared.purge() }
+            Task { await KlipyRefResolver.shared.purge() }
+            StickerRefStill.purge()
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:

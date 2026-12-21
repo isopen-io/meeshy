@@ -11,10 +11,12 @@ import { callerRateKey } from '../../utils/client-rate-key';
 import { sendWithETag } from '../../utils/etag';
 import { MutationResultGone } from '../../utils/withMutationLog';
 import {
-  envoyerDemande, repondreDemande, listerDemandes,
+  envoyerDemande, repondreDemande, listerDemandes, relancerDemande,
   ACTIONS, LIMITE_MAX_DEMANDES,
   type ActionDemande, type DirectionDemande, type Resultat,
 } from './friend-requests-core';
+import { GLORY_RANKS } from '@meeshy/shared/utils/game/glory';
+import { LEVEL_TIER_KEYS } from '@meeshy/shared/utils/game/levels';
 
 /**
  * Le budget quotidien d'envois — distinct du débit par minute.
@@ -41,10 +43,42 @@ const FENETRE_BUDGET_SECONDES = 24 * 60 * 60;
  * grain juste est donc LOCAL, pour les deux routes de ce fichier, qui gatent à
  * la source (`servirParties`).
  */
+/**
+ * LE JEU D'UN AMI, EN COMPACT (#22743) — le miroir JSON de `friendGameCompactSchema` (`@meeshy/shared/types/game`),
+ * que le témoin de la route confronte à la réponse sérialisée. Servi sur `include=game`, à l'AMI du lecteur, là où
+ * sa visibilité de jeu l'ouvre : sinon la clé `game` est absente.
+ */
+export const jeuCompactSchema = {
+  type: 'object',
+  description: 'Compact game block of a friend — present only when the member opens their rank to this reader (same rule as GET /users/:userId/game)',
+  required: ['level', 'tier', 'rank', 'division', 'mythicSeat'],
+  properties: {
+    level: { type: 'integer', minimum: 1, description: 'Level on the open ladder (standing.ladder.level)' },
+    tier: { type: 'string', enum: [...LEVEL_TIER_KEYS], description: 'Tier of that level (standing.ladder.tier)' },
+    rank: { type: 'string', enum: [...GLORY_RANKS.map((rank) => rank.key), 'mythe'], description: 'Glory rank' },
+    division: { type: 'integer', nullable: true, enum: [5, 4, 3, 2, 1, null], description: 'V (5) to I (1) — null for Mythe' },
+    mythicSeat: {
+      type: 'object',
+      nullable: true,
+      description: 'Seat among the Mythe and its edition — null outside the Mythe',
+      required: ['number', 'edition'],
+      properties: { number: { type: 'integer' }, edition: { type: 'integer' } },
+    },
+    glory: { type: 'integer', minimum: 0, description: 'Total Glory — served to Close and above only, absent otherwise' },
+  },
+} as const;
+
 const partieAvecPresenceSchema = {
   ...userMinimalSchema,
   properties: {
     ...userMinimalSchema.properties,
+    // #22743 — posés par `servirParties` sur l'AMI du lecteur (l'autre partie d'une demande acceptée), jamais ailleurs.
+    friendsSince: {
+      type: 'string',
+      format: 'date-time',
+      description: 'Since when the caller and this person are friends — only on the other party of an accepted request',
+    },
+    game: jeuCompactSchema,
     firstName: { type: 'string', nullable: true, description: 'Given name' },
     lastName: { type: 'string', nullable: true, description: 'Family name' },
     contactName: { type: 'string', nullable: true, description: 'The name the CALLER gives this person (address book at reconciliation, or chosen since) — null: show the profile name (#21416)' },
@@ -103,8 +137,40 @@ export const demandeAvecPresenceSchema = {
       },
       required: ['language', 'text'],
     },
+    // #22743 — la relance, telle que chacun la lit (`servirRelance`) : les trois clés à l'émetteur d'une demande
+    // en attente, `remindedAt` seul à son destinataire, aucune ailleurs.
+    remindedAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+      description: 'Last reminder — null: never reminded. Pending requests only (sender and receiver)',
+    },
+    remindCount: { type: 'integer', minimum: 0, description: 'Reminders already sent — sender of a pending request only' },
+    nextRemindAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+      description: 'When the sender may remind again — null: the cap is reached. Sender of a pending request only',
+    },
     sender: { ...partieAvecPresenceSchema, description: 'Sender user info' },
     receiver: { ...partieAvecPresenceSchema, description: 'Receiver user info' },
+  },
+} as const;
+
+/**
+ * Le refus d'une relance (#22743) : l'enveloppe d'erreur, PLUS `nextRemindAt` à sa racine — sans cette déclaration
+ * `fast-json-stringify` retirerait la date que le client affiche (« Relance possible dans 5 h »).
+ */
+const refusDeRelanceSchema = {
+  ...errorResponseSchema,
+  properties: {
+    ...errorResponseSchema.properties,
+    nextRemindAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+      description: 'FRIEND_REQUEST_REMIND_TOO_SOON: when the reminder becomes possible. FRIEND_REQUEST_REMIND_EXHAUSTED: null',
+    },
   },
 } as const;
 
@@ -158,8 +224,8 @@ const corpsAction = z.object({
 
 function repondre<T>(reply: FastifyReply, resultat: Resultat<T>): unknown {
   if ('valeur' in resultat) return sendSuccess(reply, resultat.valeur);
-  const { code, message, codeMetier } = resultat.refus;
-  if (codeMetier) return sendError(reply, code, message, { code: codeMetier });
+  const { code, message, codeMetier, details } = resultat.refus;
+  if (codeMetier) return sendError(reply, code, message, { code: codeMetier, ...(details ? { details } : {}) });
   if (code === 400) return sendBadRequest(reply, message);
   if (code === 409) return sendConflict(reply, message);
   return sendNotFound(reply, message);
@@ -263,6 +329,7 @@ export async function directoryFriendRequestsRoutes(fastify: FastifyInstance) {
           peerId: { type: 'string', description: 'Only the requests between the caller and this user (#19450) — blocked: empty list' },
           cursor: { type: 'string', description: 'createdAt of the last row of the previous page (ISO)' },
           limit: { type: 'string', description: `1..${LIMITE_MAX_DEMANDES}` },
+          include: { type: 'string', description: 'Comma-separated extras. `game`: the compact game block of each friend, batched (#22743)' },
         },
       },
       response: {
@@ -291,7 +358,7 @@ export async function directoryFriendRequestsRoutes(fastify: FastifyInstance) {
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const query = request.query as {
-        direction?: DirectionDemande; status?: string; q?: string; peerId?: string; cursor?: string; limit?: string;
+        direction?: DirectionDemande; status?: string; q?: string; peerId?: string; cursor?: string; limit?: string; include?: string;
       };
 
       const resultat = await listerDemandes(fastify, request, {
@@ -430,6 +497,48 @@ export async function directoryFriendRequestsRoutes(fastify: FastifyInstance) {
       if (error instanceof z.ZodError) return sendBadRequest(reply, 'Donnees invalides');
 
       logError(fastify.log, 'Act on friend request error:', error);
+      return sendInternalError(reply, 'Erreur interne du serveur');
+    }
+  });
+
+  // ─── Relancer ──────────────────────────────────────────────────────────────
+
+  fastify.post<{ Params: { id: string } }>('/friend-requests/:id/remind', {
+    onRequest: [fastify.authenticate],
+    preHandler: [appVersionFloorPreHandler, parAction.middleware()],
+    schema: {
+      description:
+        'Remind a pending friend request (#22743). Sender only. The receiver is notified again through the friend-request circuit and the request moves up in their list (`remindedAt`). ' +
+        'The rule lives in @meeshy/shared (friend-request-remind): 24 h after the last send, three reminders at most. ' +
+        'Too early: 409 FRIEND_REQUEST_REMIND_TOO_SOON with `nextRemindAt`. Cap reached: 409 FRIEND_REQUEST_REMIND_EXHAUSTED with `nextRemindAt: null`.',
+      tags: ['directory'],
+      summary: 'Remind a friend request',
+      params: {
+        type: 'object',
+        required: ['id'],
+        properties: { id: { type: 'string' } },
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: { success: { type: 'boolean', example: true }, data: demandeAvecPresenceSchema },
+        },
+        401: errorResponseSchema,
+        404: errorResponseSchema,
+        409: refusDeRelanceSchema,
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+      },
+      security: [{ bearerAuth: [] }],
+    },
+  }, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    try {
+      return repondre(reply, await relancerDemande(fastify, request, {
+        acteurId: request.user!.userId,
+        demandeId: request.params.id,
+      }));
+    } catch (error) {
+      logError(fastify.log, 'Remind friend request error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });

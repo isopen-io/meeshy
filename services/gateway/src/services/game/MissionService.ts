@@ -66,6 +66,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { GameMissionsUpdatedEventData } from '@meeshy/shared/types/game-sync';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import type { CreditGamePoints } from './GameCredit';
 
 const log = enhancedLogger.child({ module: 'MissionService' });
 
@@ -105,7 +106,7 @@ export const READ_ONLY_CREDIT: MissionServiceDeps['creditPoints'] = async () => 
 
 export type MissionServiceDeps = {
   /** Crédite des points de jeu au score et à un axe — `EngagementService.creditGamePoints`. */
-  readonly creditPoints: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>;
+  readonly creditPoints: CreditGamePoints;
   /** Le coffre du jour — la loi partagée par défaut ; `effort` est celui des trois missions du jour (#10011). */
   readonly chest?: (params: {
     readonly userId: string;
@@ -201,7 +202,11 @@ const CHEST_CLEARED = {
  * sans le champ ne serait jamais réclamée, la mission jamais payée.
  */
 const NOT_COMPLETED = { OR: [{ completedAt: null }, { completedAt: { isSet: false } }] };
+/** Une mission dont les points ne sont pas scellés (#22171) : sceau absent du document, ou `null`. */
+const MISSION_NOT_CREDITED = { OR: [{ creditedAt: null }, { creditedAt: { isSet: false } }] };
 const CHEST_UNCLAIMED = { OR: [{ chestClaimedAt: null }, { chestClaimedAt: { isSet: false } }] };
+/** Un coffre dont les points ne sont pas scellés (#13375) : sceau absent du document, ou `null`. */
+const CHEST_NOT_CREDITED = { OR: [{ chestCreditedAt: null }, { chestCreditedAt: { isSet: false } }] };
 /** Un cours de prime pas encore gravé (#10219) : absent du document, ou `null`. */
 const MINT_BASE_UNSET = { OR: [{ chestMintBase: null }, { chestMintBase: { isSet: false } }] };
 
@@ -250,7 +255,7 @@ const drawnOf = (row: DailyMission): DrawnMission => ({
  * concurrents n'en écrivent qu'un, et une mission achevée entre-temps garde le sien.
  */
 export async function replaceImpossibleMissionRows(
-  prisma: Pick<PrismaClient, 'dailyMission'>,
+  prisma: Pick<PrismaClient, 'dailyMission' | '$runCommandRaw'>,
   params: {
     readonly userId: string;
     readonly dayKey: string;
@@ -267,9 +272,10 @@ export async function replaceImpossibleMissionRows(
     missions: params.rows.map((row) => ({ ...drawnOf(row), completed: row.completedAt !== null })),
   });
   if (replacements.length === 0) return [...params.rows];
+  let replaced = 0;
   for (const { index, mission } of replacements) {
     const row = params.rows[index]!;
-    await prisma.dailyMission.updateMany({
+    const written = await prisma.dailyMission.updateMany({
       where: { id: row.id, templateKey: row.templateKey, ...NOT_COMPLETED },
       data: {
         templateKey: mission.templateKey,
@@ -283,7 +289,10 @@ export async function replaceImpossibleMissionRows(
         seen: [],
       },
     });
+    replaced += written.count;
   }
+  // Un gabarit remplacé change la mission servie : la révision monte (#22730).
+  if (replaced > 0) await stampGameRevisionAfterWrite(prisma, params.userId);
   const fresh = await prisma.dailyMission.findMany({ where: { id: { in: params.rows.map((row) => row.id) } } });
   return params.rows.map((row) => fresh.find((candidate) => candidate.id === row.id) ?? row);
 }
@@ -381,6 +390,7 @@ export class MissionService {
 
     // De l'emplacement 2 vers l'emplacement 0 : un tirage complet interrompu ne laisse jamais l'acte facile seul, la
     // forme du premier Rêve (`isDreamWhole`).
+    let drawn = false;
     for (const [slot, mission] of [...draw.missions.entries()].reverse()) {
       if (taken.has(slot)) continue;
       try {
@@ -404,11 +414,14 @@ export class MissionService {
             rerolledAt: null,
           },
         });
+        drawn = true;
       } catch (err) {
         // Un accès concurrent a tiré le même emplacement : sa ligne fait foi.
         if (!isP2002(err)) throw err;
       }
     }
+    // Le tirage est une lecture qui ÉCRIT : les missions posées changent le bloc servi, la révision monte (#22730).
+    if (drawn) await stampGameRevisionAfterWrite(this.prisma, userId);
     return {
       dayKey,
       unlocked,
@@ -539,9 +552,11 @@ export class MissionService {
   /**
    * L'achèvement : la ligne est réclamée d'abord (conditionnelle sur
    * `completedAt: null`, donc une seule requête paie), la Gloire d'Or — idempotente
-   * par clé — ensuite, les points en DERNIER. Si les points échouent, la
-   * réclamation est rendue : le prochain geste réessaiera, sans double paiement
-   * possible puisque la Gloire est déjà gravée sous sa clé.
+   * par clé — ensuite, les points en DERNIER, scellés dans leur transaction
+   * (#22171). Si les points échouent sans sceau, la réclamation est rendue : le
+   * prochain geste réessaiera, sans double paiement possible puisque la Gloire
+   * est déjà gravée sous sa clé et que le sceau départage un crédit fait d'un
+   * crédit manqué.
    */
   private async complete(row: DailyMission, now: Date, timezone: string | null): Promise<void> {
     const inPrismHour = isInPrismHour(prismHourWindow({ userId: row.userId, dayKey: row.dayKey }), minuteOfDayInTimezone(now, timezone));
@@ -563,11 +578,23 @@ export class MissionService {
           meta: { templateKey: row.templateKey, dayKey: row.dayKey },
         });
       }
-      await this.deps.creditPoints(row.userId, paid, axisOfSignal(row.signal));
+      await this.deps.creditPoints(row.userId, paid, axisOfSignal(row.signal), {
+        seal: async (tx) =>
+          (await tx.dailyMission.updateMany({ where: { id: row.id, completedAt: now, ...MISSION_NOT_CREDITED }, data: { creditedAt: now } }))
+            .count === 1,
+      });
     } catch (error) {
-      await this.prisma.dailyMission.updateMany({ where: { id: row.id, completedAt: now }, data: { completedAt: null, paidPoints: null } });
-      log.warn('mission reward failed, completion handed back', { userId: row.userId, missionId: row.id });
-      throw error;
+      // Seule une mission NON scellée se rend (#22171) : un commit réussi mais rendu en erreur a posé le sceau avec
+      // les points, et rendre cette mission-là la ferait payer une seconde fois au geste suivant.
+      const handedBack = await this.prisma.dailyMission.updateMany({
+        where: { id: row.id, completedAt: now, ...MISSION_NOT_CREDITED },
+        data: { completedAt: null, paidPoints: null },
+      });
+      if (handedBack.count === 1) {
+        log.warn('mission reward failed, completion handed back', { userId: row.userId, missionId: row.id });
+        throw error;
+      }
+      log.warn('mission credit reported an error but its seal is written: the mission stays paid', { userId: row.userId, missionId: row.id });
     }
     // La mission est PAYÉE : ce qui suit est un appoint, jamais une raison de la rendre.
     if (this.deps.onMissionCompleted && isDifficulty(row.difficulty)) {
@@ -734,10 +761,17 @@ export class MissionService {
           meta: { dayKey, points: chest.points, earlyGlory: chest.earlyGlory },
         });
       }
-      await this.deps.creditPoints(userId, chest.points, GAME_BONUS_AXIS);
+      await this.deps.creditPoints(userId, chest.points, GAME_BONUS_AXIS, {
+        seal: async (tx) =>
+          (await tx.gameDay.updateMany({ where: { userId, dayKey, chestClaimedAt: now, ...CHEST_NOT_CREDITED }, data: { chestCreditedAt: now } }))
+            .count === 1,
+      });
     } catch (error) {
-      await this.prisma.gameDay.updateMany({ where: { userId, dayKey, chestClaimedAt: now }, data: CHEST_CLEARED });
-      throw error;
+      // Seul un coffre NON scellé se rend (#13375) : un commit réussi mais rendu en erreur a posé le sceau avec les
+      // points, et rendre ce coffre-là le ferait payer une seconde fois.
+      const handedBack = await this.prisma.gameDay.updateMany({ where: { userId, dayKey, chestClaimedAt: now, ...CHEST_NOT_CREDITED }, data: CHEST_CLEARED });
+      if (handedBack.count === 1) throw error;
+      log.warn('chest credit reported an error but its seal is written: the chest stays paid', { userId, dayKey });
     }
     // Les points sont PAYÉS : rendre le coffre maintenant les ferait payer deux
     // fois. Le gel offert est un appoint — son échec se journalise, sans plus.

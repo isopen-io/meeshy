@@ -47,7 +47,6 @@ struct CommunityPostsTab: View {
     private var onCreatePost: (() -> Void)? {
         guard canPublish, quoteHost != nil else { return nil }
         return {
-            HapticFeedback.light()
             isComposing = true
         }
     }
@@ -153,7 +152,7 @@ struct CommunityPostsTab: View {
                     onLike: { id in Task { await viewModel.toggleLike(id) } },
                     onRepost: { id in Task { await viewModel.toggleRepost(id) } },
                     onQuote: quoteHost == nil ? nil : { _ in quotedPost = post },
-                    onShare: { _ in sentPost = SharedContentWrapper(subject: .publication(post)) },
+                    onShare: { _ in sentPost = SharedContentWrapper.publication(post) },
                     onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
                     onTapPost: { tapped in open(tapped) }
                 )
@@ -180,7 +179,6 @@ struct CommunityPostsTab: View {
     /// Un réel s'ouvre dans le lecteur immersif, amorcé avec les SEULS réels de
     /// la communauté ; un post, sur son détail.
     private func open(_ post: FeedPost) {
-        HapticFeedback.medium()
         if post.isReel {
             ReelsPresenter.shared.present(
                 posts: FeedPost.reels(from: viewModel.posts),

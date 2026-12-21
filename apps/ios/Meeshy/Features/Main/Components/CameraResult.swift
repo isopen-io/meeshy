@@ -46,3 +46,14 @@ nonisolated enum CameraCaptureMode: Equatable, Sendable {
     case photo
     case video
 }
+
+extension CameraResult {
+    /// Un média des récents validé par « Poser (n) » se pose comme une prise
+    /// de la caméra (#22700, écran C1) : la photo sans octets d'origine.
+    init(recent pick: RecentMediaPick) {
+        switch pick {
+        case .image(let image): self = .photo(image, data: nil)
+        case .video(let url): self = .video(url)
+        }
+    }
+}

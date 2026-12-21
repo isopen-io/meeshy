@@ -33,6 +33,7 @@ class PushMessageDispatcherTest {
         val messagePresenter: MessageNotificationPresenter = mockk(relaxed = true)
         val ringer = RecordingRinger()
         val waker = RecordingWaker()
+        val ringIceServers = me.meeshy.sdk.call.RingIceServers()
         var batteryPulls = 0
         var probeAnswers = 0
         val callAvailabilityCleared = mutableListOf<String>()
@@ -68,6 +69,7 @@ class PushMessageDispatcherTest {
             freshness = freshness,
             observers = observers,
             savedAccounts = InMemorySavedAccountsStore(saved),
+            ringIceServers = ringIceServers,
         )
     }
 
@@ -210,6 +212,32 @@ class PushMessageDispatcherTest {
     }
 
     private fun push(vararg pairs: Pair<String, String>) = IncomingPush.of(mapOf(*pairs))
+
+    @Test
+    fun `les relais TURN d'un push d'appel sont gardes pour l'ecran d'appel avant la sonnerie`() {
+        val fixture = Fixture()
+        val relays = """[{"urls":["turn:relay:3478"],"username":"u","credential":"p"}]"""
+
+        fixture.dispatcher.dispatch(
+            push("type" to "call", "callId" to "call-1", "callerUserId" to "caller-9", "conversationId" to "conv-1", "iceServers" to relays),
+        )
+
+        assertThat(fixture.ringIceServers.servers("call-1").single().urls).containsExactly("turn:relay:3478")
+        verify(exactly = 1) { fixture.callPresenter.show(match<IncomingCallPush> { it.callId == "call-1" }) }
+    }
+
+    @Test
+    fun `un push d'appel deja fini ne garde aucun relais`() {
+        val fixture = Fixture()
+        io.mockk.coEvery { fixture.freshness.check("call-1") } returns me.meeshy.sdk.model.call.CallFreshness.Finished
+
+        fixture.dispatcher.dispatch(
+            push("type" to "call", "callId" to "call-1", "callerUserId" to "caller-9", "conversationId" to "conv-1",
+                "iceServers" to """[{"urls":"turn:r","username":"u","credential":"p"}]"""),
+        )
+
+        assertThat(fixture.ringIceServers.servers("call-1")).isEmpty()
+    }
 
     private val callPush = push("type" to "call", "callId" to "call-1", "callerUserId" to "caller-9", "conversationId" to "conv-1")
 

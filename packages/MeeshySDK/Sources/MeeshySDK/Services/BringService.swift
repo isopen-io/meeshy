@@ -47,7 +47,7 @@ public final class BringService: BringProviding, Sendable {
 
     public func send(userId: String) async -> BringSendOutcome {
         do {
-            let response: APIResponse<BringSent> = try await api.post(BringEndpoint.byUserId(userId: userId), body: EmptyBody())
+            let response: APIResponse<BringSent> = try await api.post(TypedRefusals(BringEndpoint.byUserId(userId: userId)), body: EmptyBody())
             return .sent(response.data)
         } catch {
             return BringSendOutcome.from(error)

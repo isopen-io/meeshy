@@ -3,10 +3,7 @@ package me.meeshy.app.conversations
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -77,6 +74,7 @@ import me.meeshy.sdk.model.conversationlist.ConversationPeekSizing
 import me.meeshy.sdk.model.conversationlist.PeekMenuDetent
 import me.meeshy.sdk.model.conversationlist.PeekPullDownRelease
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import kotlin.math.roundToInt
 
@@ -124,7 +122,7 @@ internal fun ConversationLongPressPeek(
     val geometry = remember { PeekGeometryHolder() }
     val motion = rememberPeekMotion(progress, geometry, reduceMotion)
     val appear = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    LaunchedEffect(Unit) { if (!reduceMotion) appear.animateTo(1f, tween(durationMillis = 180)) }
+    LaunchedEffect(Unit) { if (!reduceMotion) appear.animateTo(1f, MeeshyMotion.previewMorph()) }
     val pullDown = rememberPeekPullDown(onDismiss, reduceMotion)
 
     Dialog(
@@ -201,7 +199,7 @@ private fun rememberPeekMotion(
                     initialValue = progress.floatValue,
                     targetValue = detent.progress,
                     initialVelocity = upwardVelocity / travel,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = MeeshyMotion.previewMorph(),
                 ) { value, _ -> progress.floatValue = value }
             }
         }
@@ -258,7 +256,7 @@ private fun rememberPeekPullDown(onDismiss: () -> Unit, reduceMotion: Boolean): 
                             animate(
                                 initialValue = offset.floatValue,
                                 targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
+                                animationSpec = MeeshyMotion.peekDetachReturn(),
                             ) { value, _ -> offset.floatValue = value }
                         }
                     }

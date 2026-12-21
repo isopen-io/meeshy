@@ -46,29 +46,16 @@ enum UnifiedMapPublicationCopy {
         }
     }
 
-    static var styleButton: String {
-        String(localized: "unifiedMap.button.style", defaultValue: "Fond de carte", bundle: .main)
-    }
-
-    static func style(_ style: UnifiedMapStyle) -> String {
-        switch style {
-        case .standard: return String(localized: "unifiedMap.style.standard", defaultValue: "Plan", bundle: .main)
-        case .satellite: return String(localized: "unifiedMap.style.satellite", defaultValue: "Satellite", bundle: .main)
-        case .relief: return String(localized: "unifiedMap.style.relief", defaultValue: "Relief", bundle: .main)
-        }
-    }
-
-    static func locate(isRefused: Bool) -> String {
-        isRefused
-            ? String(localized: "unifiedMap.button.locateRefused", defaultValue: "Ma position, accès non autorisé",
-                     bundle: .main)
-            : String(localized: "unifiedMap.button.locate", defaultValue: "Aller à ma position", bundle: .main)
-    }
-
     // MARK: - La feuille d'une zone
 
     static var zoneTitle: String {
         String(localized: "unifiedMap.zone.title", defaultValue: "Dans cette zone", bundle: .main)
+    }
+
+    /// Le titre de la feuille : le lieu de la zone dès qu'il est nommé (#22641), sinon « Dans cette zone ».
+    static func zoneTitle(place: String?) -> String {
+        guard let place = place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty else { return zoneTitle }
+        return place
     }
 
     static var zoneClose: String {
@@ -105,23 +92,6 @@ enum UnifiedMapPublicationCopy {
         }
     }
 
-    static func empty(_ tab: UnifiedMapZoneTab) -> String {
-        switch tab {
-        case .publications:
-            return String(localized: "unifiedMap.zone.empty.publications",
-                          defaultValue: "Aucune publication à montrer ici.", bundle: .main)
-        case .friends:
-            return String(localized: "unifiedMap.zone.empty.friends",
-                          defaultValue: "Aucun ami ne partage sa position.", bundle: .main)
-        case .close:
-            return String(localized: "unifiedMap.zone.empty.close",
-                          defaultValue: "Aucun proche ne partage sa position.", bundle: .main)
-        case .blood:
-            return String(localized: "unifiedMap.zone.empty.blood",
-                          defaultValue: "Personne de ton sang ne partage sa position.", bundle: .main)
-        }
-    }
-
     // MARK: - Les distances d'une personne
 
     /// « à 400 m de la zone », « à environ 1 km de la zone » pour un partage flou ; `nil` quand elle ne se calcule pas.
@@ -139,23 +109,21 @@ enum UnifiedMapPublicationCopy {
         }
     }
 
-    /// « 1,2 km de moi », « environ 3 km de moi » ; `nil` sans ma position.
+    /// La distance à moi, sans phrase : « 1,2 km ». Une distance seule est toujours la mienne ; `nil` sans ma position.
     static func fromMe(_ distance: UnifiedMapDistance, locale: Locale) -> String? {
         switch distance {
         case let .exact(meters, _):
-            return String(format: String(localized: "unifiedMap.zone.fromMe", defaultValue: "%@ de moi",
-                                         bundle: .main), LocationMapCopy.distance(meters, locale: locale))
+            return LocationMapCopy.distance(meters, locale: locale)
         case let .approximate(meters):
-            return String(format: String(localized: "unifiedMap.zone.fromMeApprox", defaultValue: "environ %@ de moi",
-                                         bundle: .main), LocationMapCopy.distance(meters, locale: locale))
+            return LocationMapCopy.distance(meters, locale: locale)
         case .unknown:
             return nil
         }
     }
 
-    /// La ligne sous le nom : « à 400 m de la zone · 1,2 km de moi ». Ce qui ne se calcule pas se tait.
+    /// La ligne sous le nom : la distance à moi, « 1,2 km » ; sans ma position, celle à la zone. Ce qui ne se calcule
+    /// pas se tait.
     static func distances(_ row: UnifiedMapZonePersonRow, locale: Locale) -> String? {
-        let parts = [fromZone(row.fromZone, locale: locale), fromMe(row.fromMe, locale: locale)].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        fromMe(row.fromMe, locale: locale) ?? fromZone(row.fromZone, locale: locale)
     }
 }

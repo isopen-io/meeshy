@@ -41,10 +41,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   errorResponseSchema: { type: 'object', properties: {} },
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: { LINK_MESSAGE_NEW: 'link:message-new' },
-}));
-
 // Real response schemas: stubbing them permissively makes fast-json-stringify
 // echo whatever the route hands it, so a truncating schema would still look
 // correct. Only the Zod parse is replaced.

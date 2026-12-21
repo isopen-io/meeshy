@@ -61,7 +61,6 @@ type Gestures = {
   location?: () => void;
   emoji?: () => void;
   sticker?: () => void;
-  voice?: () => void;
 };
 
 type PanelOptions = {
@@ -84,8 +83,6 @@ function mountPanel(gestures: Gestures = {}, options: PanelOptions = {}): HTMLDi
         onRequestLocation={gestures.location ?? (() => {})}
         onRequestEmoji={gestures.emoji ?? (() => {})}
         {...(gestures.sticker === undefined ? {} : { onRequestSticker: gestures.sticker })}
-        onStartVoice={gestures.voice ?? (() => {})}
-        canRecord
         canLocate={options.canLocate ?? true}
         {...(options.contact === undefined ? {} : { contact: options.contact })}
         {...(options.rights === undefined ? {} : { rights: options.rights })}
@@ -208,17 +205,18 @@ describe('les sept libellés viennent du CATALOGUE, aucun n’est en dur (#7280,
     const labels = [...el.querySelectorAll('[data-composer-source]')].map(
       (tile) => tile.querySelector('[data-composer-source-label]')?.textContent,
     );
-    expect(labels).toEqual(['Fotos', 'Kamera', 'Datei', 'Standort', 'Sprache', 'Emoji']);
+    expect(labels).toEqual(['Fotos', 'Kamera', 'Datei', 'Standort', 'Emoji']);
   });
 
   /** L'ORDRE est celui d'iOS (dimension 6 : même geste, même place) —
-   * photo · caméra · fichier · position · vocal · emoji. */
+   * photo · caméra · fichier · position · emoji. Plus de « Vocal » : le micro
+   * du champ est sa porte (#21965, iOS #22113 — une feature, une porte). */
   test('l’ordre des tuiles est celui d’iOS', () => {
     const el = mountPanel();
     const ids = [...el.querySelectorAll('[data-composer-source]')].map((tile) =>
       tile.getAttribute('data-composer-source'),
     );
-    expect(ids).toEqual(['photo', 'camera', 'file', 'location', 'voice', 'emoji']);
+    expect(ids).toEqual(['photo', 'camera', 'file', 'location', 'emoji']);
   });
 
   test('le geste de chaque tuile s’annonce lui aussi dans la langue d’interface', () => {
@@ -248,6 +246,14 @@ describe('Sticker (#7938)', () => {
   });
 });
 
+describe('GIF (#22997, #23058)', () => {
+  test('le GIF n’a plus de tuile : il est une puce de la feuille des stickers', () => {
+    const el = mountPanel({ sticker: () => {} });
+    expect(el.querySelector('[data-composer-source="gif"]')).toBeNull();
+    expect(el.querySelector('[data-composer-source="sticker"]')).not.toBeNull();
+  });
+});
+
 describe('Contact (#8242) — la tuile d’iOS, à la même place', () => {
   const gesture = (onRequest: () => void = () => {}): ComposerContactSource => ({
     source: 'picker',
@@ -258,7 +264,7 @@ describe('Contact (#8242) — la tuile d’iOS, à la même place', () => {
   test('elle vient après « Fichier », comme sur iOS', () => {
     const el = mountPanel({}, { contact: gesture() });
     const ids = [...el.querySelectorAll('[data-composer-source]')].map((tile) => tile.getAttribute('data-composer-source'));
-    expect(ids).toEqual(['photo', 'camera', 'file', 'contact', 'location', 'voice', 'emoji']);
+    expect(ids).toEqual(['photo', 'camera', 'file', 'contact', 'location', 'emoji']);
   });
 
   test('son libellé et son geste viennent du catalogue', () => {

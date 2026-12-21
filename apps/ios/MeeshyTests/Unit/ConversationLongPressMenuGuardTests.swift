@@ -214,7 +214,7 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     /// propre matière ni son propre assombrissement.
     func test_longPressVeils_passThroughTheSystemMaterial_withoutLiteralBlur() throws {
         let host = try source("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift")
-        XCTAssertFalse(host.contains(".blur(radius:"), "L'hôte du menu ne floute plus la conversation : le voile est le matériau.")
+        XCTAssertFalse(host.contains(".blur(radius:"), "L'hôte ne pose aucun rayon de flou propre : il passe par la loi `MessageMenuVeil` (#25182).")
         XCTAssertFalse(host.contains("ConversationOverlayBackdrop"), "Le rayon de flou propre au fil est retiré.")
 
         let veils = [
@@ -325,9 +325,11 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     func test_customLongPressSite_callsPresentLongPressMenu() throws {
         let host = try source("Features/Main/Views/ConversationView.swift")
         let list = try source("Features/Main/Views/ConversationView+MessageListLayer.swift")
+        let gestures = try source("Features/Main/Views/ConversationView+MessageGestures.swift")
         XCTAssertTrue(
             list.contains("actions.presentMenu(msg, cellFrame, nil)")
-                && host.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2) }"),
+                && host.contains("presentMenu: { longPressDispatcher.handle($0, cellFrame: $1, pieceId: $2, riverFace: nil) }")
+                && gestures.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2, riverFace: $3) }"),
             "Le site du longpress custom (la couche de la liste) doit appeler `presentLongPressMenu(for:cellFrame:)` "
                 + "de l'hôte avec le frame reçu du callback — point d'entrée unique."
         )
@@ -445,7 +447,8 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     /// doigt pendant qu'ils s'effacent.
     func test_overlayMenu_actsOnce_whileItLeaves() throws {
         let menu = try source("Features/Main/Components/MessageOverlayMenu.swift")
-        for anchor in ["private func handlePrimaryAction(", "private func reagirDepuisLaBande(", "private func dismiss()"] {
+            + "\n" + source("Features/Main/Components/MessageOverlayMenu+PrimaryActions.swift")
+        for anchor in ["func handlePrimaryAction(", "private func reagirDepuisLaBande(", "func dismiss()"] {
             guard let fn = body(of: anchor, in: menu) else {
                 return XCTFail("`\(anchor)` introuvable : la garde ne mesurerait rien.")
             }
@@ -522,6 +525,7 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     /// le « + ») et son action passe par le chemin UNIQUE de la liste.
     func test_overlayMenu_passesTheImagerTileToTheReactionBar_throughThePrimaryActionPath() throws {
         let code = try source("Features/Main/Components/MessageOverlayMenu.swift")
+            + "\n" + source("Features/Main/Components/MessageOverlayMenu+PrimaryActions.swift")
         XCTAssertTrue(code.contains("extraTile: imagerTile"), "la barre reçoit la tuile Imager")
         XCTAssertTrue(code.contains("symbol: FullscreenChromeSymbol.imager"), "même glyphe que partout ailleurs")
         XCTAssertTrue(code.contains("accessibilityLabel: MessageCardExportMenu.imageLabel"), "même nom que l'action")

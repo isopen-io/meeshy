@@ -33,7 +33,6 @@ struct ReelOpenFailureView: View {
                     retryButton
                 }
                 Button {
-                    HapticFeedback.light()
                     onClose()
                 } label: {
                     Text(String(localized: "feed.post.detail.unavailable.back", defaultValue: "Retour", bundle: .main))
@@ -51,7 +50,6 @@ struct ReelOpenFailureView: View {
 
     private var retryButton: some View {
         Button {
-            HapticFeedback.light()
             Task {
                 isRetrying = true
                 await onRetry()

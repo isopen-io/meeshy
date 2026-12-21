@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.CommentThreadState
 import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.model.ComposerLanguageState
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ComposerLanguage
@@ -41,8 +42,13 @@ internal data class ComposerDraft(
     val editing: ApiPostComment? = null,
 )
 
-/** Ce qui part avec un commentaire en plus de son texte et de ses pièces (#14385, #14387). */
-internal data class CommentExtras(val effectFlags: Int?, val place: SharedPlace?, val quotedPostMediaId: String? = null)
+/** Ce qui part avec un commentaire en plus de son texte et de ses pièces (#14385, #14387), et la recette d'un sticker (#22970). */
+internal data class CommentExtras(
+    val effectFlags: Int?,
+    val place: SharedPlace?,
+    val quotedPostMediaId: String? = null,
+    val sticker: MessageSticker? = null,
+)
 
 /** The projection inputs accumulated before the final [translatingLanguages] fold, threaded
  *  through as one value so the chained `combine` stays within its 5-arg cap. */

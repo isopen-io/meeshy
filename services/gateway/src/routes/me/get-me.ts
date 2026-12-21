@@ -96,8 +96,10 @@ import {
   resolveAutoTranslateEnabled,
 } from '../../utils/auto-translate-preference';
 import { sendSuccess, sendUnauthorized, sendNotFound } from '../../utils/response.js';
-import { publicMediaUrlFromEnv } from '../../services/attachments/publicMediaUrl';
+import { deriveOwnVoiceFields, OWN_VOICE_COLUMNS, OWN_VOICE_KEYS } from './own-voice';
 import { formatUserResponse, type UserResponseData } from '../auth/types';
+export { deriveOwnVoiceFields, type OwnVoiceFields } from './own-voice';
+import { OWN_CITY_COLUMNS, OWN_CITY_KEYS, ownCity, ownCityJsonSchemaProperties } from './own-city';
 import { parseFieldList, parseTokenList, restrictFields } from '../../utils/sparse-fieldset';
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 
@@ -350,64 +352,38 @@ async function withAutoTranslatePreference(
 }
 
 /**
- * `profileDecor` (#10632) — le contour d'avatar et la bannière de design
- * ÉQUIPÉS, additif. Comme `autoTranslateEnabled`, le cache d'auth ne porte pas
- * ces deux colonnes : elles sont relues ICI, et seulement quand la clé est
- * SERVIE (`?fields=` ne la nomme pas ⇒ aucune requête). Une panne de cette
- * lecture ne casse jamais « qui suis-je » : le décor se sert alors vide.
+ * `profileDecor` (#10632) et la ville déclarée (#19389) — des colonnes de la
+ * ligne `User` que le cache d'auth ne porte pas. Elles sont relues ICI, en UNE
+ * lecture, et seulement pour les clés SERVIES (`?fields=` qui ne les nomme pas
+ * ⇒ aucune requête). Une panne de cette lecture ne casse jamais « qui suis-je » :
+ * le décor se sert alors vide, et la ville ne se sert pas (une clé absente ne
+ * dit pas « effacée »).
  */
-async function withProfileDecor(
+async function withOwnProfileColumns(
   request: FastifyRequest,
   authContext: UnifiedAuthContext,
   fields: readonly string[] | undefined,
   served: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   if (authContext.type !== 'user' || !authContext.userId) return served;
-  if (fields !== undefined && fields.length > 0 && !fields.includes('profileDecor')) return served;
+  const wanted = fields !== undefined && fields.length > 0 ? fields : null;
+  const decorWanted = wanted === null || wanted.includes('profileDecor');
+  const cityWanted = wanted === null || OWN_CITY_KEYS.some((key) => wanted.includes(key));
+  if (!decorWanted && !cityWanted) return served;
   try {
     const row = await request.server.prisma.user.findUnique({
       where: { id: authContext.userId },
-      select: PROFILE_DECOR_COLUMNS,
+      select: { ...(decorWanted ? PROFILE_DECOR_COLUMNS : {}), ...(cityWanted ? OWN_CITY_COLUMNS : {}) },
     });
-    return { ...served, profileDecor: servedProfileDecor(startupPackIndex(), row) };
+    const city = cityWanted && row ? ownCity(row) : undefined;
+    return {
+      ...served,
+      ...(decorWanted ? { profileDecor: servedProfileDecor(startupPackIndex(), row) } : {}),
+      ...(city === undefined ? {} : wanted === null ? city : pickFields(city, wanted)),
+    };
   } catch {
-    return { ...served, profileDecor: EMPTY_PROFILE_DECOR };
+    return decorWanted ? { ...served, profileDecor: EMPTY_PROFILE_DECOR } : served;
   }
-}
-
-/**
- * « Ma voix » (#19374) — l'échantillon du TITULAIRE, public OU privé.
- *
- * `deriveVoiceFields` (`routes/users/public-profile.ts`) est la loi des AUTRES
- * portes : elle ne sert l'échantillon que si `voicePublicAt` est posé, au
- * titulaire comme aux tiers. Un échantillon privé n'était donc lisible nulle
- * part par son propriétaire, et la vitrine ne pouvait ni le jouer ni dire
- * « Privée ». Cette lecture-ci est LOCALE à la lecture de soi — la seule route
- * dont l'appelant est, par construction, le titulaire — et ne remplace pas la
- * loi des autres portes.
- *
- * Le `select` ne demande que les trois colonnes servies : `qualityScore`,
- * `referenceAudioId`, l'empreinte et ses chemins ne quittent jamais la base par
- * ici. Comme le décor, la lecture ne s'ouvre que si une clé de voix est SERVIE,
- * et une panne n'affirme rien (aucune clé plutôt qu'un « privée » inventé).
- */
-const OWN_VOICE_KEYS = ['voicePublic', 'voiceSampleUrl', 'voiceSampleDurationMs'] as const;
-
-export type OwnVoiceFields = {
-  readonly voicePublic: boolean;
-  readonly voiceSampleUrl?: string;
-  readonly voiceSampleDurationMs?: number;
-};
-
-export function deriveOwnVoiceFields(
-  row: { voicePublicAt: Date | null; referenceAudioUrl: string | null; totalDurationMs: number | null } | null
-): OwnVoiceFields {
-  if (!row?.referenceAudioUrl) return { voicePublic: false };
-  return {
-    voicePublic: row.voicePublicAt !== null,
-    voiceSampleUrl: publicMediaUrlFromEnv(row.referenceAudioUrl),
-    ...(row.totalDurationMs !== null ? { voiceSampleDurationMs: row.totalDurationMs } : {}),
-  };
 }
 
 async function withOwnVoiceSample(
@@ -422,7 +398,7 @@ async function withOwnVoiceSample(
   try {
     const row = await request.server.prisma.userVoiceModel.findUnique({
       where: { userId: authContext.userId },
-      select: { voicePublicAt: true, referenceAudioUrl: true, totalDurationMs: true },
+      select: OWN_VOICE_COLUMNS,
     });
     const voice = deriveOwnVoiceFields(row);
     return { ...served, ...(wanted === null ? voice : pickFields(voice, wanted)) };
@@ -460,7 +436,7 @@ export async function handleGetMe(request: FastifyRequest, reply: FastifyReply):
     request,
     authContext,
     fields,
-    await withProfileDecor(
+    await withOwnProfileColumns(
       request,
       authContext,
       fields,
@@ -553,6 +529,7 @@ const meUserSchema = {
   description: 'Le compte tel que rendu par la seule route de lecture de soi (#4178).',
   properties: {
     ...userSchema.properties,
+    ...ownCityJsonSchemaProperties,
     profileDecor: {
       ...servedProfileDecorJsonSchema,
       nullable: true,

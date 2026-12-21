@@ -67,8 +67,8 @@ def transcription_service(monkeypatch):
     return service
 
 
-def _temp_file_for(task_id: str, audio_format: str = "wav") -> Path:
-    return Path(tempfile.gettempdir()) / "transcription_temp" / f"trans_{task_id}.{audio_format}"
+def _transcription_temp_dir() -> Path:
+    return (Path(tempfile.gettempdir()) / "transcription_temp").resolve()
 
 
 async def test_audio_path_only_request_reaches_the_transcription_service(transcription_service, tmp_path, monkeypatch):
@@ -101,17 +101,17 @@ async def test_audio_path_only_request_reaches_the_transcription_service(transcr
 )
 async def test_inline_audio_is_transcribed_from_a_temp_file_then_cleaned_up(transcription_service, source):
     task_id = f"t-inline-18599-{next(iter(source))}"
-    temp_file = _temp_file_for(task_id)
     socket = CapturingSocket()
 
-    try:
-        await _handler(socket)._handle_transcription_only_request(
-            {"taskId": task_id, "messageId": "m1", "attachmentId": "a1", **source}
-        )
-    finally:
-        leftover = temp_file.exists()
-        temp_file.unlink(missing_ok=True)
+    await _handler(socket)._handle_transcription_only_request(
+        {"taskId": task_id, "messageId": "m1", "attachmentId": "a1", **source}
+    )
 
-    assert transcription_service.calls == [{"audio_path": str(temp_file), "exists": True}]
+    assert len(transcription_service.calls) == 1
+    temp_file = Path(transcription_service.calls[0]["audio_path"])
+    assert transcription_service.calls[0]["exists"]
+    assert temp_file.resolve().parent == _transcription_temp_dir()
+    assert temp_file.suffix == ".wav"
     assert socket.sent[0]["type"] == "transcription_completed"
-    assert not leftover
+    assert socket.sent[0]["taskId"] == task_id
+    assert not temp_file.exists()

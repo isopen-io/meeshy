@@ -1,7 +1,14 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +56,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.CreationEncryptionMode
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
+import me.meeshy.ui.motion.bounceOnAppear
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -105,14 +125,24 @@ internal fun NewConversationSheet(state: NewConversationUiState, actions: NewCon
             )
         },
     ) { padding ->
+        val reduce = LocalReduceMotion.current
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             SearchField(state = state, onQueryChange = actions.onQueryChange)
             GroupToggleRow(state = state, onToggle = actions.onToggleGroup)
-            AnimatedVisibility(visible = state.isGroup) {
+            AnimatedVisibility(
+                visible = state.isGroup,
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+            ) {
                 GroupTitleField(title = state.groupTitle, onChange = actions.onGroupTitleChange)
             }
-            if (state.selected.isNotEmpty()) {
-                SelectedChips(selected = state.selected, onRemove = actions.onToggleUser)
+            MeeshyAnimatedVisibility(
+                value = state.selected.takeIf { it.isNotEmpty() },
+                enter = expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault()),
+                exit = shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast()),
+                label = "new-conversation-chips",
+            ) { selected ->
+                SelectedChips(selected = selected, onRemove = actions.onToggleUser)
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 if (state.showsEncryption) encryptionItems(state, actions)
@@ -124,37 +154,27 @@ internal fun NewConversationSheet(state: NewConversationUiState, actions: NewCon
 
 @Composable
 private fun CloseButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag(NewConversationTags.CLOSE)) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(MeeshyTheme.tokens.textPrimary.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                MeeshyIcons.Close,
-                contentDescription = stringResource(R.string.new_conversation_close),
-                tint = MeeshyTheme.tokens.textMuted,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
+    MeeshyGlassButton(
+        icon = MeeshyIcons.Close,
+        label = stringResource(R.string.new_conversation_close),
+        onClick = onClick,
+        kind = MeeshyGlassButtonKind.Normal,
+        size = MeeshyGlassButtonSize.S36,
+        modifier = Modifier.testTag(NewConversationTags.CLOSE),
+    )
 }
 
 @Composable
 private fun CreateAction(state: NewConversationUiState, onCreate: () -> Unit) {
-    if (state.isCreating) {
-        CircularProgressIndicator(
-            color = MeeshyPalette.Indigo400,
-            strokeWidth = 2.dp,
-            modifier = Modifier.padding(horizontal = MeeshySpacing.md).size(20.dp),
-        )
-        return
-    }
-    TextButton(onClick = onCreate, enabled = state.canCreate, modifier = Modifier.testTag(NewConversationTags.CREATE)) {
-        Text(stringResource(R.string.new_conversation_create), fontWeight = FontWeight.Bold)
-    }
+    MeeshyButton(
+        title = stringResource(R.string.new_conversation_create),
+        onClick = onCreate,
+        kind = MeeshyButtonKind.Text,
+        size = MeeshyButtonSize.S36,
+        isPending = state.isCreating,
+        enabled = state.canCreate,
+        modifier = Modifier.testTag(NewConversationTags.CREATE).bounceOnAppear(),
+    )
 }
 
 @Composable
@@ -218,12 +238,25 @@ private fun GroupToggleRow(state: NewConversationUiState, onToggle: () -> Unit) 
                 color = MeeshyTheme.tokens.textPrimary,
             )
         }
-        Icon(
-            if (state.isGroup) MeeshyIcons.CheckCircleFilled else MeeshyIcons.RadioUnchecked,
-            contentDescription = null,
-            tint = if (state.isGroup) MeeshyPalette.Indigo400 else MeeshyTheme.tokens.textMuted.copy(alpha = 0.4f),
-            modifier = Modifier.size(24.dp),
-        )
+        val reduce = LocalReduceMotion.current
+        AnimatedContent(
+            targetState = state.isGroup,
+            transitionSpec = {
+                meeshyContentTransform(
+                    reduce,
+                    (scaleIn(MeeshyMotion.springFast(), initialScale = 0.6f) + fadeIn(MeeshyMotion.springFast())) togetherWith
+                        fadeOut(MeeshyMotion.springFast()),
+                )
+            },
+            label = "new-conversation-group-check",
+        ) { isGroup ->
+            Icon(
+                if (isGroup) MeeshyIcons.CheckCircleFilled else MeeshyIcons.RadioUnchecked,
+                contentDescription = null,
+                tint = if (isGroup) MeeshyPalette.Indigo400 else MeeshyTheme.tokens.textMuted.copy(alpha = 0.4f),
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
 }
 
@@ -248,12 +281,19 @@ private fun LazyListScope.encryptionItems(state: NewConversationUiState, actions
     item(key = "encryption-row") { EncryptionRow(state = state, onToggle = actions.onToggleEncryption) }
     if (state.encryptionExpanded) {
         item(key = "encryption-options") {
+            val reduce = LocalReduceMotion.current
             NewConversationEncryptionSection(
                 offer = state.encryptionOffer,
                 checked = state.encryptionMode,
                 enabled = !state.isCreating,
                 onSelect = actions.onSelectEncryption,
-                modifier = Modifier.testTag(NewConversationTags.ENCRYPTION_OPTIONS),
+                modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                        placementSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                        fadeOutSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
+                    )
+                    .testTag(NewConversationTags.ENCRYPTION_OPTIONS),
             )
         }
     }
@@ -264,7 +304,11 @@ private fun EncryptionRow(state: NewConversationUiState, onToggle: () -> Unit) {
     val folding = stringResource(
         if (state.encryptionExpanded) R.string.new_conversation_encryption_expanded else R.string.new_conversation_encryption_collapsed,
     )
-    val chevron by animateFloatAsState(if (state.encryptionExpanded) 180f else 0f, label = "encryption-chevron")
+    val chevron by animateFloatAsState(
+        targetValue = if (state.encryptionExpanded) 180f else 0f,
+        animationSpec = meeshySpec(LocalReduceMotion.current, MeeshyMotion.springFast()),
+        label = "encryption-chevron",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()

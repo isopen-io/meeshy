@@ -70,6 +70,8 @@ struct ContentLinkCard: View {
                                 viewsOpenViewers: ContentLinkCardViewModel.viewsOpenViewers(
                                     card: card, viewerId: AuthManager.shared.currentUser?.id,
                                     viewerRole: AuthManager.shared.currentUser?.role),
+                                showsViews: ContentLinkCardViewModel.showsViewCount(
+                                    card: card, viewerId: AuthManager.shared.currentUser?.id),
                                 onOpen: open,
                                 onSend: send,
                                 onOpenProfile: { router.openProfileSheet(.from(idOrUsername: card.author.id)) },
@@ -107,12 +109,7 @@ struct ContentLinkCard: View {
     }
 
     private func open() {
-        guard let flow = model.flow else { return }
-        HapticFeedback.light()
-        if let token = model.trackedToken {
-            Task { await TrackedLinkService.shared.recordClick(token: token) }
-        }
-        router.openContentFlow(flow)
+        model.openFlow(using: router)
     }
 
     /// « Enregistrer » n'existe dans la vue d'envoi que pour une vidéo ou un son.
@@ -136,13 +133,14 @@ struct ContentLinkCard: View {
 
 enum ContentLinkCardLayout {
     static let maxWidth: CGFloat = 280
-    static let mediaMaxHeight: CGFloat = 220
-    static let portraitMediaMaxHeight: CGFloat = 260
-    static let skeletonMediaHeight: CGFloat = 160
+    static let mediaMaxHeight: CGFloat = 350
+    static let portraitMediaMaxHeight: CGFloat = 420
+    static let skeletonMediaHeight: CGFloat = 210
     static let avatarSide: CGFloat = 20
 
-    /// La hauteur du bloc média pour la largeur maximale de la carte, bornée :
-    /// 260 pour le portrait d'un réel ou d'une story, 220 sinon.
+    /// La hauteur du bloc média pour la largeur maximale de la carte, bornée
+    /// (#22421, table commune aux trois clients) : 420 pour le portrait d'un
+    /// réel ou d'une story, 350 sinon — un 4:5 tient en entier.
     static func mediaHeight(aspectRatio: Double) -> CGFloat {
         let maxHeight = aspectRatio <= ContentCard.portraitAspectRatio ? portraitMediaMaxHeight : mediaMaxHeight
         guard aspectRatio > 0 else { return maxHeight }

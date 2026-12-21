@@ -23,7 +23,7 @@ export function bloodProximityPushFields(params: { readonly type: string; readon
 
 /** Les clés `data` que le TYPE tire de ses métadonnées : une seule entrée pour `NotificationService`. */
 export function metadataPushFields(params: { readonly type: string; readonly metadata: unknown; readonly showPreview: boolean }): Record<string, string> {
-  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params) };
+  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params), ...batteryAskPushFields(params), ...locationAskPushFields(params), ...relationCheckPushFields(params) };
 }
 
 /**
@@ -37,6 +37,59 @@ export function contentRemovedPushFields(params: { readonly type: string; readon
     contentType: pickMetadataString(params.metadata, 'contentType'),
     contentId: pickMetadataString(params.metadata, 'contentId'),
     reason: params.showPreview ? pickMetadataString(params.metadata, 'reason') : '',
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
+}
+
+/**
+ * « Tu as la charge ? » (`device_battery_ask`) : les actions Oui / Non de la notification
+ * répondent à `askId`, et la modale pose le niveau du DEMANDEUR (`userId`) sur son avatar.
+ * Ni l'un ni l'autre n'est du contenu de message : ils voyagent hors de `showPreview`, sans
+ * quoi une notification en mode privé n'aurait plus d'actions.
+ */
+export function batteryAskPushFields(params: { readonly type: string; readonly metadata: unknown }): Record<string, string> {
+  if (params.type !== 'device_battery_ask') return {};
+  const fields = {
+    askId: pickMetadataString(params.metadata, 'askId'),
+    userId: pickMetadataString(params.metadata, 'userId'),
+    askerLevel: pickMetadataString(params.metadata, 'level'),
+    askerCharging: pickMetadataString(params.metadata, 'charging'),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
+}
+
+/**
+ * « Tu es où ? » (`location_ask`, `location_ask_answered`, #23174) : les actions Oui / Non répondent
+ * à `askId`, et `userId` nomme l'autre personne (le demandeur, ou celui qui a répondu) pour ouvrir sa
+ * carte. Des identités, jamais un contenu — et AUCUNE coordonnée : elles voyagent hors de `showPreview`.
+ */
+export function locationAskPushFields(params: { readonly type: string; readonly metadata: unknown }): Record<string, string> {
+  if (params.type !== 'location_ask' && params.type !== 'location_ask_answered') return {};
+  const fields = {
+    askId: params.type === 'location_ask' ? pickMetadataString(params.metadata, 'askId') : '',
+    userId: pickMetadataString(params.metadata, 'userId'),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
+}
+
+const RELATION_CHECK_TYPES: ReadonlySet<string> = new Set(['wellbeing_ask', 'wellbeing_answered', 'call_ask', 'call_ask_answered']);
+
+/**
+ * « Tu vas bien ? » et « Dispo pour un appel ? » (#25268) : les boutons répondent à `askId` (la
+ * demande seulement), `userId` nomme l'autre personne — « Appeler » l'appelle, le toucher ouvre sa
+ * carte —, `checkKind` dit ce qui est demandé. Des identités et des mots du contrat : ils voyagent hors
+ * de `showPreview`, sans quoi une notification en mode privé n'aurait plus de boutons. La RÉPONSE
+ * (`checkAnswer`) est un contenu — « je vais bien », « pas maintenant » — et suit `showPreview`.
+ */
+export function relationCheckPushFields(params: { readonly type: string; readonly metadata: unknown; readonly showPreview: boolean }): Record<string, string> {
+  if (!RELATION_CHECK_TYPES.has(params.type)) return {};
+  const isAsk = params.type === 'wellbeing_ask' || params.type === 'call_ask';
+  const fields = {
+    askId: isAsk ? pickMetadataString(params.metadata, 'askId') : '',
+    userId: pickMetadataString(params.metadata, 'userId'),
+    checkKind: pickMetadataString(params.metadata, 'kind'),
+    checkAnswer: isAsk || !params.showPreview ? '' : pickMetadataString(params.metadata, 'answer'),
+    checkVia: isAsk ? '' : pickMetadataString(params.metadata, 'via'),
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
 }

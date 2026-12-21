@@ -523,11 +523,13 @@ export function ChatJoin({
       <GuestExits language={language} next={next} withSeparator={false} accountRequired />
     ) : null;
 
+  const exitsShown = ended === null && invitation !== null && !entering && membership.kind === 'guest' && (choices.signIn || choices.accountRequired);
+
   if (returning !== null) return <InvitationPending language={language} />;
 
   return (
     <div className="relative flex h-dvh flex-col overflow-y-auto pt-safe" style={{ background: PAGE_BACKGROUND }} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
-      <InviteHeader language={language} next={isAccount ? null : next} />
+      <InviteHeader language={language} next={isAccount || exitsShown ? null : next} />
       <main id="contenu" className="mx-auto grid w-full max-w-[1280px] flex-1 content-start px-4 md:px-12 md:pb-12">
         {ended !== null ? (
           <div className="mx-auto grid w-full max-w-md content-center py-8">

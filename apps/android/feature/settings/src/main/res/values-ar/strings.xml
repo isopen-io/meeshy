@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_display_language">لغة العرض</string>
-    <string name="settings_regional_language_search">البحث عن اللغات</string>
-    <string name="settings_regional_language_empty">لا توجد لغة تطابق بحثك</string>
     <string name="settings_notif_show_preview">معاينة الرسالة</string>
     <string name="settings_notif_badge_enabled">شارة على أيقونة التطبيق</string>
     <string name="settings_dnd_start">من</string>
@@ -63,7 +61,6 @@
     <!-- Data export (GDPR) -->
     <string name="data_export_format_json">JSON</string>
     <string name="data_export_format_csv">CSV</string>
-    <string name="data_export_content_profile">الملف الشخصي (مضمّن دائمًا)</string>
     <string name="data_export_ready_title">التصدير جاهز</string>
 
     <!-- Media cache management -->

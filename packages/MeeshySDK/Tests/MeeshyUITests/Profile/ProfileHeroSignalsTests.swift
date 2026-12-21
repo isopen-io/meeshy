@@ -22,6 +22,34 @@ final class ProfileHeroSignalsTests: XCTestCase {
         XCTAssertFalse(header.contains("ProfileAvatarListening("), "l'écoute passe par les signes, un seul site")
     }
 
+    /// La batterie se pose EN HAUT À GAUCHE par-dessus le grand avatar, comme sur tous les avatars (spec « Tu as la
+    /// charge ? » § 3) — jamais à côté de lui avec l'écoute.
+    func test_theHero_putsTheBatteryTopLeadingOverTheAvatar_notBesideIt() throws {
+        let header = try source("Profile/UserProfileSheet+Header.swift")
+        let badge = try XCTUnwrap(header.range(of: "ProfileHeroBatteryBadge("), "la fiche ne pose pas sa batterie")
+        let before = header[..<badge.lowerBound].suffix(80)
+        XCTAssertTrue(before.contains(".overlay {"), "la batterie se pose par-dessus l'avatar")
+
+        let signals = try source("Profile/ProfileHeroSignals.swift")
+        let corner = try XCTUnwrap(signals.components(separatedBy: "struct ProfileHeroBatteryBadge").dropFirst().first)
+        XCTAssertTrue(corner.contains(".avatarBadge(in: .topLeading, of: layout)"),
+                      "le coin haut, côté début, de l'empreinte : la place que la loi des badges donne à la batterie")
+        let besideAvatar = try XCTUnwrap(signals.components(separatedBy: "struct ProfileHeroSignals: View").dropFirst().first?
+            .components(separatedBy: "struct ProfileHeroBatteryBadge").first)
+        XCTAssertFalse(besideAvatar.contains("ProfileBatteryLive("), "la batterie a quitté la ligne des signes")
+    }
+
+    func test_batteryBadge_isReadableOnTheLargeAvatar_andBounded() {
+        let law = AvatarAdornments.Law.self
+        XCTAssertTrue(AvatarBadgeLayout(footprint: 120).batteryShowsLevel)
+        XCTAssertLessThanOrEqual(AvatarBadgeLayout(footprint: 400).batteryIconHeight,
+                                 CGFloat(law.batteryMaxWidth / law.batteryBodyAspect))
+        XCTAssertGreaterThanOrEqual(AvatarBadgeLayout(footprint: 10).batteryIconHeight,
+                                    CGFloat(law.batteryMinWidth / law.batteryBodyAspect))
+        XCTAssertLessThan(AvatarBadgeLayout(footprint: 120).overhang(at: .topLeading).width, 0,
+                          "à cheval sur le coin haut gauche")
+    }
+
     /// Repliée, l'écoute est une icône : la note et l'égaliseur, sans texte ; le toucher la déplie sur ce qui est
     /// écouté.
     func test_listening_isAnIconUntilExpanded() throws {

@@ -19,7 +19,10 @@ enum StoryEntryMetrics {
     static let avatarContext: AvatarContext = .storyTray
     static var avatar: CGFloat { avatarContext.size }
     static var ring: CGFloat { avatarContext.ringSize }
-    static var badge: CGFloat { avatarContext.badgeSize }
+    /// Ce que porte une tuile du rail suit la loi des badges d'avatar (`AvatarAdornments`), projetée sur l'EMPREINTE
+    /// de la tuile : la pastille d'humeur d'un pair, celle de « Moi » et sa jumelle « + » y lisent leur côté, leur
+    /// glyphe et leur liseré — jamais une cote propre au rail (#22622).
+    static var badges: AvatarBadgeLayout { avatarContext.badgeLayout }
     static let labelWidth: CGFloat = 96
     static let labelFontSize: CGFloat = 10
     static let labelSpacing: CGFloat = 5

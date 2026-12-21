@@ -6,8 +6,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -101,11 +104,11 @@ internal fun GamePlayerBannerSlot(
     }
     val reduceMotion = FeedOverlayTransition.reduceMotion
     val sheen = rememberLevelSheen(state.sheen, reduceMotion)
-    MeeshyAnimatedVisibility(
-        value = state.banner?.takeIf { visible },
-        enter = playerBannerEnter(reduceMotion),
-        exit = playerBannerExit(reduceMotion, endOfOpening = !state.lingering),
-        label = "playerBanner",
+    PlayerBannerFrame(
+        visible = visible,
+        banner = state.banner,
+        reduceMotion = reduceMotion,
+        endOfOpening = !state.lingering,
     ) { banner ->
         GamePlayerBannerBar(
             banner = banner,
@@ -117,12 +120,35 @@ internal fun GamePlayerBannerSlot(
                     navController.navigateSingleTop(GameRoutes.concept(piece.concept))
                 }
             },
-            modifier = Modifier.statusBarsPadding().testTag(PLAYER_BANNER_TAG),
+            modifier = Modifier.testTag(PLAYER_BANNER_TAG),
             offeringReward = state.offeringReward,
             sheen = sheen.value,
             backdrop = state.backdrop,
         )
     }
+}
+
+/**
+ * La place du bandeau dans la colonne de la racine (#22323). La barre d'état y est comptée UNE fois, au même instant
+ * que la racine retire son encart à la destination ([visible]) : tant que le bandeau a la place, c'est lui qui la
+ * porte ; dès qu'il ne l'a plus, c'est la destination. La barre elle-même s'ouvre et se referme sous elle, en poussant
+ * la destination au lieu de lui laisser une bande vide.
+ */
+@Composable
+internal fun <T : Any> PlayerBannerFrame(
+    visible: Boolean,
+    banner: T?,
+    reduceMotion: Boolean,
+    endOfOpening: Boolean,
+    content: @Composable (T) -> Unit,
+) {
+    MeeshyAnimatedVisibility(
+        value = banner?.takeIf { visible },
+        modifier = if (visible) Modifier.statusBarsPadding() else Modifier,
+        enter = playerBannerEnter(reduceMotion),
+        exit = playerBannerExit(reduceMotion, endOfOpening = endOfOpening),
+        label = "playerBanner",
+    ) { content(it) }
 }
 
 /**
@@ -174,12 +200,23 @@ private fun ObserveAppPresence(viewModel: GamePlayerBannerViewModel) {
     }
 }
 
-private fun playerBannerEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(tween(REDUCED_FADE_MS)) else slideInVertically { -it } + fadeIn()
+/**
+ * Le bandeau POUSSE la destination : sa place s'ouvre et se referme avec lui, comme la pile du haut d'iOS qui s'anime
+ * d'un bloc. Sans cela, sa hauteur reste réservée, vide, pendant tout son mouvement, puis la destination saute (#22323).
+ */
+internal fun playerBannerEnter(reduceMotion: Boolean): EnterTransition =
+    if (reduceMotion) {
+        fadeIn(tween(REDUCED_FADE_MS)) + expandVertically(tween(REDUCED_FADE_MS), expandFrom = Alignment.Top)
+    } else {
+        slideInVertically { -it } + fadeIn() + expandVertically(expandFrom = Alignment.Top)
+    }
 
 /** La fin de l'ouverture s'en va lentement ; tout autre départ (un appel, un fil) garde le ressort court des barres. */
-private fun playerBannerExit(reduceMotion: Boolean, endOfOpening: Boolean): ExitTransition = when {
-    reduceMotion -> fadeOut(tween(REDUCED_FADE_MS))
-    endOfOpening -> slideOutVertically(tween(GamePlayerBannerOpening.EXIT_MS.toInt())) { -it } + fadeOut(tween(GamePlayerBannerOpening.EXIT_MS.toInt()))
-    else -> slideOutVertically { -it } + fadeOut()
+internal fun playerBannerExit(reduceMotion: Boolean, endOfOpening: Boolean): ExitTransition = when {
+    reduceMotion -> fadeOut(tween(REDUCED_FADE_MS)) + shrinkVertically(tween(REDUCED_FADE_MS), shrinkTowards = Alignment.Top)
+    endOfOpening -> {
+        val slow = GamePlayerBannerOpening.EXIT_MS.toInt()
+        slideOutVertically(tween(slow)) { -it } + fadeOut(tween(slow)) + shrinkVertically(tween(slow), shrinkTowards = Alignment.Top)
+    }
+    else -> slideOutVertically { -it } + fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)
 }

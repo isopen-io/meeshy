@@ -33,7 +33,6 @@ missing-key :feature:chat ar chat_effects_open
 missing-key :feature:chat ar chat_attach_open
 missing-key :feature:chat ar chat_composer_read_only
 missing-key :feature:chat ar chat_slow_mode_wait
-missing-key :feature:chat ar chat_effect_ephemeral
 missing-key :feature:chat ar chat_effect_duration_30s
 missing-key :feature:chat ar chat_effect_duration_1h
 missing-key :feature:chat ar chat_effect_duration_24h
@@ -50,7 +49,6 @@ missing-key :feature:chat ar chat_file_open_failed
 missing-key :feature:chat ar chat_action_show_original
 missing-key :feature:chat ar chat_action_show_translation
 missing-key :feature:chat ar chat_action_explore_languages
-missing-key :feature:chat ar chat_action_unstar
 missing-key :feature:chat ar chat_encryption_notice
 missing-key :feature:chat ar chat_date_day_before_yesterday
 missing-key :feature:chat ar chat_scroll_to_bottom
@@ -101,7 +99,6 @@ missing-key :feature:chat de chat_effects_open
 missing-key :feature:chat de chat_attach_open
 missing-key :feature:chat de chat_composer_read_only
 missing-key :feature:chat de chat_slow_mode_wait
-missing-key :feature:chat de chat_effect_ephemeral
 missing-key :feature:chat de chat_effect_duration_30s
 missing-key :feature:chat de chat_effect_duration_1h
 missing-key :feature:chat de chat_effect_duration_24h
@@ -118,7 +115,6 @@ missing-key :feature:chat de chat_file_open_failed
 missing-key :feature:chat de chat_action_show_original
 missing-key :feature:chat de chat_action_show_translation
 missing-key :feature:chat de chat_action_explore_languages
-missing-key :feature:chat de chat_action_unstar
 missing-key :feature:chat de chat_encryption_notice
 missing-key :feature:chat de chat_date_day_before_yesterday
 missing-key :feature:chat de chat_scroll_to_bottom
@@ -169,7 +165,6 @@ missing-key :feature:chat it chat_effects_open
 missing-key :feature:chat it chat_attach_open
 missing-key :feature:chat it chat_composer_read_only
 missing-key :feature:chat it chat_slow_mode_wait
-missing-key :feature:chat it chat_effect_ephemeral
 missing-key :feature:chat it chat_effect_duration_30s
 missing-key :feature:chat it chat_effect_duration_1h
 missing-key :feature:chat it chat_effect_duration_24h
@@ -186,7 +181,6 @@ missing-key :feature:chat it chat_file_open_failed
 missing-key :feature:chat it chat_action_show_original
 missing-key :feature:chat it chat_action_show_translation
 missing-key :feature:chat it chat_action_explore_languages
-missing-key :feature:chat it chat_action_unstar
 missing-key :feature:chat it chat_encryption_notice
 missing-key :feature:chat it chat_date_day_before_yesterday
 missing-key :feature:chat it chat_scroll_to_bottom
@@ -280,11 +274,6 @@ missing-key :feature:calls ar call_control_video_paused_hint
 missing-key :feature:calls ar call_duration_a11y
 missing-key :feature:calls ar call_ended_local
 missing-key :feature:calls ar call_ended_remote
-missing-key :feature:calls ar call_feedback_issue_audio_quality
-missing-key :feature:calls ar call_feedback_issue_dropped
-missing-key :feature:calls ar call_feedback_issue_sync
-missing-key :feature:calls ar call_feedback_issue_video_quality
-missing-key :feature:calls ar call_feedback_star
 missing-key :feature:calls ar call_history_outgoing
 missing-key :feature:calls ar call_incoming_a11y
 missing-key :feature:calls ar call_incoming_accept
@@ -372,11 +361,6 @@ missing-key :feature:calls de call_control_video_paused_hint
 missing-key :feature:calls de call_duration_a11y
 missing-key :feature:calls de call_ended_local
 missing-key :feature:calls de call_ended_remote
-missing-key :feature:calls de call_feedback_issue_audio_quality
-missing-key :feature:calls de call_feedback_issue_dropped
-missing-key :feature:calls de call_feedback_issue_sync
-missing-key :feature:calls de call_feedback_issue_video_quality
-missing-key :feature:calls de call_feedback_star
 missing-key :feature:calls de call_history_outgoing
 missing-key :feature:calls de call_incoming_a11y
 missing-key :feature:calls de call_incoming_accept
@@ -464,11 +448,6 @@ missing-key :feature:calls it call_control_video_paused_hint
 missing-key :feature:calls it call_duration_a11y
 missing-key :feature:calls it call_ended_local
 missing-key :feature:calls it call_ended_remote
-missing-key :feature:calls it call_feedback_issue_audio_quality
-missing-key :feature:calls it call_feedback_issue_dropped
-missing-key :feature:calls it call_feedback_issue_sync
-missing-key :feature:calls it call_feedback_issue_video_quality
-missing-key :feature:calls it call_feedback_star
 missing-key :feature:calls it call_history_outgoing
 missing-key :feature:calls it call_incoming_a11y
 missing-key :feature:calls it call_incoming_accept

@@ -35,14 +35,9 @@ nonisolated enum MessageArrivalMotion {
     /// Au-delà, un message neuf est un rattrapage, pas une arrivée. Même valeur que le web.
     static let freshnessWindow: TimeInterval = 30
 
-    /// Durée de l'entrée animée de la cellule.
-    static let duration: TimeInterval = 0.32
-
-    /// Distance (points) dont la cellule monte en entrant.
-    static let rise: CGFloat = 12
-
-    /// Échelle de départ de la cellule.
-    static let startScale: CGFloat = 0.97
+    /// Durée de l'entrée animée de la cellule : assez longue pour qu'un message
+    /// parti du bas de la page se POSE, sans hâte (#25179).
+    static let duration: TimeInterval = 0.42
 
     /// Courbe de l'entrée, jumelle du web (`ARRIVAL_MOTION_CURVE`) : aucun point
     /// au-delà de 1, la cellule se pose sans rebond, sur les deux plateformes.
@@ -86,5 +81,38 @@ nonisolated enum MessageArrivalMotion {
 
     static func playsOnDisplay(armedAt: Date, now: Date) -> Bool {
         now.timeIntervalSince(armedAt) <= displayWindow
+    }
+
+    /// En deçà, la hauteur affichée d'une cellule EST l'estimation du layout.
+    static let estimateTolerance: CGFloat = 0.5
+
+    /// #25132 — **de combien l'arrivée pousse ses voisines** : sa hauteur FINALE,
+    /// jamais l'estimation du layout.
+    ///
+    /// L'escorte se joue au `willDisplay`, où la cellule peut encore porter la
+    /// hauteur ESTIMÉE (80 en bulle, 150 en rangée plate, ou la cote apprise) :
+    /// les voisines glissaient alors de l'estimation pendant que le layout les
+    /// déplaçait de la hauteur réelle, et sautaient de l'écart. Une hauteur
+    /// affichée qui diffère de l'estimation a déjà été mesurée, elle fait foi ;
+    /// une hauteur encore à l'estimation cède à la mesure de la cellule, prise
+    /// avant qu'elle ne paraisse. Une mesure dégénérée rend la hauteur affichée,
+    /// et la course ne dépasse jamais la fenêtre.
+    static func escortShift(
+        displayedHeight: CGFloat,
+        estimatedHeight: CGFloat,
+        viewportHeight: CGFloat,
+        fittedHeight: () -> CGFloat
+    ) -> CGFloat {
+        let height = finalHeight(displayed: displayedHeight, estimated: estimatedHeight, fitted: fittedHeight)
+        guard height.isFinite, height > 0 else { return 0 }
+        guard viewportHeight.isFinite, viewportHeight > 0 else { return height }
+        return min(height, viewportHeight)
+    }
+
+    private static func finalHeight(displayed: CGFloat, estimated: CGFloat, fitted: () -> CGFloat) -> CGFloat {
+        guard abs(displayed - estimated) <= estimateTolerance else { return displayed }
+        let measured = fitted()
+        guard measured.isFinite, measured > 0 else { return displayed }
+        return measured
     }
 }

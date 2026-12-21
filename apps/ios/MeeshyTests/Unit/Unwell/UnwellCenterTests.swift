@@ -26,7 +26,7 @@ final class UnwellCenterTests: XCTestCase {
         let sut: UnwellCenter
         let store: UnwellStateStore
         let persistence: MemoryUnwellStatePersistence
-        let feed: UnwellAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let service: MockUnwellService
         let session: Session
         let connected: PassthroughSubject<Bool, Never>
@@ -37,13 +37,13 @@ final class UnwellCenterTests: XCTestCase {
         let clock = self.clock
         let persistence = MemoryUnwellStatePersistence(cached)
         let store = UnwellStateStore(persistence: persistence, now: { clock })
-        let feed = UnwellAnnouncementFeed(now: { clock })
+        let feed = CloseOneAnnouncerSpy()
         let service = MockUnwellService()
         service.acknowledgedSince = clock.addingTimeInterval(-30)
         let session = Session(viewer: viewer)
         let connected = PassthroughSubject<Bool, Never>()
         let sut = UnwellCenter(
-            store: store, feed: feed, service: service,
+            store: store, announcer: feed, service: service,
             viewerId: { session.viewer },
             displayName: { userId in names[userId] },
             now: { clock },
@@ -71,8 +71,9 @@ final class UnwellCenterTests: XCTestCase {
         await rig.sut.receive(declared(announced: true))
 
         XCTAssertEqual(rig.store.state(for: "peer"), state())
-        XCTAssertEqual(rig.feed.current.map(\.userId), ["peer"])
-        XCTAssertTrue(rig.feed.current.first?.label.contains("Awa") == true, "l'annonce nomme la personne")
+        XCTAssertEqual(rig.feed.toasts.map(\.userId), ["peer"])
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .conversation, "le toucher ouvre notre conversation")
+        XCTAssertTrue(rig.feed.toasts.first?.label.contains("Awa") == true, "l'annonce nomme la personne")
     }
 
     func test_receiveDeclared_withoutAnnouncement_holdsTheState_silently() async {
@@ -81,7 +82,7 @@ final class UnwellCenterTests: XCTestCase {
         await rig.sut.receive(declared(announced: false))
 
         XCTAssertEqual(rig.store.state(for: "peer"), state())
-        XCTAssertTrue(rig.feed.current.isEmpty, "un rattrapage ou une reprise ne se réannonce pas")
+        XCTAssertTrue(rig.feed.toasts.isEmpty, "un rattrapage ou une reprise ne se réannonce pas")
     }
 
     func test_receiveDeclared_withUnknownName_announcesSomeoneClose_withoutAnyId() async {
@@ -89,8 +90,8 @@ final class UnwellCenterTests: XCTestCase {
 
         await rig.sut.receive(declared(announced: true))
 
-        XCTAssertEqual(rig.feed.current.count, 1)
-        XCTAssertFalse(rig.feed.current[0].label.contains("peer"), "jamais un identifiant à la place d'un nom")
+        XCTAssertEqual(rig.feed.toasts.count, 1)
+        XCTAssertFalse(rig.feed.toasts[0].label.contains("peer"), "jamais un identifiant à la place d'un nom")
     }
 
     func test_receiveDeclared_aboutTheViewer_isIgnored() async {
@@ -99,17 +100,16 @@ final class UnwellCenterTests: XCTestCase {
         await rig.sut.receive(declared("me", announced: true))
 
         XCTAssertNil(rig.store.state(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty, "mon propre état n'est jamais rangé comme celui d'un autre")
+        XCTAssertTrue(rig.feed.toasts.isEmpty, "mon propre état n'est jamais rangé comme celui d'un autre")
     }
 
-    func test_receiveCleared_removesTheState_andWithdrawsTheAnnouncement() async {
+    func test_receiveCleared_removesTheState() async {
         let rig = makeSUT()
         await rig.sut.receive(declared(announced: true))
 
         await rig.sut.receive(UnwellCleared(userId: "peer", reason: .better))
 
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
         XCTAssertTrue(rig.persistence.saved.isEmpty, "la levée s'efface aussi au repos")
     }
 
@@ -120,7 +120,6 @@ final class UnwellCenterTests: XCTestCase {
         rig.sut.receivePushedClearing(userId: "peer")
 
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
     }
 
     func test_receivePushedClearing_aboutTheViewer_isIgnored() async {
@@ -256,7 +255,6 @@ final class UnwellCenterTests: XCTestCase {
         rig.sut.accountChanged(to: "other")
 
         XCTAssertTrue(rig.store.states.isEmpty)
-        XCTAssertTrue(rig.feed.current.isEmpty)
         XCTAssertNil(rig.sut.ownDeclaration, "ma déclaration ne survit à aucun changement de compte")
     }
 

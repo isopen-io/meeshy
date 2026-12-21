@@ -114,7 +114,6 @@ struct ShareLinkArrivalsListView: View {
 
     private var retryButton: some View {
         Button {
-            HapticFeedback.light()
             Task { await viewModel.retry() }
         } label: {
             Text(ShareLinkDetailCopy.retry)

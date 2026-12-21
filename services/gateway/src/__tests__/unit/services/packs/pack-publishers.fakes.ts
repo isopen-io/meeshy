@@ -9,6 +9,7 @@
  * Mongo sur une clé. Le code doit tenir l'unicité sans supposer l'index.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 export type PublisherUserSeed = {
   readonly username: string;
@@ -35,7 +36,7 @@ const fieldMatches = (row: Record<string, unknown>, key: string, condition: unkn
     if ('isSet' in spec) return spec.isSet === (key in row && value !== undefined);
     if ('not' in spec) return spec.not === null ? value !== null && value !== undefined : value !== spec.not;
   }
-  if (key === 'NOT') return !whereMatches(row, condition as Where);
+  if (key === 'NOT') return matchesNegation(row, condition, whereMatches);
   if (condition === null) return key in row && value === null;
   return value === condition;
 };

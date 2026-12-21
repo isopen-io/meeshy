@@ -32,13 +32,23 @@ public struct FeedbackToast: Equatable {
     public let type: FeedbackToastType
     public let icon: String
     public let isTappable: Bool
+    /// Le verbe que le toucher accomplit, écrit dans le toast (« Ouvrir ») ;
+    /// `nil`, un chevron suffit.
+    public let actionLabel: String?
 
-    public init(message: String, type: FeedbackToastType, icon: String? = nil, isTappable: Bool = false) {
+    public init(message: String, type: FeedbackToastType, icon: String? = nil, isTappable: Bool = false,
+                actionLabel: String? = nil) {
         self.id = UUID()
         self.message = message
         self.type = type
         self.icon = icon ?? type.defaultIcon
-        self.isTappable = isTappable
+        self.isTappable = isTappable || actionLabel != nil
+        self.actionLabel = actionLabel
+    }
+
+    /// Ce que VoiceOver lit : le message, puis le verbe du toucher s'il en a un.
+    public var spokenLabel: String {
+        actionLabel.map { "\(message), \($0)" } ?? message
     }
 
     public static func == (lhs: FeedbackToast, rhs: FeedbackToast) -> Bool {
@@ -66,7 +76,12 @@ public struct FeedbackToastView: View {
                 .foregroundStyle(Color.white)
                 .lineLimit(2)
 
-            if toast.isTappable {
+            if let action = toast.actionLabel {
+                Spacer()
+                Text(action)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
+                    .foregroundStyle(Color.white)
+            } else if toast.isTappable {
                 Spacer()
                 Image(systemName: "chevron.forward")
                     .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
@@ -89,7 +104,7 @@ public struct FeedbackToastView: View {
         // icon and chevron are dropped via `.ignore`; the spoken announcement
         // itself is posted by `FeedbackToastManager` (see `AdaptiveAccessibility`).
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(toast.message)
+        .accessibilityLabel(toast.spokenLabel)
         .accessibilityAddTraits(toast.isTappable ? .isButton : [])
     }
 }

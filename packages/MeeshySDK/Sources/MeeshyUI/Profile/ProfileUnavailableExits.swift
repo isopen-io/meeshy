@@ -88,6 +88,21 @@ nonisolated enum ProfileUnavailableExit: Equatable, Sendable {
     }
 }
 
+/// Où se pose chaque sortie de « Personne ici » (#22100) : la première est le bouton principal du bloc d'état, la
+/// deuxième son second, le reste en colonne sous la suggestion. Le bloc a ainsi toujours sa sortie.
+nonisolated struct ProfileUnavailableExitPlan: Equatable, Sendable {
+    let primary: ProfileUnavailableExit
+    let secondary: ProfileUnavailableExit?
+    let column: [ProfileUnavailableExit]
+
+    init(canSearch: Bool, canScan: Bool) {
+        let exits = ProfileUnavailableExit.resolve(canSearch: canSearch, canScan: canScan)
+        primary = exits.first ?? .back
+        secondary = exits.dropFirst().first
+        column = Array(exits.dropFirst(2))
+    }
+}
+
 private struct ProfileUnavailableExitsKey: EnvironmentKey {
     static let defaultValue: ProfileUnavailableExits? = nil
 }

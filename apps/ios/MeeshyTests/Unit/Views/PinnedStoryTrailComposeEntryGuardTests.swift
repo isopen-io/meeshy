@@ -32,6 +32,7 @@ final class PinnedStoryTrailComposeEntryGuardTests: XCTestCase {
 
     private func traySource() throws -> String {
         try source("Features/Stories/Views/StoryTrayView.swift")
+            + "\n" + source("Features/Stories/Views/StoryTrayView+PinnedBand.swift")
     }
 
     private func occurrences(of needle: String, in haystack: String) -> Int {
@@ -157,27 +158,47 @@ final class PinnedStoryTrailComposeEntryGuardTests: XCTestCase {
         )
     }
 
-    // MARK: - La trail habite la fente du titre
+    // MARK: - La bande a sa rangée, sous la barre
 
-    /// Le band est monté dans le slot `accessory` des DEUX headers concernés.
-    /// C'est ce slot que le SDK rend désormais à la place du titre (garde
-    /// jumelle : `CollapsibleHeaderInlineAccessoryGuardTests`).
-    func test_bothScrolledHeadersHandTheirTitleSlotToTheTrail() throws {
+    /// La bande est montée par les TROIS en-têtes concernés, dans la fente
+    /// `accessory` — la rangée que le SDK rend SOUS la barre du titre et de ses
+    /// actions (garde jumelle : `CollapsibleHeaderPinnedBandGuardTests`).
+    ///
+    /// Elle habitait la fente du titre (directive du 2026-08-13) ; la directive
+    /// porteur du 2026-12-18 (#24573) la retourne : « la barre header où on lit
+    /// Chats et Feeds avec les boutons à droite doit toujours rester visible !
+    /// C'est la barre des stories qui doit se réduire. »
+    func test_theScrolledHeadersMountTheBandUnderTheirBar_neverInTheTitleSlot() throws {
         for file in [
-            "Features/Main/Views/RootViewComponents.swift",   // iPhone — « Meeshy Feed »
-            "Features/Main/Views/FeedView.swift",             // iPad — « Meeshy Feed »
-            "Features/Main/Views/ConversationListView.swift", // « Meeshy Chats »
+            "Features/Main/Views/RootViewComponents.swift",   // iPhone — « Feed »
+            "Features/Main/Views/FeedView.swift",             // iPad — « Feed »
+            "Features/Main/Views/ConversationListView.swift", // « Chats »
         ] {
             let code = try source(file)
             XCTAssertGreaterThan(
                 occurrences(of: "PinnedStoryTrailBand(", in: code), 0,
-                "\(file) : le header scrollé doit montrer la trail à la place de son titre."
+                "\(file) : l'en-tête défilé doit poser la bande de stories sous sa barre."
+            )
+        }
+        for file in [
+            "Features/Main/Views/RootViewComponents.swift",
+            "Features/Main/Views/FeedView.swift",
+            "Features/Main/Views/ConversationListView+HeaderOverlay.swift",
+        ] {
+            let code = try source(file)
+            XCTAssertEqual(
+                occurrences(of: "titleAccessory", in: code), 0,
+                "\(file) : plus aucun en-tête n'échange son titre contre la bande."
+            )
+            XCTAssertGreaterThan(
+                occurrences(of: "accessory:", in: code), 0,
+                "\(file) : la bande passe par la rangée sous la barre."
             )
         }
     }
 
-    /// Sans caption sous les anneaux : la fente du titre héberge UNE rangée, pas
-    /// une rangée plus une ligne de texte.
+    /// Sans caption sous les anneaux : la bande est UNE rangée d'anneaux, pas
+    /// une rangée plus une ligne de texte — c'est ce qui la tient en 48 pt.
     func test_theInlineRingsDropTheirUsernameCaption() throws {
         let band = try pinnedTrailBandSource()
         XCTAssertEqual(
@@ -190,17 +211,37 @@ final class PinnedStoryTrailComposeEntryGuardTests: XCTestCase {
         )
     }
 
-    /// Le rythme de la bascule appartient au catalogue partagé : le header fait
-    /// disparaître le titre sur la courbe qui fait apparaître la trail.
-    func test_theBandReadsItsRevealCurveFromTheSharedCatalog() throws {
+    /// Le rythme et la hauteur de la bande appartiennent au catalogue partagé :
+    /// la ligne d'épinglage de la liste s'y règle aussi (`pinnedChromeHeight`),
+    /// et une cote recopiée sur place laisserait un en-tête de section passer
+    /// sous la bande.
+    func test_theBandReadsItsRevealCurveAndItsHeightFromTheSharedCatalog() throws {
         let band = try pinnedTrailBandSource()
         XCTAssertGreaterThan(
-            occurrences(of: "CollapsibleHeaderMetrics.inlineAccessoryReveal(", in: band), 0,
-            "Une courbe recopiée sur place finirait par diverger de celle du titre."
+            occurrences(of: "CollapsibleHeaderMetrics.pinnedBandReveal(", in: band), 0,
+            "Une courbe recopiée sur place finirait par diverger de celle de la ligne d'épinglage."
+        )
+        XCTAssertGreaterThan(
+            occurrences(of: "CollapsibleHeaderMetrics.pinnedBandHeight", in: band), 0,
+            "La hauteur de la bande est celle que le chrome épinglé additionne à la barre."
         )
         XCTAssertEqual(
             occurrences(of: "revealStart: CGFloat = ", in: band), 0,
-            "Plus aucune borne locale : la fente est partagée, la courbe aussi."
+            "Plus aucune borne locale : la courbe est partagée."
+        )
+    }
+
+    /// La bande se réduit ET s'efface : sa hauteur suit la révélation, et elle
+    /// ne laisse pas une rangée d'anneaux coupés net pendant la course.
+    func test_theBandShrinksAndFadesWithItsReveal() throws {
+        let band = try pinnedTrailBandSource()
+        XCTAssertGreaterThan(
+            occurrences(of: ".frame(height: Self.bandHeight * reveal", in: band), 0,
+            "La hauteur de la bande est sa hauteur pleine multipliée par la révélation."
+        )
+        XCTAssertGreaterThan(
+            occurrences(of: ".opacity(Double(reveal))", in: band), 0,
+            "…et elle paraît en fondu sur la même courbe."
         )
     }
 }

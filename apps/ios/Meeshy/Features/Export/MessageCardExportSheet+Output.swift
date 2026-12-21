@@ -23,7 +23,6 @@ extension MessageCardExportSheet {
                 ForEach(offered, id: \.self) { item in
                     let selected = item == output
                     Button {
-                        HapticFeedback.light()
                         output = item
                         outputChosen = true
                     } label: {

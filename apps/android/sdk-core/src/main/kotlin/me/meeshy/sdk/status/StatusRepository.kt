@@ -19,6 +19,8 @@ import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
+import me.meeshy.sdk.location.PublicationOriginSource
+import me.meeshy.sdk.location.originFor
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,6 +45,8 @@ data class StatusPage(
 class StatusRepository @Inject constructor(
     private val postApi: PostApi,
     private val outbox: OutboxRepository? = null,
+    /** La ville d'où part le statut (`originPosition`) ; absente, rien n'est joint. */
+    private val origin: PublicationOriginSource? = null,
 ) {
     /**
      * A single cursor page of mood statuses for [mode], carrying the
@@ -92,6 +96,7 @@ class StatusRepository @Inject constructor(
             viaUsername = viaUsername,
             visibilityUserIds = visibilityUserIds?.takeIf { it.isNotEmpty() },
             mentions = mentions?.takeIf { it.isNotEmpty() },
+            originPosition = origin.originFor(null),
         )
         val cmid = OutboxIds.cmid()
         return when (val result = apiCall { postApi.create(request, cmid) }) {

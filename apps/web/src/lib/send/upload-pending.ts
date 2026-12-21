@@ -9,28 +9,43 @@ export type UploadOutcome =
   | { readonly ok: true; readonly ids: readonly string[] }
   | { readonly ok: false; readonly failure: ApiFailure };
 
+type Publish = (index: number, sentBytes: number) => void;
+
+const aborted: ApiFailure = { ok: false, status: 0, error: 'Téléversement annulé', code: 'ABORTED' };
+
 /**
- * LE TÉLÉVERSEMENT D'UN ENVOI (#16134) — sans `deps.transfer`, UNE requête
- * multipart, comme avant. Avec lui, les lots de `uploadBatchesOf` (la même
- * règle que le partage, #12974) : un fichier lourd part par la REPRISE et
- * rapporte sa fraction tranche par tranche ; un lot direct vaut 1 à son
- * accusé. La fraction du message pondère chaque fichier par son poids et
- * s'inscrit sous le `clientMessageId` de CE message.
+ * LE TÉLÉVERSEMENT D'UN ENVOI (#16134, #25141) — sans `deps.transfer`, UNE
+ * requête multipart, comme avant. Avec lui, les lots de `uploadBatchesOf` (la
+ * même règle que le partage, #12974) : un fichier lourd part par la REPRISE et
+ * rapporte ses octets tranche par tranche ; un lot direct part par
+ * `XMLHttpRequest`, qui mesure l'envoi À L'OCTET, réparti sur ses pièces dans
+ * l'ordre où le corps les porte. Chaque pièce publie (octets partis, total) sous
+ * son `localId` — la tuile du fil la lit —, et la fraction du message pondère
+ * chaque fichier par son poids, sous le `clientMessageId` de CE message.
+ *
+ * `signal` annule la requête en vol (`send-cancel.ts`). Les pièces que la
+ * passerelle a déjà reçues se RETIENNENT (`mounted-pieces.ts`) : le réessai d'un
+ * lot interrompu ne remonte que le reste.
  */
 export async function uploadPending(params: {
   readonly deps: SendDeps;
   readonly pending: readonly PendingUpload[];
   readonly clientMessageId: string;
+  readonly signal?: AbortSignal;
 }): Promise<UploadOutcome> {
-  const { deps, pending, clientMessageId } = params;
+  const { deps, pending, clientMessageId, signal } = params;
+  if (signal?.aborted === true) return { ok: false, failure: aborted };
   const transfer = deps.transfer;
-  if (transfer === undefined) return directBatch(deps, pending);
+  if (transfer === undefined) return directBatch({ deps, pending, signal });
 
   const sizes = pending.map((piece) => piece.file.size);
-  const fractions = pending.map(() => 0);
-  const publish = (index: number, fraction: number): void => {
-    fractions[index] = fraction;
-    transfer.progress.getState().report(clientMessageId, transferFraction(sizes, fractions));
+  const sent = pending.map(() => 0);
+  const publish: Publish = (index, sentBytes) => {
+    const size = sizes[index] ?? 0;
+    sent[index] = Math.min(size, Math.max(0, sentBytes));
+    const localId = pending[index]?.localId;
+    if (localId !== undefined) transfer.progress.getState().reportPiece(clientMessageId, localId, sent[index]!, size);
+    transfer.progress.getState().report(clientMessageId, transferFraction(sizes, sent.map((bytes, i) => (sizes[i]! > 0 ? bytes / sizes[i]! : 0))));
   };
   const resumable =
     transfer.resumable ??
@@ -39,17 +54,45 @@ export async function uploadPending(params: {
       return uploadMessageAttachment({ ...transfer.media, ...piece, ...(transfer.checkpoints === undefined ? {} : { checkpoints: transfer.checkpoints }) });
     });
 
-  const ids: string[] = [];
-  for (const batch of uploadBatchesOf(sizes, transfer.limits ?? DIRECT_UPLOAD_LIMITS)) {
-    const sent = await sendBatch({ deps, pending, batch, resumable, publish });
-    if (!sent.ok) return sent;
-    ids.push(...sent.ids);
+  const idByIndex: Array<string | undefined> = pending.map((piece) => (piece.localId === undefined ? undefined : transfer.mounted?.recall(piece.localId)));
+  idByIndex.forEach((id, index) => {
+    if (id !== undefined) publish(index, sizes[index] ?? 0);
+  });
+  const todo = pending.flatMap((_piece, index) => (idByIndex[index] === undefined ? [index] : []));
+  const batches = uploadBatchesOf(todo.map((index) => sizes[index]!), transfer.limits ?? DIRECT_UPLOAD_LIMITS).map(
+    (batch): UploadBatch => (batch.kind === 'resumable' ? { kind: 'resumable', index: todo[batch.index]! } : { kind: 'direct', indexes: batch.indexes.map((i) => todo[i]!) }),
+  );
+
+  for (const batch of batches) {
+    const done = await sendBatch({ deps, pending, batch, resumable, publish, signal });
+    if (!done.ok) return done;
+    const indexes = batch.kind === 'resumable' ? [batch.index] : batch.indexes;
+    indexes.forEach((pieceIndex, rank) => {
+      const id = done.ids[rank];
+      idByIndex[pieceIndex] = id;
+      const localId = pending[pieceIndex]?.localId;
+      if (id !== undefined && localId !== undefined) transfer.mounted?.remember(localId, id);
+    });
   }
+  const ids = idByIndex.flatMap((id) => (id === undefined ? [] : [id]));
+  transfer.mounted?.forget(pending.flatMap((piece) => (piece.localId === undefined ? [] : [piece.localId])));
   return { ok: true, ids };
 }
 
-async function directBatch(deps: SendDeps, pending: readonly PendingUpload[]): Promise<UploadOutcome> {
-  const result = await uploadAttachments({ source: deps.source, transport: deps.transport, pending });
+async function directBatch(params: {
+  readonly deps: SendDeps;
+  readonly pending: readonly PendingUpload[];
+  readonly signal: AbortSignal | undefined;
+  readonly onSent?: (loaded: number, total: number) => void;
+}): Promise<UploadOutcome> {
+  const { deps, pending, signal, onSent } = params;
+  const result = await uploadAttachments({
+    source: deps.source,
+    transport: deps.transport,
+    pending,
+    ...(signal === undefined ? {} : { signal }),
+    ...(onSent === undefined ? {} : { onUploadProgress: onSent }),
+  });
   const failure = uploadShortfall(pending.map((piece) => piece.file), result);
   if (failure !== null) return { ok: false, failure };
   if (!result.ok) return { ok: false, failure: result };
@@ -61,9 +104,10 @@ async function sendBatch(params: {
   readonly pending: readonly PendingUpload[];
   readonly batch: UploadBatch;
   readonly resumable: NonNullable<NonNullable<SendDeps['transfer']>['resumable']>;
-  readonly publish: (index: number, fraction: number) => void;
+  readonly publish: Publish;
+  readonly signal: AbortSignal | undefined;
 }): Promise<UploadOutcome> {
-  const { deps, pending, batch, resumable, publish } = params;
+  const { deps, pending, batch, resumable, publish, signal } = params;
   if (batch.kind === 'resumable') {
     const piece = pending[batch.index];
     if (piece === undefined) return { ok: false, failure: { ok: false, status: 0, error: 'Fichier introuvable' } };
@@ -72,14 +116,25 @@ async function sendBatch(params: {
       ...(piece.origin === undefined ? {} : { origin: piece.origin }),
       ...(piece.audioKind === undefined ? {} : { audioKind: piece.audioKind }),
       ...(piece.voicemailCallId === undefined ? {} : { voicemailCallId: piece.voicemailCallId }),
-      onProgress: (fraction) => publish(batch.index, fraction),
+      ...(signal === undefined ? {} : { signal }),
+      onProgress: (fraction) => publish(batch.index, fraction * piece.file.size),
     });
     if (!sent.ok) return { ok: false, failure: sent };
-    publish(batch.index, 1);
+    publish(batch.index, piece.file.size);
     return { ok: true, ids: [sent.data.attachmentId] };
   }
   const slice = batch.indexes.flatMap((index) => (pending[index] === undefined ? [] : [pending[index]!]));
-  const sent = await directBatch(deps, slice);
-  if (sent.ok) batch.indexes.forEach((index) => publish(index, 1));
+  const sent = await directBatch({
+    deps,
+    pending: slice,
+    signal,
+    onSent: (loaded) =>
+      batch.indexes.reduce((before, index) => {
+        const size = pending[index]?.file.size ?? 0;
+        publish(index, loaded - before);
+        return before + size;
+      }, 0),
+  });
+  if (sent.ok) batch.indexes.forEach((index) => publish(index, pending[index]?.file.size ?? 0));
   return sent;
 }

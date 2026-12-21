@@ -25,6 +25,12 @@ export const E2EE_SERVER_EVENTS = {
   E2EE_OWN_DEVICE_ENROLLED: 'e2ee:own-device-enrolled',
   /** Une génération de mon compte a été retirée (§ 5.3), vers les rooms de mes autres appareils capables. */
   E2EE_OWN_DEVICE_RETIRED: 'e2ee:own-device-retired',
+  /**
+   * Un point de position en direct chiffré par Sender Keys (#24660), vers la room
+   * de chaque appareil destinataire admis qui déclare `live-location-v1`. Rien
+   * n'est rangé : la charge n'a pas d'identifiant, elle ne se relit ni ne s'accuse.
+   */
+  E2EE_LIVE_LOCATION_POINT: 'e2ee:live-location-point',
 } as const;
 
 /**
@@ -40,4 +46,10 @@ export const E2EE_CLIENT_EVENTS = {
    * `POST /e2ee/devices/self/verifications` ; l'accusé rend `{ ids, recipients }`.
    */
   E2EE_SEND_VERIFICATION: 'e2ee:send-verification',
+  /**
+   * Un point de position en direct chiffré remis au relais (#24660) : même charge
+   * et même juge que `POST /e2ee/conversations/:id/live-location/points` ;
+   * l'accusé rend `{ recipients }`.
+   */
+  E2EE_SEND_LIVE_LOCATION_POINT: 'e2ee:send-live-location-point',
 } as const;

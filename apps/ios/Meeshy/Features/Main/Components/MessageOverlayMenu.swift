@@ -45,11 +45,14 @@ struct MessageOverlayMenu: View {
     /// Composant unifié « Enregistrer » : déclenché par l'action `.saveMedia`
     /// (message à exactement un attachment enregistrable).
     var onSaveMedia: (() -> Void)? = nil
+    /// « Ajouter au Kernel » (#22453) — l'hôte ouvre la feuille du coffre.
+    var onKeepInKernel: (() -> Void)? = nil
     /// « Composer » — ouvre l'atelier sur le média reçu (lot 5, O13).
     /// L'overlay ne monte RIEN lui-même : il rend la main à son hôte, qui pose
     /// le même état de présentation que le second déclencheur (la feuille de
     /// transfert). Un montage ici en ferait un second contrat d'envoi.
     var onCompose: (() -> Void)? = nil
+    var onPostIt: (() -> Void)? = nil
     /// **Sélectionner** (#4005) — entre en mode
     /// sélection multiple, sème le message qui a déclenché le longpress.
     var onSelect: (() -> Void)? = nil
@@ -98,16 +101,19 @@ struct MessageOverlayMenu: View {
     var onPlayAudio: ((String) -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.openURL) private var openURL
+    @Environment(\.openURL) var openURL
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    /// Les marges de la fenêtre, publiées par sa racine (#25187) : le lecteur de
+    /// ce corps vit sous `.ignoresSafeArea()` et rend zéro.
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
     /// « Réduire les animations » (#11208) : l'entrée et la sortie deviennent un
     /// fondu bref, sans déplacement ni ressort.
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var isDark: Bool { colorScheme == .dark }
-    @State private var isVisible = false
+    @State var isVisible = false
     /// La hauteur NATURELLE de l'aperçu, mesurée à sa largeur (#11208). La
     /// rangée plate se pose plus étroite que sa cellule (16 pt de chaque bord) :
     /// son retour à la ligne, donc sa hauteur, n'est pas celle du fil. `nil`
@@ -162,6 +168,16 @@ struct MessageOverlayMenu: View {
         return windowFrame.offsetBy(dx: -containerOrigin.x, dy: -containerOrigin.y)
     }
 
+    /// **Les marges qui bornent le menu** (#25187). Le `GeometryReader` du corps
+    /// ignore la zone sûre, donc il rend zéro : la barre de réactions se posait
+    /// sous l'horloge et l'îlot, hors d'atteinte du doigt. La plus grande des
+    /// deux mesures gagne, bord par bord — la fenêtre quand le lecteur est
+    /// aplati, le lecteur quand l'hôte lui laisse la zone sûre.
+    static func safeInsets(reader: EdgeInsets, window: WindowInsets) -> EdgeInsets {
+        EdgeInsets(top: max(reader.top, window.top), leading: reader.leading,
+                   bottom: max(reader.bottom, window.bottom), trailing: reader.trailing)
+    }
+
     /// **La bulle se SOULÈVE de sa cellule, elle ne surgit pas en fondu.** La
     /// cellule du fil se cache dès l'ouverture (`isHiddenForOverlay`) : l'aperçu
     /// doit donc déjà être là, opaque, posé exactement sur elle, puis monter à
@@ -210,131 +226,9 @@ struct MessageOverlayMenu: View {
         )
     }
 
-    // MARK: - Primary Actions (liste verticale native-lean)
-
-    private var primaryActions: [PrimaryAction] {
-        Self.reachable(
-            MessageActionResolver.primaryActions(menuContext), context: menuContext,
-            hasDeleteHandler: onDelete != nil, hasDeviceTranslationHandler: onTranslateOnDevice != nil)
-    }
-
-    /// **Un contrôle existe s'il a un effet** : on retire de la liste ce que
-    /// l'hôte n'a pas câblé, au lieu de montrer une ligne qui ne fait rien.
-    static func reachable(
-        _ actions: [PrimaryAction],
-        context: MessageMenuContext,
-        hasDeleteHandler: Bool,
-        hasDeviceTranslationHandler: Bool
-    ) -> [PrimaryAction] {
-        let translatesOnlyOnDevice = context.translatesOnDevice && !context.canTranslate
-        return actions.filter { action in
-            switch action {
-            case .deleteMessage: return hasDeleteHandler
-            case .translate: return !translatesOnlyOnDevice || hasDeviceTranslationHandler
-            default: return true
-            }
-        }
-    }
-
-    /// **La barre d'emojis suit le verdict `canReact` de la loi** : message
-    /// disparu, conversation fermée, lecteur non membre ou avis système n'ont
-    /// pas de réaction à offrir. Une barre montée pour rien serait un contrôle
-    /// que la passerelle refuse ensuite.
-    static func showsEmojiQuickBar(for context: MessageMenuContext) -> Bool {
-        context.canReact
-    }
-
-    /// **« Imager » à droite du « + » de la barre de réactions** (#16162) : l'appui
-    /// long montrait Modifier, Sélectionner, Composer… sans Imager, relégué dans
-    /// « Plus… », alors que c'est une feature majeure qui doit s'atteindre d'un geste. La tuile suit le MÊME juge que l'action
-    /// de la liste (`MessageActionResolver.offersImager`, lu AVANT le plafond de six :
-    /// quand la liste déborde, Imager part dans « Plus… » et la tuile reste) : un seul
-    /// juge dit si ce message s'image (texte ou média peignable, non protégé, sortie
-    /// permise) ; la barre ne la montre que si l'hôte a câblé l'export.
-    static func showsImagerTile(for context: MessageMenuContext, hasExportHandler: Bool) -> Bool {
-        hasExportHandler && MessageActionResolver.offersImager(context)
-    }
-
-    /// La tuile elle-même : le glyphe d'Imager, son nom, et le chemin UNIQUE de l'action
-    /// (`handlePrimaryAction(.exportImage)` : garde « n'agit qu'une fois », rappel de
-    /// l'hôte, fermeture) — jamais un second chemin à côté de la liste.
-    private var imagerTile: EmojiReactionPicker.ExtraTile? {
-        guard Self.showsImagerTile(for: menuContext, hasExportHandler: onExportImage != nil) else { return nil }
-        return EmojiReactionPicker.ExtraTile(
-            symbol: FullscreenChromeSymbol.imager,
-            accessibilityLabel: MessageCardExportMenu.imageLabel,
-            accessibilityIdentifier: "message.overlay.imager",
-            action: { handlePrimaryAction(.exportImage) }
-        )
-    }
-
-    private func handlePrimaryAction(_ action: PrimaryAction) {
-        guard isVisible else { return }
-        switch action {
-        case .reply:
-            onReply?()
-        case .retry:
-            onRetry?()
-        case .openLink, .copyLink, .openInMaps, .copyAddress:
-            performKindAction(action)
-        case .edit:
-            onEdit?()
-        case .translate:
-            if menuContext.translatesOnDevice && !menuContext.canTranslate {
-                onTranslateOnDevice?()
-            } else {
-                onShowTranslate?()
-            }
-        case .copy:
-            onCopy?()
-        case .saveMedia:
-            onSaveMedia?()
-        case .compose:
-            onCompose?()
-        case .select:
-            onSelect?()
-        case .more:
-            onShowMore?()
-        case .deleteMessage:
-            onDelete?()
-        case .callDetail:
-            onShowCallDetail?()
-        case .addSticker:
-            ReceivedStickerLedger.shared.addSticker(of: message)
-        case .favoriteSticker, .unfavoriteSticker:
-            HapticFeedback.light()
-            MessageStickerFavorite.toggle(for: message.sticker)
-        case .exportImage, .exportQuick:
-            onExportImage?(action == .exportQuick)
-        case .wholeMessage, .replyToPiece, .deletePiece, .forwardPiece:
-            return
-        }
-        dismiss()
-    }
-
-    /// Les actions du TYPE (#11214) : la cible se relit sur le message, et la
-    /// copie passe par la loi de sortie, comme « Copier ».
-    private func performKindAction(_ action: PrimaryAction) {
-        let place = message.location
-        switch action {
-        case .openLink:
-            if let link = MessageKindTarget.openableLink(of: message) { openURL(link) }
-        case .copyLink:
-            if let link = MessageKindTarget.firstRawLink(in: message.content),
-               MessageExitTransport.copy(link, of: message) { HapticFeedback.success() }
-        case .openInMaps:
-            if let url = place.flatMap({ MessageKindTarget.mapsURL(for: $0) }) { openURL(url) }
-        case .copyAddress:
-            if let place, MessageExitTransport.copy(MessageKindTarget.address(of: place), of: message) { HapticFeedback.success() }
-        default:
-            return
-        }
-    }
-
     var body: some View {
         GeometryReader { geometry in
-            let safeTop = geometry.safeAreaInsets.top
-            let safeBottom = geometry.safeAreaInsets.bottom
+            let safe = Self.safeInsets(reader: geometry.safeAreaInsets, window: WindowInsets(published: sceneSafeAreaInsets))
             let screenH = geometry.size.height
             let containerW = geometry.size.width
 
@@ -361,8 +255,8 @@ struct MessageOverlayMenu: View {
             let nlMenuWidth: CGFloat = LongPressPeekWidth.menuWidth(availableWidth: containerW)
             let nlMenuHeight: CGFloat = MessageActionsMenu.estimatedSize(actionCount: primaryActions.count).height
             let nlEmojiWidth: CGFloat = Self.emojiBandWidth(available: containerW - 2 * nlSidePadding)
-            let nlAvailTop = safeTop + 12
-            let nlAvailBottom = screenH - safeBottom - 12
+            let nlAvailTop = safe.top + 12
+            let nlAvailBottom = screenH - safe.bottom - 12
             let nlAvailable = max(160, nlAvailBottom - nlAvailTop)
             let nlChrome = nlEmojiBarHeight + nlGap + nlMenuGap + nlMenuHeight
             // L'aperçu se rend à l'échelle 1 ; il ne se réduit que s'il ne tient
@@ -534,6 +428,9 @@ struct MessageOverlayMenu: View {
             .modifier(UnencryptedMessageMarking(isUnencrypted: isUnencrypted, isDark: isDark))
             .environment(\.bubbleSkin, previewSkin)
             .environment(\.bubbleContainerWidth, containerSize.width > 0 ? containerSize.width : nil)
+            // L'aperçu est un coup d'œil : la fiche d'un sticker ne s'y ouvre
+            // pas, au toucher comme par l'accessibilité (#23113).
+            .environment(\.stickerSheetOpens, false)
             .frame(width: previewSize.width, alignment: message.isMe ? .trailing : .leading)
             .overlayPreferenceValue(MediaPlayControlAnchorKey.self) { zones in
                 previewTouchMask(zones: zones, playable: touch.touchZoneIds)
@@ -652,10 +549,13 @@ struct MessageOverlayMenu: View {
 
     /// La largeur de la bande AVANT l'allongement.
     static let emojiBandReferenceWidth: CGFloat = 280
-    /// **La bande d'emojis s'allonge de ×1,4** (#9043) — la bande, pas les emojis: leur taille ne change pas, la
-    /// bande en montre davantage. Bornée à la largeur disponible. Miroir web :
-    /// `RAIL_LENGTH_FACTOR`.
-    static let emojiBandLengthFactor: CGFloat = 1.4
+    /// **La bande d'emojis s'allonge de ×2** (#9043 ×1,4, puis #25182 : « rallonge la
+    /// barre de réaction du double tap et du long press ») — la bande, pas les emojis :
+    /// leur taille ne change pas, la bande en montre davantage. Bornée à la largeur
+    /// disponible. La barre armée de l'appui long lit la MÊME longueur
+    /// (`ConversationQuickReactionLayer`). Miroir web : `RAIL_LENGTH_FACTOR`, resté à ×1,4
+    /// tant que sa bande ne défile pas (#25196).
+    static let emojiBandLengthFactor: CGFloat = 2
 
     static func emojiBandWidth(available: CGFloat) -> CGFloat {
         min(emojiBandReferenceWidth * emojiBandLengthFactor, max(0, available))
@@ -667,12 +567,11 @@ struct MessageOverlayMenu: View {
         // garder les deux surfaces visuellement identiques (padding interne,
         // cascade d'entree gauche→droite `WaveTileModifier`).
         //
-        // **Sans capsule** (#9043 — « enlever le
-        // cadre comme pour les story ») : la story pose cette MÊME rangée nue
-        // sur sa scène (`FullscreenReactionStrip`, `chrome: .none`). Ici le
-        // voile est la scène. Seule la bande perd son cadre : le menu du bas
-        // garde son Liquid Glass. Le voile étant toujours sombre, le style est
-        // `.dark` quel que soit le schéma.
+        // **Dans sa capsule** (#25182) : sous le voile LÉGER, le fil se lit
+        // derrière le menu — la bande doit trancher sur lui, comme la barre
+        // posée sur la liste. (#9043 l'avait posée nue quand le voile, opaque,
+        // était la scène.) Le style suit le schéma : le voile ne l'assombrit
+        // plus assez pour imposer `.dark`.
         //
         // Le classement (lecture UserDefaults + tri) est calculé UNE fois par
         // présentation via le cache @State — le body de l'overlay se
@@ -682,12 +581,10 @@ struct MessageOverlayMenu: View {
             ?? EmojiUsageTracker.topEmojis(count: 20, defaults: Self.defaultEmojis)
         return EmojiReactionPicker(
             quickEmojis: topEmojis,
-            style: .dark,
+            style: isDark ? .dark : .light,
             scrollable: true,
-            chrome: .none,
             onReact: { reagirDepuisLaBande($0) },
             onExpandFullPicker: {
-                HapticFeedback.light()
                 onExpandFullPicker?()
                 dismiss()
             },
@@ -714,12 +611,12 @@ struct MessageOverlayMenu: View {
     // MARK: - Dismiss Background (le voile commun de l'appui long, #11222)
 
     private var dismissBackground: some View {
-        // Le voile est le MATÉRIAU SYSTÈME (`LongPressVeil`, décision porteur
-        // #11222) : la même loi que l'aperçu d'une conversation, l'aperçu d'une
-        // pièce et le web. La lueur radiale de l'accent se pose au-dessus,
+        // Le voile commun (`LongPressVeil`, #11222), au poids LÉGER (#25182) :
+        // la même loi que l'aperçu d'une conversation — on lit le fil au
+        // travers, que l'hôte floute de quelques points. La lueur radiale de l'accent se pose au-dessus,
         // sans capter le toucher — elle n'est pas le voile, elle teinte la scène.
         ZStack {
-            LongPressVeil(visibility: isVisible ? 1 : 0, onDismiss: dismiss)
+            LongPressVeil(visibility: isVisible ? 1 : 0, weight: MessageMenuVeil.weight, onDismiss: dismiss)
 
             RadialGradient(
                 colors: [
@@ -788,9 +685,8 @@ struct MessageOverlayMenu: View {
 
     // MARK: - Dismiss
 
-    private func dismiss() {
+    func dismiss() {
         guard isVisible else { return }
-        HapticFeedback.light()
         // Sortie : l'overlay se retracte vers le coin natif de la bulle ;
         // un fondu sous « Réduire les animations ». La cascade d'entree des
         // emojis n'a pas de symetrique a la sortie (le composant partage gere
@@ -804,7 +700,6 @@ struct MessageOverlayMenu: View {
             isPresented = false
         }
     }
-
 }
 
 private struct ShownAndTouchable: ViewModifier {

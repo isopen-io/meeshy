@@ -92,14 +92,10 @@ struct ProfileLinksFace<Interlude: View>: View {
 
     private func loadAll() async {
         async let created: Void = links.load()
-        async let mine: Void = loadAddresses()
+        let addressStore = showsAddresses ? addresses : nil
+        async let mine: Void? = addressStore?.load()
         async let counted: Void = visits.load(ownerId: user?.id, link: profileLink)
         _ = await (created, mine, counted)
-    }
-
-    private func loadAddresses() async {
-        guard showsAddresses else { return }
-        await addresses.load()
     }
 
     // MARK: - Mon lien de profil

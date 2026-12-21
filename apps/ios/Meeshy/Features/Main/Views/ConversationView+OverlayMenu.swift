@@ -43,11 +43,8 @@ struct ConversationOverlayMenu: View {
             isPresented: $overlayState.showOverlayMenu,
             // #11214 — la fabrique unique : les verdicts de la loi partagée.
             menuContext: MessageMenuContext.make(message: msg, viewModel: viewModel, authority: authority),
-            onCopy: {
-                // Prisme : copie ce que la bulle AFFICHE, drapeau basculé compris (#11233).
-                guard MessageExitTransport.copyDisplayed(msg, in: viewModel) else { return }
-                HapticFeedback.success()
-            },
+            // Prisme : copie ce que la bulle AFFICHE, drapeau basculé compris (#11233) ; un sticker part en image (#23150).
+            onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
             onEdit: { actions.beginEdit(msg) },
             onReply: { actions.reply(msg) },
             onRetry: { Task { await viewModel.retryMessage(messageId: msg.id) } },
@@ -63,16 +60,21 @@ struct ConversationOverlayMenu: View {
                 // que pour un message à exactement UN attachment.
                 if MessageExitTransport.save(msg, through: mediaSaveCoordinator) { HapticFeedback.light() }
             },
+            onKeepInKernel: {
+                if MessageExitTransport.keepInKernel(msg, through: mediaSaveCoordinator) { HapticFeedback.light() }
+            },
             onCompose: {
                 // L'overlay ne monte rien : il rend la main. Le même état
                 // que le second déclencheur, un seul chemin de présentation.
                 actions.compose(msg)
             },
+            onPostIt: { actions.postIt(msg) },
             onSelect: { actions.beginSelection(msg.id) },
             // « Supprimer » à un geste (#12625) : `requestDeleteMessage`
             // abandonne un envoi raté tout de suite et ouvre, sinon, la
             // confirmation des verdicts (pour tous / retirer / pour moi).
             onDelete: { actions.requestDelete(msg.id) },
+            onTranslateOnDevice: { [viewModel, id = msg.id] in Task { await DeviceTranslationRequesters.shared.request(messageId: id, in: viewModel) } },
             isDirect: isDirect,
             preferredTranslation: UnencryptedMessageGate.preferredTranslation(of: msg, in: viewModel),
             mentionDisplayNames: viewModel.mentionDisplayNames,

@@ -28,12 +28,16 @@ import me.meeshy.sdk.model.CommunityJoinOutcome
 import me.meeshy.sdk.model.CommunityJoinRefusal
 import me.meeshy.sdk.model.CommunityLoadFailure
 import me.meeshy.sdk.model.CommunityMembership
+import me.meeshy.sdk.model.CommunityPaging
 import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.model.joinDeclinedUntil
 import me.meeshy.sdk.model.toCommunity
+import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.net.toContentFetchFailure
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.sdk.theme.displayTitle
 import java.time.Instant
 import javax.inject.Inject
@@ -55,6 +59,9 @@ data class CommunityDetailUiState(
     val access: CommunityAccess? = null,
     val appearance: CommunityAppearance? = null,
     val channels: List<CommunityChannelRow> = emptyList(),
+    /** La passerelle a d'autres conversations au-delà de celles lues (#13251) : la liste demande la page suivante. */
+    val hasMoreChannels: Boolean = false,
+    val isLoadingMoreChannels: Boolean = false,
     val tab: CommunityDetailTab = CommunityDetailTab.CHANNELS,
     val isLoading: Boolean = true,
     val failure: CommunityLoadFailure? = null,
@@ -72,12 +79,20 @@ data class CommunityDetailUiState(
     val joinLinkPaused: Boolean = false,
     /** Le lecteur est arrivé par l'adresse partagée (`?via=link`, #20332). */
     val arrivesThroughLink: Boolean = false,
+    /** Un signalement de la communauté est en route (#21976) : le second toucher ne le renvoie pas. */
+    val isReporting: Boolean = false,
 ) {
     /**
      * La pause se dit AVANT le geste, et seulement à qui arrive par le lien : une communauté publique reste
      * joignable par sa fiche (miroir `CommunityDetailViewModel.linkArrivalPaused` iOS).
      */
     val linkArrivalPaused: Boolean get() = arrivesThroughLink && joinLinkPaused && access?.isMember != true
+
+    /** L'accent de l'en-tête : la couleur choisie sur cet appareil, sinon celle que le nom dérive — jamais un indigo d'attente. */
+    val headerAccentHex: String? get() = appearance?.color ?: community?.let { DynamicColorGenerator.colorForName(it.name) }
+
+    /** L'emoji choisi pour la communauté, posé en coin de sa bannière (iOS `CommunityEmojiMark`). */
+    val headerEmoji: String? get() = appearance?.emoji?.takeIf { it.isNotBlank() }
 
     val showSkeleton: Boolean get() = community == null && isLoading
     val showError: Boolean get() = community == null && !isLoading && failure != null
@@ -88,6 +103,15 @@ sealed interface CommunityDetailEffect {
     data object Left : CommunityDetailEffect
     data object Joined : CommunityDetailEffect
     data object ActionFailed : CommunityDetailEffect
+
+    /** Le signalement est parti (#21976). */
+    data object Reported : CommunityDetailEffect
+
+    /** La passerelle ne trouve pas la communauté (404) : « introuvable », sans dire pourquoi (#21973). */
+    data object ReportUnreachable : CommunityDetailEffect
+
+    /** Le signalement n'est pas parti (réseau, serveur, session absente). */
+    data object ReportFailed : CommunityDetailEffect
 }
 
 /**
@@ -102,6 +126,7 @@ class CommunityDetailViewModel @Inject constructor(
     private val repository: CommunityRepository,
     private val session: SessionRepository,
     private val appearanceStore: CommunityAppearanceStore,
+    private val reports: ReportRepository,
 ) : ViewModel() {
 
     val communityId: String = checkNotNull(savedStateHandle[COMMUNITY_ID_ARG])
@@ -118,6 +143,11 @@ class CommunityDetailViewModel @Inject constructor(
     private var channelsJob: Job? = null
     private var appearanceJob: Job? = null
 
+    private var firstChannels: List<ApiConversation> = emptyList()
+    private var moreChannels: List<ApiConversation> = emptyList()
+    private var channelsHaveMore = false
+    private var channelsPagingStalled = false
+
     init {
         observeDetail()
     }
@@ -128,6 +158,32 @@ class CommunityDetailViewModel @Inject constructor(
     }
 
     fun selectTab(tab: CommunityDetailTab) = _state.update { it.copy(tab = tab) }
+
+    /**
+     * La page suivante des conversations (#13251) : la passerelle pagine `communities/:id/conversations`,
+     * la première page vient du cache, les suivantes s'ajoutent sans doublon. Un échec garde ce qui est
+     * lu et cesse de demander jusqu'à la prochaine lecture de la première page — jamais une boucle hors ligne.
+     */
+    fun loadMoreChannels() {
+        val current = _state.value
+        if (!current.hasMoreChannels || current.isLoadingMoreChannels) return
+        _state.update { it.copy(isLoadingMoreChannels = true) }
+        viewModelScope.launch {
+            val offset = mergedChannels().size
+            when (val result = repository.getConversationsPaged(communityId, offset = offset, limit = CommunityPaging.CHANNEL_PAGE_SIZE)) {
+                is NetworkResult.Success -> {
+                    moreChannels = CommunityPaging.merge(moreChannels, result.data.data, append = true) { it.id }
+                    channelsHaveMore = result.data.pagination?.hasMore ?: false
+                }
+                is NetworkResult.Failure -> {
+                    channelsHaveMore = false
+                    channelsPagingStalled = true
+                }
+            }
+            _state.update { it.copy(isLoadingMoreChannels = false) }
+            publishChannels()
+        }
+    }
 
     /** Les channels ou la fiche ont changé côté serveur (channel ajouté, réglages) : relire les deux. */
     fun reload() {
@@ -219,6 +275,26 @@ class CommunityDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Signaler la communauté (#21976) — une action EN LIGNE, comme tout signalement : l'accusé ou l'erreur se
+     * disent à l'instant, rien ne part plus tard d'une file. Un 404 ne dit que « introuvable ».
+     */
+    fun report(reason: ReportReason, details: String?) {
+        val before = _state.value
+        if (before.isReporting || before.access?.canReport != true) return
+        _state.update { it.copy(isReporting = true) }
+        viewModelScope.launch {
+            val effect = when (val result = reports.reportCommunity(communityId, reason, details)) {
+                is NetworkResult.Success -> CommunityDetailEffect.Reported
+                is NetworkResult.Failure ->
+                    if (result.error.httpStatus == 404) CommunityDetailEffect.ReportUnreachable else CommunityDetailEffect.ReportFailed
+                null -> CommunityDetailEffect.ReportFailed
+            }
+            _state.update { it.copy(isReporting = false) }
+            _effects.send(effect)
+        }
+    }
+
     private fun observeDetail() {
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
@@ -238,7 +314,13 @@ class CommunityDetailViewModel @Inject constructor(
         val failure = CommunityLoadFailure.of(cause)
         if (failure == CommunityLoadFailure.REFUSED) {
             channelsJob?.cancel()
-            _state.update { it.copy(community = null, access = null, channels = emptyList(), isLoading = false, failure = failure) }
+            firstChannels = emptyList()
+            moreChannels = emptyList()
+            channelsHaveMore = false
+            channelsPagingStalled = false
+            _state.update {
+                it.copy(community = null, access = null, channels = emptyList(), hasMoreChannels = false, isLoading = false, failure = failure)
+            }
             viewModelScope.launch {
                 cache.forget(communityId)
                 cache.refreshList()
@@ -281,10 +363,25 @@ class CommunityDetailViewModel @Inject constructor(
         if (channelsJob?.isActive == true) return
         channelsJob = viewModelScope.launch {
             cache.channels(communityId).collect { result ->
-                val rows = result.valueOrNull?.map(::toRow) ?: return@collect
-                _state.update { it.copy(channels = rows) }
+                val page = result.valueOrNull ?: return@collect
+                firstChannels = page
+                channelsHaveMore = when {
+                    moreChannels.isEmpty() -> page.size >= CommunityPaging.CHANNEL_PAGE_SIZE
+                    channelsPagingStalled -> true
+                    else -> channelsHaveMore
+                }
+                channelsPagingStalled = false
+                publishChannels()
             }
         }
+    }
+
+    private fun mergedChannels(): List<ApiConversation> =
+        CommunityPaging.merge(firstChannels, moreChannels, append = true) { it.id }
+
+    private fun publishChannels() {
+        val rows = mergedChannels().map(::toRow)
+        _state.update { it.copy(channels = rows, hasMoreChannels = channelsHaveMore) }
     }
 
     private fun toRow(conversation: ApiConversation) = CommunityChannelRow(

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_display_language">Langue d\'affichage</string>
-    <string name="settings_regional_language_search">Rechercher une langue</string>
-    <string name="settings_regional_language_empty">Aucune langue ne correspond à votre recherche</string>
     <string name="settings_notif_show_preview">Aperçu des messages</string>
     <string name="settings_notif_badge_enabled">Badge de l\'application</string>
     <string name="settings_dnd_start">De</string>
@@ -63,7 +61,6 @@
     <!-- Export de données (RGPD) -->
     <string name="data_export_format_json">JSON</string>
     <string name="data_export_format_csv">CSV</string>
-    <string name="data_export_content_profile">Profil (toujours inclus)</string>
     <string name="data_export_ready_title">Export prêt</string>
 
     <!-- Media cache management -->

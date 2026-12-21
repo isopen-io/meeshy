@@ -13,12 +13,12 @@ import MeeshyUI
 /// bandeau de langues + sauvegarde) est ainsi la même partout.
 struct AudioFullscreenSource: Identifiable {
     let id: String                       // attachment.id
-    let attachment: MessageAttachment
-    let transcription: MessageTranscription?
+    @Indirect var attachment: MessageAttachment
+    @Indirect var transcription: MessageTranscription?
     let translatedAudios: [MessageTranslatedAudio]
     let originalLanguage: String
     let caption: String
-    let author: ProfileSheetUser
+    @Indirect var author: ProfileSheetUser
     let createdAt: Date
     /// Renseigné uniquement en conversation — permet de scroller vers le
     /// message d'origine à la fermeture. `nil` pour feed/commentaire/réel/post.
@@ -250,7 +250,6 @@ struct AudioFullscreenView: View {
                     else { return }
                     if currentIndex != newIdx {
                         currentIndex = newIdx
-                        HapticFeedback.light()
                         // La rangée d'émojis et la barre visaient la pièce
                         // qu'on regardait ; l'immersion, elle, reste. Rien
                         // d'ouvert ⇒ rien à animer pendant que la page glisse.

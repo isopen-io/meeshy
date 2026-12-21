@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type SyntheticEvent } from 'react';
+import { lazy, Suspense, useId, useState, type CSSProperties, type SyntheticEvent } from 'react';
 
 import type { FeedCardText } from '@/lib/feed/card-model';
 import { collapseCaption } from '@/lib/feed/text';
@@ -6,14 +6,81 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 import { PrismPastille } from './message-blocks';
-import { ViewerCaption } from './viewer-caption';
+import { mayCarryLink, ViewerCaption } from './viewer-caption';
+
+/**
+ * La carte d'un contenu cité dans la légende (#19363) — chargée à la demande,
+ * comme celle d'une story : seule une légende qui porte une adresse paie le
+ * module, et le chunk des réels garde son plafond.
+ */
+const CaptionWithContentCard = lazy(() => import('./caption-content-card').then((m) => ({ default: m.CaptionWithContentCard })));
 
 const stop = (event: SyntheticEvent): void => event.stopPropagation();
 const HALT = { onPointerDown: stop, onPointerUp: stop } as const;
 
 const CLAMPED = (lines: number): CSSProperties => ({ display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
 
+type CaptionLook = {
+  readonly mentions?: readonly string[] | undefined;
+  readonly language: InterfaceLanguage;
+  readonly expandable: boolean;
+  readonly clampLines?: number;
+  readonly className: string;
+  readonly ink: string;
+};
+
+/**
+ * LA LÉGENDE D'UN RÉEL — dans le lecteur comme sur la carte du fil. `contentCard`
+ * (le lecteur seul) : le lien d'un contenu Meeshy écrit dans la légende devient
+ * sa carte sous elle, et son adresse quitte le texte lu (décision #21305) ; le
+ * réel ne se cite pas lui-même. La légende et la carte se posent dans la
+ * colonne du chrome, sans cadre de plus : une légende qui porte une adresse se
+ * dispose comme une autre.
+ */
 export function ReelCaption({
+  text,
+  contentCard,
+  ...look
+}: CaptionLook & {
+  readonly text: FeedCardText;
+  readonly contentCard?: { readonly excludePostId: string } | undefined;
+}) {
+  const [showingOriginal, setShowingOriginal] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const captionId = useId();
+  const read = showingOriginal ? { full: text.original, language: text.originalLanguage } : { full: text.full, language: text.language };
+  const body = (full: string) => (
+    <ReelCaptionBody
+      {...look}
+      full={full}
+      readLanguage={read.language}
+      text={text}
+      captionId={captionId}
+      expanded={expanded}
+      onExpand={() => setExpanded(!expanded)}
+      showingOriginal={showingOriginal}
+      onToggleOriginal={() => setShowingOriginal(!showingOriginal)}
+    />
+  );
+  if (contentCard === undefined || !mayCarryLink(text.original)) return body(read.full);
+  return (
+    <Suspense fallback={body(read.full)}>
+      <CaptionWithContentCard
+        linkSource={text.original}
+        served={read.full}
+        trackingLinks={text.trackingLinks}
+        excludePostId={contentCard.excludePostId}
+        cardProbe={{ 'data-reel-content-card': '' }}
+      >
+        {body}
+      </CaptionWithContentCard>
+    </Suspense>
+  );
+}
+
+function ReelCaptionBody({
+  full,
+  readLanguage,
   text,
   mentions,
   language,
@@ -21,21 +88,23 @@ export function ReelCaption({
   clampLines,
   className,
   ink,
-}: {
+  captionId,
+  expanded,
+  onExpand,
+  showingOriginal,
+  onToggleOriginal,
+}: CaptionLook & {
+  readonly full: string;
+  readonly readLanguage: string;
   readonly text: FeedCardText;
-  readonly mentions?: readonly string[] | undefined;
-  readonly language: InterfaceLanguage;
-  readonly expandable: boolean;
-  readonly clampLines?: number;
-  readonly className: string;
-  readonly ink: string;
+  readonly captionId: string;
+  readonly expanded: boolean;
+  readonly onExpand: () => void;
+  readonly showingOriginal: boolean;
+  readonly onToggleOriginal: () => void;
 }) {
-  const [showingOriginal, setShowingOriginal] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const captionId = useId();
-  const read = showingOriginal ? { full: text.original, language: text.originalLanguage } : { full: text.full, language: text.language };
-  const collapse = expandable ? collapseCaption(read.full) : { head: read.full, collapsed: false };
-  const shown = collapse.collapsed && !expanded ? collapse.head : read.full;
+  const collapse = expandable ? collapseCaption(full) : { head: full, collapsed: false };
+  const shown = collapse.collapsed && !expanded ? collapse.head : full;
   const unfolded = collapse.collapsed && expanded;
 
   return (
@@ -54,7 +123,7 @@ export function ReelCaption({
             trackingLinks={text.trackingLinks}
             hashtags
             mentions={mentions}
-            lang={read.language}
+            lang={readLanguage}
             className={className}
             style={{ color: ink, ...(clampLines === undefined ? {} : CLAMPED(clampLines)) }}
           />
@@ -66,7 +135,7 @@ export function ReelCaption({
             active={showingOriginal ? text.originalLanguage : null}
             language={language}
             subject="post"
-            onToggle={() => setShowingOriginal(!showingOriginal)}
+            onToggle={onToggleOriginal}
           />
         </span>
       </div>
@@ -78,7 +147,7 @@ export function ReelCaption({
           aria-controls={captionId}
           onClick={(event) => {
             event.stopPropagation();
-            setExpanded(!expanded);
+            onExpand();
           }}
           {...HALT}
           className="pointer-events-auto rounded-chip text-start text-check font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"

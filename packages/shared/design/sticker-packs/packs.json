@@ -1,0 +1,4049 @@
+[
+  {
+    "slug": "mee-emotions",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 3,
+    "order": 0,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "12d4ff0771d09893.webp",
+      "bytes": 12188,
+      "sha256": "12d4ff0771d0989379c8c87b7014089764587ad47e448b7e39df47a21b49883f"
+    },
+    "preview": null,
+    "contract": {
+      "src": "174ebfe8b933ce29.json",
+      "bytes": 50955,
+      "sha256": "174ebfe8b933ce29dfec47f9830e5e524dcd596ec1b13386146e482844927eaa"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 356204,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Mee · émotions",
+        "description": "Les humeurs et les gestes de Mee, le colibri de Meeshy."
+      },
+      "en": {
+        "name": "Mee · emotions",
+        "description": "The moods and gestures of Mee, Meeshy's hummingbird."
+      },
+      "es": {
+        "name": "Mee · emociones",
+        "description": "Los estados de ánimo y los gestos de Mee, el colibrí de Meeshy."
+      },
+      "pt": {
+        "name": "Mee · emoções",
+        "description": "Os humores e os gestos de Mee, o beija-flor do Meeshy."
+      },
+      "de": {
+        "name": "Mee · Gefühle",
+        "description": "Die Launen und Gesten von Mee, dem Kolibri von Meeshy."
+      },
+      "it": {
+        "name": "Mee · emozioni",
+        "description": "Gli stati d’animo e i gesti di Mee, il colibrì di Meeshy."
+      },
+      "ar": {
+        "name": "مي · مشاعر",
+        "description": "مزاجات مي وإيماءاته، طائر الطنان في Meeshy."
+      }
+    }
+  },
+  {
+    "slug": "mee-moments",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 3,
+    "order": 1,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "04c1bcfcf49dff27.webp",
+      "bytes": 10546,
+      "sha256": "04c1bcfcf49dff271060c7e74767830cdf870095ba4532f22009103826137c71"
+    },
+    "preview": null,
+    "contract": {
+      "src": "b0d8e4c1a8261a9f.json",
+      "bytes": 68949,
+      "sha256": "b0d8e4c1a8261a9fda0b8930e270a7d8031d90c25b0a22d1f0c9aa721057ade9"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 289359,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Moments de Mee",
+        "description": "Mee écrit ton lieu, ton message, ta météo et ton moment."
+      },
+      "en": {
+        "name": "Mee's moments",
+        "description": "Mee writes your place, your message, your weather and your moment."
+      },
+      "es": {
+        "name": "Momentos de Mee",
+        "description": "Mee escribe tu lugar, tu mensaje, tu tiempo y tu momento."
+      },
+      "pt": {
+        "name": "Momentos de Mee",
+        "description": "Mee escreve o teu lugar, a tua mensagem, o teu tempo e o teu momento."
+      },
+      "de": {
+        "name": "Mees Momente",
+        "description": "Mee schreibt deinen Ort, deine Nachricht, dein Wetter und deinen Moment."
+      },
+      "it": {
+        "name": "Momenti di Mee",
+        "description": "Mee scrive il tuo luogo, il tuo messaggio, il tuo meteo e il tuo momento."
+      },
+      "ar": {
+        "name": "لحظات مي",
+        "description": "مي يكتب مكانك ورسالتك وطقسك ولحظتك."
+      }
+    }
+  },
+  {
+    "slug": "meo-emotions",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 3,
+    "order": 2,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "ec3c140a73de3a89.webp",
+      "bytes": 9852,
+      "sha256": "ec3c140a73de3a89b98d317b27b5444dc8bfb2106cdf15ac2e27aa1c39147874"
+    },
+    "preview": null,
+    "contract": {
+      "src": "c114f04dcb976017.json",
+      "bytes": 50240,
+      "sha256": "c114f04dcb97601762b07bd90f500d6f939d1ebcb0fba08537c48520bc121aa5"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 350678,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Meo · émotions",
+        "description": "Les humeurs et les gestes de Meo, le complice de Mee."
+      },
+      "en": {
+        "name": "Meo · emotions",
+        "description": "The moods and gestures of Meo, Mee's partner in crime."
+      },
+      "es": {
+        "name": "Meo · emociones",
+        "description": "Los estados de ánimo y los gestos de Meo, el cómplice de Mee."
+      },
+      "pt": {
+        "name": "Meo · emoções",
+        "description": "Os humores e os gestos de Meo, o cúmplice de Mee."
+      },
+      "de": {
+        "name": "Meo · Gefühle",
+        "description": "Die Launen und Gesten von Meo, Mees Komplizen."
+      },
+      "it": {
+        "name": "Meo · emozioni",
+        "description": "Gli stati d’animo e i gesti di Meo, il complice di Mee."
+      },
+      "ar": {
+        "name": "ميو · مشاعر",
+        "description": "مزاجات ميو وإيماءاته، رفيق مي."
+      }
+    }
+  },
+  {
+    "slug": "meo-moments",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 3,
+    "order": 3,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "c2b3ca3d09f14a5e.webp",
+      "bytes": 12470,
+      "sha256": "c2b3ca3d09f14a5e52a5515317e18b50324fb962de6c142f4667ec02bf3d0255"
+    },
+    "preview": null,
+    "contract": {
+      "src": "c84aafb3d03a2f32.json",
+      "bytes": 68786,
+      "sha256": "c84aafb3d03a2f325c338b60091f087dac758522f1eaa492ec4a955050885f22"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 307730,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Moments de Meo",
+        "description": "Meo écrit ton lieu, ton message, ta météo et ton moment."
+      },
+      "en": {
+        "name": "Meo's moments",
+        "description": "Meo writes your place, your message, your weather and your moment."
+      },
+      "es": {
+        "name": "Momentos de Meo",
+        "description": "Meo escribe tu lugar, tu mensaje, tu tiempo y tu momento."
+      },
+      "pt": {
+        "name": "Momentos de Meo",
+        "description": "Meo escreve o teu lugar, a tua mensagem, o teu tempo e o teu momento."
+      },
+      "de": {
+        "name": "Meos Momente",
+        "description": "Meo schreibt deinen Ort, deine Nachricht, dein Wetter und deinen Moment."
+      },
+      "it": {
+        "name": "Momenti di Meo",
+        "description": "Meo scrive il tuo luogo, il tuo messaggio, il tuo meteo e il tuo momento."
+      },
+      "ar": {
+        "name": "لحظات ميو",
+        "description": "ميو يكتب مكانك ورسالتك وطقسك ولحظتك."
+      }
+    }
+  },
+  {
+    "slug": "mee-et-meo",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 4,
+    "order": 4,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "61e975422fe3b813.webp",
+      "bytes": 13272,
+      "sha256": "61e975422fe3b81361cb90cdce44fc7653688e70ba90b8534d7ef4d4f98aeb32"
+    },
+    "preview": null,
+    "contract": {
+      "src": "262c1b3afc4698ce.json",
+      "bytes": 66212,
+      "sha256": "262c1b3afc4698ce11fa5caf324dd34f91eda122ed6da8d1f5a209272b3eb897"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 580699,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Mee & Meo",
+        "description": "Les deux ensemble : câlins, chamailleries et fêtes à deux."
+      },
+      "en": {
+        "name": "Mee & Meo",
+        "description": "Both together: cuddles, squabbles and parties for two."
+      },
+      "es": {
+        "name": "Mee & Meo",
+        "description": "Los dos juntos: abrazos, peleítas y fiestas a dos."
+      },
+      "pt": {
+        "name": "Mee & Meo",
+        "description": "Os dois juntos: carinhos, brigas e festas a dois."
+      },
+      "de": {
+        "name": "Mee & Meo",
+        "description": "Beide zusammen: Kuscheln, Zankereien und Feste zu zweit."
+      },
+      "it": {
+        "name": "Mee & Meo",
+        "description": "Tutti e due insieme: coccole, battibecchi e feste in due."
+      },
+      "ar": {
+        "name": "Mee & Meo",
+        "description": "الاثنان معًا: عناق ومشاكسات واحتفالات لشخصين."
+      }
+    }
+  },
+  {
+    "slug": "animes",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 5,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "3b06e731cca8e433.webp",
+      "bytes": 13676,
+      "sha256": "3b06e731cca8e433494deb4cddee4ef2d36c684c91e27386747cf446096a98dc"
+    },
+    "preview": null,
+    "contract": {
+      "src": "829d072d41499c36.json",
+      "bytes": 82035,
+      "sha256": "829d072d41499c361f58328b990c7102181225dade8fde51765c1fe6d0ef929e"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 572193,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Animés",
+        "description": "Étreintes, arcs-en-ciel, comptes à rebours, trajets en direct, parler jeune et stickers à deux qui se complètent."
+      },
+      "en": {
+        "name": "Animated",
+        "description": "Hugs, rainbows, countdowns, live trips, youth slang and stickers for two that complete each other."
+      },
+      "es": {
+        "name": "Animados",
+        "description": "Abrazos, arcoíris, cuentas atrás, trayectos en directo, jerga joven y stickers a dos que se completan."
+      },
+      "pt": {
+        "name": "Animados",
+        "description": "Abraços, arco-íris, contagens regressivas, trajetos ao vivo, gírias jovens e stickers a dois que se completam."
+      },
+      "de": {
+        "name": "Animiert",
+        "description": "Umarmungen, Regenbögen, Countdowns, Fahrten live, Jugendsprache und Sticker zu zweit, die sich ergänzen."
+      },
+      "it": {
+        "name": "Animati",
+        "description": "Abbracci, arcobaleni, conti alla rovescia, tragitti in diretta, slang giovane e sticker a due che si completano."
+      },
+      "ar": {
+        "name": "متحركة",
+        "description": "عناق، أقواس قزح، عد تنازلي، رحلات مباشرة، لغة الشباب وملصقات لاثنين تكمل بعضها."
+      }
+    }
+  },
+  {
+    "slug": "langage-jeune",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 6,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "566be88d9070347d.webp",
+      "bytes": 15188,
+      "sha256": "566be88d9070347d95adb42e4826c5e6657e8bcb6045256b67be55af9646eace"
+    },
+    "preview": null,
+    "contract": {
+      "src": "d1dc43c9cad21fcb.json",
+      "bytes": 42650,
+      "sha256": "d1dc43c9cad21fcb2b8d7eb2af1a081042526aeee77411ad40e6ee66ad13ec13"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 4961393,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Langage jeune",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : les mots de la cour et des réseaux."
+      },
+      "en": {
+        "name": "Youth slang",
+        "description": "Drawn by hand, in felt pen, brush and spray: the words of the schoolyard and the feeds."
+      },
+      "es": {
+        "name": "Jerga joven",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: las palabras del patio y de las redes."
+      },
+      "pt": {
+        "name": "Gíria jovem",
+        "description": "Desenhados à mão, com marcador, pincel e spray: as palavras do recreio e das redes."
+      },
+      "de": {
+        "name": "Jugendsprache",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: die Wörter vom Schulhof und aus den Feeds."
+      },
+      "it": {
+        "name": "Slang giovane",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: le parole del cortile e dei social."
+      },
+      "ar": {
+        "name": "لغة الشباب",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: كلمات الساحة ومواقع التواصل."
+      }
+    }
+  },
+  {
+    "slug": "amis",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 7,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "7d484a86fca31e2c.webp",
+      "bytes": 16866,
+      "sha256": "7d484a86fca31e2c9666eb1a926d3198f7e4de91b9aa8e35da4f203e187c5f32"
+    },
+    "preview": null,
+    "contract": {
+      "src": "bbe8522eb1a02e6f.json",
+      "bytes": 43671,
+      "sha256": "bbe8522eb1a02e6fd3f246c358f6fceaedb7c28a37c642c8c2076c9989fd8863"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1548221,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Amis et fratrie",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : les potes, les frères et les sœurs."
+      },
+      "en": {
+        "name": "Friends and siblings",
+        "description": "Drawn by hand, in felt pen, brush and spray: mates, brothers and sisters."
+      },
+      "es": {
+        "name": "Amigos y hermanos",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: los colegas, los hermanos y las hermanas."
+      },
+      "pt": {
+        "name": "Amigos e irmãos",
+        "description": "Desenhados à mão, com marcador, pincel e spray: os amigos, os irmãos e as irmãs."
+      },
+      "de": {
+        "name": "Freunde und Geschwister",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Kumpels, Brüder und Schwestern."
+      },
+      "it": {
+        "name": "Amici e fratelli",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: gli amici, i fratelli e le sorelle."
+      },
+      "ar": {
+        "name": "أصدقاء وإخوة",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الرفاق والإخوة والأخوات."
+      }
+    }
+  },
+  {
+    "slug": "amour",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 8,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "b64df64c84a2d872.webp",
+      "bytes": 9636,
+      "sha256": "b64df64c84a2d872b190d6d0ef5770cfa691589492bdf485ce9cf57032eca00c"
+    },
+    "preview": null,
+    "contract": {
+      "src": "06247cb80d6b6fb1.json",
+      "bytes": 46704,
+      "sha256": "06247cb80d6b6fb113ee58396954b2b310f55bda6705fda7e27e18380ab48b45"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 13013259,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Amour",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : cœurs, déclarations et je t’aime."
+      },
+      "en": {
+        "name": "Love",
+        "description": "Drawn by hand, in felt pen, brush and spray: hearts, declarations and I love you."
+      },
+      "es": {
+        "name": "Amor",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: corazones, declaraciones y te quiero."
+      },
+      "pt": {
+        "name": "Amor",
+        "description": "Desenhados à mão, com marcador, pincel e spray: corações, declarações e amo-te."
+      },
+      "de": {
+        "name": "Liebe",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Herzen, Liebeserklärungen und Ich liebe dich."
+      },
+      "it": {
+        "name": "Amore",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: cuori, dichiarazioni e ti amo."
+      },
+      "ar": {
+        "name": "حب",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: قلوب واعترافات وأحبك."
+      }
+    }
+  },
+  {
+    "slug": "couple",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 9,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "2a4e58fb551ee576.webp",
+      "bytes": 8190,
+      "sha256": "2a4e58fb551ee576452b4881f2ef7d33b60a0397d5a53d1c794a454821a9db3e"
+    },
+    "preview": null,
+    "contract": {
+      "src": "316cd42062def0fd.json",
+      "bytes": 50692,
+      "sha256": "316cd42062def0fd26f6caf1bf0f52df7935f9550b74c1239b6b3e3be93084ec"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 8213009,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Couple et tendresse",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : la vie à deux, les câlins et les clins d’œil."
+      },
+      "en": {
+        "name": "Couples and tenderness",
+        "description": "Drawn by hand, in felt pen, brush and spray: life as a couple, cuddles and winks."
+      },
+      "es": {
+        "name": "Pareja y ternura",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: la vida en pareja, los abrazos y los guiños."
+      },
+      "pt": {
+        "name": "Casal e ternura",
+        "description": "Desenhados à mão, com marcador, pincel e spray: a vida a dois, os carinhos e as piscadelas."
+      },
+      "de": {
+        "name": "Paare und Zärtlichkeit",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: das Leben zu zweit, Kuscheln und Augenzwinkern."
+      },
+      "it": {
+        "name": "Coppia e tenerezza",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: la vita in due, le coccole e gli ammiccamenti."
+      },
+      "ar": {
+        "name": "الثنائي والحنان",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الحياة الثنائية والعناق والغمزات."
+      }
+    }
+  },
+  {
+    "slug": "famille",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 10,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "c67aa6c0f0f6c1f4.webp",
+      "bytes": 7750,
+      "sha256": "c67aa6c0f0f6c1f403447184cd3329d053ad79530165a330b5c9b836ea45e089"
+    },
+    "preview": null,
+    "contract": {
+      "src": "54433de0d2b6b66f.json",
+      "bytes": 40699,
+      "sha256": "54433de0d2b6b66f12079a88be1de0a04d722bdf5364a3e8fec5bc193ade7f9e"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 986597,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Famille",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : parents et enfants."
+      },
+      "en": {
+        "name": "Family",
+        "description": "Drawn by hand, in felt pen, brush and spray: parents and children."
+      },
+      "es": {
+        "name": "Familia",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: padres e hijos."
+      },
+      "pt": {
+        "name": "Família",
+        "description": "Desenhados à mão, com marcador, pincel e spray: pais e filhos."
+      },
+      "de": {
+        "name": "Familie",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Eltern und Kinder."
+      },
+      "it": {
+        "name": "Famiglia",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: genitori e figli."
+      },
+      "ar": {
+        "name": "العائلة",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الآباء والأبناء."
+      }
+    }
+  },
+  {
+    "slug": "travail",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 11,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "48bb2272dea045c5.webp",
+      "bytes": 6982,
+      "sha256": "48bb2272dea045c542e8fe04ba534188ce8ce5450d17162955c7c383651462a8"
+    },
+    "preview": null,
+    "contract": {
+      "src": "ede970bf3d9dcea4.json",
+      "bytes": 39972,
+      "sha256": "ede970bf3d9dcea4ae876ad6a4aa97406740278f275676cbc74c27618d1f8d8c"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1652990,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Au travail",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : le bureau, les réunions et le chef."
+      },
+      "en": {
+        "name": "At work",
+        "description": "Drawn by hand, in felt pen, brush and spray: the office, meetings and the boss."
+      },
+      "es": {
+        "name": "En el trabajo",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: la oficina, las reuniones y el jefe."
+      },
+      "pt": {
+        "name": "No trabalho",
+        "description": "Desenhados à mão, com marcador, pincel e spray: o escritório, as reuniões e o chefe."
+      },
+      "de": {
+        "name": "Bei der Arbeit",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: das Büro, die Meetings und der Chef."
+      },
+      "it": {
+        "name": "Al lavoro",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: l’ufficio, le riunioni e il capo."
+      },
+      "ar": {
+        "name": "في العمل",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: المكتب والاجتماعات والمدير."
+      }
+    }
+  },
+  {
+    "slug": "metiers",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 12,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "11b2afc14d718fa4.webp",
+      "bytes": 9430,
+      "sha256": "11b2afc14d718fa407a84eb2da8295e4ad9093d42922125648642d747770f6b6"
+    },
+    "preview": null,
+    "contract": {
+      "src": "d86afc8ccb819639.json",
+      "bytes": 38823,
+      "sha256": "d86afc8ccb81963960214836f70b869f1a9a7e92523651ec72c3c823a4ef0d0d"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2729738,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Métiers",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : ingénieurs, médecins et avocats."
+      },
+      "en": {
+        "name": "Jobs",
+        "description": "Drawn by hand, in felt pen, brush and spray: engineers, doctors and lawyers."
+      },
+      "es": {
+        "name": "Oficios",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: ingenieros, médicos y abogados."
+      },
+      "pt": {
+        "name": "Profissões",
+        "description": "Desenhados à mão, com marcador, pincel e spray: engenheiros, médicos e advogados."
+      },
+      "de": {
+        "name": "Berufe",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Ingenieure, Ärzte und Anwälte."
+      },
+      "it": {
+        "name": "Mestieri",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: ingegneri, medici e avvocati."
+      },
+      "ar": {
+        "name": "مهن",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: مهندسون وأطباء ومحامون."
+      }
+    }
+  },
+  {
+    "slug": "metiers-route",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 13,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "9a572af2ac146c07.webp",
+      "bytes": 10240,
+      "sha256": "9a572af2ac146c07a1621e0d7bcc5fa9a42deca8b685611013365096aa42ac06"
+    },
+    "preview": null,
+    "contract": {
+      "src": "ee8cdcf469f37f76.json",
+      "bytes": 31016,
+      "sha256": "ee8cdcf469f37f76f72825b561e792467753bb53b4f33a6abf233b73ad09d8e8"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 534367,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Métiers de la route et du ciel",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : pilotes, conducteurs et gens du voyage."
+      },
+      "en": {
+        "name": "Road and sky jobs",
+        "description": "Drawn by hand, in felt pen, brush and spray: pilots, drivers and people on the move."
+      },
+      "es": {
+        "name": "Oficios de la carretera y del cielo",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: pilotos, conductores y gente en ruta."
+      },
+      "pt": {
+        "name": "Profissões da estrada e do céu",
+        "description": "Desenhados à mão, com marcador, pincel e spray: pilotos, motoristas e gente em viagem."
+      },
+      "de": {
+        "name": "Berufe auf Straße und am Himmel",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Piloten, Fahrer und Menschen unterwegs."
+      },
+      "it": {
+        "name": "Mestieri della strada e del cielo",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: piloti, autisti e gente in viaggio."
+      },
+      "ar": {
+        "name": "مهن الطريق والسماء",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: طيارون وسائقون وأهل الترحال."
+      }
+    }
+  },
+  {
+    "slug": "ecole",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 14,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "3a434063decb4cd1.webp",
+      "bytes": 10526,
+      "sha256": "3a434063decb4cd1a1cd504842f3355869d7c2137143d8c178465de3f2033f7d"
+    },
+    "preview": null,
+    "contract": {
+      "src": "8f3bccc9600e04b6.json",
+      "bytes": 29604,
+      "sha256": "8f3bccc9600e04b63accda426386e30197d69d344b35b7a8b6d49aa50ae5be9b"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 709630,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "École et études",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : les élèves, les étudiants et les examens."
+      },
+      "en": {
+        "name": "School and studies",
+        "description": "Drawn by hand, in felt pen, brush and spray: pupils, students and exams."
+      },
+      "es": {
+        "name": "Escuela y estudios",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: alumnos, estudiantes y exámenes."
+      },
+      "pt": {
+        "name": "Escola e estudos",
+        "description": "Desenhados à mão, com marcador, pincel e spray: alunos, estudantes e exames."
+      },
+      "de": {
+        "name": "Schule und Studium",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Schüler, Studierende und Prüfungen."
+      },
+      "it": {
+        "name": "Scuola e studi",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: alunni, studenti ed esami."
+      },
+      "ar": {
+        "name": "المدرسة والدراسة",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: التلاميذ والطلاب والامتحانات."
+      }
+    }
+  },
+  {
+    "slug": "ras-le-bol",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 15,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "6754215635afbb93.webp",
+      "bytes": 11896,
+      "sha256": "6754215635afbb939b54c13efd76a23df419d0541242078d86a21f7996c59e6c"
+    },
+    "preview": null,
+    "contract": {
+      "src": "2d78a8852ecb9249.json",
+      "bytes": 45874,
+      "sha256": "2d78a8852ecb9249335fbb5454de43f1f329ef0ff9b80411bd40a0eefdc4b589"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1179655,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Ras-le-bol",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : le stress et l’agacement."
+      },
+      "en": {
+        "name": "Fed up",
+        "description": "Drawn by hand, in felt pen, brush and spray: stress and annoyance."
+      },
+      "es": {
+        "name": "Harto",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: el estrés y el fastidio."
+      },
+      "pt": {
+        "name": "Farto",
+        "description": "Desenhados à mão, com marcador, pincel e spray: o stress e a irritação."
+      },
+      "de": {
+        "name": "Die Nase voll",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Stress und Genervtsein."
+      },
+      "it": {
+        "name": "Che barba",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: lo stress e il fastidio."
+      },
+      "ar": {
+        "name": "طفح الكيل",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: التوتر والضيق."
+      }
+    }
+  },
+  {
+    "slug": "bouderie",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 16,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "f57305f94c4b9d75.webp",
+      "bytes": 11644,
+      "sha256": "f57305f94c4b9d75e5339ced3474007e6bfecc65d079712572c877800a425856"
+    },
+    "preview": null,
+    "contract": {
+      "src": "f27195d5c281d594.json",
+      "bytes": 42552,
+      "sha256": "f27195d5c281d594b8ac05e41d3f94c50b0a7600c89625abe5d546499baacccc"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 3351713,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Bouderie et refus",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : bouder, dire non et tourner le dos."
+      },
+      "en": {
+        "name": "Sulks and refusals",
+        "description": "Drawn by hand, in felt pen, brush and spray: sulking, saying no and turning your back."
+      },
+      "es": {
+        "name": "Enfados y negativas",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: enfurruñarse, decir no y dar la espalda."
+      },
+      "pt": {
+        "name": "Amuos e recusas",
+        "description": "Desenhados à mão, com marcador, pincel e spray: amuar, dizer não e virar as costas."
+      },
+      "de": {
+        "name": "Schmollen und Absagen",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: schmollen, Nein sagen und den Rücken kehren."
+      },
+      "it": {
+        "name": "Bronci e rifiuti",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: tenere il broncio, dire di no e voltare le spalle."
+      },
+      "ar": {
+        "name": "زعل ورفض",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الزعل وقول لا وإدارة الظهر."
+      }
+    }
+  },
+  {
+    "slug": "aie",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 17,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "c22442d8112cf293.webp",
+      "bytes": 8930,
+      "sha256": "c22442d8112cf2938f3c9928e54a82b2c775caeb0918bed539f2bb0e724b8f58"
+    },
+    "preview": null,
+    "contract": {
+      "src": "b171affa158b32da.json",
+      "bytes": 45071,
+      "sha256": "b171affa158b32dad7b6768712cf4fd1a9a7bd002cd2b150364c7a3fc809c80d"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2484146,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Aïe et malaise",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : la douleur, la gêne et l’humour noir."
+      },
+      "en": {
+        "name": "Ouch and awkward",
+        "description": "Drawn by hand, in felt pen, brush and spray: pain, embarrassment and dark humour."
+      },
+      "es": {
+        "name": "Ay y qué apuro",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: el dolor, la vergüenza y el humor negro."
+      },
+      "pt": {
+        "name": "Ai e constrangimento",
+        "description": "Desenhados à mão, com marcador, pincel e spray: a dor, a vergonha e o humor negro."
+      },
+      "de": {
+        "name": "Autsch und peinlich",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Schmerz, Peinlichkeit und schwarzer Humor."
+      },
+      "it": {
+        "name": "Ahi e imbarazzo",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: il dolore, l’imbarazzo e l’umorismo nero."
+      },
+      "ar": {
+        "name": "آخ وإحراج",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الألم والحرج والكوميديا السوداء."
+      }
+    }
+  },
+  {
+    "slug": "defis",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 18,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "96db58d0b0ac5bf5.webp",
+      "bytes": 14718,
+      "sha256": "96db58d0b0ac5bf5db50670bb745fcda997052a40edc5cfe173580ef50fe4d69"
+    },
+    "preview": null,
+    "contract": {
+      "src": "20451265a5f2b39d.json",
+      "bytes": 52867,
+      "sha256": "20451265a5f2b39daadb900cf7617795188556d1b2f297e242c3a171c43c3790"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 3250104,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Défis, fierté, jalousie",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : relever le gant, bomber le torse et voir vert."
+      },
+      "en": {
+        "name": "Challenges, pride, jealousy",
+        "description": "Drawn by hand, in felt pen, brush and spray: taking up the gauntlet, puffing out your chest and turning green."
+      },
+      "es": {
+        "name": "Retos, orgullo, celos",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: recoger el guante, sacar pecho y morirse de envidia."
+      },
+      "pt": {
+        "name": "Desafios, orgulho, ciúme",
+        "description": "Desenhados à mão, com marcador, pincel e spray: aceitar o desafio, encher o peito e morrer de inveja."
+      },
+      "de": {
+        "name": "Herausforderung, Stolz, Eifersucht",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: den Fehdehandschuh aufnehmen, die Brust schwellen und grün vor Neid werden."
+      },
+      "it": {
+        "name": "Sfide, orgoglio, gelosia",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: raccogliere la sfida, gonfiare il petto e morire d’invidia."
+      },
+      "ar": {
+        "name": "تحدٍّ وفخر وغيرة",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: قبول التحدي والتباهي والغيرة."
+      }
+    }
+  },
+  {
+    "slug": "humour",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 19,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "90aa572578d1d5b1.webp",
+      "bytes": 10642,
+      "sha256": "90aa572578d1d5b17362ff0a1048a86946c5321e11ac7ffa45d976e7ad54c8ed"
+    },
+    "preview": null,
+    "contract": {
+      "src": "a271a20f8482b73f.json",
+      "bytes": 62284,
+      "sha256": "a271a20f8482b73f19911bebb17b3d8f9aff13c4a3cd5dd05e6efceaa0602bea"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1054646,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Humour",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : les fous rires, les têtes et les combos."
+      },
+      "en": {
+        "name": "Humour",
+        "description": "Drawn by hand, in felt pen, brush and spray: giggles, faces and combos."
+      },
+      "es": {
+        "name": "Humor",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: las carcajadas, las caras y los combos."
+      },
+      "pt": {
+        "name": "Humor",
+        "description": "Desenhados à mão, com marcador, pincel e spray: as gargalhadas, as caras e os combos."
+      },
+      "de": {
+        "name": "Humor",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Lachanfälle, Grimassen und Kombos."
+      },
+      "it": {
+        "name": "Umorismo",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: le risate, le facce e le combo."
+      },
+      "ar": {
+        "name": "فكاهة",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: نوبات ضحك ووجوه وتركيبات."
+      }
+    }
+  },
+  {
+    "slug": "mots-doux",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 20,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "6d0584f174e1c253.webp",
+      "bytes": 8238,
+      "sha256": "6d0584f174e1c253af9cf165bd763d321459efb3a70b686f0d51ffb262f4cbfe"
+    },
+    "preview": null,
+    "contract": {
+      "src": "9db4feb2dda02dd3.json",
+      "bytes": 53963,
+      "sha256": "9db4feb2dda02dd3182c41f6d1865f661bc63ca2ab433ef45148faa3e06b76bf"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 7858872,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Souvenirs et mots doux",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : la nostalgie, les saluts et le soutien."
+      },
+      "en": {
+        "name": "Memories and sweet words",
+        "description": "Drawn by hand, in felt pen, brush and spray: nostalgia, greetings and support."
+      },
+      "es": {
+        "name": "Recuerdos y palabras dulces",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: la nostalgia, los saludos y el apoyo."
+      },
+      "pt": {
+        "name": "Recordações e palavras doces",
+        "description": "Desenhados à mão, com marcador, pincel e spray: a nostalgia, as saudações e o apoio."
+      },
+      "de": {
+        "name": "Erinnerungen und liebe Worte",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Nostalgie, Grüße und Unterstützung."
+      },
+      "it": {
+        "name": "Ricordi e parole dolci",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: la nostalgia, i saluti e il sostegno."
+      },
+      "ar": {
+        "name": "ذكريات وكلمات لطيفة",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الحنين والتحيات والدعم."
+      }
+    }
+  },
+  {
+    "slug": "actu",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 21,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "c9bc839b24b207e6.webp",
+      "bytes": 18914,
+      "sha256": "c9bc839b24b207e60c39f12db08bfb59d65e9535bfd8de93178edf5ab82a3e59"
+    },
+    "preview": null,
+    "contract": {
+      "src": "0665718baec1d63a.json",
+      "bytes": 29017,
+      "sha256": "0665718baec1d63a852ff86670b0a09fe3d8a6eaee16d5c5baf9067237dd9619"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 453827,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Actu et quotidien",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : la politique, la bouffe et le temps qui passe."
+      },
+      "en": {
+        "name": "News and everyday life",
+        "description": "Drawn by hand, in felt pen, brush and spray: politics, food and time going by."
+      },
+      "es": {
+        "name": "Actualidad y día a día",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: la política, la comida y el tiempo que pasa."
+      },
+      "pt": {
+        "name": "Atualidade e dia a dia",
+        "description": "Desenhados à mão, com marcador, pincel e spray: a política, a comida e o tempo que passa."
+      },
+      "de": {
+        "name": "Aktuelles und Alltag",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Politik, Essen und die vergehende Zeit."
+      },
+      "it": {
+        "name": "Attualità e vita quotidiana",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: la politica, il cibo e il tempo che passa."
+      },
+      "ar": {
+        "name": "الأخبار والحياة اليومية",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: السياسة والطعام والوقت الذي يمضي."
+      }
+    }
+  },
+  {
+    "slug": "main-heure",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 22,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "58ee2122c5ce3bb6.webp",
+      "bytes": 10124,
+      "sha256": "58ee2122c5ce3bb646163d85aff186cd685e3b9cc82c7d269baceb85f1f9dc4f"
+    },
+    "preview": null,
+    "contract": {
+      "src": "19dedff7eb9bdb75.json",
+      "bytes": 69564,
+      "sha256": "19dedff7eb9bdb7501b912630be73212b68b91c41564dcef9e0a877a704ea379"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 3263439,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "L'heure à la main",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : l’heure, les durées et la batterie."
+      },
+      "en": {
+        "name": "Time by hand",
+        "description": "Drawn by hand, in felt pen, brush and spray: the time, durations and battery."
+      },
+      "es": {
+        "name": "La hora a mano",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: la hora, las duraciones y la batería."
+      },
+      "pt": {
+        "name": "As horas à mão",
+        "description": "Desenhados à mão, com marcador, pincel e spray: as horas, as durações e a bateria."
+      },
+      "de": {
+        "name": "Die Uhrzeit von Hand",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: die Uhrzeit, Dauern und der Akku."
+      },
+      "it": {
+        "name": "L'ora a mano",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: l’ora, le durate e la batteria."
+      },
+      "ar": {
+        "name": "الوقت باليد",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الساعة والمدد والبطارية."
+      }
+    }
+  },
+  {
+    "slug": "main-lieux",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 23,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "24d36efe4f7ed3ae.webp",
+      "bytes": 15950,
+      "sha256": "24d36efe4f7ed3aefb47f62c3fce45598dff97875aaa391bbbe363ecc1297dcb"
+    },
+    "preview": null,
+    "contract": {
+      "src": "f7fa93b9c297a36f.json",
+      "bytes": 73045,
+      "sha256": "f7fa93b9c297a36fa867a7c1c1a6e977a294278ae46b5b7876662e332f4208e4"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 547126,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Lieux à la main",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : où tu es, à quelle distance et devant quel monument."
+      },
+      "en": {
+        "name": "Places by hand",
+        "description": "Drawn by hand, in felt pen, brush and spray: where you are, how far and in front of which landmark."
+      },
+      "es": {
+        "name": "Lugares a mano",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: dónde estás, a qué distancia y ante qué monumento."
+      },
+      "pt": {
+        "name": "Lugares à mão",
+        "description": "Desenhados à mão, com marcador, pincel e spray: onde estás, a que distância e diante de que monumento."
+      },
+      "de": {
+        "name": "Orte von Hand",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: wo du bist, wie weit und vor welchem Wahrzeichen."
+      },
+      "it": {
+        "name": "Luoghi a mano",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: dove sei, a che distanza e davanti a quale monumento."
+      },
+      "ar": {
+        "name": "أماكن باليد",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: أين أنت وعلى أي مسافة وأمام أي معلم."
+      }
+    }
+  },
+  {
+    "slug": "main-meteo",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 24,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "1e41861e422f0b89.webp",
+      "bytes": 11014,
+      "sha256": "1e41861e422f0b896c988869782b483025a82d44941a11e18af7e2b3bc57c29a"
+    },
+    "preview": null,
+    "contract": {
+      "src": "ac95c0cf26b00cbb.json",
+      "bytes": 58185,
+      "sha256": "ac95c0cf26b00cbbb5d2043f7226e60e4b8e5980f28513a8a8e1f82ccf3c1c99"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 569659,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Météo à la main",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : le ciel, la température et la saison."
+      },
+      "en": {
+        "name": "Weather by hand",
+        "description": "Drawn by hand, in felt pen, brush and spray: the sky, temperature and season."
+      },
+      "es": {
+        "name": "El tiempo a mano",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: el cielo, la temperatura y la estación."
+      },
+      "pt": {
+        "name": "O tempo à mão",
+        "description": "Desenhados à mão, com marcador, pincel e spray: o céu, a temperatura e a estação."
+      },
+      "de": {
+        "name": "Wetter von Hand",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: der Himmel, die Temperatur und die Jahreszeit."
+      },
+      "it": {
+        "name": "Meteo a mano",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: il cielo, la temperatura e la stagione."
+      },
+      "ar": {
+        "name": "الطقس باليد",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: السماء والحرارة والموسم."
+      }
+    }
+  },
+  {
+    "slug": "main-fetes",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 25,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "25ca17e46ddbac1e.webp",
+      "bytes": 16326,
+      "sha256": "25ca17e46ddbac1e2c56ab9420cda26176bba259d940a0cc13b34acea088f6a1"
+    },
+    "preview": null,
+    "contract": {
+      "src": "dda1b37d9b003a46.json",
+      "bytes": 45389,
+      "sha256": "dda1b37d9b003a461c9e90c4bab99fefbc609807f1309a6d00f1715a5d8c1eb4"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 4462342,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Fêtes à la main",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : les fêtes et les grands événements."
+      },
+      "en": {
+        "name": "Celebrations by hand",
+        "description": "Drawn by hand, in felt pen, brush and spray: holidays and big events."
+      },
+      "es": {
+        "name": "Fiestas a mano",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: las fiestas y los grandes acontecimientos."
+      },
+      "pt": {
+        "name": "Festas à mão",
+        "description": "Desenhados à mão, com marcador, pincel e spray: as festas e os grandes acontecimentos."
+      },
+      "de": {
+        "name": "Feste von Hand",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Feiertage und große Ereignisse."
+      },
+      "it": {
+        "name": "Feste a mano",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: le feste e i grandi eventi."
+      },
+      "ar": {
+        "name": "أعياد باليد",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الأعياد والمناسبات الكبرى."
+      }
+    }
+  },
+  {
+    "slug": "main-calendrier",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 26,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "e1a4c2bfecc88922.webp",
+      "bytes": 12060,
+      "sha256": "e1a4c2bfecc889226ae00f082ddd52f57db5eb15e139325fbd0a96b3eaa200d3"
+    },
+    "preview": null,
+    "contract": {
+      "src": "03360ce51281bde2.json",
+      "bytes": 31866,
+      "sha256": "03360ce51281bde2ea2d222ad704684616f082cf0a83d977a4f1341b432badb0"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2039269,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Calendrier à la main",
+        "description": "Dessinés à la main, au feutre, au pinceau et à la bombe : les mois et les journées."
+      },
+      "en": {
+        "name": "Calendar by hand",
+        "description": "Drawn by hand, in felt pen, brush and spray: months and days."
+      },
+      "es": {
+        "name": "Calendario a mano",
+        "description": "Dibujados a mano, con rotulador, pincel y espray: los meses y los días."
+      },
+      "pt": {
+        "name": "Calendário à mão",
+        "description": "Desenhados à mão, com marcador, pincel e spray: os meses e os dias."
+      },
+      "de": {
+        "name": "Kalender von Hand",
+        "description": "Von Hand gezeichnet, mit Filzstift, Pinsel und Spraydose: Monate und Tage."
+      },
+      "it": {
+        "name": "Calendario a mano",
+        "description": "Disegnati a mano, a pennarello, pennello e bomboletta: i mesi e le giornate."
+      },
+      "ar": {
+        "name": "تقويم باليد",
+        "description": "مرسومة باليد بالقلم والفرشاة والبخاخ: الشهور والأيام."
+      }
+    }
+  },
+  {
+    "slug": "instants-heure",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 4,
+    "order": 27,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "677bc960e9b5ca78.webp",
+      "bytes": 11152,
+      "sha256": "677bc960e9b5ca781d7c65a0a367d56830be0f11ef546814d279d374c3727381"
+    },
+    "preview": null,
+    "contract": {
+      "src": "4f23d50131321a32.json",
+      "bytes": 48558,
+      "sha256": "4f23d50131321a32ee6175ca002503960b29b3631a7591ea38464e7ef8e5f2a8"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 214558,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · L'heure",
+        "description": "L'heure qu'il est, chez toi et ailleurs, les minuteurs, les comptes à rebours et le temps qui passe."
+      },
+      "en": {
+        "name": "Instants · Time",
+        "description": "The time here and elsewhere, timers, countdowns and the time going by."
+      },
+      "es": {
+        "name": "Instantes · La hora",
+        "description": "La hora aquí y en otros lugares, temporizadores, cuentas atrás y el tiempo que pasa."
+      },
+      "pt": {
+        "name": "Instantes · As horas",
+        "description": "As horas aqui e noutros lugares, temporizadores, contagens decrescentes e o tempo que passa."
+      },
+      "de": {
+        "name": "Augenblicke · Die Uhrzeit",
+        "description": "Die Uhrzeit hier und anderswo, Timer, Countdowns und die Zeit, die vergeht."
+      },
+      "it": {
+        "name": "Istanti · L'ora",
+        "description": "L'ora qui e altrove, timer, conti alla rovescia e il tempo che passa."
+      },
+      "ar": {
+        "name": "لحظات · الساعة",
+        "description": "الوقت هنا وفي أماكن أخرى، المؤقتات، العدّ التنازلي والوقت الذي يمضي."
+      }
+    }
+  },
+  {
+    "slug": "instants-jours",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 28,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "596e20d28a7191ea.webp",
+      "bytes": 14242,
+      "sha256": "596e20d28a7191eaef95daae7c971b1b5497c80b63722c40d59e12560a43fbd8"
+    },
+    "preview": null,
+    "contract": {
+      "src": "9deac7a43555f0d8.json",
+      "bytes": 44901,
+      "sha256": "9deac7a43555f0d8ccba4241774617abe709d0b5d4034acee768d90c2eb2c6bd"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2727164,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Les jours",
+        "description": "La date, le jour de la semaine, le soleil, la lune et la saison."
+      },
+      "en": {
+        "name": "Instants · Days",
+        "description": "The date, the day of the week, the sun, the moon and the season."
+      },
+      "es": {
+        "name": "Instantes · Los días",
+        "description": "La fecha, el día de la semana, el sol, la luna y la estación."
+      },
+      "pt": {
+        "name": "Instantes · Os dias",
+        "description": "A data, o dia da semana, o sol, a lua e a estação."
+      },
+      "de": {
+        "name": "Augenblicke · Die Tage",
+        "description": "Das Datum, der Wochentag, die Sonne, der Mond und die Jahreszeit."
+      },
+      "it": {
+        "name": "Istanti · I giorni",
+        "description": "La data, il giorno della settimana, il sole, la luna e la stagione."
+      },
+      "ar": {
+        "name": "لحظات · الأيام",
+        "description": "التاريخ، يوم الأسبوع، الشمس، القمر والفصل."
+      }
+    }
+  },
+  {
+    "slug": "instants-meteo",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 29,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "4aa2d10933b74803.webp",
+      "bytes": 7350,
+      "sha256": "4aa2d10933b748034a3d5550bf1da617361234487666076329e00cefaab8ebd6"
+    },
+    "preview": null,
+    "contract": {
+      "src": "96284153a5f8d974.json",
+      "bytes": 51210,
+      "sha256": "96284153a5f8d974da8b3ac44e474f24b19c68f347d98234b0469a953f9d357c"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2181542,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · La météo",
+        "description": "Le temps qu'il fait, le ressenti, les indices, la pluie annoncée et la marée."
+      },
+      "en": {
+        "name": "Instants · Weather",
+        "description": "The weather, how it feels, the indices, the rain on its way and the tide."
+      },
+      "es": {
+        "name": "Instantes · El tiempo",
+        "description": "El tiempo que hace, la sensación térmica, los índices, la lluvia prevista y la marea."
+      },
+      "pt": {
+        "name": "Instantes · O tempo",
+        "description": "O tempo que faz, a sensação térmica, os índices, a chuva prevista e a maré."
+      },
+      "de": {
+        "name": "Augenblicke · Das Wetter",
+        "description": "Das Wetter, die gefühlte Temperatur, die Indizes, der angesagte Regen und die Gezeiten."
+      },
+      "it": {
+        "name": "Istanti · Il meteo",
+        "description": "Il tempo che fa, la temperatura percepita, gli indici, la pioggia in arrivo e la marea."
+      },
+      "ar": {
+        "name": "لحظات · الطقس",
+        "description": "حالة الطقس، الحرارة المحسوسة، المؤشرات، المطر المتوقع والمدّ."
+      }
+    }
+  },
+  {
+    "slug": "instants-route",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 30,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "67cd7a4e53eb261a.webp",
+      "bytes": 8466,
+      "sha256": "67cd7a4e53eb261a2b3999adecb1f16f0c53b552c58f6d0f58d7c664aecf9e62"
+    },
+    "preview": null,
+    "contract": {
+      "src": "b31252ae710a3c17.json",
+      "bytes": 49331,
+      "sha256": "b31252ae710a3c178633a5d14e36afd6ff57cca0a4f429d899fd01c9d77b21dd"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2447919,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · En route",
+        "description": "J'arrive, le trajet, le lieu, la distance et la façon d'y aller."
+      },
+      "en": {
+        "name": "Instants · On the way",
+        "description": "On my way, the route, the place, the distance and how to get there."
+      },
+      "es": {
+        "name": "Instantes · En camino",
+        "description": "Ya llego, el trayecto, el lugar, la distancia y cómo ir."
+      },
+      "pt": {
+        "name": "Instantes · A caminho",
+        "description": "Estou a chegar, o trajeto, o lugar, a distância e como lá chegar."
+      },
+      "de": {
+        "name": "Augenblicke · Unterwegs",
+        "description": "Ich komme, die Strecke, der Ort, die Entfernung und wie man hinkommt."
+      },
+      "it": {
+        "name": "Istanti · In viaggio",
+        "description": "Sto arrivando, il percorso, il luogo, la distanza e come arrivarci."
+      },
+      "ar": {
+        "name": "لحظات · في الطريق",
+        "description": "أنا قادم، المسار، المكان، المسافة ووسيلة الوصول."
+      }
+    }
+  },
+  {
+    "slug": "instants-voyage",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 31,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "1e7b3df9ffce8ab0.webp",
+      "bytes": 6886,
+      "sha256": "1e7b3df9ffce8ab01a04e8ead2f336fb3f48567f2119948a54e70817f597fc2d"
+    },
+    "preview": null,
+    "contract": {
+      "src": "f971189c5a85fc7a.json",
+      "bytes": 46805,
+      "sha256": "f971189c5a85fc7a847dad9475b6f2b7bb2909d99a11c3467f7da0ee1f5660e8"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1249197,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Voyage",
+        "description": "Métro, train, avion, l'altitude et le pays où l'on arrive."
+      },
+      "en": {
+        "name": "Instants · Travel",
+        "description": "Metro, train, plane, the altitude and the country you land in."
+      },
+      "es": {
+        "name": "Instantes · Viaje",
+        "description": "Metro, tren, avión, la altitud y el país al que llegas."
+      },
+      "pt": {
+        "name": "Instantes · Viagem",
+        "description": "Metro, comboio, avião, a altitude e o país onde se chega."
+      },
+      "de": {
+        "name": "Augenblicke · Reise",
+        "description": "U-Bahn, Zug, Flugzeug, die Höhe und das Land, in dem man ankommt."
+      },
+      "it": {
+        "name": "Istanti · Viaggio",
+        "description": "Metro, treno, aereo, l'altitudine e il paese dove si arriva."
+      },
+      "ar": {
+        "name": "لحظات · سفر",
+        "description": "المترو، القطار، الطائرة، الارتفاع والبلد الذي نصل إليه."
+      }
+    }
+  },
+  {
+    "slug": "instants-sport",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 32,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "801aaf74a55c8641.webp",
+      "bytes": 8052,
+      "sha256": "801aaf74a55c86417962edb830d06e226960e1d70162c837ae256dd6da0ea291"
+    },
+    "preview": null,
+    "contract": {
+      "src": "84a2c9642073142a.json",
+      "bytes": 47964,
+      "sha256": "84a2c9642073142a9ad04e5f947acd856ba90963fab89e847033c72f80d1a959"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 526625,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · En mouvement",
+        "description": "Les pas, le sport, le cœur, la vitesse et la série de jours."
+      },
+      "en": {
+        "name": "Instants · On the move",
+        "description": "Steps, workouts, heart rate, speed and your streak."
+      },
+      "es": {
+        "name": "Instantes · En movimiento",
+        "description": "Los pasos, el deporte, el corazón, la velocidad y la racha de días."
+      },
+      "pt": {
+        "name": "Instantes · Em movimento",
+        "description": "Os passos, o desporto, o coração, a velocidade e a série de dias."
+      },
+      "de": {
+        "name": "Augenblicke · In Bewegung",
+        "description": "Schritte, Sport, Herzschlag, Tempo und die Serie der Tage."
+      },
+      "it": {
+        "name": "Istanti · In movimento",
+        "description": "I passi, lo sport, il cuore, la velocità e la serie di giorni."
+      },
+      "ar": {
+        "name": "لحظات · في حركة",
+        "description": "الخطوات، الرياضة، نبض القلب، السرعة وسلسلة الأيام."
+      }
+    }
+  },
+  {
+    "slug": "instants-routines",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 4,
+    "order": 33,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "b490fd936c6c0b4c.webp",
+      "bytes": 7700,
+      "sha256": "b490fd936c6c0b4c3e44135ac2789e1f26f82b4390fcb6017e54b5b1bfc60045"
+    },
+    "preview": null,
+    "contract": {
+      "src": "e3441a466f43d33f.json",
+      "bytes": 48720,
+      "sha256": "e3441a466f43d33f648f951b0db66129f0aef471f61acac74298335a0292f2e2"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 683615,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Mes routines",
+        "description": "Le sommeil, le café et l'eau, l'énergie, le pomodoro et le minuteur de cuisine."
+      },
+      "en": {
+        "name": "Instants · My routines",
+        "description": "Sleep, coffee and water, energy, pomodoro and the kitchen timer."
+      },
+      "es": {
+        "name": "Instantes · Mis rutinas",
+        "description": "El sueño, el café y el agua, la energía, el pomodoro y el temporizador de cocina."
+      },
+      "pt": {
+        "name": "Instantes · As minhas rotinas",
+        "description": "O sono, o café e a água, a energia, o pomodoro e o temporizador da cozinha."
+      },
+      "de": {
+        "name": "Augenblicke · Meine Routinen",
+        "description": "Schlaf, Kaffee und Wasser, Energie, Pomodoro und der Küchentimer."
+      },
+      "it": {
+        "name": "Istanti · Le mie routine",
+        "description": "Il sonno, il caffè e l'acqua, l'energia, il pomodoro e il timer da cucina."
+      },
+      "ar": {
+        "name": "لحظات · عاداتي",
+        "description": "النوم، القهوة والماء، الطاقة، تقنية بومودورو ومؤقت المطبخ."
+      }
+    }
+  },
+  {
+    "slug": "instants-mobile",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 4,
+    "order": 34,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "52d0851c0a2346e3.webp",
+      "bytes": 8504,
+      "sha256": "52d0851c0a2346e3c01c9fa47e75d90a4302089142b5b4f9fe609ef553e5f50c"
+    },
+    "preview": null,
+    "contract": {
+      "src": "a0aab1573f4e0e2c.json",
+      "bytes": 54973,
+      "sha256": "a0aab1573f4e0e2ce57f2fe417dddcb6ed0a559e667eeae5cc6e58547f61ecbc"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 197320,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Mon téléphone",
+        "description": "La batterie, le réseau, le mode ne pas déranger, le temps d'écran et les appels."
+      },
+      "en": {
+        "name": "Instants · My phone",
+        "description": "Battery, signal, do not disturb, screen time and calls."
+      },
+      "es": {
+        "name": "Instantes · Mi teléfono",
+        "description": "La batería, la cobertura, el modo no molestar, el tiempo de pantalla y las llamadas."
+      },
+      "pt": {
+        "name": "Instantes · O meu telemóvel",
+        "description": "A bateria, a rede, o modo não incomodar, o tempo de ecrã e as chamadas."
+      },
+      "de": {
+        "name": "Augenblicke · Mein Handy",
+        "description": "Akku, Empfang, Nicht stören, Bildschirmzeit und Anrufe."
+      },
+      "it": {
+        "name": "Istanti · Il mio telefono",
+        "description": "La batteria, la rete, il non disturbare, il tempo di utilizzo e le chiamate."
+      },
+      "ar": {
+        "name": "لحظات · هاتفي",
+        "description": "البطارية، الشبكة، وضع عدم الإزعاج، وقت الشاشة والمكالمات."
+      }
+    }
+  },
+  {
+    "slug": "instants-ecrans",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 35,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "e0a6bfc17c75beac.webp",
+      "bytes": 8332,
+      "sha256": "e0a6bfc17c75beac23cf7f9bfd36ae3dce049a0a70a83d75beaca5573ac8ac08"
+    },
+    "preview": null,
+    "contract": {
+      "src": "13eda416b35bf7ab.json",
+      "bytes": 48766,
+      "sha256": "13eda416b35bf7abeebd9dc28d61043759bf862398fffcef4f27e8a4bf0ebcc3"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 524826,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Musique et écrans",
+        "description": "Ce que tu écoutes, le concert de ce soir, l'épisode en cours, ta lecture et ta partie."
+      },
+      "en": {
+        "name": "Instants · Music and screens",
+        "description": "What you're listening to, tonight's concert, the episode you're on, your book and your game."
+      },
+      "es": {
+        "name": "Instantes · Música y pantallas",
+        "description": "Lo que escuchas, el concierto de esta noche, el episodio en curso, tu lectura y tu partida."
+      },
+      "pt": {
+        "name": "Instantes · Música e ecrãs",
+        "description": "O que estás a ouvir, o concerto desta noite, o episódio em curso, a tua leitura e o teu jogo."
+      },
+      "de": {
+        "name": "Augenblicke · Musik und Bildschirme",
+        "description": "Was du hörst, das Konzert heute Abend, die laufende Folge, dein Buch und dein Spiel."
+      },
+      "it": {
+        "name": "Istanti · Musica e schermi",
+        "description": "Cosa stai ascoltando, il concerto di stasera, l'episodio in corso, la tua lettura e la tua partita."
+      },
+      "ar": {
+        "name": "لحظات · موسيقى وشاشات",
+        "description": "ما تستمع إليه، حفل الليلة، الحلقة الحالية، قراءتك ولعبتك."
+      }
+    }
+  },
+  {
+    "slug": "instants-lien",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 4,
+    "order": 36,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "66001f121330eb65.webp",
+      "bytes": 13638,
+      "sha256": "66001f121330eb655a2923774cb7e08a97164d98320d48c8ab0f0527f882104a"
+    },
+    "preview": null,
+    "contract": {
+      "src": "5d239682c2f2a575.json",
+      "bytes": 46305,
+      "sha256": "5d239682c2f2a57599a0b9c98044d78926e89ca41ae3be11cf4df99c2f09086f"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 453120,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Entre nous",
+        "description": "Les langues qu'on se traduit, l'amitié, la flamme, la dispo et le temps de réponse."
+      },
+      "en": {
+        "name": "Instants · Between us",
+        "description": "The languages we translate, friendship, the streak, availability and reply time."
+      },
+      "es": {
+        "name": "Instantes · Entre nosotros",
+        "description": "Los idiomas que nos traducimos, la amistad, la racha, la disponibilidad y el tiempo de respuesta."
+      },
+      "pt": {
+        "name": "Instantes · Entre nós",
+        "description": "As línguas que traduzimos, a amizade, a sequência, a disponibilidade e o tempo de resposta."
+      },
+      "de": {
+        "name": "Augenblicke · Unter uns",
+        "description": "Die Sprachen, die wir übersetzen, Freundschaft, die Flamme, Verfügbarkeit und Antwortzeit."
+      },
+      "it": {
+        "name": "Istanti · Tra noi",
+        "description": "Le lingue che ci traduciamo, l'amicizia, la fiamma, la disponibilità e il tempo di risposta."
+      },
+      "ar": {
+        "name": "لحظات · بيننا",
+        "description": "اللغات التي نترجمها، الصداقة، الشعلة، التوفّر ووقت الرد."
+      }
+    }
+  },
+  {
+    "slug": "instants-pratique",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 4,
+    "order": 37,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "41c2d1d6f48665ab.webp",
+      "bytes": 7758,
+      "sha256": "41c2d1d6f48665abf4582f34992f51b3e4f49f5c80974084a2b677c8257bafcb"
+    },
+    "preview": null,
+    "contract": {
+      "src": "4ccb05afd98b15f8.json",
+      "bytes": 46442,
+      "sha256": "4ccb05afd98b15f8cd8ca236149e81682c1dec5afe8fafa46ca649c5cbc2fc66"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 553977,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Au quotidien",
+        "description": "L'addition, le colis, la liste, la note et le prochain rendez-vous."
+      },
+      "en": {
+        "name": "Instants · Everyday",
+        "description": "The bill, the parcel, the list, the grade and the next appointment."
+      },
+      "es": {
+        "name": "Instantes · El día a día",
+        "description": "La cuenta, el paquete, la lista, la nota y la próxima cita."
+      },
+      "pt": {
+        "name": "Instantes · O dia a dia",
+        "description": "A conta, a encomenda, a lista, a nota e o próximo encontro."
+      },
+      "de": {
+        "name": "Augenblicke · Alltag",
+        "description": "Die Rechnung, das Paket, die Liste, die Note und der nächste Termin."
+      },
+      "it": {
+        "name": "Istanti · Ogni giorno",
+        "description": "Il conto, il pacco, la lista, il voto e il prossimo appuntamento."
+      },
+      "ar": {
+        "name": "لحظات · الحياة اليومية",
+        "description": "الحساب، الطرد، القائمة، العلامة والموعد القادم."
+      }
+    }
+  },
+  {
+    "slug": "instants-fetes",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 4,
+    "order": 38,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "07781420ef64f028.webp",
+      "bytes": 6656,
+      "sha256": "07781420ef64f028971e48a95f6db1100fbc1ab13d4d6b4596a198cb480aa6b6"
+    },
+    "preview": null,
+    "contract": {
+      "src": "8119069a2e5d547f.json",
+      "bytes": 47247,
+      "sha256": "8119069a2e5d547fdc92c618415fafc568b2e09ada143a819ac55d35f64dc1cf"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1073748,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Les grands jours",
+        "description": "Anniversaires, naissances, mariages, fêtes de l'année et réussites."
+      },
+      "en": {
+        "name": "Instants · Big days",
+        "description": "Birthdays, births, weddings, holidays and achievements."
+      },
+      "es": {
+        "name": "Instantes · Los grandes días",
+        "description": "Cumpleaños, nacimientos, bodas, fiestas del año y logros."
+      },
+      "pt": {
+        "name": "Instantes · Os grandes dias",
+        "description": "Aniversários, nascimentos, casamentos, festas do ano e conquistas."
+      },
+      "de": {
+        "name": "Augenblicke · Große Tage",
+        "description": "Geburtstage, Geburten, Hochzeiten, Feiertage und Erfolge."
+      },
+      "it": {
+        "name": "Istanti · I grandi giorni",
+        "description": "Compleanni, nascite, matrimoni, feste dell'anno e traguardi."
+      },
+      "ar": {
+        "name": "لحظات · الأيام الكبيرة",
+        "description": "أعياد الميلاد، المواليد، الأعراس، أعياد السنة والنجاحات."
+      }
+    }
+  },
+  {
+    "slug": "instants-jeux",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 39,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "dd648cac6399b316.webp",
+      "bytes": 5158,
+      "sha256": "dd648cac6399b316213699e2c3b78d460d41daad6f56ddf0bfde565c63094401"
+    },
+    "preview": null,
+    "contract": {
+      "src": "bdea730e973d2979.json",
+      "bytes": 47883,
+      "sha256": "bdea730e973d29798f741702f9e0dbb3ae20e5b26ef9dd19e6956ec44bb5734e"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 614182,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Jeux et sondages",
+        "description": "Le sondage, le hasard, les jauges d'humeur, l'horoscope et le score du match."
+      },
+      "en": {
+        "name": "Instants · Games and polls",
+        "description": "Polls, chance, mood gauges, horoscopes and the match score."
+      },
+      "es": {
+        "name": "Instantes · Juegos y encuestas",
+        "description": "La encuesta, el azar, los medidores de humor, el horóscopo y el marcador del partido."
+      },
+      "pt": {
+        "name": "Instantes · Jogos e sondagens",
+        "description": "A sondagem, o acaso, os medidores de humor, o horóscopo e o resultado do jogo."
+      },
+      "de": {
+        "name": "Augenblicke · Spiele und Umfragen",
+        "description": "Die Umfrage, der Zufall, die Stimmungsbalken, das Horoskop und der Spielstand."
+      },
+      "it": {
+        "name": "Istanti · Giochi e sondaggi",
+        "description": "Il sondaggio, il caso, gli indicatori d'umore, l'oroscopo e il punteggio della partita."
+      },
+      "ar": {
+        "name": "لحظات · ألعاب واستطلاعات",
+        "description": "الاستطلاع، الحظ، مقاييس المزاج، الأبراج ونتيجة المباراة."
+      }
+    }
+  },
+  {
+    "slug": "monde-aplat",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 40,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "3703c9e215e17f40.webp",
+      "bytes": 4384,
+      "sha256": "3703c9e215e17f408a4e773404740187f7d57645d22d2e3b893c380de874334e"
+    },
+    "preview": null,
+    "contract": {
+      "src": "29eed897f93f75f6.json",
+      "bytes": 55259,
+      "sha256": "29eed897f93f75f6e3d6c66bd694f30cc2116c1f70499b1b0fbede0d1c4551ad"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 195133,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monde réel · Aplat",
+        "description": "Les objets de la vie, en aplat."
+      },
+      "en": {
+        "name": "Real world · Flat",
+        "description": "Everyday objects, in flat style."
+      },
+      "es": {
+        "name": "Mundo real · Plano",
+        "description": "Los objetos de la vida, en estilo plano."
+      },
+      "pt": {
+        "name": "Mundo real · Chapado",
+        "description": "Os objetos da vida, em estilo chapado."
+      },
+      "de": {
+        "name": "Echte Welt · Flächig",
+        "description": "Dinge des Alltags, im Stil Flächig."
+      },
+      "it": {
+        "name": "Mondo reale · Campitura",
+        "description": "Gli oggetti della vita, in stile campitura."
+      },
+      "ar": {
+        "name": "العالم الحقيقي · مسطّح",
+        "description": "أشياء الحياة بأسلوب مسطّح."
+      }
+    }
+  },
+  {
+    "slug": "monde-trait",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 41,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "0312b5866346cadb.webp",
+      "bytes": 5852,
+      "sha256": "0312b5866346cadbd449a23ff2b74fe1a6fe8a14339097b4d945c9dec983cf1d"
+    },
+    "preview": null,
+    "contract": {
+      "src": "4cdce11a676814ec.json",
+      "bytes": 55265,
+      "sha256": "4cdce11a676814ec0cdfa0695863dae6ce5ecf156734dd521a70beae7454c339"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 359012,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monde réel · Trait",
+        "description": "Les objets de la vie, en trait."
+      },
+      "en": {
+        "name": "Real world · Line",
+        "description": "Everyday objects, in line style."
+      },
+      "es": {
+        "name": "Mundo real · Trazo",
+        "description": "Los objetos de la vida, en estilo trazo."
+      },
+      "pt": {
+        "name": "Mundo real · Traço",
+        "description": "Os objetos da vida, em estilo traço."
+      },
+      "de": {
+        "name": "Echte Welt · Strich",
+        "description": "Dinge des Alltags, im Stil Strich."
+      },
+      "it": {
+        "name": "Mondo reale · Tratto",
+        "description": "Gli oggetti della vita, in stile tratto."
+      },
+      "ar": {
+        "name": "العالم الحقيقي · خطّي",
+        "description": "أشياء الحياة بأسلوب خطّي."
+      }
+    }
+  },
+  {
+    "slug": "monde-papier",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 42,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "328a2e41dace4c9d.webp",
+      "bytes": 4318,
+      "sha256": "328a2e41dace4c9d299858c9ec845e9c7aa120a17101adb25aeb59105ee5b2d6"
+    },
+    "preview": null,
+    "contract": {
+      "src": "af2e52ed6e7ec6f7.json",
+      "bytes": 55348,
+      "sha256": "af2e52ed6e7ec6f770842d4f785cfdbcec02b56962ffae92770df18afd056299"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 309572,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monde réel · Papier",
+        "description": "Les objets de la vie, en papier."
+      },
+      "en": {
+        "name": "Real world · Paper",
+        "description": "Everyday objects, in paper style."
+      },
+      "es": {
+        "name": "Mundo real · Papel",
+        "description": "Los objetos de la vida, en estilo papel."
+      },
+      "pt": {
+        "name": "Mundo real · Papel",
+        "description": "Os objetos da vida, em estilo papel."
+      },
+      "de": {
+        "name": "Echte Welt · Papier",
+        "description": "Dinge des Alltags, im Stil Papier."
+      },
+      "it": {
+        "name": "Mondo reale · Carta",
+        "description": "Gli oggetti della vita, in stile carta."
+      },
+      "ar": {
+        "name": "العالم الحقيقي · ورقي",
+        "description": "أشياء الحياة بأسلوب ورقي."
+      }
+    }
+  },
+  {
+    "slug": "monde-bombe",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 43,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "b9bf049c5fc3ff2d.webp",
+      "bytes": 9302,
+      "sha256": "b9bf049c5fc3ff2d1f2390526d9bb77c3caa346de74c756ae619ecd221653930"
+    },
+    "preview": null,
+    "contract": {
+      "src": "103d2ffb435db929.json",
+      "bytes": 55302,
+      "sha256": "103d2ffb435db9290b8648d6a11d37e04c52cfd179b94fd763ecdabf03a236d2"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 252996,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monde réel · Bombe",
+        "description": "Les objets de la vie, en bombe."
+      },
+      "en": {
+        "name": "Real world · Spray",
+        "description": "Everyday objects, in spray style."
+      },
+      "es": {
+        "name": "Mundo real · Espray",
+        "description": "Los objetos de la vida, en estilo espray."
+      },
+      "pt": {
+        "name": "Mundo real · Spray",
+        "description": "Os objetos da vida, em estilo spray."
+      },
+      "de": {
+        "name": "Echte Welt · Sprühdose",
+        "description": "Dinge des Alltags, im Stil Sprühdose."
+      },
+      "it": {
+        "name": "Mondo reale · Bomboletta",
+        "description": "Gli oggetti della vita, in stile bomboletta."
+      },
+      "ar": {
+        "name": "العالم الحقيقي · بخّاخ",
+        "description": "أشياء الحياة بأسلوب بخّاخ."
+      }
+    }
+  },
+  {
+    "slug": "monde-craie",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 44,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "65ba3d42806036c9.webp",
+      "bytes": 7256,
+      "sha256": "65ba3d42806036c9300cbf453cce0aebd230263ee1719dc83142b841888c9d9d"
+    },
+    "preview": null,
+    "contract": {
+      "src": "43cda13ecb58a60f.json",
+      "bytes": 55284,
+      "sha256": "43cda13ecb58a60f884e393830c18034e27138201b4cd3e8ff6a37a983f6e057"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 253136,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monde réel · Craie",
+        "description": "Les objets de la vie, en craie."
+      },
+      "en": {
+        "name": "Real world · Chalk",
+        "description": "Everyday objects, in chalk style."
+      },
+      "es": {
+        "name": "Mundo real · Tiza",
+        "description": "Los objetos de la vida, en estilo tiza."
+      },
+      "pt": {
+        "name": "Mundo real · Giz",
+        "description": "Os objetos da vida, em estilo giz."
+      },
+      "de": {
+        "name": "Echte Welt · Kreide",
+        "description": "Dinge des Alltags, im Stil Kreide."
+      },
+      "it": {
+        "name": "Mondo reale · Gesso",
+        "description": "Gli oggetti della vita, in stile gesso."
+      },
+      "ar": {
+        "name": "العالم الحقيقي · طباشير",
+        "description": "أشياء الحياة بأسلوب طباشير."
+      }
+    }
+  },
+  {
+    "slug": "monde-neon",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 45,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "c0e6f0668b146c9d.webp",
+      "bytes": 7380,
+      "sha256": "c0e6f0668b146c9db43229ba1e302df8351a839e1f053021b21e6e5fa18879b4"
+    },
+    "preview": null,
+    "contract": {
+      "src": "b2271a486cf85145.json",
+      "bytes": 55082,
+      "sha256": "b2271a486cf851456c59a45e74e26a72bafbae2f1fe684aa5e908e2e8c33b05d"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 202663,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monde réel · Néon",
+        "description": "Les objets de la vie, en néon."
+      },
+      "en": {
+        "name": "Real world · Neon",
+        "description": "Everyday objects, in neon style."
+      },
+      "es": {
+        "name": "Mundo real · Neón",
+        "description": "Los objetos de la vida, en estilo neón."
+      },
+      "pt": {
+        "name": "Mundo real · Néon",
+        "description": "Os objetos da vida, em estilo néon."
+      },
+      "de": {
+        "name": "Echte Welt · Neon",
+        "description": "Dinge des Alltags, im Stil Neon."
+      },
+      "it": {
+        "name": "Mondo reale · Neon",
+        "description": "Gli oggetti della vita, in stile neon."
+      },
+      "ar": {
+        "name": "العالم الحقيقي · نيون",
+        "description": "أشياء الحياة بأسلوب نيون."
+      }
+    }
+  },
+  {
+    "slug": "animaux",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 46,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "0a66adac1281779d.webp",
+      "bytes": 12608,
+      "sha256": "0a66adac1281779de266e5d352a71987cee872e829e81c38e3be801fb891263e"
+    },
+    "preview": null,
+    "contract": {
+      "src": "eb2a029577d3efca.json",
+      "bytes": 50296,
+      "sha256": "eb2a029577d3efcaca3d3d7482f0bc5917eb57f695882f684eb6de9e4c3312e4"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 298352,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Animaux",
+        "description": "Les bêtes du monde réel, de la maison à la savane."
+      },
+      "en": {
+        "name": "Animals",
+        "description": "Real-world creatures, from home to the savannah."
+      },
+      "es": {
+        "name": "Animales",
+        "description": "Los animales del mundo real, de casa a la sabana."
+      },
+      "pt": {
+        "name": "Animais",
+        "description": "Os bichos do mundo real, de casa à savana."
+      },
+      "de": {
+        "name": "Tiere",
+        "description": "Tiere der echten Welt, vom Zuhause bis zur Savanne."
+      },
+      "it": {
+        "name": "Animali",
+        "description": "Le bestie del mondo reale, da casa alla savana."
+      },
+      "ar": {
+        "name": "حيوانات",
+        "description": "كائنات العالم الحقيقي، من البيت إلى السافانا."
+      }
+    }
+  },
+  {
+    "slug": "situations",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 47,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "e50020ff263374fa.webp",
+      "bytes": 14118,
+      "sha256": "e50020ff263374fad1fbfff7bf240443177b4bcd8b6c1302bcf6bcb00aa54a6b"
+    },
+    "preview": null,
+    "contract": {
+      "src": "cf17889448155311.json",
+      "bytes": 34569,
+      "sha256": "cf17889448155311ccb5f626e48c3553784e25dd9ddb6c5765f550908b6d91b4"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 622138,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Situations",
+        "description": "Les scènes de la vie : attendre, courir, se retrouver."
+      },
+      "en": {
+        "name": "Situations",
+        "description": "Scenes from life: waiting, rushing, meeting up."
+      },
+      "es": {
+        "name": "Situaciones",
+        "description": "Escenas de la vida: esperar, correr, reencontrarse."
+      },
+      "pt": {
+        "name": "Situações",
+        "description": "Cenas da vida: esperar, correr, reencontrar-se."
+      },
+      "de": {
+        "name": "Situationen",
+        "description": "Szenen aus dem Leben: warten, rennen, sich treffen."
+      },
+      "it": {
+        "name": "Situazioni",
+        "description": "Scene di vita: aspettare, correre, ritrovarsi."
+      },
+      "ar": {
+        "name": "مواقف",
+        "description": "مشاهد من الحياة: انتظار وركض ولقاء."
+      }
+    }
+  },
+  {
+    "slug": "trait-mee",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 48,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "927effb55e9d57e8.webp",
+      "bytes": 12444,
+      "sha256": "927effb55e9d57e84e609e7463cbbc085ff8e82695c6cb5e87b080ee4ead0d97"
+    },
+    "preview": null,
+    "contract": {
+      "src": "d8b6ea2ddde0bfd6.json",
+      "bytes": 68636,
+      "sha256": "d8b6ea2ddde0bfd6fd5d0cacccd71b190f3f3c0caa5290aabda39038a881a57b"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1529423,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Mee & Meo · nouveau trait (Mee)",
+        "description": "Mee redessiné, seul ou avec Meo, en pleine action : câlins, disputes, soins."
+      },
+      "en": {
+        "name": "Mee & Meo · new line (Mee)",
+        "description": "Mee redrawn, alone or with Meo, in full action: cuddles, fights, care."
+      },
+      "es": {
+        "name": "Mee & Meo · nuevo trazo (Mee)",
+        "description": "Mee redibujado, solo o con Meo, en plena acción: abrazos, peleas, cuidados."
+      },
+      "pt": {
+        "name": "Mee & Meo · novo traço (Mee)",
+        "description": "Mee redesenhado, sozinho ou com Meo, em plena ação: carinhos, brigas, cuidados."
+      },
+      "de": {
+        "name": "Mee & Meo · neuer Strich (Mee)",
+        "description": "Mee neu gezeichnet, allein oder mit Meo, mitten in der Action: Kuscheln, Streit, Fürsorge."
+      },
+      "it": {
+        "name": "Mee & Meo · nuovo tratto (Mee)",
+        "description": "Mee ridisegnato, da solo o con Meo, in piena azione: coccole, litigi, cure."
+      },
+      "ar": {
+        "name": "مي وميو · خطّ جديد (مي)",
+        "description": "مي برسم جديد، وحده أو مع ميو، في قلب الحدث: عناق، خصام، رعاية."
+      }
+    }
+  },
+  {
+    "slug": "trait-meo",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 3,
+    "order": 49,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "341f3894ced107c5.webp",
+      "bytes": 17934,
+      "sha256": "341f3894ced107c58e910ebb34401063c00be67f191da756733f54abdc143794"
+    },
+    "preview": null,
+    "contract": {
+      "src": "bd8d9a5691053413.json",
+      "bytes": 39342,
+      "sha256": "bd8d9a5691053413ea98071d828f70e5d456095c9ebb87074389cd0fc7db54f1"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 792377,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Mee & Meo · nouveau trait (Meo)",
+        "description": "Meo redessiné, en pleine action : bouderies, élans et coups de cœur."
+      },
+      "en": {
+        "name": "Mee & Meo · new line (Meo)",
+        "description": "Meo redrawn, in full action: sulks, bursts and crushes."
+      },
+      "es": {
+        "name": "Mee & Meo · nuevo trazo (Meo)",
+        "description": "Meo redibujado, en plena acción: enfados, arrebatos y flechazos."
+      },
+      "pt": {
+        "name": "Mee & Meo · novo traço (Meo)",
+        "description": "Meo redesenhado, em plena ação: amuos, impulsos e paixões."
+      },
+      "de": {
+        "name": "Mee & Meo · neuer Strich (Meo)",
+        "description": "Meo neu gezeichnet, mitten in der Action: Schmollen, Schwung und Schwärmereien."
+      },
+      "it": {
+        "name": "Mee & Meo · nuovo tratto (Meo)",
+        "description": "Meo ridisegnato, in piena azione: bronci, slanci e colpi di fulmine."
+      },
+      "ar": {
+        "name": "مي وميو · خطّ جديد (ميو)",
+        "description": "ميو برسم جديد، في قلب الحدث: زعل واندفاع وإعجاب."
+      }
+    }
+  },
+  {
+    "slug": "mdr",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 50,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "807f96605a63f132.webp",
+      "bytes": 10492,
+      "sha256": "807f96605a63f132278dd06e3b5c714d12e8629c5a0f69356e48ea12ccd0aece"
+    },
+    "preview": null,
+    "contract": {
+      "src": "7a4b3c4a351316b1.json",
+      "bytes": 80692,
+      "sha256": "7a4b3c4a351316b19c8e5ae22dcd79a096661433e4b81b09e9a9ed33deb8aa35"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 3224727,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "MDR",
+        "description": "Moqueurs écrits dans ta langue : mort de rire, en BD, en bonhomme, au laser et au tag."
+      },
+      "en": {
+        "name": "LOL",
+        "description": "Teasing stickers written in your language: dying of laughter, comic, stick figure, laser and tag."
+      },
+      "es": {
+        "name": "JAJAJA",
+        "description": "Burlones escritos en tu idioma: muerto de risa, en cómic, en monigote, en láser y en grafiti."
+      },
+      "pt": {
+        "name": "KKKK",
+        "description": "Zoeira escrita na tua língua: morto de rir, em BD, em boneco, a laser e em grafite."
+      },
+      "de": {
+        "name": "LOL",
+        "description": "Freche Sticker in deiner Sprache: totlachen, als Comic, Strichmännchen, Laser und Tag."
+      },
+      "it": {
+        "name": "AHAHAH",
+        "description": "Sfottò scritti nella tua lingua: morto dal ridere, a fumetti, a omino, al laser e a tag."
+      },
+      "ar": {
+        "name": "هههه",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: الموت من الضحك بالقصص المصورة والرسم البسيط والليزر والجرافيتي."
+      }
+    }
+  },
+  {
+    "slug": "ptdr",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 51,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "5607fd2772909b8b.webp",
+      "bytes": 9146,
+      "sha256": "5607fd2772909b8b284ea76a9aae57ed3e93dd83ed21a2717c0ef5bf328db9cb"
+    },
+    "preview": null,
+    "contract": {
+      "src": "498dfe4a0eef4e51.json",
+      "bytes": 65994,
+      "sha256": "498dfe4a0eef4e516c1c9f8bd9f3942cef64620c0a62c8b3d676cbf1f43e033f"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2892242,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "PTDR",
+        "description": "Moqueurs écrits dans ta langue : plié de rire, dans tous les autres styles."
+      },
+      "en": {
+        "name": "ROFL",
+        "description": "Teasing stickers written in your language: rolling on the floor, in every other style."
+      },
+      "es": {
+        "name": "ME MUERO",
+        "description": "Burlones escritos en tu idioma: tirado de risa, en todos los demás estilos."
+      },
+      "pt": {
+        "name": "RACHEI",
+        "description": "Zoeira escrita na tua língua: a rolar de rir, em todos os outros estilos."
+      },
+      "de": {
+        "name": "ICH LIEG AM BODEN",
+        "description": "Freche Sticker in deiner Sprache: vor Lachen am Boden, in allen anderen Stilen."
+      },
+      "it": {
+        "name": "MI PISCIO ADDOSSO",
+        "description": "Sfottò scritti nella tua lingua: piegato dalle risate, in tutti gli altri stili."
+      },
+      "ar": {
+        "name": "أموت من الضحك",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: منقلب من الضحك بكل الأساليب الأخرى."
+      }
+    }
+  },
+  {
+    "slug": "moqueries",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 52,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "e616037647df9238.webp",
+      "bytes": 10976,
+      "sha256": "e616037647df9238dd4dc33742e257e90a3185d044a37a51827bff75e9962d4e"
+    },
+    "preview": null,
+    "contract": {
+      "src": "73575f5ad45a81fb.json",
+      "bytes": 89970,
+      "sha256": "73575f5ad45a81fb516ab14e592737d075dde8587bf16924fb84dd4ab4709ad8"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 14859720,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Moqueries",
+        "description": "Moqueurs écrits dans ta langue : se payer la tête des autres, en BD, en papier et au laser."
+      },
+      "en": {
+        "name": "Mockery",
+        "description": "Teasing stickers written in your language: making fun of others, comic, paper and laser."
+      },
+      "es": {
+        "name": "Burlas",
+        "description": "Burlones escritos en tu idioma: reírse de los demás, en cómic, en papel y en láser."
+      },
+      "pt": {
+        "name": "Gozações",
+        "description": "Zoeira escrita na tua língua: gozar com os outros, em BD, em papel e a laser."
+      },
+      "de": {
+        "name": "Spott",
+        "description": "Freche Sticker in deiner Sprache: sich über andere lustig machen, als Comic, Papier und Laser."
+      },
+      "it": {
+        "name": "Prese in giro",
+        "description": "Sfottò scritti nella tua lingua: prendere in giro gli altri, a fumetti, di carta e al laser."
+      },
+      "ar": {
+        "name": "سخرية",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: السخرية من الآخرين بالقصص المصورة والورق والليزر."
+      }
+    }
+  },
+  {
+    "slug": "cheh",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 53,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "5357551f05837a87.webp",
+      "bytes": 10312,
+      "sha256": "5357551f05837a87c3e0b425ad954f3e93cd533db5863dd1d6fab581f844ea29"
+    },
+    "preview": null,
+    "contract": {
+      "src": "af9fa79ffbd2d087.json",
+      "bytes": 70478,
+      "sha256": "af9fa79ffbd2d087f085f07affb0f0f74742264511b266fb051a48c7d49de5a1"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2670977,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Cheh !",
+        "description": "Moqueurs écrits dans ta langue : bien fait pour toi."
+      },
+      "en": {
+        "name": "Serves you right!",
+        "description": "Teasing stickers written in your language: you had it coming."
+      },
+      "es": {
+        "name": "¡Te lo mereces!",
+        "description": "Burlones escritos en tu idioma: te lo has buscado."
+      },
+      "pt": {
+        "name": "Bem feito!",
+        "description": "Zoeira escrita na tua língua: foi bem feito."
+      },
+      "de": {
+        "name": "Selber schuld!",
+        "description": "Freche Sticker in deiner Sprache: das hast du verdient."
+      },
+      "it": {
+        "name": "Ben ti sta!",
+        "description": "Sfottò scritti nella tua lingua: te la sei cercata."
+      },
+      "ar": {
+        "name": "تستاهل!",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: هذا ما تستحقه."
+      }
+    }
+  },
+  {
+    "slug": "tu-deranges",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 54,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "dd3b4fb495cf1b3f.webp",
+      "bytes": 10488,
+      "sha256": "dd3b4fb495cf1b3f94e692880f741d6a91f51dcbf122056d27e01a8d37d7606b"
+    },
+    "preview": null,
+    "contract": {
+      "src": "92b35a6c876e012c.json",
+      "bytes": 86165,
+      "sha256": "92b35a6c876e012c3633e91b10ab2cef1a94296b78317c6a6798702d16e62728"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 3270274,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Tu déranges",
+        "description": "Moqueurs écrits dans ta langue : laisse-moi tranquille."
+      },
+      "en": {
+        "name": "You're bothering me",
+        "description": "Teasing stickers written in your language: leave me alone."
+      },
+      "es": {
+        "name": "Molestas",
+        "description": "Burlones escritos en tu idioma: déjame en paz."
+      },
+      "pt": {
+        "name": "Estás a incomodar",
+        "description": "Zoeira escrita na tua língua: deixa-me em paz."
+      },
+      "de": {
+        "name": "Du störst",
+        "description": "Freche Sticker in deiner Sprache: lass mich in Ruhe."
+      },
+      "it": {
+        "name": "Disturbi",
+        "description": "Sfottò scritti nella tua lingua: lasciami in pace."
+      },
+      "ar": {
+        "name": "أنت تزعج",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: دعني وشأني."
+      }
+    }
+  },
+  {
+    "slug": "je-denonce",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 55,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "68368951f9bdbc0a.webp",
+      "bytes": 9440,
+      "sha256": "68368951f9bdbc0a605bfb050df6188756b91bd5cd297206019f90dd38c5b451"
+    },
+    "preview": null,
+    "contract": {
+      "src": "740a39f6405da9cb.json",
+      "bytes": 95517,
+      "sha256": "740a39f6405da9cb67f38422fa1e52815a3679f7552f1ba4d6a6a15c71236289"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 13190504,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Je dénonce",
+        "description": "Moqueurs écrits dans ta langue : prendre la main dans le sac."
+      },
+      "en": {
+        "name": "Calling out",
+        "description": "Teasing stickers written in your language: caught red-handed."
+      },
+      "es": {
+        "name": "Te delato",
+        "description": "Burlones escritos en tu idioma: pillado con las manos en la masa."
+      },
+      "pt": {
+        "name": "Vou denunciar",
+        "description": "Zoeira escrita na tua língua: apanhado com a boca na botija."
+      },
+      "de": {
+        "name": "Ich petze",
+        "description": "Freche Sticker in deiner Sprache: auf frischer Tat ertappt."
+      },
+      "it": {
+        "name": "Ti denuncio",
+        "description": "Sfottò scritti nella tua lingua: colto con le mani nel sacco."
+      },
+      "ar": {
+        "name": "سأفضحك",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: ضُبط متلبسًا."
+      }
+    }
+  },
+  {
+    "slug": "non-merci",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 56,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "7c15622bac03c070.webp",
+      "bytes": 3876,
+      "sha256": "7c15622bac03c070f50579a7ef4c9897a06e0fea95cdf3be6068088134f47b6d"
+    },
+    "preview": null,
+    "contract": {
+      "src": "e31d77dd1fda49d2.json",
+      "bytes": 94851,
+      "sha256": "e31d77dd1fda49d29afd04c6f73197f0a449a9f9f17f71b0872101134d82e514"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 12124066,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Non merci",
+        "description": "Moqueurs écrits dans ta langue : rejeter avec panache."
+      },
+      "en": {
+        "name": "No thanks",
+        "description": "Teasing stickers written in your language: turning it down with flair."
+      },
+      "es": {
+        "name": "No, gracias",
+        "description": "Burlones escritos en tu idioma: rechazar con estilo."
+      },
+      "pt": {
+        "name": "Não, obrigado",
+        "description": "Zoeira escrita na tua língua: recusar com estilo."
+      },
+      "de": {
+        "name": "Nein danke",
+        "description": "Freche Sticker in deiner Sprache: mit Stil ablehnen."
+      },
+      "it": {
+        "name": "No grazie",
+        "description": "Sfottò scritti nella tua lingua: rifiutare con stile."
+      },
+      "ar": {
+        "name": "لا شكرًا",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: الرفض بأناقة."
+      }
+    }
+  },
+  {
+    "slug": "ghoste",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 57,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "bb953ecbd72b0711.webp",
+      "bytes": 5722,
+      "sha256": "bb953ecbd72b0711cc35b9937c789c25ff07bc85af5a6ad03b4805f809c4a98f"
+    },
+    "preview": null,
+    "contract": {
+      "src": "767261ac95dac66c.json",
+      "bytes": 90142,
+      "sha256": "767261ac95dac66c7d323bca89a6fbf190d11891db1350a33e2f026e3c2b69ff"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 3542165,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Ghosté",
+        "description": "Moqueurs écrits dans ta langue : vu, pas répondu."
+      },
+      "en": {
+        "name": "Ghosted",
+        "description": "Teasing stickers written in your language: seen, no reply."
+      },
+      "es": {
+        "name": "Ghosteado",
+        "description": "Burlones escritos en tu idioma: visto y sin respuesta."
+      },
+      "pt": {
+        "name": "Ghostado",
+        "description": "Zoeira escrita na tua língua: visto e sem resposta."
+      },
+      "de": {
+        "name": "Geghostet",
+        "description": "Freche Sticker in deiner Sprache: gesehen, keine Antwort."
+      },
+      "it": {
+        "name": "Ghostato",
+        "description": "Sfottò scritti nella tua lingua: visualizzato, nessuna risposta."
+      },
+      "ar": {
+        "name": "تجاهلني",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: شوهدت بلا رد."
+      }
+    }
+  },
+  {
+    "slug": "ca-chauffe",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 58,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "65d4b363884fd47f.webp",
+      "bytes": 11770,
+      "sha256": "65d4b363884fd47f87f60a603b8bcfd0f59f6ba9a75d8e059bd3c495df1ff2b3"
+    },
+    "preview": null,
+    "contract": {
+      "src": "01c210e5199be072.json",
+      "bytes": 93084,
+      "sha256": "01c210e5199be072d764ce20dbb6822876f93f501d7bd75c892ef6132102727d"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 7002604,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Ça chauffe",
+        "description": "Moqueurs écrits dans ta langue : la forte chaleur et le laser."
+      },
+      "en": {
+        "name": "It's heating up",
+        "description": "Teasing stickers written in your language: scorching heat and lasers."
+      },
+      "es": {
+        "name": "Esto quema",
+        "description": "Burlones escritos en tu idioma: el calor intenso y el láser."
+      },
+      "pt": {
+        "name": "Está a aquecer",
+        "description": "Zoeira escrita na tua língua: o calor intenso e o laser."
+      },
+      "de": {
+        "name": "Es wird heiß",
+        "description": "Freche Sticker in deiner Sprache: große Hitze und Laser."
+      },
+      "it": {
+        "name": "Si scalda",
+        "description": "Sfottò scritti nella tua lingua: il gran caldo e il laser."
+      },
+      "ar": {
+        "name": "الجو يشتعل",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: الحر الشديد والليزر."
+      }
+    }
+  },
+  {
+    "slug": "il-fait-froid",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 59,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "262062d02a05b20f.webp",
+      "bytes": 8730,
+      "sha256": "262062d02a05b20facbea64303220a05291b9507d9f4c764ccbca9c1d3ba0d73"
+    },
+    "preview": null,
+    "contract": {
+      "src": "eedfcc265ba04668.json",
+      "bytes": 65721,
+      "sha256": "eedfcc265ba04668da1e6844d47bfea8293257a65dc9bbb8150a2905516175c2"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2360490,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Il fait froid",
+        "description": "Moqueurs écrits dans ta langue : le grand froid et le bonhomme de neige."
+      },
+      "en": {
+        "name": "It's cold",
+        "description": "Teasing stickers written in your language: freezing cold and the snowman."
+      },
+      "es": {
+        "name": "Hace frío",
+        "description": "Burlones escritos en tu idioma: el frío intenso y el muñeco de nieve."
+      },
+      "pt": {
+        "name": "Está frio",
+        "description": "Zoeira escrita na tua língua: o frio intenso e o boneco de neve."
+      },
+      "de": {
+        "name": "Es ist kalt",
+        "description": "Freche Sticker in deiner Sprache: klirrende Kälte und der Schneemann."
+      },
+      "it": {
+        "name": "Fa freddo",
+        "description": "Sfottò scritti nella tua lingua: il grande freddo e il pupazzo di neve."
+      },
+      "ar": {
+        "name": "الجو بارد",
+        "description": "ملصقات ساخرة مكتوبة بلغتك: البرد القارس ورجل الثلج."
+      }
+    }
+  },
+  {
+    "slug": "moqueurs-dessines",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 60,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "14d3ec5566dc3309.webp",
+      "bytes": 9416,
+      "sha256": "14d3ec5566dc33094ffe962c5a74de527c377406aa12050c980f9f6e152c2d17"
+    },
+    "preview": null,
+    "contract": {
+      "src": "2dc9d035bd6ecb75.json",
+      "bytes": 43039,
+      "sha256": "2dc9d035bd6ecb75813c6ffa597e6f7ca40fd1b48d96e164ae36cdbcec2fa714"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 494503,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Moqueurs dessinés",
+        "description": "Des visages et des scènes pour rire, se moquer, griller ou geler, sans un mot."
+      },
+      "en": {
+        "name": "Mocking drawings",
+        "description": "Faces and scenes to laugh, mock, roast or freeze, without a word."
+      },
+      "es": {
+        "name": "Burlones dibujados",
+        "description": "Caras y escenas para reír, burlarse, asarse o congelarse, sin palabras."
+      },
+      "pt": {
+        "name": "Zoeiras desenhadas",
+        "description": "Rostos e cenas para rir, zoar, torrar ou congelar, sem palavras."
+      },
+      "de": {
+        "name": "Spott-Zeichnungen",
+        "description": "Gesichter und Szenen zum Lachen, Spotten, Schmoren oder Frieren, ganz ohne Worte."
+      },
+      "it": {
+        "name": "Prese in giro disegnate",
+        "description": "Facce e scene per ridere, prendere in giro, arrostire o congelare, senza parole."
+      },
+      "ar": {
+        "name": "رسومات ساخرة",
+        "description": "وجوه ومشاهد للضحك والسخرية والاحتراق والتجمد، بلا كلمات."
+      }
+    }
+  },
+  {
+    "slug": "calendrier",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 61,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "52ab353b4dbc65ff.webp",
+      "bytes": 9314,
+      "sha256": "52ab353b4dbc65ffd62e1d8713958dd29788d9593d6e559010a4bcf1cd70e36c"
+    },
+    "preview": null,
+    "contract": {
+      "src": "98a0ff6a2f786172.json",
+      "bytes": 115453,
+      "sha256": "98a0ff6a2f7861720e7e7da72ce1604a494878abe4f58aee383d47e0ebed45b6"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1493838,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Calendrier",
+        "description": "Les jours, les heures, les mois, les saisons et les moments de la journée, chacun avec son petit personnage."
+      },
+      "en": {
+        "name": "Calendar",
+        "description": "Days, hours, months, seasons and moments of the day, each with its own little character."
+      },
+      "es": {
+        "name": "Calendario",
+        "description": "Los días, las horas, los meses, las estaciones y los momentos del día, cada uno con su personajito."
+      },
+      "pt": {
+        "name": "Calendário",
+        "description": "Os dias, as horas, os meses, as estações e os momentos do dia, cada um com a sua personagem."
+      },
+      "de": {
+        "name": "Kalender",
+        "description": "Tage, Stunden, Monate, Jahreszeiten und Tageszeiten, jede mit ihrer kleinen Figur."
+      },
+      "it": {
+        "name": "Calendario",
+        "description": "I giorni, le ore, i mesi, le stagioni e i momenti della giornata, ognuno con il suo personaggino."
+      },
+      "ar": {
+        "name": "التقويم",
+        "description": "الأيام والساعات والشهور والفصول وأوقات اليوم، لكلٍّ منها شخصيته الصغيرة."
+      }
+    }
+  },
+  {
+    "slug": "meteo-fetes",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 62,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "30bdab8a96a6238c.webp",
+      "bytes": 10068,
+      "sha256": "30bdab8a96a6238c713bb83b34eccfef0280643d5b8e2363fc6a0fa4120a443e"
+    },
+    "preview": null,
+    "contract": {
+      "src": "bde5b46c6c69faae.json",
+      "bytes": 75803,
+      "sha256": "bde5b46c6c69faae730251a75cd7937871233293a6bd6ae2a83d90937dd2aaa4"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 336649,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Météo et fêtes",
+        "description": "Le temps qu'il fait et les grands jours : anniversaires, mariages, diplômes et fêtes de l'année."
+      },
+      "en": {
+        "name": "Weather and celebrations",
+        "description": "The weather outside and the big days: birthdays, weddings, graduations and the year's holidays."
+      },
+      "es": {
+        "name": "Tiempo y fiestas",
+        "description": "El tiempo que hace y los grandes días: cumpleaños, bodas, graduaciones y las fiestas del año."
+      },
+      "pt": {
+        "name": "Tempo e festas",
+        "description": "O tempo lá fora e os grandes dias: aniversários, casamentos, formaturas e as festas do ano."
+      },
+      "de": {
+        "name": "Wetter und Feste",
+        "description": "Das Wetter draußen und die großen Tage: Geburtstage, Hochzeiten, Abschlüsse und die Feste des Jahres."
+      },
+      "it": {
+        "name": "Meteo e feste",
+        "description": "Il tempo che fa e i grandi giorni: compleanni, matrimoni, lauree e le feste dell'anno."
+      },
+      "ar": {
+        "name": "الطقس والأعياد",
+        "description": "حالة الطقس والأيام الكبيرة: أعياد الميلاد والأعراس والتخرّج وأعياد السنة."
+      }
+    }
+  },
+  {
+    "slug": "lieux",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 63,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "8154ac7295e64cae.webp",
+      "bytes": 8826,
+      "sha256": "8154ac7295e64cae47a50672f85e2076832bb71a4dab9671eab6072d4bcb45e1"
+    },
+    "preview": null,
+    "contract": {
+      "src": "df39b7eebbb1a953.json",
+      "bytes": 65607,
+      "sha256": "df39b7eebbb1a9531e4b8b16e2d64a499a30f32e83628ef6c1df592aaff75448"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 313248,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Lieux et rendez-vous",
+        "description": "Où, à quelle distance, quel jour, à quelle heure : plaques de rue, billets, cartes d'embarquement et cachets de la poste."
+      },
+      "en": {
+        "name": "Places and meetups",
+        "description": "Where, how far, which day, what time: street signs, tickets, boarding passes and postmarks."
+      },
+      "es": {
+        "name": "Lugares y citas",
+        "description": "Dónde, a qué distancia, qué día, a qué hora: placas de calle, billetes, tarjetas de embarque y matasellos."
+      },
+      "pt": {
+        "name": "Lugares e encontros",
+        "description": "Onde, a que distância, em que dia, a que horas: placas de rua, bilhetes, cartões de embarque e carimbos dos correios."
+      },
+      "de": {
+        "name": "Orte und Verabredungen",
+        "description": "Wo, wie weit, an welchem Tag, um wie viel Uhr: Straßenschilder, Fahrkarten, Bordkarten und Poststempel."
+      },
+      "it": {
+        "name": "Luoghi e appuntamenti",
+        "description": "Dove, a che distanza, che giorno, a che ora: targhe stradali, biglietti, carte d'imbarco e timbri postali."
+      },
+      "ar": {
+        "name": "أماكن ومواعيد",
+        "description": "أين، وعلى أي مسافة، وفي أي يوم، وفي أي ساعة: لافتات شوارع وتذاكر وبطاقات صعود وأختام بريد."
+      }
+    }
+  },
+  {
+    "slug": "monuments",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 64,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "e33ecada769f17df.webp",
+      "bytes": 8886,
+      "sha256": "e33ecada769f17dff000e44b0c52dc6ded7c438ac9bcc2282446b046a23a33ad"
+    },
+    "preview": null,
+    "contract": {
+      "src": "7af44ff76b529f99.json",
+      "bytes": 64727,
+      "sha256": "7af44ff76b529f99d5d48ce2f5333b71832a4bac3942002d583bf300a43ddc30"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 281436,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monuments et personnalités",
+        "description": "La tour Eiffel, le Sphinx, Big Ben… et Napoléon, Cléopâtre ou Mozart, pris sur le vif."
+      },
+      "en": {
+        "name": "Landmarks and legends",
+        "description": "The Eiffel Tower, the Sphinx, Big Ben… and Napoleon, Cleopatra or Mozart, caught in the act."
+      },
+      "es": {
+        "name": "Monumentos y personajes",
+        "description": "La torre Eiffel, la Esfinge, el Big Ben… y Napoleón, Cleopatra o Mozart, pillados en plena acción."
+      },
+      "pt": {
+        "name": "Monumentos e personalidades",
+        "description": "A Torre Eiffel, a Esfinge, o Big Ben… e Napoleão, Cleópatra ou Mozart, apanhados em flagrante."
+      },
+      "de": {
+        "name": "Wahrzeichen und Persönlichkeiten",
+        "description": "Der Eiffelturm, die Sphinx, Big Ben … und Napoleon, Kleopatra oder Mozart, auf frischer Tat ertappt."
+      },
+      "it": {
+        "name": "Monumenti e personaggi",
+        "description": "La Torre Eiffel, la Sfinge, il Big Ben… e Napoleone, Cleopatra o Mozart, colti sul fatto."
+      },
+      "ar": {
+        "name": "معالم وشخصيات",
+        "description": "برج إيفل وأبو الهول وبيغ بن… ونابليون وكليوباترا وموتسارت، في لقطات عفوية."
+      }
+    }
+  },
+  {
+    "slug": "duos",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 65,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "8ccb085bfd8ec03a.webp",
+      "bytes": 13280,
+      "sha256": "8ccb085bfd8ec03add223d4a0492119d2c8d83414e55758055397a8ff14a3fa7"
+    },
+    "preview": null,
+    "contract": {
+      "src": "1bce6852a44ebde4.json",
+      "bytes": 79696,
+      "sha256": "1bce6852a44ebde4ced0670532e21e178ab205b5a946e1cdff726125280d11e4"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 328508,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Duos",
+        "description": "Douze stickers à deux : chacun envoie sa moitié, et les deux se rejoignent en un seul."
+      },
+      "en": {
+        "name": "Duos",
+        "description": "Twelve stickers for two: each sends a half, and the two come together as one."
+      },
+      "es": {
+        "name": "Dúos",
+        "description": "Doce stickers para dos: cada uno envía su mitad y las dos se unen en uno solo."
+      },
+      "pt": {
+        "name": "Duos",
+        "description": "Doze stickers a dois: cada um envia a sua metade e as duas juntam-se num só."
+      },
+      "de": {
+        "name": "Duos",
+        "description": "Zwölf Sticker zu zweit: Jeder schickt seine Hälfte, und beide werden eins."
+      },
+      "it": {
+        "name": "Duetti",
+        "description": "Dodici sticker a due: ognuno manda la sua metà e le due si uniscono in uno solo."
+      },
+      "ar": {
+        "name": "ثنائيات",
+        "description": "اثنا عشر ملصقًا لاثنين: يرسل كلٌّ نصفه، فيلتقي النصفان في ملصق واحد."
+      }
+    }
+  },
+  {
+    "slug": "kawaii",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 66,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "860556b0e0b37906.webp",
+      "bytes": 6878,
+      "sha256": "860556b0e0b37906690f77ef7e47e2d48da92c42f8279e0ce5c089c470327bfa"
+    },
+    "preview": null,
+    "contract": {
+      "src": "085083c8c95b9618.json",
+      "bytes": 84354,
+      "sha256": "085083c8c95b96186f268bf32a6bffe3f0c2283e8f8ad4794367e94be43737d5"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 372165,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Kawaii",
+        "description": "Onigiri timides, axolotls, chaussettes dépareillées : tout ce qui est petit, rond et attendrissant."
+      },
+      "en": {
+        "name": "Kawaii",
+        "description": "Shy onigiri, axolotls, odd socks: everything small, round and heart-melting."
+      },
+      "es": {
+        "name": "Kawaii",
+        "description": "Onigiris tímidos, ajolotes, calcetines desparejados: todo lo pequeño, redondo y enternecedor."
+      },
+      "pt": {
+        "name": "Kawaii",
+        "description": "Onigiris tímidos, axolotes, meias desemparelhadas: tudo o que é pequeno, redondo e enternecedor."
+      },
+      "de": {
+        "name": "Kawaii",
+        "description": "Schüchterne Onigiri, Axolotl, einzelne Socken: alles, was klein, rund und herzerwärmend ist."
+      },
+      "it": {
+        "name": "Kawaii",
+        "description": "Onigiri timidi, axolotl, calzini spaiati: tutto ciò che è piccolo, tondo e tenerissimo."
+      },
+      "ar": {
+        "name": "كاواي",
+        "description": "أونيغيري خجول وأكسولوتل وجوارب غير متطابقة: كل ما هو صغير ومستدير ولطيف."
+      }
+    }
+  },
+  {
+    "slug": "droles",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 67,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "93eb1da879b7ad79.webp",
+      "bytes": 5584,
+      "sha256": "93eb1da879b7ad79a4ae0ff3d1beee93f99665ec3eab547b862a979bd2fa4429"
+    },
+    "preview": null,
+    "contract": {
+      "src": "326830e57929cae7.json",
+      "bytes": 71671,
+      "sha256": "326830e57929cae7fe42f48c94073e64ebadd36b23cc6a973f6504b2a18514d8"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 379611,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Drôles",
+        "description": "La tartine côté confiture, le pigeon voleur de frites, le T-rex qui veut applaudir : les petites catastrophes qui font rire."
+      },
+      "en": {
+        "name": "Funny",
+        "description": "Toast landing jam-side down, the chip-stealing pigeon, the T-rex who wants to clap: the little disasters that make you laugh."
+      },
+      "es": {
+        "name": "Graciosos",
+        "description": "La tostada por el lado de la mermelada, la paloma ladrona de patatas, el T-rex que quiere aplaudir: las pequeñas catástrofes que hacen reír."
+      },
+      "pt": {
+        "name": "Engraçados",
+        "description": "A torrada do lado da compota, o pombo ladrão de batatas, o T-rex que quer bater palmas: as pequenas catástrofes que fazem rir."
+      },
+      "de": {
+        "name": "Lustig",
+        "description": "Das Brot auf der Marmeladenseite, die Pommes klauende Taube, der T-Rex, der klatschen will: die kleinen Katastrophen, die zum Lachen bringen."
+      },
+      "it": {
+        "name": "Divertenti",
+        "description": "La fetta caduta dal lato della marmellata, il piccione ladro di patatine, il T-rex che vuole applaudire: le piccole catastrofi che fanno ridere."
+      },
+      "ar": {
+        "name": "مضحكة",
+        "description": "الخبز الساقط على وجه المربّى، والحمامة سارقة البطاطا، والتيرانوصور الذي يريد التصفيق: الكوارث الصغيرة التي تُضحك."
+      }
+    }
+  },
+  {
+    "slug": "culture",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 68,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "31ac77a03ad3cd2a.webp",
+      "bytes": 9504,
+      "sha256": "31ac77a03ad3cd2ad99f8ebb5ed6d863ef0a81ca87ef868fe6ab25e110874185"
+    },
+    "preview": null,
+    "contract": {
+      "src": "f076766a26c203da.json",
+      "bytes": 80078,
+      "sha256": "f076766a26c203dac8a205deced0c4eb74b5759e07e13cb64d7090937846c725"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 356422,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Culture",
+        "description": "Chefs-d'œuvre qui s'animent, mythes revisités, expressions prises au pied de la lettre et coups de théâtre."
+      },
+      "en": {
+        "name": "Culture",
+        "description": "Masterpieces come to life, myths revisited, sayings taken literally and plot twists."
+      },
+      "es": {
+        "name": "Cultura",
+        "description": "Obras maestras que cobran vida, mitos revisitados, dichos tomados al pie de la letra y golpes de efecto."
+      },
+      "pt": {
+        "name": "Cultura",
+        "description": "Obras-primas que ganham vida, mitos revisitados, expressões levadas à letra e reviravoltas."
+      },
+      "de": {
+        "name": "Kultur",
+        "description": "Meisterwerke, die lebendig werden, neu erzählte Mythen, wörtlich genommene Redewendungen und Theatercoups."
+      },
+      "it": {
+        "name": "Cultura",
+        "description": "Capolavori che prendono vita, miti rivisitati, modi di dire presi alla lettera e colpi di scena."
+      },
+      "ar": {
+        "name": "ثقافة",
+        "description": "روائع تدبّ فيها الحياة، وأساطير بنظرة جديدة، وتعابير تؤخذ بحرفيّتها، ومفاجآت مسرحية."
+      }
+    }
+  },
+  {
+    "slug": "geek",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 69,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "4174f5d644496d66.webp",
+      "bytes": 9394,
+      "sha256": "4174f5d644496d66a15358e8b750bf4f69c6cec406274780ebe9e92a81537a2c"
+    },
+    "preview": null,
+    "contract": {
+      "src": "408b72eb0a96717d.json",
+      "bytes": 63477,
+      "sha256": "408b72eb0a96717d70bf94285df3f24fa2eefcdad6faea0d0f2b3c9f8aa26161"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 344272,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Geek",
+        "description": "Le chat de Schrödinger, l'erreur 404, le dé à vingt faces et l'imprimante démon : sciences, code, jeux et machines."
+      },
+      "en": {
+        "name": "Geek",
+        "description": "Schrödinger's cat, error 404, the twenty-sided die and the demon printer: science, code, games and machines."
+      },
+      "es": {
+        "name": "Geek",
+        "description": "El gato de Schrödinger, el error 404, el dado de veinte caras y la impresora demonio: ciencia, código, juegos y máquinas."
+      },
+      "pt": {
+        "name": "Geek",
+        "description": "O gato de Schrödinger, o erro 404, o dado de vinte faces e a impressora demónio: ciência, código, jogos e máquinas."
+      },
+      "de": {
+        "name": "Geek",
+        "description": "Schrödingers Katze, Fehler 404, der zwanzigseitige Würfel und der Dämonendrucker: Wissenschaft, Code, Spiele und Maschinen."
+      },
+      "it": {
+        "name": "Geek",
+        "description": "Il gatto di Schrödinger, l'errore 404, il dado a venti facce e la stampante demoniaca: scienza, codice, giochi e macchine."
+      },
+      "ar": {
+        "name": "مهووسو التقنية",
+        "description": "قطة شرودنغر، والخطأ 404، والنرد ذو العشرين وجهًا، والطابعة الشيطانية: علوم وبرمجة وألعاب وآلات."
+      }
+    }
+  },
+  {
+    "slug": "archive-v1",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 2,
+    "order": 70,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": true,
+    "contractSchema": 1,
+    "cover": {
+      "src": "f10b1d6f79b57665.webp",
+      "bytes": 10852,
+      "sha256": "f10b1d6f79b57665474e702a96f8582147adbc3b6224fd21c94274ac1a11747a"
+    },
+    "preview": null,
+    "contract": {
+      "src": "c14b93f4df6727e1.json",
+      "bytes": 334380,
+      "sha256": "c14b93f4df6727e1c5ef3a67a9727061d5de404b6b0526149410d23969e9a51a"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1582064,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Premières humeurs",
+        "description": "Les premiers tours : objets, bestioles, mochi, mots et glyphes."
+      },
+      "en": {
+        "name": "First moods",
+        "description": "The first rounds: objects, critters, mochi, words and glyphs."
+      },
+      "es": {
+        "name": "Primeros ánimos",
+        "description": "Las primeras tandas: objetos, bichitos, mochi, palabras y glifos."
+      },
+      "pt": {
+        "name": "Primeiros humores",
+        "description": "As primeiras levas: objetos, bichinhos, mochi, palavras e glifos."
+      },
+      "de": {
+        "name": "Erste Stimmungen",
+        "description": "Die ersten Runden: Objekte, Krabbeltiere, Mochi, Wörter und Glyphen."
+      },
+      "it": {
+        "name": "Primi umori",
+        "description": "I primi giri: oggetti, bestioline, mochi, parole e glifi."
+      },
+      "ar": {
+        "name": "أولى المزاجات",
+        "description": "الجولات الأولى: أشياء ومخلوقات صغيرة وموتشي وكلمات ورموز."
+      }
+    }
+  }
+]

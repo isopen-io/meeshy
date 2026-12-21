@@ -1,6 +1,6 @@
 package me.meeshy.ui.component.audio
 
-import androidx.compose.animation.AnimatedContent
+import me.meeshy.ui.motion.QuietAnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,7 +95,7 @@ internal fun SpeedLabel(label: String, widest: String, ink: Color, style: TextSt
     val reduceMotion = LocalReduceMotion.current
     Box(modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Text(text = widest, style = style, maxLines = 1, softWrap = false, modifier = Modifier.alpha(0f))
-        AnimatedContent(
+        QuietAnimatedContent(
             targetState = label,
             transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
             contentAlignment = Alignment.Center,

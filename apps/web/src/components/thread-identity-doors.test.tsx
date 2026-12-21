@@ -14,6 +14,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { Bubble } from './bubble';
 import { FocalRow } from './focal-row';
 import { ThreadHeader } from './thread-header';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **DANS LE FIL, L'IDENTITÉ D'UN EXPÉDITEUR OUVRE SA STORY OU SON PROFIL**
@@ -195,11 +198,8 @@ describe('En direct, le titre déplié de l’en-tête est la porte du pair', ()
         otherUnread={0}
         expanded
         onToggleExpanded={() => {}}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => {}}
-        onResetReadingModeToAuto={() => {}}
       />,
     );
 

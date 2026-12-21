@@ -43,17 +43,17 @@ jest.mock('../../../services/notifications/reactionNotify', () => ({
 
 const mockCheckLimit = jest.fn<any>().mockResolvedValue(true);
 const mockGetRateLimitInfo = jest.fn<any>().mockReturnValue({ resetIn: 30000 });
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...args: unknown[]) => mockCheckLimit(...args),
-    getRateLimitInfo: (...args: unknown[]) => mockGetRateLimitInfo(...args),
-  }),
-  SOCKET_RATE_LIMITS: {
-    REACTION_ADD: { maxRequests: 30, windowMs: 60000, keyPrefix: 'socket:reaction:add' },
-    REACTION_REMOVE: { maxRequests: 30, windowMs: 60000, keyPrefix: 'socket:reaction:remove' },
-    REACTION_SYNC: { maxRequests: 120, windowMs: 60000, keyPrefix: 'socket:reaction:sync' },
-  },
-}));
+// #22036 — double de module ENTIER ; `spend` lit les deux pilotages d'ici.
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: {
+      allowed: (...a: unknown[]) => mockCheckLimit(...a),
+      resetIn: (...a: unknown[]) => mockGetRateLimitInfo(...a) as { resetIn: number },
+    },
+  });
+});
 
 const { validateSocketEvent } = require('../../../middleware/validation');
 

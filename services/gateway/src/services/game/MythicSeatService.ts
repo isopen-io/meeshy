@@ -38,10 +38,11 @@ import { MYTHE_GLORY, MYTHE_SIZE, isMythicEdition, isMythicNumber, type MythicSe
 import { mythicArrivalOrder, mythicCrossedAt, nextMythicNumber, reachesMythe, type MythicArrival } from '@meeshy/shared/utils/game/mythe';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { stampGameRevisionAfterWrite } from './GameRevision';
 
 const log = enhancedLogger.child({ module: 'MythicSeatService' });
 
-type SeatDb = Pick<PrismaClient, 'mythicSeat' | 'mythicEdition' | 'gloryLedger' | 'user'>;
+type SeatDb = Pick<PrismaClient, 'mythicSeat' | 'mythicEdition' | 'gloryLedger' | 'user' | '$runCommandRaw'>;
 
 const objectIdOf = (prefix: string, n: number): string => `${prefix}${n.toString(16).padStart(24 - prefix.length, '0')}`;
 
@@ -159,6 +160,8 @@ export class MythicSeatService {
         return null;
       }
       log.info('mythic seat granted', { userId, number, edition });
+      // La place est servie dans le bloc du compte qui la prend : sa révision monte (#22730).
+      await stampGameRevisionAfterWrite(this.prisma, userId);
       return { userId, number, edition };
     }
     return null;

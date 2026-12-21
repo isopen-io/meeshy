@@ -153,7 +153,6 @@ final class ConversationLinkCardViewModel: ObservableObject {
         guard case .join(let identifier, _) = actions, case .card(let before) = phase, pending == .none else { return }
         pending = .joining
         errorMessage = nil
-        HapticFeedback.light()
         do {
             let conversationId = try await performer.join(identifier: identifier)
             let joined = before.with(isMember: true, conversationId: conversationId)
@@ -174,7 +173,6 @@ final class ConversationLinkCardViewModel: ObservableObject {
 
     func joinAnonymously() {
         guard case .join(let identifier, true) = actions, pending == .none else { return }
-        HapticFeedback.light()
         performer.joinAnonymously(identifier: identifier)
     }
 
@@ -203,7 +201,6 @@ final class ConversationLinkCardViewModel: ObservableObject {
 
     func open() {
         guard case .leaveOrOpen(let conversationId) = actions else { return }
-        HapticFeedback.light()
         performer.open(conversationId: conversationId)
     }
 

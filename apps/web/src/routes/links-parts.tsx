@@ -13,6 +13,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayNameOf } from '@/lib/links/view';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { impact } from '@/lib/view/haptics';
+import { PendingLabel } from '@/routes/link-page-parts';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -352,7 +353,7 @@ export function ShareLinksEmpty({ language }: { readonly language: InterfaceLang
   );
 }
 
-export function LinksLoadError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
+export function LinksLoadError({ language, onRetry, retrying = false }: { readonly language: InterfaceLanguage; readonly onRetry: () => void; readonly retrying?: boolean }) {
   return (
     <div role="alert" data-links-error className="grid justify-items-center gap-3 rounded-card px-6 py-8 text-center" style={CARD_STYLE}>
       <span style={{ color: 'var(--color-error)' }}>
@@ -368,10 +369,12 @@ export function LinksLoadError({ language, onRetry }: { readonly language: Inter
         type="button"
         data-links-retry
         onClick={onRetry}
+        disabled={retrying}
+        aria-busy={retrying}
         className="btn-press grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
-        {translate(language, 'links.retry')}
+        <PendingLabel pending={retrying}>{translate(language, 'links.retry')}</PendingLabel>
       </button>
     </div>
   );

@@ -1,12 +1,8 @@
 package me.meeshy.ui.appearance
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,28 +46,17 @@ public object FrameVisibility {
     }
 }
 
-/** `true` tant que le mode économie d'énergie du système est actif. */
+/**
+ * `true` tant que le mode économie d'énergie du système est actif. Une seule écoute pour tout le processus
+ * ([SharedPowerSaver]) : chaque rangée de la liste qui la lit n'enregistre plus son propre récepteur auprès du
+ * système, appel inter-processus qui pesait sur chaque rangée composée au défilement (trace S8, #13985).
+ */
 @Composable
 public fun rememberPowerSaver(): Boolean {
     val context = LocalContext.current
-    var saver by remember(context) { mutableStateOf(readPowerSaver(context)) }
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                saver = readPowerSaver(context)
-            }
-        }
-        runCatching {
-            context.applicationContext.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
-        }
-        onDispose { runCatching { context.applicationContext.unregisterReceiver(receiver) } }
-    }
-    return saver
+    val state = remember(context) { SharedPowerSaver.of(context).state() }
+    return state.collectAsState().value
 }
-
-private fun readPowerSaver(context: Context): Boolean = runCatching {
-    (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
-}.getOrDefault(false)
 
 /** `true` tant que l'application est au premier plan (au moins STARTED). */
 @Composable

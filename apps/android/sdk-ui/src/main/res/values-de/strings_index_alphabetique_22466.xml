@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'index alphabétique des listes de personnes (vue Amis v2, C1–C5, #22466) : android-only tant que contacts.index.* n'est pas au catalogue iOS de dev. -->
+<resources>
+    <string name="alphabet_index_label">Alphabetischer Index</string>
+    <string name="alphabet_index_other">Andere</string>
+</resources>

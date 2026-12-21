@@ -57,6 +57,7 @@ import * as rateLimiter from '../../../../utils/rate-limiter';
 import {
   COMMUNITY_ADDITION_BUDGET,
   COMMUNITY_ADDITION_BUDGET_CODE,
+  COMMUNITY_ADDITION_TOO_MANY_CODE,
 } from '../../../../utils/community-addition-budget';
 
 const CONV_ID = '507f1f77bcf86cd799439011';
@@ -194,10 +195,12 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
     expect(b.prisma.communityMember.updateMany).not.toHaveBeenCalled();
   });
 
-  it('refuse d’un coup une requête qui dépasse le seau : 250 personnes ne passent pas', async () => {
+  it('#20704 — une requête plus grosse que le plafond est refusée pour de bon : 409 nommé, le plafond, aucun Retry-After', async () => {
     const b = banc();
     const refus = await b.creer(acteur(2), personnes(0, 250));
-    expect(refus.status).toBe(429);
+    expect(refus.status).toBe(409);
+    expect(refus.body).toMatchObject({ success: false, code: COMMUNITY_ADDITION_TOO_MANY_CODE, limit: COMMUNITY_ADDITION_BUDGET.actorPerHour });
+    expect(refus.headers['Retry-After']).toBeUndefined();
     expect(b.prisma.conversation.create).not.toHaveBeenCalled();
     expect(b.prisma.communityMember.createMany).not.toHaveBeenCalled();
   });
@@ -239,7 +242,7 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
   it('un geste refusé ne coûte qu’UNE unité à l’acteur : 250 personnes refusées ne ferment pas la porte', async () => {
     const b = banc();
     const moi = acteur(8);
-    expect((await b.creer(moi, personnes(0, 250))).status).toBe(429);
+    expect((await b.creer(moi, personnes(0, 250))).status).toBe(409);
     expect((await b.creer(moi, personnes(300, COMMUNITY_ADDITION_BUDGET.actorPerHour - 1))).status).not.toBe(429);
   });
 

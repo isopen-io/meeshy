@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -28,6 +28,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
 import { inCommonDigestFrom } from '@/lib/profile/in-common';
+import { teamSharesShownFor } from '@/lib/profile/relation';
 import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf } from '@/lib/profile/relation-face';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import { useParams } from '@/lib/router';
@@ -35,6 +36,7 @@ import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { browserIdle } from '@/lib/view/screen-preload';
 import { Link, navigate } from '@/routes/route-table';
 import { openWriteOf, ProfileSignInButton, ProfileTalkButton } from '@/routes/user-profile-talk';
 import { visitorSignInHref } from '@/lib/view/visitor-sign-in';
@@ -45,7 +47,7 @@ import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { ProfileInCommonSection } from '@/routes/user-profile-in-common';
 import { ProfileCardSection } from '@/routes/user-profile-card';
-import { preloadRelationRows, ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
+import { preloadRelationRowsWhenIdle, ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
 import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 import {
@@ -57,6 +59,9 @@ import {
   ProfileStatsSection,
 } from '@/routes/user-profile-sections';
 import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, ProfileSkeleton } from '@/routes/user-profile-states';
+
+/* LA FICHE D'UN COLLÈGUE DE L'ÉQUIPE (#16864) : son propre chunk, chargé à la demande — la fiche d'un utilisateur ordinaire n'en paie rien. */
+const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then((m) => ({ default: m.ProfileTeamShares })));
 
 /**
  * **LE PROFIL PUBLIC DE QUELQU'UN** (#7032, complété par #7083) — `/u/$username`,
@@ -252,7 +257,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
   useEffect(() => {
     if (!showsFaces) return;
     void loadProfileNextCatalog(language).catch(() => undefined);
-    void preloadRelationRows().catch(() => undefined);
+    preloadRelationRowsWhenIdle(browserIdle);
   }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
 
@@ -309,7 +314,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
               }
             />
             {relation.kind === 'blocked' ? (
-              <ProfileBlockedCard language={language} name={name} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
+              <ProfileBlockedCard language={language} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
                 {(shared.data?.length ?? 0) > 0 ? (
                   <ProfileConversationsSection
                     language={language}
@@ -378,6 +383,18 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             </div>
                           ) : null}
                           {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
+                          {/* Les partages entre collègues de l'équipe (#16864) s'offrent avec ou sans lien, demande d'ami en attente comprise. */}
+                          {signedIn && teamSharesShownFor(relation.kind) ? (
+                            <Suspense fallback={null}>
+                              <ProfileTeamShares
+                                language={language}
+                                person={{ id: person.id, username: person.username, displayName: person.displayName }}
+                                targetRole={person.role}
+                                online={online}
+                                onNotice={(message) => announce(message, 'error')}
+                              />
+                            </Suspense>
+                          ) : null}
                       </>
                       {/* APPELER suit le verdict du cercle commun : un appel qu'il ferme a sa rangée verrouillée, jamais un bouton à côté. */}
                       {isSelf || !signedIn || !callsAvailable() || !rowOffered(rowItems, 'call', true) ? null : (
@@ -389,6 +406,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                         name={name}
                         onSend={signedIn ? onSendProfile : undefined}
                         onCopied={announce}
+                        newsNotify={signedIn && !isSelf ? { userId: person.id } : undefined}
                       />
                       {signedIn ? <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} pending={pending} onAction={onAction} /> : null}
                     </ProfileFacePanel>

@@ -19,11 +19,32 @@ jest.mock('../../../../services/CacheStore', () => ({
       const hit = cache.get(key);
       return hit && hit.expiresAt > Date.now() ? hit.value : null;
     },
+    getStrict: async (key: string) => {
+      const hit = cache.get(key);
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
     set: async (key: string, value: string, ttl = 3600) => { cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 }); },
     setnx: async (key: string, value: string, ttl = 3600) => {
       const hit = cache.get(key);
       if (hit && hit.expiresAt > Date.now()) return false;
       cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return true;
+    },
+    setnxStrict: async (key: string, value: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      if (hit && hit.expiresAt > Date.now()) return false;
+      cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return true;
+    },
+    swapStrict: async (key: string, value: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
+    advanceStrict: async (key: string, from: string, to: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      if (!hit || hit.expiresAt <= Date.now() || hit.value !== from) return false;
+      cache.set(key, { value: to, expiresAt: Date.now() + ttl * 1000 });
       return true;
     },
     del: async (key: string) => { cache.delete(key); },
@@ -75,7 +96,7 @@ describe('#14401 — chaque partage consenti au rituel se retire en un geste, sa
     await app.close();
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ userId: AUTRE, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, ...TOUT_PARTAGE, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
+    expect(res.body.data).toEqual({ userId: AUTRE, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: true, listeningCategoryShared: true, ...TOUT_PARTAGE, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
   });
 
   it('retirer UN partage écrit tout de suite MA ligne, et laisse les autres partages, le lien et le consentement de l’autre', async () => {
@@ -84,7 +105,7 @@ describe('#14401 — chaque partage consenti au rituel se retire en un geste, sa
     await app.close();
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ userId: AUTRE, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, ...TOUT_PARTAGE, locationShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
+    expect(res.body.data).toEqual({ userId: AUTRE, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: true, listeningCategoryShared: true, ...TOUT_PARTAGE, locationShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
     expect(app.reglages.get(`${MOI}:${AUTRE}`)).toMatchObject({ ...TOUT_PARTAGE, locationShared: false, consentedAt: AU_RITUEL });
     expect(app.reglages.get(`${AUTRE}:${MOI}`)).toMatchObject(TOUT_PARTAGE);
     expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'BLOOD', grantedByHigh: 'BLOOD' });
@@ -95,7 +116,7 @@ describe('#14401 — chaque partage consenti au rituel se retire en un geste, sa
     const res = await regler(app, { listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false });
     await app.close();
 
-    expect(res.body.data).toEqual({ userId: AUTRE, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
+    expect(res.body.data).toEqual({ userId: AUTRE, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: true, listeningCategoryShared: true, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
   });
 
   it('un partage ne s’accorde jamais hors du rituel : 400, et rien ne change', async () => {
@@ -118,7 +139,7 @@ describe('#14401 — chaque partage consenti au rituel se retire en un geste, sa
     expect(retrait.status).toBe(200);
     expect(tombe.reglages.get(`${MOI}:${AUTRE}`)).toMatchObject({ proximityShared: false });
     expect(rien.status).toBe(200);
-    expect(rien.body.data).toEqual({ userId: TIERS, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
+    expect(rien.body.data).toEqual({ userId: TIERS, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: false, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
     expect(inconnu.reglages.size).toBe(0);
   });
 

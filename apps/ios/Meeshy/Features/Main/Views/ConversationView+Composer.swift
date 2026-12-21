@@ -30,20 +30,20 @@ extension ConversationView {
             animationKeys: composerAnimationKeys,
             bar: { composerBar(textBinding: $0, isRecording: $1, recordingDuration: $2, audioLevels: $3) },
             onReplyRoute: { viewModel.armReplyContagion(quoting: $0) },
-            onFold: { closeComposerEmojiPanel() },
-            foldMemoryKey: viewModel.conversationId
-        )
+            foldMemoryKey: viewModel.conversationId, barKey: ConversationComposerBarKey(self)
+        ).equatable()
         .modifier(ConversationComposerPickers(
-            composerState: $composerState, accentColor: accentColor,
+            composerState: $composerState, accentColor: accentColor, peer: liveConversation, filePicker: router.pendingFilePicker,
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
-            onLocation: { handleLocationSelection($0) }, onContact: { handleContactSelection($0) },
+            onLocation: { handleLocationSelection($0) }, onLocationSend: { sendLocationNow($0) }, onContact: { handleContactSelection($0) },
             onPhotos: { handlePhotoSelection($0) },
-            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId))
+            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId, onRemoveSourcePiece: { detachPendingPieces(composerState.sourcePieceAttachmentIds(for: $0)) }, spaceActions: MeeshySpaceAction.permitted(isRegistered: anonymousSession == nil, allowance: guestAttachmentAllowance), onRecordAudio: { startRecording() }, onLink: { composerText.text = ComposerConversationLinks.inserting($0, into: composerText.text) }, liveShareOffer: .inConversation(viewModel.conversationId, isGuest: anonymousSession != nil, isEndToEnd: { [viewModel] in viewModel.endToEndSealer.requiresSeal }, postCard: LiveLocationCard.poster(into: viewModel))))
         .modifier(ConversationComposerGuestSheet(
             composerState: $composerState, conversationTitle: liveConversation?.name ?? "",
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))
+        .modifier(ConversationFileImportPipeline(composerState: $composerState, onReport: { admitFileImportReport($0) }))
         .modifier(ConversationComposerStickerSheet(
-            composerState: $composerState, accentColor: accentColor, onChoice: { sendStickerChoice($0) }))
+            composerState: $composerState, accentColor: accentColor, catalogue: ConversationStickerCatalogue.context(text: composerText, viewModel: viewModel), receivesReferences: ConversationStickerDestination.receivesReferences(encryptionMode: liveConversation.map(\.encryptionMode), sealed: viewModel.endToEndPieceRefusal != nil), onChoice: { sendStickerChoice($0) }))
         .modifier(ConversationComposerEditingCovers(
             composerState: $composerState, scrollState: $scrollState, accentColor: accentColor,
             onRetouched: { replacePendingWithRetouchedPieces($0) }, onSceneMedia: { stageSceneMedia($0) },
@@ -105,7 +105,11 @@ extension ConversationView {
         audioLevels: [CGFloat]
     ) -> UniversalComposerBar {
         let isEditing = composerState.editingMessageId != nil
-        return UniversalComposerBar(
+        let pieceRefusal = viewModel.endToEndPieceRefusal
+        let allowance = guestAttachmentAllowance(sealing: pieceRefusal)
+        let seed = ComposerAddPanelSeed.conversation(allowance: allowance, endToEndRefusal: pieceRefusal, isGuest: anonymousSession != nil)
+        let doors = seed.offer
+        let bar = UniversalComposerBar(
             style: .light,
             mode: .message,
             onIngest: { items in ingestRespectingGuestAllowance(items) },
@@ -113,12 +117,12 @@ extension ConversationView {
             accentColor: composerAccent,
             secondaryColor: composerSecondaryColor,
             forceHideAttachment: previewMode,
-            voiceDoor: guestAttachmentAllowance.offersVoiceRecording ? .byMode : .closed,
+            voiceDoor: allowance.offersVoiceRecording ? .byMode : .closed,
             selectedLanguage: composerState.selectedLanguage,
             onLanguageChange: { composerState.selectedLanguage = $0 },
             onFocusChange: { composerFocusChanged($0) },
-            onLocationRequest: guestDoor(guestAttachmentAllowance.offersContactsAndPlaces) { composerState.showLocationPicker = true },
-            onPollRequest: guestDoor(PollComposeDoor.isOffered(allowance: guestAttachmentAllowance, endToEndRefusal: viewModel.endToEndPieceRefusal)) { composerState.showPollComposer = true },
+            onLocationRequest: guestDoor(doors.location) { composerState.showLocationPicker = true },
+            onPollRequest: guestDoor(doors.poll) { composerState.showPollComposer = true },
             textBinding: textBinding,
             editBanner: isEditing ? ComposerBarSlot.erase(composerEditBanner) : nil,
             replyBanner: isEditing ? nil : composerState.pendingReplyReference.map { ComposerBarSlot.erase(composerReplyBanner($0)) },
@@ -132,37 +136,41 @@ extension ConversationView {
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: isRecording,
             externalRecordingDuration: recordingDuration,
+            addPanelSeed: seed,
             externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
-            externalHasContent: !composerState.pendingAttachments.isEmpty || isRecording || composerState.pendingPlace != nil,
-            onPhotoLibrary: guestDoor(guestAttachmentAllowance.offersVisualMedia) { openPhotoLibraryPreselecting([]) },
-            onCamera: guestDoor(guestAttachmentAllowance.offersVisualMedia) { composerState.showCamera = true },
-            onFilePicker: guestDoor(guestAttachmentAllowance.offersFiles) { openFileDoor() },
-            onContactPicker: guestDoor(guestAttachmentAllowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
-            onShowAttachments: { closeComposerEmojiPanel() },
-            onRequestTextEmoji: { toggleComposerEmojiPanel() },
-            onRequestStickerPicker: guestDoor(guestAttachmentAllowance.offersVisualMedia) { composerState.showStickerPicker = true },
-            onSendTextSticker: textStickerDoor,
-            onRecentMediaSelected: recentMediaPickDoor,
-            onRecentMediaEdit: recentMediaEditDoor,
-            onRecentLibraryAssetSelected: recentLibraryAssetDoor,
-            recentAttachedAssetIds: Set(composerState.attachedLibraryAssetIds),
-            onPhotoLibraryPreselecting: photoLibraryPreselectingDoor,
-            injectedEmoji: $composerState.emojiToInject,
-            ephemeralChoice: $viewModel.composerEphemeralChoice,
-            hideEphemeral: isEditing,
+            externalHasContent: !composerState.pendingAttachments.isEmpty || !composerState.pendingStickers.isEmpty
+                || isRecording || composerState.pendingPlace != nil,
+            onPhotoLibrary: guestDoor(doors.photoLibrary) { openPhotoLibraryPreselecting([]) },
+            onCamera: guestDoor(allowance.offersVisualMedia) { composerState.showCamera = true },
+            onFilePicker: guestDoor(doors.file) { openFileDoor() },
+            onContactPicker: guestDoor(doors.contact) { composerState.showContactPicker = true },
+            onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
+            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia, conversationId: viewModel.conversationId, encryptionMode: liveConversation.map(\.encryptionMode)) { sendStickerChoice($0) }?.refusingReferences(sealed: viewModel.endToEndPieceRefusal != nil),
+            onSendTextSticker: textStickerDoor(allowance),
+            onRecentMediaSelected: recentMediaPickDoor(allowance),
+            onRecentMediaEdit: recentMediaEditDoor(allowance),
+            onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
+            recentAttachedAssetIds: composerState.attachedLibraryAssetIds,
+            awaitHostPreparations: { [preparing = $composerState.preparingAttachments] in await PreparationTracking.awaitAll(preparing) },
+            onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
+            ephemeralChoice: $viewModel.composerEphemeralChoice, hideEphemeral: isEditing,
             isBlurEnabled: $viewModel.composerBlurEnabled,
             hideBlur: isEditing,
             isViewOnceEnabled: $viewModel.composerViewOnceEnabled,
             hideViewOnce: isEditing,
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
-            hideEffects: isEditing,
-            focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested
+            hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount, hostHoldsVoice: composerState.pendingAttachments.contains { $0.type == .audio },
+            focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
+            mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) },
+            wandScope: viewModel.conversationId
         )
+        return bar
     }
 
     private var showsPendingAttachmentsRow: Bool {
         !composerState.pendingAttachments.isEmpty
+            || !composerState.pendingStickers.isEmpty
             || !composerState.preparingAttachments.isEmpty
             || composerState.isLoadingMedia
             || composerState.pendingPlace != nil
@@ -184,22 +192,6 @@ extension ConversationView {
             stopAndSendRecording()
         } else {
             sendMessageWithAttachments()
-        }
-    }
-
-    /// Le carrousel de pièces jointes, le repli de la barre et le recul du fil
-    /// referment le panneau emoji : jamais deux surfaces d'entrée empilées sous
-    /// la barre.
-    func closeComposerEmojiPanel() {
-        guard composerState.showTextEmojiPicker else { return }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            composerState.showTextEmojiPicker = false
-        }
-    }
-
-    private func toggleComposerEmojiPanel() {
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            composerState.showTextEmojiPicker.toggle()
         }
     }
 
@@ -287,7 +279,6 @@ extension ConversationView {
         do {
             let url = try ContactCardExporter.writeTemporaryFile(export)
             appendPendingFileAttachment(tempURL: url, fileName: export.fileName, mimeType: ContactCardMime.mimeType, fileSize: export.data.count)
-            HapticFeedback.light()
         } catch {
             Logger.messages.error("Contact card export failed: \(error.localizedDescription, privacy: .public)")
             FeedbackToastManager.shared.showError(

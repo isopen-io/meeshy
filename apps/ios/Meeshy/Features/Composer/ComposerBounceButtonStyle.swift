@@ -35,9 +35,7 @@ private struct ComposerBounceBody<Label: View>: View {
         label
             .scaleEffect(ComposerControlBounce.scale(pressed: pressed, reduceMotion: reduceMotion))
             .opacity(ComposerControlBounce.opacity(pressed: pressed, reduceMotion: reduceMotion))
-            .animation(reduceMotion ? .easeOut(duration: 0.12)
-                                    : (pressed ? .spring(response: 0.18, dampingFraction: 0.8)
-                                               : .spring(response: 0.34, dampingFraction: 0.5)),
+            .animation(reduceMotion ? ElasticPressLaw.reducedAnimation : ElasticPressLaw.settle(pressed: pressed),
                        value: pressed)
     }
 }

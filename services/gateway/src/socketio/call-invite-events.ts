@@ -15,7 +15,7 @@ import {
   type CallInvitationGrant,
   type CallInvitationRefusal,
 } from '../services/calls/callInvitation';
-import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets } from './call-ring';
+import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets, ringConversationFields } from './call-ring';
 import { ACCEPTED, gatedCallControl, refused } from './call-control-gate';
 import { logger } from '../utils/logger';
 import { EngagementService } from '../services/engagement/EngagementService';
@@ -286,7 +286,7 @@ export function callInviteDependencies(input: {
           isVideo: ring.event.type === 'video',
           calleeUserIds: [ring.inviteeUserId],
           foregroundUserIds,
-          conversationType: ring.event.conversationType ?? 'direct',
+          ...ringConversationFields(ring.event),
           isGroup: true,
           invitedByUserId: ring.inviterUserId,
         }

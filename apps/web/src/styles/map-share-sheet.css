@@ -1,0 +1,16 @@
+/* LA FEUILLE « PARTAGER MA POSITION » (#22735) — le nom et le cercle d'une ligne prennent l'encre de la personne :
+   les deux encres sont posées par le composant (`authorInkStyle`, mesurées par `lib/view/author-ink.ts`), la
+   feuille choisit celle du schéma. Aucune couleur n'est écrite ici. */
+@layer components {
+  .map-share-person {
+    --map-share-ink: var(--author-ink-dark);
+  }
+
+  :root.light .map-share-person {
+    --map-share-ink: var(--author-ink-light);
+  }
+
+  .map-share-person .kit-person__title {
+    color: var(--map-share-ink);
+  }
+}

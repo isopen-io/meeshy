@@ -14,6 +14,7 @@ const enVerifyEmail = {
   'verifyEmail.error.invalid': 'Invalid or expired code',
   'verifyEmail.error.offline': 'No connection. Check your network and try again.',
   'verifyEmail.error.rateLimited': 'Too many attempts — try again in a few minutes.',
+  'verifyEmail.error.generic': 'Verification failed — try again in a moment. ({code})',
   'verifyEmail.link.checking': 'Checking the link…',
   'verifyEmail.proven': 'Address confirmed ✓ — enter the code you received to sign in here.',
   'emailSent.codeOrLink': 'Enter the 6-digit code sent to {email}, or open the link in the same email.',

@@ -102,7 +102,7 @@ describe('la largeur de la pile (L1.8)', () => {
     expect(topBannerSpan({ window: padLandscape, safeHorizontal: 0, selfTile: { width: 130, edgeDistance: 16 } })).toEqual({ bannerMaxWidth: 560, keepsSelfTileBeside: true });
   });
 
-  test('« Vous partagez votre écran · Arrêter » tient sur une ligne à la plus petite largeur', () => {
+  test('« Écran partagé · Arrêter » tient sur une ligne à la plus petite largeur', () => {
     expect(TOP_BANNER_LANDSCAPE_MIN).toBeGreaterThanOrEqual(300);
   });
 

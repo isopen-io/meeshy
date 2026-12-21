@@ -106,7 +106,7 @@ internal fun FocalSceneDriver(
                 ),
                 rowWidth = info.viewportSize.width / d,
                 reduceMotion = reduce,
-                isFirstInGroup = { id -> groupHeads.firstOrNull { it.key == id }?.bubble?.isFirstInGroup ?: true },
+                isFirstInGroup = { id -> groupHeads.firstOrNull { it.key == id }?.bubble?.headsGroupIdentity ?: true },
             )
         }
         launch {

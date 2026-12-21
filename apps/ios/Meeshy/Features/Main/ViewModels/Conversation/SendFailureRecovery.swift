@@ -11,6 +11,33 @@ struct SendRecoveryHooks {
     let holdSlowMode: @MainActor (String, NewcomerSlowMode, any Error) async -> Void
     let registerServerId: (String, String) -> Void
     var adoptEndToEnd: @MainActor () -> Void = {}
+    var dropBubble: @MainActor (String) -> Void = { _ in }
+}
+
+extension SendRecoveryHooks {
+    /// Les effets d'une conversation. Une bulle retirée quitte le fil comme
+    /// « Supprimer pour moi » la retire : de `messages` ET du `MessageStore`.
+    /// La purge en base ne suffit pas, et le masquage du magasin non plus :
+    /// la fusion du fil (`ConversationMessageMerge`) garde en mémoire toute
+    /// ligne que l'instantané ne contient plus.
+    static func of(_ viewModel: ConversationViewModel) -> SendRecoveryHooks {
+        let dropBubble: @MainActor (String) -> Void = { [weak viewModel] id in
+            viewModel?.messages.removeAll { $0.id == id }
+            viewModel?.messageStore.conceal([id])
+        }
+        return SendRecoveryHooks(
+            withdraw: { [weak viewModel] in
+                await viewModel?.withdrawRefusedMessage(tempId: $0, restriction: $1)
+                dropBubble($0)
+            },
+            holdSlowMode: { [weak viewModel] in await viewModel?.holdForSlowMode(tempId: $0, slowMode: $1, error: $2) },
+            registerServerId: { [weak viewModel] in viewModel?.pendingServerIds[$0] = $1 },
+            adoptEndToEnd: { [ledger = viewModel.collaborators.regimeLedger, id = viewModel.conversationId] in
+                ledger.learnEndToEnd(for: id)
+            },
+            dropBubble: dropBubble
+        )
+    }
 }
 
 protocol SendFailureRecoveryProviding {
@@ -29,6 +56,10 @@ protocol SendFailureRecoveryProviding {
 /// repli socket, sinon l'outbox durable.
 struct SendFailureRecovery: SendFailureRecoveryProviding {
     var toast: FeedbackToastSurfacing = FeedbackToastManager.shared
+    /// La ligne de liste qui annonçait la bulle retirée revient au dernier message réel.
+    var withdrawListPreview: @MainActor (_ conversationId: String, _ localId: String) async -> Void = { conversationId, localId in
+        await ConversationSyncEngine.shared.withdrawLocalMessage(conversationId: conversationId, messageId: localId)
+    }
 
     func recover(
         from error: any Error,
@@ -42,6 +73,9 @@ struct SendFailureRecovery: SendFailureRecoveryProviding {
         let tempId = context.clientMessageId.rawValue
         if let refusal = await classifyRefusal(error, tempId: tempId, coordinator: coordinator, hooks: hooks) {
             return .failure(refusal)
+        }
+        if StickerReferenceRefusal.isDefinitive(error, for: outgoing) {
+            return .failure(await withdrawRefusedSticker(outgoing, tempId: tempId, coordinator: coordinator, hooks: hooks))
         }
         if payload.isEncrypted, EndToEndSendGate.isServerEnvelopeRefusal(error) {
             return .failure(await refuseEndToEnd(.envelopeRefusedByServer, tempId: tempId, coordinator: coordinator))
@@ -66,6 +100,22 @@ struct SendFailureRecovery: SendFailureRecoveryProviding {
         }
         await coordinator.recordFailure(error, localId: tempId)
         return .failure(await coordinator.enqueueForRetry(outgoing, context: context, cause: error))
+    }
+
+    /// Un sticker par sa référence que la passerelle ne prouve pas (#23147) : ni repli socket, ni outbox, qui
+    /// rejoueraient le même refus — la bulle optimiste est RETIRÉE, et l'auteur lit pourquoi.
+    private func withdrawRefusedSticker(
+        _ outgoing: OutgoingMessage,
+        tempId: String,
+        coordinator: any ConversationSendCoordinatorProviding,
+        hooks: SendRecoveryHooks
+    ) async -> SendFailure {
+        Logger.messages.warning("perf:ios.send.fail.stickerReference clientMessageId=\(tempId, privacy: .public)")
+        await coordinator.withdraw(localId: tempId)
+        hooks.dropBubble(tempId)
+        await withdrawListPreview(outgoing.conversationId.rawValue, tempId)
+        toast.showError(StickerReferenceRefusal.userMessage)
+        return .stickerReferenceRefused
     }
 
     private func refuseEndToEnd(

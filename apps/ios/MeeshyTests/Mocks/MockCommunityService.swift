@@ -11,7 +11,8 @@ enum CommunityStubs {
         requiresJoinApproval: Bool? = nil,
         currentUserJoinRequest: String? = nil,
         currentUserJoinRetryAt: String? = nil,
-        joinLinkPaused: Bool? = nil
+        joinLinkPaused: Bool? = nil,
+        isPrivate: Bool = false
     ) -> APICommunity {
         let membersJSON = members
             .flatMap { try? JSONEncoder().encode($0) }
@@ -22,12 +23,19 @@ enum CommunityStubs {
         let retryJSON = currentUserJoinRetryAt.map { "\"\($0)\"" } ?? "null"
         let pausedJSON = joinLinkPaused.map { "\($0)" } ?? "null"
         let json = """
-        {"id":"\(id)","identifier":"mshy_\(id)","name":"\(name)","isPrivate":false,
+        {"id":"\(id)","identifier":"mshy_\(id)","name":"\(name)","isPrivate":\(isPrivate),
          "createdBy":"\(createdBy)","createdAt":"2026-09-01T10:00:00.000Z","members":\(membersJSON),
          "currentUserRole":\(roleJSON),"requiresJoinApproval":\(approvalJSON),"currentUserJoinRequest":\(requestJSON),
          "currentUserJoinRetryAt":\(retryJSON),"joinLinkPaused":\(pausedJSON)}
         """
         return JSONStub.decode(json)
+    }
+
+    static func searchResult(id: String, name: String, isPrivate: Bool = false, memberCount: Int = 3) -> APICommunitySearchResult {
+        JSONStub.decode("""
+        {"id":"\(id)","name":"\(name)","identifier":"mshy_\(id)","isPrivate":\(isPrivate),
+         "memberCount":\(memberCount),"conversationCount":1,"createdAt":"2026-09-01T10:00:00.000Z"}
+        """)
     }
 
     static func member(id: String, userId: String, role: String) -> APICommunityMember {
@@ -90,19 +98,28 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
     private(set) var updateCallCount = 0
     private(set) var inviteCallCount = 0
     private(set) var addConversationCallCount = 0
+    var addConversationError: Error = MeeshyError.server(statusCode: 501, message: "unused")
     private(set) var removeMemberCallCount = 0
     private(set) var leaveCallCount = 0
     private(set) var getMembersCallCount = 0
+    /// Appelé PENDANT `list`, la réponse déjà tirée : un témoin y change de compte « en vol ».
+    var onList: (() -> Void)?
 
     func list(search: String?, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APICommunity]> {
         listCallCount += 1
         lastListSearch = search
         lastListOffset = offset
-        return try listResult.get()
+        let served = listResult
+        onList?()
+        return try served.get()
     }
 
+    var searchResult: Result<OffsetPaginatedAPIResponse<[APICommunitySearchResult]>, Error> = .success(CommunityStubs.page([APICommunitySearchResult]()))
+    private(set) var searchQueries: [String] = []
+
     func search(query: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APICommunitySearchResult]> {
-        CommunityStubs.page([APICommunitySearchResult]())
+        searchQueries.append(query)
+        return try searchResult.get()
     }
 
     private(set) var getCallCount = 0
@@ -134,21 +151,34 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
         return try addMemberResult.get()
     }
 
+    /// Levée par `updateMemberRole` seul ; `nil` ⇒ `addMemberResult` répond (#23565).
+    var updateRoleError: Error?
+    private(set) var updateRoleCallCount = 0
+    /// Appelé PENDANT un geste sur un membre, avant la réponse : un témoin y lit l'état optimiste (#23565).
+    var onMemberGesture: (@MainActor () -> Void)?
+
     func updateMemberRole(communityId: String, memberId: String, role: MemberRole) async throws -> APICommunityMember {
-        try addMemberResult.get()
+        updateRoleCallCount += 1
+        await onMemberGesture?()
+        if let updateRoleError { throw updateRoleError }
+        return try addMemberResult.get()
     }
 
     func removeMember(communityId: String, userId: String) async throws {
         removeMemberCallCount += 1
+        await onMemberGesture?()
         try voidResult.get()
     }
 
     var joinResult: Result<CommunityJoinOutcome, Error> = .success(.joined(CommunityStubs.member(id: "m", userId: "u", role: "member")))
     private(set) var joinCallCount = 0
     private(set) var lastJoinViaLink: Bool?
+    /// Appelé PENDANT l'adhésion, avant la réponse : un témoin y tient la requête en vol (#23976).
+    var onJoin: (@MainActor () async -> Void)?
     func join(communityId: String, viaLink: Bool) async throws -> CommunityJoinOutcome {
         joinCallCount += 1
         lastJoinViaLink = viaLink
+        await onJoin?()
         return try joinResult.get()
     }
 
@@ -190,8 +220,19 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
         return try conversationsResult.get()
     }
 
+    /// Les pages servies par décalage (#23601). Sans page pour un décalage,
+    /// `conversationsResult` tient lieu de page unique, sans suite.
+    var conversationPages: [Int: Result<OffsetPaginatedAPIResponse<[APIConversation]>, Error>] = [:]
+    private(set) var conversationPageOffsets: [Int] = []
+    func getConversations(communityId: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
+        getConversationsCallCount += 1
+        conversationPageOffsets.append(offset)
+        if let page = conversationPages[offset] { return try page.get() }
+        return CommunityStubs.page(try conversationsResult.get())
+    }
+
     func addConversation(communityId: String, conversationId: String) async throws -> APIConversation {
         addConversationCallCount += 1
-        throw MeeshyError.server(statusCode: 501, message: "unused")
+        throw addConversationError
     }
 }

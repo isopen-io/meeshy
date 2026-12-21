@@ -17,9 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.GalleryAutoSaveSettings
 import me.meeshy.sdk.model.MediaDownloadPolicyEngine
 import me.meeshy.sdk.model.MediaKind
 import me.meeshy.sdk.model.MediaSaveOutcome
@@ -81,14 +83,20 @@ public class SharedPreferencesAutoSavedAttachmentClaims(
 /**
  * **Quand** enregistrer un média reçu dans la galerie (#14642) — miroir de `ReceivedMediaAutoSaver`
  * (iOS). À la RÉCEPTION de chaque `message:new`, si l'utilisateur l'a voulu
- * (`privacy.saveMediaToGallery`, désactivé par défaut) : les pièces que la règle pure
+ * (`privacy.saveMediaToGallery`, désactivé par défaut, réglé PAR TYPE : photos et vidéos ont chacune leur
+ * interrupteur, #25143) : les pièces que la règle pure
  * [ReceivedMediaAutoSavePolicy] retient, que la politique réseau laisse descendre, et qui n'ont pas
  * déjà été tentées, partent vers la galerie — dédoublonnée par l'empreinte du contenu.
  *
- * Un échec passager rend la pièce au registre ; un média déjà dans la galerie est un succès.
+ * Un échec passager rend la pièce au registre ; un média déjà dans la galerie est un succès, dit à personne : seul
+ * l'utilisateur qui demande un enregistrement est informé par la feuille « déjà dans votre téléphone ».
+ *
+ * Les messages arrivent par TROIS chemins — socket, REST, synchro — et tous passent par la porte unique d'écriture
+ * en Room ([ServedMessageTap]) : un message récupéré par REST ou par la synchro, depuis l'installation, est donc
+ * considéré comme celui du socket. Le registre des pièces tentées empêche tout doublon entre ces chemins.
  */
 public class ReceivedMediaAutoSaver(
-    private val isEnabled: () -> Boolean,
+    private val isEnabled: (MediaKind) -> Boolean,
     private val currentUserId: () -> String?,
     private val installedAtMillis: () -> Long,
     private val downloadAllowed: (MediaKind, Long?) -> Boolean,
@@ -96,10 +104,10 @@ public class ReceivedMediaAutoSaver(
     private val writer: suspend (ApiMessageAttachment) -> MediaSaveOutcome,
 ) {
     public suspend fun consider(message: ApiMessage) {
-        if (!isEnabled()) return
         val me = currentUserId() ?: return
         ReceivedMediaAutoSavePolicy.eligibleMedia(message, me, installedAtMillis()).forEach { attachment ->
             val kind = ReceivedMediaAutoSavePolicy.kind(attachment) ?: return@forEach
+            if (!isEnabled(kind)) return@forEach
             if (!downloadAllowed(kind, attachment.fileSize?.toLong())) return@forEach
             if (!claims.claim(attachment.id)) return@forEach
             val outcome = try {
@@ -139,6 +147,7 @@ public class ReceivedMediaAutoSaveBinding @Inject constructor(
     @ApplicationContext context: Context,
     private val socket: MessageSocketManager,
     privacy: PrivacyPreferencesStore,
+    autoSave: GalleryAutoSaveStore,
     session: SessionRepository,
     network: NetworkConditionMonitor,
     downloads: MediaDownloadPreferencesStore,
@@ -149,7 +158,12 @@ public class ReceivedMediaAutoSaveBinding @Inject constructor(
     private val saver = GalleryMediaSaver(context)
     private val installedAt: Long = installationStartedAt(context)
     private val autoSaver = ReceivedMediaAutoSaver(
-        isEnabled = { privacy.preferences.value.saveMediaToGallery && GalleryMediaSaver.isSupported },
+        isEnabled = { kind ->
+            GalleryMediaSaver.isSupported &&
+                GalleryAutoSaveSettings
+                    .resolve(autoSave.settings.value, privacy.preferences.value.saveMediaToGallery)
+                    .isActive(kind, privacy.preferences.value.saveMediaToGallery)
+        },
         currentUserId = { session.currentUserId },
         installedAtMillis = { installedAt },
         downloadAllowed = { kind, size ->
@@ -167,7 +181,7 @@ public class ReceivedMediaAutoSaveBinding @Inject constructor(
 
     override fun attach() {
         job?.cancel()
-        job = autoSaver.listen(scope, socket.messageReceived)
+        job = autoSaver.listen(scope, merge(socket.messageReceived, ServedMessageTap.served))
     }
 
     override fun detach() {

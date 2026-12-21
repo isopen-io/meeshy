@@ -174,9 +174,6 @@ final class ViewThatFitsAsyncRenderGuardTests: XCTestCase {
     private static let injectedAnchors: [AsyncRenderReachability.Anchor] = [
         // `unfoldedRows(_:)` enveloppe son contenu dans le `ViewThatFits` de la pilule.
         .init(fileSuffix: "CallView+Pill.swift", text: "unfoldedRows {"),
-        // `ComposerToolbarStrip` pose `leading` et `pinned` dans ses candidats.
-        .init(fileSuffix: "UniversalComposerBar+Toolbar.swift", text: "ComposerToolbarStrip {"),
-        .init(fileSuffix: "UniversalComposerBar+Toolbar.swift", text: "} pinned: {"),
     ]
 
     /// Le contenu qu'un candidat reçoit par un GÉNÉRIQUE ou un `AnyView` : le

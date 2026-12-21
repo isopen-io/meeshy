@@ -110,15 +110,37 @@ describe('#21126 — la décision « sauter ou rougir » n’a qu’un site', ()
     expect(privateSkips).toEqual([]);
   });
 
-  it('les deux suites à Redis réel passent par le site unique', () => {
-    const suites = [
-      join(GATEWAY_SRC, 'socketio/__tests__/redis-adapter-cross-instance.test.ts'),
-      join(GATEWAY_SRC, 'socketio/handlers/__tests__/StatusHandler.crossNodeTypingAudience-21081.test.ts'),
-    ];
+  /**
+   * La population se DÉRIVE, elle ne s'énumère pas.
+   *
+   * Ce témoin nommait « les deux suites » et en listait deux en dur. #21946 en
+   * a ajouté une troisième (le plafond de grappe des budgets Socket.IO), et le
+   * témoin est resté VERT en continuant d'affirmer « deux » : une liste en dur
+   * ne porte pas la propriété « ce sont les suites concernées », elle porte
+   * seulement « celles-là vont bien ». C'est la leçon 261, et elle valait de ce
+   * cliquet-ci comme des autres.
+   *
+   * Le discriminant est l'IMPORT du site unique, et non la simple mention de
+   * son nom : le helper DÉCLARE `describeWithRedisServer` et emploie
+   * `describe.skip` à bon droit (c'est son métier), et ce fichier-ci le cite.
+   * Un discriminant par mention les comptait tous les deux comme des suites
+   * fautives — *un balayage qui cherche un NOM trouve aussi ceux qui en
+   * parlent.* Une suite à Redis réel est une suite qui IMPORTE le helper.
+   */
+  it('toutes les suites à Redis réel passent par le site unique, et aucune ne se saute', () => {
+    const importeLeHelper = /from\s+'[^']*redis-server-suite'/;
+    const suites = testFiles(GATEWAY_SRC).filter((fichier) =>
+      importeLeHelper.test(readFileSync(fichier, 'utf8'))
+    );
+
+    // Le balayage doit voir quelque chose : une garde négative qui ne balaie
+    // rien reste verte (même famille que l'en-tête de ce fichier).
+    expect(suites.length).toBeGreaterThanOrEqual(3);
+
     for (const suite of suites) {
       const source = readFileSync(suite, 'utf8');
-      expect(source).toContain('describeWithRedisServer');
       expect(source).not.toMatch(/\bdescribe\.skip\b/);
+      expect(probesBinary(source)).toBe(false);
     }
   });
 });

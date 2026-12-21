@@ -4,7 +4,8 @@
  *
  * Servi : l'identifiant de l'AUTRE, le niveau effectif, ce que JE lui accorde, la date
  * d'entrée (jamais celle d'une baisse), la progression et l'éligibilité. Jamais servi
- * dans la LISTE : un nom, une présence, un cool-down.
+ * dans la LISTE : une présence, un cool-down — ni un nom, sauf demandé (`?expand=identity`,
+ * #19401, joint par `relationIdentities.ts` : la forme publique seulement).
  *
  * La lecture d'UN lien (`GET /relations/:userId`, #14910) sert en plus `canRaise` :
  * le profil doit savoir s'il propose « Promouvoir ». Ni une baisse ni un refus n'y

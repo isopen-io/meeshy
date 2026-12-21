@@ -21,6 +21,7 @@ import {
   type RevealPhase,
 } from '@/lib/reading-mode/protection';
 import { RevealPhaseChannel, useRevealPhasePublisher } from '@/lib/reading-mode/reveal-phase-channel';
+import { noteRevealedOnce } from '@/lib/reading-mode/revealed-once';
 import { captureShield } from '@/lib/capture/capture-shield';
 import { useCaptureShield } from '@/lib/capture/use-capture-shield';
 import type { Attachment } from '@/lib/api/types';
@@ -178,6 +179,7 @@ export function ProtectedContent({
   const publishedPhase = phase.phase === 'revealed' && openedVeil !== null ? openedVeil : phase;
   useEffect(() => {
     publishPhase(messageId, publishedPhase);
+    if (publishedPhase.phase === 'revealed') noteRevealedOnce(messageId);
   }, [publishPhase, messageId, publishedPhase]);
 
   const attachmentCount = attachments?.length ?? 0;

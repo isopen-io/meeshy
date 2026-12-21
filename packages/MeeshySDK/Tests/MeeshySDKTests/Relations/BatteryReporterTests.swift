@@ -46,6 +46,31 @@ final class BatteryReporterTests: XCTestCase {
         return (reporter, device, sender)
     }
 
+    // MARK: - « Tu as la charge ? » : le relevé joint, sans envoi
+
+    func test_currentReport_readsTheDevice_withoutSending() {
+        let (sut, device, sender) = makeSUT()
+        device.reading = BatteryReading(level: 42, charging: true, lowPower: true)
+
+        let report = sut.currentReport()
+
+        XCTAssertEqual(report?.level, 42)
+        XCTAssertEqual(report?.charging, true)
+        XCTAssertEqual(report?.lowPower, true)
+        XCTAssertEqual(report?.measuredAt, Date(timeIntervalSince1970: 1_000))
+        XCTAssertTrue(sender.reports.isEmpty)
+        XCTAssertFalse(device.monitoringEnabled, "la surveillance revient à son état d'avant")
+    }
+
+    func test_currentReport_untrackableOrUnknown_isNil() {
+        let (sut, device, _) = makeSUT()
+        device.reading = nil
+        XCTAssertNil(sut.currentReport())
+        device.isTrackable = false
+        device.reading = BatteryReading(level: 50, charging: false, lowPower: false)
+        XCTAssertNil(sut.currentReport())
+    }
+
     func test_reportIfDue_firstReading_sendsIt() async {
         let (sut, _, sender) = makeSUT()
         await sut.reportIfDue()

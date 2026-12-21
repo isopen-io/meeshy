@@ -10,7 +10,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.net.URLDecoder
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -21,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.model.ApiConversation
@@ -129,6 +129,12 @@ class ChatViewModel @Inject constructor(
     audioTranslationTracker: me.meeshy.sdk.attachment.AudioTranslationRequestTracker? = null,
     /** #21923 — la conversation et la dernière fenêtre déjà décodées : la première image du fil, sans attendre. */
     private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
+    /**
+     * Où se projettent les bulles d'une fenêtre (#21928) : Hilt y pose `Dispatchers.Default`, hors du fil principal qui
+     * ne fait que les poser. Le défaut ne sert qu'aux constructions directes (témoins), qui gardent leur répartiteur.
+     */
+    @me.meeshy.core.common.DefaultDispatcher
+    private val projectionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
 ) : ViewModel() {
 
     private val conversationId: String = checkNotNull(savedStateHandle[CONVERSATION_ID_ARG]) {
@@ -142,11 +148,9 @@ class ChatViewModel @Inject constructor(
      * function's own idle guard (`currentDraft.isNotBlank() -> null`) already refuses to
      * clobber a non-empty composer, so no separate precedence rule is needed here; a
      * blank/absent arg leaves the composer empty exactly as before, letting the stored
-     * draft restore normally.
+     * draft restore normally. Navigation has already decoded the arg: it is taken verbatim (#23906).
      */
-    private val initialDraft: String? = savedStateHandle.get<String>(DRAFT_ARG)
-        ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
-        ?.takeIf { it.isNotBlank() }
+    private val initialDraft: String? = savedStateHandle.get<String>(DRAFT_ARG)?.takeIf { it.isNotBlank() }
 
     private var landingMessageId: String? = savedStateHandle.get<String>(LANDING_MESSAGE_ID_ARG)?.takeIf { it.isNotBlank() }
 
@@ -231,6 +235,7 @@ class ChatViewModel @Inject constructor(
         mentionContacts = mentionContacts,
         endToEnd = endToEnd,
         pendingPreviews = pendingPreviews,
+        readMentionOpenness = { id -> conversationRepository.getById(id).getOrNull()?.openCommunity },
     )
 
     private val reactions = ChatReactionController(
@@ -245,7 +250,9 @@ class ChatViewModel @Inject constructor(
         workManager = workManager,
         ownReactionWithdrawals = ownReactionWithdrawals,
         rowStore = reactionRows,
+        endToEnd = endToEnd,
     )
+    private val sealedGestures get() = controllers.find<ChatSealedGesturesController>()
 
     private val translation = ChatTranslationController(
         scope = viewModelScope,
@@ -328,11 +335,14 @@ class ChatViewModel @Inject constructor(
 
         // #14071, #14183 — la liste « @ » : le roster SERVI et la portée de la conversation ; pour un
         // invité de lien, les auteurs du fil qui lui sont servis (son roster ne porte que sa ligne).
+        // #24605 — l'ouverture de la communauté, servie par le seul détail, lu au premier « @ » ; une ligne qui la tait ne l'efface pas.
         viewModelScope.launch {
             combine(
                 conversationRepository.conversationStream(conversationId).filterNotNull(),
                 latestMessages,
-            ) { conversation, messages -> conversation to messages }.collect { (conversation, messages) ->
+                composer.mentionOpenness,
+            ) { conversation, messages, openness -> Triple(conversation, messages, openness) }.collect { (conversation, messages, openness) ->
+                composer.rememberMentionOpenness(conversation.openCommunity)
                 val currentUser = sessionRepository.currentUser.value
                 val isGuest = currentUser?.isAnonymous == true
                 composer.updateMentionRoster(
@@ -341,8 +351,9 @@ class ChatViewModel @Inject constructor(
                         threadAuthors = MentionRoster.fromMessageAuthors(messages.map { it.message }, excludeUserId = currentUser?.id),
                         isGuest = isGuest,
                     ),
-                    context = MentionContext.of(conversation, currentUser?.id, isGuest),
+                    context = MentionContext.of(conversation, currentUser?.id, isGuest, knownOpenCommunity = openness),
                     participants = conversation.participants,
+                    readsOpenness = MentionContext.readsOpenness(conversation, currentUser?.id, isGuest, openness),
                 )
             }
         }
@@ -389,22 +400,33 @@ class ChatViewModel @Inject constructor(
                         .map { it == NetworkCondition.OFFLINE }
                         .distinctUntilChanged(),
                 ) { data, isOffline -> data to isOffline }
-                .collect { (data, isOffline) ->
+                .map { (data, isOffline) ->
                     val (pair, showReadReceipts) = data
                     val (triple, overrides) = pair
                     val (inputs, hidden, starredIds) = triple
                     val (result, user, own, originals, recipients) = inputs
+                    ProjectedWindow(
+                        result = result,
+                        ownReactions = own,
+                        bubbles = result.projectBubbles(
+                            user, own, originals, config.apiBaseUrl, recipients, hidden, starredIds,
+                            overrides, showReadReceipts, isOffline, bubbleMemo,
+                        ),
+                        showReadReceipts = showReadReceipts,
+                        isOffline = isOffline,
+                    )
+                }
+                .flowOn(projectionDispatcher)
+                .collect { projected ->
+                    val result = projected.result
                     latestMessages.value = result.windowOrNull() ?: latestMessages.value
                     if (ReadAcknowledgement.windowAnswered(result)) windowAnswered.value = true
                     _state.update { current ->
-                        val next = current.applyResult(
-                            result, user, own, originals, config.apiBaseUrl, recipients, hidden, starredIds,
-                            overrides, showReadReceipts, isOffline, bubbleMemo,
-                        )
+                        val next = current.applyProjection(result, projected.bubbles, projected.ownReactions)
                         next.copy(
                             search = next.search.reconciled(next.messages.toSearchable()),
-                            isOffline = isOffline,
-                            showReadReceipts = showReadReceipts,
+                            isOffline = projected.isOffline,
+                            showReadReceipts = projected.showReadReceipts,
                         )
                     }
                 }
@@ -717,6 +739,7 @@ class ChatViewModel @Inject constructor(
 
     /** Tap on a Prisme language-flag chip: switch the bubble's displayed language, or revert. */
     fun onFlagTap(messageId: String, code: String) = translation.onFlagTap(messageId, code)
+    fun onGroupFlagTap(messageId: String, memberIds: List<String>, code: String) = translation.onGroupFlagTap(messageId, memberIds, code)
 
     fun selectAudioLanguage(messageId: String, code: String) = translation.selectAudioLanguage(messageId, code)
 
@@ -991,15 +1014,13 @@ class ChatViewModel @Inject constructor(
      * for all participants. Only offered for an own message within the
      * [me.meeshy.sdk.model.MessageDeletability] window (gated in the UI).
      *
-     * #13790 — reacting, pinning and deleting for everyone travel as encrypted signals in an
-     * end-to-end conversation, which this device cannot seal: there they have no effect at all —
-     * except deleting a message the server already reads (#13804, [erasesInClear])
-     * (no optimistic change, no outbox row), whichever path called. An unknown mode is queued —
-     * the outbox reads the mode before anything leaves (`EndToEndOutboxAdmission`).
+     * #14618 — reacting, pinning and deleting for everyone travel as encrypted signals in an end-to-end
+     * conversation ([ChatSealedGesturesController]), never through the outbox — except deleting a message the server
+     * already reads (#13804, [erasesInClear]). An unknown mode is queued: the outbox reads it before anything leaves.
      */
     fun deleteForEveryone(messageId: String) {
         _state.update { it.copy(actionMessageId = null) }
-        if (_state.value.isEndToEnd && !erasesInClear(messageId)) return
+        if (_state.value.isEndToEnd && !erasesInClear(messageId)) return sealedGestures?.deleteForEveryone(messageId) ?: Unit
         viewModelScope.launch {
             try {
                 if (messageRepository.deleteOptimistic(messageId)) {
@@ -1048,10 +1069,6 @@ class ChatViewModel @Inject constructor(
      * A deleted (or otherwise unresolvable) bubble is inert — see [MessagePinToggle].
      */
     fun togglePin(messageId: String) {
-        if (_state.value.isEndToEnd) {
-            _state.update { it.copy(actionMessageId = null) }
-            return
-        }
         val bubble = _state.value.messages.firstOrNull { it.messageId == messageId }
         val pin = when (MessagePinToggle.resolve(bubble?.isDeleted ?: true, bubble?.pinnedAtIso)) {
             PinAction.Pin -> true
@@ -1062,6 +1079,7 @@ class ChatViewModel @Inject constructor(
             }
         }
         _state.update { it.copy(actionMessageId = null) }
+        if (_state.value.isEndToEnd) return sealedGestures?.setPinned(messageId, pin) ?: Unit
         viewModelScope.launch {
             try {
                 if (messageRepository.setPinnedOptimistic(messageId, pin)) {

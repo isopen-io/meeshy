@@ -2344,6 +2344,28 @@ final class ConversationListViewModelTests: XCTestCase {
                      "Un texte qui remplace la position doit EFFACER la pastille du message précédent — c'est l'atomicité de la facette")
     }
 
+    /// #25185 — un payload qui nomme le MÊME message sans clé `location` ne dit
+    /// rien du lieu. L'effacer laissait « Talkie Un : » et plus rien, puisque
+    /// l'aperçu d'une position est vide par construction.
+    func test_conversationUpdatedEvent_sameMessageWithoutLocation_keepsThePin() async throws {
+        let messageSocket = MockMessageSocket()
+        let (sut, _, _, _, _, _, _) = makeSUT(messageSocket: messageSocket)
+        var conv = makeConversation(id: "loc3", lastMessageAt: Date(timeIntervalSince1970: 9_000))
+        conv.lastMessageId = "m-loc"
+        conv.lastMessagePreview = ""
+        conv.lastMessageLocation = SharedPlace(latitude: 48.853, longitude: 2.3499, name: "Notre-Dame de Paris")
+        sut.setConversations([conv])
+
+        messageSocket.conversationUpdated.send(makeConversationUpdatedEvent(
+            conversationId: "loc3", lastMessageAt: Date(timeIntervalSince1970: 9_000),
+            lastMessage: .replaced("m-loc")))
+
+        try await Task.sleep(nanoseconds: 80_000_000)
+
+        XCTAssertEqual(sut.conversations.first?.lastMessageLocation?.name, "Notre-Dame de Paris",
+                       "le même message, sans lieu dans le payload, garde son épingle : sinon la ligne devient muette")
+    }
+
     // MARK: - conversation:updated : Prisme Linguistique de la ligne
 
     /// Une ÉDITION arrive à horodatage ÉGAL — pas de bump, c'est la branche
@@ -3540,6 +3562,22 @@ final class ConversationListViewModelTests: XCTestCase {
                        "After pullToRefresh the cursor must reset so the next loadMore starts from the top")
     }
 
+    func test_pullToRefresh_whenTheViewCancelsItsTask_goesToTheEndOfTheSync() async {
+        // #23313 : `.refreshable` annule sa tâche quand la liste se redessine ; le /sync complet doit aller au bout.
+        await CacheCoordinator.shared.conversations.invalidateAll()
+        let syncEngine = MockConversationSyncEngine()
+        syncEngine.fullSyncFailsWhenCancelled = true
+        let (sut, _, _, _, _, _, _) = makeSUT(syncEngine: syncEngine)
+
+        let pull = Task { await sut.pullToRefresh() }
+        pull.cancel()
+        await pull.value
+
+        XCTAssertEqual(syncEngine.fullSyncCallCount, 1)
+        XCTAssertFalse(syncEngine.fullSyncSawCancellation, "le /sync ne doit pas hériter de l'annulation de la vue")
+        XCTAssertFalse(sut.loadFailed, "un tirer-pour-rafraîchir annulé par la vue n'est pas un échec")
+    }
+
     func test_pullToRefresh_preservesMediaCaches() async {
         // Local-first : les octets média (avatars, bannières, thumbnails)
         // téléchargés une fois ne doivent jamais être re-téléchargés tant que
@@ -4494,12 +4532,9 @@ final class RelativeTimeFormatterShortTests: XCTestCase {
         RelativeTimeFormatter.shortString(for: now.addingTimeInterval(TimeInterval(-secondsAgo)), now: now)
     }
 
-    func test_label_underThirtySeconds_containsNoDigits() {
-        XCTAssertNil(label(secondsAgo: 0).rangeOfCharacter(from: .decimalDigits))
-        XCTAssertNil(label(secondsAgo: 29).rangeOfCharacter(from: .decimalDigits))
-    }
-
-    func test_label_seconds_betweenThirtyAndSixty() {
+    func test_label_seconds_fromOneToFiftyNine() {
+        XCTAssertTrue(label(secondsAgo: 0).hasPrefix("1"))
+        XCTAssertTrue(label(secondsAgo: 29).contains("29"))
         XCTAssertTrue(label(secondsAgo: 45).contains("45"))
     }
 
@@ -4521,16 +4556,18 @@ final class RelativeTimeFormatterShortTests: XCTestCase {
         XCTAssertTrue(label(secondsAgo: 604_799).contains("6"))
     }
 
-    func test_label_weeks_flooredFromSeconds() {
-        // The ladder caps weeks at the 30-day boundary (`RelativeTime.classify`:
-        // `days < 30 → weeks`, then months), so the week bucket spans 1–4 weeks.
-        // 7 days → 1 week ; 26 days → floors to 3 weeks (26/7). Beyond 29 days the
-        // label rolls into months and is covered by the months test below.
-        XCTAssertTrue(label(secondsAgo: 604_800).contains("1"))
-        XCTAssertTrue(label(secondsAgo: 86_400 * 26).contains("3"))
+    func test_label_weeks_runUntilThreeMonths() {
+        XCTAssertTrue(label(secondsAgo: 604_800).hasPrefix("1"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 26).hasPrefix("3"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 89).hasPrefix("12"))
     }
 
-    func test_label_futureDate_treatedAsNow() {
-        XCTAssertNil(label(secondsAgo: -30).rangeOfCharacter(from: .decimalDigits))
+    func test_label_monthsThenYears_keepANumber() {
+        XCTAssertTrue(label(secondsAgo: 86_400 * 364).hasPrefix("11"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 800).hasPrefix("2"))
+    }
+
+    func test_label_futureDate_readsOneSecond() {
+        XCTAssertTrue(label(secondsAgo: -30).hasPrefix("1"))
     }
 }

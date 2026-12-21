@@ -21,6 +21,7 @@ import { translatePhoneReachability, usePhoneReachabilityCatalog } from '@/lib/i
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { phoneReachabilityDetailOf, type PhoneReachabilityDetail } from '@/lib/phone-reachability/phone-reachability-view';
 import { usePhoneReachabilityEntry } from '@/lib/phone-reachability/use-phone-reachability';
+import { useRelationSettingsLive } from '@/lib/relations/settings-changed-live';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
 import { SwitchRow } from './conversation-settings-section';
@@ -59,6 +60,7 @@ function useRelationLevel(userId: string, deps: PhoneReachabilityDeps, client: Q
 
 function usePersonSettings(userId: string, deps: PhoneReachabilityDeps, client: QueryClient, enabled: boolean) {
   const queryKey = phoneReachabilityPersonSettingsQueryKey(userId);
+  useRelationSettingsLive({ client, watched: { userId, scope: 'phone-reachability' }, enabled });
   const query = useQuery({ queryKey, enabled, queryFn: async ({ signal }) => unwrap(await loadPhoneReachabilityPersonSettings(deps, userId, signal)) }, client);
   const [problem, setProblem] = useState<SettingsProblemKey | null>(null);
   const save = async (shared: boolean): Promise<void> => {

@@ -147,7 +147,9 @@ class PostDetailViewModel: ObservableObject {
         // local data instead of a blank state (mirror of
         // `ConversationViewModel.loadMessages` draining NSEPendingMessageConsumer).
         await NSEPendingPostConsumer.shared.consumeAll()
+        ContentOpenTrace.postStage("nseDrained")
         let cacheResult = await CacheCoordinator.shared.feed.load(for: postId)
+        ContentOpenTrace.postStage("cache=\(Self.traceLabel(cacheResult))")
         // Une publication encore dans la file (#14929) n'existe pas côté
         // serveur : sa carte optimiste est servie par l'hôte, et un GET sur son
         // cmid ne rendrait qu'une absence.
@@ -200,10 +202,20 @@ class PostDetailViewModel: ObservableObject {
         )
     }
 
+    private static func traceLabel(_ result: CacheResult<[FeedPost]>) -> String {
+        switch result {
+        case .fresh(let posts, _): posts.isEmpty ? "fresh-empty" : "fresh"
+        case .stale(let posts, _): posts.isEmpty ? "stale-empty" : "stale"
+        case .expired: "expired"
+        case .empty: "empty"
+        }
+    }
+
     private func refreshPost(_ postId: String) async {
         defer { isLoading = false }
         do {
             let apiPost = try await postService.getPost(postId: postId)
+            ContentOpenTrace.postStage("network")
             let feedPost = apiPost.toFeedPost(preferredLanguages: preferredLanguages)
             post = feedPost
             await bestEffort("postDetailViewModel.feed.savePost", category: .cache) { try await CacheCoordinator.shared.feed.save([feedPost], for: postId) }
@@ -299,9 +311,7 @@ class PostDetailViewModel: ObservableObject {
     /// Sème (additif) `commentHearts` depuis l'état serveur (`currentUserReactions`)
     /// des commentaires/réponses fournis, sans écraser les toggles déjà appliqués.
     private func seedCommentLikes(from comments: [FeedComment]) {
-        let liked = CommentHeartLedger.likedIds(in: comments)
-        guard !liked.isEmpty else { return }
-        commentHearts.markLiked(liked)
+        commentHearts.seed(from: comments)
     }
 
     // MARK: - Actions
@@ -456,17 +466,22 @@ class PostDetailViewModel: ObservableObject {
             await bestEffort("postDetailViewModel.comments.pruneDeletedReply", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(remaining, for: "replies-\(parentId)") }
         }
 
-        do {
-            try await postService.deleteComment(postId: post.id, commentId: comment.id, reason: reason)
-            await bestEffort("postDetailViewModel.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(comments, for: "post-\(post.id)") }
-            FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
-        } catch {
+        // Réseau coupé, le geste entre dans la file durable au lieu d'être
+        // perdu (#24930) : le retour arrière ci-dessous ne sert plus qu'au cas
+        // où la FILE refuse la ligne.
+        let delivered = await CommentDeletionTransport.deliver(
+            commentId: comment.id, postId: post.id, reason: reason
+        ) { try await postService.deleteComment(postId: post.id, commentId: comment.id, reason: reason) }
+        guard delivered else {
             comments = snapshotComments
             repliesMap = snapshotReplies
             expandedThreads = snapshotExpanded
             self.post?.commentCount = snapshotCount
             FeedbackToastManager.shared.showError(String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
+            return
         }
+        await bestEffort("postDetailViewModel.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(comments, for: "post-\(post.id)") }
+        FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
     }
 
     // MARK: - Socket
@@ -685,27 +700,14 @@ class PostDetailViewModel: ObservableObject {
         // jamais le delta de sa PROPRE réaction : dès que la base était
         // rafraîchie (`loadReplies`, refetch), `likes` incluait déjà le like
         // et l'affichage `likes + delta` comptait DOUBLE.
-        socialSocket.commentReactionAdded
+        socialSocket.commentReactionAdded.merge(with: socialSocket.commentReactionRemoved)
             .receive(on: DispatchQueue.main)
             .filter { $0.postId == postId }
             .sink { [weak self] event in
-                guard let self, event.emoji == StoryViewerView.heartEmoji else { return }
+                guard let self else { return }
                 self.applyCommentReactionAggregate(
                     commentId: event.commentId,
-                    count: event.aggregation.count,
-                    wireAction: event.action,
-                    actorUserId: event.userId
-                )
-            }
-            .store(in: &socketCancellables)
-
-        socialSocket.commentReactionRemoved
-            .receive(on: DispatchQueue.main)
-            .filter { $0.postId == postId }
-            .sink { [weak self] event in
-                guard let self, event.emoji == StoryViewerView.heartEmoji else { return }
-                self.applyCommentReactionAggregate(
-                    commentId: event.commentId,
+                    emoji: event.emoji,
                     count: event.aggregation.count,
                     wireAction: event.action,
                     actorUserId: event.userId

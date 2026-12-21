@@ -8,6 +8,7 @@ const enProfileNext = {
   'profileNext.FRIEND.how': 'Send {name} a friend request: as soon as it’s accepted, you’re Friends.',
   'profileNext.CLOSE.how': 'Talk every week, several weeks in a row, then offer to become Close.',
   'profileNext.BLOOD.how': 'Talk every week for months: one offers the Blood bond, the other accepts.',
+  'profileNext.how.question': '{title}: how?',
   'profileNext.opens': 'Unlocks: {list}',
   'profileNext.BLOOD.opens': 'Unlocks: live location, its history and proximity',
 } satisfies ProfileNextCatalog;

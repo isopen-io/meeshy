@@ -104,11 +104,14 @@ struct LanguageFlagChip: View {
     let code: String
     let isActive: Bool
     var metrics: Metrics = .standard
+    /// Une rangée qui RESSERRE ses drapeaux (la ligne d'un commentaire, #24936)
+    /// rétrécit la largeur de la zone sensible, jamais sa hauteur : deux puces
+    /// voisines restent jointives sans se chevaucher.
+    var hitWidth: CGFloat? = nil
     let action: () -> Void
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: 1) {
@@ -122,7 +125,7 @@ struct LanguageFlagChip: View {
                 }
             }
             .meeshyAnimation(.easeInOut(duration: 0.2), value: isActive)
-            .frame(minWidth: metrics.hitSide, minHeight: metrics.hitSide)
+            .frame(minWidth: hitWidth ?? metrics.hitSide, minHeight: metrics.hitSide)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -276,7 +279,6 @@ struct TranslationsBadge: View {
     var body: some View {
         if let action {
             Button {
-                HapticFeedback.light()
                 action()
             } label: {
                 glyph
@@ -318,30 +320,6 @@ struct TranslationsBadge: View {
 /// ainsi que les copies 9 et 10 ont divergé (252i, #4260) : elles disaient
 /// « Français » là où la source unique dit « Afficher en Français », et ne
 /// disaient rien du tout de l'état actif.
-
-/// **The original / translated chip pair of a comment** — one control for the
-/// post rows and the story rows (#13133); the surface only picks its metrics.
-struct CommentTranslationToggle: View {
-    let comment: FeedComment
-    let readerLanguages: [String]
-    @Binding var showOriginal: Bool
-    var metrics: LanguageFlagChip.Metrics = .standard
-
-    var body: some View {
-        LanguageFlagChip(code: comment.originalLanguage ?? "", isActive: showOriginal, metrics: metrics) {
-            select(original: true)
-        }
-        LanguageFlagChip(code: comment.translatedChipLanguage(readerLanguages: readerLanguages),
-                         isActive: !showOriginal, metrics: metrics) {
-            select(original: false)
-        }
-        TranslationsBadge(metrics: metrics)
-    }
-
-    private func select(original: Bool) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showOriginal = original }
-    }
-}
 
 extension View {
     func languageFlagAccessibility(code: String, isActive: Bool) -> some View {

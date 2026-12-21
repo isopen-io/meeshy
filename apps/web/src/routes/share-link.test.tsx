@@ -70,6 +70,7 @@ const link = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: '2026-10-01T21:59:00.000Z',
   createdAt: '2026-09-02T09:00:00.000Z',
   conversationTitle: 'Nova Club',
+  conversationId: null,
   inactiveReason: null,
   description: 'Viens, on commente l’épisode.',
   policy: POLICY,
@@ -146,7 +147,7 @@ describe('la carte du lien', () => {
 
 describe('les entrées d’un lien plafonné', () => {
   test('une jauge sous l’interrupteur : la part prise et les places restantes', () => {
-    const html = renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 12, maxUses: 50 })} />);
+    const html = renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 12, maxUses: 50 })} now={NOW} />);
     const text = plain(html);
     expect(text).toContain('Entrées');
     expect(text).toContain('24 % du quota');
@@ -155,16 +156,18 @@ describe('les entrées d’un lien plafonné', () => {
   });
 
   test('plein : « Complet »', () => {
-    expect(plain(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 50, maxUses: 50 })} />))).toContain('Complet');
+    expect(plain(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 50, maxUses: 50 })} now={NOW} />))).toContain('Complet');
   });
 
-  test('sans plafond : aucune jauge, la configuration garde sa ligne', () => {
-    expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ maxUses: null })} />)).toBe('');
-    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ maxUses: null })} policy={POLICY} />)).toContain('data-share-link-config="uses"');
+  test('sans plafond : le nombre d’entrées sans jauge, et la configuration ne le redit pas', () => {
+    const html = renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ maxUses: null })} now={NOW} />);
+    expect(html).toContain('data-share-link-entries');
+    expect(html).not.toContain('data-kit-meter');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
   });
 
   test('plafonné : la configuration ne redit pas le remplissage', () => {
-    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ currentUses: 12, maxUses: 50 })} policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
   });
 });
 
@@ -206,10 +209,10 @@ describe('« Voir les N arrivées »', () => {
 
 describe('Visites / Arrivées / Sans compte', () => {
   test('servies : les trois valeurs, formatées', () => {
-    const text = plain(renderToStaticMarkup(<LinkStatTiles language="fr" stats={STATS} />));
-    expect(text).toContain('1 284 Visites');
-    expect(text).toContain('412 Arrivées');
-    expect(text).toContain('157 Sans compte');
+    const text = renderToStaticMarkup(<LinkStatTiles language="fr" stats={STATS} />).replace(/<[^>]+>/gu, '');
+    expect(text).toMatch(/1\s284\s*Visites/u);
+    expect(text).toMatch(/412\s*Arrivées/u);
+    expect(text).toMatch(/157\s*Sans compte/u);
   });
 
   test('pas encore servies : « — », dit « pas encore mesuré », jamais zéro', () => {
@@ -260,27 +263,27 @@ describe('arrivés récemment', () => {
 
 describe('la configuration, en lecture', () => {
   test('droits cochés ou barrés, conditions, limites et langues', () => {
-    const html = renderToStaticMarkup(<ConfigurationCard language="fr" link={link()} policy={POLICY} />);
+    const html = renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />);
     const text = plain(html);
     expect(text).toContain('Compte Meeshy Facultatif');
     expect(text).toContain('Demander aux invités Compte Meeshy Facultatif Pseudo Obligatoire');
-    expect(text).toContain('Utilisations 412 / illimité');
+    expect(text).not.toContain('Utilisations');
     expect(text).toContain('En même temps 50 max');
-    expect(text).toMatch(/Expire le 1 oct\. 2026/u);
+    expect(text).not.toMatch(/Expire le/u);
     expect(text).toContain('Toutes les langues');
     expect(text).toContain('Fichiers non autorisé');
     expect(text).not.toContain('Modifier');
   });
 
   test('compte obligatoire : plus aucune rangée « demandée » ne s’ajoute au compte', () => {
-    const text = plain(renderToStaticMarkup(<ConfigurationCard language="fr" link={link()} policy={{ ...POLICY, requireAccount: true }} />));
+    const text = plain(renderToStaticMarkup(<ConfigurationCard language="fr" policy={{ ...POLICY, requireAccount: true }} />));
     expect(text).toContain('Compte Meeshy Obligatoire');
     expect(text).not.toContain('Pseudo');
     expect(text).not.toContain('Rien');
   });
 
   test('sans politique lue : elle le dit, sans rien inventer', () => {
-    const html = renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ policy: null })} policy={null} />);
+    const html = renderToStaticMarkup(<ConfigurationCard language="fr" policy={null} />);
     expect(plain(html)).toContain('La configuration de ce lien se charge…');
     expect(html).not.toContain('Facultatif');
   });

@@ -44,7 +44,7 @@ import {
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { broadcastAttachmentDeleted } from '../../socketio/broadcastAttachmentDeleted';
 import { cutTogetherWhere } from '../../services/together/togetherDeps';
-import { togetherMediaOf } from '../../services/together/togetherGate';
+import { togetherMediaOf, togetherPlayableAttachmentWhere } from '../../services/together/togetherGate';
 
 const logger = enhancedLogger.child({ module: 'AttachmentMetadataRoutes' });
 
@@ -337,8 +337,8 @@ export async function registerMetadataRoutes(
 
         return sendSuccess(reply, { attachment: served });
       } catch (error: unknown) {
-        logger.error('error fetching attachment metadata', { error });
-        return sendInternalError(reply, 'METADATA_FETCH_FAILED', { message: error instanceof Error ? error.message : 'Failed to fetch attachment metadata' });
+        logger.error('error fetching attachment metadata', error);
+        return sendInternalError(reply, 'METADATA_FETCH_FAILED', { message: 'Failed to fetch attachment metadata' });
       }
     }
   );
@@ -557,8 +557,8 @@ export async function registerMetadataRoutes(
 
         return sendSuccess(reply, { message: 'Attachment deleted successfully' });
       } catch (error: unknown) {
-        logger.error('error deleting attachment', { error });
-        return sendInternalError(reply, error instanceof Error ? error.message : 'Error deleting attachment');
+        logger.error('error deleting attachment', error);
+        return sendInternalError(reply, 'Error deleting attachment');
       }
     }
   );
@@ -639,6 +639,10 @@ export async function registerMetadataRoutes(
               minimum: 0,
               default: 0,
               description: 'Number of attachments to skip (for pagination)'
+            },
+            together: {
+              type: 'boolean',
+              description: 'Only what can be played together (#18817): no view-once piece or message, no ephemeral message'
             },
           },
         },
@@ -784,6 +788,7 @@ export async function registerMetadataRoutes(
             limit: query.limit,
             offset: query.offset,
             messageFilter,
+            ...(query.together === true ? { attachmentFilter: togetherPlayableAttachmentWhere() } : {}),
           }
         );
 
@@ -796,8 +801,8 @@ export async function registerMetadataRoutes(
 
         return sendSuccess(reply, { attachments: served });
       } catch (error: unknown) {
-        logger.error('error fetching conversation attachments', { conversationId: (request.params as ConversationParams)?.conversationId, error });
-        return sendInternalError(reply, error instanceof Error ? error.message : 'Error fetching attachments');
+        logger.error('error fetching conversation attachments', error, { conversationId: (request.params as ConversationParams)?.conversationId });
+        return sendInternalError(reply, 'Error fetching attachments');
       }
     }
   );

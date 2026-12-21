@@ -13,8 +13,8 @@ import timber.log.Timber
  * Coalesce les rafales de `message:new` en UNE écriture par fenêtre — miroir de
  * `bufferIncomingAPIMessages` / `IncomingBatchReconciler` (iOS).
  *
- * Le premier message d'une fenêtre l'ouvre ; ceux qui arrivent pendant [windowMillis] la
- * rejoignent ; à l'échéance, [flush] reçoit le lot entier (une transaction, une notification).
+ * Le premier message d'une fenêtre l'ouvre et part sans attendre ; ceux qui arrivent pendant les
+ * [windowMillis] suivantes la rejoignent ; à l'échéance, [flush] reçoit le lot entier (une transaction, une notification).
  * Un même message reçu plusieurs fois dans la fenêtre n'y figure qu'une fois, dans son DERNIER
  * état, à la place de sa première arrivée. Un échec de [flush] est journalisé et isolé : il ne
  * ferme pas la fenêtre suivante.
@@ -47,7 +47,7 @@ internal class IncomingMessageBuffer(
             if (pending.isEmpty()) windowTicket = arrivedUnder
             pending.remove(message.id)
             pending[message.id] = message
-            if (window?.isActive != true) window = scope.launch { delay(windowMillis); drain() }
+            if (window?.isActive != true) window = scope.launch { serveWindow() }
         }
     }
 
@@ -60,9 +60,24 @@ internal class IncomingMessageBuffer(
         }
     }
 
+    /**
+     * Le message qui ouvre une fenêtre repart tout de suite : un message isolé ne paie aucun délai. La fenêtre reste ouverte
+     * [windowMillis] derrière lui — ce qui arrive pendant ce temps s'y coalesce, et ne la ferme que quand elle se vide.
+     */
+    private suspend fun serveWindow() {
+        drain()
+        while (true) {
+            delay(windowMillis)
+            val settled = synchronized(lock) {
+                pending.isEmpty().also { if (it) window = null }
+            }
+            if (settled) return
+            drain()
+        }
+    }
+
     private suspend fun drain() {
         val (batch, owner) = synchronized(lock) {
-            window = null
             (pending.values.toList() to windowTicket).also { pending.clear() }
         }
         if (batch.isEmpty()) return

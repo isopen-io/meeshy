@@ -55,6 +55,17 @@ describe('publishStory — POST /api/v1/posts (core.ts:370-462)', () => {
     expect(body.storyEffects.v).toBe(3);
   });
 
+  test('la ville d’origine part avec la publication, arrondie, et sans elle aucune clé (spec 2026-12-06)', async () => {
+    const effects = buildStoryCanvasEffects({ texts: texts('Ici'), background: { source: BACKGROUND, mediaType: 'image' } })!;
+    const send = async (origin: () => Promise<{ readonly originPosition?: { readonly latitude: number; readonly longitude: number } }>) => {
+      const { impl, calls } = fakeFetch({ status: 201, body: { success: true, data: { id: 'post-1' } } });
+      await publishStory({ source: 'gateway', transport: createHttpTransport({ base: '', fetchImpl: impl }), type: 'POST', storyEffects: effects, mediaIds: ['pm-bg'], origin });
+      return JSON.parse(String(calls[0]!.init.body));
+    };
+    expect((await send(async () => ({ originPosition: { latitude: 48.9, longitude: 2.3 } }))).originPosition).toEqual({ latitude: 48.9, longitude: 2.3 });
+    expect('originPosition' in (await send(async () => ({})))).toBe(false);
+  });
+
   test('le MÊME canevas part en POST ou en RÉEL quand le studio publie un autre format (#7497)', async () => {
     const effects = buildStoryCanvasEffects({ texts: texts('Bonjour'), background: { source: BACKGROUND, mediaType: 'image' } })!;
     for (const type of ['POST', 'REEL'] as const) {

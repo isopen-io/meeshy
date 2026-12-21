@@ -13,6 +13,49 @@ public struct FileUploadProgress: Sendable {
     public let bytesUploaded: Int64
     public let error: String?
     public let attachmentId: String?
+    /// L'étiquette OPAQUE que l'appelant a posée sur cet envoi (`uploadFile(progressTag:)`) : elle lui
+    /// permet de retrouver SA pièce dans `UploadQueueProgress.files`, où plusieurs fichiers montent
+    /// ensemble (#25138). Le SDK ne l'interprète pas.
+    public var tag: String? = nil
+}
+
+/// La cadence des octets d'UN tronçon en vol (#25138). `URLSession` rapporte chaque écriture de
+/// socket ; un tronçon de 10 Mo n'en remonte qu'un pas tous les 64 Kio, et toujours son dernier octet.
+final class TusChunkProgressThrottle: Sendable {
+    static let granularity: Int64 = 64 * 1024
+
+    private let lastAdmitted = Locked<Int64>(0)
+
+    /// Vrai si `sent` mérite d'être remonté ; l'appelant le remonte alors.
+    func admits(sent: Int64, expected: Int64) -> Bool {
+        lastAdmitted.mutate { last in
+            guard sent > last else { return false }
+            guard sent >= expected || sent - last >= Self.granularity else { return false }
+            last = sent
+            return true
+        }
+    }
+}
+
+/// Le délégué d'UN `PATCH` (#25138) : `urlSession.data(for:delegate:)` lui remet les octets écrits
+/// du corps pendant que le tronçon monte, sans changer ni le protocole TUS ni la reprise — le point
+/// de reprise ne bouge qu'à l'acceptation du tronçon par le serveur.
+final class TusChunkProgressDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    private let throttle = TusChunkProgressThrottle()
+    private let onProgress: @Sendable (Int64) -> Void
+
+    init(onProgress: @escaping @Sendable (Int64) -> Void) {
+        self.onProgress = onProgress
+        super.init()
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+        totalBytesSent: Int64, totalBytesExpectedToSend: Int64
+    ) {
+        guard throttle.admits(sent: totalBytesSent, expected: totalBytesExpectedToSend) else { return }
+        onProgress(totalBytesSent)
+    }
 }
 
 public struct UploadQueueProgress: Sendable {

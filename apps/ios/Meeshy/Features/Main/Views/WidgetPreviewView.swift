@@ -220,7 +220,6 @@ struct WidgetPreviewView: View {
 
     private func recentConversationRow(_ conv: Conversation, index: Int) -> some View {
         Button {
-            HapticFeedback.light()
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 router.navigateToConversation(conv)
@@ -360,7 +359,6 @@ struct WidgetPreviewView: View {
 
     private func quickActionButton(icon: String, label: String, gradient: [Color], action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.medium()
             action()
         } label: {
             VStack(spacing: MeeshySpacing.sm) {

@@ -324,4 +324,26 @@ enum E2EELocalEnrollmentRecord {
         let registrationId: UInt32
         let enrolledAt: Date
     }
+
+    static let capabilitiesKey = "capabilities"
+
+    /// Les capacités que la génération enregistrée a ANNONCÉES à l'annuaire ; `[]` pour une génération qui n'en a
+    /// annoncé aucune (une version antérieure n'en déclarait pas), jamais celles d'une autre génération.
+    static func loadCapabilities(in transaction: any E2EERecordTransaction) throws -> [String] {
+        guard let device = try load(in: transaction),
+              let announced = try transaction.load(.localEnrollment, capabilitiesKey).map({ try JSONDecoder().decode(Announced.self, from: $0) }),
+              announced.deviceId == device.deviceId, announced.registrationId == device.registrationId else { return [] }
+        return announced.capabilities
+    }
+
+    static func saveCapabilities(_ capabilities: [String], of device: E2EELocalDevice, in transaction: any E2EERecordTransaction) throws {
+        let announced = Announced(deviceId: device.deviceId, registrationId: device.registrationId, capabilities: capabilities)
+        try transaction.save(try JSONEncoder().encode(announced), as: .localEnrollment, capabilitiesKey)
+    }
+
+    private struct Announced: Codable {
+        let deviceId: UInt32
+        let registrationId: UInt32
+        let capabilities: [String]
+    }
 }

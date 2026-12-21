@@ -126,7 +126,8 @@ public struct MessageCardSubject: Equatable, Sendable {
         if message.holdsViewOnce || message.isBlurred || message.attachments.contains(where: { $0.declaresBlur || $0.declaresViewOnce }) { return false }
         if message.isDeleted || message.messageSource == .system { return false }
         if let expiresAt = message.expiresAt, expiresAt <= now { return false }
-        return MessageCardText.nonBlank(message.content) != nil || !paintableMedia(of: message).isEmpty
+        return MessageCardText.nonBlank(message.content) != nil || message.sticker?.ref != nil
+            || !paintableMedia(of: message).isEmpty
     }
 
     /// Les pièces qu'une carte peut peindre — photo, vidéo, son, dans l'ordre du message.
@@ -187,6 +188,7 @@ public struct MessageCardSubject: Equatable, Sendable {
     ///   - quotedMessage: le message cité RÉEL quand il est en mémoire — il apporte
     ///     toutes ses pièces peignables ; sinon la citation apporte la sienne.
     ///   - audioLanguages: la piste SERVIE de chaque son (#8979), par identifiant de pièce.
+    ///   - stickerLabel: le mot « Sticker » dans la langue du lecteur, pour un sticker par référence (#23147).
     public static func of(
         message: MeeshyMessage,
         servedText: String?,
@@ -196,6 +198,7 @@ public struct MessageCardSubject: Equatable, Sendable {
         quotedAt: Date? = nil,
         quotedMessage: MeeshyMessage? = nil,
         audioLanguages: [String: String] = [:],
+        stickerLabel: String = MessageCardSticker.defaultLabel,
         now: Date
     ) -> MessageCardSubject? {
         guard isExportable(message, quotedMessage: quotedMessage, now: now) else { return nil }
@@ -208,7 +211,8 @@ public struct MessageCardSubject: Equatable, Sendable {
             chosen = servedText ?? message.content
         }
         let media = paintableMedia(of: message, audioLanguages: audioLanguages)
-        let text = MessageCardText.nonBlank(chosen)
+        let text = message.sticker?.ref.map { MessageCardSticker.referenceText($0, label: stickerLabel, content: chosen) }
+            ?? MessageCardText.nonBlank(chosen)
         guard text != nil || !media.isEmpty else { return nil }
         let isViewer = message.isMe || message.senderId == viewer.id
         let reply = MessageCardPart(

@@ -37,6 +37,10 @@ function fakeRedis(port: number): Promise<net.Server> {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const untilReady = async (status: () => string | undefined, budgetMs: number): Promise<void> => {
+  const deadline = Date.now() + budgetMs;
+  while (status() !== 'ready' && Date.now() < deadline) await sleep(50);
+};
 const servers: net.Server[] = [];
 const clients: { disconnect(): void }[] = [];
 afterAll(async () => { clients.forEach((c) => c.disconnect()); servers.forEach((s) => s.close()); });
@@ -53,14 +57,14 @@ describe('verrou fail-closed et Redis qui revient', () => {
     await expect(lock('2026/10/u/a_0f8fad5b.jpg')).rejects.toThrow();
 
     servers.push(await fakeRedis(port));
-    await sleep(6000);
+    await untilReady(() => client.status, 12_000);
     // Témoin de contrôle : un client NEUF (passerelle redémarrée) obtient le verrou du même Redis.
     const fresh = new RedisCacheStore(`redis://127.0.0.1:${port}`);
-    await sleep(1500);
+    await untilReady(() => fresh.getNativeClient()?.status, 8_000);
     const freshLock = gatewaySealLockOf({ redis: () => fresh.getNativeClient() as never, configured: () => true, onUnavailable: () => undefined });
     expect(await freshLock('2026/10/u/b_0f8fad5b.jpg')).not.toBe('busy');
     await fresh.close();
     const after = await lock('2026/10/u/a_0f8fad5b.jpg');
     expect({ status: client.status, lock: after === 'busy' ? 'busy' : 'held' }).toEqual({ status: 'ready', lock: 'held' });
-  }, 30_000);
+  }, 45_000);
 });

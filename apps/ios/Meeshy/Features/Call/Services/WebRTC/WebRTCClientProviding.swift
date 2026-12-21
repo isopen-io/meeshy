@@ -86,8 +86,11 @@ protocol WebRTCClientProviding: AnyObject {
     func disconnectAfterFlushingPendingSend()
 
     var videoFilterPipeline: VideoFilterPipeline { get }
+    /// Les filtres en vigueur, sans créer le pipeline s'il n'existe pas encore (#24280).
+    var videoFiltersEnabledNow: Bool { get }
 }
 
 extension WebRTCClientProviding {
+    var videoFiltersEnabledNow: Bool { videoFilterPipeline.config.isEnabled }
     var liveCameraUniqueID: String? { nil }
 }

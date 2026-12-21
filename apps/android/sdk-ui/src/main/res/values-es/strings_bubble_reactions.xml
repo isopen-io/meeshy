@@ -4,7 +4,15 @@
     <string name="bubble_reactions_pick_emoji">Elegir un emoji</string>
     <string name="bubble_reactions_more_count">%1$d reacciones más</string>
     <string name="bubble_reactions_view_all_hint">Ver todas las reacciones</string>
-    <string name="bubble_reactions_chip">%1$s %2$d reacciones</string>
-    <string name="bubble_reactions_chip_mine">%1$s %2$d reacciones, has reaccionado</string>
+    <plurals name="bubble_reactions_chip">
+        <item quantity="one">%1$s %2$d reacción</item>
+        <item quantity="many">%1$s %2$d reacciones</item>
+        <item quantity="other">%1$s %2$d reacciones</item>
+    </plurals>
+    <plurals name="bubble_reactions_chip_mine">
+        <item quantity="one">%1$s %2$d reacción, has reaccionado</item>
+        <item quantity="many">%1$s %2$d reacciones, has reaccionado</item>
+        <item quantity="other">%1$s %2$d reacciones, has reaccionado</item>
+    </plurals>
     <string name="bubble_reactions_toggle_hint">Toca para alternar la reacción, mantén para ver todas las reacciones</string>
 </resources>

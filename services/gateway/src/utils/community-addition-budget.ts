@@ -82,11 +82,20 @@
  * `COMMUNITY_ADDITION_BUDGET_EXCEEDED`, avec `Retry-After`. Le même code sert
  * les deux seaux : dire à l'acteur que c'est la CIBLE qui est saturée lui
  * apprendrait que d'autres l'ajoutent.
+ *
+ * Un geste qui fait entrer PLUS de personnes que le plafond horaire ne
+ * passera jamais, quoi qu'on attende (#20704) : son refus est un 409
+ * `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS`, SANS `Retry-After`, qui porte le
+ * plafond (`limit`). Le 429 promettait un réessai impossible. Ce refus ne
+ * dit rien des cibles (il ne dépend que du nombre d'entrants que l'acteur a
+ * lui-même choisis) ; il coûte une unité, comme tout geste refusé, et Redis
+ * en panne le laisse passer comme tout le reste du budget.
  */
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { createCustomRateLimiter, type RateLimiter, type RateLimitInfo } from './rate-limiter';
 import { sendError } from './response';
+import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 
 export const COMMUNITY_ADDITION_BUDGET = {
   actorPerHour: 30,
@@ -96,6 +105,8 @@ export const COMMUNITY_ADDITION_BUDGET = {
 } as const;
 
 export const COMMUNITY_ADDITION_BUDGET_CODE = 'COMMUNITY_ADDITION_BUDGET_EXCEEDED';
+
+export const COMMUNITY_ADDITION_TOO_MANY_CODE = 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS';
 
 const HEURE_MS = 60 * 60 * 1000;
 const JOUR_MS = 24 * HEURE_MS;
@@ -141,8 +152,18 @@ function seaux(fastify: FastifyInstance): Seaux {
   return crees;
 }
 
-/** `retryAfter` vaut 0 quand le geste passe (le gateway compile sans `strictNullChecks`). */
-export type CommunityAdditionVerdict = { readonly allowed: boolean; readonly retryAfter: number };
+/**
+ * `retryAfter` vaut 0 quand le geste passe (le gateway compile sans `strictNullChecks`).
+ * `ceiling` n'est posé que sur un refus qu'aucune attente ne lèvera (#20704) :
+ * le geste fait entrer plus de personnes que ce plafond.
+ */
+export type CommunityAdditionVerdict = {
+  readonly allowed: boolean;
+  readonly retryAfter: number;
+  readonly ceiling?: number;
+};
+
+const neverPasses = (attempts: number): boolean => attempts > COMMUNITY_ADDITION_BUDGET.actorPerHour;
 
 function verdictOf(infos: ReadonlyArray<RateLimitInfo | null>): CommunityAdditionVerdict {
   const depasses = infos.flatMap((info) => (info?.retryAfter !== undefined ? [info.retryAfter] : []));
@@ -169,7 +190,10 @@ async function debiterActeur(fastify: FastifyInstance, actorId: string, attempts
   const cle = `user:${actorId}`;
   const [heure, jour] = await Promise.all([prendre(acteurHeure, cle, attempts), prendre(acteurJour, cle, attempts)]);
   const pris = [...heure.pris, ...jour.pris];
-  const verdict = verdictOf([heure.info, jour.info]);
+  const compte = verdictOf([heure.info, jour.info]);
+  const verdict = !compte.allowed && neverPasses(attempts)
+    ? { ...compte, ceiling: COMMUNITY_ADDITION_BUDGET.actorPerHour }
+    : compte;
   if (!verdict.allowed && attempts > 1) await rendreSur(pris, attempts - 1);
   return {
     verdict,
@@ -301,7 +325,28 @@ export async function spendCommunityAdditionOfTargetsUndoable(
   };
 }
 
-export function refuseCommunityAddition(reply: FastifyReply, retryAfter: number): void {
+/** Le schéma de réponse du 409 de #20704 : sans `limit` déclaré, `fast-json-stringify` le retirerait du fil. */
+export const communityAdditionTooManySchema = {
+  ...errorResponseSchema,
+  properties: {
+    ...errorResponseSchema.properties,
+    limit: { type: 'integer', description: 'Most people one gesture may add (COMMUNITY_ADDITION_TOO_MANY_ENTRANTS, #20704)' },
+  },
+} as const;
+
+/**
+ * Le refus d'un geste groupé : 409 sans `Retry-After` s'il ne passera jamais
+ * (#20704), 429 avec le délai sinon. Un nombre seul est un refus de seau.
+ */
+export function refuseCommunityAddition(reply: FastifyReply, refusal: number | CommunityAdditionVerdict): void {
+  if (typeof refusal !== 'number' && refusal.ceiling) {
+    sendError(reply, 409, `Un même geste ne peut pas ajouter plus de ${refusal.ceiling} personnes à une communauté.`, {
+      code: COMMUNITY_ADDITION_TOO_MANY_CODE,
+      details: { limit: refusal.ceiling },
+    });
+    return;
+  }
+  const retryAfter = typeof refusal === 'number' ? refusal : refusal.retryAfter;
   reply.header('Retry-After', String(retryAfter));
   sendError(reply, 429, 'Trop d’ajouts à une communauté. Réessayez plus tard.', {
     code: COMMUNITY_ADDITION_BUDGET_CODE,

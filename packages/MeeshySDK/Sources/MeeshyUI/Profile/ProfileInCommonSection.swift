@@ -17,7 +17,6 @@ struct ProfileInCommonSection<Conversations: View>: View {
     private let conversations: Conversations
 
     @StateObject private var model = ProfileInCommonModel()
-    @ResolvedThemePalette private var theme
 
     init(userId: String?, source: any ProfileInCommonLoading, conversationCount: Int, isLoadingConversations: Bool,
          tint: Color, accentHex: String,
@@ -55,34 +54,43 @@ struct ProfileInCommonSection<Conversations: View>: View {
         .accessibilityIdentifier("profile.inCommon")
     }
 
+    /// « En commun », nos conversations en face (#25225) : chaque partie dit son propre nombre dans son en-tête.
     private func header(_ digest: ProfileInCommonDigest?) -> some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            MeeshySectionHeader(
-                title: String(localized: "profile.relation.section.common", defaultValue: "En commun", bundle: .module)
-            )
-            if let summary = digest.flatMap({ ProfileInCommonCopy.summary($0.figures) }) {
-                Text(summary)
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("profile.inCommon.summary")
+        MeeshySectionHeader(
+            title: String(localized: "profile.relation.section.common", defaultValue: "En commun", bundle: .module),
+            lead: { EmptyView() },
+            accessory: {
+                if let total = ProfileInCommonCopy.conversationsTotal(conversationCount) {
+                    ProfileInCommonTrailingTotal(text: total)
+                        .accessibilityIdentifier("profile.inCommon.summary")
+                }
             }
-        }
+        )
         .padding(.horizontal, MeeshySpacing.xl)
     }
 
-    /// Rien en commun : trois tuiles fantômes, la phrase, et écrire le premier message quand c'est possible.
-    private func nothingInCommon(_ digest: ProfileInCommonDigest) -> some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+    /// Rien en commun : trois tuiles fantômes, la phrase, et écrire le premier message quand c'est possible. Sans
+    /// premier message à offrir, la bande compacte seule : un vide plein écran sans sortie ne se dessine pas (#22100).
+    @ViewBuilder
+    private func nothingInCommonBlock() -> some View {
+        if let onFirstMessage {
             MeeshyStateBlock(
                 kind: .empty,
                 title: ProfileInCommonCopy.nothingInCommon,
-                primary: onFirstMessage.map { open in
-                    MeeshyStateBlockAction(title: ProfileInCommonCopy.firstMessage, systemImage: "bubble.left") { open() }
+                primary: MeeshyStateBlockAction(title: ProfileInCommonCopy.firstMessage, systemImage: "bubble.left") {
+                    onFirstMessage()
                 },
                 art: .ghost(.tile, count: 3),
                 tint: tint
             )
+        } else {
+            MeeshyStateBlock(kind: .empty, title: ProfileInCommonCopy.nothingInCommon, size: .compact, tint: tint)
+        }
+    }
+
+    private func nothingInCommon(_ digest: ProfileInCommonDigest) -> some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            nothingInCommonBlock()
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .accessibilityIdentifier("profile.inCommon.empty")
@@ -112,7 +120,9 @@ private struct ProfileInCommonParts: View {
                 ProfileInCommonMedia(
                     digest: digest, kind: kind, items: model.media(of: kind, in: digest), tint: tint,
                     onSelect: { chosen in Task { await model.select(chosen, userId: userId, using: source) } },
-                    onOpenImage: onOpenImage
+                    onOpenImage: onOpenImage,
+                    isImageOnDevice: source.imageOnDeviceProbe,
+                    onReachEnd: { Task { await model.loadMore(kind, userId: userId, using: source) } }
                 )
             }
             if !digest.history.isEmpty {

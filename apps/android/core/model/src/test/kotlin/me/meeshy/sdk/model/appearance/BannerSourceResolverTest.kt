@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.appearance
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
+import me.meeshy.sdk.model.banner.EntityBannerLayout
 import org.junit.Test
 
 class BannerSourceResolverTest {
@@ -28,5 +29,6 @@ class BannerSourceResolverTest {
     @Test
     fun `the banner is three to one`() {
         assertThat(BannerSourceResolver.ASPECT_RATIO).isEqualTo(3f)
+        assertThat(BannerSourceResolver.ASPECT_RATIO).isEqualTo(EntityBannerLayout.FRAME_ASPECT)
     }
 }

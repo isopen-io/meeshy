@@ -68,7 +68,7 @@ extension BubbleStandardLayout {
         if let reply = content.reply, detachedStoryCitation == nil {
             quotedReplyView(reply.reference)
                 .padding(.bottom, MeeshySpacing.xs)
-                .onTapGesture { openQuotedTarget(reply) }
+                .modifier(OpensCard(isEnabled: reply.reference.opensQuotedTarget) { openQuotedTarget(reply) })
                 .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(reply) }
         }
 
@@ -76,19 +76,13 @@ extension BubbleStandardLayout {
         // ici, le crayon tombait dans le coin arrondi que le clip rogne.
         if hasBubbleBodyContent {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-                // Lieu porté par `message.location` (voie serveur actuelle).
-                // Rendu UNE seule fois : le builder exclut la pièce jointe
-                // `.location` de `content.attachments` quand le message porte
-                // les deux (cf. BubbleContentBuilder), donc cette branche et
-                // la branche par pièce jointe ci-dessous sont exclusives.
+                // Lieu porté par `message.location` (voie serveur actuelle), rendu UNE seule fois :
+                // le builder exclut la pièce jointe `.location` de `content.attachments` quand le
+                // message porte les deux (cf. BubbleContentBuilder), donc cette branche et la
+                // branche par pièce jointe ci-dessous sont exclusives.
                 if let place = content.location {
-                    LocationMessageView(
-                        place: place,
-                        accentColor: contactColor,
-                        onTapFullscreen: {
-                            presentFullscreen(place)
-                        }
-                    )
+                    BubbleLocationCard(place: place, sender: .of(message, name: content.senderName, fallbackColor: contactColor),
+                                       sentAt: message.createdAt, isMe: content.isMe, accentColor: contactColor, onOpen: { presentFullscreen($0) })
                 }
 
                 ForEach(nonMediaAttachments) { attachment in
@@ -101,6 +95,7 @@ extension BubbleStandardLayout {
                     // translate icon in the identity bar opens translation detail.
                     expandableTextView
                 }
+                if let poll = content.poll { BubblePollCard(poll: poll, accentColor: contactColor, isDark: isDark, onSentBubble: content.isMe) }
 
                 if let text = content.text {
                     BubbleLinkEmbed(text: text, accentColor: contactColor, isDark: isDark)

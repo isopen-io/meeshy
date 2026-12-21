@@ -93,6 +93,13 @@ public struct StorySticker: Codable, Identifiable, Sendable, Equatable {
     public var fadeIn: Double?
     public var fadeOut: Double?
 
+    /// **L'ADRESSE du sticker posé (#23147)** — `payload.ref` du contrat `canvas-v3.ts` : un item de pack, un
+    /// sticker de bibliothèque, un emoji ou un média de fournisseur. Elle se lit par la loi partagée
+    /// (`StickerReference.read`) et elle est OPTIONNELLE : une scène d'avant la référence garde son image ou son
+    /// glyphe, et une référence illisible vaut absente sans faire tomber le sticker. Le mouvement reste une
+    /// propriété de l'objet posé (`animation`), jamais de la référence.
+    public var ref: StickerReference?
+
     /// Repli affiché par un lecteur qui ne sait pas rendre l'image du sticker.
     public static let imageFallbackEmoji = "\u{1F5BC}\u{FE0F}"
 
@@ -125,6 +132,7 @@ public struct StorySticker: Codable, Identifiable, Sendable, Equatable {
         case templateId, slots, animation
         case baseSize, anchor
         case startTime, duration, fadeIn, fadeOut
+        case ref
     }
 
     public init(id: String = UUID().uuidString,
@@ -144,7 +152,8 @@ public struct StorySticker: Codable, Identifiable, Sendable, Equatable {
                 startTime: Double? = nil,
                 duration: Double? = nil,
                 fadeIn: Double? = nil,
-                fadeOut: Double? = nil) {
+                fadeOut: Double? = nil,
+                ref: StickerReference? = nil) {
         self.id = id; self.emoji = emoji
         self.postMediaId = postMediaId; self.provider = provider
         self.templateId = templateId; self.slots = slots
@@ -156,6 +165,7 @@ public struct StorySticker: Codable, Identifiable, Sendable, Equatable {
         self.anchor = anchor
         self.startTime = startTime; self.duration = duration
         self.fadeIn = fadeIn; self.fadeOut = fadeOut
+        self.ref = ref
     }
 
     // Custom Codable for legacy backward compat:
@@ -196,6 +206,8 @@ public struct StorySticker: Codable, Identifiable, Sendable, Equatable {
         duration = try c.decodeIfPresent(Double.self, forKey: .duration)
         fadeIn = try c.decodeIfPresent(Double.self, forKey: .fadeIn)
         fadeOut = try c.decodeIfPresent(Double.self, forKey: .fadeOut)
+        // Tolérante, comme `MessageSticker.ref` : une référence illisible ne fait pas tomber la scène.
+        ref = try? c.decodeIfPresent(StickerReference.self, forKey: .ref)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -223,6 +235,8 @@ public struct StorySticker: Codable, Identifiable, Sendable, Equatable {
         try c.encodeIfPresent(duration, forKey: .duration)
         try c.encodeIfPresent(fadeIn, forKey: .fadeIn)
         try c.encodeIfPresent(fadeOut, forKey: .fadeOut)
+        // Omise quand absente : une scène d'avant la référence se réencode octet pour octet comme avant.
+        try c.encodeIfPresent(ref, forKey: .ref)
     }
 
     private enum AnchorKeys: String, CodingKey { case x, y }

@@ -15,6 +15,8 @@ import me.meeshy.sdk.model.relation.RelationLevelRaisedEvent
 import me.meeshy.sdk.model.relation.RelationRitualCompletedEvent
 import me.meeshy.sdk.model.relation.RelationRitualProgressEvent
 import me.meeshy.sdk.model.relation.RelationRitualStartedEvent
+import me.meeshy.sdk.model.relation.RelationSettingsChangedEvent
+import me.meeshy.sdk.model.relation.RelationSettingsChangedWire
 import me.meeshy.sdk.model.relation.SharedLocation
 import me.meeshy.sdk.model.relation.SharedLocationChangedWire
 import me.meeshy.sdk.model.relation.SharedLocationEndedEvent
@@ -54,6 +56,7 @@ class RelationSocketEventsManager @Inject constructor(
     private val _sharedLocationChanged = SocketInboundRoute.subject<SharedLocation>()
     private val _sharedLocationEnded = SocketInboundRoute.subject<SharedLocationEndedEvent>()
     private val _sharedLocationOwnChanged = SocketInboundRoute.subject<Unit>()
+    private val _settingsChanged = SocketInboundRoute.subject<RelationSettingsChangedEvent>()
 
     /** `relation:level-raised` — le niveau effectif de la paire a monté (aux DEUX). */
     val levelRaised: SharedFlow<RelationLevelRaisedEvent> = _levelRaised.exposed()
@@ -96,6 +99,12 @@ class RelationSocketEventsManager @Inject constructor(
      */
     val sharedLocationOwnChanged: SharedFlow<Unit> = _sharedLocationOwnChanged.exposed()
 
+    /**
+     * `relation:settings-changed` (#19397, #22123) — un autre de MES appareils a changé ce que j'accorde à une personne.
+     * Aucune valeur ne voyage : la fiche ouverte relit la route de la famille. Une famille inconnue n'atteint pas ce flux.
+     */
+    val settingsChanged: SharedFlow<RelationSettingsChangedEvent> = _settingsChanged.exposed()
+
     override fun attach() {
         if (installed.compareAndSet(false, true)) router.install(routes())
     }
@@ -109,6 +118,9 @@ class RelationSocketEventsManager @Inject constructor(
         SocketInboundRoute.decoding(SocketEventNames.RELATION_RITUAL_STARTED, json, _ritualStarted),
         SocketInboundRoute.decoding(SocketEventNames.RELATION_RITUAL_PROGRESS, json, _ritualProgress),
         SocketInboundRoute.decoding(SocketEventNames.RELATION_RITUAL_COMPLETED, json, _ritualCompleted),
+        SocketInboundRoute.decoding(SocketEventNames.RELATION_SETTINGS_CHANGED, json, RelationSettingsChangedWire.serializer()) { wire ->
+            wire.served()?.let { SocketInboundRoute.run { _settingsChanged.emitOrLog(SocketEventNames.RELATION_SETTINGS_CHANGED, it) } }
+        },
         SocketInboundRoute.decoding(SocketEventNames.BRING_STOPPED, json, _bringStopped),
         SocketInboundRoute.decoding(SocketEventNames.TALKIE_INCOMING, json, TalkieIncoming.serializer()) {
             publishTalkie(SocketEventNames.TALKIE_INCOMING, TalkieEvent.Opened(it))

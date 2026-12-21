@@ -41,6 +41,7 @@ import { FALL_SERVER_EVENTS } from './fall-event-names.js';
 import { SOS_SERVER_EVENTS } from './sos-event-names.js';
 import { POLL_SERVER_EVENTS } from './poll-event-names.js';
 import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './shared-location-event-names.js';
+import { LOCATION_ASK_CLIENT_EVENTS, LOCATION_ASK_SERVER_EVENTS } from './location-ask-event-names.js';
 import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
 import { TOGETHER_CLIENT_EVENTS, TOGETHER_SERVER_EVENTS } from './together-event-names.js';
 import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-names.js';
@@ -228,6 +229,7 @@ export const SERVER_EVENTS = {
   ...SOS_SERVER_EVENTS,
   ...POLL_SERVER_EVENTS,
   ...SHARED_LOCATION_SERVER_EVENTS,
+  ...LOCATION_ASK_SERVER_EVENTS,
   ...CONTACT_EXCHANGE_SERVER_EVENTS,
   ...TOGETHER_SERVER_EVENTS,
   ...E2EE_SERVER_EVENTS,
@@ -341,6 +343,10 @@ export const SERVER_EVENTS = {
   CALL_MUTED_BY_MODERATOR: 'call:muted-by-moderator',
   /** #8439 — une réaction d'un participant, relayée aux autres participants connectés. */
   CALL_REACTION_RECEIVED: 'call:reaction-received',
+  /** #24471 — un pair de l'appel tente de se reconnecter : relayé aux AUTRES participants, identité estampillée par le serveur. Additif, un ancien client l'ignore. */
+  CALL_PEER_RECONNECTING: 'call:peer-reconnecting',
+  /** #24471 — la fin du précédent : le pair a retrouvé sa connexion (`call:reconnected` reçu du pair). */
+  CALL_PEER_RECONNECTED: 'call:peer-reconnected',
   /** #9214 — le cadre en direct d'un appel à deux, relayé à l'AUTRE participant seulement. */
   CALL_FRAME_SELECTED: 'call:frame-selected',
   /** #8480 — à l'initiateur d'un appel qui sonne : l'appelé demande l'aperçu avant de décrocher. */
@@ -701,6 +707,10 @@ export const SERVER_EVENTS = {
   // Ville, adresses et décor dépendent du cercle du lecteur : rien de la fiche ne voyage ici.
   // Le client relit `GET /directory/people/:handle` avec `If-None-Match` (304 bon marché).
   USER_PROFILE_CHANGED: 'user:profile-changed',
+  // --- L'identité d'un autre a changé (#23310) : nom, pseudo, avatar ou contour — `{ userId, identityVersion }` ---
+  // La version est celle que `GET /users/identities` sert ; le client ne relit que si la sienne diffère.
+  // Même audience que `user:profile-changed` : liés Connaissance et plus, partenaires de directes, hors blocage.
+  USER_IDENTITY_UPDATED: 'user:identity-updated',
 
   // --- Conversation Categories ---
   CATEGORY_CREATED: 'category:created',
@@ -802,6 +812,7 @@ export const CLIENT_EVENTS = {
   ...NOW_PLAYING_CLIENT_EVENTS,
   ...BATTERY_CLIENT_EVENTS,
   ...SHARED_LOCATION_CLIENT_EVENTS,
+  ...LOCATION_ASK_CLIENT_EVENTS,
   ...TOGETHER_CLIENT_EVENTS,
   // `USER_STATUS: 'user:status'` a été retiré d'ici (cycle 60) : c'est un
   // événement SERVEUR→client (`SERVER_EVENTS.USER_STATUS`, écouté par

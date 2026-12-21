@@ -3,8 +3,6 @@
 <resources>
     <string name="game_concept_use_question">كيف أستعمله؟</string>
     <string name="game2_showcase_empty">لا كؤوس بعد: المبارزة والرحلة والانبعاث واللهب تُصفّ هنا.</string>
-    <string name="game2_showcase_visibility_hint">يرى الزائر شهر الحصول فقط، لا التاريخ الدقيق أبدًا.</string>
-    <string name="game2_atlas_empty">لا أختام بعد: اكتب بلغة أخرى.</string>
     <string name="game2_atlas_privacy">خاص افتراضيًا: تحتفظ اللعبة باللغة والتاريخ فقط — لا بالطرف الآخر ولا بالمحادثة.</string>
     <string name="game2_league_pseudonym_invalid">غير صالح.</string>
     <string name="game_rules_2_body">مستواك يُقرأ من نورك: مليون شرارة تصنع المستوى 100.</string>
@@ -23,14 +21,12 @@
     <string name="game_notebook_empty">كل علامة من أجدادك يمكن أن تصبح هنا صورة.</string>
     <string name="game_error_league_pseudonym_invalid">غير صالح.</string>
     <string name="game2_league_pseudonym_hint_change">من 3 إلى 20 حرفًا (حروف وأرقام . - _). لا اسمك ولا معرّفك.</string>
-    <string name="game_concept_level_what">مستواك هو الرقم في وسط حلقتك: ويُقرأ من نورك.</string>
     <string name="game_concept_flame_use">القنديل يحرسه يوم غيابك.</string>
     <string name="game_concept_missions_use">افتح فصلًا لترى أين وصلت. يمكنك تبديل فصل واحد في اليوم بعملة Meesh.</string>
     <string name="game2_prestige_confirm_access">مبارزتك وتحالفك يبقيان مفتوحين.</string>
     <string name="game2_league_pseudonym_drawn">اسمك في المبارزة يُسحب بالقرعة ويتغيّر مع كل رحلة.</string>
     <string name="game2_league_snapshot">يُجمَّد الترتيب كل يوم عند الساعة 4 صباحًا: لا أحد يرى من يلعب الآن. سطرك وحده مباشر.</string>
     <string name="game2_season_how">الفصول والتحالفات تُقدّمك بضع خطوات. الرحلة كلها مجانية.</string>
-    <string name="game2_settings_celebrations_switch">علامات الأسلاف</string>
     <string name="game_guide_step_welcome_what">اللعبة في سبع بطاقات</string>
     <string name="game_guide_more">ماذا تعني هذه اللحظة؟</string>
     <string name="game_progression_empty">يضيء وسامك الأول مع أول إجراء.</string>
@@ -38,7 +34,6 @@
     <string name="game_photo_camera_unsupported">لا يسمح هذا الجهاز بالكاميرا هنا.</string>
     <string name="game_photo_camera_unavailable">الكاميرا غير متاحة.</string>
     <string name="game_mint_blocked_debt_plain">ظلّ يحجب نورك: شراراتك القادمة ستبدّده، ثم يمكنك السكّ.</string>
-    <string name="game_sparks_cumul_record">⁦%1$s⁩ في هذا العصر · ⁦%2$s⁩ في المجموع</string>
     <string name="game2_settings_hidden_body">تختفي اللعبة من هذا الجهاز وتُغلق أمام الآخرين.</string>
     <string name="game2_settings_hidden_question">ماذا يغلق الإخفاء؟</string>
     <string name="game2_settings_hidden_effects">يخفي اللعبة على هذا الجهاز، ويغلق كؤوسك ورتبتك وإرثك وأطلسك أمام الآخرين، ويخرجك من المبارزة العامة. تبقى الشرارات والكؤوس محفوظة.</string>

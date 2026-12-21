@@ -72,6 +72,26 @@ public fun Modifier.pressable(): Modifier =
 public fun Modifier.bounceOnTap(scale: Float = MotionSpecs.BOUNCE_ON_TAP_SCALE): Modifier =
     pressScale(scale, response = 0.3f, damping = 0.6f)
 
+/**
+ * Le toucher élastique d'une carte (#22421) : [scale] à l'appui sur un ressort raide, puis un relâché qui DÉPASSE avant
+ * de se poser (iOS `spring(response: 0.34, dampingFraction: 0.5)`). L'appui est observé, jamais consommé ; aucune
+ * échelle sous réduction.
+ */
+public fun Modifier.elasticPress(scale: Float = MotionSpecs.ELASTIC_PRESS_SCALE): Modifier = composed {
+    val reduce = LocalReduceMotion.current
+    var pressed by remember { mutableStateOf(false) }
+    val shape = MotionSpecs.elasticPressSpring(pressed)
+    val current by animateFloatAsState(
+        targetValue = MotionSpecs.pressScale(pressed, scale, reduce),
+        animationSpec = motionSpec(reduce, shape.response, shape.damping),
+        label = "elasticPress",
+    )
+    trackPress { pressed = it }.graphicsLayer {
+        scaleX = current
+        scaleY = current
+    }
+}
+
 /** iOS `bounceOnFocus(_:)` : 1,02 quand le champ a le focus (aucune echelle sous reduction). */
 public fun Modifier.bounceOnFocus(focused: Boolean): Modifier = composed {
     val reduce = LocalReduceMotion.current

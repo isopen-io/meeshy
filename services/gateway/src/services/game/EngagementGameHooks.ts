@@ -10,7 +10,6 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import { NO_LEVEL_CAP, levelForUnlocks, levelFromScore } from '@meeshy/shared/utils/game/levels';
 import { sparksTailwindFactor } from '@meeshy/shared/utils/game/boosts';
 import { DUO_TEMPLATES } from '@meeshy/shared/utils/game/duo';
@@ -32,6 +31,7 @@ import { FlameService, type StreakPlan } from './FlameService';
 import { getPhotoMomentMarks, type PhotoMomentMarks } from './PhotoMomentMarks';
 import { isGamePhotoPushOn } from './photoPushFlag';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import type { CreditGamePoints } from './GameCredit';
 
 const log = enhancedLogger.child({ module: 'EngagementGameHooks' });
 
@@ -92,7 +92,7 @@ export class EngagementGameHooks {
 
   constructor(
     prisma: PrismaClient,
-    creditPoints: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>,
+    creditPoints: CreditGamePoints,
     /** Les comptes « à évaluer » des étapes franchies app fermée (#10175) ; remplaçables en test. */
     deps: {
       readonly photoMarks?: PhotoMomentMarks;

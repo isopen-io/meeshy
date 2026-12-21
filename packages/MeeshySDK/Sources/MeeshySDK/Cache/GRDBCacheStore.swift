@@ -46,6 +46,9 @@ public actor GRDBCacheStore<Key, Value>: MutableCacheStore, GRDBDirtyFlushing
     private let diskL2: GRDBCacheL2<Value>
     private let maxL1Keys: Int
     private let namespace: String
+    /// Ce que reçoit chaque écriture venue d'une charge (`save`, `saveAsStale`), jamais une mutation locale : le cache
+    /// des personnes s'y alimente (#23237).
+    private let onSave: (@Sendable ([Value]) -> Void)?
 
     private var memoryCache: [Key: L1Entry] = [:]
     private var accessOrder: [Key] = []
@@ -64,8 +67,10 @@ public actor GRDBCacheStore<Key, Value>: MutableCacheStore, GRDBDirtyFlushing
         namespace: String = "",
         maxL1Keys: Int = 20,
         encrypted: Bool = false,
-        encryption: any DatabaseEncryptionProviding = DatabaseEncryption.shared
+        encryption: any DatabaseEncryptionProviding = DatabaseEncryption.shared,
+        onSave: (@Sendable ([Value]) -> Void)? = nil
     ) {
+        self.onSave = onSave
         self.policy = policy
         self.diskL2 = GRDBCacheL2(db: db, namespace: namespace, encrypted: encrypted, encryption: encryption)
         self.namespace = namespace
@@ -104,6 +109,7 @@ public actor GRDBCacheStore<Key, Value>: MutableCacheStore, GRDBDirtyFlushing
 
         memoryCache[key] = L1Entry(items: trimmed, loadedAt: fetchedAt)
         touchKey(key)
+        onSave?(trimmed)
     }
 
     /// stores-08 — persistance d'une MUTATION LOCALE : mêmes écritures que

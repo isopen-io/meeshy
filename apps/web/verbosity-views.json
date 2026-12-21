@@ -407,6 +407,10 @@
       "path": "/me/starred-messages"
     },
     {
+      "name": "minors",
+      "path": "/minors"
+    },
+    {
       "name": "mood-post",
       "path": "/mood/:post",
       "uncovered": "route paramétrée sans identifiant de fixture désigné"
@@ -422,6 +426,18 @@
     {
       "name": "partners",
       "path": "/partners"
+    },
+    {
+      "name": "positions",
+      "path": "/positions"
+    },
+    {
+      "name": "positions-person",
+      "path": "/positions?person=u-amina"
+    },
+    {
+      "name": "positions-search",
+      "path": "/positions?q=amina"
     },
     {
       "name": "post-post",
@@ -535,8 +551,11 @@
     },
     {
       "name": "u-username",
-      "path": "/u/:username",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/u/u-amina"
+    },
+    {
+      "name": "u-username-actions",
+      "path": "/u/u-amina?face=actions"
     },
     {
       "name": "welcome",

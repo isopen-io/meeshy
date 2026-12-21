@@ -9,7 +9,7 @@ import UIKit
 ///   changement de charge entre au journal de l'appareil ; `SleepReporter` en déduit les passages (fonction pure) et
 ///   les rapporte un par un. Sans accord, rien n'est collecté ni envoyé, et le retrait efface le journal ;
 /// - **le Proche** : `sleep:updated` / `sleep:cleared` tiennent l'état cache-first (`SleepStateStore`), et l'annonce
-///   d'un réveil défile dans la SyncPill (`SleepAnnouncementFeed`). Aucun push, jamais un message de conversation.
+///   d'un réveil passe en toast (`CloseOneToast`). Aucun push, jamais un message de conversation.
 ///
 /// Le serveur a déjà jugé (cercle, accords) : ce centre ne rejuge rien. Mon propre état n'est jamais rangé comme celui
 /// d'un autre. Tout passe par UNE file ordonnée : un événement reçu pendant le rattrapage s'applique après lui.
@@ -17,7 +17,7 @@ import UIKit
 final class SleepCenter {
 
     let store: SleepStateStore
-    let feed: SleepAnnouncementFeed
+    let announcer: CloseOneAnnouncing
     let consent: SleepConsentStore
     let reporter: SleepReporter
 
@@ -37,7 +37,7 @@ final class SleepCenter {
 
     init(
         store: SleepStateStore,
-        feed: SleepAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         consent: SleepConsentStore,
         service: SleepServiceProviding,
         journal: SleepJournalStoring,
@@ -55,7 +55,7 @@ final class SleepCenter {
         cacheOwner: SleepCacheOwnerStoring = UserDefaultsSleepCacheOwner()
     ) {
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.consent = consent
         self.service = service
         self.viewerId = viewerId
@@ -99,7 +99,9 @@ final class SleepCenter {
         store.apply(event)
         guard event.announcement?.kind == .woke, event.state.state == .awake else { return }
         let name = await displayName(event.userId)
-        feed.post(userId: event.userId, label: SleepWording.pillLabel(name: name, wokeAt: event.state.since))
+        announcer.announce(CloseOneToast(userId: event.userId, name: name,
+                                         label: SleepWording.pillLabel(name: name, wokeAt: event.state.since),
+                                         destination: .profile))
     }
 
     func receive(_ event: SleepCleared) async {
@@ -198,7 +200,6 @@ final class SleepCenter {
         consent.set(nil)
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
-            feed.reset()
             reporter.reset()
         }
         cacheOwner.owner = userId
@@ -220,7 +221,7 @@ extension SleepCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = SleepCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         consent: .shared,
         service: SleepService.shared,
         journal: UserDefaultsSleepJournal(),

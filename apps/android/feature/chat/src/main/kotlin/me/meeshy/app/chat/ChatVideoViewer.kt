@@ -15,7 +15,9 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.ui.component.video.MeeshyVideoViewer
 import me.meeshy.ui.component.viewer.GalleryImageSaver
+import me.meeshy.ui.component.viewer.isAlreadyInPhone
 import me.meeshy.ui.component.viewer.GalleryMediaSharer
+import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
 import me.meeshy.ui.component.viewer.ImageViewerExits
 import me.meeshy.ui.component.viewer.ViewerExitNotice
@@ -34,6 +36,7 @@ internal fun ChatVideoViewer(
     secure: Boolean,
     mayLeave: Boolean,
     onDismiss: () -> Unit,
+    actions: ImageViewerActions? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -60,6 +63,7 @@ internal fun ChatVideoViewer(
         exits = exits,
         isBusy = busy,
         notice = notice,
+        actions = actions,
         onExit = { exit ->
             if (!busy) {
                 busy = true
@@ -67,7 +71,11 @@ internal fun ChatVideoViewer(
                     when (exit) {
                         ImageViewerExit.Save -> {
                             val result = GalleryImageSaver.save(context, mediaUrl, mimeHint = GalleryPage.VIDEO_SAVE_MIME_HINT)
-                            notice = if (result.isSuccess) ViewerExitNotice(saved) else ViewerExitNotice(failed, isFailure = true)
+                            notice = when {
+                                result.isAlreadyInPhone -> null
+                                result.isSuccess -> ViewerExitNotice(saved)
+                                else -> ViewerExitNotice(failed, isFailure = true)
+                            }
                         }
                         ImageViewerExit.Share -> if (GalleryMediaSharer.share(context, mediaUrl, shareTitle).isFailure) {
                             haptics.error()

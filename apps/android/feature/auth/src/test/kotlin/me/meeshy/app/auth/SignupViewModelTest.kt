@@ -811,154 +811,76 @@ class SignupViewModelTest {
         assertThat(handoffs.signupEmail.take()).isNull()
     }
 
-    // ---- « Valider mon compte maintenant » : la session TENUE, le code dans la carte ---------------
-
-    private fun SignupViewModel.validated(): SignupViewModel = apply { fillValid() }
-
-    private val held = RegisterResponse(
-        user = MeeshyUser(id = "u1", username = "ada"),
-        token = "jwt-held",
-        sessionToken = "sess-held",
-        pendingSessionToken = "pending-1",
-    )
-
-    private val codeSession = AuthSession(MeeshyUser(id = "u1", username = "ada"), token = "jwt-code")
+    // ---- un seul bouton, et l'identité derrière sa puce (#23998) -----------------------------------
 
     @Test
-    fun validateNow_createsTheAccountHoldingTheSessionAndShowsTheCodeInTheCard() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = held))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
+    fun atRest_theIdentityStaysBehindItsChip() {
+        val vm = scenario().viewModel
+        vm.onPhoneEntryChange("0612345678")
+        vm.onEmailChange("ada@meeshy.me")
 
-        val state = s.viewModel.state.value
-        val card = state.card as SignupCard.AwaitingCode
-        assertThat(card.step.email).isEqualTo("ada@meeshy.me")
-        assertThat(card.step.pendingSessionToken).isEqualTo("pending-1")
-        assertThat(state.phase).isEqualTo(SignupPhase.CODE)
-        assertThat(state.isRegistered).isFalse()
-        assertThat(s.tokenStore.jwt).isNull()
-        assertThat(s.port.installed).isEmpty()
-        verify(exactly = 0) { s.coordinator.onAuthenticatedChanged(true) }
+        val state = vm.state.value
+        assertThat(state.showsIdentityChips).isTrue()
+        assertThat(state.identityOpen).isFalse()
+        assertThat(state.showsIdentityCard).isFalse()
     }
 
     @Test
-    fun validateNow_withARefusedPayload_staysOnTheEditingCardWithTheRefusal() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = RegisterResponse(phoneOwnershipConflict = true)))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
+    fun theIdentityChip_opensTheEditingThenClosesIt() {
+        val vm = scenario().viewModel
+        vm.onPhoneEntryChange("0612345678")
+        vm.onEmailChange("ada@meeshy.me")
+
+        vm.onIdentityChipTapped()
+        assertThat(vm.state.value.showsIdentityCard).isTrue()
+        assertThat(vm.state.value.showsIdentityChips).isTrue()
+
+        vm.onIdentityChipTapped()
+        assertThat(vm.state.value.showsIdentityCard).isFalse()
+    }
+
+    @Test
+    fun usernameTaken_opensTheIdentityEditingByItself_andTheChipCannotHideTheRefusal() = runTest(dispatcher) {
+        val scenario = scenario(
+            ApiResponse(success = false, error = "Username taken", code = "USERNAME_TAKEN", fieldName = "username"),
+        )
+        scenario.viewModel.fillValid()
+        assertThat(scenario.viewModel.state.value.identityOpen).isFalse()
+
+        scenario.viewModel.register()
+        advanceUntilIdle()
+
+        assertThat(scenario.viewModel.state.value.showsIdentityCard).isTrue()
+
+        scenario.viewModel.onIdentityChipTapped()
+
+        assertThat(scenario.viewModel.state.value.showsIdentityCard).isTrue()
+    }
+
+    @Test
+    fun aPasswordTooShort_opensTheIdentityEditingByItself() {
+        val vm = scenario().viewModel
+        vm.onPhoneEntryChange("0612345678")
+        vm.onEmailChange("ada@meeshy.me")
+
+        vm.onPasswordChange("abc")
+
+        assertThat(vm.state.value.form.isPasswordOptionalValid).isFalse()
+        assertThat(vm.state.value.identityOpen).isTrue()
+    }
+
+    @Test
+    fun theOneButton_createsTheAccountAndOpensItsSession_withoutAnyCodeStage() = runTest(dispatcher) {
+        val s = scenario(registerResponse = ApiResponse(success = true, data = session()))
+        s.viewModel.fillValid()
+
+        s.viewModel.onPrimary()
+        advanceUntilIdle()
 
         val state = s.viewModel.state.value
         assertThat(state.card).isEqualTo(SignupCard.Editing)
-        assertThat(state.isValidating).isFalse()
-        assertThat(state.submitError).isNotNull()
-    }
-
-    @Test
-    fun aRightCode_turnsTheCardIntoAValidatedAccountWhoseButtonSpeaksToOthers() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = held))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
-
-        s.viewModel.onCodeVerified(me.meeshy.sdk.model.auth.LoginOutcome.Authenticated(codeSession))
-
-        val state = s.viewModel.state.value
-        assertThat(state.card).isInstanceOf(SignupCard.Verified::class.java)
-        assertThat(state.phase).isEqualTo(SignupPhase.VERIFIED)
-        assertThat(state.primaryAction).isEqualTo(me.meeshy.sdk.model.auth.SignupPrimaryAction.Talk)
-    }
-
-    @Test
-    fun aLinkOpenedElsewhere_validatesTheAccountWhoseSessionIsHeldHere() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = held))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
-
-        s.viewModel.onLinkOpenedElsewhere()
-
-        assertThat((s.viewModel.state.value.card as SignupCard.Verified).proof).isEqualTo(SignupProof.LINK)
-    }
-
-    @Test
-    fun talkingToOthers_afterTheLink_opensTheHeldSessionAndThePreload() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = held))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
-        s.viewModel.onLinkOpenedElsewhere()
-
-        s.viewModel.onPrimary()
-        dispatcher.scheduler.runCurrent()
-
-        assertThat(s.port.installed.map { it.first.token }).containsExactly("jwt-held")
-        assertThat(s.viewModel.state.value.isRegistered).isTrue()
-        verify { s.celebration.prepare("u1") }
-        verify { s.coordinator.onAuthenticatedChanged(true) }
-    }
-
-    @Test
-    fun talkingToOthers_afterTheCode_prefersTheProvenSessionAndClosesTheHeldOne() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = held))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
-        s.viewModel.onCodeVerified(me.meeshy.sdk.model.auth.LoginOutcome.Authenticated(codeSession))
-
-        s.viewModel.onPrimary()
-        dispatcher.scheduler.runCurrent()
-
-        assertThat(s.port.installed.map { it.first.token }).containsExactly("jwt-code")
-        assertThat(s.port.closedJwts).containsExactly("jwt-held")
-        assertThat(s.viewModel.state.value.isRegistered).isTrue()
-    }
-
-    @Test
-    fun aRefusedOpening_isSaidWithoutLosingTheValidatedCard() = runTest(dispatcher) {
-        val s = scenario(
-            registerResponse = ApiResponse(success = true, data = held),
-            port = FakeProvenSessionPort(isAuthenticated = true, activeUserId = "someone-else"),
-        )
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
-        s.viewModel.onLinkOpenedElsewhere()
-
-        s.viewModel.onPrimary()
-        dispatcher.scheduler.runCurrent()
-
-        val state = s.viewModel.state.value
-        assertThat(state.openRefused).isTrue()
-        assertThat(state.isRegistered).isFalse()
-        assertThat(state.card).isInstanceOf(SignupCard.Verified::class.java)
+        assertThat(state.isRegistered).isTrue()
+        assertThat(s.tokenStore.jwt).isEqualTo("jwt-123")
         assertThat(s.port.installed).isEmpty()
-    }
-
-    @Test
-    fun signingUpWithoutACode_isAllowedDuringTheGracePeriodAndInstallsTheHeldSession() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = held))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
-        assertThat(s.viewModel.state.value.primaryAction)
-            .isEqualTo(me.meeshy.sdk.model.auth.SignupPrimaryAction.SignUp(enabled = true))
-
-        s.viewModel.onPrimary()
-        dispatcher.scheduler.runCurrent()
-
-        assertThat(s.port.installed.map { it.first.token }).containsExactly("jwt-held")
-        assertThat(s.viewModel.state.value.isRegistered).isTrue()
-    }
-
-    @Test
-    fun afterTheGracePeriod_theHeldSessionIsDiscardedAndTheUserIsSentToSignIn() = runTest(dispatcher) {
-        val s = scenario(registerResponse = ApiResponse(success = true, data = held))
-        s.viewModel.validated().validateNow()
-        dispatcher.scheduler.runCurrent()
-
-        dispatcher.scheduler.advanceTimeBy(600_000)
-        dispatcher.scheduler.runCurrent()
-        s.viewModel.onPrimary()
-        dispatcher.scheduler.runCurrent()
-
-        assertThat(s.port.closedJwts).containsExactly("jwt-held")
-        assertThat(s.port.installed).isEmpty()
-        val state = s.viewModel.state.value
-        assertThat(state.needsSignIn).isTrue()
-        assertThat(state.isRegistered).isFalse()
     }
 }

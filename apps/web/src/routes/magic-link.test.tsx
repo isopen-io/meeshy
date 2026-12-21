@@ -146,7 +146,7 @@ describe('MagicLinkFlow — (b) saisie', () => {
 });
 
 describe('MagicLinkFlow — (c) envoi', () => {
-  test('clic ⇒ aria-busy puis "Envoi…", UN appel avec { email }', async () => {
+  test('clic ⇒ aria-busy puis "Envoi…", UN appel avec { email, rememberDevice } — la case, cochée', async () => {
     const { clock, now } = fakeClock();
     const stub = requestStub([{ ok: true, data: { expiresInSeconds: 600 }, status: 200 }]);
     const el = mount({ request: stub.request, clock, now });
@@ -159,7 +159,7 @@ describe('MagicLinkFlow — (c) envoi', () => {
       await Promise.resolve();
     });
 
-    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example' }]);
+    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', rememberDevice: true }]);
   });
 });
 
@@ -180,7 +180,7 @@ describe('MagicLinkFlow — retour après connexion (#6742)', () => {
       await Promise.resolve();
     });
 
-    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', returnUrl: '/chat/mshy_equipe_7f3a' }]);
+    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', rememberDevice: true, returnUrl: '/chat/mshy_equipe_7f3a' }]);
   });
 
   for (const hostile of ['//evil.com', 'https://evil.com/chat/x', '/\\evil.com']) {
@@ -195,7 +195,7 @@ describe('MagicLinkFlow — retour après connexion (#6742)', () => {
         await Promise.resolve();
       });
 
-      expect(stub.calls).toEqual([{ email: 'ada@meeshy.example' }]);
+      expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', rememberDevice: true }]);
     });
   }
 });

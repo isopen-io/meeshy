@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import itComposerAttach from './catalog-it-composer-attach';
+import itComposerLine from './catalog-it-composer-line';
 import itIdentity from './catalog-it-identity';
 import itMediaHub from './catalog-it-media-hub';
 import itMediaViewer from './catalog-it-media-viewer';
@@ -32,6 +33,7 @@ import itShellLabels from './catalog-it-shell-labels';
 import itStudioChrome from './catalog-it-studio-chrome';
 import itEphemeral from './catalog-it-ephemeral';
 import itWriteRestriction from './catalog-it-write-restriction';
+import itDailyLimit from './catalog-it-daily-limit';
 import itConversationCard from './catalog-it-conversation-card';
 import itContentCard from './catalog-it-content-card';
 import itContentOrigin from './catalog-it-content-origin';
@@ -616,7 +618,6 @@ const it = {
   'discover.connection.blocked': 'Bloccato',
   'discover.connection.acceptLabel': 'Accetta la richiesta di {name}',
   'discover.connection.rejectLabel': 'Rifiuta la richiesta di {name}',
-  'discover.requests.cancel': 'Annulla',
   'discover.blocked.unblock': 'Sblocca',
   'discover.blocked.unblockLabel': 'Sblocca {name}',
   'discover.blocked.confirm.title': 'Sbloccare?',
@@ -885,6 +886,9 @@ const it = {
   'story.action.views': 'Visualizzazioni',
   'story.action.share': 'Invia',
   'story.action.save': 'Salva',
+  'story.action.bookmark': 'Preferito',
+  'story.viewer.fullscreen.enter': 'Schermo intero',
+  'story.viewer.fullscreen.exit': 'Esci da schermo intero',
   'story.action.comments': 'Commenti',
   'story.action.translations': 'Traduzioni',
   'story.language.bar': 'Lingue disponibili',
@@ -981,9 +985,8 @@ const it = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...itComposerAttach,
-  'composer.viewOnce.activate': 'Attiva la modalità visione unica',
+  ...itComposerLine,
   'composer.viewOnce.active': 'Modalità visione unica attiva',
-  'composer.viewOnce.label': 'Visione unica',
   'conversation.composer.fold': 'Riduci la barra dei messaggi',
   'conversation.composer.unfold': 'Mostra la barra dei messaggi',
   'composer.protection.ephemeral.state': 'Modalità effimera attiva',
@@ -1005,6 +1008,11 @@ const it = {
   'send.failure.offline': 'rete non disponibile',
   'send.failure.timeout': 'il server non ha risposto',
   'send.failure.uploadPartial': 'impossibile caricare un allegato',
+  'send.failure.cancelled': 'invio annullato',
+  'transfer.upload.cancel': 'Annulla l’invio',
+  'transfer.download.label': 'Salvataggio in corso',
+  'transfer.download.cancel': 'Annulla il salvataggio',
+  'media.viewer.save_cancelled': 'Salvataggio annullato',
   'send.failure.newcomerSlowMode': 'benvenuto! i nuovi account possono inviare un messaggio ogni 30 s — riprova tra {seconds} s',
   'send.failure.newcomerSlowMode.soon': 'benvenuto! i nuovi account possono inviare un messaggio ogni 30 s — riprova tra un istante',
   'send.failure.sessionExpired': 'sessione scaduta — accedi di nuovo',
@@ -1071,6 +1079,7 @@ const it = {
   ...itStudioChrome,
   ...itEphemeral,
   ...itWriteRestriction,
+  ...itDailyLimit,
   ...itGallery,
   ...itMessageCard,
   ...itConversationCard,

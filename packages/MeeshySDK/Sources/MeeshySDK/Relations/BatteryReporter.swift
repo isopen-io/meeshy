@@ -17,6 +17,9 @@ public protocol BatteryReportingProviding: AnyObject {
     /// Relève et envoie MAINTENANT, hors cadence : `battery:pull-requested`, push silencieux, réveil d'arrière-plan.
     @discardableResult
     func reportNow() async -> BatteryReportOutcome
+    /// Le relevé de l'appareil MAINTENANT, sans l'envoyer : ce que « Tu as la charge ? » joint à une demande ou à une
+    /// réponse. `nil` sur un appareil qui ne lit pas sa batterie.
+    func currentReport() -> BatteryReport?
 }
 
 /// Ce que la plateforme sait de sa batterie. Isolée pour être remplacée en test.
@@ -107,6 +110,20 @@ public final class BatteryReporter: BatteryReportingProviding {
         return await send(reading)
     }
 
+    public func currentReport() -> BatteryReport? {
+        guard device.isTrackable else { return nil }
+        let wasMonitoring = isRunning
+        if !wasMonitoring { device.enableMonitoring() }
+        defer { if !wasMonitoring { device.disableMonitoring() } }
+        return device.currentReading().map(report(from:))
+    }
+
+    /// Le relevé tel qu'il part — un seul constructeur pour la cadence, le relevé immédiat et « Tu as la charge ? ».
+    private func report(from reading: BatteryReading) -> BatteryReport {
+        BatteryReport(level: reading.level, charging: reading.charging, lowPower: reading.lowPower,
+                      measuredAt: now(), deviceLabel: device.deviceLabel)
+    }
+
     /// Le relevé courant part si la cadence le veut.
     func reportIfDue() async {
         guard device.isTrackable, let reading = device.currentReading(),
@@ -119,11 +136,7 @@ public final class BatteryReporter: BatteryReportingProviding {
         guard !inFlight else { return .rateLimited }
         inFlight = true
         defer { inFlight = false }
-        let report = BatteryReport(
-            level: reading.level, charging: reading.charging, lowPower: reading.lowPower,
-            measuredAt: now(), deviceLabel: device.deviceLabel
-        )
-        let outcome = await sender.send(report)
+        let outcome = await sender.send(report(from: reading))
         if outcome == .tracked || outcome == .ignored { lastSent = reading }
         armHeartbeat(after: reading)
         return outcome

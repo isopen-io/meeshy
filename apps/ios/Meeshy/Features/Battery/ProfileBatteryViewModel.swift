@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -8,11 +9,11 @@ protocol BatteryConsentRemembering: AnyObject {
 }
 
 /// La batterie sur la fiche d'une personne (#14147) : mon partage avec ELLE (l'offre unique à un Proche, case non
-/// cochée), puis, au Sang seulement, la demande de relevé — que la passerelle limite.
+/// cochée), puis, au Sang seulement, « Tu as la charge ? » — mon niveau joint, la cadence tenue par la passerelle.
 @MainActor
 final class ProfileBatteryViewModel: ObservableObject {
 
-    enum PullState: Equatable {
+    enum AskState: Equatable {
         case idle
         case sending
         case requested
@@ -22,12 +23,14 @@ final class ProfileBatteryViewModel: ObservableObject {
     @Published private(set) var settings: BatteryPersonSettings?
     @Published private(set) var showsConsentOffer = false
     @Published var consentChecked = false
-    @Published private(set) var pullState: PullState = .idle
+    @Published private(set) var askState: AskState = .idle
     @Published var notice: String?
 
     private let service: BatteryServiceProviding
+    private let asker: BatteryAsking
     private let consent: BatteryConsentRemembering
     private let viewerId: () -> String?
+    private var settingsSubscription: AnyCancellable?
 
     nonisolated deinit {}
 
@@ -35,12 +38,17 @@ final class ProfileBatteryViewModel: ObservableObject {
         userId: String,
         service: BatteryServiceProviding,
         consent: BatteryConsentRemembering,
-        viewerId: @escaping () -> String?
+        viewerId: @escaping () -> String?,
+        asker: BatteryAsking? = nil,
+        settingsChanges: AnyPublisher<RelationSettingsChangedEvent, Never> = RelationEvents.settingsChanged
     ) {
         self.userId = userId
         self.service = service
+        self.asker = asker ?? BatteryAskCenter.live
         self.consent = consent
         self.viewerId = viewerId
+        settingsSubscription = settingsChanges
+            .relay(through: OrderedEventLane()) { [weak self] event in await self?.receive(settingsChanged: event) }
     }
 
     /// `asksConsent` : la personne est à Proche (entre Sangs, le partage est actif d'office).
@@ -52,6 +60,15 @@ final class ProfileBatteryViewModel: ObservableObject {
             return
         }
         showsConsentOffer = !consent.wasOffered(viewerId: viewer, peerId: userId)
+    }
+
+    /// `relation:settings-changed` (#22123) : un autre de MES appareils a changé ce partage avec CETTE personne — la
+    /// fiche relit la route, seule source. Un partage devenu actif retire l'offre ; une offre déjà faite ne revient pas.
+    func receive(settingsChanged event: RelationSettingsChangedEvent) async {
+        guard event.concerns(userId: userId, scope: .battery),
+              let served = try? await service.personSettings(userId: userId) else { return }
+        settings = served
+        if served.isShared { showsConsentOffer = false }
     }
 
     /// La réponse à l'offre : la case décide, et l'offre ne revient plus — le réglage reste dans la fiche.
@@ -77,21 +94,15 @@ final class ProfileBatteryViewModel: ObservableObject {
         }
     }
 
-    func requestReading() async {
-        guard pullState != .sending else { return }
-        pullState = .sending
-        switch await service.pull(userId: userId) {
-        case .requested:
-            pullState = .requested
-        case .tooSoon:
-            pullState = .requested
-            notice = String(localized: "battery.pull.tooSoon", defaultValue: "Un relevé a déjà été demandé il y a moins de 5 minutes", bundle: .main)
-        case .forbidden:
-            pullState = .idle
-            notice = String(localized: "battery.pull.forbidden", defaultValue: "Seul un Sang peut demander un relevé", bundle: .main)
-        case .rateLimited, .failed:
-            pullState = .idle
-            notice = String(localized: "battery.pull.failed", defaultValue: "Demande non envoyée, réessaie", bundle: .main)
+    /// « Tu as la charge ? » : la demande part avec mon niveau ; « déjà demandé » vaut une demande en cours.
+    func askCharge() async {
+        guard askState != .sending else { return }
+        askState = .sending
+        let outcome = await asker.ask(userId: userId)
+        switch outcome {
+        case .asked, .tooSoon: askState = .requested
+        case .forbidden, .rateLimited, .failed: askState = .idle
         }
+        notice = BatteryAskWording.notice(for: outcome)
     }
 }

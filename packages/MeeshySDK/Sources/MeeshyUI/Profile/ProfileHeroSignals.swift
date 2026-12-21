@@ -2,11 +2,12 @@ import Combine
 import SwiftUI
 import MeeshySDK
 
-// MARK: - Les signes de la fiche, à côté du grand avatar (#20178)
+// MARK: - Les signes de la fiche, sur et à côté du grand avatar (#20178)
 //
-// Ce que la personne vit en ce moment, en ICÔNES comme la présence : la batterie de son téléphone (en charge, pleine,
-// son pourcentage) et ce qu'elle écoute. Le type de lien, lui, est la pastille de cercle de l'avatar. Chaque signe ne
-// paraît que si l'app le sert ; rien sur ma propre fiche, rien dans la barre repliée.
+// Ce que la personne vit en ce moment, en ICÔNES comme la présence : la batterie de son téléphone, posée EN HAUT À
+// GAUCHE par-dessus l'avatar comme partout ailleurs (spec « Tu as la charge ? » § 3 : le chiffre dans l'icône, sans
+// « % », l'éclair d'abord en charge), et ce qu'elle écoute, à côté. Le type de lien, lui, est la pastille de cercle de
+// l'avatar. Chaque signe ne paraît que si l'app le sert ; rien sur ma propre fiche, rien dans la barre repliée.
 
 /// Ce que l'icône de batterie peint : le symbole, sa teinte et la phrase de VoiceOver, composés par l'app depuis l'état
 /// servi (le SDK ne lit aucun magasin).
@@ -14,11 +15,16 @@ public struct ProfileBatterySignal: Equatable, Sendable {
     public let systemImage: String
     public let tint: Color
     public let spoken: String
+    /// Le niveau à écrire DANS l'icône (spec « Tu as la charge ? » § 3) ; `nil` peint le symbole seul (téléphone éteint).
+    public let level: Int?
+    public let charging: Bool
 
-    public init(systemImage: String, tint: Color, spoken: String) {
+    public init(systemImage: String, tint: Color, spoken: String, level: Int? = nil, charging: Bool = false) {
         self.systemImage = systemImage
         self.tint = tint
         self.spoken = spoken
+        self.level = level
+        self.charging = charging
     }
 }
 
@@ -47,7 +53,8 @@ public extension EnvironmentValues {
     }
 }
 
-/// Les signes posés à côté du grand avatar, sur la ligne de son bas ; ils s'effacent avec lui quand l'en-tête se replie.
+/// Les signes posés à côté du grand avatar, sur la ligne de son bas — l'écoute ; la batterie se pose SUR l'avatar
+/// (`ProfileHeroBatteryBadge`). Ils s'effacent avec lui quand l'en-tête se replie.
 struct ProfileHeroSignals: View {
     /// Sous ce diamètre, l'avatar est dans la barre repliée : les signes n'y ont pas leur place.
     static let minimumAvatarSize: CGFloat = 64
@@ -59,7 +66,6 @@ struct ProfileHeroSignals: View {
     let tint: Color
     @Environment(\.avatarListeningSource) private var listening
     @Environment(\.avatarListeningSuppressed) private var listeningSuppressed
-    @Environment(\.profileHeroBattery) private var battery
 
     static func isShown(userId: String?, avatarSize: CGFloat) -> Bool {
         guard let userId, !userId.isEmpty else { return false }
@@ -75,9 +81,6 @@ struct ProfileHeroSignals: View {
     var body: some View {
         if let userId, Self.isShown(userId: userId, avatarSize: avatarSize) {
             HStack(spacing: MeeshySpacing.sm) {
-                if let battery {
-                    ProfileBatteryLive(userId: userId, battery: battery)
-                }
                 if let listening, !listeningSuppressed {
                     ProfileListeningLive(userId: userId, source: listening, tint: tint)
                 }
@@ -89,10 +92,31 @@ struct ProfileHeroSignals: View {
     }
 }
 
+/// LA BATTERIE POSÉE SUR LE GRAND AVATAR, en haut à gauche, comme sur tous les avatars de l'app : la même capsule, le
+/// chiffre écrit dans l'icône, l'éclair d'abord en charge — à la taille et au débord que la loi des badges donne pour
+/// l'EMPREINTE de l'avatar (`AvatarBadgeLayout`, #22622). Elle s'efface avec les autres signes quand l'en-tête se
+/// replie, et n'existe ni sur ma propre fiche ni hors épisode.
+struct ProfileHeroBatteryBadge: View {
+    let userId: String?
+    let avatarSize: CGFloat
+    @Environment(\.profileHeroBattery) private var battery
+
+    var body: some View {
+        if let userId, let battery, ProfileHeroSignals.isShown(userId: userId, avatarSize: avatarSize) {
+            let layout = AvatarBadgeLayout(footprint: avatarSize)
+            ProfileBatteryLive(userId: userId, battery: battery, layout: layout)
+                .avatarBadge(in: .topLeading, of: layout)
+                .opacity(ProfileHeroSignals.opacity(avatarSize: avatarSize))
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 /// L'icône de batterie d'UNE personne, abonnée à sa source ; rien tant qu'aucun épisode n'est servi.
 private struct ProfileBatteryLive: View {
     let userId: String
     let battery: ProfileHeroBattery
+    let layout: AvatarBadgeLayout
     @State private var state: BatteryReaderState?
 
     var body: some View {
@@ -110,15 +134,20 @@ private struct ProfileBatteryLive: View {
     }
 
     private func glyph(_ signal: ProfileBatterySignal) -> some View {
-        Image(systemName: signal.systemImage)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(signal.tint, Color.white.opacity(0.9))
-            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-            .padding(.horizontal, MeeshySpacing.sm)
-            .padding(.vertical, MeeshySpacing.xsPlus)
-            .meeshyGlass(in: Capsule(), tone: .theme, tint: signal.tint)
-            .accessibilityElement()
-            .accessibilityLabel(signal.spoken)
-            .accessibilityIdentifier("profile.battery")
+        Group {
+            if let level = signal.level {
+                AvatarBatteryBadge(level: level, charging: signal.charging, tint: signal.tint, layout: layout)
+                    .equatable()
+            } else {
+                Image(systemName: signal.systemImage)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(signal.tint)
+                    .avatarBatteryPlate(layout)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(signal.spoken)
+        .accessibilityIdentifier("profile.battery")
     }
 }

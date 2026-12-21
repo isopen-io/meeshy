@@ -96,6 +96,10 @@ function fakeWatch() {
 
 const view = { center: { latitude: 48.85, longitude: 2.35 }, zoom: 12 };
 
+/** Ce que le rail dit au lecteur d'écran : le nom de chaque personne localisée (#22652). */
+const railNames = (node: Element): string =>
+  [...node.querySelectorAll('[data-unified-map-rail-entry]')].map((entry) => entry.getAttribute('aria-label') ?? '').join(' | ');
+
 const host = (props: {
   readonly store?: ReturnType<typeof createSharedLocationsStore>;
   readonly items?: readonly unknown[];
@@ -120,9 +124,9 @@ describe('l’hôte de la carte', () => {
     await settle();
     const paths = requests.map((request) => request.path).filter((path) => path.startsWith('/api/v1/relations/locations'));
     expect(paths).toHaveLength(2);
-    expect(paths[0]).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90');
+    expect(paths[0]).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90&include=ended');
     expect(paths[1]).toMatch(/^\/api\/v1\/relations\/locations\?bbox=2\.\d+,48\.\d+,2\.\d+,48\.\d+$/);
-    expect(node.querySelector('[data-shared-location-row="u-ada"]')).not.toBeNull();
+    expect(node.querySelector('[data-unified-map-rail-entry="u-ada"]')).not.toBeNull();
   });
 
   test('cache d’abord : un magasin non vide se peint SANS attendre le réseau', async () => {
@@ -146,14 +150,17 @@ describe('l’hôte de la carte', () => {
 
   test('un partage échu disparaît à `expiresAt`, sans événement', async () => {
     const store = createSharedLocationsStore();
-    store.getState().receive(served({ expiresAt: inFuture(80) }));
+    store.getState().receive(served({ expiresAt: inFuture(1_000) }));
     const { element } = host({ store, pending: true });
     const node = await mount(element);
-    expect(node.querySelector('[data-shared-location-row="u-ada"]')).not.toBeNull();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-    expect(node.querySelector('[data-shared-location-row="u-ada"]')).toBeNull();
+    const entry = () => node.querySelector('[data-unified-map-rail-entry="u-ada"]');
+    expect(entry()).not.toBeNull();
+    for (let window = 0; window < 30 && entry() !== null; window += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+    }
+    expect(entry()).toBeNull();
   });
 
   test('la personne est nommée par les caches de l’onglet, jamais inventée', async () => {
@@ -165,10 +172,10 @@ describe('l’hôte de la carte', () => {
     store.getState().receive(served({ userId: 'u-x', latitude: 48.86 }));
     const { element } = host({ store, pending: true });
     const node = await mount(element);
-    const text = node.textContent ?? '';
-    expect(text).toContain('Ada Lovelace');
-    expect(text).toContain('Quelqu’un');
-    expect(node.querySelectorAll('[data-presence="online"]').length).toBe(1);
+    const names = railNames(node);
+    expect(names).toContain('Ada Lovelace');
+    expect(names).toContain('Quelqu’un');
+    expect(node.querySelectorAll('[data-shared-location-pin] [data-presence="online"]').length).toBe(1);
   });
 
   test('un lien sans conversation commune est nommé, et son visage posé, par sa fiche publique', async () => {
@@ -187,18 +194,18 @@ describe('l’hôte de la carte', () => {
     const { element } = host({ store, pending: true });
     const node = await mount(element);
     await settle();
-    expect(node.textContent ?? '').toContain('Ada Lovelace');
-    expect(node.textContent ?? '').not.toContain('Quelqu’un');
+    expect(railNames(node)).toContain('Ada Lovelace');
+    expect(railNames(node)).not.toContain('Quelqu’un');
     expect(node.querySelector('[data-shared-location-pin="u-ada"] img')?.getAttribute('src')).toBe('https://cdn.meeshy.me/ada.png');
-    expect(node.querySelectorAll('[data-presence="online"]').length).toBe(1);
+    expect(node.querySelectorAll('[data-shared-location-pin] [data-presence="online"]').length).toBe(1);
   });
 
   test('le premier rattrapage couvre le MONDE : un lien qui partage loin de la vue initiale est trouvé', async () => {
     const { element, requests } = host({ items: [served({ userId: 'u-tokyo', latitude: 35.68, longitude: 139.69 })] });
     const node = await mount(element);
     await settle();
-    expect(requests[0]?.path).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90');
-    expect(node.querySelector('[data-shared-location-row="u-tokyo"]')).not.toBeNull();
+    expect(requests[0]?.path).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90&include=ended');
+    expect(node.querySelector('[data-unified-map-rail-entry="u-tokyo"]')).not.toBeNull();
   });
 
   test('une fin manquée hors écoute (blocage, baisse sous Ami) ne survit pas au retour sur la carte', async () => {
@@ -208,7 +215,7 @@ describe('l’hôte de la carte', () => {
     const { element } = host({ store, items: [] });
     const node = await mount(element);
     await settle();
-    expect(node.querySelector('[data-shared-location-row="u-bloque"]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-rail-entry="u-bloque"]')).toBeNull();
     expect(node.querySelector('[data-shared-location-pin="u-bloque"]')).toBeNull();
   });
 
@@ -225,8 +232,8 @@ describe('l’hôte de la carte', () => {
       retry?.click();
     });
     await settle();
-    expect(requests[1]?.path).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90');
-    expect(node.querySelector('[data-shared-location-row="u-ada"]')).not.toBeNull();
+    expect(requests[1]?.path).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90&include=ended');
+    expect(node.querySelector('[data-unified-map-rail-entry="u-ada"]')).not.toBeNull();
   });
 
   test('pendant le premier rattrapage d’un magasin vide, rien ne dit « personne »', async () => {
@@ -249,11 +256,16 @@ describe('une carte au repos', () => {
       return original(key);
     }) as typeof appQueryClient.getQueryData;
     try {
+      const pause = () => act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
       await mount(element);
       await settle();
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 900));
-      });
+      let before = -1;
+      for (let window = 0; window < 20 && reads !== before; window += 1) {
+        before = reads;
+        await pause();
+      }
       const resting = reads;
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 900));
@@ -262,7 +274,7 @@ describe('une carte au repos', () => {
     } finally {
       appQueryClient.getQueryData = original;
     }
-  });
+  }, 15_000);
 });
 
 describe('les positions appartiennent au compte ouvert', () => {

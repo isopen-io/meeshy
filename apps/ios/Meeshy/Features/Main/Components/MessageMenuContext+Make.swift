@@ -103,6 +103,10 @@ struct MessageMenuFacts: Equatable {
     var stickerFavorite: Bool? = nil
     var stickerAddable = false
     var hasDefaultExportFormat = false
+    /// Le Kernel est disponible sur ce serveur et dans ce build (#22453).
+    var offersKernel = false
+    /// L'appareil sait-il traduire lui-même ? En E2EE, « Traduire » n'est offert que si oui (#12628).
+    var deviceTranslation: DeviceTranslationCapability = .unavailable
 }
 
 // MARK: - La fabrique unique
@@ -129,18 +133,21 @@ extension MessageMenuContext {
         message: Message,
         viewModel: ConversationViewModel,
         authority: ConversationMenuAuthority,
-        now: Date = Date()
+        now: Date = Date(),
+        deviceTranslation: any DeviceTranslationCapabilityProviding = SystemDeviceTranslationCapability()
     ) -> MessageMenuContext {
         let facts = MessageMenuFacts(
             isStarred: viewModel.isStarred(messageId: message.id),
             hasEditRevisions: !viewModel.editRevisions(for: message.id).isEmpty,
-            showReadReceipts: GuestViewerAccess.offersWhoSaw(
-                prefersReadReceipts: UserPreferencesManager.shared.privacy.showReadReceipts,
-                isGuest: !authority.viewer.isRegistered
-            ),
+            showReadReceipts: GuestViewerAccess.offersWhoSaw(isGuest: !authority.viewer.isRegistered),
             stickerFavorite: MessageStickerFavorite.state(for: message.sticker),
             stickerAddable: ReceivedSticker.offersAdd(for: message, known: ReceivedStickerLedger.shared.ids),
-            hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat
+            hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat,
+            offersKernel: KernelEntryAvailability.isAvailable(),
+            // Sans coordinateur engagé, ou pour un message qu'il ne traduirait pas (le mien,
+            // pas encore déchiffré, paire inconnue du moteur), le geste n'aurait aucun effet.
+            deviceTranslation: DeviceTranslationRequesters.shared.requester(for: viewModel.conversationId)?.offersOnDemand(messageId: message.id) == true
+                ? deviceTranslation.current : .unavailable
         )
         return make(message: message, facts: facts, authority: authority, now: now)
     }
@@ -162,7 +169,8 @@ extension MessageMenuContext {
             message: MessageMenuPolicyInput.message(of: message, viewerId: authority.viewer.id),
             conversation: authority.conversation,
             viewer: authority.viewer,
-            now: now
+            now: now,
+            deviceTranslation: facts.deviceTranslation
         ))
         let verdicts = law.verdicts
         let kind = law.content.kind
@@ -190,6 +198,8 @@ extension MessageMenuContext {
             hasEditRevisions: facts.hasEditRevisions,
             hasCallSummary: message.callSummary != nil,
             saveableAttachmentCount: message.attachments.filter { $0.type != .location }.count,
+            offersKernel: KernelEntryAvailability.offersKeep(kernelAvailable: facts.offersKernel,
+                                                             isRegistered: authority.viewer.isRegistered),
             canComposeMedia: ComposableAttachment.offers(message: message),
             stickerFavorite: facts.stickerFavorite,
             isSticker: message.sticker != nil,
@@ -246,6 +256,7 @@ enum MessageMenuPolicyInput {
     static func subject(of message: Message) -> MessageContentKind.Subject {
         let notice = message.messageSource == .system || message.callSummary != nil
             || message.joinNotice != nil || message.captureNotice != nil || message.arrivalsNotice != nil
+            || message.callActionNotice != nil
         let pieces = message.attachments.map { piece -> MessageContentKind.Piece? in
             MessageContentKind.Piece(
                 mimeType: piece.mimeType, originalName: piece.originalName, fileName: piece.fileName,
@@ -301,6 +312,7 @@ enum MessageKindTarget {
             case .copyLink: return link ? .copyLink : nil
             case .openInMaps: return place ? .openInMaps : nil
             case .copyAddress: return place ? .copyAddress : nil
+            case .viewResults: return message.messageType == .poll ? .viewResults : nil
             default: return nil
             }
         }

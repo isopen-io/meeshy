@@ -263,4 +263,52 @@ final class CallScreenShareControllerTests: XCTestCase {
 
         XCTAssertTrue(sut.applyRemoteCamera(enabled: false))
     }
+
+    // MARK: - #24193 — au retour dans l'app, la plaque propose de continuer ou d'arrêter
+
+    private func makeAskingSUT(answer: Bool?) -> (sut: CallScreenShareController, service: MockScreenShareService, asks: EmitRecorder) {
+        let service = MockScreenShareService()
+        let host = MockHost()
+        let asks = EmitRecorder()
+        let sut = CallScreenShareController(
+            service: service,
+            emitToggle: { _, _ in },
+            reportFailure: {},
+            askToKeepSharing: { reply in
+                asks.failures += 1
+                if let answer { reply(answer) }
+            }
+        )
+        sut.host = host
+        addTeardownBlock { _ = host }
+        return (sut, service, asks)
+    }
+
+    func test_backInTheApp_withoutSharing_asksNothing() {
+        let (sut, _, asks) = makeAskingSUT(answer: nil)
+
+        sut.appDidBecomeActive()
+
+        XCTAssertEqual(asks.failures, 0)
+    }
+
+    func test_backInTheApp_whileSharing_asksToKeepIt_andStopsWhenDeclined() async {
+        let (sut, service, asks) = makeAskingSUT(answer: false)
+        await sut.broadcastDidStart().value
+
+        sut.appDidBecomeActive()
+
+        XCTAssertEqual(asks.failures, 1)
+        XCTAssertEqual(service.requestBroadcastStopCallCount, 1)
+    }
+
+    func test_backInTheApp_whileSharing_keepsItWhenContinued() async {
+        let (sut, service, _) = makeAskingSUT(answer: true)
+        await sut.broadcastDidStart().value
+
+        sut.appDidBecomeActive()
+
+        XCTAssertEqual(service.requestBroadcastStopCallCount, 0)
+        XCTAssertTrue(sut.isSharing)
+    }
 }

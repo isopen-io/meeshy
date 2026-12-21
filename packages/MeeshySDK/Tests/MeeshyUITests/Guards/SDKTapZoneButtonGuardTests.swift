@@ -257,7 +257,7 @@ final class SDKTapZoneButtonGuardTests: XCTestCase {
 
     private static let featuresMainNonActionableGestures: [(file: String, action: String)] = [
         ("Components/MessagePieceOverlay.swift", "{}"),
-        ("Components/UniversalComposerBar+Layout.swift", "focusTextField"),
+        ("Components/UniversalComposerBar+Recording.swift", "focusTextField"),
         ("Views/MoodSpotlight/MoodSpotlightView.swift", "replyFocused = false"),
         ("Components/MiniAudioPlayerBar.swift", "openConversation(for: context)"),
         ("Views/Bubble/BubbleCarouselView.swift", "guard presentation.opensFullscreen")

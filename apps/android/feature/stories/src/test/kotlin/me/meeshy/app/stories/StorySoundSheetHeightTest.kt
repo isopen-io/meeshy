@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * #16225 : sur un S8 (360 × 740 dp), la feuille Son prend la hauteur de son contenu — son titre et ses trois sources —
+ * #16225 : sur un S8 (360 × 740 dp), la feuille Son prend la hauteur de son contenu — son titre et ses sources —
  * sans vide sous le dernier bouton ; la scène garde tout le reste. Les stickers, une grille qui défile, gardent la hauteur maximale.
  * La fenêtre Robolectric est plus grande que la boîte de 360 × 740 dp : la décoration du système n'en rogne pas le bas. La
  * scène se lit à ses bornes DESSINÉES, car elle se réduit par une couche graphique et non par sa mise en page.
@@ -61,7 +61,7 @@ class StorySoundSheetHeightTest {
                                 ComposerAnchoredSheet(fill = sheet.fillsHeight) {
                                     Column(Modifier.fillMaxWidth().testTag(CONTENT)) {
                                         Box(Modifier.fillMaxWidth().height(48.dp))
-                                        StorySoundSources(onRecord = {}, onFiles = {}, onLibrary = {})
+                                        StorySoundSources(onRecord = {}, onFiles = {}, library = { browse -> browse() })
                                     }
                                 }
                             }
@@ -84,7 +84,7 @@ class StorySoundSheetHeightTest {
     private val DpRect.h: Float get() = (bottom - top).value
 
     @Test
-    fun `the sound sheet hugs its title and its three sources, with no empty band below them`() {
+    fun `the sound sheet hugs its title and its sources, with no empty band below them`() {
         show(StoryComposerSheet.SOUND)
 
         val sheet = bounds(SHEET)

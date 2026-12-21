@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Décisions et lots</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:12px 16px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:14px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1520px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:32px">
+  <div style="display:flex;flex-direction:column;gap:14px;max-width:1120px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Validé par le porteur le 20 décembre 2026 · l'état de chaque lot vit dans son issue</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:44px;line-height:1.1;font-weight:700">Sept décisions validées, et quatre lots iOS sous un seul drapeau.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">Chaque lot est une issue du milestone #378 de <code>isopen-io/meeshy</code> (#25116 à #25119), rattachée à #17275 (« Le menu d'appui long d'un message adopte l'approche de l'aperçu de conversation »), qui porte déjà l'analyse de l'overlay.</p>
+  </div>
+
+  <table class="t">
+    <thead>
+      <tr><th scope="col" style="width:7%">N°</th><th scope="col" style="width:38%">Décision</th><th scope="col" style="width:40%">Décision retenue</th><th scope="col" style="width:15%">État</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row" style="font-weight:600">D1</th><td>Quel menu au double tap ?</td><td>L'overlay Meeshy existant (voie D, page 3). Le menu système ne s'ouvre pas au double tap sans API privée.</td><td><span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">VALIDÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">D2</th><td>Après un emoji choisi depuis l'appui long, la citation reste-t-elle ?</td><td>Non : la réaction était la réponse. Barre, citation et clavier se retirent ensemble.</td><td><span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">VALIDÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">D3</th><td>Toucher le fil pendant que la barre est ouverte ?</td><td>Referme la barre seule ; la réponse reste armée et le clavier ouvert.</td><td><span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">VALIDÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">D4</th><td>Double tap sur une pièce : réaction rapide ou menu ?</td><td>Le menu de la pièce. Réagir à la pièce reste à un toucher, par sa palette.</td><td><span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">VALIDÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">D5</th><td>Où vit l'interrupteur, et sous quel nom ?</td><td>Réglages › Bêta › « Nouveaux gestes des messages », visible dans toutes les builds.</td><td><span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">VALIDÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">D6</th><td>Android suit-il ?</td><td>Oui, une fois la bêta iOS validée (iso d'iOS, directive du 2026-10-22). D'abord la loi des rôles dans son menu.</td><td><span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">VALIDÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">D7</th><td>Quand la bêta devient-elle le comportement par défaut ?</td><td>Après recette vidéo au simulateur et sur iPhone à 120 i/s, VoiceOver, 7 langues et retours des testeurs. Puis retrait de la barre système (<code>NativeMessageEditMenu</code>) dans un lot séparé.</td><td><span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">VALIDÉE</span></td></tr>
+    </tbody>
+  </table>
+
+  <div style="display:flex;flex-direction:column;gap:14px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;font-weight:600">Les lots, dans l'ordre</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+      <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">LOT 1 · iOS · #25116</div>
+        <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:20px;font-weight:600">Le drapeau et son interrupteur</div>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Drapeau à trois rangs, défaut selon la build, section « Bêta » des Réglages, libellés dans les 7 langues du catalogue. Témoins : la cascade, et le défaut Debug / Release passé en paramètre.</p>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">LOT 2 · iOS · #25117</div>
+        <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:20px;font-weight:600">L'appui long répond</div>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Bulle et pièce : citation, clavier, barre d'emoji en une transaction ; ancre remesurée après le clavier ; action VoiceOver « Répondre ». Témoins : la loi de l'aiguillage (drapeau × <code>canReply</code> × <code>canReact</code>) et la fermeture selon D2 et D3.</p>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">LOT 3 · iOS · #25118</div>
+        <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:20px;font-weight:600">Le double tap ouvre le menu</div>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Le geste de <code>NativeMessageEditMenu</code> appelle <code>presentLongPressMenu</code> quand le drapeau est allumé ; une pièce ouvre <code>MessagePieceOverlay</code>. Le menu ne change pas encore. Recette vidéo de la naissance de la bulle.</p>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#6B7280">LOT 4 · iOS · #25119</div>
+        <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:20px;font-weight:600">Le menu en sections</div>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Palette, trois verbes, Ce message · Créer · Organiser · Détails · Modération · Supprimer ; « Plus… » devient « Détails… ». Sous le même drapeau, une fois le geste jugé.</p>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#6B7280">LOT 5 · WEB</div>
+        <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:20px;font-weight:600">Les mêmes sections, mêmes gestes</div>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Le menu existant (appui long, clic droit, Maj+F10) reçoit la structure du lot 4. Aucun geste ne change.</p>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#B45309">ENSUITE</div>
+        <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:20px;font-weight:600">Android, puis sortie de bêta</div>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Selon D6 et D7. Chaque lot est prouvé par sa PR : tests ciblés, gardes iOS rejouées sur l'arbre fusionné avec <code>dev</code>, CI iOS verte.</p>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:14px;align-items:flex-start;background:#FFFFFF;border:1px solid #C7D2FE;border-radius:14px;padding:18px 22px">
+    <span style="flex:none;background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">DIMENSIONS</span>
+    <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">Visées : facilité d'usage (7, répondre en un geste), cohérence de positionnement (6, une seule porte pour agir), fluidité (4, aucune image perdue à la naissance du menu et à la montée du clavier), accessibilité (5, actions VoiceOver nommées), complétude (13, bulles, Script, Focal, Rivière et pièces). Hors périmètre de la bêta : le web et Android.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1520}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

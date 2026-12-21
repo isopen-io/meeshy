@@ -458,6 +458,26 @@ describe('« Enregistrer » — un message à exactement une pièce enregistrabl
   });
 });
 
+describe('messageMenuItems — « Construire un sticker » (#22985)', () => {
+  test('offert sur une réponse à un sticker, après les gestes du sticker', () => {
+    const ids = messageMenuItems(ctx({ buildsSticker: true })).map((i) => i.id);
+    expect(ids).toContain('buildSticker');
+    expect(messageMenuItems(ctx({ buildsSticker: true })).find((i) => i.id === 'buildSticker')).toEqual({
+      id: 'buildSticker',
+      catalog: 'pieces',
+      labelKey: 'message.sticker.build',
+      glyph: 'magicWand',
+      group: 'primary',
+    });
+  });
+
+  test('jamais sur un contenu qui ne sort pas, ni sans réponse à un sticker', () => {
+    expect(messageMenuItems(ctx({ buildsSticker: true, isProtected: true })).map((i) => i.id)).not.toContain('buildSticker');
+    expect(messageMenuItems(ctx({ buildsSticker: true, leaves: false })).map((i) => i.id)).not.toContain('buildSticker');
+    expect(messageMenuItems(ctx({})).map((i) => i.id)).not.toContain('buildSticker');
+  });
+});
+
 describe('messageMenuItems — « Ajouter à mes stickers » (#10630)', () => {
   const sticker = { hasText: false, sticker: { inLibrary: false, hasPicture: true } } as const;
 

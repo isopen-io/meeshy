@@ -8,7 +8,7 @@ import MeeshySDK
 /// message, story, publication, profil, invitation, lien profond — posent l'UNE
 /// de ces formes, et l'écran fait le reste. Le plan (`SharePlanner`, miroir de
 /// `planShare`) se lit depuis `entry` : la loi de sortie décide, l'écran masque.
-enum ShareSubject {
+indirect enum ShareSubject {
     /// Un ou plusieurs messages, dans l'ordre de la conversation (D1, D6).
     case messages([Message], sourceConversationId: String?, conversationIsEncrypted: Bool)
     /// UNE pièce d'un message (V2) — « Tout le message » élargit sans fermer.
@@ -154,13 +154,17 @@ extension ShareSubject {
     /// Une publication ou un réel (#14310) : une carte qui part avec le lien
     /// suivi de l'utilisateur, frappé dès l'ouverture de la feuille ; d'ici là,
     /// l'adresse directe du post.
-    static func publication(id: String, isReel: Bool, authorName: String, authorId: String? = nil, imageURL: String? = nil) -> ShareSubject {
+    /// `type` précise la nature servie quand elle n'est ni post ni réel (une
+    /// humeur) : l'adresse directe est canonique par nature (#22422).
+    static func publication(id: String, isReel: Bool, authorName: String, authorId: String? = nil, imageURL: String? = nil,
+                            type: PostType? = nil) -> ShareSubject {
+        let address = ContentLinkTarget.webURL(origin: "https://meeshy.me", type: type ?? (isReel ? .reel : .post), postId: id)
         let title = isReel
             ? String(format: String(localized: "share.preview.reel", defaultValue: "Réel de %@", bundle: .meeshyShare), authorName)
             : String(format: String(localized: "share.preview.post", defaultValue: "Publication de %@", bundle: .meeshyShare), authorName)
         return .card(ShareCard(
             kind: isReel ? .reel : .post, contentId: id, title: title, subtitle: nil,
-            url: URL(string: "https://meeshy.me/feeds/post/\(id)"), imageURL: imageURL,
+            url: URL(string: address), imageURL: imageURL,
             authorName: authorName, authorId: authorId
         ))
     }

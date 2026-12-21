@@ -97,15 +97,18 @@ final class ImagerWandPlacementTests: XCTestCase {
 
     func test_postDetailRow_endsWithTheWand_underTheSameLaw() throws {
         let detail = try source("Meeshy/Features/Main/Views/PostDetailView.swift")
+            + source("Meeshy/Features/Main/Views/PostDetailView+Actions.swift")
         XCTAssertTrue(detail.contains("detailImagerButton"))
         XCTAssertTrue(detail.contains("if let post = displayPost, let action = PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }
 
-    func test_commentRow_putsTheWandJustBeforeTheMoreMenu() throws {
-        let row = try source("Meeshy/Features/Main/Views/CommentRowView.swift")
-        let wand = try XCTUnwrap(row.range(of: "imagerButton\n"))
-        let more = try XCTUnwrap(row.range(of: "moreMenu", range: wand.upperBound..<row.endIndex))
-        XCTAssertLessThan(wand.lowerBound, more.lowerBound)
+    /// #24936 — la baguette ferme la rangée d'actions, après Répondre ; « … »
+    /// reste seul au bout de la ligne du nom.
+    func test_commentRow_endsItsActionsWithTheWand_moreMenuOnTheNameLine() {
+        XCTAssertEqual(CommentRowAnatomy.trailingActions(showsSeeReplies: false).last, .imager)
+        XCTAssertEqual(CommentRowAnatomy.trailingActions(showsSeeReplies: true).last, .imager)
+        XCTAssertEqual(CommentRowAnatomy.nameLine.last, .more)
+        XCTAssertFalse(CommentRowAnatomy.nameLine.contains(.imager))
     }
 
     func test_messageBubble_carriesNoWand_itsLongPressAlreadyImages() throws {

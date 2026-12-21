@@ -27,6 +27,25 @@
  * cliquet en bruit (règle du balayage des schémas de réponse).
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
+  'routes/conversations/participants-banned.ts#1':
+    "Les BANNIS, pas une audience à servir (#23697) : la liste que le modérateur lit pour " +
+    "lever un bannissement ne sélectionne QUE les lignes dont `bannedAt` est posé, actives ou " +
+    "non. La loi de participation vivante les exclurait toutes par construction. L'acteur, lui, " +
+    "est lu sous `PARTICIPATION_VIVANTE` (#0), avec le plancher MODÉRATEUR avant cette lecture.",
+  'services/conversations/endToEndReturnTalkieCut.ts#0':
+    "Paires JUGÉES avant un retour, pas audience à servir (#23572) : la capture d'avant " +
+    "l'écriture lit TOUS les membres du tête-à-tête, actifs ou non, pour donner un verdict " +
+    "d'avant à chaque pair possible. Restreinte aux membres actifs, quatre rentrées croisées " +
+    "(A et B, chacun dans deux fils) laissaient chaque paire sans verdict, et aucune coupure " +
+    "ne partait (audit de #23572, M1). Elle ne sert rien à personne : elle ne décide que " +
+    "de COUPER une voix en clair, et un verdict de trop coupe, il n'ouvre rien.",
+  'services/conversations/endToEndReturnTalkieCut.ts#1':
+    "Paire à COUPER, pas audience à servir (#18035, #23438) : rallumer une participation " +
+    "dans un tête-à-tête chiffré (restaurer pour soi, lever un bannissement, réadmettre par " +
+    "ajout ou par lien) arrête la voix en clair de la paire. La porte du talkie juge la paire sur " +
+    "`isActive` nu (`bothActive`, `directPair.ts`) ; la coupure doit voir la même paire " +
+    "qu'elle, sans quoi un pair actif-et-banni garderait une voix en clair que la porte " +
+    "juge chiffrée. Une liste qui fait TAIRE se construit sur le sur-ensemble.",
   'routes/conversations/polls.ts#1':
     "Liste de REFUS du sondage en tête-à-tête (#12638) : les membres dont un blocage " +
     "ferme la création, la même lecture que `messages-send.ts` pour l'envoi. Une liste " +
@@ -89,8 +108,9 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     'PAIRES, le banni-mais-actif y est le SEUL pair : la panne frappe le membre légitime, ' +
     'définitivement, dans une conversation que rien ne ramène en clair (#12949). Raison complète sur ' +
     'le site, avec son lot de convergence : #20093.',
-  'services/e2ee/E2EESignalRelay.ts#0':
-    "`assertNotBlocked` relève mes PAIRS d'une conversation directe pour REFUSER l'envoi si l'un " +
+  'services/e2ee/signal-conversation-admission.ts#0':
+    "`admitSignalWriter` (loi d'admission partagée par les signaux et les points de position, #24660) " +
+    "relève mes PAIRS d'une conversation directe pour REFUSER l'envoi si l'un " +
     "d'eux m'a bloqué : c'est une liste de REFUS, et resserrer la retirerait un pair banni-mais-actif " +
     'des verdicts de blocage interrogés — donc ferait PASSER un envoi que le blocage doit arrêter. ' +
     "Un blocage survit au bannissement : il lie deux COMPTES, pas deux appartenances. Le site était " +
@@ -99,7 +119,7 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "Le gate de BLOCAGE d'un tête-à-tête : la liste sert à interroger les verdicts de blocage des " +
     "pairs, pour REFUSER l'envoi. Resserrer retirerait un pair banni-mais-actif des verdicts " +
     "interrogés, donc ferait PASSER un envoi que le blocage doit arrêter — un blocage lie deux " +
-    'COMPTES, pas deux appartenances (même raison que `E2EESignalRelay.ts#0`). **L\'ADMISSION de ' +
+    'COMPTES, pas deux appartenances (même raison que `signal-conversation-admission.ts#0`). **L\'ADMISSION de ' +
     "cette même route, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
     'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
     "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",
@@ -299,8 +319,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/ConversationStatsService.ts#0': 'mesure-effectif-servi',
   'services/conversations/ensureGlobalConversationMembership.ts#0': 'mesure-effectif-servi',
   'services/notifications/fanout/member-joined.ts#0': 'mesure-effectif-servi',
-  'services/MessageReadStatusService.ts#0': 'mesure-denominateur-destructif',
-  'services/MessageReadStatusService.ts#1': 'mesure-denominateur-destructif',
   'services/messaging/viewOnceAudience.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/consumeAfterReadMessages.ts#0': 'mesure-denominateur-destructif',
   'services/achievements/CerclesAchievements.ts#0': 'mesure-jeu-et-priorite',
@@ -339,7 +357,12 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/posts/viewerAudience.ts#0': 'audience-de-publication-a-instruire',
   'services/conversations/anonymousUsername.ts#0': 'unicite-d-un-nom',
   'services/MessageMediaConsumptionService.ts#0': 'mesure-denominateur-destructif',
-  'services/MessageReadStatusService.ts#2': 'mesure-denominateur-destructif',
+  // #25120, #25121 — la fiche « qui a vu » et les résumés d'accusés sont sortis
+  // du service hors budget (ses trois lectures `#0`, `#1`, `#2`) : même
+  // dénominateur, autre fichier, et le résumé du dernier message partage
+  // désormais la lecture des résumés par message — trois lectures, deux sites.
+  'services/messaging/messageReadStatusSheet.ts#0': 'mesure-denominateur-destructif',
+  'services/messaging/readStatusSummaries.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/messagePostSaveEffects.ts#0': 'mesure-jeu-et-priorite',
   'services/relations/messageInteractions.ts#0': 'mesure-jeu-et-priorite',
   'routes/conversations/participant-removal.ts#1': 'effectif-et-depart',

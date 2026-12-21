@@ -11,6 +11,9 @@ struct ReadStatusData: Decodable {
     let receivedBy: [ReceivedByUser]
     let readBy: [ReadByUser]
     let notSeenBy: [NotSeenByUser]?
+    /// Les traces que le serveur a tues à CE lecteur, parce qu'il les retient lui-même (#25170). Leurs compteurs
+    /// arrivent à zéro : ce champ dit que ce zéro n'est pas une mesure. Absent d'un serveur antérieur.
+    let withheldForViewer: [String]?
 }
 
 struct ReceivedByUser: Decodable, Identifiable {

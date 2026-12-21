@@ -27,124 +27,41 @@ extension UniversalComposerBar {
         let borderFocused: [Color] = protection.map { [$0.tint.opacity(0.8), $0.tint.opacity(0.6)] }
             ?? [accent.opacity(0.55), MeeshyColors.indigo600.opacity(0.45)]
 
-        return HStack(spacing: 0) {
-            // Mic button inside field (left) — hidden when focused
-            if resolvedShowVoice && !isFocused {
-                Button {
-                    onAnyInteraction?()
-                    HapticFeedback.light()
-                    startRecording()
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.callout.weight(.medium))
-                        .foregroundColor(iconTint)
-                        .frame(width: QuickEmojiExpansion.micFloor, height: QuickEmojiExpansion.micFloor)
-                        .contentShape(Rectangle())
+        // La ligne décide (#24353) : le micro puis la baguette au début du champ, au palier court (#24651).
+        let placement = linePlacement
+        return HStack(alignment: .bottom, spacing: 0) {
+            // Sa cible de 44 pt déborde du champ sans le grandir, comme celle du (@).
+            // Le premier disque s'écarte du bord du champ (#24699).
+            if placement.mic || placement.wand == .field {
+                HStack(spacing: 0) {
+                    if placement.mic { ComposerMicHoldDoor(tint: iconTint, onStart: startRecording).meeshyPopTransition() }
+                    if placement.wand == .field { wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition() }
                 }
-                .accessibilityLabel(String(localized: "composer.a11y.startRecording", defaultValue: "Enregistrer un message vocal", bundle: .main))
-                .meeshyPopTransition()
+                .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)
             }
 
-            ZStack(alignment: .leading) {
-                if text.isEmpty {
-                    Text(resolvedPlaceholder)
-                        .lineLimit(1)
-                        .foregroundColor(placeholderColor)
-                        .padding(.leading, (resolvedShowVoice && !isFocused) ? 2 : 16)
+            // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
+            fieldTextArea(leadingDoor: placement.wand == .field || placement.mic)
+                .overlay {
+                    if showAttachOptions {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { focusTextField() }
+                    }
                 }
 
-                // La sélection est lue à partir d'iOS 18 pour la barre de
-                // format (#7849, `UniversalComposerBar+Format.swift`).
-                composerTextFieldBase
-                    .background { composerPasteInterceptor }
-                    .focused($isFocused)
-                    .foregroundColor(textColor)
-                    .padding(.leading, (resolvedShowVoice && !isFocused) ? 2 : 16)
-                    .padding(.trailing, MeeshySpacing.lg)
-                    .padding(.vertical, MeeshySpacing.md)
-                    .lineLimit(1...5)
-                    .font(.callout)
-                    // **La touche RETOUR ENVOIE, et elle porte l'accent**
-                    //
-                    // `.submitLabel(.send)` remplace « retour » par « envoi » et
-                    // fait peindre au système sa touche PROÉMINENTE — celle qui
-                    // prend la couleur de teinte plutôt que le gris des autres.
-                    // `.tint` la fixe à l'accent de la conversation, le MÊME que
-                    // le bouton d'envoi rond douze points plus loin : deux
-                    // chemins vers le même geste ne doivent pas avoir deux
-                    // couleurs.
-                    // AU-DELÀ DE SEPT MOTS, la touche PASSE À LA LIGNE (#6537).
-                    // Le libellé suit la fonction : annoncer « envoi » sur une
-                    // touche qui insère un retour mentirait, et c'est le genre
-                    // de mensonge qu'on ne remarque qu'après avoir perdu un
-                    // paragraphe.
-                    .submitLabel(ComposerActionSlot.exceedsTextStickerLimit(text) ? .return : .send)
-                    .tint(servedAccent)
-                    // `.onSubmit` est posé POUR les versions qui l'honorent sur
-                    // un champ à axe vertical ; il ne suffit pas, et la règle
-                    // ci-dessous dit pourquoi. Les deux chemins mènent au même
-                    // `handleSend`, qui est idempotent sur un texte vide.
-                    .onSubmit {
-                        // Rien à envoyer au-delà de la borne : la touche y est
-                        // un saut de ligne, et `onSubmit` ne doit pas la doubler.
-                        guard !ComposerActionSlot.exceedsTextStickerLimit(text) else { return }
-                        handleSend()
-                    }
-                    // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne (iOS 17+, `onKeyPress` ;
-                    // iOS 16 garde la règle du texte seule).
-                    .modifier(HardwareReturnModifiers { literalNewlinePending = true })
-                    .modifier(PublishesComposerSend(send: handleSend))
-                    .accessibilityLabel(String(localized: "a11y.composer.textField", defaultValue: "Champ de message", bundle: .main))
-                    .accessibilityValue(text.isEmpty ? resolvedPlaceholder : text)
-                    .accessibilityHint(protection?.accessibilityState ?? "")
-                    .accessibilityIdentifier(MeeshyA11yID.composerTextField)
-                    .adaptiveOnChange(of: text) { oldValue, newValue in
-                        // **Le saut de ligne qu'un doigt vient d'insérer** — sur
-                        // un `TextField(axis: .vertical)`, la touche Retour
-                        // INSÈRE au lieu de soumettre, et ce comportement varie
-                        // avec la version d'iOS sur la plage servie (16 → 26).
-                        // La règle regarde ce que le champ observe toujours :
-                        // son propre texte. Elle refuse un collage
-                        // multi-lignes, dont l'envoi serait irréversible.
-                        // La BORNE se lit sur le texte d'AVANT la frappe : celui
-                        // d'après porte déjà le saut de ligne que la touche vient
-                        // d'insérer, et un retour ne fait pas un mot de plus —
-                        // mais lire `oldValue` dit sans ambiguïté ce que l'auteur
-                        // avait sous les yeux en appuyant (#6537).
-                        let passeALaLigne = ComposerActionSlot.exceedsTextStickerLimit(oldValue)
-                        let literal = literalNewlinePending
-                        literalNewlinePending = false
-                        if !passeALaLigne, ComposerReturnKey.submits(previous: oldValue, current: newValue, literalNewline: literal) {
-                            // Le texte SANS son saut de ligne est poussé à
-                            // l'hôte AVANT l'envoi : `onCustomSend` lit la
-                            // source de l'hôte SYNCHRONEMENT, alors que la
-                            // synchro `text` → `textBinding` est différée d'un
-                            // tour de rendu — sans ça, l'hôte enverrait le
-                            // texte d'AVANT la frappe (même écart que
-                            // `sendQuickEmoji`).
-                            let sansRetour = ComposerReturnKey.stripped(newValue)
-                            text = sansRetour
-                            textBinding?.wrappedValue = sansRetour
-                            handleSend()
-                            // Et le champ vaut ensuite ce que dit CELUI QUI A
-                            // ENVOYÉ : l'hôte s'il tient l'envoi (`onCustomSend`,
-                            // vidé ou refusé — #5326), la barre sinon — la source
-                            // d'un hôte `onSendMessage:` n'est jamais vidée et
-                            // ressusciterait le texte envoyé (#9311).
-                            text = ComposerFieldAfterSend.resolve(local: text,
-                                                                  host: textBinding?.wrappedValue,
-                                                                  sender: .init(hasCustomSend: onCustomSend != nil))
-                            return
-                        }
-                        if let maxLen = resolvedMaxLength, newValue.count > maxLen {
-                            text = String(newValue.prefix(maxLen))
-                        }
-                    }
-            }
+            // (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1). Plus de porte emoji (#24592) :
+            // la rangée d'emojis naît du texte tapé ou du clavier emoji.
+            ComposerFieldTrailingDoors(offersMentions: placement.mention == .field, accent: servedAccent,
+                                       mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
         }
-        .meeshyMotion(.rise, value: isFocused)
-        .frame(minHeight: 44)
+        .meeshyMotion(.rise, value: placement)
+        .preference(key: ComposerPendingContentKey.self,
+                    value: ComposerOneLineLayout.pending(hasContent: hasContent, recording: effectiveIsRecording, replying: replyBanner != nil))
+        .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(ComposerFieldCapsule.accessibilityID)
         .overlay(
             Self.fieldShape
                 .stroke(
@@ -160,155 +77,75 @@ extension UniversalComposerBar {
         .scaleEffect(focusBounce ? 1.02 : 1.0)
     }
 
-    // MARK: - Recording Bar (full-width iMessage-style pill)
-    //
-    // When recording starts, this thin unified pill replaces the entire composer row:
-    //   [ X ]  ░▅▂▇▃█▅▂▆▄▃▇▅▂▆▇▃▅▄  • 0:12  [ ↑ ]
-    //  cancel        live waveform       timer  send
-    //
-    // Reference: iOS 17+ iMessage voice message UI.
-
-    var recordingBar: some View {
-        let isDark = style == .dark
-        let timerColor = isDark ? Color.white : theme.textPrimary
-        let waveformColor = isDark ? "FFFFFF" : servedAccentHex
-        let canSend = effectiveDuration >= Self.minimumSendableDuration
-
-        return HStack(spacing: MeeshySpacing.smPlus) {
-            // Annuler — bouton de verre du kit, destructif, dessiné à 32 pt ;
-            // sa cible de toucher déborde le disque.
-            MeeshyGlassButton(
-                systemImage: "xmark",
-                label: String(localized: "composer.recording.cancel", defaultValue: "Annuler l'enregistrement", bundle: .main),
-                hint: String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main),
-                kind: .destructive,
-                size: .s32
-            ) {
-                cancelRecording()
+    /// Le texte et son placeholder ; panneau ouvert, le champ sans focus.
+    private func fieldTextArea(leadingDoor: Bool) -> some View {
+        ZStack(alignment: .leading) {
+            if text.isEmpty {
+                Text(fieldPlaceholder)
+                    .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
+                    .lineLimit(1)
+                    .foregroundColor(placeholderColor)
+                    .padding(.leading, leadingDoor ? 2 : 16)
+                    .padding(.trailing, MeeshySpacing.xs)
             }
 
-            // Live waveform — fills available horizontal space.
-            // Marked accessibilityHidden: purely decorative, timer conveys state.
-            waveformStrip(color: waveformColor)
-                .frame(maxWidth: .infinity)
-                .frame(height: 28)
-                .accessibilityHidden(true)
-
-            ComposerRecordingTimer(duration: effectiveDuration, limit: recordingLimit,
-                                   isRecording: effectiveIsRecording, timerColor: timerColor)
-
-            // Arrêter → pièces jointes : bouton de verre du kit à 32 pt. Jamais
-            // `.disabled` sous la durée minimale : l'haptique d'erreur dit
-            // pourquoi rien ne part.
-            MeeshyGlassButton(
-                systemImage: "stop.fill",
-                label: String(localized: "composer.recording.stopAndAttach", defaultValue: "Arrêter et ajouter aux pièces jointes", bundle: .main),
-                hint: String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main),
-                size: .s32,
-                haptic: .none
-            ) {
-                guard canSend else {
-                    HapticFeedback.error()
-                    return
-                }
-                HapticFeedback.medium()
-                stopRecordingToAttachment()
-            }
-            .opacity(canSend ? 1 : 0.4)
-            .meeshyMotion(.rise, value: canSend)
-
-            // Send button — stops recording and sends the message immediately
-            // (raw, no preview). Disabled below the minimum duration to prevent
-            // accidental unusably-short voice messages.
-            Button {
-                guard canSend else {
-                    HapticFeedback.error()
-                    return
-                }
-                HapticFeedback.medium()
-                sendRecording()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [servedAccent, servedSecondary],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 32, height: 32)
-                        .shadow(
-                            color: servedAccent.opacity(canSend ? 0.4 : 0),
-                            radius: 6, y: 2
-                        )
-                    Image(systemName: "arrow.up")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.white)
-                }
-                .opacity(canSend ? 1 : 0.4)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .meeshyMotion(.rise, value: canSend)
-            .accessibilityLabel(String(localized: "composer.recording.send", defaultValue: "Envoyer le message vocal", bundle: .main))
-            .accessibilityHint(canSend
-                ? String()
-                : String(localized: "composer.recording.send.hint.too_short", defaultValue: "Maintenez encore pour atteindre la durée minimum", bundle: .main))
+            // La sélection est lue dès iOS 18 pour la barre de format (#7849, `UniversalComposerBar+Format.swift`).
+            composerTextFieldBase
+                .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) }).background(ComposerSelectionMenu())
+                .focused($isFocused)
+                .foregroundColor(textColor)
+                .padding(.leading, leadingDoor ? 2 : 16)
+                .padding(.trailing, MeeshySpacing.xs)
+                .lineLimit(textLineRange)
+                .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
+                // Retour ENVOIE, toujours, à l'accent de la conversation (retour porteur 10) ; un texte multi-lignes passe par le collage.
+                .submitLabel(.send)
+                .tint(servedAccent)
+                // Pour les versions qui l'honorent ; `submitOnReturn` couvre les autres, `handleSend` est idempotent.
+                .onSubmit { handleSend() }
+                // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne (iOS 17+, `onKeyPress` ;
+                // iOS 16 garde la règle du texte seule).
+                .modifier(HardwareReturnModifiers { literalNewlinePending = true })
+                .modifier(PublishesComposerSend(send: handleSend))
+                .accessibilityLabel(String(localized: "a11y.composer.textField", defaultValue: "Champ de message", bundle: .main))
+                .accessibilityValue(text.isEmpty ? fieldPlaceholder : text)
+                .accessibilityHint(dominantProtection?.accessibilityState ?? "")
+                .accessibilityIdentifier(MeeshyA11yID.composerTextField)
+                .adaptiveOnChange(of: text) { oldValue, newValue in submitOnReturn(previous: oldValue, current: newValue) }
         }
-        .padding(.horizontal, MeeshySpacing.xsPlus)
-        .padding(.vertical, MeeshySpacing.xs)
-        .frame(minHeight: 44)
-        .meeshyGlass(in: Self.fieldShape, tint: MeeshyColors.error.opacity(0.12))
+        .modifier(ComposerFieldLineBox())
     }
 
-    // MARK: - Waveform strip used inside the recording bar
-
-    private func waveformStrip(color colorHex: String) -> some View {
-        let barWidth: CGFloat = 2.5
-        let barSpacing: CGFloat = 2.5
-        let barGradient: [Color] = [
-            Color(hex: colorHex).opacity(0.95),
-            Color(hex: colorHex).opacity(0.55)
-        ]
-        let barAnimation: Animation? = reduceMotion
-            ? nil
-            : .spring(response: 0.08, dampingFraction: 0.6)
-
-        return GeometryReader { geo in
-            let availableWidth = geo.size.width
-            let barCount = max(1, Int(availableWidth / (barWidth + barSpacing)))
-            HStack(spacing: barSpacing) {
-                if let levels = externalAudioLevels, !levels.isEmpty {
-                    // Linearly interpolate the sampled levels across the full
-                    // bar count so the waveform reads as a single continuous
-                    // curve (no tiled repetition). Left = oldest, right = newest.
-                    ForEach(0..<barCount, id: \.self) { i in
-                        let level = interpolatedLevel(at: i, barCount: barCount, levels: levels)
-                        RoundedRectangle(cornerRadius: 1.25)
-                            .fill(LinearGradient(colors: barGradient, startPoint: .top, endPoint: .bottom))
-                            .frame(width: barWidth, height: effectiveIsRecording ? 3 + 22 * level : 3)
-                            .animation(barAnimation, value: level)
-                    }
-                } else {
-                    ForEach(0..<barCount, id: \.self) { i in
-                        ComposerWaveformBar(index: i, isRecording: effectiveIsRecording, accentColor: colorHex)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        }
+    /// La touche Retour d'un champ à axe vertical INSÈRE selon la version d'iOS : la règle lit le texte lui-même.
+    private func submitOnReturn(previous oldValue: String, current newValue: String) {
+        // La règle refuse un collage multi-lignes, dont l'envoi serait irréversible.
+        let literal = literalNewlinePending
+        literalNewlinePending = false
+        guard ComposerReturnKey.submits(previous: oldValue, current: newValue, literalNewline: literal) else { return }
+        // Poussé à l'hôte AVANT l'envoi : `onCustomSend` lit sa source tout de suite, la synchro est différée (#5961).
+        let sansRetour = ComposerReturnKey.stripped(newValue)
+        text = sansRetour
+        textBinding?.wrappedValue = sansRetour
+        handleSend()
+        // Le champ vaut ce que dit CELUI QUI A ENVOYÉ : l'hôte s'il tient l'envoi (#5326), la barre sinon (#9311).
+        text = ComposerFieldAfterSend.resolve(local: text,
+                                              host: textBinding?.wrappedValue,
+                                              sender: .init(hasCustomSend: onCustomSend != nil))
     }
 
-    /// Linear interpolation of audio `levels` onto `barCount` evenly-spaced points.
-    /// Returns a smooth curve with no tiling artifacts even when `barCount > levels.count`.
-    private func interpolatedLevel(at index: Int, barCount: Int, levels: [CGFloat]) -> CGFloat {
-        guard levels.count > 1, barCount > 1 else { return levels.first ?? 0 }
-        let position = CGFloat(index) * CGFloat(levels.count - 1) / CGFloat(barCount - 1)
-        let lowIndex = Int(position.rounded(.down))
-        let highIndex = min(lowIndex + 1, levels.count - 1)
-        let t = position - CGFloat(lowIndex)
-        return levels[lowIndex] * (1 - t) + levels[highIndex] * t
+    // MARK: - La bande du vocal (#24360)
+
+    /// Le spectre d'un bord à l'autre et le compteur par-dessus, dans la bande au-dessus du champ (I1, I2, #24717) ; ■ joint l'audio (I7).
+    var voiceBand: some View {
+        ComposerVoiceBand(duration: effectiveDuration, limit: recordingLimit, levels: externalAudioLevels,
+                          textColor: textColor, reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
+    }
+
+    /// Le champ dit « Écrire… » pendant la prise : on y écrit en parlant (I4).
+    var fieldPlaceholder: String {
+        effectiveIsRecording
+            ? String(localized: "composer.recording.placeholder", defaultValue: "Écrire…", bundle: .main)
+            : resolvedPlaceholder
     }
 
     // MARK: - Recording Logic
@@ -322,7 +159,6 @@ extension UniversalComposerBar {
     func startRecording() {
         onAnyInteraction?()
         onStartRecording()
-        HapticFeedback.medium()
     }
 
     /// Arrêter et poser l'audio dans le tiroir — le contrôle `[stop]`. Ce qui
@@ -331,15 +167,18 @@ extension UniversalComposerBar {
     func stopRecordingToAttachment() {
         onAnyInteraction?()
         onStopRecordingToAttachment()
-        HapticFeedback.light()
     }
 
-    /// Arrêter et envoyer tout de suite — le contrôle `[↑]`. Ni aperçu, ni
-    /// éditeur.
+    /// Arrêter et envoyer tout de suite : relâcher le micro, ou Envoyer pendant la prise. Le texte part AVEC
+    /// l'audio et les images (I8) : il est poussé à l'hôte avant l'envoi, et le champ suit ce que l'hôte a vidé.
     func sendRecording() {
         onAnyInteraction?()
+        textBinding?.wrappedValue = text
         onSendRecording()
-        HapticFeedback.medium()
+        if ComposerSendAlignment.shouldClearLocalText(hostText: textBinding?.wrappedValue, localText: text) {
+            text = ""
+            textAnalyzer.reset()
+        }
     }
 
     /// Annuler — l'audio est jeté, aucune pièce jointe n'est créée.
@@ -380,6 +219,12 @@ struct ComposerRecordingTimer: View {
     let limit: TimeInterval?
     let isRecording: Bool
     let timerColor: Color
+    /// Le grand minuteur de la plaque d'enregistrement (#21961).
+    var isProminent: Bool = false
+    /// Faux quand l'hôte porte déjà le point (le grand point clignotant de la bande) : un seul témoin rouge.
+    var showsDot: Bool = true
+    /// Faux quand l'hôte étire la jauge sur toute la pastille (`ComposerVoiceProgress`).
+    var showsGauge: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -391,15 +236,17 @@ struct ComposerRecordingTimer: View {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Circle()
-                .fill(MeeshyColors.error)
-                .frame(width: 6, height: 6)
-                .opacity(dotOpacity)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
-                           value: isRecording)
-            VStack(alignment: .trailing, spacing: 2) {
+            if showsDot {
+                Circle()
+                    .fill(MeeshyColors.error)
+                    .frame(width: isProminent ? 10 : 6, height: isProminent ? 10 : 6)
+                    .opacity(dotOpacity)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
+                               value: isRecording)
+            }
+            VStack(alignment: isProminent ? .leading : .trailing, spacing: 2) {
                 Text(MediaFormat.duration(duration))
-                    .font(.system(.footnote, design: .monospaced).weight(.semibold))
+                    .font(.system(isProminent ? .title2 : .footnote, design: .monospaced).weight(isProminent ? .bold : .semibold))
                     .foregroundColor(timerColor)
                     .contentTransition(.numericText())
                     .meeshyMotion(.rise, value: duration)
@@ -408,10 +255,10 @@ struct ComposerRecordingTimer: View {
                         .font(.system(.caption2, design: .monospaced).weight(.semibold))
                         .foregroundStyle(MeeshyColors.warning)
                 }
-                if limit != nil { gauge }
+                if limit != nil, showsGauge { gauge }
             }
         }
-        .frame(minWidth: 54, alignment: .trailing)
+        .frame(minWidth: 54, alignment: isProminent ? .leading : .trailing)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "composer.recording.inProgress", defaultValue: "Enregistrement en cours", bundle: .main))
         .accessibilityValue(spokenValue)

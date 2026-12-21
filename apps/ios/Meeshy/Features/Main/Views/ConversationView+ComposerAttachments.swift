@@ -26,10 +26,18 @@ extension ConversationView {
             ForEach(composerState.pendingAttachments) { attachment in
                 attachmentPreviewTile(attachment)
             }
+            ForEach(composerState.pendingStickers) { pending in
+                PendingStickerTile(pending: pending, tint: accentColor) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                        composerState.pendingStickers.removeAll { $0.id == pending.id }
+                    }
+                }
+            }
             if let place = composerState.pendingPlace {
                 ComposerPlaceTile(place: place, onRemove: removePendingPlace)
             }
         }
+        .modifier(KernelLocalKeepPort(files: $kernelKeepFiles))
     }
 
     // MARK: - Attachment Preview Tile
@@ -45,6 +53,7 @@ extension ConversationView {
             player: pendingAudioPlayer,
             onTap: { handleAttachmentPreviewTap(attachment) },
             onRemove: { removePendingAttachment(attachment) },
+            onKeepInKernel: kernelKeepAction(for: attachment),
             onToggleAudio: {
                 PendingAudioPlayback(player: pendingAudioPlayer)
                     .toggle(attachmentId: attachment.id, fileURL: composerState.pendingMediaFiles[attachment.id])
@@ -52,11 +61,17 @@ extension ConversationView {
         )
     }
 
+    /// « Ajouter au Kernel » d'une pièce en attente (#23117), absent sinon (un lieu, une pièce encore en préparation).
+    private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
+        KernelPendingKeep.file(type: attachment.type, at: composerState.pendingMediaFiles[attachment.id], originalName: attachment.originalName,
+                               mimeType: attachment.mimeType, viewerIsRegistered: menuAuthority.viewer.isRegistered,
+                               kernelAvailable: KernelEntryAvailability.isAvailable()).map { file in { kernelKeepFiles = [file] } }
+    }
+
     /// Removes a staged attachment: drops it from the tray, deletes its temp
     /// file, and stops playback if it was the currently-playing audio note.
     /// Shared by the tile's delete button and its long-press menu action.
     private func removePendingAttachment(_ attachment: MessageAttachment) {
-        HapticFeedback.light()
         detachPendingPieces([attachment.id])
     }
 
@@ -68,14 +83,7 @@ extension ConversationView {
         guard !gone.isEmpty else { return }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if pendingAudioPlayer.isPlaying { pendingAudioPlayer.stop() }
-            composerState.pendingAttachments.removeAll { gone.contains($0.id) }
-            composerState.preparingAttachments.removeAll { gone.contains($0.id) }
-            for id in gone {
-                if let url = composerState.pendingMediaFiles.removeValue(forKey: id) {
-                    try? FileManager.default.removeItem(at: url)
-                }
-                composerState.pendingThumbnails.removeValue(forKey: id)
-            }
+            composerState.detach(gone).forEach { try? FileManager.default.removeItem(at: $0) }
         }
     }
 
@@ -103,11 +111,30 @@ extension ConversationView {
     }
 
     private func removePendingPlace() {
-        HapticFeedback.light()
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.pendingPlace = nil
         }
     }
 
     // See ConversationView+AttachmentHandlers.swift for: startRecording, stopAndPreviewRecording, stopAndSendRecording, sendMessageWithAttachments, handlePhotoSelection, generateVideoThumbnail, handleFileImport, getFileSize, handleCameraCapture, sendMessage
+}
+
+/// Un sticker choisi dans le tiroir : sa tuile le montre, son ✕ le retire.
+struct PendingStickerTile: View {
+    let pending: PendingSticker
+    let tint: String
+    let onRemove: () -> Void
+
+    var body: some View {
+        let label = String(localized: "attachment.sticker", defaultValue: "Sticker", bundle: .main)
+        ComposerAttachmentTile(
+            thumbnail: pending.image, tint: tint, typeGlyph: "face.smiling", centerGlyph: nil, label: label,
+            tapAccessibilityLabel: label,
+            removeAccessibilityLabel: String(localized: "conversation.view.composer.delete_attachment", defaultValue: "Supprimer \(label)", bundle: .main),
+            onTap: nil,
+            onRemove: {
+                onRemove()
+            }
+        )
+    }
 }

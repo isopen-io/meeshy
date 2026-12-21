@@ -358,7 +358,7 @@ struct AudioMediaView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            audioPlayer
+            audioPlayer.modifier(PieceUploadOverlay(attachment: attachment, accentColor: contactColor, deliveryStatus: message.deliveryStatus))
 
             // Legacy caption rendering OUTSIDE the playerBackground (faded,
             // visually disconnected from the audio widget). Conservée pour le
@@ -538,7 +538,6 @@ struct AudioMediaView: View, Equatable {
 
         if !translatedAudios.isEmpty {
             actions.onFlagTap = { code in
-                HapticFeedback.light()
                 // Canal du MESSAGE d'abord (VM → piste + texte + drapeau de
                 // rangée suivent, y compris la lecture en cours via
                 // syncActiveTrack) ; la sélection redescend par
@@ -579,7 +578,7 @@ struct AudioMediaView: View, Equatable {
                 onQuotedMediaTap: onQuotedMediaTap
             )
             .contentShape(Rectangle())
-            .onTapGesture { openQuotedTarget(ref) }
+            .modifier(OpensCard(isEnabled: ref.opensQuotedTarget) { openQuotedTarget(ref) })
             .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(ref) }
         }
     }
@@ -588,7 +587,6 @@ struct AudioMediaView: View, Equatable {
     /// cible qui n'ouvre rien ne vibre pas (loi 4).
     private func openQuotedTarget(_ ref: ReplyReference) {
         guard ref.opensQuotedTarget else { return }
-        HapticFeedback.light()
         if replyIsStory {
             onStoryReplyTap?(ref.messageId)
         } else {

@@ -1,0 +1,187 @@
+package me.meeshy.app.kernel
+
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.keep.KernelKeepAddress
+import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+
+/** Ce que la lecture d'un média rend : ses octets EN MÉMOIRE, ou pourquoi la garde ne part pas. */
+sealed interface KernelKeepFetch {
+    class Read(val source: KernelPlainSource) : KernelKeepFetch {
+        constructor(bytes: ByteArray) : this(KernelPlainSource.of(bytes))
+    }
+
+    data class Refused(val reason: KernelKeepRefusal) : KernelKeepFetch
+}
+
+/** Lit le média qu'un hôte montre en clair, en mémoire seulement : rien de lui ne touche le disque avant le chiffrement. */
+fun interface KernelKeepFetching {
+    suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch
+}
+
+/**
+ * Ce que le TAS de l'appareil tient encore pour une garde (relecture de #24445) : la borne du Kernel (100 Mio) ne dit rien
+ * d'un appareil au tas de 192 Mio. Le clair, puis de quoi le sceller part par part et dessiner la feuille : la garde ne
+ * prend qu'un tiers de ce qui reste libre, mesuré une fois au départ de chaque lecture.
+ */
+object KernelKeepHeap {
+    private const val SHARE = 3L
+
+    fun budget(max: Long, used: Long): Long = (max - used).coerceAtLeast(0L) / SHARE
+
+    fun budget(runtime: Runtime = Runtime.getRuntime()): Long =
+        budget(max = runtime.maxMemory(), used = runtime.totalMemory() - runtime.freeMemory())
+
+    /**
+     * La borne d'une lecture : celle du Kernel d'abord, puis celle du tas — qui se dit à part ([KernelKeepRefusal.DEVICE_MEMORY]) :
+     * un fichier que le Kernel accepte ne se dit jamais « trop volumineux pour le Kernel » parce que ce téléphone manque de place.
+     */
+    fun refusal(budget: Long = budget()): (Long?) -> KernelKeepRefusal? = { size ->
+        KernelKeepIncoming.refusal(size) ?: KernelKeepRefusal.DEVICE_MEMORY.takeIf { size != null && size > budget }
+    }
+}
+
+/**
+ * Un média lu par blocs, sans jamais les recoller : une taille tue se lit sans tampon qui double ni copie finale, et le
+ * chiffrement relit chaque part là où elle est. Les blocs ne changent plus une fois lus.
+ */
+internal class KernelChunkedSource(private val chunks: List<ByteArray>) : KernelPlainSource {
+    private val starts = LongArray(chunks.size).also { starts ->
+        var at = 0L
+        chunks.forEachIndexed { index, chunk ->
+            starts[index] = at
+            at += chunk.size
+        }
+    }
+
+    override val size: Long = chunks.sumOf { it.size.toLong() }
+
+    override fun read(offset: Long, length: Int): ByteArray {
+        require(offset >= 0 && length >= 0 && offset + length <= size) { "lecture hors du média" }
+        val out = ByteArray(length)
+        if (length == 0) return out
+        var index = chunkAt(offset)
+        var within = (offset - starts[index]).toInt()
+        var written = 0
+        while (written < length) {
+            val chunk = chunks[index]
+            val count = minOf(chunk.size - within, length - written)
+            System.arraycopy(chunk, within, out, written, count)
+            written += count
+            index++
+            within = 0
+        }
+        return out
+    }
+
+    private fun chunkAt(offset: Long): Int {
+        val found = java.util.Arrays.binarySearch(starts, offset)
+        return if (found >= 0) found else -found - 2
+    }
+}
+
+/**
+ * La lecture BORNÉE (#24445) : une taille annoncée au-delà de ce que la garde tient en mémoire — la borne du Kernel ou le
+ * tas de l'appareil ([KernelKeepHeap]) — est refusée avant le premier octet, une taille tue l'est dès que le flux la
+ * dépasse. Une taille annoncée et tenue se lit d'un bloc ; une taille tue, par blocs jamais recollés
+ * ([KernelChunkedSource]). Un flux qui s'arrête avant l'annonce est un média COUPÉ, refusé plutôt que gardé à moitié ; une
+ * lecture qui épuise malgré tout le tas dit que l'appareil manque de mémoire, jamais par la mort du processus. [refusal] : un témoin la
+ * resserre pour ne pas lire cent mégaoctets.
+ */
+object KernelKeepReader {
+    private const val CHUNK = 64 * 1024
+
+    fun read(
+        input: InputStream,
+        declaredLength: Long?,
+        refusal: (Long?) -> KernelKeepRefusal? = KernelKeepHeap.refusal(),
+    ): KernelKeepFetch = try {
+        refusal(declaredLength)?.let { KernelKeepFetch.Refused(it) }
+            ?: if (declaredLength != null && declaredLength >= 0) exactly(input, declaredLength.toInt(), refusal) else growing(input, refusal)
+    } catch (_: OutOfMemoryError) {
+        KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY)
+    }
+
+    private fun exactly(input: InputStream, length: Int, refusal: (Long?) -> KernelKeepRefusal?): KernelKeepFetch {
+        val bytes = ByteArray(length)
+        if (fill(input, bytes) < length) return KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+        val next = input.read()
+        if (next < 0) return KernelKeepFetch.Read(bytes)
+        return growing(input, refusal, listOf(bytes, byteArrayOf(next.toByte())))
+    }
+
+    /** Une taille tue, ou un flux plus long que l'annonce : bloc par bloc, borné à chaque bloc. */
+    private fun growing(
+        input: InputStream,
+        refusal: (Long?) -> KernelKeepRefusal?,
+        already: List<ByteArray> = emptyList(),
+    ): KernelKeepFetch {
+        val chunks = already.toMutableList()
+        var total = chunks.sumOf { it.size.toLong() }
+        refusal(total)?.let { return KernelKeepFetch.Refused(it) }
+        while (true) {
+            val chunk = ByteArray(CHUNK)
+            val filled = fill(input, chunk)
+            if (filled == 0) break
+            total += filled
+            refusal(total)?.let { return KernelKeepFetch.Refused(it) }
+            chunks += if (filled == CHUNK) chunk else chunk.copyOf(filled)
+            if (filled < CHUNK) break
+        }
+        return KernelKeepFetch.Read(chunks.singleOrNull()?.let(KernelPlainSource::of) ?: KernelChunkedSource(chunks.toList()))
+    }
+
+    /** Remplit [into] autant que le flux le permet ; rend le nombre d'octets lus, moins que la taille à la fin du flux. */
+    private fun fill(input: InputStream, into: ByteArray): Int {
+        var filled = 0
+        while (filled < into.size) {
+            val read = input.read(into, filled, into.size - filled)
+            if (read < 0) break
+            filled += read
+        }
+        return filled
+    }
+}
+
+/**
+ * Le média par le réseau, comme « Enregistrer » le télécharge (`GalleryMediaSaver`) mais sans fichier : aucun cache HTTP,
+ * aucune adresse autre que HTTPS ou HTTP. Une réponse en échec se dit « illisible » ; une coupure, « injoignable », qui se
+ * réessaie.
+ */
+class KernelKeepHttpFetcher @Inject constructor() : KernelKeepFetching {
+    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch = withContext(Dispatchers.IO) {
+        if (!KernelKeepAddress.isFetchable(request.url)) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+        try {
+            val connection = URL(request.url.trim()).openConnection() as HttpURLConnection
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.useCaches = false
+            try {
+                if (connection.responseCode !in SUCCESS) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+                connection.inputStream.use { KernelKeepReader.read(it, connection.contentLengthLong.takeIf { length -> length >= 0 }) }
+            } finally {
+                connection.disconnect()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
+        } catch (_: IllegalArgumentException) {
+            KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 30_000
+        val SUCCESS = 200..299
+    }
+}

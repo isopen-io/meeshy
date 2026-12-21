@@ -8,7 +8,15 @@
  * `packages/shared/design/glory-frames/packs.json` (L3) et
  * `packages/shared/design/call-capture-frames/packs.json` (LC), plus
  * `packages/shared/design/packs/retained.json` (les empreintes qu'une photo
- * gardée peut encore demander après la sortie d'un pack). Un fichier ABSENT
+ * gardée peut encore demander après la sortie d'un pack). Le registre des
+ * packs de STICKERS officiels (#23143, #23144) suit la même loi :
+ * `sticker-packs/packs.json` nomme la version courante de chaque pack (son
+ * `contract` est le manifeste de cette version) et `sticker-packs/retained.json`
+ * ses versions quittées, `{ "<slug>@<rev>": <manifeste> }` ; chaque manifeste
+ * est lu au magasin, vérifié, jugé, et ouvre ses actifs `.lottie` et `.webp`
+ * (`stickerRevision`, `StickerPackRevisions`). Une version de pack de stickers
+ * est IMMUABLE : une entrée qui redescend sous une version retenue, ou qui
+ * l'égale pour un autre manifeste, tombe. Un fichier ABSENT
  * vaut un registre VIDE (celui des cadres de capture jusqu'au LC) : le moteur
  * se monte et répond une boutique vide, jamais des données inventées. Le
  * registre des cadres de gloire est publié depuis le L3 (#10154), produit par
@@ -50,6 +58,14 @@ import { FrameMoodFileSchema, captureFrameCount } from '@meeshy/shared/types/cap
 import { servablePackPreview } from '@meeshy/shared/types/glory-frame-atlas';
 import { PackRegistryOverrides, overlayPackIndex, type PackRegistryOverridesPrisma } from './PackRegistryOverrides';
 import { attachPackRegistryMetrics } from '../metrics/packRegistryMetrics';
+import {
+  officialStickerPackRevisions,
+  readStickerPackRevisionFile,
+  stickerPackShelf,
+  storeManifestReader,
+  type StickerPackRevisionFile,
+  type StickerPackRevisions,
+} from '../stickers/StickerPackRevisions';
 
 export type PackIndex = {
   /** Les entrées d'un domaine, dans l'ordre éditorial (`order`). */
@@ -66,6 +82,13 @@ export type PackIndex = {
    * `packs.json` ne porte le champ — les registres restent intacts.
    */
   readonly publisherOf: (entry: PackIndexEntry) => PackPublisherRef;
+  /**
+   * Le manifeste d'une version d'un pack de stickers officiel (#23143) — la courante d'une entrée du
+   * registre, ou une version retenue —, tel que le magasin le garde : lu au démarrage, vérifié contre son
+   * empreinte, jugé, et qui se dit de CE pack et de CETTE version. `null` pour toute autre. L'index n'en
+   * garde que la référence : les octets se relisent à la demande (`StickerPackRevisions`).
+   */
+  readonly stickerRevision: (slug: string, rev: number) => PackAssetRef | null;
   /** Ce qui n'a pas été lu : entrées refusées et fichiers illisibles — à journaliser au démarrage. */
   readonly rejected: number;
 };
@@ -84,9 +107,13 @@ export type PackIndexSources = {
   readonly contractItemCount?: (entry: PackIndexEntry) => number;
   /** Les clés des modèles du contrat d'un pack d'apparence, lues et vérifiées par l'appelant. */
   readonly contractItemKeys?: (entry: PackIndexEntry) => readonly string[];
+  /** Le contenu brut de `sticker-packs/retained.json` : les versions quittées des packs de stickers, `{ "<slug>@<rev>": <manifeste> }`. */
+  readonly stickerRetained?: unknown;
+  /** Le manifeste d'une version de pack de stickers, lu au magasin et jugé par l'appelant (`readStickerPackRevisionFile`) ; `null` sinon. */
+  readonly stickerManifest?: (manifest: PackAssetRef) => StickerPackRevisionFile | null;
 };
 
-const ASSET_SRC = /^[0-9a-f]{16}\.(?:webp|png|json|woff2)$/;
+const ASSET_SRC = /^[0-9a-f]{16}\.(?:webp|png|json|woff2|lottie)$/;
 
 const refsOf = (entry: PackIndexEntry): readonly PackAssetRef[] => [
   entry.cover,
@@ -137,20 +164,26 @@ export function buildPackIndex(sources: PackIndexSources): PackIndex {
   const contractRefs = sources.contractRefs ?? (() => []);
   const servedBy = (entry: PackIndexEntry): readonly string[] => [...refsOf(entry), ...contractRefs(entry)].map((ref) => ref.src);
   const all = parsed.flatMap(({ entries }) => entries);
+  const stickers = stickerPackShelf({ retained: sources.stickerRetained, manifest: sources.stickerManifest ?? (() => null) });
   const seen = new Set<string>();
   const entries = all.filter((entry) => {
     const key = `${entry.domain}.${entry.slug}`;
     if (reusesQuittedVersion(entry, quitted.get(key), servedBy(entry))) return false;
+    if (stickers.reusesRetainedRevision(entry)) return false;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+  const shelved = stickers.shelve(entries.filter((entry) => entry.domain === 'sticker'));
+  const { manifests, itemKeys } = shelved;
   const retained = retainedSources(sources.retained).filter((src): src is string => typeof src === 'string' && ASSET_SRC.test(src));
-  const served = new Set<string>([...entries.flatMap(servedBy), ...retained]);
+  const served = new Set<string>([...entries.flatMap(servedBy), ...retained, ...shelved.assets]);
   const byDomain = (domain: PackDomain) => entries.filter((entry) => entry.domain === domain).sort((a, b) => a.order - b.order);
-  const countOf = sources.contractItemCount ?? (() => 0);
+  const keysOf = (entry: PackIndexEntry): readonly string[] =>
+    entry.domain === 'sticker' ? (itemKeys.get(entry.slug) ?? []) : (sources.contractItemKeys ?? (() => []))(entry);
+  const countOf = (entry: PackIndexEntry): number =>
+    entry.domain === 'sticker' ? keysOf(entry).length : (sources.contractItemCount ?? (() => 0))(entry);
   const counts = new Map(entries.map((entry) => [`${entry.domain}.${entry.slug}`, countOf(entry)]));
-  const keysOf = sources.contractItemKeys ?? (() => []);
   const keys = new Map(entries.map((entry) => [`${entry.domain}.${entry.slug}`, keysOf(entry)]));
   return {
     entries: byDomain,
@@ -158,7 +191,8 @@ export function buildPackIndex(sources: PackIndexSources): PackIndex {
     itemCount: (entry) => counts.get(`${entry.domain}.${entry.slug}`) ?? 0,
     itemKeys: (entry) => keys.get(`${entry.domain}.${entry.slug}`) ?? [],
     publisherOf: repositoryPublisher,
-    rejected: parsed.reduce((sum, { rejected }) => sum + rejected, 0) + (all.length - entries.length),
+    stickerRevision: (slug, rev) => manifests.get(`${slug}@${rev}`) ?? null,
+    rejected: parsed.reduce((sum, { rejected }) => sum + rejected, 0) + (all.length - entries.length) + shelved.rejected,
   };
 }
 
@@ -171,9 +205,11 @@ const REGISTRY_FILES = [
   'appearance/avatar-rings/packs.json',
   'appearance/banners/packs.json',
   'appearance/banner-frames/packs.json',
+  'sticker-packs/packs.json',
 ] as const;
 const SAMPLE_REGISTRY_FILES = ['packs/samples/glory-frame.json', 'packs/samples/wallpaper.json'] as const;
 const RETAINED_FILE = 'packs/retained.json';
+const STICKER_RETAINED_FILE = 'sticker-packs/retained.json';
 
 /** Les exemples ne se lisent que sous `PACK_SAMPLES=1`, valeur exacte (fail-closed). */
 export const packSamplesEnabled = (env: NodeJS.ProcessEnv): boolean => env.PACK_SAMPLES === '1';
@@ -203,6 +239,16 @@ function readJson(path: string): ReadResult {
     return { value: JSON.parse(readFileSync(path, 'utf8')) as unknown, unreadable: false };
   } catch {
     return { value: [], unreadable: true };
+  }
+}
+
+/** Un fichier du magasin, lu au démarrage : `null` s'il n'a pas la forme d'une adresse, s'il manque ou s'il ne se lit pas. */
+function readStoreFile(assetsDir: string, src: string): Buffer | null {
+  if (!ASSET_SRC.test(src)) return null;
+  try {
+    return readFileSync(join(assetsDir, src));
+  } catch {
+    return null;
   }
 }
 
@@ -288,6 +334,7 @@ export function loadPackIndex(
   const files = packSamplesEnabled(env) ? [...REGISTRY_FILES, ...SAMPLE_REGISTRY_FILES] : REGISTRY_FILES;
   const registries = files.map((file) => readJson(join(dir, file)));
   const retained = readJson(join(dir, RETAINED_FILE));
+  const stickerRetained = readJson(join(dir, STICKER_RETAINED_FILE));
   const contracts = new Map<string, ContractFiles>();
   const filesOf = (entry: PackIndexEntry): ContractFiles => {
     const key = `${entry.domain}.${entry.slug}`;
@@ -301,13 +348,16 @@ export function loadPackIndex(
     contractRefs: (entry) => filesOf(entry).refs,
     contractItemCount: (entry) => filesOf(entry).frames,
     contractItemKeys: (entry) => filesOf(entry).keys,
+    stickerRetained: stickerRetained.value,
+    stickerManifest: (manifest) => readStickerPackRevisionFile(readStoreFile(assetsDir, manifest.src), manifest),
   });
-  const unreadable = [...registries, retained].filter((result) => result.unreadable).length;
+  const unreadable = [...registries, retained, stickerRetained].filter((result) => result.unreadable).length;
   return { ...index, rejected: index.rejected + unreadable };
 }
 
 let startupIndex: PackIndex | undefined;
 let liveOverrides: PackRegistryOverrides | undefined;
+let startupRevisions: StickerPackRevisions | undefined;
 
 /** Le registre du DÉPÔT, lu une seule fois au démarrage — sans aucune surcharge d'administration. */
 export function startupBasePackIndex(): PackIndex {
@@ -335,4 +385,13 @@ export function liveRegistryOverrides(prisma: PackRegistryOverridesPrisma): Pack
 export function startupPackIndex(): PackIndex {
   const base = startupBasePackIndex();
   return overlayPackIndex(base, () => (liveOverrides === undefined ? new Map() : liveOverrides.snapshot()));
+}
+
+/**
+ * Les versions des packs de stickers officiels (#23143), une instance par processus : la route des
+ * manifestes et l'admission d'une référence partagent la mémoire bornée de leurs manifestes.
+ */
+export function startupStickerPackRevisions(): StickerPackRevisions {
+  startupRevisions ??= officialStickerPackRevisions({ shelf: startupPackIndex(), read: storeManifestReader(resolvePackAssetsDir()) });
+  return startupRevisions;
 }

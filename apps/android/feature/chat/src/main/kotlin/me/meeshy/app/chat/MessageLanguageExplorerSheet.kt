@@ -1,5 +1,10 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +46,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.LanguageExplorerDisclosure
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.bubble.LanguageExplorerRow
 import me.meeshy.ui.component.bubble.MessageLanguageExplorer
 import me.meeshy.ui.component.bubble.RowFailure
@@ -55,7 +67,8 @@ import me.meeshy.ui.theme.hexColor
 /**
  * The per-message language explorer (Prisme Linguistique — exhaustive view). Lists
  * the original-language banner plus every explorable target language projected by
- * [MessageDetailExplorer]: tap a language to switch the bubble to it, tap the
+ * [MessageDetailExplorer]: tap a language to switch the bubble to it and unfold its full text
+ * under the row (tap it again to fold it), tap the
  * refresh icon to retranslate an existing one, or tap a content-less language to
  * translate it on demand.
  */
@@ -70,6 +83,7 @@ internal fun MessageLanguageExplorerSheet(
     /** Ouvre la feuille « Traduire l'audio » ; nul pour un message sans vocal ouvert (jamais un vocal protégé). */
     onTranslateAudio: (() -> Unit)? = null,
 ) {
+    val reduce = LocalReduceMotion.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
@@ -94,29 +108,35 @@ internal fun MessageLanguageExplorerSheet(
                 ?: accentColor
             OriginalBanner(explorer = explorer, color = originalColor)
 
-            explorer.selected?.let { selected ->
-                SelectedTranslationCard(
-                    selected = selected,
-                    fallbackColor = accentColor,
-                    onClose = { onSelectLanguage(selected.code) },
-                )
-            }
-
             HorizontalDivider(color = MeeshyTheme.tokens.backgroundTertiary)
 
             onTranslateAudio?.let { open ->
-                Button(onClick = open, modifier = Modifier.fillMaxWidth()) {
-                    Text(text = stringResource(R.string.audio_fullscreen_language_choose))
-                }
+                MeeshyButton(
+                    title = stringResource(R.string.audio_fullscreen_language_choose),
+                    onClick = open,
+                    icon = MeeshyIcons.Waveform,
+                    kind = MeeshyButtonKind.Tinted,
+                    width = MeeshyButtonWidth.Fill,
+                    tint = accentColor,
+                )
             }
 
             explorer.rows.forEach { row ->
+                val disclosure = LanguageExplorerDisclosure.of(row.code, row.isSelected, explorer.selected?.code)
                 LanguageExplorerRowView(
                     row = row,
                     accentColor = accentColor,
+                    showsPreview = disclosure.showsPreview,
                     onSelect = { onSelectLanguage(row.code) },
                     onRetranslate = { onRetranslate(row.code) },
                 )
+                AnimatedVisibility(
+                    visible = disclosure.unfolds,
+                    enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                    exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springDefault()) + fadeOut(MeeshyMotion.springDefault())),
+                ) {
+                    explorer.selected?.let { served -> ServedTranslationText(served) }
+                }
                 row.failure?.let { failure ->
                     Text(
                         text = stringResource(
@@ -163,18 +183,6 @@ private fun OriginalBanner(explorer: MessageLanguageExplorer, color: Color) {
                 color = MeeshyTheme.tokens.textPrimary,
                 modifier = Modifier.weight(1f),
             )
-            explorer.originalCode?.let { code ->
-                Text(
-                    text = code.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = color,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(MeeshyRadius.sm))
-                        .background(color.copy(alpha = 0.12f))
-                        .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
-                )
-            }
         }
         if (explorer.originalPreview.isNotEmpty()) {
             Row(
@@ -200,47 +208,24 @@ private fun OriginalBanner(explorer: MessageLanguageExplorer, color: Color) {
     }
 }
 
+/** Le texte complet de la traduction choisie, déplié sous sa rangée ; re-toucher la rangée le replie. */
 @Composable
-private fun SelectedTranslationCard(selected: SelectedTranslation, fallbackColor: Color, onClose: () -> Unit) {
-    val color = selected.info?.colorHex?.let(::hexColor)?.takeIf { it != Color.Unspecified } ?: fallbackColor
-    Column(
+private fun ServedTranslationText(served: SelectedTranslation) {
+    Text(
+        text = served.text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MeeshyTheme.tokens.textPrimary,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MeeshyRadius.md))
-            .background(color.copy(alpha = 0.08f))
-            .padding(MeeshySpacing.md),
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(color))
-            Text(
-                text = selected.info?.name ?: selected.code.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = color,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = MeeshyIcons.Close,
-                    contentDescription = stringResource(R.string.chat_explorer_close_translation),
-                    tint = MeeshyTheme.tokens.textMuted,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-        Text(
-            text = selected.text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MeeshyTheme.tokens.textPrimary,
-        )
-    }
+            .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
+    )
 }
 
 @Composable
 private fun LanguageExplorerRowView(
     row: LanguageExplorerRow,
     accentColor: Color,
+    showsPreview: Boolean,
     onSelect: () -> Unit,
     onRetranslate: () -> Unit,
 ) {
@@ -278,7 +263,7 @@ private fun LanguageExplorerRowView(
                 modifier = Modifier.size(18.dp),
             )
             row.hasContent || row.hasAudio -> {
-                row.preview?.let {
+                row.preview?.takeIf { showsPreview }?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,

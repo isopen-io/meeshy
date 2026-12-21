@@ -3,7 +3,7 @@ import MeeshyUI
 
 // L'habillage d'une vignette d'appel, partagé par la tuile de groupe, ma
 // vignette d'appel entrant et la vignette du duo établi : sa plaque de nom et
-// la teinte de son liseré.
+// l'ombre de sa bordure.
 
 /// La plaque de nom d'une vignette d'appel : la tuile de groupe et ma
 /// vignette d'appel entrant portent la même (vue finale, P17 et P11).
@@ -79,28 +79,20 @@ struct CallScreenShareChip: View {
     }
 }
 
-/// Loi 4 — la teinte du liseré d'une vignette : la couleur de la personne,
-/// par la fonction partagée ; un trait neutre quand aucun identifiant ne la
-/// fonde.
-extension CallSelfTileStroke {
-    @MainActor static func color(forKey key: String?) -> Color {
-        guard let key else { return Color.white.opacity(MeeshyOpacity.medium) }
-        return Color(hex: CallSpeakerColor.hex(for: key))
+/// #24304 — un petit cadre d'appel (« Vous », tuile de groupe, vignette réduite, son incrustation)
+/// n'a aucun contour : une ombre portée de sa bordure le détache du fond. Une seule recette pour tous.
+struct CallFrameEdgeShadow: ViewModifier {
+    func body(content: Content) -> some View {
+        content.shadow(color: Color.black.opacity(CallFrameEdge.shadowOpacity), radius: CallFrameEdge.shadowRadius, y: CallFrameEdge.shadowY)
     }
 }
 
-/// Loi 4 · 11 — la découpe et le liseré de ma vignette du duo. Rangée par une échelle
-/// (`CallSelfTileStow`), elle garde les coins et le trait d'une petite vignette : les deux sont
-/// contre-mis à l'échelle de son rangement.
-struct CallSelfTileOutline: ViewModifier {
-    let color: Color
-    let lineWidth: CGFloat
+/// Loi 11 — la découpe de ma vignette du duo. Rangée par une échelle (`CallSelfTileStow`), elle
+/// garde les coins d'une petite vignette : le rayon est contre-mis à l'échelle de son rangement.
+struct CallSelfTileClip: ViewModifier {
     let stowFactor: CGFloat
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: CallSelfTileScale.counterScaled(MeeshyRadius.smPlus, by: stowFactor))
-        return content
-            .clipShape(shape)
-            .overlay(shape.stroke(color, lineWidth: CallSelfTileScale.counterScaled(lineWidth, by: stowFactor)))
+        content.clipShape(RoundedRectangle(cornerRadius: CallSelfTileScale.counterScaled(MeeshyRadius.smPlus, by: stowFactor)))
     }
 }

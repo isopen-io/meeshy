@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":app": {
+      "resDir": "app/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.requested",
+          "androidName": "relation_check_requested",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.tooSoon",
+          "androidName": "relation_check_too_soon",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.forbidden",
+          "androidName": "relation_check_forbidden",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.unavailable",
+          "androidName": "relation_check_unavailable",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.offline",
+          "androidName": "relation_check_offline",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.failed",
+          "androidName": "relation_check_failed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.answer.fine",
+          "androidName": "relation_check_answer_fine",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.answer.available",
+          "androidName": "relation_check_answer_available",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.answer.notNow",
+          "androidName": "relation_check_answer_not_now",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.answer.callBack",
+          "androidName": "relation_check_answer_call_back",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

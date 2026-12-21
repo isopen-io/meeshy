@@ -17,6 +17,12 @@ extension BubbleContent {
         isEmojiOnly: Bool = false,
         emojiFontSize: CGFloat? = nil
     ) -> Text {
+        var text = exposedText(raw: raw, of: message, isEmojiOnly: isEmojiOnly, emojiFontSize: emojiFontSize)
+        text.fontScale = MessageTextScale.factor(message.effects.flags.textScaleStep)
+        return text
+    }
+
+    private static func exposedText(raw: String, of message: Message, isEmojiOnly: Bool, emojiFontSize: CGFloat?) -> Text {
         switch LinkExposure.of(message) {
         case .inert:
             return Text(
@@ -282,7 +288,7 @@ extension BubbleContent {
         // de pièce jointe `.location`. Celles-ci ne subsistent que dans
         // d'anciennes lignes du cache local — la branche par pièce jointe
         // reste donc en place pour elles (filtre `nonMedia` ci-dessous).
-        self.location = message.location
+        (self.location, self.poll) = (message.location, PollReference(message: message))
 
         // --- Sticker (#4823) ---
         // Un message-sticker arrive avec `content == ""`, UNE pièce jointe
@@ -292,7 +298,7 @@ extension BubbleContent {
         // rendrait le sticker natif ET, dessous, son propre repli en photo.
         // Un sticker sans rien à peindre vaut absent et laisse la
         // pièce jointe à la grille — mieux vaut la photo qu'un vide.
-        let sticker = Self.resolveSticker(message.sticker, attachments: message.attachments)
+        let sticker = Self.resolveSticker(of: message)
         self.sticker = sticker
         let stickerPictureId = sticker?.picture?.attachmentId
 
@@ -386,7 +392,8 @@ extension BubbleContent {
                     // des chemins de persistance — les gater corromprait l'état
                     // stocké, qui doit rester vrai quelle que soit la préférence.
                     // @see docs/superpowers/specs/2026-07-24-read-exactness-design.md
-                    showReadReceipts: UserPreferencesManager.shared.privacy.showReadReceipts)
+                    showReadReceipts: BloodConversationDirectory.shared.isTraceOpen(.read, in: message.conversationId, privacy: UserPreferencesManager.shared.privacy),
+                    showDeliveryReceipts: BloodConversationDirectory.shared.isTraceOpen(.delivery, in: message.conversationId, privacy: UserPreferencesManager.shared.privacy))
                 : nil,
             sendStartedAt: message.isMe ? message.createdAt : nil
         )
@@ -403,9 +410,24 @@ extension BubbleContent {
     /// qu'une, et un lecteur qui en verrait deux n'aurait aucun moyen de dire
     /// laquelle est le repli. La projection en `Picture` est faite ICI, une
     /// fois, pour que la feuille ne relise jamais `MeeshyMessageAttachment`.
+    ///
+    /// Une moitié réunie à sa complémentaire (`fusion`, #22858) se dessine
+    /// comme le sticker ENTIER de la combinaison : ni emplacements, ni
+    /// mouvement de décoration, ni sticker de bibliothèque. Le film porte tout.
+    ///
+    /// L'emoji se lit par `MessageSticker.displayedEmoji` (#23147) : la RÉFÉRENCE
+    /// d'abord (son glyphe quand elle est un emoji), le descripteur hérité sinon.
+    ///
+    /// Un sticker qui porte une RÉFÉRENCE se dessine par elle (#23147), même sans
+    /// image jointe ni descripteur hérité : `ref` et le prisme du lecteur passent
+    /// à la feuille. Une fusion d'items de pack porte le sticker ENTIER par sa
+    /// référence (`StickerFusion.fusionRef`).
     static func resolveSticker(
         _ sticker: MessageSticker?,
-        attachments: [MeeshyMessageAttachment]
+        attachments: [MeeshyMessageAttachment],
+        fusion: StickerFusion? = nil,
+        senderId: String? = nil,
+        readerPrism: [String] = []
     ) -> Sticker? {
         guard let sticker = sticker?.ifWireWorthy else { return nil }
         let picture = attachments.first(where: { $0.type == .image }).map {
@@ -418,16 +440,89 @@ extension BubbleContent {
             )
         }
         // #10655 — un sticker de bibliothèque envoyé du web ne porte que son `stickerId` :
-        // il se dessine par son image jointe. Sans image, ni gabarit ni emoji : rien à peindre.
-        guard sticker.isRenderable || picture != nil else { return nil }
+        // il se dessine par son image jointe. Sans image, ni gabarit ni emoji ni référence : rien à peindre.
+        guard sticker.isRenderable || picture != nil || sticker.ref != nil else { return nil }
+        guard let fusion else {
+            return Sticker(
+                templateId: sticker.templateId,
+                slots: sticker.slots,
+                animation: sticker.animation,
+                emoji: sticker.displayedEmoji,
+                picture: picture,
+                libraryStickerId: sticker.stickerId,
+                ref: sticker.ref,
+                readerPrism: readerPrism,
+                senderId: senderId
+            )
+        }
+        if let whole = fusion.fusionRef {
+            return Sticker(
+                templateId: nil,
+                slots: [:],
+                animation: nil,
+                emoji: whole.alt,
+                picture: nil,
+                fusion: Sticker.Fusion(
+                    halfATemplateId: fusion.combination.a,
+                    halfBTemplateId: fusion.combination.b,
+                    ownHalfIsA: fusion.authorAId == senderId,
+                    signature: fusionSignature(fusion)
+                ),
+                ref: .pack(whole),
+                readerPrism: readerPrism
+            )
+        }
         return Sticker(
-            templateId: sticker.templateId,
-            slots: sticker.slots,
-            animation: sticker.animation,
-            emoji: sticker.emoji,
+            templateId: fusion.templateId,
+            slots: [:],
+            animation: nil,
+            emoji: sticker.displayedEmoji,
             picture: picture,
-            libraryStickerId: sticker.stickerId
+            fusion: Sticker.Fusion(
+                halfATemplateId: fusion.combination.a,
+                halfBTemplateId: fusion.combination.b,
+                ownHalfIsA: fusion.authorAId == senderId,
+                signature: fusionSignature(fusion),
+                whole: fusionWhole(fusion.combination.fusionItem)
+            )
         )
+    }
+
+    /// L'image du sticker entier d'une fusion de créateur (#22862), telle que
+    /// la table des combinaisons la sert. Elle n'est la pièce jointe d'aucun
+    /// message : elle ne porte ni identifiant ni vignette.
+    static func fusionWhole(_ item: StickerPackItem?) -> Sticker.Picture? {
+        guard let item, !item.fileUrl.isEmpty else { return nil }
+        return Sticker.Picture(
+            attachmentId: "",
+            fileUrl: MeeshyConfig.resolveMediaURL(item.fileUrl)?.absoluteString ?? item.fileUrl,
+            thumbnailUrl: nil,
+            thumbHash: nil,
+            thumbnailColor: MeeshyMessageAttachment.image().thumbnailColor
+        )
+    }
+
+    /// Le sticker d'un message tel que la liste le lui a posé : sa moitié, ou la
+    /// fusion qui l'a réunie à sa complémentaire.
+    static func resolveSticker(
+        of message: MeeshyMessage,
+        readerPrism: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    ) -> Sticker? {
+        resolveSticker(
+            message.sticker,
+            attachments: message.attachments,
+            fusion: message.stickerFusion,
+            senderId: message.senderId,
+            readerPrism: readerPrism
+        )
+    }
+
+    /// Les deux auteurs d'une fusion, dans l'ordre des rôles. Sans les deux
+    /// noms, pas de signature : un nom seul dirait que le sticker est à lui.
+    static func fusionSignature(_ fusion: StickerFusion) -> String? {
+        guard let first = fusion.authorAName, !first.isEmpty,
+              let second = fusion.authorBName, !second.isEmpty else { return nil }
+        return "\(first) + \(second)"
     }
 
     /// **La phrase d'un avis de capture** (#9617) pour CE lecteur : langue
@@ -454,10 +549,23 @@ extension BubbleContent {
     }
 
     /// La phrase d'un avis système composée CHEZ LE LECTEUR depuis sa
-    /// métadonnée — capture, arrivées, bascule du chiffrement —, ou `nil` pour
-    /// retomber sur le `content`. Partagée par les quatre modes.
+    /// métadonnée — capture, arrivées, bascule du chiffrement, action d'un
+    /// appel —, ou `nil` pour retomber sur le `content`. Partagée par les quatre modes.
     static func systemNoticeText(for message: Message) -> String? {
         captureNoticeText(for: message) ?? arrivalsNoticeText(for: message) ?? encryptionSwitchNoticeText(for: message)
+            ?? callActionNoticeText(for: message)
+    }
+
+    /// **L'avis d'une action faite pendant un appel** (#24124) — « Karim a fait
+    /// une capture d'écran de l'appel » — dans la langue d'interface du
+    /// lecteur. `nil` pour tout autre message, et pour un avis dont la
+    /// métadonnée ne se lit pas (action inconnue), qui retombe sur son `content`.
+    static func callActionNoticeText(
+        for message: Message,
+        language: String? = Bundle.main.preferredLocalizations.first
+    ) -> String? {
+        guard message.messageSource == .system, let notice = message.callActionNotice else { return nil }
+        return CallActionNoticeText.compose(notice, language: language)
     }
 
     /// **L'avis d'une bascule du chiffrement** (#12846, #12840) dans la langue
@@ -635,7 +743,7 @@ extension BubbleContent {
     static func emojiOnlyResult(of message: MeeshyMessage) -> EmojiDetector.EmojiOnlyResult {
         guard !message.content.isEmpty,
               message.attachments.isEmpty,
-              message.location == nil else {
+              message.location == nil, message.messageType != .poll else {
             return .notEmojiOnly
         }
         return EmojiDetector.analyze(message.content)

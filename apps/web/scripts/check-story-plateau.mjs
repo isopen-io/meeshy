@@ -170,25 +170,39 @@ check(
   'le moteur devrait peindre UN objet texte avant l’ajout',
 );
 
-/* ── 1 bis. LA PREMIÈRE PORTE OUVRE DIRECTEMENT LA PHOTOTHÈQUE (#8681) ──────
-   Le disque est l'étiquette d'un `input[type=file]` : un clic ouvre le
-   sélecteur du système dans le même geste — aucune feuille, aucun menu. */
+/* ── 1 bis. LA PREMIÈRE PORTE OUVRE LE PANNEAU D'AJOUT, PUIS LA PHOTOTHÈQUE ─
+   #8681 (porteur 2026-09-29) relu par #23033 : la prospection « Ajouter sans
+   naviguer » (porteur 2026-12-13) fait monter au studio le panneau de la barre
+   de saisie à la place des portes de fichier, comme iOS (#22454). La première
+   porte ouvre ce panneau ; sa première tuile est l'étiquette d'un
+   `input[type=file]` : un clic ouvre le sélecteur du système dans le même
+   geste — aucun menu, aucune feuille modale entre les deux. */
 const firstDoor = await page.evaluate(() => {
-  const input = document.querySelector('[data-story-studio-rail="leading"]')?.querySelector('input, button, [role="button"], [aria-haspopup]');
-  return input === null || input === undefined ? null : { tag: input.tagName, type: input.getAttribute('type'), door: input.dataset.door, accept: input.getAttribute('accept') };
+  const control = document.querySelector('[data-story-studio-rail="leading"]')?.querySelector('input, button, [role="button"], [aria-haspopup]');
+  return control === null || control === undefined ? null : { tag: control.tagName, option: control.getAttribute('data-story-option') };
+});
+check(firstDoor?.tag === 'BUTTON' && firstDoor.option === 'add', `la première porte du couloir n’est pas la porte « Ajouter » — ${JSON.stringify(firstDoor)}`);
+await page.click('[data-story-option="add"]');
+await page.waitForSelector('[data-story-studio-add]', { timeout: 8000 });
+const firstTile = await page.evaluate(() => {
+  const tile = document.querySelector('[data-story-studio-add] [data-composer-source]');
+  const input = tile?.querySelector('input');
+  return tile === null || tile === undefined ? null : { source: tile.getAttribute('data-composer-source'), type: input?.getAttribute('type') ?? null, accept: input?.getAttribute('accept') ?? null };
 });
 check(
-  firstDoor?.tag === 'INPUT' && firstDoor.type === 'file' && firstDoor.door === 'visual' && firstDoor.accept === 'image/*,video/*',
-  `la première porte du couloir n’est pas le sélecteur des photos et vidéos — ${JSON.stringify(firstDoor)}`,
+  firstTile?.source === 'photo' && firstTile.type === 'file' && firstTile.accept === 'image/*,video/*',
+  `la première tuile du panneau n’est pas le sélecteur des photos et vidéos — ${JSON.stringify(firstTile)}`,
 );
 const chooser = await Promise.all([
   page.waitForEvent('filechooser', { timeout: 4000 }),
-  page.click('[data-story-studio-rail="leading"] label:has(input[data-door="visual"])'),
+  page.click('[data-story-studio-add] [data-composer-source="photo"]'),
 ])
   .then(([opened]) => opened)
   .catch(() => null);
-check(chooser !== null, 'toucher la première porte n’ouvre PAS le sélecteur de fichiers — un intermédiaire s’interpose');
-check((await page.locator('[role="menu"], [role="dialog"]').count()) === 0, 'toucher la première porte ouvre un menu ou une feuille au lieu de la photothèque');
+check(chooser !== null, 'toucher la tuile Photos n’ouvre PAS le sélecteur de fichiers — un intermédiaire s’interpose');
+check((await page.locator('[role="menu"], [role="dialog"]').count()) === 0, 'la porte « Ajouter » ouvre un menu ou une feuille modale au lieu de son panneau');
+await page.keyboard.press('Escape');
+await page.waitForSelector('[data-story-studio-add]', { state: 'detached', timeout: 8000 });
 
 /* ── 2. AJOUTER un second texte ⇒ deux objets, le neuf sélectionné ───────── */
 check(
@@ -616,7 +630,7 @@ if (failures.length > 0) {
 console.log(
   `check-story-plateau : vert — ${invariants} invariants : deux objets texte posés, celui-ci déplacé au POINTEUR puis tourné et ` +
     'agrandi au CLAVIER, sa langue et son style choisis ET PEINTS, les TREIZE familles à police embarquée peintes par leur ' +
-    'propre fichier avec la pile native derrière elles (#6951), la première porte ouvrant la photothèque sans intermédiaire, le ' +
+    'propre fichier avec la pile native derrière elles (#6951), la porte « Ajouter » ouvrant le panneau de la barre, dont la première tuile est la photothèque (#23033), le ' +
     'double-toucher rouvrant l’édition de l’ajout avec une saisie à la pose et à l’échelle de la scène (#8681), ses options ouvertes à droite depuis le haut (#9140), un son ' +
     'placé sur la scène, une légende écrite — et CHACUNE de ces ' +
     'valeurs relue dans le corps de POST /api/v1/posts, un objet non sélectionné restant intact.',

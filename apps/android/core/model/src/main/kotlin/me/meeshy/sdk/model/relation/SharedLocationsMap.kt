@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model.relation
 
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.SlippyMap
 import kotlin.math.PI
@@ -21,7 +22,16 @@ public data class SharedLocationPin(
     val deadlineMillis: Long,
     val motion: SharedLocationMotion? = null,
     val motionUntilMillis: Long = 0L,
+    val avatarUrl: String? = null,
+    /** Le décor d'avatar que l'annuaire sert (#22646) : l'avatar complet de l'épingle, du rail et de la fiche. */
+    val ring: ServedProfileDecorItem? = null,
+    /** L'heure d'arrivée servie (#24710) et l'heure de la position qui la porte : rien d'autre ne la vieillit. */
+    val arrival: SharedLocationArrival? = null,
+    val arrivalUpdatedAtMillis: Long = 0L,
 ) {
+    /** L'heure d'arrivée à dire maintenant : servie, et portée par une position de moins de cinq minutes. */
+    public fun shownArrival(nowMillis: Long): SharedLocationShownArrival? = arrival?.shown(arrivalUpdatedAtMillis, nowMillis)
+
     /**
      * Le mouvement à dessiner maintenant (#20665) : pas immobile, et frais de moins de cinq minutes. L'épingle ne garde
      * que l'échéance d'un mouvement DESSINABLE, jamais l'heure de la position : une personne immobile resservie garde
@@ -61,8 +71,28 @@ public object SharedLocationsMap {
                 motion = SharedLocationMotion.drawn(entry.motion),
                 motionUntilMillis = SharedLocationMotion.drawn(entry.motion)
                     ?.let { entry.updatedAtMillis + SharedLocationMotion.FRESH_FOR_MILLIS } ?: 0L,
+                avatarUrl = people[userId]?.avatarUrl?.takeIf { it.isNotBlank() },
+                ring = people[userId]?.ring,
+                arrival = entry.arrival,
+                arrivalUpdatedAtMillis = entry.arrival?.let { entry.updatedAtMillis } ?: 0L,
             )
         }.sortedWith(compareBy<SharedLocationPin>({ it.name == null }, { it.name?.lowercase() }, { it.userId }))
+
+    /** Les partages qui viennent de finir, du plus récent au plus ancien, nommés par l'annuaire : jamais une position. */
+    public fun ended(endings: SharedLocationEndings, people: Map<String, CirclePerson>): List<SharedLocationEndedPin> =
+        endings.ordered.map { userId ->
+            val person = people[userId]
+            val name = person?.name?.trim()?.takeIf { it.isNotEmpty() }
+            SharedLocationEndedPin(
+                userId = userId,
+                name = name,
+                initials = name?.let(::initials) ?: "?",
+                avatarUrl = person?.avatarUrl?.takeIf { it.isNotBlank() },
+                ring = person?.ring,
+                circle = endings.circles[userId],
+                endedAtMillis = endings.endedAtMillis.getValue(userId),
+            )
+        }
 
     public fun initials(name: String): String {
         val letters = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).map { it.first().uppercase() }

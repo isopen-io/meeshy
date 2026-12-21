@@ -8,9 +8,22 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
  * concernée s'abonne (`Check`), bornée à 1 % : un point gagné ne redessine
  * que SA pastille, jamais le fil.
  */
+export type PieceProgress = {
+  readonly clientMessageId: string;
+  readonly sent: number;
+  readonly total: number;
+};
+
 export type SendProgressState = {
   readonly fractions: Readonly<Record<string, number>>;
+  /**
+   * LES OCTETS PAR PIÈCE (#25141), sous le `localId` de la pièce — l'identifiant
+   * de la tuile du fil (`pendingAttachmentOf`) : chaque tuile lit SA clé et ne se
+   * redessine qu'au pourcent gagné par SA pièce.
+   */
+  readonly pieces: Readonly<Record<string, PieceProgress>>;
   report(clientMessageId: string, fraction: number): void;
+  reportPiece(clientMessageId: string, localId: string, sent: number, total: number): void;
   clear(clientMessageId: string): void;
 };
 
@@ -20,6 +33,14 @@ const clamped = (fraction: number): number => Math.min(1, Math.max(0, Number.isF
 export function createSendProgressStore(): StoreApi<SendProgressState> {
   return createStore<SendProgressState>((set, get) => ({
     fractions: {},
+    pieces: {},
+    reportPiece: (clientMessageId, localId, sent, total) => {
+      if (!Number.isFinite(total) || total <= 0) return;
+      const next = Math.min(total, Math.max(0, Number.isFinite(sent) ? sent : 0));
+      const known = get().pieces[localId];
+      if (known !== undefined && percentOf(known.sent / known.total) === percentOf(next / total)) return;
+      set((state) => ({ pieces: { ...state.pieces, [localId]: { clientMessageId, sent: next, total } } }));
+    },
     report: (clientMessageId, fraction) => {
       const next = clamped(fraction);
       const known = get().fractions[clientMessageId];
@@ -27,10 +48,12 @@ export function createSendProgressStore(): StoreApi<SendProgressState> {
       set((state) => ({ fractions: { ...state.fractions, [clientMessageId]: next } }));
     },
     clear: (clientMessageId) => {
-      if (get().fractions[clientMessageId] === undefined) return;
+      const ownsPiece = Object.values(get().pieces).some((piece) => piece.clientMessageId === clientMessageId);
+      if (get().fractions[clientMessageId] === undefined && !ownsPiece) return;
       set((state) => {
         const { [clientMessageId]: _gone, ...rest } = state.fractions;
-        return { fractions: rest };
+        const pieces = Object.fromEntries(Object.entries(state.pieces).filter(([, piece]) => piece.clientMessageId !== clientMessageId));
+        return { fractions: rest, pieces };
       });
     },
   }));

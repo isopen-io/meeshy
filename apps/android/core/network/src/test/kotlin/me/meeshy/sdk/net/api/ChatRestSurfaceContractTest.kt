@@ -130,7 +130,7 @@ class ChatRestSurfaceContractTest {
     }
 
     @Test
-    fun `inviting, creating a link, capturing and unbanning use their own verbs`() = runTest {
+    fun `inviting, creating a link, capturing, unbanning and listing the banned use their own verbs`() = runTest {
         val (probe, api) = conversations("""{"success":true,"data":{"noticedMessageIds":["m1"]}}""")
 
         api.invite("c1", InviteConversationMemberRequest("u1"))
@@ -148,6 +148,10 @@ class ChatRestSurfaceContractTest {
         api.unban("c1", "u1")
         assertThat(probe.call.method).isEqualTo("PATCH")
         assertThat(probe.call.path).isEqualTo("/api/v1/conversations/c1/participants/u1/unban")
+
+        api.bannedParticipants("c1")
+        assertThat(probe.call.method).isEqualTo("GET")
+        assertThat(probe.call.path).isEqualTo("/api/v1/conversations/c1/participants/banned")
     }
 
     @Test

@@ -21,6 +21,7 @@ const ptCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Dados móveis',
   'call.quality.profile.economy': 'Economia de dados',
+  'call.quality.profile.degraded': 'Rede fraca',
   'call.quality.audioCap': 'Limite de áudio',
   'call.quality.videoCap': 'Limite de vídeo',
   'callJournal.title': 'Qualidade e rede',
@@ -60,7 +61,8 @@ const ptCallQuality = {
   'call.video.frozen': 'Rede fraca: o seu vídeo está mais lento',
   'call.video.suspended': 'Rede fraca: o seu vídeo está em pausa, o áudio continua',
   'call.alert.weakNetwork': 'A ligação de {name} está instável',
-  'call.alert.capturing': '{name} está a capturar o ecrã da chamada',
+  'call.alert.screenshot': '{name} fez uma captura de ecrã',
+  'call.alert.screenRecording': '{name} está a gravar o ecrã',
 } as const;
 
 export default ptCallQuality;

@@ -5,6 +5,7 @@
     <string name="community_posts_empty_title">لا توجد منشورات</string>
     <string name="community_posts_failed_title">المنشورات غير متاحة</string>
     <string name="community_posts_loading">جارٍ تحميل المنشورات</string>
+    <string name="community_posts_offline_title">غير متصل</string>
     <string name="community_posts_retry">إعادة المحاولة</string>
     <string name="feed_action_bookmark">حفظ</string>
     <string name="feed_action_cancel">إلغاء</string>

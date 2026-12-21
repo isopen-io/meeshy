@@ -90,10 +90,14 @@ enum APIRetryPolicy {
     }
 
     /// Les 429 qui se DISENT à l'auteur sans être rejoués, lus par leur code
-    /// machine : le budget d'ajouts sans accord d'une communauté (#19812, #20664).
-    /// Rejouer n'y gagnerait rien — le `Retry-After` se compte en minutes — et
-    /// ferait attendre l'auteur jusqu'à une minute avant de lui dire non.
-    static let neverReplayed429Codes: Set<String> = [CommunityAdditionBudget.refusalCode]
+    /// machine : le budget d'ajouts sans accord d'une communauté (#19812, #20664) et
+    /// le budget de résolution d'identités par lot (#23280, #23291).
+    /// Rejouer n'y gagnerait rien — le `Retry-After` se compte en minutes ou en heures —
+    /// et ferait attendre jusqu'à une minute avant de dire non.
+    static let neverReplayed429Codes: Set<String> = [
+        CommunityAdditionBudget.refusalCode,
+        PersonIdentitiesService.budgetRefusalCode
+    ]
 
     static func neverReplayedCode(statusCode: Int, data: Data) -> String? {
         guard statusCode == 429,
@@ -122,7 +126,8 @@ enum APIFailureVerdict {
     case thrown(MeeshyError)
 
     /// L'ORDRE est le contrat : 426 (le gateway refuse ce BINAIRE) → refus
-    /// structuré, réservé aux adresses qui le déclarent et fermé aux trois codes
+    /// chiffrés et plafond d'ajouts d'une communauté, gardés sur toute adresse →
+    /// refus structuré, réservé aux adresses qui le déclarent et fermé aux trois codes
     /// que d'autres mécanismes consomment (401, 403, 429) → 401 → 403 → mode
     /// lent → limite du jour → 429 → 5xx → défaut.
     static func classify(
@@ -142,6 +147,9 @@ enum APIFailureVerdict {
             return .thrown(.rejected(refusal))
         }
         if let refusal = endToEndRelayRefusal(statusCode: statusCode, data: data, message: message, decoder: decoder) {
+            return .thrown(.rejected(refusal))
+        }
+        if let refusal = communityAdditionCeilingRefusal(statusCode: statusCode, data: data, message: message, decoder: decoder) {
             return .thrown(.rejected(refusal))
         }
         if rejectionPolicy == .structured, (400...499).contains(statusCode), ![401, 403, 429].contains(statusCode) {
@@ -180,6 +188,19 @@ enum APIFailureVerdict {
               E2EEErrorCode.relayRefusals.contains(code) || (statusCode == 409 && E2EEErrorCode.regimeRefusals.contains(code))
         else { return nil }
         return envelope.rejection(statusCode: statusCode, fallbackMessage: message ?? "Envoi chiffré refusé")
+    }
+
+    /// #22208 — le refus d'un geste plus gros que le plafond d'ajouts d'une
+    /// communauté (#20704) garde son code ET son plafond sur TOUTE adresse :
+    /// réglages, rattachement d'un salon et création d'un salon passent par des
+    /// adresses opaques, où un 409 ne serait qu'une phrase française.
+    private static func communityAdditionCeilingRefusal(
+        statusCode: Int, data: Data, message: String?, decoder: JSONDecoder
+    ) -> APIRejection? {
+        guard statusCode == 409,
+              let envelope = try? decoder.decode(APIRejectionEnvelope.self, from: data),
+              envelope.code == CommunityAdditionBudget.tooManyCode else { return nil }
+        return envelope.rejection(statusCode: 409, fallbackMessage: message ?? "Erreur inconnue")
     }
 
     private static func structuredRejection(

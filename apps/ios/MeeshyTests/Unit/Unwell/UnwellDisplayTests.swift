@@ -70,36 +70,6 @@ final class UnwellDisplayTests: XCTestCase {
         XCTAssertFalse(declaration.isOpen(at: after(60)))
     }
 
-    // MARK: - La SyncPill
-
-    func test_feedEntry_isAWarning_withoutActivityDots_keyedByPerson() {
-        let entry = UnwellAnnouncementFeed.entry(for: UnwellPillAnnouncement(userId: "peer", label: "Awa", expiresAt: since))
-
-        XCTAssertEqual(entry.id, "unwell.peer")
-        XCTAssertEqual(entry.label, "Awa")
-        XCTAssertFalse(entry.showsActivityDots)
-    }
-
-    func test_feed_post_replacesThePersonsPreviousAnnouncement() {
-        let feed = UnwellAnnouncementFeed(now: { [since] in since })
-
-        feed.post(userId: "peer", label: "a")
-        feed.post(userId: "peer", label: "b")
-
-        XCTAssertEqual(feed.current.map(\.label), ["b"])
-    }
-
-    func test_feed_expireDue_dropsWhatHasPassedItsLifetime() {
-        var instant = since
-        let feed = UnwellAnnouncementFeed(now: { instant })
-        feed.post(userId: "peer", label: "a")
-
-        instant = since.addingTimeInterval(UnwellAnnouncementFeed.lifetime + 1)
-        feed.expireDue()
-
-        XCTAssertTrue(feed.current.isEmpty, "une annonce passe, elle ne devient jamais un état")
-    }
-
     // MARK: - Le push
 
     func test_circleSignalPush_readsTheSignal_andItsClearing() {

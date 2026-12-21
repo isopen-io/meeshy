@@ -76,9 +76,13 @@ final class ProfileSheetLoaderTests: XCTestCase {
         XCTAssertEqual(data.storedStatsUserIds, ["u-bob"])
     }
 
-    /// #18937 — au-delà des cinq minutes de fraîcheur, la fiche se peint depuis le cache SANS
-    /// squelette, puis se revalide : le réseau ne s'interroge qu'une fois le profil déjà à l'écran.
-    func test_open_staleCacheBeyondTheFreshWindow_paintsItThenRevalidatesWithoutTheLoadingState() async {
+    /// #10093 — sur un cache périmé, la fiche se peint depuis lui et l'y GARDE, sans squelette,
+    /// pendant que la synchronisation est en vol ; la réponse le remplace ensuite.
+    ///
+    /// Ce n'est pas le témoin de #18937 : le `.stale` est simulé ici, alors que ce défaut vivait
+    /// dans la LECTURE du magasin réel, qui remettait l'horloge de fraîcheur à zéro. Ses témoins,
+    /// capables d'échouer, sont `LiveProfileLoadingTests` (bundle de l'app).
+    func test_open_staleCache_keepsItOnScreenWithoutTheLoadingStateWhileSynchronizing() async {
         let (sut, data) = makeSUT(
             cachedProfile: .stale([makeUser(displayName: "Bob en cache")], age: 360),
             fetchedProfile: .success(makeUser(displayName: "Bob à jour"))
@@ -342,6 +346,79 @@ final class ProfileSheetLoaderTests: XCTestCase {
         XCTAssertEqual(data.sharedConversationRequests, ["u-bob|u-me"])
     }
 
+    private func makeConversation(_ id: String) -> MeeshyConversation {
+        MeeshyConversation(id: id, identifier: "mshy_\(id)", type: .direct)
+    }
+
+    func test_loadSharedConversations_cachedList_staysOnScreenWithoutTheLoadingStateWhileSynchronizing() async {
+        let (sut, data) = makeSUT()
+        data.cachedSharedConversationsResult = .stale([makeConversation("conv-cache")], age: 900)
+        data.sharedConversationsResult = .success([makeConversation("conv-servie")])
+        var shownWhileFetching: [String]?
+        var loadingWhileFetching: Bool?
+        data.onSharedConversations = {
+            shownWhileFetching = sut.sharedConversations.map(\.id)
+            loadingWhileFetching = sut.isLoadingConversations
+        }
+
+        await sut.loadSharedConversations(userId: "u-bob", currentUserId: "u-me", using: data)
+
+        XCTAssertEqual(shownWhileFetching, ["conv-cache"], "nos conversations du cache sont à l'écran avant la réponse")
+        XCTAssertEqual(loadingWhileFetching, false, "un cache peint ne repasse jamais par l'état de chargement")
+        XCTAssertEqual(sut.sharedConversations.map(\.id), ["conv-servie"])
+        XCTAssertFalse(sut.isLoadingConversations)
+    }
+
+    func test_loadSharedConversations_served_isStoredForTheNextOpening() async {
+        let (sut, data) = makeSUT()
+        data.sharedConversationsResult = .success([makeConversation("conv-1"), makeConversation("conv-2")])
+
+        await sut.loadSharedConversations(userId: "u-bob", currentUserId: "u-me", using: data)
+
+        XCTAssertEqual(data.storedSharedConversations.map(\.userId), ["u-bob"])
+        XCTAssertEqual(data.storedSharedConversations.first?.ids, ["conv-1", "conv-2"])
+    }
+
+    func test_loadSharedConversations_networkFails_keepsTheCachedListAndStoresNothing() async {
+        let (sut, data) = makeSUT()
+        data.cachedSharedConversationsResult = .stale([makeConversation("conv-cache")], age: 900)
+        data.sharedConversationsResult = .failure(Offline())
+
+        await sut.loadSharedConversations(userId: "u-bob", currentUserId: "u-me", using: data)
+
+        XCTAssertEqual(sut.sharedConversations.map(\.id), ["conv-cache"])
+        XCTAssertFalse(sut.isLoadingConversations)
+        XCTAssertTrue(data.storedSharedConversations.isEmpty)
+    }
+
+    func test_loadSharedConversations_emptyCache_isLoadingUntilServed() async {
+        let (sut, data) = makeSUT()
+        data.sharedConversationsResult = .success([])
+        var loadingWhileFetching: Bool?
+        data.onSharedConversations = { loadingWhileFetching = sut.isLoadingConversations }
+
+        await sut.loadSharedConversations(userId: "u-bob", currentUserId: "u-me", using: data)
+
+        XCTAssertEqual(loadingWhileFetching, true)
+        XCTAssertFalse(sut.isLoadingConversations)
+        XCTAssertTrue(sut.sharedConversations.isEmpty)
+    }
+
+    func test_sharedConversations_beforeTheFirstRead_areLoadingSoNothingSaysNothingInCommon() {
+        let sut = ProfileSheetLoader()
+
+        XCTAssertTrue(sut.isLoadingConversations, "« Aucune conversation en commun » ne se dit pas avant d'avoir lu")
+    }
+
+    func test_loadSharedConversations_withoutAnIdentity_endsTheLoadingWithoutReading() async {
+        let (sut, data) = makeSUT()
+
+        await sut.loadSharedConversations(userId: nil, currentUserId: "u-me", using: data)
+
+        XCTAssertFalse(sut.isLoadingConversations)
+        XCTAssertTrue(data.sharedConversationRequests.isEmpty)
+    }
+
     func test_repaint_replacesTheShownProfile() async {
         let (sut, data) = makeSUT(cachedProfile: .fresh([makeUser(displayName: "Bob")], age: 1))
         await sut.paintFromCache(userId: "u-bob", username: "bob", using: data)
@@ -401,8 +478,23 @@ final class MockProfileSheetData: ProfileLoading {
     var sharedConversationsResult: Result<[MeeshyConversation], Error> = .success([])
     private(set) var sharedConversationRequests: [String] = []
 
+    /// Appelé à l'entrée de `sharedConversations`, avant la réponse : ce que la fiche montre pendant le vol.
+    var onSharedConversations: (() -> Void)?
+
     func sharedConversations(with userId: String, currentUserId: String) async throws -> [MeeshyConversation] {
         sharedConversationRequests.append("\(userId)|\(currentUserId)")
+        onSharedConversations?()
         return try sharedConversationsResult.get()
+    }
+
+    var cachedSharedConversationsResult: CacheResult<[MeeshyConversation]> = .empty
+    private(set) var storedSharedConversations: [(userId: String, ids: [String])] = []
+
+    func cachedSharedConversations(with userId: String) async -> CacheResult<[MeeshyConversation]> {
+        cachedSharedConversationsResult
+    }
+
+    func storeSharedConversations(_ conversations: [MeeshyConversation], with userId: String) async {
+        storedSharedConversations.append((userId, conversations.map(\.id)))
     }
 }

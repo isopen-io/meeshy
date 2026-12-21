@@ -68,7 +68,7 @@ extension ConversationSyncEngine {
         for page in 0..<Self.rehydratationMaxPages {
             let response: OffsetPaginatedAPIResponse<[APIConversation]>
             do {
-                response = try await api.request(
+                response = try await ConversationIdentityHydrator.shared.hydrate(await api.request(
                     ConversationsEndpoint.root,
                     method: "GET",
                     body: nil,
@@ -77,7 +77,7 @@ extension ConversationSyncEngine {
                         URLQueryItem(name: "offset", value: String(page * Self.deltaPageLimit)),
                         URLQueryItem(name: "updatedSince", value: WireDate.string(from: since))
                     ]
-                )
+                ))
             } catch {
                 Self.logger.error("[SyncEngine] réhydratation des lignes en retard : \(error.localizedDescription, privacy: .public)")
                 return .echouee
@@ -94,8 +94,7 @@ extension ConversationSyncEngine {
         let (merged, removedIds) = Self.mergeDeltaConversations(existing: existing, deltas: servies)
         let removedSet = Set(removedIds)
         for removedId in removedIds {
-            await cache.messages.invalidate(for: removedId)
-            await cache.invalidateConversationMedia(conversationId: removedId)
+            await cache.forgetAnnouncedRemoval(of: removedId, listed: existing)
             await SearchIndex.shared.removeConversation(id: removedId)
         }
         guard await saveSorted(merged, to: "list", baseline: existing) else { return .echouee }

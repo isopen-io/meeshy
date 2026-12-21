@@ -20,6 +20,15 @@ class CallScreenCaptureLedgerTest {
         assertThat(none.capturerId).isEmpty()
     }
 
+    /** #24123 — la capsule dit CE QUI se capture : une capture ponctuelle n'est pas un enregistrement d'écran. */
+    @Test
+    fun `la capsule dit la sorte de capture qu'elle montre`() {
+        assertThat(none.recording("awa").shownKind).isEqualTo(CallCaptureKind.RECORDING)
+        assertThat(none.screenshot("karim").shownKind).isEqualTo(CallCaptureKind.SCREENSHOT)
+        assertThat(none.recording("awa").screenshot("karim").shownKind).isEqualTo(CallCaptureKind.SCREENSHOT)
+        assertThat(none.recording("awa").screenshot("karim").screenshotCleared().shownKind).isEqualTo(CallCaptureKind.RECORDING)
+    }
+
     @Test
     fun `un enregistrement d'ecran allume la capsule et nomme son auteur`() {
         val ledger = none.recording("awa")

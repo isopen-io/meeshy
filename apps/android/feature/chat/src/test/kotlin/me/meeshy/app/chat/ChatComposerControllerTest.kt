@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.work.WorkManager
+import me.meeshy.sdk.e2ee.libsignal.EndToEndGesture
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -10,6 +11,8 @@ import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -516,6 +519,28 @@ class ChatComposerControllerTest {
         r.controller.release()
 
         verify(exactly = 1) { r.socket.emitTypingStop("c1") }
+    }
+
+    /** #14618 — la frappe d'un fil chiffré est un signal scellé : rien ne dit en clair qui écrit à qui. */
+    @Test
+    fun `in an end to end conversation typing leaves as a sealed signal`() = runTest {
+        val performed = mutableListOf<EndToEndGesture>()
+        val thread = object : EndToEndThreadAccess by EndToEndThreadAccess.None {
+            override fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> =
+                CompletableDeferred(performed.add(gesture))
+        }
+        val r = rig(
+            initial = ChatUiState(conversationId = "c1", encryptionMode = "e2ee", directPeerUserId = "bob", endToEndAvailable = true),
+            endToEnd = thread,
+        )
+
+        r.controller.onDraftChange("h")
+        advanceTimeBy(3_100)
+
+        assertThat(performed.first()).isEqualTo(EndToEndGesture.Typing(true))
+        assertThat(performed.last()).isEqualTo(EndToEndGesture.Typing(false))
+        verify(exactly = 0) { r.socket.emitTypingStart(any()) }
+        verify(exactly = 0) { r.socket.emitTypingStop(any()) }
     }
 
     // --- end-to-end encryption (#13110) --------------------------------------------------------

@@ -1,5 +1,10 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,8 +21,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.component.MeeshyInfoNoteButton
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
@@ -37,6 +46,7 @@ internal fun ShareLinkNotedField(
     modifier: Modifier = Modifier,
 ) {
     val expanded = openNoteId == note.id
+    val reduce = LocalReduceMotion.current
     val close = { onOpenNoteIdChange(MeeshyInfoNote.closed(openNoteId, note.id)) }
     Column(
         modifier = modifier.fillMaxWidth().onPreviewKeyEvent { event ->
@@ -63,7 +73,11 @@ internal fun ShareLinkNotedField(
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+            exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+        ) {
             Text(
                 text = note.text,
                 style = MaterialTheme.typography.bodySmall,

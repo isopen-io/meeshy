@@ -297,6 +297,46 @@ final class GameBadgeGuideTests: XCTestCase {
                         "l'entrée de la Flamme manque au carnet. Vus : \(rendu.identifiers)")
     }
 
+    // MARK: - Le lecteur d'écran se pose où l'ouverture mène (#22021)
+
+    func test_anOpening_landsTheScreenReaderWhereItScrolls_conceptThenSectionThenRule() {
+        XCTAssertEqual(GameRulesLanding.onOpening(rule: 3, section: .badges, concept: .concept(.flame), landed: false),
+                       .concept(.concept(.flame)), "un concept visé l'emporte, comme au défilement")
+        XCTAssertEqual(GameRulesLanding.onOpening(rule: 3, section: .badges, concept: nil, landed: false), .section(.badges))
+        XCTAssertEqual(GameRulesLanding.onOpening(rule: 3, section: nil, concept: nil, landed: false), .rule(3))
+        XCTAssertNil(GameRulesLanding.onOpening(rule: nil, section: nil, concept: nil, landed: false),
+                     "une ouverture sans cible laisse le lecteur d'écran en haut de la page")
+    }
+
+    func test_aRereading_neverTakesTheScreenReaderBack() {
+        XCTAssertNil(GameRulesLanding.onOpening(rule: 3, section: .badges, concept: .concept(.flame), landed: true),
+                     "revenir sur le carnet ne reprend pas le lecteur d'écran à l'endroit où l'on était déjà")
+    }
+
+    func test_everyLanding_isBoundToTheHeadingThatNamesIt() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sources = try ["GameRulesView.swift", "GameRulesAtlasView.swift"].map {
+            try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Game/\($0)"), encoding: .utf8)
+        }.joined()
+        for section in GameRulesSection.allCases {
+            XCTAssertTrue(sources.contains("landing, equals: .section(.\(section.rawValue)))"),
+                          "le titre de « \(section.rawValue) » ne reçoit pas le lecteur d'écran")
+        }
+        XCTAssertTrue(sources.contains("accessibilityFocused(landing, equals: .concept(entry.key))"), "une entrée du glossaire ne le reçoit pas")
+        XCTAssertTrue(sources.contains("accessibilityFocused($landing, equals: .rule(rule.index))"), "une règle visée ne le reçoit pas")
+        XCTAssertTrue(sources.contains("@AccessibilityFocusState private var landing: GameRulesLanding?"))
+    }
+
+    func test_theRulesPageOpenedAtEachLanding_stillRendersItsTarget() {
+        let rendu = RenderedScreen(GameRulesPage(focusedRule: 1, focusedSection: .atlas, focusedConcept: .chest),
+                                   size: CGSize(width: 402, height: 12000))
+        ecran = rendu
+
+        XCTAssertNotNil(rendu.frame(of: GameRulesPage.conceptID(.chest), borne: 5), "Vus : \(rendu.identifiers)")
+        XCTAssertNotNil(rendu.frame(of: "game.rules.atlas", borne: 5), "Vus : \(rendu.identifiers)")
+    }
+
     func test_theConceptSheet_showsTheMomentFirst_thenItsExplanation_thenLeadsToTheRules() throws {
         let fiche = try String(contentsOf: URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -308,6 +348,67 @@ final class GameBadgeGuideTests: XCTestCase {
         XCTAssertEqual(positions, positions.sorted(), "la fiche ne suit pas héros → où j'en suis → gestes → c'est quoi (et le carnet) → gagner → s'en servir → plus loin")
         XCTAssertTrue(fiche.contains("onOpenRules: { router.push(GameNavigationMap.rulesEntry(of: $0)) }"),
                       "« Comment ça marche » de la fiche ne mène pas à l'entrée du concept dans le carnet")
+    }
+
+    // MARK: - Chaque page dédiée mène à SA place dans le carnet (#18426, #22056 ; miroir de la tranche web #22003)
+
+    func test_everyDedicatedPage_opensTheRulesAtItsOwnEntry_likeTheWeb() {
+        let attendu: [(GamePage, Route)] = [
+            (.league, .progressionRules(rule: nil, section: nil, concept: .concept(.league))),
+            (.season, .progressionRules(rule: nil, section: nil, concept: .concept(.season))),
+            (.showcase, .progressionRules(rule: nil, section: nil, concept: .concept(.showcase))),
+            (.atlas, .progressionRules(rule: nil, section: nil, concept: .concept(.atlas))),
+            (.prestige, .progressionRules(rule: nil, section: nil, concept: .concept(.prestige))),
+            (.settings, .progressionRules(rule: nil, section: .regles, concept: nil)),
+        ]
+        XCTAssertEqual(attendu.map(\.0), GamePage.allCases, "une page dédiée n'a pas sa place dans le carnet")
+        for (page, route) in attendu {
+            XCTAssertEqual(GameNavigationMap.rulesEntry(of: page), route, "« \(page.rawValue) » n'ouvre pas le carnet au bon endroit")
+            XCTAssertEqual(GameNavigationMap.parent(of: GameNavigationMap.rulesEntry(of: page)), .progression)
+        }
+        XCTAssertEqual(GameNavigationMap.rulesEntry(of: ProgressionSection.defis), .progressionRules(rule: nil, section: nil, concept: .concept(.defis)))
+        XCTAssertEqual(GameNavigationMap.rulesEntry(of: ProgressionSection.succes), .progressionRules(rule: nil, section: nil, concept: .concept(.succes)))
+        XCTAssertNil(GameNavigationMap.rulesEntry(of: ProgressionSection.badges), "la page Badges a déjà « Comprendre les badges »")
+    }
+
+    func test_everyDedicatedPage_mountsTheRulesDoor_afterItsContent() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+        let pages: [(String, String)] = [
+            ("Game/Wave2/GameLeagueViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.league))"),
+            ("Game/Wave2/GameSeasonViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.season))"),
+            ("Game/Wave2/GameShowcaseViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.showcase))"),
+            ("Game/Wave2/GameAtlasViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.atlas))"),
+            ("Game/Wave2/GamePrestigeViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.prestige))"),
+            ("Game/Wave2/GameSettingsViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.settings))"),
+            ("Profile/Views/ProgressionHub.swift", "GameNavigationMap.rulesEntry(of: section)"),
+        ]
+        for (file, appel) in pages {
+            let code = try String(contentsOf: app.appendingPathComponent("Features").appendingPathComponent(file), encoding: .utf8)
+            XCTAssertTrue(code.contains(appel), "\(file) ne mène pas à sa place dans le carnet (« \(appel) » manque)")
+        }
+        let hote = try String(contentsOf: app.appendingPathComponent("Features/Game/Wave2/GameWave2Parts.swift"), encoding: .utf8)
+        let contenu = try XCTUnwrap(hote.range(of: "content(model, game)")?.lowerBound)
+        let porte = try XCTUnwrap(hote.range(of: "GameRulesDoor(")?.lowerBound, "l'hôte des pages dédiées ne monte pas « Comment ça marche »")
+        XCTAssertLessThan(contenu, porte, "« Comment ça marche » vient APRÈS le contenu de la page")
+    }
+
+    func test_theRulesDoor_isOneComponent_onTheFrontPage_theConceptSheet_andThePages() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+        let walker = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
+        var porteurs: [String] = []
+        for case let url as URL in walker where url.pathExtension == "swift" {
+            let code = try String(contentsOf: url, encoding: .utf8)
+            if code.contains("title: GameText.doorRules") { porteurs.append(url.lastPathComponent) }
+        }
+        XCTAssertEqual(porteurs, ["ProgressionConceptViews.swift"], "« Comment ça marche » se dessine ailleurs que dans son composant")
+        for file in ["ProgressionFrontList.swift", "ProgressionConceptPage.swift", "Wave2/GameWave2Parts.swift"] {
+            let code = try String(contentsOf: app.appendingPathComponent("Features/Game/\(file)"), encoding: .utf8)
+            XCTAssertTrue(code.contains("GameRulesDoor("), "\(file) ne passe pas par GameRulesDoor")
+        }
     }
 
     func test_everyTableOfContentsEntry_isTranslatedInTheSevenLanguages() throws {

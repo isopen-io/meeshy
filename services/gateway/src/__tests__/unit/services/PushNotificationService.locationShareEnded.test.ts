@@ -205,3 +205,42 @@ describe('la poussée « liveactivity » de fin', () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe('la poussée « liveactivity » de mise à jour de l\'arrivée (#24881)', () => {
+  const ETAT = { arrivesAtUnix: 1_766_000_000, remainingMeters: 1_800 };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockExistsSync.mockReturnValue(true);
+    mockStatSync.mockReturnValue({ isFile: () => true });
+    mockReadFileSync.mockImplementation((path: unknown) => String(path).endsWith('.p8')
+      ? '-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----'
+      : JSON.stringify({ type: 'service_account', project_id: 'p', private_key: 'k', client_email: 'e@p.iam.gserviceaccount.com' }));
+    mockApnsSend.mockResolvedValue({ sent: [{ device: JETON }], failed: [] });
+  });
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it('APNs : event update, l\'état d\'arrivée seul, la péremption ; ni alerte, ni son, ni disparition, ni coordonnée', async () => {
+    const svc = await service();
+    const result = await svc.sendLiveActivityUpdate({ token: JETON, apnsEnvironment: 'production' }, ETAT, { staleAtUnix: 1_766_003_600, timestampUnix: 1_765_999_000, urgent: true });
+
+    expect(result).toEqual(expect.objectContaining({ success: true }));
+    const [note, token] = mockApnsSend.mock.calls[0] as [Record<string, any>, string];
+    expect(token).toBe(JETON);
+    expect(note.topic).toBe('me.meeshy.app.push-type.liveactivity');
+    expect(note.pushType).toBe('liveactivity');
+    expect(note.priority).toBe(10);
+    expect(note.aps).toEqual({ timestamp: 1_765_999_000, event: 'update', 'content-state': ETAT, 'stale-date': 1_766_003_600 });
+    expect(note.alert).toBeUndefined();
+    expect(note.sound).toBeUndefined();
+    expect(JSON.stringify(note)).not.toMatch(/latitude|longitude|precision|radius|dismissal/);
+  });
+
+  it('une mise à jour non urgente part en priorité 5', async () => {
+    const svc = await service();
+    await svc.sendLiveActivityUpdate({ token: JETON, apnsEnvironment: 'production' }, ETAT, { staleAtUnix: 1_766_003_600, timestampUnix: 1_765_999_000, urgent: false });
+    const [note] = mockApnsSend.mock.calls[0] as [Record<string, any>];
+    expect(note.priority).toBe(5);
+  });
+});

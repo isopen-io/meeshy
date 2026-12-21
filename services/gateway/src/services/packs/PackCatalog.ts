@@ -36,6 +36,7 @@ import {
   isPackOwned,
   packChoiceKey,
   parsePackChoiceKey,
+  type PackDefault,
   type PackDomain,
   type PackRegistries,
 } from '@meeshy/shared/types/content-pack';
@@ -118,6 +119,12 @@ export interface CommunityPackStore<D> {
 export type PackDomainSpec<S, D extends S> = {
   readonly domain: PackDomain;
   readonly registry: readonly RegistryPack<D>[];
+  /**
+   * Les packs officiels VERSIONNÉS du domaine (#23246), lus à la demande : installables et retirables
+   * par leur slug, montrés par la vitrine unique (`vitrine`), jamais par la boutique ni les installés
+   * du domaine, que les clients publiés lisent à l'octet. Absent : le domaine n'en a pas.
+   */
+  readonly versioned?: () => readonly RegistryPack<D>[];
   readonly community: CommunityPackStore<D> | null;
   /**
    * Rend `true` quand le retrait est PERMIS ; `null` pour un domaine sans garde.
@@ -127,6 +134,12 @@ export type PackDomainSpec<S, D extends S> = {
    */
   readonly removalGuard: ((userId: string, slug: string) => Promise<boolean>) | null;
   readonly toSummary: (detail: D) => S;
+  /**
+   * Les packs qui ont REMPLACÉ un pack d'hier (#23999) ; `null` pour un slug qui n'en est pas un. Le choix gardé
+   * sous l'ancien slug vaut pour chaque successeur qui n'a pas le sien, sans migration des lignes ; installer ou
+   * retirer l'ancien slug agit sur ses successeurs. Absent : le domaine n'a pas d'alias.
+   */
+  readonly successorsOf?: (slug: string) => readonly string[] | null;
 };
 
 export type SetInstalledOutcome<S> =
@@ -192,7 +205,6 @@ export class PackCatalog<S, D extends S> {
   private readonly spec: PackDomainSpec<S, D>;
   private readonly now: () => Date;
   private readonly broadcast: PackInstallationBroadcast | undefined;
-  private readonly registries: PackRegistries;
   private readonly spend: MeeshSpend;
   private readonly grants: PackGrants;
   private readonly audience: (userId: string) => Promise<PackAudience>;
@@ -206,7 +218,6 @@ export class PackCatalog<S, D extends S> {
     this.spend = deps.spend ?? new MeeshSpend(deps.prisma);
     this.grants = new PackGrants({ prisma: deps.prisma, now: this.now });
     this.audience = deps.audience ?? ((userId) => readPackAudience(deps.prisma, userId));
-    this.registries = { [deps.spec.domain]: deps.spec.registry.map(({ slug, installedByDefault }) => ({ slug, installedByDefault })) };
   }
 
   /**
@@ -215,11 +226,23 @@ export class PackCatalog<S, D extends S> {
    * ou qui a une fenêtre porte `requirementPreview` (#11276).
    */
   async catalogue(userId: string): Promise<readonly (S & { readonly requirementPreview?: PackRequirementPreview })[]> {
+    return this.shelf(userId, this.spec.registry);
+  }
+
+  /**
+   * La vitrine unique (#23246) : la boutique, avec les packs officiels VERSIONNÉS du domaine après son
+   * registre, sous la même loi (masqués exclus, état d'installation du lecteur).
+   */
+  async vitrine(userId: string): Promise<readonly (S & { readonly requirementPreview?: PackRequirementPreview })[]> {
+    return this.shelf(userId, [...this.spec.registry, ...this.versionedPacks()]);
+  }
+
+  private async shelf(userId: string, registry: readonly RegistryPack<D>[]): Promise<readonly (S & { readonly requirementPreview?: PackRequirementPreview })[]> {
     const choices = await this.choices(userId);
     const installedOf = this.installedOf(choices);
     const ownedOf = await this.ownedOf(userId);
     const shelvedOf = await this.shelvedOf(userId, installedOf);
-    const shelved = this.spec.registry.filter((pack) => !pack.hidden && shelvedOf(pack));
+    const shelved = registry.filter((pack) => !pack.hidden && shelvedOf(pack));
     const previewOf = await this.requirementPreviews(userId, shelved.filter((pack) => !ownedOf(pack)));
     const official = shelved.map((pack) => {
       const owned = ownedOf(pack);
@@ -240,6 +263,22 @@ export class PackCatalog<S, D extends S> {
     const chosen = [...choices.entries()].filter(([slug, choice]) => choice.installed && this.registryPack(slug) === undefined).map(([slug]) => slug);
     if (chosen.length === 0 || this.spec.community === null) return official;
     return [...official, ...(await this.spec.community.installed(chosen, await this.communityOwnedKeys(userId)))];
+  }
+
+  /**
+   * Les slugs que ce lecteur a installés, sans leur contenu (#23143) : ceux de `registry` d'abord, dans son
+   * ordre — le défaut de chacun corrigé par le choix du lecteur —, puis ses autres choix installés, dans
+   * l'ordre de leur dernière écriture. La loi de `installed` (`isPackInstalled`), sur un registre que
+   * l'appelant nomme : les versions des packs de stickers officiels se lisent à côté du registre du
+   * domaine, jamais à sa place.
+   */
+  async installedSlugs(userId: string, registry: readonly PackDefault[]): Promise<readonly string[]> {
+    const choices = await this.choices(userId);
+    const registries: PackRegistries = { [this.domain]: registry };
+    const listed = new Set(registry.map((pack) => pack.slug));
+    const official = registry.filter((pack) => isPackInstalled(this.domain, pack.slug, choices.get(pack.slug), registries)).map((pack) => pack.slug);
+    const chosen = [...choices.entries()].filter(([slug, choice]) => choice.installed && !listed.has(slug)).map(([slug]) => slug);
+    return [...official, ...chosen];
   }
 
   /**
@@ -264,9 +303,9 @@ export class PackCatalog<S, D extends S> {
    * retirable, ou refusé par la garde du domaine.
    */
   async setInstalled(userId: string, slug: string, installed: boolean): Promise<SetInstalledOutcome<S>> {
-    const pack = this.registryPack(slug);
+    const pack = this.registryPack(slug) ?? this.versionedPacks().find((candidate) => candidate.slug === slug);
     const target = pack === undefined && this.spec.community !== null ? await this.spec.community.installable(slug, userId) : null;
-    if (pack === undefined && target === null) return { kind: 'not-found' };
+    if (pack === undefined && target === null) return this.setInstalledSuccessors(userId, slug, installed);
     if (installed && target?.offered === false && !this.installedOf(await this.choices(userId))(slug)) return { kind: 'not-found' };
     if (pack?.hidden === true && installed && !(await this.isInstalledNow(userId, pack))) return { kind: 'not-found' };
     if (installed && pack !== undefined && !(await this.shelvedOf(userId, () => false))(pack) && !(await this.isInstalledNow(userId, pack))) return { kind: 'not-found' };
@@ -275,13 +314,24 @@ export class PackCatalog<S, D extends S> {
     if (!installed && pack !== undefined && !pack.removable) return { kind: 'not-removable' };
     if (!installed && this.spec.removalGuard !== null && !(await this.spec.removalGuard(userId, slug))) return { kind: 'not-removable' };
 
-    const byDefault = isPackInstalled(this.domain, slug, undefined, this.registries);
+    const byDefault = isPackInstalled(this.domain, slug, undefined, this.registries());
     const { delta, at } = await this.settle(this.prisma, userId, packChoiceKey(this.domain, slug), installed, byDefault);
     this.broadcast?.(userId, { domain: this.domain, slug, installed, at: at.toISOString() });
 
     if (target === null) return { kind: 'done', pack: this.spec.toSummary((pack as RegistryPack<D>).project(installed, true)) };
     const installCount = delta === 0 ? target.installCount : await (this.spec.community as CommunityPackStore<D>).addInstalls(target.id, delta);
     return { kind: 'done', pack: this.spec.toSummary(target.project(installed, installCount, true)) };
+  }
+
+  /**
+   * Un ancien slug (#23999) : le geste porte sur chacun de ses successeurs, dans leur ordre. Rend le premier qui
+   * a abouti, sinon le premier refus ; `not-found` pour un slug qui n'est ni un pack ni un ancien pack.
+   */
+  private async setInstalledSuccessors(userId: string, slug: string, installed: boolean): Promise<SetInstalledOutcome<S>> {
+    const successors = (this.spec.successorsOf?.(slug) ?? []).filter((successor) => successor !== slug);
+    const outcomes: SetInstalledOutcome<S>[] = [];
+    for (const successor of successors) outcomes.push(await this.setInstalled(userId, successor, installed));
+    return outcomes.find((outcome) => outcome.kind === 'done') ?? outcomes[0] ?? { kind: 'not-found' };
   }
 
   /**
@@ -304,7 +354,7 @@ export class PackCatalog<S, D extends S> {
     const project = (installed: boolean): S =>
       this.spec.toSummary(registry !== undefined ? registry.project(installed, true) : (target as CommunityInstallTarget<D>).project(installed, (target as CommunityInstallTarget<D>).installCount, true));
     const key = packChoiceKey(this.domain, slug);
-    const byDefault = isPackInstalled(this.domain, slug, undefined, this.registries);
+    const byDefault = isPackInstalled(this.domain, slug, undefined, this.registries());
     try {
       const outcome = await this.spend.spend<{ readonly at: Date; readonly delta: number }>({
         userId,
@@ -445,17 +495,45 @@ export class PackCatalog<S, D extends S> {
     return this.spec.registry.find((pack) => pack.slug === slug);
   }
 
-  private installedOf(choices: Choices): (slug: string) => boolean {
-    return (slug) => isPackInstalled(this.domain, slug, choices.get(slug), this.registries);
+  private versionedPacks(): readonly RegistryPack<D>[] {
+    return this.spec.versioned?.() ?? [];
   }
 
-  /** Les choix de l'utilisateur DANS CE DOMAINE, par slug, dans l'ordre de leur dernière écriture. */
+  /** Les défauts d'installation du domaine : son registre, puis ses packs versionnés. */
+  private registries(): PackRegistries {
+    const packs = [...this.spec.registry, ...this.versionedPacks()];
+    return { [this.domain]: packs.map(({ slug, installedByDefault }) => ({ slug, installedByDefault })) };
+  }
+
+  private installedOf(choices: Choices): (slug: string) => boolean {
+    const registries = this.registries();
+    return (slug) => isPackInstalled(this.domain, slug, choices.get(slug), registries);
+  }
+
+  /**
+   * Les choix de l'utilisateur DANS CE DOMAINE, par slug, dans l'ordre de leur dernière écriture. Un choix gardé
+   * sous un ancien slug (#23999) se lit sous chacun de ses successeurs qui n'a pas le sien.
+   */
   private async choices(userId: string): Promise<Choices> {
     const rows = await this.prisma.userStickerPack.findMany({ where: { userId }, orderBy: { updatedAt: 'asc' } });
-    return new Map(
+    const stored: Choices = new Map(
       rows.flatMap((row) => {
         const parsed = parsePackChoiceKey(row.packSlug);
         return parsed !== null && parsed.domain === this.domain ? [[parsed.slug, { installed: row.installedAt !== null }] as const] : [];
+      }),
+    );
+    return this.withSuccessors(stored);
+  }
+
+  /** Les choix gardés sous un ancien slug, portés par ses successeurs ; un pack encore au registre garde le sien. */
+  private withSuccessors(stored: Choices): Choices {
+    const successorsOf = this.spec.successorsOf;
+    if (successorsOf === undefined) return stored;
+    return new Map(
+      [...stored].flatMap(([slug, choice]) => {
+        const successors = successorsOf(slug);
+        if (successors === null || successors.includes(slug) || this.registryPack(slug) !== undefined) return [[slug, choice] as const];
+        return successors.filter((successor) => !stored.has(successor)).map((successor) => [successor, choice] as const);
       }),
     );
   }

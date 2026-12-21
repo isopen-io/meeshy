@@ -19,22 +19,30 @@ import org.junit.Test
 class CallRingGuardControllerTest {
     private val signals: CallSignalManager = mockk(relaxed = true)
 
-    private class Host(override val scope: CoroutineScope, start: CallState) : CallSessionHost {
+    private class Host(
+        override val scope: CoroutineScope,
+        start: CallState,
+        override val joinedAtRing: Boolean = false,
+    ) : CallSessionHost {
         override var callState: CallState = start
         override val config: CallConfig = CallConfig.EMPTY
         override var callId = "call-1"
         override val selfId = "me"
         override val elapsedSeconds = 0L
         var mediaEnded = 0
+        val endsOnWire = mutableListOf<String?>()
         override fun dispatch(event: CallEvent) {
             callState = CallStateMachine.reduce(callState, event)
+        }
+        override fun endOnWire(reason: String?) {
+            endsOnWire += reason
         }
         override fun endMedia() { mediaEnded += 1 }
         override fun restartMediaIce() = Unit
         override fun publish() = Unit
     }
 
-    private fun armed(host: Host) = CallRingGuardController(signals).also {
+    private fun armed(host: Host) = CallRingGuardController().also {
         it.attach(host)
         it.onTransition(host.callState)
     }
@@ -53,7 +61,8 @@ class CallRingGuardControllerTest {
         runCurrent()
         assertThat(host.callState).isEqualTo(CallState.Ended(CallEndReason.Missed))
         assertThat(host.mediaEnded).isEqualTo(1)
-        verify { signals.emitEnd("call-1") }
+        assertThat(host.endsOnWire).containsExactly(null)
+        verify(exactly = 0) { signals.emitEnd(any(), any()) }
     }
 
     @Test
@@ -69,7 +78,22 @@ class CallRingGuardControllerTest {
         advanceTimeBy(1)
         runCurrent()
         assertThat(host.callState).isEqualTo(CallState.Ended(CallEndReason.Missed))
+        assertThat(host.endsOnWire).isEmpty()
         verify(exactly = 0) { signals.emitEnd(any(), any()) }
+    }
+
+    @Test
+    fun `an incoming call joined at ring time leaves the room with an explicit missed reason`() = runTest {
+        val host = Host(backgroundScope, CallState.Ringing(isOutgoing = false), joinedAtRing = true)
+        armed(host)
+        runCurrent()
+
+        advanceTimeBy(75_000)
+        runCurrent()
+
+        assertThat(host.callState).isEqualTo(CallState.Ended(CallEndReason.Missed))
+        assertThat(host.endsOnWire).containsExactly("missed")
+        assertThat(host.mediaEnded).isEqualTo(1)
     }
 
     @Test
@@ -99,7 +123,7 @@ class CallRingGuardControllerTest {
         runCurrent()
 
         assertThat(host.callState).isEqualTo(CallState.Connecting)
-        verify(exactly = 0) { signals.emitEnd(any(), any()) }
+        assertThat(host.endsOnWire).isEmpty()
     }
 
     @Test

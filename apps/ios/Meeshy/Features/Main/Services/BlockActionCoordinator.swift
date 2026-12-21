@@ -73,7 +73,6 @@ final class BlockActionCoordinator {
         } catch {
             blockService.setBlockedOptimistic(userId: userId, blocked: wasBlocked)
             FeedbackToastManager.shared.showError(failureToast)
-            HapticFeedback.error()
         }
     }
 
@@ -85,7 +84,6 @@ final class BlockActionCoordinator {
                 if case .exhausted = event {
                     self.blockService.setBlockedOptimistic(userId: userId, blocked: restoreTo)
                     FeedbackToastManager.shared.showError(toast)
-                    HapticFeedback.error()
                 }
             }
         }

@@ -38,6 +38,7 @@ import me.meeshy.feature.game.R
 import me.meeshy.sdk.model.game.GameNumberFormat
 import me.meeshy.sdk.model.game.rules.GameRulesBook
 import me.meeshy.sdk.model.game.rules.GameRulesFocus
+import me.meeshy.sdk.model.game.rules.GameRulesLanding
 import me.meeshy.sdk.model.game.rules.GlossaryKey
 import me.meeshy.sdk.model.game.rules.GuideFilms
 import me.meeshy.sdk.model.game.rules.GuideSpeaker
@@ -74,13 +75,14 @@ internal fun RulesList(
     highlighted: Int? = null,
     reduceMotion: Boolean = false,
     onRulePositioned: (Int, Float) -> Unit = { _, _ -> },
+    landers: RulesLanders? = null,
 ) {
     val tokens = MeeshyTheme.tokens
     val locale = LocalConfiguration.current.locales[0]
     var openNote by rememberSaveable { mutableStateOf<String?>(null) }
     val onOpenNoteChange: (String?) -> Unit = { openNote = it }
     Column(modifier.fillMaxWidth().testTag(RULES_RULES_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        SectionTitle(stringResource(R.string.game_rules_section_rules))
+        SectionTitle(stringResource(R.string.game_rules_section_rules), Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Regles)))
         GameRulesBook.ruleIndices.forEach { index ->
             val copy = RulesBookCopy.rule(index)
             val tint by animateFloatAsState(
@@ -118,7 +120,10 @@ internal fun RulesList(
                     modifier = Modifier.weight(1f),
                     tint = tokens.textMuted,
                 ) {
-                    Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        Modifier.landingAt(landers, GameRulesLanding.Rule(index)).semantics(mergeDescendants = true) {},
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(stringResource(copy.title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                         Text(stringResource(copy.body), style = MaterialTheme.typography.bodyMedium, color = tokens.textMuted)
                     }
@@ -130,20 +135,36 @@ internal fun RulesList(
 
 /**
  * « Chaque concept, en clair » (iOS `GameRulesGlossarySection`) : chaque concept de Progression et ce qui le complète,
- * un par un — ce que c'est, à quoi ça sert, comment ça se gagne. Aucune entrée ne porte de geste.
+ * un par un — ce que c'est, à quoi ça sert, comment ça se gagne. Aucune entrée ne porte de geste. L'entrée visée par
+ * une ouverture à un concept ([highlighted]) se teinte un instant, comme une règle visée ; sans animation sous
+ * « Réduire les animations ».
  */
 @Composable
-internal fun RulesGlossary(modifier: Modifier = Modifier) {
+internal fun RulesGlossary(
+    modifier: Modifier = Modifier,
+    highlighted: GlossaryKey? = null,
+    reduceMotion: Boolean = false,
+    onEntryPositioned: (GlossaryKey, Float) -> Unit = { _, _ -> },
+    landers: RulesLanders? = null,
+) {
     val tokens = MeeshyTheme.tokens
     Column(modifier.fillMaxWidth().testTag(RULES_CONCEPTS_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        SectionTitle(stringResource(R.string.game_rules_section_concepts))
+        SectionTitle(stringResource(R.string.game_rules_section_concepts), Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Concepts)))
         GameRulesBook.glossary.forEach { key ->
+            val tint by animateFloatAsState(
+                targetValue = if (highlighted == key) GameRulesFocus.TINT_ALPHA else 0f,
+                animationSpec = if (reduceMotion) snap() else tween(GameRulesFocus.FADE_MILLIS),
+                label = "rules.concept.tint",
+            )
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { onEntryPositioned(key, it.positionInParent().y) }
                     .clip(RoundedCornerShape(MeeshyRadius.md))
                     .background(tokens.backgroundSecondary)
+                    .background(MeeshyPalette.Indigo500.copy(alpha = tint))
                     .padding(MeeshySpacing.md)
+                    .landingAt(landers, GameRulesLanding.Concept(key))
                     .semantics(mergeDescendants = true) {}
                     .testTag(rulesConceptTag(key)),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -157,11 +178,11 @@ internal fun RulesGlossary(modifier: Modifier = Modifier) {
 
 /** « Les sept étapes » (iOS `GameRulesPage.steps`) : les cartes de l'intégration en entier, avec qui les dit. */
 @Composable
-internal fun RulesSteps(modifier: Modifier = Modifier) {
+internal fun RulesSteps(modifier: Modifier = Modifier, landers: RulesLanders? = null) {
     val locale = LocalConfiguration.current.locales[0]
     val total = GameNumberFormat.formatCount(GameRulesBook.onboardingSteps.size, locale)
     Column(modifier.fillMaxWidth().testTag(RULES_STEPS_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        SectionTitle(stringResource(R.string.game_rules_section_steps))
+        SectionTitle(stringResource(R.string.game_rules_section_steps), Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Etapes)))
         GameRulesBook.onboardingSteps.forEach { step ->
             RulesStepCard(step, stringResource(R.string.game_guide_step_of, GameNumberFormat.formatCount(step.index, locale), total))
         }
@@ -207,10 +228,10 @@ private fun StepFigures(step: OnboardingStep) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        Modifier.semantics { heading() },
+        modifier.semantics { heading() },
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold,
         color = MeeshyTheme.tokens.textPrimary,

@@ -37,7 +37,6 @@ extension ComposerSceneSelectionRelay {
             host.backgroundSourcesAreOpen = false
             host.backgroundRemovalId = id
         }
-        HapticFeedback.light()
     }
 
     /// **Les sources de « Remplacer », en feuille basse** — la scène réduite
@@ -68,7 +67,6 @@ extension ComposerSceneSelectionRelay {
             host.railPosesNextMedia = true
             host.presentMediaIntake(source.intake)
         }
-        HapticFeedback.light()
     }
 }
 
@@ -79,7 +77,6 @@ extension MeeshyComposerHost {
     /// niveau « Fond » prend le rail.
     func selectSceneBackground(_ id: String) {
         sceneSelectionRelay.selectSceneItem(id)
-        HapticFeedback.medium()
     }
 
     /// **Le média posé par « Remplacer » devient le fond** ; l'ancien est
@@ -113,7 +110,6 @@ extension MeeshyComposerHost {
         backgroundRemovalId = nil
         sceneSelectionRelay.deselectSceneItem()
         retractMedia(objectIds: [id])
-        HapticFeedback.medium()
     }
 }
 

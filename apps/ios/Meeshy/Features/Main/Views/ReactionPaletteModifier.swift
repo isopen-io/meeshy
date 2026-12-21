@@ -66,7 +66,6 @@ extension View {
 
 /// Ce que fait l'appui long : la palette s'ouvre, d'un ressort et d'une vibration.
 private func ouvrirLaPalette(_ isPresented: Binding<Bool>) {
-    HapticFeedback.medium()
     withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
         isPresented.wrappedValue = true
     }

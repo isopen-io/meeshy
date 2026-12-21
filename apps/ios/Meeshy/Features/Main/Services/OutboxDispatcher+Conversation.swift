@@ -138,7 +138,7 @@ extension OutboxDispatcher {
                 )
 
             // Decode the envelope loosely as a dictionary (same pattern as
-            // `dispatchUpdateProfile` / `dispatchCreateConversation` above).
+            // `dispatchUpdateProfile` above).
             // The mark-read response `data` carries a string `message` field,
             // so the previous `[String: Int]` decode threw a DecodingError on
             // an otherwise-successful 2xx — the read receipt looked like a
@@ -156,34 +156,6 @@ extension OutboxDispatcher {
         } catch let MeeshyError.server(statusCode, _) where statusCode == 404 {
             logger.warning("markAsRead 404 for conversation \(payload.conversationId, privacy: .public) — conversation gone, accepting as success")
         }
-    }
-
-    /// `POST /conversations` — the gateway accepts the canonical
-    /// `{ type, title?, participantIds }` shape. The route does not yet
-    /// wrap through `MutationLog`, so the cmid is sent on a best-effort
-    /// basis (gateway middleware records it but `withMutationLog` is not
-    /// yet invoked) — a future gateway upgrade picks the dedup up for
-    /// free without an iOS-side change.
-    func dispatchCreateConversation(_ record: OutboxRecord) async throws {
-        let payload = try decodePayload(record, as: CreateConversationPayload.self)
-        struct CreateConversationBody: Encodable {
-            let type: String
-            let title: String?
-            let participantIds: [String]
-        }
-        let body = CreateConversationBody(
-            type: payload.type,
-            title: payload.title,
-            participantIds: payload.participantIds
-        )
-        let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-            ConversationsEndpoint.root,
-            method: "POST",
-            body: try JSONEncoder().encode(body),
-            queryItems: nil,
-            headers: ["X-Client-Mutation-Id": payload.clientMutationId]
-        )
-        logger.info("createConversation dispatched cmid=\(payload.clientMutationId, privacy: .public)")
     }
 
     /// `PUT /conversations/:id` — the gateway accepts a partial update
@@ -302,26 +274,21 @@ extension OutboxDispatcher {
     /// payload carries it ; without it we'd have to look up the comment
     /// owner which defeats the offline-first invariant.
     /// 404 = comment gone (raced with another delete), accept as success.
+    /// Le MOTIF d'un retrait de modération VOYAGE : la requête est composée par
+    /// `DeleteCommentRequest` (#24930).
     func dispatchDeleteComment(_ record: OutboxRecord) async throws {
         let payload = try decodePayload(record, as: DeleteCommentPayload.self)
-        // `DeleteCommentPayload` only carries `commentId`. The gateway
-        // route is `/posts/:postId/comments/:commentId`. We persist the
-        // `postId` in `OutboxRecord.conversationId` at enqueue time so
-        // the dispatcher can recover it here without re-introducing it
-        // in the payload schema (which is shared with the gateway
-        // `MutationLog` dedup key).
-        let postId = record.conversationId
-        guard postId != OfflineQueue.globalConversationSentinel else {
+        guard let request = try DeleteCommentRequest(record: record, payload: payload) else {
             logger.error("deleteComment record \(record.id, privacy: .public) missing postId in conversationId field — dropping")
             return
         }
         do {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-                PostsEndpoint.byPostIdCommentsByCommentId(postId: postId, commentId: payload.commentId),
-                method: "DELETE",
-                body: nil,
+                request.endpoint,
+                method: request.method,
+                body: request.body,
                 queryItems: nil,
-                headers: ["X-Client-Mutation-Id": payload.clientMutationId]
+                headers: request.headers
             )
             logger.info("deleteComment dispatched for \(payload.commentId, privacy: .public) cmid=\(payload.clientMutationId, privacy: .public)")
         } catch let MeeshyError.server(statusCode, _) where statusCode == 404 {
@@ -334,22 +301,21 @@ extension OutboxDispatcher {
     /// does NOT currently wrap through `MutationLog` (only the post-level
     /// like/unlike does), but we still send the cmid header so a future
     /// gateway upgrade picks it up for free.
-    /// 404 = comment gone, accept as success.
+    /// 404 = comment gone, accept as success. L'emoji VOYAGE : la requête est
+    /// composée par `ToggleLikeCommentRequest` (#24817).
     func dispatchToggleLikeComment(_ record: OutboxRecord) async throws {
         let payload = try decodePayload(record, as: ToggleLikeCommentPayload.self)
-        let postId = record.conversationId
-        guard postId != OfflineQueue.globalConversationSentinel else {
-            logger.error("toggleLikeComment record \(record.id, privacy: .public) missing postId in conversationId field — dropping")
+        guard let request = try ToggleLikeCommentRequest(record: record, payload: payload) else {
+            logger.error("toggleLikeComment record \(record.id, privacy: .public) names no postId — dropping")
             return
         }
-        let method = payload.liked ? "POST" : "DELETE"
         do {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-                PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: payload.commentId),
-                method: method,
-                body: nil,
+                request.endpoint,
+                method: request.method,
+                body: request.body,
                 queryItems: nil,
-                headers: ["X-Client-Mutation-Id": payload.clientMutationId]
+                headers: request.headers
             )
             logger.info("toggleLikeComment \(payload.liked, privacy: .public) dispatched for \(payload.commentId, privacy: .public) cmid=\(payload.clientMutationId, privacy: .public)")
         } catch let MeeshyError.server(statusCode, _) where statusCode == 404 {

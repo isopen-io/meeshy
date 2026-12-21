@@ -128,6 +128,7 @@ import { packsRegistryAdminRoutes } from './admin/packs-registry';
 import { routeUsageAdminRoutes } from './admin/route-usage';
 import { adminOversightRoutes } from './admin/oversight';
 import { adminOpsRoutes } from './admin/ops';
+import { adminRateLimitRoutes } from './admin/rate-limits';
 import { userRoutes } from './users';
 import meRoutes from './me';
 import { mePermissionsRoutes } from './me/permissions';
@@ -141,8 +142,14 @@ import { userGameShowcaseRoutes } from './users/game-showcase';
 import { meOnboardingRoutes } from './me/onboarding';
 import { meBirthDateRoutes } from './me/birth-date';
 import { meStarredMessagesRoutes } from './me/starred-messages';
+import { meContentsSummaryRoutes } from './me/contents-summary';
 import { meStickersRoutes } from './me/stickers';
+import { stickersRoutes } from './stickers';
+import { gifsRoutes } from './gifs';
+import { clientIntegrationRoutes } from './integrations';
+import { whatsappVerificationRoutes } from './whatsapp-verification';
 import { stickerPacksRoutes } from './sticker-packs';
+import { stickerCombinationsRoutes } from './sticker-combinations';
 import { gloryFramePacksRoutes } from './packs-glory-frame';
 import { captureFramePacksRoutes } from './packs-capture-frame';
 import { lensPacksRoutes } from './packs-lens';
@@ -174,6 +181,7 @@ import conversationEncryptionRoutes from './conversation-encryption';
 import signalProtocolRoutes from './signal-protocol';
 import e2eeRoutes from './e2ee';
 import e2eeSignalRoutes from './e2ee-signals';
+import e2eeLiveLocationRoutes from './e2ee-live-location';
 import e2eeDeviceTrustRoutes from './e2ee-device-trust';
 import affiliateRoutes from './affiliate';
 import { userStatsRoutes } from './user-stats';
@@ -304,6 +312,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   { name: 'admin-rankings', prefix: `${API_PREFIX}/admin`, module: systemRankingsRoutes },
   { name: 'admin-broadcasts', prefix: `${API_PREFIX}/admin/broadcasts`, module: broadcastRoutes },
   { name: 'admin-ops', prefix: `${API_PREFIX}/admin/ops`, module: adminOpsRoutes },
+  { name: 'admin-rate-limits', prefix: `${API_PREFIX}/admin/rate-limits`, module: adminRateLimitRoutes },
   { name: 'admin-posts', prefix: `${API_PREFIX}/admin`, module: adminPostRoutes },
   // Les gestes de publication depuis la liste (#10392) : hors ligne, remise en ligne, audience.
   { name: 'admin-post-gestures', prefix: `${API_PREFIX}/admin`, module: adminPostGestureRoutes },
@@ -363,13 +372,35 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // liste et sa pose/son retrait. Montage AUTONOME, même patron que
   // `me-engagement` juste au-dessus.
   { name: 'me-starred-messages', prefix: `${API_PREFIX}/me`, module: meStarredMessagesRoutes },
+  // « Mes contenus » (#19398) — les trois comptes de la fiche de SOI, en un appel.
+  { name: 'me-contents-summary', prefix: `${API_PREFIX}/users`, module: meContentsSummaryRoutes },
   // « Mes stickers » (#7938) — la bibliothèque de stickers créés depuis une
   // image ou un collage. Montage AUTONOME, même patron que
   // `me-starred-messages` juste au-dessus.
   { name: 'me-stickers', prefix: `${API_PREFIX}/me`, module: meStickersRoutes },
+  // La bibliothèque de stickers PAR RÉFÉRENCE (#23143) — « cette source, l'ai-je
+  // déjà ? », le téléversement unique et l'identifiant opaque qu'un message cite.
+  // `me-stickers` juste au-dessus reste la route des clients d'avant la référence.
+  { name: 'stickers', prefix: `${API_PREFIX}/stickers`, module: stickersRoutes },
+  // La recherche de GIF (#22996) — relais KLIPY, la clé reste sur le serveur.
+  // DÉPRÉCIÉ par décision du porteur (#22989) : le client cherche chez KLIPY avec
+  // la clé que `integrations` lui distribue. Se retire à usage nul (#23011).
+  { name: 'gifs', prefix: `${API_PREFIX}/gifs`, module: gifsRoutes },
+  // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
+  // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
+  { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },
+  // Vérifier son numéro en écrivant au numéro WhatsApp de Meeshy (#24088) : le
+  // défi sous `/auth/phone`, et le webhook de Meta sous `/webhooks/whatsapp`.
+  // Montage AUTONOME : le webhook remplace le parseur JSON pour garder le corps
+  // brut que la signature couvre, et l'encapsulation borne ce remplacement ici.
+  { name: 'whatsapp-verification', prefix: API_PREFIX, module: whatsappVerificationRoutes },
   // Les packs de stickers (#9141) — boutique, installation, proposition par
   // des tiers et modération. Montage AUTONOME, même patron que `me-stickers`.
   { name: 'sticker-packs', prefix: `${API_PREFIX}/sticker-packs`, module: stickerPacksRoutes },
+  // La table des combinaisons des packs publiés (#22861) — ce que lit un client
+  // pour afficher la fusion de deux moitiés d'un pack de créateur. Préfixe
+  // distinct de `/sticker-packs/` pour ne jamais croiser un segment `:slug`.
+  { name: 'sticker-combinations', prefix: `${API_PREFIX}/sticker-combinations`, module: stickerCombinationsRoutes },
   // Les packs de cadres de gloire (#10148, LP0) — le MÊME moteur que les
   // stickers, sur la spec `glory-frame` : un montage PAR DOMAINE, jamais un
   // `:domain`. Registre VIDE jusqu'au L3 (boutique `[]`, installation 404).
@@ -432,6 +463,8 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // L'annuaire E2EE par appareil et le relais d'enveloppes libsignal (#3706).
   { name: 'e2ee', prefix: API_PREFIX, module: e2eeRoutes },
   { name: 'e2ee-signals', prefix: API_PREFIX, module: e2eeSignalRoutes },
+  // Les points de position en direct chiffrés par Sender Keys, jamais rangés (#24660).
+  { name: 'e2ee-live-location', prefix: API_PREFIX, module: e2eeLiveLocationRoutes },
   { name: 'e2ee-device-trust', prefix: API_PREFIX, module: e2eeDeviceTrustRoutes },
   { name: 'affiliate', prefix: API_PREFIX, module: affiliateRoutes },
   { name: 'user-stats', prefix: API_PREFIX, module: userStatsRoutes },

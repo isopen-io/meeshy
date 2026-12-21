@@ -135,7 +135,6 @@ struct ConversationEngagementBadge: View {
 
     private func button(_ pill: ConversationEngagementPill, tap: ConversationEngagementPillTap) -> some View {
         Button {
-            HapticFeedback.light()
             switch tap {
             case .flameCard: isCardOpen.toggle()
             case .legend: onOpenGame()

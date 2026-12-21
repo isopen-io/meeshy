@@ -150,7 +150,6 @@ struct GuestAttachmentSheet: View {
 
     private func tile(_ kind: GuestAttachmentKind) -> some View {
         Button {
-            HapticFeedback.light()
             refusalMessage = nil
             pickedKind = kind
             isImporting = true

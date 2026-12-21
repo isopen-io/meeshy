@@ -35,7 +35,7 @@
  *
  * @see schema.prisma model User (`systemLanguage`, `regionalLanguage`,
  * `customDestinationLanguage`, `displayName`, `firstName`, `lastName`,
- * `username`, `avatar`, `banner`, `profileAccentColor`, `updatedAt`)
+ * `username`, `avatar`, `banner`, `profileAccentColor`, `bio`, `city`, `cityCircle`, `updatedAt`)
  */
 import { z } from 'zod';
 
@@ -44,7 +44,7 @@ import type {
   ProfileUpdatedEventData as ProfileUpdatedEventDataContract,
 } from './own-profile-sync-order.js';
 
-export { OWN_PROFILE_FIELDS, ownProfileSnapshotIsStale } from './own-profile-sync-order.js';
+export { OWN_PROFILE_FIELDS, OWN_PROFILE_DERIVED_FIELDS, ownProfileSnapshotIsStale } from './own-profile-sync-order.js';
 export type { OwnProfileField } from './own-profile-sync-order.js';
 
 /** Le schéma de l'instantané (`own-profile-sync-order.ts` en déclare le type), que la passerelle valide. */
@@ -64,6 +64,11 @@ export const ownProfileSnapshotSchema = z.object({
    * client garde le sien ; la passerelle d'aujourd'hui la pose toujours.
    */
   profileAccentColor: z.string().nullable().optional(),
+  /** #19399 — bio, ville, cercle de la ville, voix publique : OPTIONNELLES, une clé absente ne dit rien. */
+  bio: z.string().optional(),
+  city: z.string().nullable().optional(),
+  cityCircle: z.string().nullable().optional(),
+  voicePublic: z.boolean().optional(),
 }) satisfies z.ZodType<OwnProfileSnapshotContract>;
 
 export type OwnProfileSnapshot = z.infer<typeof ownProfileSnapshotSchema>;
@@ -73,6 +78,8 @@ export const profileUpdatedEventDataSchema = z.object({
   /** `User.updatedAt` de l'écriture, ISO 8601 — le même instant que sert `GET /me`. */
   updatedAt: z.iso.datetime({ offset: true }),
   profile: ownProfileSnapshotSchema,
+  /** #19399 — instant de la dernière écriture de mes adresses (ISO 8601) ; absent ⇒ elles n'ont pas bougé. */
+  addressesUpdatedAt: z.iso.datetime({ offset: true }).optional(),
 }) satisfies z.ZodType<ProfileUpdatedEventDataContract>;
 
 export type ProfileUpdatedEventData = z.infer<typeof profileUpdatedEventDataSchema>;

@@ -104,7 +104,7 @@
         },
         {
           "catalog": "app",
-          "iosKey": "contacts.requests.pending",
+          "iosKey": "friends.section.pending",
           "androidName": "contacts_discover_pending",
           "status": "adopted"
         },

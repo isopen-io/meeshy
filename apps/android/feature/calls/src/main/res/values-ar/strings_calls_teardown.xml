@@ -5,4 +5,5 @@
     <string name="call_failed_connect_timed_out">تعذّر إنشاء الاتصال</string>
     <string name="call_failed_join_refused">تعذّر الانضمام إلى المكالمة</string>
     <string name="call_failed_media_setup">الميكروفون أو الكاميرا غير متاحة</string>
+    <string name="call_failed_relay_unavailable">عنوان IP الخاص بك مخفي لكن لا يتوفر أي خادم ترحيل: تعذّر إجراء الاتصال</string>
 </resources>

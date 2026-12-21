@@ -10,7 +10,6 @@ struct ConversationLinkCardBody: View, Equatable {
     let card: ConversationCard
     let isDark: Bool
 
-    private static let bannerHeight: CGFloat = 76
     private static let avatarSide: CGFloat = 52
 
     /// Accent déterministe de la conversation. Le serveur ne sert ni la langue
@@ -72,8 +71,7 @@ struct ConversationLinkCardBody: View, Equatable {
 
     private var banner: some View {
         Color.clear
-            .frame(height: Self.bannerHeight)
-            .frame(maxWidth: .infinity)
+            .entityBanner(.link)
             .overlay(
                 CachedAsyncImage(url: card.bannerUrl, showsStatusOverlays: false) { gradient }
                     .scaledToFill()
@@ -89,7 +87,7 @@ struct ConversationLinkCardBody: View, Equatable {
     private var identity: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             avatar
-                .padding(.top, -Self.avatarSide * 0.5)
+                .padding(.top, -EntityBannerLayout.avatarOverlap(footprint: Self.avatarSide))
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .heavy, design: .rounded))
                 .foregroundStyle(isDark ? MeeshyColors.indigo50 : MeeshyColors.indigo950)

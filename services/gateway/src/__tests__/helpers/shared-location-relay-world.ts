@@ -7,7 +7,7 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { startSharedLocation, type SharedLocationRelayDeps } from '../../services/sharedLocation/sharedLocationRelay';
 import { sharedLocationKvEnMemoire } from './shared-location-kv';
-import { ADULT_BIRTH, messagingWorld, type CircleLink } from './messaging-circle-world';
+import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from './messaging-circle-world';
 
 export const EMETTEUR = '6300000000000000000000e1';
 export const AMI = '6300000000000000000000f1';
@@ -33,7 +33,14 @@ export const LIENS: readonly CircleLink[] = [
   [EMETTEUR, BLOQUEUR, 'CLOSE'],
 ];
 
-export function monde(extra: { readonly links?: readonly CircleLink[]; readonly users?: readonly { readonly id: string; readonly role?: string }[] } = {}) {
+export function monde(
+  extra: {
+    readonly links?: readonly CircleLink[];
+    readonly users?: readonly { readonly id: string; readonly role?: string }[];
+    /** Les réglages par personne (`RelationFeatureSetting`), dont l'accord au palier du Sang (#25222). */
+    readonly settings?: readonly Row[];
+  } = {},
+) {
   const world = messagingWorld({
     links: [...LIENS, ...(extra.links ?? [])],
     users: [
@@ -56,9 +63,12 @@ export function monde(extra: { readonly links?: readonly CircleLink[]; readonly 
   let pausePrise: Promise<void> | null = null;
   let relacherPrise = (): void => undefined;
   const users = world.prisma.user as unknown as { findMany: (args: unknown) => Promise<unknown> };
+  const settings = table([...(extra.settings ?? [])]);
   const prisma = new Proxy(world.prisma, {
     get: (target, prop) =>
-      prop === 'user'
+      prop === 'relationFeatureSetting'
+        ? settings
+        : prop === 'user'
         ? new Proxy(target.user, {
             get: (userTarget, userProp) =>
               userProp === 'findMany'
@@ -104,6 +114,7 @@ export function monde(extra: { readonly links?: readonly CircleLink[]; readonly 
   return {
     deps,
     cache,
+    settings,
     lectures,
     emissions,
     /**

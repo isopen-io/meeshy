@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { JournalNoteSentence, noteDirection } from '@/components/call-journal-note';
@@ -46,32 +46,7 @@ const muted = { color: 'var(--color-ios-ink-2)' } as const;
  * Le journal DANS sa bulle ou dans la fiche d'un appel : rend « Voir l'original » dans l'état que sa bulle a
  * retenu (`original`, `onOriginalChange` : la mémoire `call-journal-memory.ts` est celle de la carte — A1.17).
  */
-export type CallTranscriptQuiet = { readonly id: string; readonly title: string };
-
-function QuietSection({ quiet, children }: { readonly quiet: CallTranscriptQuiet; readonly children: ReactNode }) {
-  return (
-    <section aria-labelledby={quiet.id} className="grid gap-2" data-call-transcript-section="">
-      <h3 id={quiet.id} className="px-4 pt-3 text-caption font-semibold" style={muted}>
-        {quiet.title}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
-export function CallTranscriptPanel({
-  callId,
-  language,
-  original: initial = false,
-  onOriginalChange,
-  quiet,
-}: {
-  readonly callId: string;
-  readonly language: InterfaceLanguage;
-  readonly original?: boolean;
-  readonly onOriginalChange?: (original: boolean) => void;
-  readonly quiet?: CallTranscriptQuiet;
-}) {
+export function CallTranscriptPanel({ callId, language, original: initial = false, onOriginalChange }: { readonly callId: string; readonly language: InterfaceLanguage; readonly original?: boolean; readonly onOriginalChange?: (original: boolean) => void }) {
   suspendForCallControlsCatalog(language);
   const session = useStore(sessionStore, (state) => state.session);
   const { languages } = useReaderLanguages();
@@ -91,9 +66,7 @@ export function CallTranscriptPanel({
   );
   const viewerId = resolveViewer({ source: apiDeps.source, session }).id ?? '';
 
-  const framed = (node: ReactNode) => (quiet === undefined ? node : <QuietSection quiet={quiet}>{node}</QuietSection>);
   if (transcript.isPending) {
-    if (quiet !== undefined) return null;
     return (
       <p role="status" className="text-[12.5px]" style={muted} data-call-transcript="loading">
         {translate(language, 'callTranscript.loading')}
@@ -101,26 +74,25 @@ export function CallTranscriptPanel({
     );
   }
   if (transcript.isError) {
-    return framed(
+    return (
       <p role="status" className="flex items-center gap-2 text-[12.5px]" style={muted} data-call-transcript="error">
         {translate(language, 'callTranscript.error')}
         <button type="button" className="min-h-11 rounded-chip px-3 font-semibold" style={{ color: 'var(--accent)' }} onClick={() => void transcript.refetch()}>
           {translate(language, 'callTranscript.retry')}
         </button>
-      </p>,
+      </p>
     );
   }
   const lines = transcript.data === null ? [] : transcriptLines(transcript.data, { viewerId, languages });
   const notes = transcript.data === null ? [] : transcriptNotes(transcript.data);
   if (lines.length === 0 && notes.length === 0) {
-    if (quiet !== undefined) return null;
     return (
       <p role="status" className="text-[12.5px]" style={muted} data-call-transcript="empty">
         {translate(language, 'callTranscript.empty')}
       </p>
     );
   }
-  return framed(<CallTranscriptLines lines={lines} notes={notes} language={language} original={original} onToggleOriginal={toggleOriginal} />);
+  return <CallTranscriptLines lines={lines} notes={notes} language={language} original={original} onToggleOriginal={toggleOriginal} />;
 }
 
 type LinesProps = {

@@ -8,6 +8,7 @@ import { E2EE_PLAINTEXT_REFUSED, GLOBAL_ADULTS_ONLY } from '@/lib/write-restrict
 
 import { GUEST_ATTACHMENT_REFUSAL_CODES } from '@meeshy/shared/types/guest-attachment-kind-rules';
 import { guestMaxSizeLabel } from './guest-attachment-policy';
+import { SEND_CANCELLED } from './send-cancel';
 
 /**
  * LA CAUSE D'UN ENVOI QUI N'EST PAS PARTI (#5813, revue-correction) — le
@@ -43,6 +44,8 @@ export function sendFailureReason(
   const endToEnd = (): string => translate(language, shell ? 'composer.writeRestriction.endToEnd.shell' : 'composer.writeRestriction.endToEnd');
   /* #12986 — le refus LOCAL d'un clair vers une conversation vue chiffrée porte le statut 0 : ce n'est pas une coupure. */
   if (failure.code === E2EE_PLAINTEXT_WITHHELD) return endToEnd();
+  /* #25141 — l'envoi a été annulé par l'utilisateur : une cause LOCALE, pas une coupure. */
+  if (failure.code === SEND_CANCELLED) return translate(language, 'send.failure.cancelled');
   if (failure.status === 0)
     return translate(language, failure.code === 'TIMEOUT' ? 'send.failure.timeout' : 'send.failure.offline');
   /**

@@ -94,6 +94,7 @@ final class CommunityAddChannelViewModel: ObservableObject, CommunityAddChannelM
 
     private func addConversation(_ conversation: APIConversation) async {
         isAdding = conversation.id
+        errorMessage = nil
         defer { isAdding = nil }
 
         do {
@@ -101,7 +102,7 @@ final class CommunityAddChannelViewModel: ObservableObject, CommunityAddChannelM
             conversations.removeAll { $0.id == conversation.id }
             onAdded()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = CommunityAdditionBudget.Refusal.text(of: error)
         }
     }
 }

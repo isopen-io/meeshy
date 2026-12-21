@@ -140,6 +140,5 @@ struct ComposerMediaVolumeDial: View {
 
     private func reset() {
         ComposerMediaVolume.sliderBinding(viewModel: viewModel, mediaId: mediaId).wrappedValue = ComposerMediaVolume.neutral
-        HapticFeedback.light()
     }
 }

@@ -10,38 +10,40 @@ import me.meeshy.sdk.model.time.RelativeTimeUnit
  * caller from the app's string resources so [RelativeTimeFormat] stays free of any Android
  * dependency and fully JVM-testable — the same injection pattern as `CallTimeLabel`.
  *
- * Each `*Ago` template carries a single `%d` placeholder for the numeric value (e.g. `"%d min"`).
- * The absolute-date rung needs no template: it is rendered directly from the viewer's [Locale].
+ * Each template carries a single `%d` placeholder for the numeric value (e.g. `"%dmin"`). The
+ * year has two templates because its unit agrees in number in some languages (`1an` / `2ans`).
  */
 data class RelativeTimeStrings(
-    val now: String,
     val secondsAgo: String,
     val minutesAgo: String,
     val hoursAgo: String,
     val daysAgo: String,
     val weeksAgo: String,
     val monthsAgo: String,
+    val yearAgo: String,
+    val yearsAgo: String,
 )
 
 /**
- * Renders the compact relative-time label shown on conversation rows, feed posts, notification
- * rows and presence lines — the view-layer wording atop the pure [RelativeTime] classifier.
+ * Renders the compact relative-time label shown on conversation rows, feed posts, comments,
+ * stories and notification rows — the view-layer wording atop the pure [RelativeTime] classifier.
  *
  * The threshold ladder is not re-implemented here: [short] delegates to [RelativeTime.classify]
  * (the single source of truth) and only maps the returned [RelativeTimeUnit] rung to its
  * localized [RelativeTimeStrings] template, so a future/clock-skewed instant, the exact rung
  * boundaries and the `Long`-arithmetic overflow safety are all inherited rather than duplicated.
  *
- * Faithful to the iOS `RelativeTimeFormatter` short form (`maintenant / Nmin / Nh / Nj / Nsem`),
- * with the three-months-or-older rung falling back to the locale-aware absolute date (the year
- * shown only when it differs from the reference year, matching `CallTimeLabel`).
+ * Mirrors the iOS `RelativeTimeFormatter` short form (`25sec / 43min / 12h / 2j / 12sem /
+ * 11mois / 1an`): one number and one unit at every age, never a "now" word nor an absolute date.
  */
 object RelativeTimeFormat {
 
     /**
-     * A compact label for [epochMillis] as of [referenceMillis], using [zone]/[locale] for the
-     * absolute-date fallback and [strings] for the localized rung wording.
+     * A compact label for [epochMillis] as of [referenceMillis], using [locale] for the digits
+     * and [strings] for the localized rung wording. [zone] no longer decides anything since the
+     * ladder has no absolute-date rung; it stays in the signature its callers already pass.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun short(
         epochMillis: Long,
         referenceMillis: Long,
@@ -49,15 +51,14 @@ object RelativeTimeFormat {
         locale: Locale,
         strings: RelativeTimeStrings,
     ): String = when (val unit = RelativeTime.classify(epochMillis, referenceMillis)) {
-        RelativeTimeUnit.Now -> strings.now
         is RelativeTimeUnit.Seconds -> format(strings.secondsAgo, unit.value, locale)
         is RelativeTimeUnit.Minutes -> format(strings.minutesAgo, unit.value, locale)
         is RelativeTimeUnit.Hours -> format(strings.hoursAgo, unit.value, locale)
         is RelativeTimeUnit.Days -> format(strings.daysAgo, unit.value, locale)
         is RelativeTimeUnit.Weeks -> format(strings.weeksAgo, unit.value, locale)
         is RelativeTimeUnit.Months -> format(strings.monthsAgo, unit.value, locale)
-        is RelativeTimeUnit.AbsoluteDate ->
-            formatAbsoluteDate(unit.epochMillis, referenceMillis, zone, locale)
+        is RelativeTimeUnit.Years ->
+            format(if (unit.value == 1) strings.yearAgo else strings.yearsAgo, unit.value, locale)
     }
 
     private fun format(template: String, value: Int, locale: Locale): String =

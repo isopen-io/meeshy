@@ -97,14 +97,38 @@ final class PostDetailSheetRoutingTests: XCTestCase {
         XCTAssertEqual(router.path, [.settings])
     }
 
-    func test_aRepostOpenedFromTheSheet_replacesIt_afterItLeaves() async {
+    /// #24213 — un post ouvert DEPUIS la feuille d'un post (repost, lien, notification) remplace son contenu
+    /// sur place : une seule feuille, donc rien ne se croise, et plus d'attente du départ (≈ 630 ms mesurés).
+    func test_aRepostOpenedFromTheSheet_replacesItInPlace() {
         let router = makeRouter()
         router.push(.postDetail("p1"))
+        var closings = 0
+        let watch = router.$presentedPost.dropFirst().filter { $0 == nil }.sink { _ in closings += 1 }
+        defer { watch.cancel() }
 
         router.push(.postDetail("repost"))
 
+        XCTAssertEqual(router.presentedPost?.postId, "repost")
+        XCTAssertEqual(closings, 0, "la feuille ne se referme pas pour se rouvrir")
+    }
+
+    /// #24213 — un lien de post ne fait pas refermer la feuille ouverte par la racine avant d'arriver :
+    /// `push(.postDetail)` dégage lui-même ce qui doit l'être, et la feuille d'un post se remplace sur place.
+    func test_aPostLink_clearsItsOwnWay_otherLinksAreClearedByTheRoot() {
+        XCTAssertFalse(Router.rootClearsSurfaces(before: .postDetail(postId: "p1")))
+        XCTAssertTrue(Router.rootClearsSurfaces(before: .reel(postId: "r1")))
+        XCTAssertTrue(Router.rootClearsSurfaces(before: .storyDetail(postId: "s1")))
+    }
+
+    func test_aPostOpenedFromTheSheet_underAProfileSheet_stillWaitsForItsDeparture() async {
+        let router = makeRouter()
+        router.push(.postDetail("p1"))
+        router.deepLinkProfileUser = ProfileSheetUser(userId: "u1", username: "u1")
+
+        router.push(.postDetail("p2"))
+
         XCTAssertNil(router.presentedPost, "deux feuilles ne se croisent pas")
-        await awaitPresentedPost(router, id: "repost")
+        await awaitPresentedPost(router, id: "p2")
     }
 
     // MARK: - Une feuille racine déjà ouverte passe la main

@@ -26,54 +26,15 @@ struct IncomingCallView: View {
     /// état local de l'écran, rien n'en part au pair avant la réponse.
     @State private var preAnswer = IncomingPreAnswer()
 
-    /// Le micro coupé dans la barre d'avant le décroché se pose juste après la
-    /// réponse, par le même chemin que la pilule : la piste qui naît pendant la
-    /// connexion respecte la coupure (#8434). Sans effet si la réponse n'est
-    /// pas partie (micro refusé, appel déjà fini).
-    private func applyMicrophoneChoice() {
-        guard preAnswer.answersMuted, !callManager.isMuted, callManager.callState == .connecting else { return }
-        callManager.toggleMute()
-    }
-
-    /// Tranche les permissions AVANT de laisser `CallManager` répondre.
-    ///
-    /// Ce chemin (bannière in-app, app au premier plan) est le seul où l'on
-    /// peut demander avant l'acceptation — sur le chemin CallKit l'UI système
-    /// répond pour nous et `CallManager.answerCall()` porte la garde de repli.
-    /// Micro refusé ⇒ on ne répond pas et on raccroche : un appel accepté sans
-    /// micro se connecte muet, l'appelant parlant dans le vide.
-    /// Caméra refusée ⇒ on répond quand même, en audio (dégradation gérée en aval).
+    /// Décrocher passe par le site unique partagé avec la bannière d'appel (#23183).
     private func acceptCall() {
-        Task { @MainActor in
-            guard await MediaPermissionCoordinator.ensureMicrophone() else {
-                callManager.endCall()
-                return
-            }
-            switch preAnswer.route(isVideoCall: callManager.isVideoEnabled) {
-            case .asOffered:
-                if callManager.isVideoEnabled {
-                    await MediaPermissionCoordinator.ensureCamera(announcesRefusal: false)
-                }
-                callManager.answerCall()
-            case .withoutVideo:
-                CallAnswerWithoutVideo(call: callManager).answer()
-            }
-            applyMicrophoneChoice()
-        }
+        IncomingCallAnswer.answer(callManager, choice: preAnswer)
     }
 
-    /// « Répondre sans vidéo » (OPUS-5) : même garde micro qu'Accepter, mais
-    /// la caméra n'est pas demandée et `CallManager` la retire avant de
-    /// répondre — aucune image ne part au pair.
+    /// « Répondre sans vidéo » (OPUS-5) : la caméra n'est pas demandée et `CallManager` la
+    /// retire avant de répondre — aucune image ne part au pair.
     private func acceptCallWithoutVideo() {
-        Task { @MainActor in
-            guard await MediaPermissionCoordinator.ensureMicrophone() else {
-                callManager.endCall()
-                return
-            }
-            CallAnswerWithoutVideo(call: callManager).answer()
-            applyMicrophoneChoice()
-        }
+        IncomingCallAnswer.answer(callManager, choice: preAnswer, withoutVideo: true)
     }
 
     private var layout: IncomingCallLayout {
@@ -373,15 +334,10 @@ struct IncomingCallView: View {
                 )
                 .frame(width: size.width, height: size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                // Loi 4 — le liseré de MA vignette porte MA couleur, la même
-                // que ma tuile de groupe et mes sous-titres ; la plaque dit
-                // « Vous » comme ma tuile de groupe.
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(selfTileStroke, lineWidth: CallSelfTileStroke.lineWidth)
-                )
+                // #24304 — aucun contour : l'ombre de sa bordure la détache ; la
+                // plaque dit « Vous » comme ma tuile de groupe.
                 .overlay(alignment: .bottom) { selfTileNameplate }
-                .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
+                .modifier(CallFrameEdgeShadow())
                 .padding(.trailing, MeeshySpacing.md)
                 .accessibilityElement()
                 .accessibilityLabel(String(localized: "call.incoming.selfPreview.label", defaultValue: "Votre caméra, non envoyée avant de décrocher", bundle: .main))
@@ -389,10 +345,6 @@ struct IncomingCallView: View {
             }
         }
         .animation(.easeInOut(duration: IncomingCallChoices.selfPreviewFadeDuration(reduceMotion: reduceMotion)), value: shows)
-    }
-
-    private var selfTileStroke: Color {
-        CallSelfTileStroke.color(forKey: IncomingCallChoices.selfColorKey(userId: AuthManager.shared.currentUser?.id))
     }
 
     private var selfTileNameplate: some View {

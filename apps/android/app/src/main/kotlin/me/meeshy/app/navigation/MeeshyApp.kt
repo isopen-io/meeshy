@@ -17,8 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -26,20 +26,19 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import androidx.navigation.NavHostController
 import me.meeshy.app.auth.AuthViewModel
 import me.meeshy.app.auth.LoggingOutVeil
 import me.meeshy.app.auth.guest.GuestSessionEndViewModel
 import me.meeshy.app.auth.guest.GuestSessionEndedScreen
-import me.meeshy.app.calls.CallHeaderNamesViewModel
+import me.meeshy.app.calls.CallBannerReduction
+import me.meeshy.app.calls.CallInAppBannerRule
+import me.meeshy.app.calls.IncomingCallBanner
 import me.meeshy.app.calls.CallKeepScreenOn
-import me.meeshy.app.calls.CallPill
-import me.meeshy.app.calls.CallScreenShareViewModel
 import me.meeshy.app.calls.CallPillPresenter
+import me.meeshy.app.calls.CallRecordingConsentAwayHost
 import me.meeshy.app.calls.CallStatus
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.IncomingCallViewModel
-import me.meeshy.app.calls.rememberCallHeaderNames
 import me.meeshy.app.chat.ChatViewModel
 import me.meeshy.app.feed.PostDetailViewModel
 import me.meeshy.app.onboarding.OnboardingViewModel
@@ -63,7 +62,7 @@ import me.meeshy.app.upgrade.UpgradeGateHost
 import me.meeshy.app.upgrade.UpgradeRequiredViewModel
 import me.meeshy.sdk.chrome.FloatingButtonPositionStore
 import me.meeshy.sdk.model.call.CallLinkRequest
-import me.meeshy.sdk.model.call.screenshare.CallScreenSharePhase
+import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.rootnav.RootRoute
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -89,34 +88,34 @@ fun MeeshyApp(
     val navController = rememberNavController()
     val navigator = rememberAppNavigator(navController)
     SheetReturnEffect(navController)
-    val authViewModel: AuthViewModel = hiltViewModel()
-    val incomingCallViewModel: IncomingCallViewModel = hiltViewModel()
+    val authViewModel: AuthViewModel = rememberActivityViewModel()
+    val incomingCallViewModel: IncomingCallViewModel = rememberActivityViewModel()
     // Hoisted to the MeeshyApp root → resolved against the Activity's ViewModelStore
     // (like [authViewModel] above), NOT the CALL destination's back-stack entry. This
     // is what lets the call survive minimisation: leaving the CALL screen clears only
     // that entry's store, never this Activity-scoped instance, so the WebRTC session
     // and every collector in [CallViewModel] stay alive while the conversation shows.
-    val callViewModel: CallViewModel = hiltViewModel()
-    val deepLinkHost: DeepLinkHostViewModel = hiltViewModel()
+    val callViewModel: CallViewModel = rememberActivityViewModel()
+    val deepLinkHost: DeepLinkHostViewModel = rememberActivityViewModel()
     // Ne collecte QUE la reference : les StateFlow eux-memes (badges, avatar) sont
     // lus a l'interieur de [MeeshyFloatingChrome], pas ici — sinon toute variation
     // d'un badge invaliderait TOUT MeeshyApp, y compris le lambda `builder` du
     // NavHost ci-dessous, qui perdrait alors son identite et reconstruirait le
     // graphe de navigation entier a chaque notification.
-    val chromeViewModel: ChromeViewModel = hiltViewModel()
-    val extensions = hiltViewModel<AppExtensionsViewModel>().extensions
-    val rootSession: RootSessionViewModel = hiltViewModel()
+    val chromeViewModel: ChromeViewModel = rememberActivityViewModel()
+    val extensions = rememberActivityViewModel<AppExtensionsViewModel>().extensions
+    val rootSession: RootSessionViewModel = rememberActivityViewModel()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     // La passerelle a terminé la session d'un invité de lien : l'appareil est déjà purgé, la racine retombe sur la
     // connexion (état aligné ci-dessous) et l'écran de fin dit pourquoi, à la place du fil.
-    val guestEndViewModel: GuestSessionEndViewModel = hiltViewModel()
+    val guestEndViewModel: GuestSessionEndViewModel = rememberActivityViewModel()
     val guestEnded by guestEndViewModel.ended.collectAsStateWithLifecycle()
     LaunchedEffect(guestEnded) {
         if (guestEnded != null) authViewModel.onExternalSessionOpened()
     }
     // Ce binaire est sous le plancher de version (426 REST ou `error` socket) : l'écran « Mettre à jour Meeshy » couvre TOUTE
     // la racine, sans sortie, et rien dessous n'est plus lu par TalkBack ni touché ([UpgradeGateHost], #13954).
-    val upgradeViewModel: UpgradeRequiredViewModel = hiltViewModel()
+    val upgradeViewModel: UpgradeRequiredViewModel = rememberActivityViewModel()
     val upgradeRequirement by upgradeViewModel.requirement.collectAsStateWithLifecycle()
     // Seule la PHASE de l'appel est lue ici : l'etat complet change chaque seconde (le chrono),
     // et le lire a la racine recomposerait MeeshyApp et redonnerait au `builder` du NavHost une
@@ -142,7 +141,7 @@ fun MeeshyApp(
     val currentRoute = navBackStack?.destination?.route
     // Le calque d'accueil recouvre le contenu et le chrome flottant (iOS `onboardingPresence.isPresented`) : seule la
     // BOOLÉENNE est lue ici, la racine ne se recompose pas à chaque carte.
-    val onboardingViewModel: OnboardingViewModel = hiltViewModel()
+    val onboardingViewModel: OnboardingViewModel = rememberActivityViewModel()
     val onboardingPresented by remember(onboardingViewModel) {
         onboardingViewModel.state.map { it.isPresented }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = onboardingViewModel.isPresented)
@@ -188,25 +187,38 @@ fun MeeshyApp(
         onWarmDeepLinkHandled()
     }
 
-    // App-level ring: a foreground `call:initiated` socket offer navigates into the
-    // incoming-call screen (the Android analogue of iOS CallManager.shared observed
-    // at RootView). Reads the live destination per offer so a second offer mid-call
-    // yields no route (call-waiting stays with CallViewModel's banner).
+    // App-level ring: a foreground `call:initiated` socket offer rings in the big in-app
+    // banner (#23185, iOS CallManager.shared observed at RootView). Reads the live
+    // destination and call status per offer so a second offer mid-call yields no route
+    // (call-waiting stays with CallViewModel's banner) — LaunchRouter.incomingOfferLanding.
     // Une session fermée par le serveur (révoquée, expirée) se ferme dans le SDK (`SessionRevocationCenter`) ;
     // SessionRevocationOverlay aligne la racine et explique pourquoi.
+    // #23185 — la bannière rangée (geste vers le haut) laisse l'appel sonner dans le bandeau.
+    var bannerStowed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         incomingCallViewModel.incomingOffers.collect { offer ->
-            LaunchRouter.routeIncomingSocketOffer(offer, navController.currentDestination?.route)
-                ?.let { navController.navigateSingleTop(it) }
+            // #23185 — au premier plan l'appel sonne dans la grande bannière (iOS) : l'écran d'en dessous reste utilisable.
+            when (val landing = LaunchRouter.incomingOfferLanding(offer, navController.currentDestination?.route, callViewModel.state.value.status)) {
+                is IncomingOfferLanding.Banner -> {
+                    bannerStowed = false
+                    callViewModel.start(landing.config)
+                }
+                is IncomingOfferLanding.Screen -> navController.navigateSingleTop(landing.route)
+                IncomingOfferLanding.Stay -> Unit
+            }
         }
     }
+    LaunchedEffect(callStatus) { if (callStatus != CallStatus.INCOMING) bannerStowed = false }
 
     CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
     var callVignette by rememberSaveable { mutableStateOf(false) }
-    val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen)
+    // #24472 — la taille de la vignette tient d'une réduction à l'autre (iOS `CallManager.bubbleSizeTier`).
+    var callVignetteTier by rememberSaveable { mutableStateOf(CallVignetteTier.SMALL) }
+    val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen) ||
+        CallInAppBannerRule.showsStowedPill(callStatus, onCallScreen, bannerStowed)
     LaunchedEffect(callReduced) { if (!callReduced) callVignette = false }
     ProvideViewerCallPill(callViewModel, navController, shown = callReduced && !callVignette) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -232,6 +244,7 @@ fun MeeshyApp(
                         callViewModel = callViewModel,
                         navController = navController,
                         onCollapse = { callVignette = true },
+                        onRingingTap = { bannerStowed = false },
                     )
                     // Le mini-lecteur audio (iOS `MiniAudioPlayerBar`) se range SOUS la pastille d'appel et pousse la destination.
                     MediaTopBarSlot(navController, navigator, callPillShown = showsCallPill, screenCoversChrome = onCallScreen)
@@ -322,8 +335,24 @@ fun MeeshyApp(
 
         ArrivalCelebrationHost()
 
+        // #23185 — la grande bannière de l'appel qui sonne : décroche en place (audio ⇒ bandeau, vidéo ⇒ vignette),
+        // glissé vers le bas ⇒ décroche en plein écran, vers le haut ⇒ range sans refuser.
+        IncomingCallBanner(
+            viewModel = callViewModel,
+            shown = CallInAppBannerRule.showsBanner(callStatus, onCallScreen, bannerStowed),
+            onAnswered = { reduction -> callVignette = reduction == CallBannerReduction.Vignette },
+            onOpenFullScreen = { navController.navigateSingleTop(CallRoute.reopen(callViewModel.activeConfig)) },
+            onStow = { bannerStowed = true },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
         // #19701 — la vignette de l'appel réduit, au-dessus de la navigation, des bannières et des calques de l'app.
-        if (callReduced && callVignette) MinimizedCallVignette(callViewModel, navController)
+        if (callReduced && callVignette) MinimizedCallVignette(callViewModel, navController, callVignetteTier, onTierChange = { callVignetteTier = it })
+
+        // #24265 — la demande d'enregistrement quand l'appel n'est pas en grand : feuille ici, notification en arrière-plan.
+        val callParticipantNames by remember(callViewModel) { callViewModel.state.map { it.participantNames }.distinctUntilChanged() }
+            .collectAsStateWithLifecycle(initialValue = callViewModel.state.value.participantNames)
+        CallRecordingConsentAwayHost(callReduced = callReduced, participantNames = callParticipantNames)
 
         // Dernier calque du chrome, au-dessus de tout sauf du rideau de démarrage (iOS `.onboardingHost`).
         OnboardingHost(
@@ -361,40 +390,4 @@ fun MeeshyApp(
     }
     }
     }
-}
-
-
-/** La pastille d'appel reduit : seule a lire l'etat VIVANT (chrono compris), elle seule se recompose chaque seconde. */
-@Composable
-internal fun MinimizedCallPill(
-    callViewModel: CallViewModel,
-    navController: NavHostController,
-    modifier: Modifier = Modifier,
-    onCollapse: (() -> Unit)? = null,
-    screenShare: CallScreenShareViewModel = hiltViewModel(),
-    namesSource: CallHeaderNamesViewModel = hiltViewModel(),
-) {
-    val headerNames by rememberCallHeaderNames(callViewModel.activeConfig.conversationId, namesSource)
-    val callState by callViewModel.state.collectAsStateWithLifecycle()
-    val callPeerVisual by callViewModel.peerVisual.collectAsStateWithLifecycle()
-    val share by screenShare.state.collectAsStateWithLifecycle()
-    CallPill(
-        state = callState,
-        peerAvatarUrl = callPeerVisual.avatarUrl,
-        peerUserId = callViewModel.activeConfig.peerId,
-        names = headerNames,
-        onClick = {
-            navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) {
-                launchSingleTop = true
-            }
-        },
-        onToggleMute = callViewModel::toggleMute,
-        onToggleSpeaker = callViewModel::toggleSpeaker,
-        onHangUp = callViewModel::hangUp,
-        modifier = modifier,
-        isScreenSharing = share.phase == CallScreenSharePhase.Sharing,
-        onStopScreenShare = screenShare::stop,
-        reduceMotion = FeedOverlayTransition.reduceMotion,
-        onCollapse = onCollapse,
-    )
 }

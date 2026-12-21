@@ -374,7 +374,6 @@ struct GalleryScenePlayPause: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onToggle()
         } label: {
             Image(systemName: isPlaying ? "pause.fill" : "play.fill")

@@ -54,7 +54,7 @@ internal fun ConversationRowPreviewLine(
     primaryAccent: Color,
     modifier: Modifier = Modifier,
 ) {
-    val bodySmall = MaterialTheme.typography.bodySmall.copy(fontSize = LentilleMetrics.Line2.size)
+    val bodySmall = MaterialTheme.typography.bodySmall.copy(fontSize = LentilleMetrics.Line2.size, lineHeight = ConversationRowMetrics.line2LineHeight)
     val textSecondary = MeeshyTheme.tokens.textSecondary
     val textMuted = MeeshyTheme.tokens.textSecondary.copy(alpha = 0.65f)
     val standardColor = if (preview.isAccent) primaryAccent else textSecondary

@@ -43,7 +43,7 @@ class BubbleAfterReadFooterTest {
         compose.waitForIdle()
     }
 
-    private val countdown = hasContentDescription("Ephemeral message, expires in", substring = true)
+    private val countdown = hasContentDescription("Ephemeral message, disappears in", substring = true)
 
     private fun assertAfterReadFooter() {
         compose.onAllNodesWithTag(FLAME_EYE_GLYPH_TAG, useUnmergedTree = true).assertCountEquals(1)

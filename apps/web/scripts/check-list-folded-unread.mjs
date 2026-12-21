@@ -34,6 +34,7 @@
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { revealRow } from './lib/reveal-row.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -126,6 +127,7 @@ check(travailLabel === 'Travail', `la section porte le nom de la catégorie (${t
 check((await page.$('[data-section="category:cat-travail"] [data-row="c-annonces"]')) !== null, 'c-annonces est rangée dans « Travail »');
 
 // ------------------------------------------- 6. un vrai bouton, partout
+await auRepos(page);
 const toggles = await page.$$eval('[data-section-toggle]', (els) =>
   els.map((el) => ({
     id: el.getAttribute('data-section-toggle'),

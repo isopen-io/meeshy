@@ -198,8 +198,20 @@ class CommunityRepository @Inject constructor(
     suspend fun checkIdentifier(identifier: String): NetworkResult<IdentifierAvailability> =
         apiCall { communityApi.checkIdentifier(identifier) }
 
-    suspend fun getConversations(communityId: String): NetworkResult<List<ApiConversation>> =
-        apiCall { communityApi.getConversations(communityId) }
+    suspend fun getConversations(
+        communityId: String,
+        offset: Int = 0,
+        limit: Int = 20,
+    ): NetworkResult<List<ApiConversation>> =
+        apiCall { communityApi.getConversations(communityId, offset, limit) }
+
+    /** [getConversations] avec `pagination`, pour la page suivante des conversations du détail (#13251). */
+    suspend fun getConversationsPaged(
+        communityId: String,
+        offset: Int = 0,
+        limit: Int = 20,
+    ): NetworkResult<PagedResult<List<ApiConversation>>> =
+        pagedApiCall { communityApi.getConversations(communityId, offset, limit) }
 
     suspend fun addConversation(
         communityId: String,

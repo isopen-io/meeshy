@@ -46,7 +46,6 @@ struct MediaCaptionTranslationRow: View {
         case .translate:
             HStack(spacing: 6) {
                 Button {
-                    HapticFeedback.light()
                     onOpenTranslations()
                 } label: {
                     Image(systemName: "translate")

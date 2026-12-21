@@ -14,6 +14,8 @@ import kotlinx.coroutines.SupervisorJob
 import me.meeshy.sdk.media.CaptureGallery
 import me.meeshy.sdk.media.CaptureSavePolicyStore
 import me.meeshy.sdk.media.DataStoreCaptureSavePolicyStore
+import me.meeshy.sdk.media.DataStoreGalleryAutoSaveStore
+import me.meeshy.sdk.media.GalleryAutoSaveStore
 import me.meeshy.sdk.media.DataStoreOutgoingPhotoLocationStore
 import me.meeshy.sdk.media.MediaStoreCaptureGallery
 import me.meeshy.sdk.media.OutgoingPhotoLocationStore
@@ -45,5 +47,15 @@ internal object CaptureSavePolicyModule {
             context.preferencesDataStoreFile("meeshy_outgoing_photo_location")
         }
         return DataStoreOutgoingPhotoLocationStore(dataStore, scope)
+    }
+
+    @Provides
+    @Singleton
+    fun providesGalleryAutoSaveStore(@ApplicationContext context: Context): GalleryAutoSaveStore {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) {
+            context.preferencesDataStoreFile("meeshy_gallery_autosave")
+        }
+        return DataStoreGalleryAutoSaveStore(dataStore, scope)
     }
 }

@@ -21,10 +21,14 @@ jest.mock('../../../middleware/validation', () => ({
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: jest.fn().mockReturnValue({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({ checkLimit: jest.fn<any>().mockResolvedValue(true), destroy: jest.fn() })),
-  SOCKET_RATE_LIMITS: { MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' } },
-}));
+// #22036 — double de module ENTIER : vraie table des budgets + port complet.
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: () => true },
+  });
+});
 
 import { PostReactionHandler } from '../../../socketio/handlers/PostReactionHandler';
 import { validateSocketEvent } from '../../../middleware/validation';

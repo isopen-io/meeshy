@@ -268,7 +268,7 @@ describe('voiceAnalysisRoutes', () => {
       );
     });
 
-    it('returns 500 when analyzeAttachment throws', async () => {
+    it('rend 500 SANS le texte de l’exception quand analyzeAttachment lève (#24770)', async () => {
       mockAnalyzeAttachment.mockRejectedValueOnce(new Error('ZMQ timeout'));
 
       const response = await app.inject({
@@ -281,7 +281,10 @@ describe('voiceAnalysisRoutes', () => {
       expect(response.statusCode).toBe(500);
       const body = response.json();
       expect(body.success).toBe(false);
-      expect(body.error).toBe('ZMQ timeout');
+      expect(body.error).toBe('Voice analysis failed');
+      // #24770 — la sentinelle ne part NULLE PART dans la charge, pas
+      // seulement hors de `error` : l'enveloppe porte aussi `message`.
+      expect(response.body).not.toContain('ZMQ timeout');
     });
   });
 
@@ -392,7 +395,7 @@ describe('voiceAnalysisRoutes', () => {
       ]);
     });
 
-    it('returns 500 when analyzeAttachmentsBatch throws', async () => {
+    it('rend 500 SANS le texte de l’exception quand analyzeAttachmentsBatch lève (#24770)', async () => {
       mockAnalyzeAttachmentsBatch.mockRejectedValueOnce(new Error('batch failed'));
 
       const response = await app.inject({
@@ -405,7 +408,10 @@ describe('voiceAnalysisRoutes', () => {
       expect(response.statusCode).toBe(500);
       const body = response.json();
       expect(body.success).toBe(false);
-      expect(body.error).toBe('batch failed');
+      expect(body.error).toBe('Batch voice analysis failed');
+      // #24770 — la sentinelle ne part NULLE PART dans la charge, pas
+      // seulement hors de `error` : l'enveloppe porte aussi `message`.
+      expect(response.body).not.toContain('batch failed');
     });
 
     it('allows exactly 50 attachments (boundary)', async () => {
@@ -492,7 +498,7 @@ describe('voiceAnalysisRoutes', () => {
       expect(mockGetAttachmentAnalysis).toHaveBeenCalledWith(ATTACHMENT_ID);
     });
 
-    it('returns 500 when getAttachmentAnalysis throws', async () => {
+    it('rend 500 SANS le texte de l’exception quand getAttachmentAnalysis lève (#24770)', async () => {
       mockGetAttachmentAnalysis.mockRejectedValueOnce(new Error('DB read error'));
 
       const response = await app.inject({
@@ -504,7 +510,10 @@ describe('voiceAnalysisRoutes', () => {
       expect(response.statusCode).toBe(500);
       const body = response.json();
       expect(body.success).toBe(false);
-      expect(body.error).toBe('DB read error');
+      expect(body.error).toBe('Failed to retrieve analysis');
+      // #24770 — la sentinelle ne part NULLE PART dans la charge, pas
+      // seulement hors de `error` : l'enveloppe porte aussi `message`.
+      expect(response.body).not.toContain('DB read error');
     });
   });
 
@@ -566,7 +575,7 @@ describe('voiceAnalysisRoutes', () => {
       );
     });
 
-    it('returns 500 when analyzeVoiceProfile throws', async () => {
+    it('rend 500 SANS le texte de l’exception quand analyzeVoiceProfile lève (#24770)', async () => {
       mockAnalyzeVoiceProfile.mockRejectedValueOnce(new Error('voice model unavailable'));
 
       const response = await app.inject({
@@ -579,7 +588,10 @@ describe('voiceAnalysisRoutes', () => {
       expect(response.statusCode).toBe(500);
       const body = response.json();
       expect(body.success).toBe(false);
-      expect(body.error).toBe('voice model unavailable');
+      expect(body.error).toBe('Voice profile analysis failed');
+      // #24770 — la sentinelle ne part NULLE PART dans la charge, pas
+      // seulement hors de `error` : l'enveloppe porte aussi `message`.
+      expect(response.body).not.toContain('voice model unavailable');
     });
   });
 
@@ -644,7 +656,7 @@ describe('voiceAnalysisRoutes', () => {
       expect(mockGetVoiceProfileAnalysis).toHaveBeenCalledWith(USER_ID);
     });
 
-    it('returns 500 when getVoiceProfileAnalysis throws', async () => {
+    it('rend 500 SANS le texte de l’exception quand getVoiceProfileAnalysis lève (#24770)', async () => {
       mockGetVoiceProfileAnalysis.mockRejectedValueOnce(new Error('profile read failed'));
 
       const response = await app.inject({
@@ -656,7 +668,10 @@ describe('voiceAnalysisRoutes', () => {
       expect(response.statusCode).toBe(500);
       const body = response.json();
       expect(body.success).toBe(false);
-      expect(body.error).toBe('profile read failed');
+      expect(body.error).toBe('Failed to retrieve profile analysis');
+      // #24770 — la sentinelle ne part NULLE PART dans la charge, pas
+      // seulement hors de `error` : l'enveloppe porte aussi `message`.
+      expect(response.body).not.toContain('profile read failed');
     });
   });
 

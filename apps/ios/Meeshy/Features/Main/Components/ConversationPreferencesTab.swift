@@ -207,8 +207,7 @@ struct ConversationPreferencesTab: View {
             .buttonStyle(.plain)
             .sheet(isPresented: $showAppearanceSheet) {
                 ConversationAppearanceSheet(
-                    conversationId: conversation.id,
-                    initial: conversation.userState.appearance,
+                    conversation: conversation,
                     accentColor: conversation.colorPalette.primary
                 )
                 .presentationDetents([.large])
@@ -424,7 +423,6 @@ struct ConversationPreferencesTab: View {
             case .obsoleted:
                 dismiss()
             case .refused(let refusal):
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(refusal.message)
             case .absent:
                 FeedbackToastManager.shared.showError(ConversationObsolescence.failureMessage)

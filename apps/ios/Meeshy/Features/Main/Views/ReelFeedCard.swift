@@ -258,7 +258,7 @@ struct ReelFeedCard: View, Equatable {
         .onReceive(ReelFeedSoundIntent.shared.$audioTrackPresence) { soundTrackPresence = $0 }
         .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { viewer in openViewer(viewer) }
         .fullScreenCover(item: $reelCardFullscreenPlace) { item in
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,
@@ -381,7 +381,6 @@ struct ReelFeedCard: View, Equatable {
                 HStack {
                     ReelFeedSoundButton(isSoundAudible: isSoundAudible) {
                         ReelFeedSoundIntent.shared.toggleSound()
-                        HapticFeedback.light()
                     }
                     .padding(MeeshySpacing.smPlus)
                     Spacer()
@@ -602,7 +601,6 @@ struct ReelFeedCard: View, Equatable {
     private var moreOptionsMenuContent: some View {
         Button {
             onTapGlyph()
-            HapticFeedback.light()
         } label: {
             Label(String(localized: "feed.post.open", defaultValue: "Ouvrir", bundle: .main), systemImage: "arrow.up.right.square")
         }
@@ -617,7 +615,6 @@ struct ReelFeedCard: View, Equatable {
         if !PendingPublicationMarker.isPending(postId: post.id) {
             Button {
                 onShare(post.id)
-                HapticFeedback.light()
             } label: {
                 Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
             }
@@ -628,6 +625,7 @@ struct ReelFeedCard: View, Equatable {
                     Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: "arrow.down.to.line")
                 }
             }
+            KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post, coordinator: mediaSaveCoordinator))
             ImagerMenuButton(action: PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator))
             if PublicationViewersAccess.mayList(postType: post.type, isAuthor: isAuthor, viewerRole: AuthManager.shared.currentUser?.role) {
                 PublicationViewersMenuButton { showViewersSheet = true }
@@ -635,7 +633,6 @@ struct ReelFeedCard: View, Equatable {
             if let onPin {
                 Button {
                     onPin(post.id)
-                    HapticFeedback.light()
                 } label: {
                     Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
                 }
@@ -643,7 +640,6 @@ struct ReelFeedCard: View, Equatable {
             if let onEdit {
                 Button {
                     onEdit(post)
-                    HapticFeedback.light()
                 } label: {
                     Label(String(localized: "feed.post.edit", defaultValue: "Modifier", bundle: .main), systemImage: "pencil")
                 }
@@ -657,7 +653,6 @@ struct ReelFeedCard: View, Equatable {
             Divider()
             Button(role: .destructive) {
                 onReport(post.id)
-                HapticFeedback.medium()
             } label: {
                 Label(String(localized: "feed.post.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
             }
@@ -702,7 +697,6 @@ struct ReelFeedCard: View, Equatable {
     private var likeButton: some View {
         Button {
             onLike(post.id)
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 actionGlyph(outline: "heart", filled: "heart.fill", tint: MeeshyColors.error, participated: isLiked)
@@ -730,7 +724,6 @@ struct ReelFeedCard: View, Equatable {
     private func reelButton(outline: String, filled: String, tint: Color, count: Int, label: String, hint: String? = nil, participated: Bool = false, action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 actionGlyph(outline: outline, filled: filled, tint: tint, participated: participated)

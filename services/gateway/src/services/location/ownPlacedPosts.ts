@@ -60,8 +60,8 @@ export function ownPlacedGeoPoint(post: OwnPlacedPost): GeoPoint {
 
 const cellOf = (value: number, step: number) => Number((Math.round(value / step) * step).toFixed(6));
 
-const typeKey = (type: string): 'post' | 'reel' | 'story' | null =>
-  type === 'POST' ? 'post' : type === 'REEL' ? 'reel' : type === 'STORY' ? 'story' : null;
+const typeKey = (type: string): 'post' | 'reel' | 'story' | 'status' | null =>
+  type === 'POST' ? 'post' : type === 'REEL' ? 'reel' : type === 'STORY' ? 'story' : type === 'STATUS' ? 'status' : null;
 
 /** Ajoute les publications de l'auteur aux cellules de la grille, au même pas que l'agrégation. */
 export function withOwnPlacedPosts(

@@ -1,7 +1,6 @@
 package me.meeshy.app.chat.share
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,17 +28,25 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.mediacache.ByteSizeFormatter
 import me.meeshy.sdk.model.share.ShareGrouping
 import me.meeshy.sdk.model.share.ShareLimits
 import me.meeshy.sdk.model.share.ShareSendBarState
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyAdaptiveColors
 import me.meeshy.ui.theme.MeeshyPalette
@@ -189,29 +195,28 @@ private fun ShareGroupingPicker(grouping: ShareGrouping, onChange: (ShareGroupin
 private fun ShareSendButton(button: ShareSendBarState.Button, accentColor: Color, onSend: () -> Unit) {
     val label = sendLabel(button.label)
     val spoken = stringResource(R.string.share_button_a11y, button.recipientCount)
-    val fill = if (button.enabled) accentColor else MeeshyTheme.tokens.textMuted.copy(alpha = 0.4f)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .clickable(enabled = button.enabled, role = Role.Button, onClick = onSend)
-            .testTag(ShareSendBarState.SEND_TEST_ID)
-            .semantics(mergeDescendants = true) {
-                contentDescription = spoken
-                if (!button.enabled) disabled()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
-        )
-    }
+    MeeshyButton(
+        title = label,
+        onClick = onSend,
+        kind = MeeshyButtonKind.Accent,
+        tint = accentColor,
+        width = MeeshyButtonWidth.Fill,
+        enabled = button.enabled,
+        modifier = Modifier.clearAndSetSemantics {
+            testTag = ShareSendBarState.SEND_TEST_ID
+            contentDescription = spoken
+            text = AnnotatedString(label)
+            role = Role.Button
+            if (button.enabled) {
+                onClick {
+                    onSend()
+                    true
+                }
+            } else {
+                disabled()
+            }
+        },
+    )
 }
 
 @Composable

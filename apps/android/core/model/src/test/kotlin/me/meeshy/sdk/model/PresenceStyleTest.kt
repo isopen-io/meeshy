@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.avatar.AvatarBadgeLayout
 import me.meeshy.sdk.model.avatar.AvatarDotTone
 import me.meeshy.sdk.model.avatar.AvatarPresenceDot
 import me.meeshy.sdk.model.avatar.ConversationHere
@@ -14,9 +15,15 @@ class PresenceStyleTest {
     private val online = AvatarPresenceDot.Presence(PresenceState.ONLINE)
 
     @Test
-    fun `le diametre suit 26 pour cent de l'avatar et 30 pour cent pour ici`() {
-        assertThat(PresenceStyle.dotDiameter(online, 100f)).isWithin(0.001f).of(26f)
-        assertThat(PresenceStyle.dotDiameter(AvatarPresenceDot.Here, 100f)).isWithin(0.001f).of(30f)
+    fun `le diametre suit 26 pour cent de l'empreinte et 30 pour cent pour ici, jusqu'au genou de la loi`() {
+        assertThat(PresenceStyle.dotDiameter(online, 52f)).isWithin(0.001f).of(13.52f)
+        assertThat(PresenceStyle.dotDiameter(AvatarPresenceDot.Here, 52f)).isWithin(0.001f).of(15.6f)
+    }
+
+    @Test
+    fun `au-dela du genou un grand avatar ne porte pas un point geant`() {
+        assertThat(PresenceStyle.dotDiameter(online, 88f)).isWithin(0.001f).of(18.304f)
+        assertThat(PresenceStyle.dotDiameter(online, 100f)).isLessThan(26f)
     }
 
     @Test
@@ -28,23 +35,17 @@ class PresenceStyleTest {
     @Test
     fun `le centre du point tombe sur le cercle de l'avatar a 45 degres`() {
         val avatar = 48f
-        val diameter = PresenceStyle.dotDiameter(online, avatar)
-        val shift = AvatarPresenceDot.centerOffset(avatar, avatar, diameter)
-        val centerX = avatar - diameter / 2f + shift
-        val centerY = avatar - diameter / 2f + shift
-        val distance = hypot(centerX - avatar / 2f, centerY - avatar / 2f)
+        val dot = AvatarBadgeLayout(avatar).presence()
+        val distance = hypot(dot.centerX - avatar / 2f, dot.centerY - avatar / 2f)
         assertThat(distance).isWithin(0.01f).of(avatar / 2f)
-        assertThat(centerX).isEqualTo(centerY)
+        assertThat(dot.centerX).isEqualTo(dot.centerY)
     }
 
     @Test
-    fun `avec un anneau de story le point reste sur le cercle de l'avatar`() {
-        val avatar = 48f
-        val frame = 54f
-        val diameter = PresenceStyle.dotDiameter(online, avatar)
-        val shift = AvatarPresenceDot.centerOffset(avatar, frame, diameter)
-        val center = frame - diameter / 2f + shift
-        assertThat(hypot(center - frame / 2f, center - frame / 2f)).isWithin(0.01f).of(avatar / 2f)
+    fun `le point se pose sur l'empreinte, qu'un anneau de story ou un cadre l'entoure ou non`() {
+        val bare = AvatarBadgeLayout(48f).presence()
+        val framed = AvatarBadgeLayout(48f, outerRadius = 40f).presence()
+        assertThat(framed).isEqualTo(bare)
     }
 
     @Test

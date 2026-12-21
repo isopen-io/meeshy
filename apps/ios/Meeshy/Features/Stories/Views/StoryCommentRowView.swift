@@ -10,18 +10,18 @@ import MeeshyUI
 // MARK: - Story Comment Row View
 //
 // Modern bubble-style row used by the story viewer comments overlay.
-// - Background tinted with the author's accent color (mirrors post comment cards).
-// - Header pair of language flags lets the viewer toggle between original and
-//   prisme-translated content without leaving the overlay.
-// - Heart reaction + Reply CTAs sit below the text in their own action row.
+// - The author's accent sliver on the leading edge, then the three tiers of
+//   `CommentRowAnatomy` (#24936): author and « … », the text, the actions.
+// - The language flags switch between original and translation; the translate
+//   icon opens the comment's translation sheet.
 struct StoryCommentRowView: View, Equatable {
     let comment: FeedComment
     let readerLanguages: [String]
-    let isLiked: Bool
-    let likeCount: Int
-    var isInFlight: Bool = false
+    /// Les quatre réactions de la ligne (#24713), telles que le registre les rend.
+    let reactions: CommentReactionTally
     let onReply: () -> Void
-    let onToggleLike: () -> Void
+    /// Bascule la réaction portée par cet emoji.
+    let onReact: (String) -> Void
     /// La racine d'une réponse — « Imager » l'emporte en citation (#8709).
     var root: FeedComment? = nil
     /// Les réponses chargées d'une racine — « Imager » peut en emporter une.
@@ -35,25 +35,37 @@ struct StoryCommentRowView: View, Equatable {
     var onRemove: ((String) -> Void)? = nil
     /// Les commentaires de la story sont fermés : « Modifier » quitte le menu (#16930).
     var commentsClosed: Bool = false
+    /// Demande la traduction vers la langue choisie dans la feuille des
+    /// traductions (#24936) ; `nil` : l'icône traduire ne s'offre pas.
+    var onRequestTranslation: ((String) -> Void)? = nil
+    /// Ouvre la fiche de l'auteur, quand sa story n'est pas à voir (#24911).
+    var onViewProfile: (() -> Void)? = nil
     /// Lieu du commentaire ouvert plein écran (tap sur le sticker).
     @State private var rowFullscreenPlace: BubbleFullscreenPlace?
     /// Édition en place (#8709) : le texte remplace la ligne le temps de la saisie.
     @State private var isEditing = false
     @State private var draft = ""
     @FocusState private var editorFocused: Bool
+    /// La langue choisie dans la feuille des traductions ; `nil` : le Prisme.
+    @State private var chosenLanguage: String?
+    @State private var translationSheetOpen = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.comment.id == rhs.comment.id &&
-        lhs.isLiked == rhs.isLiked &&
-        lhs.likeCount == rhs.likeCount &&
-        lhs.isInFlight == rhs.isInFlight &&
+        lhs.reactions == rhs.reactions &&
         lhs.comment.effectFlags == rhs.comment.effectFlags &&
+        lhs.comment.authorRing == rhs.comment.authorRing &&
         lhs.comment.content == rhs.comment.content &&
         lhs.comment.trackedLinkMap == rhs.comment.trackedLinkMap &&
         lhs.comment.translatedContent == rhs.comment.translatedContent &&
+        lhs.comment.translations?.mapValues(\.text) == rhs.comment.translations?.mapValues(\.text) &&
+        (lhs.onRequestTranslation == nil) == (rhs.onRequestTranslation == nil) &&
+        (lhs.onViewProfile == nil) == (rhs.onViewProfile == nil) &&
         lhs.comment.media.first?.id == rhs.comment.media.first?.id &&
         lhs.comment.media.first?.transcription?.text == rhs.comment.media.first?.transcription?.text &&
         lhs.comment.media.first?.translatedAudios.count == rhs.comment.media.first?.translatedAudios.count &&
+        lhs.comment.stickerRef == rhs.comment.stickerRef &&
+        lhs.readerLanguages == rhs.readerLanguages &&
         // #8709 — le menu « … » : l'éligibilité à l'édition et l'arbre
         // qu'« Imager » emporte font partie de ce que la ligne montre.
         (lhs.onCommitEdit == nil) == (rhs.onCommitEdit == nil) &&
@@ -69,134 +81,194 @@ struct StoryCommentRowView: View, Equatable {
     /// `StoryViewerView+Canvas.swift`) — suit la luminance du FOND de la story,
     /// pas le thème de l'app. Pilote `legibleOverlayColor` ci-dessous.
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.meeshyMoodEmojiResolver) private var moodEmojiResolver
+    @Environment(\.meeshyStoryRingResolver) private var storyRingResolver
+    @Environment(\.meeshyMoodTapResolver) private var moodTapResolver
     @State private var showOriginal: Bool = false
 
-    private var displayContent: String { comment.shownText(showOriginal: showOriginal) }
+    private var displayContent: String {
+        CommentTranslationChoice.text(of: comment, chosen: chosenLanguage, showOriginal: showOriginal)
+    }
 
     private var bubbleColor: Color { Color(hex: comment.authorColor) }
 
-    /// Flat row sans box : sliver vertical coloré à gauche (identité auteur)
-    /// + avatar + VStack {header, contenu, actions}. Pas de RoundedRectangle
-    /// background, pas de strokeBorder — les rows sont séparées par un
-    /// `Divider()` côté `StoryCommentsOverlayView.commentsList`
-    /// (user spec 2026-05-28 : « les commentaires ne doivent pas être dans
-    /// des box mais alignés et séparés par des ---- uniquement »).
+    /// Flat row sans box : le liseré coloré de l'auteur à gauche, puis les trois
+    /// étages de `CommentRowAnatomy` (#24936) — l'auteur, le texte juste sous
+    /// l'avatar à un pas du liseré, les actions. Les rows sont séparées par un
+    /// `Divider()` côté `StoryCommentsOverlayView.commentsList`.
     var body: some View {
-        HStack(alignment: .top, spacing: MeeshySpacing.smPlus) {
-            // Sliver vertical d'accent : identité couleur de l'auteur,
-            /// extrait du background pour ne pas avoir à wrapper la row.
+        HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             Capsule(style: .continuous)
                 .fill(bubbleColor)
                 .frame(width: 3)
                 .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 3)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-
-            avatar
+                .padding(.vertical, MeeshySpacing.xxs)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                headerRow
-                // Le CORPS — texte + média — porte les effets du commentaire, voile
-                // du flou compris (#8582), comme dans la feuille et le fil.
-                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                    if isEditing {
-                        editor
-                    } else {
-                        contentText
-                    }
-                    // Média unique du commentaire (image/vidéo/audio) — inline + plein
-                    // écran, identique aux autres surfaces de commentaires.
-                    if let media = comment.media.first {
-                        CommentMediaView(
-                            media: media,
-                            accentColor: comment.authorColor,
-                            commentId: comment.id,
-                            carrierText: comment.displayContent,
-                            carrierOriginalLanguage: comment.originalLanguage,
-                            authorName: comment.author,
-                            authorAvatarURL: comment.authorAvatarURL,
-                            authorColor: comment.authorColor,
-                            sentAt: comment.timestamp,
-                            trackedLinks: comment.trackedLinkMap
-                        )
-                        .padding(.top, MeeshySpacing.xxs)
+                ForEach(CommentRowAnatomy.tiers, id: \.self) { tier in
+                    switch tier {
+                    case .identity: headerRow
+                    case .body: bodyTier
+                    case .actions: actionRow
                     }
                 }
-                .commentBody(effects: comment.effects)
-                // Lieu attaché au commentaire — sticker cliquable, même surface
-                // plein écran que les autres rows de commentaires.
-                if let place = comment.location {
-                    FeedPostLocationSticker(place: place) {
-                        rowFullscreenPlace = BubbleFullscreenPlace(place: place)
-                    }
-                    .padding(.top, MeeshySpacing.xxs)
-                }
-                actionRow
             }
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         // Glisser à droite répond, comme le bouton « Répondre » (#8582). Le
         // lecteur ne pagine pas sous ce geste : né dans la liste, il revient à la
         // surface défilante (`StoryReaderDragStartZone.yieldsToScrollableSurface`).
         .commentSwipeToReply(onReply: onReply)
-        .padding(.vertical, MeeshySpacing.sm)
+        .padding(.vertical, MeeshySpacing.xs)
         .padding(.trailing, MeeshySpacing.md)
         .fullScreenCover(item: $rowFullscreenPlace) { item in
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,
                 address: item.place.address,
                 accentColor: comment.authorColor,
                 senderName: comment.author
+            ).closesForConversationOpening(.place)
+        }
+        .sheet(isPresented: $translationSheetOpen) {
+            CommentTranslationSheet(
+                comment: comment, readerLanguages: readerLanguages,
+                onSelect: { language in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        chosenLanguage = language
+                        showOriginal = false
+                    }
+                },
+                onRequest: { onRequestTranslation?($0) }
             )
         }
     }
 
+    /// Le CORPS — texte + média — porte les effets du commentaire, voile du
+    /// flou compris (#8582), comme dans la feuille et le fil ; le lieu suit.
+    private var bodyTier: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                if isEditing {
+                    editor
+                } else if CommentStickerSlot<EmptyView>.showsText(comment.displayContent, of: comment) {
+                    // Un lien vers une story, un post ou un réel devient sa carte (#24744),
+                    // l'adresse quittant le texte tant que la carte la représente.
+                    CaptionWithContentCard(caption: displayContent, excludedPostId: story?.id,
+                                           horizontalInset: 0) { shown in
+                        contentText(shown)
+                    }
+                }
+                CommentStickerSlot(comment: comment, firstMediaOnly: true) { media in
+                    CommentMediaView(
+                        media: media,
+                        accentColor: comment.authorColor,
+                        commentId: comment.id,
+                        carrierText: comment.displayContent,
+                        carrierOriginalLanguage: comment.originalLanguage,
+                        authorName: comment.author,
+                        authorAvatarURL: comment.authorAvatarURL,
+                        authorColor: comment.authorColor,
+                        sentAt: comment.timestamp,
+                        trackedLinks: comment.trackedLinkMap
+                    )
+                    .padding(.top, MeeshySpacing.xxs)
+                }
+            }
+            .commentBody(effects: comment.effects)
+            if let place = comment.location {
+                FeedPostLocationSticker(place: place) {
+                    rowFullscreenPlace = BubbleFullscreenPlace(place: place)
+                }
+                .padding(.top, MeeshySpacing.xxs)
+            }
+        }
+    }
+
+    /// L'avatar de l'auteur, le même que partout (#24936) : présence, humeur,
+    /// cercle et anneau de stories, lus aux mêmes sources que l'en-tête du
+    /// lecteur ; son ombre est la sienne, la rangée n'en ajoute pas.
     private var avatar: some View {
-        CachedAvatarImage(
-            urlString: comment.authorAvatarURL,
-            name: comment.author,
-            size: MeeshyControlSize.compact,
-            accentColor: comment.authorColor
+        CommentAuthorAvatar(
+            comment: comment,
+            moodEmoji: moodEmojiResolver?(comment.authorId),
+            storyState: storyRingResolver?(comment.authorId) ?? .none,
+            onViewProfile: onViewProfile,
+            onMoodTap: moodTapResolver?(comment.authorId)
         )
-        .overlay(Circle().strokeBorder(bubbleColor.opacity(MeeshyOpacity.strong), lineWidth: 1))
-        // Halo de séparation : l'avatar reste détaché même sur une story claire.
-        .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
-        .accessibilityHidden(true)
+    }
+
+    private var translationOpener: (() -> Void)? {
+        guard onRequestTranslation != nil, CommentTranslationChoice.offersSheet(comment) else { return nil }
+        return { translationSheetOpen = true }
     }
 
     private var headerRow: some View {
         let overlayColor = Self.legibleOverlayColor(for: colorScheme)
-        return CommentAuthorHeader(
-            comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
-            metrics: .overlay, spacing: MeeshySpacing.xsPlus,
-            separatorFont: MeeshyFont.relative(MeeshyFont.captionSize),
-            separatorColor: overlayColor.opacity(MeeshyOpacity.strong),
-            time: Text(comment.timestamp, style: .relative)
-                .font(MeeshyFont.relative(MeeshyFont.captionSize))
-                .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
-        ) {
-            Text(comment.author)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundColor(Self.legibleAuthorColor(hex: comment.authorColor))
-        } translationOffer: {
-            EmptyView()
+        return CommentIdentityLine(spacing: MeeshySpacing.sm) {
+            avatar
+        } slot: { slot in
+            switch slot {
+            case .name:
+                Text(CommentRowAnatomy.displayName(comment.author))
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                    .foregroundColor(Self.legibleAuthorColor(hex: comment.authorColor))
+                    .lineLimit(1)
+                    .accessibilityLabel(comment.author)
+            case .spacer: Spacer(minLength: 0)
+            case .more: moreMenu(tint: overlayColor.opacity(MeeshyOpacity.intense))
+            default: EmptyView()
+            }
+        } meta: {
+            CommentMetaLine(
+                comment: comment, readerLanguages: readerLanguages,
+                showOriginal: $showOriginal, chosenLanguage: $chosenLanguage, metrics: .overlay,
+                separatorFont: MeeshyFont.relative(MeeshyFont.captionSize),
+                separatorColor: overlayColor.opacity(MeeshyOpacity.strong),
+                time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+                    .font(MeeshyFont.relative(MeeshyFont.captionSize))
+                    .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp)),
+                onOpenTranslations: translationOpener
+            )
         }
-        // Halo lisibilité (cf. StoryActionButton sidebar) — le header reste net
+        // Halo lisibilité (cf. StoryActionButton sidebar) — l'en-tête reste net
         // sur n'importe quel fond de story, clair comme foncé. Pas de box.
         .storyOverlayLegible(isLightText: colorScheme == .dark)
     }
 
-    private var contentText: some View {
+    /// Le menu « … » des commentaires de post, tout à droite de la ligne du nom
+    /// (#8709, #24936) : Copier, Modifier (auteur), Signaler (les autres),
+    /// Retirer (la modération, #11159).
+    private func moreMenu(tint: Color) -> some View {
+        CommentMoreMenu(
+            comment: comment,
+            servedText: displayContent,
+            showOriginal: showOriginal,
+            accentColor: comment.authorColor,
+            onEdit: onCommitEdit == nil ? nil : { beginEditing() }, onRemove: onRemove, commentsClosed: commentsClosed,
+            glyphSize: 13,
+            glyphColor: tint
+        )
+        .padding(.vertical, -CommentLine.trim(forHitSide: MeeshyControlSize.tapTarget))
+        .padding(.trailing, -MeeshySpacing.md)
+    }
+
+    /// Assez de lignes pour lire un commentaire dense sans l'ouvrir ailleurs (#24744).
+    static let maxLines = 12
+
+    private func contentText(_ text: String) -> some View {
         // La couleur suit `readerChromeScheme` (posé par le viewer sur
         // l'overlay) : blanc sur fond sombre, quasi-noir sur fond clair — un
         // blanc fixe restait illisible sur une story à dominante claire/blanche
         // le halo seul ne suffisant pas à cette extrémité.
         let textColor = Self.legibleOverlayColor(for: colorScheme)
         return MessageTextRenderer.render(
-            displayContent,
-            fontSize: 13.5,
+            text,
+            fontSize: CommentTextLaw.fontSize(base: 13.5, text: text, effectFlags: comment.effectFlags),
             color: textColor,
             mentionColor: MeeshyColors.mentionColor(isDark: colorScheme == .dark),
             hashtagColor: MeeshyColors.hashtagColor(isDark: colorScheme == .dark),
@@ -205,7 +277,7 @@ struct StoryCommentRowView: View, Equatable {
             trackedLinks: comment.trackedLinkMap
         )
             .tint(textColor)
-            .lineLimit(6)
+            .lineLimit(Self.maxLines)
             .multilineTextAlignment(.leading)
             .animation(.easeInOut(duration: 0.2), value: showOriginal)
             // Halo renforcé sur le corps du commentaire — c'est le texte le plus
@@ -215,60 +287,41 @@ struct StoryCommentRowView: View, Equatable {
             .storyOverlayLegible(strong: true, isLightText: colorScheme == .dark)
     }
 
+    /// Les quatre réactions à gauche (#24713) — la mienne à l'accent de
+    /// l'auteur, l'ombre portant la lisibilité sur un média ; Répondre et sa
+    /// légende, puis la baguette « Imager » (#16541), à droite (#24936).
     private var actionRow: some View {
-        let overlayColor = Self.legibleOverlayColor(for: colorScheme)
-        return HStack(spacing: MeeshySpacing.lg) {
-            // Le contour à l'accent de l'auteur — « c'est MOI qui ai aimé ce
-            // commentaire » ; posé sur un média, l'ombre porte la lisibilité.
-            CommentLikeButton(
-                isLiked: isLiked, likeCount: likeCount, isInFlight: isInFlight,
-                look: CommentLikeButton.Look(
-                    accentHex: comment.authorColor, inactiveTint: overlayColor.opacity(0.92),
-                    countColor: isLiked ? MeeshyColors.error : overlayColor.opacity(MeeshyOpacity.intense),
-                    countFont: MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold),
-                    glyphSize: 13, likedScale: 1.15, spacing: MeeshySpacing.xxs,
-                    shadowed: true, showsZeroCount: false),
-                action: onToggleLike
-            )
-            .buttonStyle(.plain)
-
-            // La flèche seule (#18808) : le mot passait à la ligne et coupait la rangée.
-            Button(action: onReply) {
-                Image(systemName: "arrowshape.turn.up.left")
-                    .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
-                    .foregroundColor(overlayColor.opacity(MeeshyOpacity.intense))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+        let tint = Self.legibleOverlayColor(for: colorScheme).opacity(MeeshyOpacity.intense)
+        return CommentActionLine(showsSeeReplies: false) { slot in
+            switch slot {
+            case .reactions:
+                CommentReactionBar(
+                    reactions: reactions,
+                    look: CommentReactionBar.Look(accentColor: comment.authorColor, countColor: tint,
+                                                  glyphSize: 13, shadowed: true),
+                    onReact: onReact
+                )
+            case .reply:
+                CommentReplyButton(
+                    legend: String(localized: "story.viewer.reply", defaultValue: "Répondre", bundle: .main),
+                    count: comment.parentId == nil ? comment.replies : nil,
+                    tint: tint, glyphSize: MeeshyIconSize.xxs, action: onReply
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(String(localized: "story.viewer.reply", defaultValue: "Répondre", bundle: .main))
+            case .imager:
+                CommentImagerButton(
+                    target: CommentImagerTarget(comment: comment, showOriginal: showOriginal, accentColor: comment.authorColor,
+                                                root: root, loadedReplies: loadedReplies, story: story),
+                    glyphSize: 13,
+                    tint: tint
+                )
+                .padding(.trailing, -MeeshySpacing.md)
+            default: EmptyView()
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "story.viewer.reply", defaultValue: "Répondre", bundle: .main))
-
-            Spacer()
-
-            // « Imager » en icône seule, comme sur un commentaire de post
-            // (#16541) — il a quitté le menu « … ».
-            CommentImagerButton(
-                target: CommentImagerTarget(comment: comment, showOriginal: showOriginal, accentColor: comment.authorColor,
-                                            root: root, loadedReplies: loadedReplies, story: story),
-                glyphSize: 13,
-                tint: overlayColor.opacity(MeeshyOpacity.intense)
-            )
-
-            // Le menu « … » des commentaires de post, à la même place — bout
-            // de la rangée d'actions (#8709) : Copier, Modifier (auteur),
-            // Signaler (les autres), Retirer (la modération, #11159).
-            CommentMoreMenu(
-                comment: comment,
-                servedText: displayContent,
-                showOriginal: showOriginal,
-                accentColor: comment.authorColor,
-                onEdit: onCommitEdit == nil ? nil : { beginEditing() }, onRemove: onRemove, commentsClosed: commentsClosed,
-                glyphSize: 13,
-                glyphColor: overlayColor.opacity(MeeshyOpacity.intense)
-            )
         }
-        .padding(.top, MeeshySpacing.xxs)
-        // Halo lisibilité sur la rangée d'actions (cœur + Répondre).
+        .padding(.vertical, -CommentReactionBar.rowTrim)
         .storyOverlayLegible(isLightText: colorScheme == .dark)
     }
 }

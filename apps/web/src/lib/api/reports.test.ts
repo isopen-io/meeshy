@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { REPORT_REASONS, reportComment, reportMessage, reportUser, type ReportOutcome } from './reports';
+import { REPORT_REASONS, reportComment, reportCommunity, reportMessage, reportUser, type ReportOutcome } from './reports';
 
 /**
  * **SIGNALER — LE PORT QUI EXISTAIT SANS APPELANT** (#7187).
@@ -171,5 +171,38 @@ describe('et chaque issue se lit pour ce qu’elle est', () => {
   /** Un 5xx est PASSAGER : il se retente, il ne se déclare pas perdu. */
   test('une panne serveur passagère ne se déclare pas échouée', async () => {
     expect(await signaler(() => ({ ok: false, status: 503, error: 'unavailable' }))).toBe('offline');
+  });
+});
+
+/**
+ * SIGNALER UNE COMMUNAUTÉ (#21975). La passerelle juge qui l'a atteinte
+ * (#21973) et rend le MÊME 404 pour une communauté privée hors de portée que
+ * pour un identifiant inventé : le client le lit « introuvable », sans rien
+ * en déduire, et ne le confond pas avec un échec à retenter.
+ */
+describe('signaler une communauté', () => {
+  const signalerCommunaute = (repondre: () => unknown) => {
+    const { transport, appels } = transportQui(repondre);
+    const issue = reportCommunity({ communityId: 'm-club', reason: 'spam', deps: { source: 'gateway', transport: transport as never } });
+    return { issue, appels };
+  };
+
+  test('la charge nomme le type « community » et la communauté', async () => {
+    const { issue, appels } = signalerCommunaute(() => ({ ok: true, data: {} }));
+    expect(await issue).toBe('done');
+    expect(appels[0]?.body).toEqual({ reportedType: 'community', reportedEntityId: 'm-club', reportType: 'spam' });
+  });
+
+  test('un 404 se lit « introuvable », jamais « échoué »', async () => {
+    expect(await signalerCommunaute(() => ({ ok: false, status: 404, error: 'gone' })).issue).toBe('unreachable');
+  });
+
+  test('le débit et le réseau gardent leur lecture', async () => {
+    expect(await signalerCommunaute(() => ({ ok: false, status: 429, error: 'trop' })).issue).toBe('throttled');
+    expect(await signalerCommunaute(() => new Error('offline')).issue).toBe('offline');
+  });
+
+  test('un autre refus définitif reste « échoué »', async () => {
+    expect(await signalerCommunaute(() => ({ ok: false, status: 400, error: 'non' })).issue).toBe('failed');
   });
 });

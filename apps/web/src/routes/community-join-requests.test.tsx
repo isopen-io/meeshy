@@ -36,9 +36,9 @@ describe('les demandes en attente', () => {
   });
 
   test('la section dit combien attendent ; « + » quand d’autres pages restent', () => {
-    expect(section()).toContain('Demandes en attente · 1');
+    expect(section().replace(/<[^>]+>/g, '')).toContain('Demandes en attente · 1');
     const more = section({ hasMore: true, requests: [request(), request({ id: 'q2', name: 'Bob' })] });
-    expect(more).toContain('Demandes en attente · 2+');
+    expect(more.replace(/<[^>]+>/g, '')).toContain('Demandes en attente · 2+');
     expect(more).toContain('data-community-join-requests-more');
     expect(section()).not.toContain('data-community-join-requests-more');
   });
@@ -70,5 +70,35 @@ describe('les demandes en attente', () => {
 
   test('aucun point de présence sur un demandeur', () => {
     expect(section()).not.toContain('data-presence');
+  });
+
+  test('l’échec d’une décision se dit sous la demande touchée', () => {
+    const html = section({ requests: [request(), request({ id: 'q2', name: 'Bob' })], failure: { requestId: 'q2', text: 'Échec. Réessayez.', urgent: true } });
+    const second = html.indexOf('data-community-join-request="q2"');
+    expect(html.indexOf('data-community-members-failure')).toBeGreaterThan(second);
+    expect(html.match(/data-community-members-failure/g)?.length).toBe(1);
+  });
+
+  test('une demande tient sur UNE ligne : deux boutons ronds de 44 px en fin de ligne, refuser puis accepter, sans libellé visible', () => {
+    const html = section();
+    const row = html.slice(html.indexOf('data-community-join-request="q1"'));
+    const line = row.slice(0, row.indexOf('data-community-join-request-accept'));
+    expect(line).toContain('data-community-join-request-reject');
+    expect(html).not.toContain('grid-cols-2');
+    for (const marker of ['data-community-join-request-reject', 'data-community-join-request-accept']) {
+      const start = html.lastIndexOf('<button', html.indexOf(marker));
+      const button = html.slice(start, html.indexOf('</button>', start));
+      expect(button).toContain('size-11');
+      expect(button).toContain('rounded-full');
+      expect(button.replace(/<[^>]+>/gu, '').trim()).toBe('');
+    }
+  });
+
+  test('accepter porte l’encre du succès, refuser l’encre secondaire', () => {
+    const html = section();
+    const accept = html.slice(html.lastIndexOf('<button', html.indexOf('data-community-join-request-accept')));
+    expect(accept).toContain('var(--color-success)');
+    const reject = html.slice(html.lastIndexOf('<button', html.indexOf('data-community-join-request-reject')));
+    expect(reject).toContain('var(--color-ios-ink-2)');
   });
 });

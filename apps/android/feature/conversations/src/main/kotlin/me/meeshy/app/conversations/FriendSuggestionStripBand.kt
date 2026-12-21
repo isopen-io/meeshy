@@ -1,6 +1,5 @@
 package me.meeshy.app.conversations
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,17 +13,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,10 +31,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.model.friend.ConnectAction
 import me.meeshy.sdk.model.friend.FriendSuggestionStrip
 import me.meeshy.ui.accessibility.decorative
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.FriendSuggestionBanner
 import me.meeshy.ui.component.people.FriendSuggestionCountryFlag
@@ -46,10 +45,12 @@ import me.meeshy.ui.component.people.FriendSuggestionLanguageBadges
 import me.meeshy.ui.component.people.friendSuggestionAccent
 import me.meeshy.ui.component.people.friendSuggestionReasonText
 import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyIconSize
-import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -59,10 +60,7 @@ internal const val FRIEND_SUGGESTION_BAND_TAG = "friend-suggestion-band"
 
 private val CARD_WIDTH = 164.dp
 private val CARD_HEIGHT = 240.dp
-private val CARD_BANNER = 60.dp
 private val CARD_AVATAR = 56.dp
-private val CARD_HEADER = CARD_BANNER + CARD_AVATAR / 2
-private val DISMISS_DISC = 24.dp
 
 /** Les gestes d'une carte de la bande ; chacun reçoit l'identifiant de la personne. */
 data class FriendSuggestionStripActions(
@@ -110,9 +108,10 @@ fun FriendSuggestionStripBand(
 
 /**
  * La carte d'une personne proposée (#21346) : verre teinté de son accent, sa bannière (ou le dégradé
- * de l'accent) en en-tête, le drapeau de son pays quand il diffère de celui du lecteur, sa photo
- * dans le contour qu'elle a équipé, son nom, ses langues, la raison la plus forte, puis Ajouter ou
- * « En attente ». Un toucher ouvre le profil ; la croix écarte. Aucune présence n'y figure.
+ * de l'accent) en en-tête, à la hauteur que la loi donne à une petite carte (`strip`), le drapeau de
+ * son pays quand il diffère de celui du lecteur, sa photo dans le contour qu'elle a équipé, qui mord
+ * sur la bannière de la morsure de la loi, son nom, ses langues, la raison la plus forte, puis Ajouter
+ * ou « En attente ». Un toucher ouvre le profil ; la croix écarte. Aucune présence n'y figure.
  */
 @Composable
 private fun SuggestionCard(
@@ -143,18 +142,22 @@ private fun SuggestionCard(
                 .padding(bottom = MeeshySpacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(modifier = Modifier.fillMaxWidth().height(CARD_HEADER)) {
-                FriendSuggestionBanner(face = face, accent = accent, modifier = Modifier.fillMaxWidth().height(CARD_BANNER))
-                FriendSuggestionCountryFlag(face = face, modifier = Modifier.align(Alignment.TopStart).padding(MeeshySpacing.sm))
-                MeeshyAvatar(
-                    name = name,
-                    modifier = Modifier.align(Alignment.BottomCenter).decorative(),
-                    size = CARD_AVATAR,
-                    containerColor = accent,
-                    imageUrl = suggestion.avatarUrl,
-                    decorRing = suggestion.avatarRing,
+            Box(modifier = Modifier.fillMaxWidth()) {
+                FriendSuggestionBanner(
+                    face = face,
+                    accent = accent,
+                    modifier = Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.STRIP),
                 )
+                FriendSuggestionCountryFlag(face = face, modifier = Modifier.align(Alignment.TopStart).padding(MeeshySpacing.sm))
             }
+            MeeshyAvatar(
+                name = name,
+                modifier = Modifier.entityBannerBite(CARD_AVATAR).decorative(),
+                size = CARD_AVATAR,
+                containerColor = accent,
+                imageUrl = suggestion.avatarUrl,
+                decorRing = suggestion.avatarRing,
+            )
             Column(
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = MeeshySpacing.sm),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -188,25 +191,14 @@ private fun SuggestionCard(
                 accent = accent,
             )
         }
-        IconButton(
+        MeeshyGlassButton(
+            icon = MeeshyIcons.Close,
+            label = stringResource(R.string.conversations_suggestions_dismiss_a11y, name),
             onClick = { actions.onDismiss(suggestion.id) },
-            modifier = Modifier.align(Alignment.TopEnd),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(DISMISS_DISC)
-                    .clip(CircleShape)
-                    .background(MeeshyTheme.tokens.backgroundPrimary.copy(alpha = MeeshyOpacity.heavy)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MeeshyIcons.Close,
-                    contentDescription = stringResource(R.string.conversations_suggestions_dismiss_a11y, name),
-                    tint = MeeshyTheme.tokens.textPrimary,
-                    modifier = Modifier.size(MeeshyIconSize.xs),
-                )
-            }
-        }
+            size = MeeshyGlassButtonSize.S36,
+            kind = MeeshyGlassButtonKind.Soft,
+            modifier = Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs),
+        )
     }
 }
 

@@ -11,7 +11,7 @@ import MeeshyUI
 struct GameShowcasePage: View {
     var body: some View {
         GamePageShell(title: GameText.showcaseTitle, identifier: "game.showcase.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.showcase)) { model, game in
                 GameShowcaseScreen(model: model, game: game)
             }
         }
@@ -100,7 +100,6 @@ struct GameShowcaseScreen: View {
     private func moveButton(symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
             guard !model.pending.order else { return }
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: symbol)

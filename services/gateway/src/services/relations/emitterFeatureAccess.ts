@@ -6,7 +6,9 @@
  * supprimé qui n'émet ni ne reçoit.
  *
  * Entre Sangs, après l'accord au palier (#20361), ni le refus stocké ni la COUPURE globale ne
- * ferment. L'ACCORD de la chute (art. 9 RGPD, âge minimum) n'est pas une coupure : il entre comme
+ * ferment les features verrouillées au Sang. Une coupure peut aussi épargner des paires qu'elle
+ * désigne elle-même (`spared`) : le fantôme global épargne le Sang qui tient le verrou (#25222).
+ * L'ACCORD de la chute (art. 9 RGPD, âge minimum) n'est pas une coupure : il entre comme
  * garde LÉGALE (`legallyBlocked`), jugée avant le verrou et que rien ne lève.
  */
 import type { RelationLevel } from '@meeshy/shared/types/relation';
@@ -24,12 +26,20 @@ export type EmitterFeatureDb = BatteryDb;
  * ACCORD jugé sur la ligne entière (`emitterSwitch`) pour la chute (#18748), jamais active par défaut :
  * l'accord à la version courante, et l'âge déclaré.
  */
-export type EmitterSwitch = {
+type SwitchRead = {
   readonly select: Readonly<Record<string, true>>;
   readonly off: (row: Readonly<Record<string, unknown>>, now: Date) => boolean;
-  /** `legal` : un accord ou un âge exigé par la loi, jamais levé par le verrou du Sang ; `cut` : une coupure de confort. */
-  readonly nature: 'legal' | 'cut';
 };
+
+/** Les lecteurs, PAR PAIRE, qu'une coupure n'atteint pas ; lus sans condition sur la coupure. */
+export type SwitchSpare = (prisma: EmitterFeatureDb, params: EmitterFeatureParams) => Promise<ReadonlySet<string>>;
+
+/**
+ * `legal` : un accord ou un âge exigé par la loi, jamais levé par le verrou du Sang, et qui ne peut donc
+ * rien épargner ; `cut` : une coupure de confort, qui peut épargner certaines paires (`spared`, le fantôme
+ * global face au Sang qui tient le verrou, #25222).
+ */
+export type EmitterSwitch = (SwitchRead & { readonly nature: 'legal' }) | (SwitchRead & { readonly nature: 'cut'; readonly spared?: SwitchSpare });
 
 export type EmitterFeature =
   | { readonly feature: 'device.unreachable'; readonly disabledColumn: 'unreachableSharingDisabledAt' }
@@ -55,6 +65,8 @@ export type EmitterFeatureParams = {
   readonly now: Date;
 };
 
+const NOBODY: ReadonlySet<string> = new Set();
+
 type Account = AccountState & { readonly id: string } & Readonly<Record<string, unknown>>;
 
 async function accountsOf(prisma: EmitterFeatureDb, ids: readonly string[], emitterSwitch: EmitterSwitch): Promise<ReadonlyMap<string, Account>> {
@@ -73,9 +85,10 @@ export async function emitterFeatureAllowedAmong(prisma: EmitterFeatureDb, spec:
   const readerOf = (otherId: string): string => (params.subjectIs === 'target' ? otherId : params.subjectId);
   const { feature } = spec;
   const globalSwitch = globalSwitchOf(spec);
-  const [accounts, stored] = await Promise.all([
+  const [accounts, stored, spared] = await Promise.all([
     accountsOf(prisma, [params.subjectId, ...otherIds], globalSwitch),
     relationPairConsentFor(prisma, { subjectId: params.subjectId, otherIds, subjectIs: params.subjectIs, feature }),
+    globalSwitch.nature === 'cut' && globalSwitch.spared ? globalSwitch.spared(prisma, { ...params, otherIds }) : NOBODY,
   ]);
   const law = await pairAccessAmong(prisma, {
     feature,
@@ -84,7 +97,7 @@ export async function emitterFeatureAllowedAmong(prisma: EmitterFeatureDb, spec:
     subjectIs: params.subjectIs,
     now: params.now,
     consentOf: (id, effectiveLevel: RelationLevel, ages) => {
-      const off = globalSwitch.off(accounts.get(emitterOf(id)) ?? {}, params.now);
+      const off = globalSwitch.off(accounts.get(emitterOf(id)) ?? {}, params.now) && !spared.has(id);
       const pair = stored.get(id);
       return resolveEmitterConsent({
         feature,

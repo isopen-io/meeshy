@@ -2,17 +2,20 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// L'entrée du Kernel : rend la phase courante. En mode « choisir » (feuille
-/// Sources, onglet Kernel), un élément touché est déchiffré puis rendu à l'hôte.
+/// L'entrée du Kernel : rend la phase courante. En mode « choisir » (onglet
+/// My Kernel), un élément envoyé est annoncé à l'hôte, déchiffré, puis remis.
 struct KernelRootView: View {
     enum Mode {
         case browse
-        case pick((KernelPickedItem) -> Void)
+        /// Chaque pièce envoyée, de son annonce à son arrivée (#23822, #23823).
+        case pick(@MainActor (KernelPickEvent) -> Void)
     }
 
     @ObservedObject var model: KernelVaultModel
     var mode: Mode = .browse
-    @State private var creating = false
+    /// Quitter le Kernel sans rien ouvrir (« Annuler » de N5) : l'hôte décide
+    /// où l'on revient, jamais un `dismiss()` qui fermerait l'hôte entier.
+    let onLeave: () -> Void
     @State private var destroying = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -21,15 +24,27 @@ struct KernelRootView: View {
             .task { await model.refresh() }
             .adaptiveOnChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
             // Le serveur a changé l'état (pause, destruction, code changé) : on oublie les clés.
-            .onReceive(NotificationCenter.default.publisher(for: .kernelStateChanged)) { _ in
-                model.forgetKeys()
-                Task { await model.refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: .kernelStateChanged)) { notification in
+                model.stateChanged(notification.object as? KernelStateEvent)
             }
             .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
             .modifier(KernelPrivacyShield())
     }
 
     @ViewBuilder private var content: some View {
+        if KernelRootView.showsSetup(phase: model.phase, settingUp: model.setupInProgress) {
+            KernelSetupView(model: model, onClose: onLeave)
+        } else {
+            phaseContent
+        }
+    }
+
+    /// L'assistant N0 → N2d : un Kernel à créer, ou une création en cours.
+    nonisolated static func showsSetup(phase: KernelPhase, settingUp: Bool) -> Bool {
+        settingUp || phase == .intro
+    }
+
+    @ViewBuilder private var phaseContent: some View {
         switch model.phase {
         case .loading:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,17 +53,15 @@ struct KernelRootView: View {
         case .failed(let message):
             KernelUnavailableView(message: message) { Task { await model.refresh() } }
         case .intro:
-            if creating { KernelCreateView(model: model) } else { KernelIntroView { creating = true } }
+            EmptyView()
         case .locked(let info):
-            KernelUnlockView(model: model, info: info)
+            KernelUnlockView(model: model, info: info, onCancel: onLeave)
         case .pausedUntil(let until, let failures):
-            KernelLockoutView(until: until, failures: failures) { destroying = true }
+            KernelLockoutView(until: until, failures: failures, onElapsed: { Task { await model.refresh() } }) { destroying = true }
         case .destroyed(let at, let byFailures):
-            if creating { KernelCreateView(model: model) } else {
-                KernelDestroyedView(at: at, byFailures: byFailures) { creating = true }
-            }
+            KernelDestroyedView(at: at, byFailures: byFailures) { model.setupInProgress = true }
         case .open:
-            KernelHomeView(model: model, mode: mode)
+            KernelHomeView(model: model, mode: mode, onExit: onLeave)
         }
     }
 }
@@ -65,16 +78,38 @@ struct KernelUnavailableView: View {
                 MeeshyButton(String(localized: "kernel.retry", defaultValue: "Réessayer"), kind: .outline, action: retry)
             }
         }
-        .padding(24)
+        .padding(MeeshySpacing.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-/// Un élément du Kernel choisi pour partir ailleurs (S7 avertit avant).
-struct KernelPickedItem {
+/// Un élément du Kernel envoyé ailleurs, sans confirmation (#23822). Il voyage
+/// EN MÉMOIRE jusqu'à l'hôte : la seule copie écrite est celle de la pièce jointe
+/// qui part. Sa vignette (déchiffrée du manifeste) l'accompagne jusqu'à la zone.
+nonisolated struct KernelPickedItem: Sendable {
     let data: Data
     let name: String
     let mimeType: String
+    var thumbnail: Data? = nil
+    /// La tuile qui l'annonçait dans la zone d'envoi : elle cède la place à la pièce.
+    var arrivalId: String? = nil
+}
+
+/// L'annonce d'une pièce qui part : la zone la montre aussitôt, vignette comprise.
+nonisolated struct KernelPickStart: Sendable, Equatable {
+    let id: String
+    let name: String
+    let mimeType: String
+    let thumbnail: Data?
+}
+
+/// Ce que l'accueil du Kernel remet à l'hôte, pièce par pièce (#23823) :
+/// l'annonce, la progression de la lecture, l'arrivée ou l'échec.
+nonisolated enum KernelPickEvent: Sendable {
+    case started(KernelPickStart)
+    case progressed(id: String, fraction: Double)
+    case delivered(id: String, KernelPickedItem)
+    case failed(id: String)
 }
 
 /// Masque le contenu dans le sélecteur d'apps et pendant une capture d'écran.
@@ -84,9 +119,13 @@ struct KernelPrivacyShield: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .blur(radius: scenePhase != .active || isCaptured ? 30 : 0)
+            .blur(radius: Self.blurs(phase: scenePhase, captured: isCaptured) ? 30 : 0)
             .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
                 isCaptured = DeviceLayout.anyScreenIsCaptured
             }
+    }
+
+    nonisolated static func blurs(phase: ScenePhase, captured: Bool) -> Bool {
+        phase != .active || captured
     }
 }

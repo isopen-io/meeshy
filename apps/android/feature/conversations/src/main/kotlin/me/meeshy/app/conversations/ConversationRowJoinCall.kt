@@ -1,12 +1,15 @@
 package me.meeshy.app.conversations
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -16,7 +19,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.motion.bounceOnAppear
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -36,20 +42,30 @@ internal object ConversationRowJoinCall {
 @Composable
 internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit) {
     val description = stringResource(R.string.row_join_call_a11y)
-    Text(
-        text = stringResource(R.string.row_join_call),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MeeshyPalette.White,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
+            .bounceOnAppear()
             .padding(start = MeeshySpacing.sm)
-            .clip(CircleShape)
-            .background(accent)
+            .heightIn(min = JOIN_TOUCH_HEIGHT)
+            .pressable()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs)
             .semantics {
                 role = Role.Button
                 contentDescription = description
             },
-    )
+    ) {
+        Text(
+            text = stringResource(R.string.row_join_call),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MeeshyPalette.White,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(accent)
+                .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
+        )
+    }
 }
+
+private val JOIN_TOUCH_HEIGHT = 44.dp

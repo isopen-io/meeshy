@@ -87,8 +87,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
                     originalLanguage: String?) async throws -> APIPostComment {
         throw NSError(domain: "mock", code: -1)
     }
-    func likeComment(postId: String, commentId: String) async throws {}
-    func unlikeComment(postId: String, commentId: String) async throws {}
+    func likeComment(postId: String, commentId: String, emoji: String) async throws {}
+    func unlikeComment(postId: String, commentId: String, emoji: String) async throws {}
     func deleteComment(postId: String, commentId: String) async throws {}
     func repost(postId: String, targetType: PostType?, content: String?, isQuote: Bool, visibility: String?) async throws -> APIPost {
         throw NSError(domain: "mock", code: -1)

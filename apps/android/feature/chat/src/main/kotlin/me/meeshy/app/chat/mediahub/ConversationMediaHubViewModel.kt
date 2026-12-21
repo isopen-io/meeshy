@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import me.meeshy.app.chat.fullscreenKernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.mediahub.ConversationMediaHubIndex
 import me.meeshy.sdk.mediahub.ConversationMediaHubRepository
@@ -224,6 +226,17 @@ class ConversationMediaHubViewModel @Inject constructor(
     /** Ce que devient l'appui sur un élément hors visionneuse : jamais une adresse ouverte telle quelle, jamais une sortie refusée. */
     internal fun launchFor(item: MediaHubItem, isEndToEnd: Boolean): MediaHubLaunch =
         mediaHubLaunchFor(item.payload, apiBaseUrl, resolveMedia, rowExit(item, isEndToEnd))
+
+    /**
+     * « Ajouter au Kernel » d'une pièce montrée en plein écran depuis le hub (#24445) : la loi des pleins écrans du fil
+     * ([fullscreenKernelKeepRequest] : clair, vue unique, flou, flamme, scellé) sur son porteur, par l'adresse que la
+     * visionneuse charge ([url]), et seulement si la ligne peut sortir ([rowExit]) — la garde d'Enregistrer et Partager.
+     */
+    fun kernelKeepRequest(item: MediaHubItem, url: String?, isEndToEnd: Boolean): KernelKeepRequest? {
+        val piece = item.attachment ?: return null
+        if (!rowExit(item, isEndToEnd).mayLeave) return null
+        return carrier(item.messageId)?.fullscreenKernelKeepRequest(piece.id, url, isEndToEnd)
+    }
 
     /** Le rendu d'une rangée : la même carte que le fil pour le même genre. */
     fun rendering(item: MediaHubItem): MediaHubRendering = MediaHubRowRules.rendering(item, webOrigin)

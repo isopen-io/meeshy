@@ -35,7 +35,7 @@ export class GameLeagueJob {
     this.duo =
       duo ??
       new DuoService(prisma, {
-        creditPoints: (userId, points, axisKey) => new EngagementService(prisma).creditGamePoints(userId, points, axisKey),
+        creditPoints: (userId, points, axisKey, credit) => new EngagementService(prisma).creditGamePoints(userId, points, axisKey, credit),
       });
   }
 

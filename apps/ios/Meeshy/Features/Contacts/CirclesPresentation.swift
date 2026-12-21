@@ -24,10 +24,10 @@ nonisolated struct CirclePerson: Identifiable, Equatable, Sendable {
 }
 
 /// Ce qu'une fiche de lien laisse régler pour CETTE personne, selon ce que le cercle ouvre (spec § 1.3, § 1.5).
-/// Le Bring est disponible par défaut dès Ami (D-3) : son réglage est un BLOCAGE. Le talkie et l'écoute s'ouvrent à
-/// Proche, la position continue au Sang. Une Connaissance n'a rien à régler.
+/// Le Bring est disponible par défaut dès Ami (D-3) : son réglage est un BLOCAGE. Le talkie, les invitations
+/// « ensemble » (#17988) et l'écoute s'ouvrent à Proche, la position continue au Sang. Une Connaissance n'a rien à régler.
 nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendable {
-    case blockBring, talkie, listening, liveLocation
+    case blockBring, talkie, together, listening, liveLocation
 
     var id: String { rawValue }
 
@@ -44,7 +44,7 @@ nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendab
     private var opensAt: RelationLevel {
         switch self {
         case .blockBring: return .friend
-        case .talkie, .listening: return .close
+        case .talkie, .together, .listening: return .close
         case .liveLocation: return .blood
         }
     }
@@ -55,6 +55,7 @@ nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendab
         switch self {
         case .blockBring: return .reception(.bring)
         case .talkie: return .reception(.talkie)
+        case .together: return .reception(.together)
         case .listening: return .share(.listeningCategory)
         case .liveLocation: return nil
         }
@@ -77,7 +78,7 @@ nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendab
                 defaultValue: "Ses Bring n’arriveront plus chez vous. Cette personne n’en est pas prévenue.",
                 bundle: .main
             )
-        case .liveLocation:
+        case .together, .liveLocation:
             return nil
         }
     }
@@ -87,6 +88,11 @@ nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendab
     var infoNote: MeeshyInfoNote? {
         switch self {
         case .listening: return ListeningShareCopy.note
+        case .together:
+            return MeeshyInfoNote(
+                question: String(localized: "circles.settings.blockTogether.question", defaultValue: "Et une séance déjà lancée ?", bundle: .main),
+                text: String(localized: "circles.settings.blockTogether.note", defaultValue: "Elle continue. Cette personne n’est pas prévenue de la coupure.", bundle: .main)
+            )
         case .blockBring, .talkie, .liveLocation: return nil
         }
     }
@@ -95,6 +101,7 @@ nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendab
         switch self {
         case .blockBring: return String(localized: "circles.settings.blockBring", defaultValue: "Bloquer ses Bring", bundle: .main)
         case .talkie: return String(localized: "circles.settings.blockTalkie", defaultValue: "Couper son talkie", bundle: .main)
+        case .together: return String(localized: "circles.settings.blockTogether", defaultValue: "Couper ses invitations « ensemble »", bundle: .main)
         case .listening: return ListeningShareCopy.title
         case .liveLocation: return String(localized: "circles.settings.location", defaultValue: "Position en direct", bundle: .main)
         }

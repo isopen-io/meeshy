@@ -5,6 +5,8 @@ import type { Transport } from '../net/transport';
 import { anySignal, timeoutSignal } from './abort';
 import { accountOfIdentityKey, deletedAccountOf, ownDeletedAccount } from './account-deleted';
 import { guestAccessEndOf, type GuestAccessEnd } from './guest-access-end';
+import type { RenewalOutcome } from './session-renewal';
+import type { UploadProgressListener, XhrFetchInit } from './xhr-fetch';
 
 /**
  * LE CLIENT HTTP RÉEL (#5605, T2) — le transport que `apiConfig`/`session.ts`
@@ -72,6 +74,23 @@ export type ApiFailure = {
    * dur ou rester vague (#5912) : la fenêtre d'un limiteur est une donnée du
    * serveur, jamais une constante du client. */
   readonly retryAfter?: number;
+  /**
+   * LE PLAFOND d'un geste groupé de communauté (#20704, #22208) : un `409
+   * COMMUNITY_ADDITION_TOO_MANY_ENTRANTS` le pose à la racine
+   * (`refuseCommunityAddition`, `communityAdditionTooManySchema`). C'est une
+   * donnée du serveur : le texte de refus le dit tel quel, sans le deviner.
+   * Le limiteur global (`rate-limiter.ts`) pose aussi un `limit` sur ses 429 ;
+   * seul le code dit ce que ce nombre compte.
+   */
+  readonly limit?: number;
+  /**
+   * L'INSTANT où une limite du JOUR se renouvelle (#9670) — `resetAt` d'un
+   * `429 DAILY_COMMENT_LIMIT` / `DAILY_REACTION_LIMIT`, minuit du jour civil du
+   * compte dans son fuseau (`utils/daily-gesture-refusal.ts`), étalé à la
+   * racine. BRUT ici : `dailyGestureLimitOf` (`daily-gesture-limit.ts`) le
+   * valide là où il sert.
+   */
+  readonly resetAt?: string;
   /**
    * Les pseudos LIBRES servis avec un refus `USERNAME_TAKEN` (#6479).
    *
@@ -207,6 +226,13 @@ export type HttpRequest = {
    * doit pas disputer le réseau aux requêtes que l'utilisateur attend
    * (#21151). Un navigateur qui ne la connaît pas l'ignore. */
   readonly priority?: RequestPriority;
+  /**
+   * LES OCTETS PARTIS d'un corps `FormData` (#25141) — `fetch` ne rend aucune
+   * progression d'envoi : un appel qui la demande part par `XMLHttpRequest`
+   * (`xhr-fetch.ts`), le reste du transport (renouvellement, enveloppe, 401) est
+   * inchangé. Sans effet sur un corps JSON, trop petit pour se mesurer.
+   */
+  readonly onUploadProgress?: UploadProgressListener;
 };
 
 export type HttpTransportOptions = {
@@ -221,6 +247,8 @@ export type HttpTransportOptions = {
    */
   readonly identity?: () => string | null;
   readonly deviceLocale?: () => string | null;
+  /** La voie des corps `FormData` qui demandent leur progression (#25141) — `XMLHttpRequest` par défaut, injectable par les témoins. */
+  readonly uploadFetchImpl?: (url: string, init: XhrFetchInit, options: { readonly onUploadProgress: UploadProgressListener }) => Promise<Response>;
   /** Notifié sur un 401 PORTANT un crédential, et seulement là. Un 403
    * (interdit) ou un 500 (panne) ne disent rien du jeton courant — et un 401
    * sur un appel qui n'a présenté AUCUN jeton non plus : `POST /auth/login`
@@ -238,11 +266,27 @@ export type HttpTransportOptions = {
    * fini (#10442, `guest-access-end.ts`) : lien expiré ou invité retiré. Ni un
    * compte ni un appel au crédential forcé ne le déclenchent. */
   readonly onGuestAccessEnded?: (reason: GuestAccessEnd) => void;
+  /**
+   * LE RENOUVELLEMENT DU JETON (#23996, `session-renewal.ts`). Avec lui, un
+   * 401 sur le jeton du compte courant vaut UN renouvellement puis UN rejeu ;
+   * `onUnauthorized` n'est plus appelé que si le rejeu est refusé à son tour.
+   * Un renouvellement refusé ferme lui-même la session ; un renouvellement
+   * sans réponse la laisse ouverte.
+   */
+  readonly renewal?: HttpRenewal;
   readonly fetchImpl?: typeof fetch;
   /** Délai de garde en ms, `DEFAULT_TIMEOUT_MS` par défaut. `0` ou négatif
    * DÉSACTIVE le délai (utile à un témoin qui veut isoler un autre
    * comportement) — jamais le défaut d'une passerelle réelle. */
   readonly timeoutMs?: number;
+};
+
+export type HttpRenewal = {
+  /** Lu AVANT chaque requête du compte, sans rien attendre : seul un jeton dû
+   * fait patienter la requête. */
+  isDue(): boolean;
+  ensureFresh(): Promise<void>;
+  renewAfterRefusal(presentedToken: string, owner?: string | null, replayed?: boolean): Promise<RenewalOutcome | null>;
 };
 
 /** Ce que dit un 401 — lu dans son corps, pour que la fin de session sache pourquoi. */
@@ -254,6 +298,8 @@ export type UnauthorizedRefusal = {
 
 export type HttpTransport = Transport & {
   request<T>(request: HttpRequest): Promise<ApiResult<T>>;
+  /** QUI parle (`HttpTransportOptions.identity`) — lu par `boundToIdentity` (#19492). */
+  readonly identity?: () => string | null;
 };
 
 const GENERIC_ERROR = (status: number): string => `Erreur ${status}`;
@@ -406,16 +452,27 @@ function refusalOf(envelope: Record<string, unknown>): UnauthorizedRefusal {
 
 export function createHttpTransport(options: HttpTransportOptions): HttpTransport {
   const fetchImpl = options.fetchImpl ?? fetch;
+  const uploadFetch: NonNullable<HttpTransportOptions['uploadFetchImpl']> =
+    options.uploadFetchImpl ?? (async (url, init, progress) => (await import('./xhr-fetch')).xhrFetch(url, init, progress));
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function request<T>(req: HttpRequest): Promise<ApiResult<T>> {
+  async function request<T>(req: HttpRequest, tries = 0): Promise<ApiResult<T>> {
     const url = `${options.base}${req.path}`;
     const locale = options.deviceLocale?.() ?? null;
     const forced = req.credential !== undefined;
-    const credential = forced ? (req.credential ?? null) : (options.credential?.() ?? null);
-    const presentsIdentity = !forced && (credential !== null || namesAnIdentity(req.headers));
+    /* Seul un appel qui présente le crédential de la SESSION se renouvelle :
+       ni un crédential forcé, ni une identité nommée par l'appelant. */
+    const renewal = forced || namesAnIdentity(req.headers) ? undefined : options.renewal;
+    /* L'identité se lit AVANT le renouvellement (#23996) : lue après, une
+       requête écrite par A partait sous le jeton de B arrivé pendant l'attente. */
     const issuedUnder = options.identity?.() ?? null;
     const identityChanged = (): boolean => !forced && options.identity !== undefined && options.identity() !== issuedUnder;
+    if (renewal?.isDue() === true) {
+      await renewal.ensureFresh();
+      if (identityChanged()) return NEVER;
+    }
+    const credential = forced ? (req.credential ?? null) : (options.credential?.() ?? null);
+    const presentsIdentity = !forced && (credential !== null || namesAnIdentity(req.headers));
     /** La charge d'une identité quittée — seulement quand CE transport a
      * présenté le crédential de session : une requête publique ne porte
      * rien de personnel. */
@@ -439,14 +496,21 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
 
     let response: Response;
     try {
-      response = await fetchImpl(url, {
-        method: req.method,
-        headers,
-        ...(signal !== undefined ? { signal } : {}),
-        ...(req.keepalive === true ? { keepalive: true } : {}),
-        ...(req.priority !== undefined ? { priority: req.priority } : {}),
-        ...(req.body !== undefined ? { body: formBody ?? JSON.stringify(req.body) } : {}),
-      });
+      response =
+        formBody !== undefined && req.onUploadProgress !== undefined
+          ? await uploadFetch(
+              url,
+              { method: req.method, headers, ...(signal !== undefined ? { signal } : {}), body: formBody },
+              { onUploadProgress: req.onUploadProgress },
+            )
+          : await fetchImpl(url, {
+              method: req.method,
+              headers,
+              ...(signal !== undefined ? { signal } : {}),
+              ...(req.keepalive === true ? { keepalive: true } : {}),
+              ...(req.priority !== undefined ? { priority: req.priority } : {}),
+              ...(req.body !== undefined ? { body: formBody ?? JSON.stringify(req.body) } : {}),
+            });
     } catch (error) {
       if (staleForReader()) return NEVER;
       const code = abortCode(error, { callerSignal: req.signal, timeoutSignal });
@@ -480,7 +544,13 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     /* Un 401 ne dit rien de l'identité COURANTE si elle n'est plus celle qui
        a demandé : la déconnexion d'A, rejouée sur ses en-têtes explicites, ne
        ferme jamais la session de B ouverte entre-temps. */
-    if (unauthorized && presentsIdentity && !identityChanged()) options.onUnauthorized?.(refusalOf(envelope));
+    if (unauthorized && presentsIdentity && !identityChanged()) {
+      const renewable = renewal !== undefined && tries < 2 && credential?.kind === 'registered' && deletedAccount === null;
+      const outcome = renewable ? await renewal.renewAfterRefusal(credential.token, tokenOwner, tries > 0) : null;
+      if (outcome === 'renewed') return identityChanged() ? NEVER : request<T>(req, tries + 1);
+      if (outcome === 'abandoned') return NEVER;
+      if (outcome === null) options.onUnauthorized?.(refusalOf(envelope));
+    }
     if (deletedAccount !== null) options.onAccountDeleted?.(deletedAccount);
 
     if (envelope.success === true) {
@@ -514,6 +584,8 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       ...(code !== undefined ? { code } : {}),
       ...(field !== undefined ? { field } : {}),
       ...(typeof envelope.retryAfter === 'number' ? { retryAfter: envelope.retryAfter } : {}),
+      ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
+      ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
       ...(suggestionsOf(envelope).length > 0 ? { suggestions: suggestionsOf(envelope) } : {}),
       ...(typeof envelope.suggestedNickname === 'string' && envelope.suggestedNickname.trim() !== ''
         ? { suggestedNickname: envelope.suggestedNickname }
@@ -525,7 +597,8 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     };
   }
 
-  const transport = (({ method, path, body }) => request({ method, path, body })) as HttpTransport;
-  transport.request = request;
-  return transport;
+  return Object.assign((({ method, path, body }) => request({ method, path, body })) as Transport, {
+    request: <T>(req: HttpRequest) => request<T>(req),
+    ...(options.identity === undefined ? {} : { identity: options.identity }),
+  }) as HttpTransport;
 }

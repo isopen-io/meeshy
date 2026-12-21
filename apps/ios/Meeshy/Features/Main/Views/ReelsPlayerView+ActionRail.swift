@@ -101,7 +101,6 @@ struct ReelActionRail: View {
             if showsReactionPalette, stripRoom > 0 {
                 FullscreenReactionStrip(
                     onReact: { emoji in
-                        HapticFeedback.light()
                         viewModel.react(reel, emoji: emoji)
                         closeReactionPalette()
                     },
@@ -244,13 +243,11 @@ struct ReelMoreOptionsMenu: View {
         if isOwnReel {
             Button {
                 Task { await viewModel.pinPost(reel.id) }
-                HapticFeedback.light()
             } label: {
                 Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
             }
             Button {
                 onEdit()
-                HapticFeedback.light()
             } label: {
                 Label(String(localized: "feed.post.edit", defaultValue: "Modifier", bundle: .main), systemImage: "pencil")
             }
@@ -265,7 +262,6 @@ struct ReelMoreOptionsMenu: View {
             Divider()
             Button(role: .destructive) {
                 Task { await viewModel.reportPost(reel.id) }
-                HapticFeedback.medium()
             } label: {
                 Label(String(localized: "feed.post.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
             }

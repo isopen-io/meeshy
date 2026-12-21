@@ -6,8 +6,8 @@ internal fun storyComment(
     id: String,
     parentId: String? = null,
     replyCount: Int = 0,
-    likeCount: Int = 0,
-    likedByMe: Boolean = false,
+    reactions: Map<String, Int> = emptyMap(),
+    mine: Set<String> = emptySet(),
     content: String = "texte $id",
 ) = StoryComment(
     id = id,
@@ -20,8 +20,8 @@ internal fun storyComment(
     status = StoryCommentStatus.Sent,
     parentId = parentId,
     replyCount = replyCount,
-    likeCount = likeCount,
-    likedByMe = likedByMe,
+    reactions = reactions,
+    myReactions = mine,
 )
 
 internal fun storyPage(vararg comments: StoryComment, next: String? = null, more: Boolean = next != null) =

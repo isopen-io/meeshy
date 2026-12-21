@@ -156,6 +156,33 @@ final class UnifiedMapZoneSheetModelTests: XCTestCase {
         XCTAssertEqual(Set(UnifiedMapZoneTab.allCases.map { UnifiedMapPublicationCopy.tab($0) }).count, 4)
     }
 
+    // MARK: - Aucun onglet vide, et la zone nommée par son lieu (#22641, #21420)
+
+    func test_tabs_onlyPeopleTabsWithSomeone_publicationsAlwaysFirst() {
+        let row = UnifiedMapZonePersonRow(id: "awa", name: "Awa", avatarURL: nil, circle: .close,
+                                          fromZone: .unknown, fromMe: .unknown)
+
+        let tabs = UnifiedMapZoneSheetModel.tabs(peopleByTab: [.friends: [], .close: [row], .blood: []])
+
+        XCTAssertEqual(tabs, [.publications, .close])
+    }
+
+    func test_tabs_noOneAroundTheZone_onlyThePublications() {
+        XCTAssertEqual(UnifiedMapZoneSheetModel.tabs(peopleByTab: [:]), [.publications])
+    }
+
+    func test_namingPrecision_followsTheMesh_aRegionIsNoPlace() {
+        XCTAssertEqual(UnifiedMapZoneSheetModel.namingPrecision(.neighborhood), .neighborhood)
+        XCTAssertEqual(UnifiedMapZoneSheetModel.namingPrecision(.city), .city)
+        XCTAssertNil(UnifiedMapZoneSheetModel.namingPrecision(.region))
+    }
+
+    func test_zoneTitle_namedPlace_orTheGenericTitleUntilItIsKnown() {
+        XCTAssertEqual(UnifiedMapPublicationCopy.zoneTitle(place: "Canal Saint-Martin"), "Canal Saint-Martin")
+        XCTAssertEqual(UnifiedMapPublicationCopy.zoneTitle(place: nil), UnifiedMapPublicationCopy.zoneTitle)
+        XCTAssertEqual(UnifiedMapPublicationCopy.zoneTitle(place: "  "), UnifiedMapPublicationCopy.zoneTitle)
+    }
+
     // MARK: - Les mots des puces et des boutons
 
     func test_chipAccessibility_saysKindAndState() {
@@ -172,16 +199,5 @@ final class UnifiedMapZoneSheetModelTests: XCTestCase {
 
         XCTAssertEqual(Set(said).count, UnifiedMapPublicationMode.allCases.count)
         XCTAssertFalse(UnifiedMapPublicationCopy.modeButton.isEmpty)
-    }
-
-    func test_styleButtonAccessibility_saysCurrentStyle() {
-        let said = UnifiedMapStyle.allCases.map { UnifiedMapPublicationCopy.style($0) }
-
-        XCTAssertEqual(Set(said).count, UnifiedMapStyle.allCases.count)
-        XCTAssertFalse(UnifiedMapPublicationCopy.styleButton.isEmpty)
-    }
-
-    func test_locateButtonAccessibility_refused_saysSo() {
-        XCTAssertNotEqual(UnifiedMapPublicationCopy.locate(isRefused: true), UnifiedMapPublicationCopy.locate(isRefused: false))
     }
 }

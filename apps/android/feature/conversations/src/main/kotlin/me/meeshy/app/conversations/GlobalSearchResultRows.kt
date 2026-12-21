@@ -50,6 +50,7 @@ import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -68,6 +69,7 @@ internal fun ResultCard(
         shape = RoundedCornerShape(MeeshyRadius.lg),
         modifier = modifier
             .fillMaxWidth()
+            .pressable()
             .clip(RoundedCornerShape(MeeshyRadius.lg))
             .clickable(onClickLabel = hint, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { if (description != null) contentDescription = description },
@@ -298,13 +300,6 @@ internal fun UserHitRow(user: UserSearchResult, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MeeshyTheme.tokens.textMuted,
                 maxLines = 1,
-            )
-        }
-        if (presence == PresenceState.ONLINE) {
-            Text(
-                text = onlineWord,
-                style = MaterialTheme.typography.labelSmall,
-                color = MeeshyPalette.Success,
             )
         }
     }

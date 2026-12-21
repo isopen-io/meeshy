@@ -43,12 +43,12 @@ struct RootRouteDestination: View {
             // pour A survit et `.task` ne se relance pas : le contenu
             // restait sur A. `.id` force le teardown (flush du
             // brouillon de A via onDisappear) + une vue neuve pour B.
-            .reportsConversationViewing(conv.id)
-            .id(conv.id)
+            .reportsConversationViewing(BloodConversationDirectory.shared.noting(conv))
+            .id(conv.id).avatarPersonIn(conversation: conv)
             .navigationBarHidden(true)
             .onAppear {
-                router.pendingReplyContext = nil
-                router.pendingForcedReadingMode = nil
+                if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
+                if router.pendingForcedReadingMode != nil { router.pendingForcedReadingMode = nil }
             }
         case .settings:
             SettingsView()
@@ -120,8 +120,8 @@ struct RootRouteDestination: View {
                 }
             )
         case .communityInvite(let communityId):
-            // Poussée dans la pile : `dismiss()` interne à son propre
-            // NavigationStack est inerte, « Done » ne fermait rien.
+            // Poussée dans la pile : l'hôte ferme (« Terminé » rend la page
+            // d'avant), et l'écran emprunte la barre de cette pile (#18290 N5).
             CommunityInviteView(communityId: communityId, onDone: { router.pop() })
         case .notifications:
             NotificationListView(
@@ -168,7 +168,7 @@ struct RootRouteDestination: View {
             DataExportView()
                 .navigationBarHidden(true)
         case .postDetail(let postId, let initialPost, let showComments, let commentId, let parentCommentId):
-            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId)
+            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId).id(PostDetailSheetTarget(route)?.id)
         case .hashtagResults(let tag):
             HashtagResultsView(tag: tag)
         case .bookmarks:

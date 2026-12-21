@@ -23,6 +23,7 @@ import me.meeshy.sdk.model.ConversationJoinErrorEvent
 import me.meeshy.sdk.model.ConversationSocketEvent
 import me.meeshy.sdk.model.MessageArrived
 import me.meeshy.sdk.model.MessageAttachmentUpdatedEvent
+import me.meeshy.sdk.model.MessagePinChanged
 import me.meeshy.sdk.model.MessageRestoredForMeEvent
 import me.meeshy.sdk.model.PendingMessagesDeliveredEvent
 import me.meeshy.sdk.model.SharedTranslationArrived
@@ -64,7 +65,8 @@ data class ChatRealtimeState(
  *    sans appel réseau : la bulle ne saute pas ;
  *  - l'accusé d'une pièce (vu, écouté jusqu'où), la pièce modifiée ou prête et la traduction partagée par un
  *    membre s'écrivent de même dans Room : la liste et le fil ne lisent qu'une source. Rien de tout cela ne
- *    s'écrit dans une conversation apprise chiffrée de bout en bout ([EndToEndRegimeLedger]) ;
+ *    s'écrit dans une conversation apprise chiffrée de bout en bout ([EndToEndRegimeLedger]), pas plus qu'une épingle
+ *    annoncée en clair, qui n'y vient que d'un signal chiffré (#24341) ;
  *  - chaque événement s'applique SOUS le compte auquel il est arrivé : celui d'un compte quitté n'écrit rien
  *    chez le suivant ;
  *  - un retour en vue personnel et une file hors ligne rejouée n'ont pas de charge : seul un
@@ -127,7 +129,7 @@ class ChatRealtimeController @Inject constructor(
     }
 
     private suspend fun handle(host: ChatControllerHost, event: ConversationSocketEvent) {
-        if (event.writesPieceOrTranslation && regimeLedger.isSealed(host.conversationId)) return
+        if ((event.writesPieceOrTranslation || event is MessagePinChanged) && regimeLedger.isSealed(host.conversationId)) return
         if (deltas.apply(event, session.currentUser.value?.id)) return
         when (event) {
             is SharedTranslationArrived -> deltas.mergeSharedTranslation(event.translation, readerLanguages())

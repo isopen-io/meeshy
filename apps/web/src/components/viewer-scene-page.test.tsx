@@ -12,6 +12,7 @@ import { handOffSceneOpening } from '@/lib/view/scene-opening';
 
 import MediaViewer from './media-viewer';
 import { stubReducedMotion } from '../test-support/match-media';
+import { stubPrototype, type RendrePrototype } from '../test-support/prototype-patch';
 import type { RendreGlobal } from '../test-support/global-patch';
 
 /**
@@ -27,21 +28,23 @@ type AnimateCall = { readonly element: Element; readonly keyframes: readonly Key
 const animateCalls: AnimateCall[] = [];
 let reducedMotion = false;
 let rendreMouvement: RendreGlobal | undefined;
+let rendreAnimate: RendrePrototype | undefined;
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
   await import('./scene-player');
-  Element.prototype.animate = function animate(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
+  rendreAnimate = stubPrototype(Element.prototype, 'animate', function animate(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
     animateCalls.push({ element: this, keyframes: Array.isArray(keyframes) ? keyframes : [] });
     return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
-  };
+  });
   rendreMouvement = stubReducedMotion(() => reducedMotion);
 });
 
 afterAll(async () => {
   rendreMouvement?.();
+  rendreAnimate?.();
   await act(async () => {});
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();

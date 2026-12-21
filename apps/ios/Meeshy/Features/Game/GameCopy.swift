@@ -55,14 +55,14 @@ enum GameCopy {
         String(localized: "game.treasury.next", defaultValue: "\(missing) jusqu’au \(tier)", bundle: .main)
     }
 
-    /// Avant le niveau 5 : où les missions s'ouvrent, et où l'on en est.
     /// La porte du rêve, fermée, dit encore ce qu'il y a derrière (épure, règle 7) : le seuil ne suffit pas à s'orienter.
     static var missionsLockedWhat: String {
         String(localized: "game.missions.locked.what", defaultValue: "Chaque nuit, tes aïeux t’envoient un rêve en trois actes, et une Offrande.", bundle: .main)
     }
 
-    static func missionsLocked(level shown: String) -> String {
-        String(localized: "game.missions.locked", defaultValue: "Le rêve s’ouvre au niveau 5 · tu es au niveau \(shown).", bundle: .main)
+    /// Avant le niveau 5 : où le rêve s'ouvre. Le niveau du joueur se lit dans la pastille du seuil, juste dessous (#18179).
+    static var missionsLocked: String {
+        String(localized: "game.missions.locked", defaultValue: "Le rêve s’ouvre au niveau 5.", bundle: .main)
     }
 
     /// Sous le niveau 5, le premier Rêve tient en un acte (#17370) : les étincelles qui manquent avant le Rêve complet.

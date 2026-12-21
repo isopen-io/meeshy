@@ -165,7 +165,6 @@ public struct StoryExpiredContent: View {
     private var createCTA: some View {
         let foreground = Self.foregroundOnBackground(background)
         Button {
-            HapticFeedback.medium()
             // Dismiss first so the composer presents from RootView with a
             // clean navigation stack — `.fullScreenCover` over `.fullScreenCover`
             // animates poorly on iOS 16/17.

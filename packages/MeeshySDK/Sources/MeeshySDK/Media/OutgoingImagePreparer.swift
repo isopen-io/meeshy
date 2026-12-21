@@ -160,12 +160,17 @@ public enum OutgoingImagePlan: Sendable, Equatable {
 public enum OutgoingImagePlanner {
     public static func plan(format: OutgoingImageFormat, pixelSize: CGSize, byteCount: Int,
                             carriesLocation: Bool, policy: OutgoingImagePolicy,
-                            isAnimated: Bool = false) -> OutgoingImagePlan {
+                            isAnimated: Bool = false, hasAlpha: Bool = false) -> OutgoingImagePlan {
         if isAnimated, format == .png {
             return asIs(carriesLocation: carriesLocation, policy: policy, rounding: .stripLocation)
         }
         let budget = policy.pixelBudget
         let resize: CGFloat? = max(pixelSize.width, pixelSize.height) > budget ? budget : nil
+        // Une image transparente (sticker du clavier) ne part jamais dans un format qui perd son alpha : ni le JPEG
+        // de compatibilité, ni le HEIC que le serveur aplatit en JPEG pour ses lecteurs (#23235).
+        if hasAlpha, format == .heic || format == .unknown {
+            return .reencode(.png, maxPixelDimension: resize)
+        }
         switch format {
         case .gif, .webp:
             return .passthrough
@@ -233,7 +238,8 @@ public struct OutgoingImagePreparer: OutgoingImagePreparing {
                                      carriesLocation: OutgoingImageLocation.isCarried(by: source))
         switch OutgoingImagePlanner.plan(format: format, pixelSize: original.upright, byteCount: data.count,
                                          carriesLocation: original.carriesLocation, policy: policy,
-                                         isAnimated: CGImageSourceGetCount(source) > 1) {
+                                         isAnimated: CGImageSourceGetCount(source) > 1,
+                                         hasAlpha: (properties[kCGImagePropertyHasAlpha] as? Bool) ?? false) {
         case .passthrough:
             return original.asIs
         case .stripLocation:

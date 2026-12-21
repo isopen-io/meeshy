@@ -49,6 +49,7 @@ import me.meeshy.sdk.net.api.UpdatePostRequest
 import me.meeshy.sdk.net.api.toUpdateRequest
 import me.meeshy.sdk.model.PostTranslationMerge
 import me.meeshy.sdk.model.MediaCaptionTranslationMerge
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
 import me.meeshy.sdk.model.PostUpdateMerge
 import me.meeshy.sdk.net.apiCall
@@ -597,6 +598,15 @@ class PostRepository @Inject constructor(
     }
 
     /**
+     * La relecture d'un post qu'un lecteur montre déjà depuis son cache (#22630) : la version servie, sous les gestes
+     * de ce post encore dans la file d'envoi — tant qu'un j'aime ou un marque-page attend, l'état local gagne.
+     */
+    suspend fun revalidatedPost(postId: String): NetworkResult<ApiPost> = when (val result = getPost(postId)) {
+        is NetworkResult.Success -> NetworkResult.Success(outboxRepository.pendingGestures(postId).overlaid(result.data))
+        else -> result
+    }
+
+    /**
      * **Non-durable.** Hits the network directly with no outbox row — unlike
      * [toggleLike], an offline call is simply lost (no replay on reconnect, no
      * rollback UI). Reels (`ReelsViewModel`) and `BookmarksViewModel` call this
@@ -967,11 +977,12 @@ class PostRepository @Inject constructor(
         attachmentIds: List<String>? = null,
         location: SharedPlace? = null,
         quotedPostMediaId: String? = null,
+        sticker: MessageSticker? = null,
     ): NetworkResult<ApiPostComment> =
         apiCall {
             postApi.addComment(
                 postId,
-                CreateCommentRequest(content, parentId, effectFlags, originalLanguage, attachmentIds?.takeIf { it.isNotEmpty() }, location, quotedPostMedia = quotedPostMediaId?.takeIf { it.isNotBlank() }?.let(::QuotedPostMediaAnchor)),
+                CreateCommentRequest(content, parentId, effectFlags, originalLanguage, attachmentIds?.takeIf { it.isNotEmpty() }, location, quotedPostMedia = quotedPostMediaId?.takeIf { it.isNotBlank() }?.let(::QuotedPostMediaAnchor), sticker = sticker?.ifWireWorthy),
                 clientMutationId,
             )
         }

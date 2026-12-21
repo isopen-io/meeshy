@@ -43,21 +43,20 @@ public struct StickerPickerView: View {
     /// la plateforme LIT, jamais un sticker jumeau.
     public var onLocationTemplateSelected: (SharedPlace, StickerTemplate) -> Void
 
-    /// **L'ONGLET choisi** — il remplace
-    /// `selectedNature`, l'interrupteur à deux positions de #5012.
-    ///
-    /// La nature répondait à « qu'est-ce que c'est ? » ; l'onglet répond à
-    /// « qu'est-ce que je cherche ? », question qui vient AVANT. Le
-    /// raisonnement complet vit dans `StickerSheetTab`, avec ce que le
-    /// remplacement corrige : dix-huit sections toutes également lointaines,
-    /// où la deuxième visite coûtait autant que la première.
-    ///
-    /// Depuis #9190 une PAGE : un onglet fixe, un pack installé ou la Boutique.
-    @State var selectedPage: StickerSheetPage = .fixed(.search)
-    /// Les mots tapés dans l'onglet RECHERCHE — ils filtrent le catalogue à la
-    /// frappe (loi 7), et ne survivent pas à la fermeture : une recherche est
-    /// une intention du moment, pas une préférence.
+    /// **La puce choisie par l'auteur** (#23116) — `nil` tant qu'il n'a rien
+    /// choisi : la vue est sur sa puce d'ouverture. Un hôte qui dessine la
+    /// rangée lui-même (le panneau d'ajout) la tient à sa place.
+    @State var chosenChip: StickerFlatChip?
+    /// La catégorie (humeur) qui restreint la grille ; `nil` : toutes.
+    @State var category: String?
+    /// La recherche unique, en tête de la vue : une intention du moment, pas
+    /// une préférence — elle ne survit pas à la fermeture.
     @State var searchQuery: String = ""
+    /// La bande des Instants : la saisie par donnée (le message vit dans `typedStickerText`), la batterie, la carte.
+    @State var instantBand = StickerInstantBand()
+    @State var instantTab: StickerInstantTab?
+    /// La boutique, montée par-dessus la vue depuis la ligne « Plus de stickers ».
+    @State var showsShop = false
     @Environment(\.colorScheme) var colorScheme
     /// **Fermer la feuille.** `@Environment(\.dismiss)` plutôt qu'un rappel au
     /// contrat : les trois hôtes la présentent en `.sheet`, et un rappel de
@@ -80,10 +79,22 @@ public struct StickerPickerView: View {
     @Environment(\.stickerNearbyPlaces) var nearbyPlaces
     @Environment(\.meeStickerPick) var meeStickerPick
     @Environment(\.meeInstantPick) var meeInstantPick
+    @Environment(\.stickerVivantPick) var stickerVivantPick
     /// Les packs installés et la Boutique, servis par l'app (#9190). `nil` :
     /// ni pack de tiers ni Boutique, les intégrés installés par défaut.
     @Environment(\.stickerPackShelf) var packShelf
-    @Environment(\.stickerPaletteClock) private var clock
+    @Environment(\.stickerCatalogueShelf) var catalogueShelf
+    @Environment(\.stickerRevisionShelf) var revisionShelf
+    /// Ce que l'endroit où la vue s'ouvre lui dit : sa puce, ses suggérés, son accent.
+    @Environment(\.stickerFlatHost) var flatHost
+    /// La puce GIF (#22998) : servie seulement quand `/integrations` a donné une clé KLIPY à iOS.
+    @Environment(\.stickerGifShelf) var gifShelf
+    @Environment(\.stickerPaletteClock) var clock
+    @Environment(\.stickerWeather) var stickerWeather
+    @Environment(\.stickerSceneLinkPreview) var sceneLinkPreview
+    /// L'adresse que l'auteur tape ou colle, et le titre de sa page (#25072).
+    @State var typedLink: String = ""
+    @State var linkTitle: String?
 
     @State var libraryItems: [StoryStickerLibraryItem] = []
     /// La photo choisie pour un DÉTOURAGE (#3955) — remise à `nil` dès que
@@ -100,10 +111,12 @@ public struct StickerPickerView: View {
     /// L'instant lu à l'OUVERTURE. Une seule lecture, figée ensuite : relire
     /// l'horloge à chaque rendu ferait bouger les vignettes sous le doigt.
     @State var openedAt: Date = .distantPast
-    /// Les mots tapés dans l'onglet Texte (#4822) et la météo des Instants
-    /// (#9113) : les vignettes se redessinent à la frappe (loi 7), la pose les fige.
+    /// Les mots tapés dans la famille Texte (#4822) ou le champ Message des
+    /// Instants : les vignettes se redessinent à la frappe (loi 7), la pose les fige.
     @State var typedStickerText: String = ""
-    @State var typedInstantWeather: String = ""
+    /// La largeur du contenu, mesurée une fois posée, et la grille qu'elle donne (#22882).
+    @State var sheetContentWidth: CGFloat?
+    var grid: StickerSheetGridLayout { StickerSheetGridLayout(contentWidth: sheetContentWidth) }
 
     public init(onStickerSelected: @escaping (String) -> Void,
                 onLibraryStickerSelected: @escaping (StoryStickerLibraryItem) -> Void,
@@ -121,7 +134,8 @@ public struct StickerPickerView: View {
     /// que son propre témoin exerce (`StickerPaletteTab.offered`).
     var offeredTabs: [StickerPaletteTab] {
         StickerPaletteTab.offered(hasLibrary: stickerLibrary != nil,
-                                  hasNearbyPlaces: nearbyPlaces != nil)
+                                  hasNearbyPlaces: nearbyPlaces != nil,
+                                  hasSceneLinks: sceneLinkPreview != nil)
     }
 
     /// **La feuille est PLATE, et elle a l'anatomie de la fiche de création
@@ -173,9 +187,11 @@ public struct StickerPickerView: View {
                         .padding(.top, MeeshySpacing.lg)
                         .padding(.bottom, MeeshySpacing.md)
                 }
-                StickerSheetTabBar(selection: displayedPageBinding, entries: tabEntries)
-                    .padding(.bottom, MeeshySpacing.sm)
-                tabbedContent
+                if flatHost?.chip == nil {
+                    flatChipRow
+                        .padding(.bottom, MeeshySpacing.sm)
+                }
+                flatContent
             }
         }
         // **Le sélecteur de position exacte**. Il est monté ICI,
@@ -183,20 +199,23 @@ public struct StickerPickerView: View {
         // depuis une branche conditionnelle disparaît avec elle, et la puce vit
         // dans un `ScrollView` horizontal que le moindre changement d'état
         // reconstruit.
-        .sheet(isPresented: $showsPlacePicker) {
+        .sheet(isPresented: $showsPlacePicker, onDismiss: { instantBand.measuresDistance = false }) {
             if let storyLocationPicker {
                 // Une feuille SYSTÈME au-dessus de la feuille ancrée : sa propre
                 // fermeture est `dismiss()`, jamais celle de l'hôte.
                 storyLocationPicker.makeView { lieu in
                     showsPlacePicker = false
-                    adopterLieuChoisi(lieu)
+                    if instantBand.measuresDistance { instantFetcher.measure(to: lieu) } else { adopterLieuChoisi(lieu) }
                 }
                 .environment(\.meeshySheetClose, nil)
             }
         }
+        // La boutique, depuis la ligne « Plus de stickers » en fin de liste.
+        .sheet(isPresented: $showsShop) { shopSheet }
         .task {
             // Une seule lecture de l'horloge, à l'ouverture (cf. doc de type).
             if openedAt == .distantPast { openedAt = clock() }
+            if instantBand.battery == nil { instantBand.battery = .current() }
             if let stickerLibrary, libraryItems.isEmpty {
                 libraryItems = await stickerLibrary.recents()
             }
@@ -296,53 +315,6 @@ public struct StickerPickerView: View {
 
     // MARK: - Les onglets
 
-    static func tabTitle(_ onglet: StickerPaletteTab) -> String {
-        switch onglet {
-        case .emoji:
-            return String(localized: "sticker.tab.emoji", defaultValue: "Emoji", bundle: .module)
-        case .text:
-            return String(localized: "sticker.tab.text", defaultValue: "Texte", bundle: .module)
-        case .love:
-            return String(localized: "sticker.tab.love", defaultValue: "Amour", bundle: .module)
-        case .time:
-            return String(localized: "sticker.tab.time", defaultValue: "Heure", bundle: .module)
-        case .weather:
-            return String(localized: "sticker.tab.weather", defaultValue: "Météo", bundle: .module)
-        case .joy:
-            return String(localized: "sticker.tab.joy", defaultValue: "Joie", bundle: .module)
-        case .surprise:
-            return String(localized: "sticker.tab.surprise", defaultValue: "Stupeur", bundle: .module)
-        case .mood:
-            return String(localized: "sticker.tab.mood", defaultValue: "Humeur", bundle: .module)
-        case .greeting:
-            return String(localized: "sticker.tab.greeting", defaultValue: "Salut", bundle: .module)
-        case .reaction:
-            return String(localized: "sticker.tab.reaction", defaultValue: "Réactions", bundle: .module)
-        case .party:
-            return String(localized: "sticker.tab.party", defaultValue: "Fête", bundle: .module)
-        case .availability:
-            return String(localized: "sticker.tab.availability", defaultValue: "Dispo", bundle: .module)
-        case .nature:
-            return String(localized: "sticker.tab.nature", defaultValue: "Nature", bundle: .module)
-        case .cheer:
-            return String(localized: "sticker.tab.cheer", defaultValue: "Bravo", bundle: .module)
-        case .answer:
-            return String(localized: "sticker.tab.answer", defaultValue: "Réponses", bundle: .module)
-        case .food:
-            return String(localized: "sticker.tab.food", defaultValue: "Gourmand", bundle: .module)
-        case .sport:
-            return String(localized: "sticker.tab.sport", defaultValue: "Sport", bundle: .module)
-        case .travel:
-            return String(localized: "sticker.tab.travel", defaultValue: "Voyage", bundle: .module)
-        case .work:
-            return String(localized: "sticker.tab.work", defaultValue: "Travail", bundle: .module)
-        case .music:
-            return String(localized: "sticker.tab.music", defaultValue: "Musique", bundle: .module)
-        case .place:
-            return String(localized: "sticker.tab.place", defaultValue: "Lieu", bundle: .module)
-        case .library:
-            return String(localized: "story.sticker.library.title",
-                          defaultValue: "Mes stickers", bundle: .module)
-        }
-    }
+    /// Le nom d'un onglet est celui de l'onglet (`StickerPaletteTab.title`).
+    static func tabTitle(_ onglet: StickerPaletteTab) -> String { onglet.title }
 }

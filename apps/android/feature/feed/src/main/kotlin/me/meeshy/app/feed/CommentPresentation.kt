@@ -15,6 +15,10 @@ import me.meeshy.sdk.model.MessageEffects
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiPostComment
+import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.model.BubbleStickerSpec
+import me.meeshy.sdk.model.carriesStickerReference
+import me.meeshy.sdk.model.stickerPart
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
 import me.meeshy.ui.component.bubble.LanguageChip
@@ -80,6 +84,10 @@ data class CommentPresentation(
     val quotedMedia: CommentQuotedMedia? = null,
     /** Les drapeaux BRUTS servis : la protection (éphémère, vue unique) n'est pas dans [effects], restreint aux bits d'un commentaire. */
     val effectFlags: Int? = null,
+    /** Le sticker du commentaire (#23512), dessiné par la loi des bulles ; son PNG de repli n'est pas dans [media]. */
+    val sticker: BubbleStickerSpec? = null,
+    /** Le sticker voyage par sa référence : le menu n'offre pas « Modifier » (`STICKER_CONTENT_NOT_EDITABLE`). */
+    val carriesStickerReference: Boolean = false,
 ) {
     /** Un commentaire flouté se lit sous un voile, en le touchant (iOS `CommentVeilRules`). */
     val isBlurred: Boolean get() = CommentVeilRules.isVeiled(effects, isRevealed = false)
@@ -127,6 +135,7 @@ object CommentProjection {
         val isTranslated = comment.isTranslated(preferences)
         val activeCode = resolveActiveCode(comment, preferences, activeLanguageCode)
         val activeIsOriginal = activeCode == null || activeCode == originalCode
+        val sticker = comment.stickerPart { resolveFeedMediaUrl(it, mediaBaseUrl) }
         return CommentPresentation(
             id = comment.id,
             authorId = comment.author?.id?.takeIf { it.isNotBlank() },
@@ -154,7 +163,10 @@ object CommentProjection {
             isPending = isPending,
             isOwn = currentUserId != null && comment.author?.id == currentUserId,
             depth = depth,
-            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.resolve(preferences), audioOverride = activeLanguageCode),
+            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.resolve(preferences), audioOverride = activeLanguageCode)
+                .filterNot { it.id == sticker?.pictureMediaId },
+            sticker = sticker?.spec,
+            carriesStickerReference = comment.carriesStickerReference,
             effects = CommentEffects.served(comment.effectFlags),
             place = FeedPostLocationBuilder.build(comment.location),
             quotedMedia = comment.quotedCitation,
@@ -168,14 +180,27 @@ object CommentProjection {
         readerLanguages: List<String> = emptyList(),
         audioOverride: String? = null,
     ): List<CommentMediaPreview> =
-        comment.media.orEmpty().sortedBy { it.order ?: 0 }.map { media ->
+        mediaPreviews(comment.media.orEmpty(), comment.originalLanguage, mediaBaseUrl, readerLanguages, audioOverride)
+
+    /**
+     * Les pièces d'un commentaire telles que la ligne les lit — vignette, vidéo, vocal (piste élue par le Prisme du
+     * lecteur), fichier. Partagée par le fil et le calque des commentaires d'une story (#24744) : une seule lecture.
+     */
+    fun mediaPreviews(
+        pieces: List<ApiPostMedia>,
+        originalLanguage: String?,
+        mediaBaseUrl: String?,
+        readerLanguages: List<String> = emptyList(),
+        audioOverride: String? = null,
+    ): List<CommentMediaPreview> =
+        pieces.sortedBy { it.order ?: 0 }.map { media ->
             // Un média servi sans type reste une image, comme avant #14386 : seul un type DÉCLARÉ fait un fichier.
             val kind = media.mimeType?.takeIf { it.isNotBlank() }?.let(CommentPieceKind::of) ?: CommentPieceKind.IMAGE
             val isVideo = kind == CommentPieceKind.VIDEO
             val isAudio = kind == CommentPieceKind.AUDIO
             val audio = if (!isAudio) null else media.socialAudioChoice(
                 surface = SocialAudioSurface.COMMENT,
-                carrierLanguage = comment.originalLanguage,
+                carrierLanguage = originalLanguage,
                 preferredLanguages = readerLanguages,
                 manualOverride = audioOverride,
                 resolveUrl = { resolveFeedMediaUrl(it, mediaBaseUrl) },

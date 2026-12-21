@@ -63,8 +63,27 @@ const barsLit = (html: string): number => (html.match(/data-bar="on"/g) ?? []).l
 
 describe('l’indicateur de qualité (#8047), dans la capsule de l’en-tête (#8391, #17341)', () => {
   const video: CallHeaderCapsule = { title: 'Awa', participantCount: null, duration: true, network: true };
-  const chip = (overrides: Partial<CallQuality> | null = {}, capsule: CallHeaderCapsule = video) =>
-    renderToStaticMarkup(<CallQualityChip capsule={capsule} clock="1:23" quality={overrides === null ? null : quality(overrides)} language="fr" prominent={false} />);
+  const chip = (overrides: Partial<CallQuality> | null = {}, capsule: CallHeaderCapsule = video, reconnecting = false) =>
+    renderToStaticMarkup(<CallQualityChip capsule={capsule} clock="1:23" reconnecting={reconnecting} quality={overrides === null ? null : quality(overrides)} language="fr" prominent={false} />);
+
+  test('pendant une coupure, « Reconnexion… » REMPLACE la durée dans la capsule, en couleur d’alerte, et le nom accessible dit la phrase entière (#24232, iOS `trailingText`)', async () => {
+    await loadInterfaceCatalog('fr');
+    const html = chip({ level: 'good' }, { ...video, network: false }, true);
+    expect(html).toMatch(/Awa<\/span><span[^>]*data-call-chip-sep[^>]*>·<\/span><span[^>]*data-call-chip-reconnecting=""[^>]*>Reconnexion…</);
+    expect(html).toContain('var(--ios-warning)');
+    expect(html).not.toContain('>1:23<');
+    expect(html).toContain('aria-label="Awa · Reconnexion… · 1:23 — Qualité de l’appel : bonne"');
+    const group = chip(null, { title: 'Équipe', participantCount: 4, duration: true, network: false }, true);
+    expect(group).toContain('Reconnexion…');
+    expect(group).toMatch(/<span class="sr-only"> · 1:23<\/span>/);
+    expect(group).not.toMatch(/<span class="shrink-0">1:23<\/span>/);
+  });
+
+  test('une capsule sans durée (audio, écran reçu) ne dit pas la reconnexion : la pastille d’état la porte déjà', async () => {
+    await loadInterfaceCatalog('fr');
+    expect(chip({ level: 'poor' }, { title: null, participantCount: null, duration: false, network: true }, true)).not.toContain('Reconnexion…');
+    expect(chip({ level: 'good' }, { title: 'Awa', participantCount: null, duration: false, network: false, receivedScreen: true }, true)).not.toContain('Reconnexion…');
+  });
 
   test('quatre barres, allumées selon le niveau, et un nom qui DIT la capsule ET le niveau', () => {
     const levels = (['excellent', 'good', 'fair', 'poor'] as const).map((level) => chip({ level }));
@@ -183,13 +202,27 @@ describe('l’indicateur de qualité (#8047), dans la capsule de l’en-tête (#
     expect(cellular).toMatch(/24\s?kbit\/s/);
     expect(cellular).toContain('Plafond vidéo');
     expect(cellular).toMatch(/600\s?kbit\/s/);
-    const poor = renderToStaticMarkup(<CallQualityDetail quality={quality({ level: 'poor' })} profile="wifi" language="en" onClose={() => undefined} />);
+    const poor = renderToStaticMarkup(<CallQualityDetail quality={quality({ level: 'poor', rtt: 900 })} profile="wifi" language="en" onClose={() => undefined} />);
     expect(poor).toContain('Wi-Fi');
-    expect(poor).toMatch(/16\s?kb(it)?\/s/);
-    expect(poor).toMatch(/2,500\s?kb(it)?\/s/);
+    expect(poor).toMatch(/24\s?kb(it)?\/s/);
+    expect(poor).toMatch(/1,500\s?kb(it)?\/s/);
+    const degraded = renderToStaticMarkup(<CallQualityDetail quality={quality({ level: 'poor', profile: 'degraded', audioBitrate: 16_000 })} language="en" onClose={() => undefined} />);
+    expect(degraded).toContain('Weak network');
+    expect(degraded).toContain('data-call-quality-profile="degraded"');
+    expect(degraded).toMatch(/16\s?kb(it)?\/s/);
+    expect(degraded).toMatch(/150\s?kb(it)?\/s/);
     const economy = renderToStaticMarkup(<CallQualityDetail quality={quality()} profile="economy" language="fr" onClose={() => undefined} />);
     expect(economy).toContain('Économie de données');
     expect(economy).toContain('data-call-quality-profile="economy"');
+  });
+
+  test('l’écran d’un appel vidéo en reconnexion dit « Reconnexion… » dans la capsule à la place de la durée (#24232)', async () => {
+    await loadColdCallViews();
+    await loadInterfaceCatalog('fr');
+    const html = renderToStaticMarkup(<CallScreen call={call({ phase: { kind: 'reconnecting' }, members: { 'u-peer': member({ link: 'reconnecting', cameraOn: true }) } })} canShare={false} />);
+    expect(html).toContain('data-call-chip-reconnecting=""');
+    const connected = renderToStaticMarkup(<CallScreen call={call({ members: { 'u-peer': member({ cameraOn: true }) } })} canShare={false} />);
+    expect(connected).not.toContain('data-call-chip-reconnecting');
   });
 
   test('l’écran d’appel connecté porte l’indicateur ; sans relevé, il n’invente rien', async () => {
@@ -238,9 +271,14 @@ describe('les alertes d’un pair (#8047)', () => {
     const members = { a: member({ weakNetwork: true }), b: member({ userId: 'u-b', name: 'Karim', capturing: true }) };
     const network = renderToStaticMarkup(<CallPeerAlerts members={members} language="fr" />);
     const capture = renderToStaticMarkup(<CallCaptureAlerts members={members} language="fr" />);
-    expect(network).toContain('La connexion de Nadia Benali est instable');
     expect(network).toContain('aria-live="polite"');
-    expect(capture).toContain('Karim capture l’écran de l’appel');
+    /* #24129 : l'alerte de lien est une ICÔNE nommée — la phrase d'hier devient son nom accessible, rien ne s'écrit. */
+    const icon = network.match(/<span[^>]*data-call-alert="weak-network"[^>]*>([\s\S]*?)<\/span>/);
+    expect(icon?.[0]).toContain('role="img"');
+    expect(icon?.[0]).toContain('aria-label="La connexion de Nadia Benali est instable"');
+    expect(icon?.[0]).toContain('title="La connexion de Nadia Benali est instable"');
+    expect(icon?.[1]).toMatch(/^<svg[\s\S]*<\/svg>$/);
+    expect(capture).toContain('Karim enregistre l’écran');
     expect(capture).toMatch(/role="alert"[^>]*data-call-alert="capturing"|data-call-alert="capturing"[^>]*role="alert"/);
   });
 
@@ -250,9 +288,9 @@ describe('les alertes d’un pair (#8047)', () => {
     expect(html).not.toContain('data-call-alert=');
   });
 
-  test('#16665 — R1 : une capsule rouge, un petit anneau blanc puis « Karim capture l’écran de l’appel »', () => {
+  test('#16665 — R1 : une capsule rouge, un petit anneau blanc puis « Karim enregistre l’écran »', () => {
     const html = renderToStaticMarkup(<CallCaptureAlerts members={{ b: member({ userId: 'u-b', name: 'Karim', capturing: true }) }} language="fr" />);
-    expect(html).toMatch(/data-call-alert="capturing"[^>]*><span aria-hidden="true"[^>]*data-call-alert-dot=""[^>]*><\/span><span class="truncate">Karim capture l’écran de l’appel<\/span><\/span>/);
+    expect(html).toMatch(/data-call-alert="capturing"[^>]*><span aria-hidden="true"[^>]*data-call-alert-dot=""[^>]*><\/span><span class="truncate">Karim enregistre l’écran<\/span><\/span>/);
     expect(html).toMatch(/class="inline-flex h-11 [^"]*px-3\.5 text-\[13px\]/);
   });
 
@@ -291,7 +329,7 @@ describe('les alertes d’un pair (#8047)', () => {
     ];
     const html = renderToStaticMarkup(<CallCaptureAlerts members={members} notes={notes} language="fr" />);
     expect(html.split('data-call-alert="capturing"')).toHaveLength(2);
-    expect(html).toContain('Awa capture l’écran de l’appel');
+    expect(html).toContain('Awa enregistre l’écran');
     const screen = renderToStaticMarkup(<CallScreen call={call({ media: 'audio', members: { 'u-a': members.a, 'u-b': members.b }, journalNotes: notes })} canShare={false} />);
     expect(screen.split('data-call-alert="capturing"')).toHaveLength(2);
   });

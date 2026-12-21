@@ -26,11 +26,19 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SESSION_CLAIM, legacyTokenRefusal, type LegacyTokenRefusal } from './session-jwt';
 import { adoptProvenSession } from './session-adoption';
+import {
+  SESSION_GENERATION_SELECT,
+  confirmSessionGeneration,
+  generationAwaitsConfirmation,
+  generationRefusesToken,
+  generationStanding,
+} from './session-generation';
 
 export type SessionAdmissionRefusal =
   | 'session-unknown'
   | 'session-revoked'
   | 'session-expired'
+  | 'session-generation-stale'
   | 'not-a-session-token'
   | LegacyTokenRefusal;
 
@@ -48,6 +56,7 @@ type SessionClaims = {
   readonly iat?: unknown;
   readonly action?: unknown;
   readonly aud?: unknown;
+  readonly gen?: unknown;
 };
 
 /**
@@ -59,6 +68,14 @@ type SessionClaims = {
  * #4264 (`legacyTokenRefusal`), fermé depuis le 2026-09-30 — aucune lecture.
  * Jeton AVEC `sid` : la ligne nommée, lue par identité ET par propriétaire,
  * doit être valide et non échue.
+ *
+ * #24001 — un jeton d'une génération PÉRIMÉE (deux de retard, ou une seule
+ * une fois la courante vue chez un client ou sa rotation vieille de plus que
+ * sa borne, et la grâce passée) est refusé, sans révoquer : seul
+ * `POST /auth/refresh` révoque sur rejeu. Un jeton SANS claim `gen` (émis par
+ * un serveur d'avant la rotation) passe s'il a été émis après la dernière
+ * rotation, et se refuse de même sinon. Le jeton COURANT confirme sa
+ * génération à son premier usage (une écriture par génération).
  *
  * Admise, une session prouvée par un lien et encore en attente est ADOPTÉE
  * (#10477, `session-adoption.ts`) — sauf `adopt: false`, que pose la seule
@@ -91,7 +108,7 @@ export async function sessionAdmissionRefusal(
   const session = await prisma.userSession
     .findFirst({
       where: { id: sid, userId: params.userId },
-      select: { isValid: true, expiresAt: true, adoptedExpiresAt: true },
+      select: { isValid: true, expiresAt: true, adoptedExpiresAt: true, ...SESSION_GENERATION_SELECT },
     })
     .catch((error: unknown) => {
       throw new SessionLookupUnavailableError(error);
@@ -100,6 +117,15 @@ export async function sessionAdmissionRefusal(
   if (!session) return 'session-unknown';
   if (!session.isValid) return 'session-revoked';
   if (session.expiresAt.getTime() <= params.now.getTime()) return 'session-expired';
+  if (generationRefusesToken(generationStanding(params.claims, session, params.now))) return 'session-generation-stale';
+  if (generationAwaitsConfirmation(params.claims, session)) {
+    await confirmSessionGeneration(prisma, {
+      sessionId: sid,
+      userId: params.userId,
+      generation: session.tokenGeneration ?? 0,
+      now: params.now,
+    });
+  }
   if (session.adoptedExpiresAt && params.adopt !== false) {
     await adoptProvenSession(prisma, { sessionId: sid, adoptedExpiresAt: session.adoptedExpiresAt, now: params.now });
   }

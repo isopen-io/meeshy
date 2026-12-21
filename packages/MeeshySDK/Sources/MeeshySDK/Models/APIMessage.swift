@@ -63,7 +63,7 @@ public struct APIMessage: Sendable {
     public let encryptionMode: String?
     public let createdAt: Date
     public let updatedAt: Date?
-    public let sender: APIMessageSender?
+    public internal(set) var sender: APIMessageSender?
     public let attachments: [APIMessageAttachment]?
     public let replyTo: APIMessageReplyTo?
     public let forwardedFrom: APIForwardedFrom?
@@ -101,6 +101,9 @@ public struct APIMessage: Sendable {
     /// Avis de bascule du chiffrement (`metadata.kind` `encryption-enabled` /
     /// `encryption-disabled`, #12846).
     public var encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil
+    /// Avis d'une action faite pendant un appel (`metadata.kind ==
+    /// "call-action"`, #24124).
+    public var callActionNotice: CallActionNoticeMetadata? = nil
     /// L'événement système d'un avis que le SERVEUR complète sur place (#8565
     /// — la ligne d'arrivées de Meeshy Global, qui ne part qu'en
     /// `message:edited`). Même forme que `lastMessageSystemEvent` de
@@ -175,6 +178,21 @@ extension APIMessage: Decodable {
         let sticker: MessageSticker?
     }
 
+    /// Enveloppe SÉPARÉE pour `metadata.liveLocation` (#24831) : une fenêtre malformée ne fait tomber ni le lieu ni
+    /// les autres clés de `metadata`.
+    private struct MessageLiveLocationEnvelope: Decodable {
+        let liveLocation: SharedPlaceLive?
+    }
+
+    /// Le lieu hissé à la racine, et la fenêtre en direct que la passerelle a rangée à côté, dans `metadata`
+    /// (#24830). Sans lieu, aucune fenêtre : elle n'est admise qu'avec un lieu.
+    private static func servedPlace(in c: KeyedDecodingContainer<CodingKeys>) -> SharedPlace? {
+        guard let place = try? c.decodeIfPresent(SharedPlace.self, forKey: .location) else { return nil }
+        guard place.live == nil else { return place }
+        let live = (try? c.decodeIfPresent(MessageLiveLocationEnvelope.self, forKey: .metadata))?.liveLocation
+        return live.map { place.withLive($0) } ?? place
+    }
+
     /// #11375 — « absent » (la charge ne dit rien de l'auteur) et « null »
     /// (l'auteur a réécrit, la mention s'efface) ne se confondent pas.
     private static func servedEditAuthorship(in c: KeyedDecodingContainer<CodingKeys>) -> EditAuthorship {
@@ -226,7 +244,7 @@ extension APIMessage: Decodable {
         expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
         ephemeralDuration = Self.boundedEphemeralDuration(try c.decodeIfPresent(Int.self, forKey: .ephemeralDuration))
         consumedByMe = try c.decodeIfPresent(Bool.self, forKey: .consumedByMe)
-        location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
+        location = Self.servedPlace(in: c)
         sticker = Self.servedSticker(in: c)
         origin = ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil)
         isEncrypted = try c.decodeIfPresent(Bool.self, forKey: .isEncrypted)
@@ -258,6 +276,7 @@ extension APIMessage: Decodable {
         joinNotice = try? c.decodeIfPresent(JoinNoticeMetadata.self, forKey: .metadata)
         captureNotice = try? c.decodeIfPresent(CaptureNoticeMetadata.self, forKey: .metadata)
         arrivalsNotice = try? c.decodeIfPresent(ArrivalsNoticeMetadata.self, forKey: .metadata); encryptionSwitchNotice = try? c.decodeIfPresent(EncryptionSwitchNoticeMetadata.self, forKey: .metadata)
+        callActionNotice = try? c.decodeIfPresent(CallActionNoticeMetadata.self, forKey: .metadata)
         systemEvent = try? c.decodeIfPresent(LastMessageSystemEvent.self, forKey: .systemEvent)
         // Outbound-link tracking: prefer the top-level `trackingLinks` (socket
         // `message:new`); otherwise read it from the `metadata` envelope (REST).

@@ -9,17 +9,38 @@ import MeeshyUI
 /// n'est inventé : une personne absente des liens servis n'a pas de pastille, ni moi-même.
 @MainActor
 final class AvatarCircleDirectory: ObservableObject {
+    /// L'annuaire de la session : la racine le charge, les cellules UIKit du fil le relaient.
+    static let shared = AvatarCircleDirectory()
+
     @Published private(set) var levels = AvatarCircleLevels.none
     private var served: [String: RelationLevel] = [:]
     private var loadedFor: String?
     private var cancellable: AnyCancellable?
+    private let relations: RelationsProviding
 
-    init(levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised) {
-        cancellable = levelEvents
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] event in
-                self?.receive(event, viewerId: AuthManager.shared.currentUser?.id)
+    init(levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised,
+         relations: RelationsProviding = RelationsService.shared) {
+        self.relations = relations
+        let (raises, relay) = AsyncStream<RelationLevelRaisedEvent>.makeStream(bufferingPolicy: .unbounded)
+        let subscription = levelEvents.sink { relay.yield($0) }
+        let listening = Task { [weak self] in
+            for await event in raises {
+                await self?.applyRaise(event)
             }
+        }
+        cancellable = AnyCancellable {
+            subscription.cancel()
+            relay.finish()
+            listening.cancel()
+        }
+    }
+
+    /// Une élévation reçue se peint aussitôt, puis les liens servis se relisent pour réécrire le cache (#24850) ; les
+    /// élévations se traitent dans l'ordre d'arrivée, une à la fois.
+    private func applyRaise(_ event: RelationLevelRaisedEvent) async {
+        let viewerId = AuthManager.shared.currentUser?.id
+        receive(event, viewerId: viewerId)
+        await revalidate(viewerId: viewerId)
     }
 
     nonisolated deinit {}
@@ -62,8 +83,21 @@ final class AvatarCircleDirectory: ObservableObject {
         if let cached = await store.loadIgnoringExpiry(for: CirclesViewModel.cacheKey) {
             apply(links: cached.items, viewerId: viewerId)
         }
-        guard let fresh = try? await RelationsService.shared.links() else { return }
+        await revalidate(viewerId: viewerId)
+    }
+
+    /// Les liens servis remplacent ceux de la mémoire ET du cache (#24850) : une élévation reçue en direct se relit
+    /// ici, et la relance suivante peint le niveau monté au lieu de celui d'avant. Un échec garde ce qui est affiché.
+    func revalidate(viewerId: String?) async {
+        let fresh: [RelationLink]
+        do {
+            fresh = try await relations.links()
+        } catch {
+            return
+        }
+        guard loadedFor == nil || loadedFor == viewerId else { return }
         apply(links: fresh, viewerId: viewerId)
+        let store = await CirclesLinkStore.live()
         await bestEffort("avatarCircleDirectory.links.save", category: .cache) {
             try await store.save(fresh, for: CirclesViewModel.cacheKey)
         }
@@ -75,17 +109,35 @@ final class AvatarCircleDirectory: ObservableObject {
     }
 }
 
-/// L'injection unique des cercles dans l'environnement des avatars, rechargée au changement de compte. L'annuaire vit
-/// avec la session connectée : une déconnexion l'emporte avec elle.
+/// L'injection unique des cercles dans l'environnement des avatars, rechargée au changement de compte. Un autre
+/// compte repart de zéro (`load(viewerId:)`), une déconnexion vide l'annuaire.
 struct AvatarCircleEnvironment: ViewModifier {
-    @StateObject private var directory = AvatarCircleDirectory()
+    @ObservedObject private var directory: AvatarCircleDirectory
     let viewerId: String?
+
+    init(viewerId: String?, directory: AvatarCircleDirectory = .shared) {
+        self.viewerId = viewerId
+        _directory = ObservedObject(wrappedValue: directory)
+    }
 
     func body(content: Content) -> some View {
         content
-            .environment(\.avatarCircleLevels, directory.levels)
-            .environment(\.avatarCircleTap, AvatarCircleTap { userId, _ in OurCircleChipPresenter.present(userId: userId) })
+            .modifier(AvatarCircleRelay(levels: directory.levels))
             .task(id: viewerId) { await directory.load(viewerId: viewerId) }
+    }
+}
+
+/// Les cercles remis aux avatars d'un arbre que l'environnement de la racine ne traverse pas (#24679) : une cellule
+/// `UIHostingConfiguration` du fil est un hôte à part, et sans ce relais aucune pastille de cercle ne s'y peindrait.
+/// Il porte une VALEUR, jamais l'annuaire observé : une cellule ne se réévalue pas à chaque élévation reçue, elle
+/// relit les niveaux à sa prochaine configuration.
+struct AvatarCircleRelay: ViewModifier {
+    let levels: AvatarCircleLevels
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.avatarCircleLevels, levels)
+            .environment(\.avatarCircleTap, AvatarCircleTap { userId, _ in OurCircleChipPresenter.present(userId: userId) })
     }
 }
 

@@ -65,6 +65,7 @@ struct AudioFullscreenPage: View, Equatable {
 
     @StateObject var saveCoordinator = MediaSaveCoordinator()
     @Environment(\.contentExitGate) var exitGate
+    @Environment(\.kernelKeep) var kernelKeep
     @Environment(\.isCaptureShielded) private var isCaptureShielded // #9574 : un son protégé ne part pas sur AirPlay
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -271,7 +272,7 @@ struct AudioFullscreenPage: View, Equatable {
                             insets: EdgeInsets(top: headerHeight, leading: 0, bottom: footerHeight, trailing: 0),
                             anchor: UnitPoint(x: 0.5, y: anchor))
                 // Les paroles s'arrêtent au bord du rail : aucun mot ne passe dessous.
-                .padding(.trailing, offer.isEmpty ? 0 : FullscreenChromeMetrics.tapTarget)
+                .padding(.trailing, showsActionRail ? FullscreenChromeMetrics.tapTarget : 0)
                 .padding(.horizontal, MeeshySpacing.lg)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             VStack(spacing: 0) {
@@ -295,7 +296,7 @@ struct AudioFullscreenPage: View, Equatable {
                     .padding(.bottom, bottomInset)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
             }
-            if !offer.isEmpty {
+            if showsActionRail {
                 actionRail
                     .padding(.trailing, MeeshySpacing.lg)
                     .padding(.bottom, footerHeight)
@@ -367,17 +368,17 @@ struct AudioFullscreenPage: View, Equatable {
         return ZStack {
             Button {
                 selectedProfileUser = item.author
-                HapticFeedback.light()
             } label: {
-                MeeshyAvatar(
+                MeeshyKnownIdentity(item.authorUserId) { ring in MeeshyAvatar(
                     name: item.authorName,
                     context: .custom(diameter),
                     accentColor: authorColor,
                     avatarURL: item.authorAvatarURL,
                     moodEmoji: item.authorUserId.isEmpty ? nil : moodEmojiProvider?(item.authorUserId),
+                    ring: ring,
                     isDark: isDark,
                     onMoodTap: item.authorUserId.isEmpty ? nil : moodTapProvider.flatMap { $0(item.authorUserId) }
-                )
+                ) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.authorName)
@@ -426,7 +427,6 @@ struct AudioFullscreenPage: View, Equatable {
         VStack(spacing: MeeshySpacing.xxs) {
             Button {
                 selectedProfileUser = item.author
-                HapticFeedback.light()
             } label: {
                 VStack(spacing: MeeshySpacing.xxs) {
                     Text(item.authorName)
@@ -473,7 +473,6 @@ struct AudioFullscreenPage: View, Equatable {
             } else {
                 playThroughCoordinator(urlString: currentAudioUrl)
             }
-            HapticFeedback.light()
         } label: {
             ZStack {
                 if playback.isLoading {
@@ -501,7 +500,6 @@ struct AudioFullscreenPage: View, Equatable {
         Button {
             onChromeInteraction()
             action()
-            HapticFeedback.light()
         } label: {
             // Le disque de verre du chrome, celui de la croix et du
             // téléchargement.
@@ -517,7 +515,6 @@ struct AudioFullscreenPage: View, Equatable {
         Button {
             onChromeInteraction()
             player.setSpeed(AudioFullscreenSpeed.next(after: player.speed))
-            HapticFeedback.light()
         } label: {
             Text(speed.label)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .monospaced))
@@ -558,12 +555,12 @@ struct AudioFullscreenPage: View, Equatable {
 
     /// **La géographie de la galerie** : ce qui DIT la pièce à gauche (légende,
     /// langues), ce qu'on en FAIT dans la colonne de droite — Réagir, Répondre,
-    /// Créer avec ce média, dans l'ordre de la charte § 6.
+    /// Kernel, Post it, dans l'ordre de la loi des actions d'un média (#25188).
     private var bottomBar: some View {
         HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
             captionAndLanguages
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !offer.isEmpty { actionRail }
+            if showsActionRail { actionRail }
         }
     }
 
@@ -601,43 +598,76 @@ struct AudioFullscreenPage: View, Equatable {
         }
     }
 
-    @ViewBuilder
+    /// G3 (#22799) : la rangée porte « Kernel » derrière la porte de sortie de
+    /// la page, même quand Réagir et Répondre n'y sont pas.
+    var offersKernelKeep: Bool {
+        exitGate.mayLeave(attachment.id)
+            && AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep, kernelAvailable: KernelEntryAvailability.isAvailable())
+    }
+
+    private var showsActionRail: Bool { !offer.isEmpty || offersKernelKeep }
+
+    /// L'ordre et les noms viennent de la loi des actions d'un média (#25188) :
+    /// les mêmes que la galerie et que le menu d'une pièce de la bulle. Les
+    /// verdicts de protection sont déjà dans `offer` et `offersKernelKeep`.
+    private var railActions: [MediaPieceAction] {
+        MediaPieceActionLaw.actions(MediaPieceActionLaw.Offers(react: offer.react, reply: offer.reply,
+                                                              keepInKernel: offersKernelKeep, postIt: offer.compose),
+                                    isProtected: false)
+    }
+
     private var actionButtons: some View {
-        if offer.react {
+        ForEach(railActions, id: \.self) { action in
+            actionButton(action)
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(_ action: MediaPieceAction) -> some View {
+        switch action {
+        case .react:
             FullscreenActionButton.react(
-                label: String(localized: "media.react.title", defaultValue: "Réagir", bundle: .main),
+                label: action.label,
                 hint: String(localized: "media.react.hint",
                              defaultValue: "Affiche la rangée d'émojis pour réagir à ce média.", bundle: .main),
                 style: .disc(.adaptive),
                 isOpen: isReactionOpen
             ) {
-                HapticFeedback.light()
                 onReact()
             }
-        }
-        if offer.reply {
+        case .reply:
             FullscreenActionButton.reply(
-                label: String(localized: "media.reply.title", defaultValue: "Répondre", bundle: .main),
+                label: action.label,
                 hint: String(localized: "media.reply.hint.inPlace",
                              defaultValue: "Ouvre la zone de saisie au-dessus de ce média, en le citant.", bundle: .main),
                 style: .disc(.adaptive),
                 isOpen: isReplyOpen
             ) {
-                HapticFeedback.light()
                 onReply()
             }
-        }
-        if offer.compose {
+        case .postIt:
             FullscreenActionButton(
-                systemImage: FullscreenChromeSymbol.compose,
-                label: String(localized: "media.compose.title", defaultValue: "Créer avec ce média", bundle: .main),
+                systemImage: action.symbol,
+                label: action.label,
                 hint: String(localized: "media.compose.hint",
                              defaultValue: "Ouvre le composer avec ce média posé.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
-                HapticFeedback.light()
                 onCompose()
             }
+        case .keepInKernel:
+            FullscreenActionButton(
+                systemImage: action.symbol,
+                label: action.label,
+                hint: String(localized: "kernel.keep.audio.hint",
+                             defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
+                style: .disc(.adaptive)
+            ) {
+                saveCoordinator.exitGate = exitGate
+                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
+            }
+        case .forward, .imager, .save:
+            EmptyView()
         }
     }
 

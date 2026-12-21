@@ -1,19 +1,24 @@
 import {
-  SHARED_LOCATION_DEFAULT_PRECISION,
+  preselectedSharedLocationPrecision,
   SHARED_LOCATION_DURATIONS_MINUTES,
   type SharedLocationDurationMinutes,
   type SharedLocationPrecision,
+  type SharedLocationShareOrigin,
 } from '@meeshy/shared/types/shared-location-constants';
 import { memo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { Sheet } from '@/components/sheet';
+import { apiDeps } from '@/lib/api/deps';
+import { askWhereAreYou, type LocationAskOutcome } from '@/lib/api/location-ask';
 import { appQueryClient } from '@/lib/api/query-client';
 import { flattenFriendRequests, friendRequestsQueryKey, type FriendRequestsData, type PersonSummary } from '@/lib/api/friend-requests';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles, type CirclesCatalogKey } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { shareOriginOfAddress } from '@/lib/shared-locations/share-origin';
+import { liveShareRecents, type ShareRecentsMemory } from '@/lib/shared-locations/share-recents';
 import type { SharedLocationRosterEntry } from '@/lib/shared-locations/shared-location-roster';
 import { pointReplacementOps, type SharedLocationPointReplacement } from '@/lib/shared-locations/shared-location-point-replacement';
 import type { SharedLocationShareProblem, SharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing';
@@ -35,6 +40,8 @@ import { BRAND, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
  *   sous Ami : « Arrêter » ne disparaît jamais avant le partage.
  * - La position ne se suit que tant que Meeshy est ouvert ; un onglet fermé laisse le
  *   terme serveur couper le partage.
+ * - **« Tu es où ? »** (#23316) se pose à côté, dès Ami seulement : hors du cercle il est
+ *   absent, même quand la ligne reste pour « Arrêter ».
  */
 
 const PRECISIONS_SHOWN: readonly SharedLocationPrecision[] = ['city', 'neighborhood', 'exact'];
@@ -142,19 +149,24 @@ function Choice<T extends string | number>({
   );
 }
 
-/** La feuille du choix : durée et précision, la ville par défaut (on ouvre plus, jamais l'inverse). */
+/**
+ * La feuille du choix : durée et précision. La ville est présélectionnée pour un partage spontané, la position
+ * exacte en réponse à une demande (#24087) ; la personne voit le choix et valide elle-même.
+ */
 export function ShareLocationChoiceSheet({
   language,
   name,
+  origin = 'spontaneous',
   onShare,
   onClose,
 }: {
   readonly language: InterfaceLanguage;
   readonly name: string;
+  readonly origin?: SharedLocationShareOrigin;
   readonly onShare: (choice: { readonly precision: SharedLocationPrecision; readonly durationMinutes: SharedLocationDurationMinutes }) => void;
   readonly onClose: () => void;
 }) {
-  const [precision, setPrecision] = useState<SharedLocationPrecision>(SHARED_LOCATION_DEFAULT_PRECISION);
+  const [precision, setPrecision] = useState<SharedLocationPrecision>(preselectedSharedLocationPrecision(origin));
   const [durationMinutes, setDuration] = useState<SharedLocationDurationMinutes>(SHARED_LOCATION_DURATIONS_MINUTES[0]);
   return (
     <Sheet title={translateCircles(language, 'shareLocation.sheetTitle', { name })} presentation="bottom" bodyAs="div" closeLabel={translate(language, 'common.cancel')} onClose={onClose} dialogData={{ 'data-share-location-sheet': '' }}>
@@ -233,6 +245,60 @@ export function ReplaceChosenPointSheet({
   );
 }
 
+const ASK_NOTICE_KEY = {
+  sent: 'locationAsk.sent',
+  'too-soon': 'locationAsk.tooSoon',
+  forbidden: 'locationAsk.forbidden',
+  unavailable: 'locationAsk.unavailable',
+  offline: 'locationAsk.offline',
+  failed: 'locationAsk.failed',
+} as const satisfies Readonly<Record<LocationAskOutcome, CirclesCatalogKey>>;
+
+type AskWhereAreYou = (userId: string) => Promise<LocationAskOutcome>;
+
+const liveAsk: AskWhereAreYou = (userId) => askWhereAreYou({ deps: apiDeps, userId });
+
+/**
+ * **« TU ES OÙ ? » À CÔTÉ DE « PARTAGER MA POSITION »** (#23316, iso #23315 et `LocationAskGestures.ask`) : la demande
+ * se dit partie AU GESTE, à côté du bouton ; un refus de la passerelle (30 minutes par paire, sous Ami, indisponible)
+ * remplace l'annonce et se dit par son nom. La ligne ne le rend que dès Ami : hors du cercle, il est absent.
+ */
+function LocationAskButton({ language, name, userId, ask }: { readonly language: InterfaceLanguage; readonly name: string; readonly userId: string; readonly ask: AskWhereAreYou }) {
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<LocationAskOutcome | null>(null);
+  const onAsk = (): void => {
+    setBusy(true);
+    setOutcome('sent');
+    void ask(userId)
+      .catch((): LocationAskOutcome => 'failed')
+      .then((answer) => {
+        setOutcome(answer);
+        setBusy(false);
+      });
+  };
+  const refused = outcome !== null && outcome !== 'sent';
+  return (
+    <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+      <button
+        type="button"
+        data-location-ask=""
+        disabled={busy}
+        aria-busy={busy}
+        aria-label={translateCircles(language, 'locationAsk.action.a11y', { name })}
+        onClick={onAsk}
+        className={`btn-press flex w-full items-center justify-center gap-2 rounded-card px-3.5 text-body font-semibold ${FOCUS}`}
+        style={{ minHeight: 48, color: BRAND, backgroundColor: SURFACE, outlineColor: BRAND }}
+      >
+        <span aria-hidden="true">🔎</span>
+        {translateCircles(language, 'locationAsk.action')}
+      </button>
+      <span data-location-ask-notice={outcome ?? ''} role="status" className="px-1 text-caption" style={{ color: refused ? DANGER : INK_2 }}>
+        {outcome === null ? '' : outcome === 'sent' ? translateCircles(language, ASK_NOTICE_KEY.sent, { name }) : translateCircles(language, ASK_NOTICE_KEY[outcome])}
+      </span>
+    </div>
+  );
+}
+
 type ShareChoice = { readonly precision: SharedLocationPrecision; readonly durationMinutes: SharedLocationDurationMinutes };
 
 type KnownPerson = { readonly userId: string; readonly name: string };
@@ -260,6 +326,12 @@ type RowProps = {
   readonly onNotice: (message: string) => void;
   /** Qui l'appareil sait nommer ; par défaut, les amis acceptés déjà lus. */
   readonly knownPeople?: () => readonly KnownPerson[];
+  /** La mémoire de ceux à qui j'ai partagé (#22735) ; par défaut, celle de l'appareil pour le compte connecté. */
+  readonly recents?: ShareRecentsMemory;
+  /** « Tu es où ? » (#23316) ; par défaut, la demande à la passerelle. */
+  readonly ask?: AskWhereAreYou;
+  /** D'où l'on vient (#24087) ; par défaut, ce que l'adresse dit (`?share=request` : la notification d'une demande). */
+  readonly origin?: SharedLocationShareOrigin;
 };
 
 /** `center` absent : aucun compte connecté, aucune ligne. */
@@ -267,9 +339,9 @@ export function ProfileShareLocationRow({ center = sharedLocationSharingCenter()
   return center === null ? null : <LiveShareLocationRow {...props} center={center} />;
 }
 
-function LiveShareLocationRow({ language, person, offered, onNotice, center, knownPeople = acceptedFriendsKnown }: RowProps & { readonly center: SharedLocationSharingCenter }) {
+function LiveShareLocationRow({ language, person, offered, onNotice, center, knownPeople = acceptedFriendsKnown, recents = liveShareRecents(), ask = liveAsk, origin = shareOriginOfAddress() }: RowProps & { readonly center: SharedLocationSharingCenter }) {
   const ready = useCirclesCatalog(language);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(origin === 'request' && offered && center.entry(person.id) === null);
   const [replacing, setReplacing] = useState<{ readonly choice: ShareChoice; readonly asked: SharedLocationPointReplacement } | null>(null);
   useStore(center.store, (state) => state.roster);
   const busy = useStore(center.store, (state) => state.busy);
@@ -280,23 +352,30 @@ function LiveShareLocationRow({ language, person, offered, onNotice, center, kno
   };
   const share = (choice: ShareChoice, replacing?: SharedLocationPointReplacement): void =>
     void center.share({ userId: person.id, ...choice, ...(replacing === undefined ? {} : { replacing }) }).then((answer) => {
+      if (answer === null) recents.note([person.id]);
       if (answer !== null && typeof answer === 'object') setReplacing({ choice, asked: answer.asked });
       else tell(answer);
     });
   return (
     <>
-      <ProfileShareLocationRowView
-        language={language}
-        name={name}
-        entry={center.entry(person.id)}
-        busy={busy}
-        onShare={() => setChoosing(true)}
-        onStop={() => void center.stopSharing(person.id).then(tell)}
-      />
+      <div data-profile-location-row="" className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-[2_1_14rem]">
+          <ProfileShareLocationRowView
+            language={language}
+            name={name}
+            entry={center.entry(person.id)}
+            busy={busy}
+            onShare={() => setChoosing(true)}
+            onStop={() => void center.stopSharing(person.id).then(tell)}
+          />
+        </div>
+        {offered ? <LocationAskButton language={language} name={name} userId={person.id} ask={ask} /> : null}
+      </div>
       {choosing ? (
         <ShareLocationChoiceSheet
           language={language}
           name={name}
+          origin={origin}
           onClose={() => setChoosing(false)}
           onShare={(choice) => {
             setChoosing(false);

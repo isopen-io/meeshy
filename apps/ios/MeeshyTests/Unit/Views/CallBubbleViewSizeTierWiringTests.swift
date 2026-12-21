@@ -45,7 +45,8 @@ final class CallBubbleViewSizeTierWiringTests: XCTestCase {
     func test_callParticipantVisual_usesInterpolatedRectangleInitializer() throws {
         let source = try callBubbleViewSource()
         XCTAssertTrue(
-            source.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)"),
+            source.contains("CallDockMorphFace(size: size, cornerRadius: corners.smallest, progress: dockProgress, callManager: callManager)")
+            && faceDrawsTheParticipant(),
             "CallBubbleView must drive CallParticipantVisual's size from the live " +
             "interpolated tier size, not a fixed circle diameter."
         )
@@ -68,5 +69,10 @@ final class CallBubbleViewSizeTierWiringTests: XCTestCase {
             "tier is vertically clamped by its own half-height, not the small circle's " +
             "fixed radius — otherwise a .large tier can render off-screen or into the FAB zone."
         )
+    }
+
+    private func faceDrawsTheParticipant() -> Bool {
+        let face = (try? AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDockMorphFace.swift")) ?? ""
+        return face.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager")
     }
 }

@@ -1,7 +1,6 @@
 package me.meeshy.app.contacts
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.remember
@@ -12,7 +11,7 @@ import androidx.compose.ui.graphics.Color
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.composer.ComposerLaunch
-import me.meeshy.sdk.model.friend.resolvedName
+import me.meeshy.sdk.model.friend.AlphabetGroup
 import me.meeshy.sdk.model.friend.FriendSuggestionFace
 import me.meeshy.sdk.model.rail.SectionRailState
 import me.meeshy.ui.accessibility.decorative
@@ -35,8 +34,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterIsInstance
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,9 +49,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,22 +61,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.contacts.R
 import me.meeshy.ui.component.ConnectionFeedbackHost
+import me.meeshy.ui.component.FeedbackKind
+import me.meeshy.ui.component.FeedbackToastHost
+import me.meeshy.ui.component.FeedbackToastRequest
+import me.meeshy.ui.component.people.AlphabetIndexRail
+import me.meeshy.ui.component.people.AlphabetIndexRailListInset
+import me.meeshy.ui.component.people.AlphabetLetterHeader
 import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.component.people.friendSuggestionReasonText
-import me.meeshy.ui.component.kit.MeeshyBadgeCount
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshySectionHeader
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
@@ -99,6 +112,8 @@ internal data class FriendsTabActions(
     val onOpenProfile: (userId: String) -> Unit = {},
     /** Écrire à un ami (#22022) ; [ComposerLaunch] = ce que le composeur lance à l'ouverture (caméra, pièces jointes). */
     val onWriteFriend: (userId: String, launch: ComposerLaunch?) -> Unit = { _, _ -> },
+    /** L'aperçu d'un ami au long press (vue Amis v2, B1–B2). */
+    val onPreviewFriend: (friend: FriendRequestUser) -> Unit = {},
 )
 
 /**
@@ -117,14 +132,21 @@ fun FriendsTab(
     discoverViewModel: DiscoverViewModel = hiltViewModel(),
     contactsViewModel: ContactsListViewModel = hiltViewModel(),
     writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
+    signalsViewModel: FriendRowSignalsViewModel = hiltViewModel(),
 ) {
     val requests by requestsViewModel.state.collectAsStateWithLifecycle()
+    val signals by signalsViewModel.signals.collectAsStateWithLifecycle()
     val discover by discoverViewModel.state.collectAsStateWithLifecycle()
     val contacts by contactsViewModel.state.collectAsStateWithLifecycle()
     val friends = remember(contacts.friends, contacts.filter, contacts.query) { contacts.visibleFriends }
     val haptics = rememberMeeshyHaptics()
     val context = LocalContext.current
     var inviteOpen by rememberSaveable { mutableStateOf(false) }
+    var previewing by remember { mutableStateOf<FriendRequestUser?>(null) }
+    var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val renameToasts = remember(contactsViewModel) {
+        contactsViewModel.renameFailures.map { FeedbackToastRequest(R.string.contacts_rename_failed, FeedbackKind.Error) }
+    }
     val openConversation by rememberUpdatedState(onOpenConversation)
 
     LaunchedEffect(writeViewModel) { writeViewModel.opened.collect { openConversation(it) } }
@@ -140,43 +162,67 @@ fun FriendsTab(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        FriendsContent(
-            requests = requests,
-            discover = discover,
-            friends = friends,
-            inviteOpen = inviteOpen,
-            actions = FriendsTabActions(
-                onQueryChanged = discoverViewModel::onQueryChanged,
-                onToggleInvite = { inviteOpen = !inviteOpen },
-                onEmailChanged = discoverViewModel::onEmailTextChanged,
-                onSendEmail = discoverViewModel::sendEmailInvitation,
-                onPhoneChanged = discoverViewModel::onPhoneTextChanged,
-                onSendSms = {
-                    if (discover.canSendSms && !sendSmsInvite(context, discover.phoneText, discover.smsInviteLink)) {
-                        discoverViewModel.onSmsUnavailable()
-                    }
-                },
-                onRefresh = {
-                    requestsViewModel.load()
-                    discoverViewModel.refresh()
-                    contactsViewModel.refresh()
-                },
-                onRetry = discoverViewModel::retry,
-                onAcceptRequest = { requestsViewModel.accept(it) },
-                onDeclineRequest = { requestsViewModel.decline(it) },
-                onCancelRequest = { requestsViewModel.cancel(it) },
-                onAdd = discoverViewModel::connect,
-                onAcceptUser = discoverViewModel::acceptReceived,
-                onDeclineUser = discoverViewModel::decline,
-                onCancelUser = discoverViewModel::cancel,
-                onDismissSuggestion = discoverViewModel::dismissSuggestion,
-                onWrite = { writeViewModel.write(it) },
-                onOpenProfile = onOpenProfile,
-                onWriteFriend = writeViewModel::write,
-            ),
-        )
+        CompositionLocalProvider(LocalFriendRowSignals provides signals) {
+            FriendsContent(
+                requests = requests,
+                discover = discover,
+                friends = friends,
+                friendsSettled = contacts.rosterSettled,
+                inviteOpen = inviteOpen,
+                actions = FriendsTabActions(
+                    onQueryChanged = discoverViewModel::onQueryChanged,
+                    onToggleInvite = { inviteOpen = !inviteOpen },
+                    onEmailChanged = discoverViewModel::onEmailTextChanged,
+                    onSendEmail = discoverViewModel::sendEmailInvitation,
+                    onPhoneChanged = discoverViewModel::onPhoneTextChanged,
+                    onSendSms = {
+                        if (discover.canSendSms && !sendSmsInvite(context, discover.phoneText, discover.smsInviteLink)) {
+                            discoverViewModel.onSmsUnavailable()
+                        }
+                    },
+                    onRefresh = {
+                        requestsViewModel.load()
+                        discoverViewModel.refresh()
+                        contactsViewModel.refresh()
+                    },
+                    onRetry = discoverViewModel::retry,
+                    onAcceptRequest = { requestsViewModel.accept(it) },
+                    onDeclineRequest = { requestsViewModel.decline(it) },
+                    onCancelRequest = { requestsViewModel.cancel(it) },
+                    onAdd = discoverViewModel::connect,
+                    onAcceptUser = discoverViewModel::acceptReceived,
+                    onDeclineUser = discoverViewModel::decline,
+                    onCancelUser = discoverViewModel::cancel,
+                    onDismissSuggestion = discoverViewModel::dismissSuggestion,
+                    onWrite = { writeViewModel.write(it) },
+                    onOpenProfile = onOpenProfile,
+                    onWriteFriend = writeViewModel::write,
+                    onPreviewFriend = { previewing = it },
+                ),
+            )
+            FriendPreviewHost(
+                friend = previewing,
+                gestures = FriendPreviewGestures(
+                    onOpenProfile = onOpenProfile,
+                    onWrite = { writeViewModel.write(it) },
+                    onRename = { renamingId = it },
+                ),
+                onDismiss = { previewing = null },
+            )
+        }
         ConnectionFeedbackHost(feedback = requestsViewModel.feedback)
         ConnectionFeedbackHost(feedback = discoverViewModel.connectionFeedback)
+        FeedbackToastHost(toasts = renameToasts)
+    }
+    contacts.friends.firstOrNull { it.id == renamingId }?.let { friend ->
+        ContactNameDialog(
+            friend = friend,
+            onSave = { name ->
+                contactsViewModel.rename(friend.id, name)
+                renamingId = null
+            },
+            onDismiss = { renamingId = null },
+        )
     }
 }
 
@@ -193,6 +239,7 @@ internal fun FriendsContent(
     inviteOpen: Boolean,
     actions: FriendsTabActions,
     friends: List<FriendRequestUser> = emptyList(),
+    friendsSettled: Boolean = true,
 ) {
     val sections = FriendsSections.of(requests, discover, friends)
     val rail = rememberSectionRail(sections.railSections, isSearching = discover.isSearchActive, openOn = FriendsSections.FRIENDS)
@@ -200,6 +247,13 @@ internal fun FriendsContent(
     // quittée) et « Tout » rendrait les premières sections hors de l'écran.
     val listState = rememberLazyListState()
     LaunchedEffect(rail.state.active) { listState.scrollToItem(0) }
+    // Tant que l'utilisateur n'a pas fait défiler, la liste reste en tête pendant que ses sections arrivent (#22153) :
+    // sinon elle garde l'ancrage de la première ligne arrivée (« En attente ») et s'ouvre sous le titre « Amis ».
+    // Toucher l'index alphabétique vaut un défilement de l'utilisateur : une arrivée de lignes ne le ramène plus en tête.
+    var railUsed by remember { mutableStateOf(false) }
+    KeepListOnTopUntilDragged(listState, released = railUsed)
+    val index = rememberFriendsIndex(sections, rail.state, discover.isSearchActive, invites = if (inviteOpen) 2 else 0)
+    val scope = rememberCoroutineScope()
     Column(modifier = Modifier.fillMaxSize()) {
         SearchAndInviteRow(query = discover.query, onQueryChanged = actions.onQueryChanged, onToggleInvite = actions.onToggleInvite)
         SectionRailRow(rail = rail, title = { friendsSectionTitle(it) }, modifier = Modifier.padding(top = MeeshySpacing.xs))
@@ -211,7 +265,11 @@ internal fun FriendsContent(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = MeeshySpacing.sm, bottom = MeeshySpacing.xxxl),
+                contentPadding = PaddingValues(
+                    top = MeeshySpacing.sm,
+                    bottom = MeeshySpacing.xxxl,
+                    end = if (index.showsRail) AlphabetIndexRailListInset else 0.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             ) {
                 if (inviteOpen) {
@@ -233,13 +291,38 @@ internal fun FriendsContent(
                         discover, actions.onRetry, actions.onAdd, actions.onAcceptUser, actions.onDeclineUser, actions.onCancelUser,
                         actions.onOpenProfile,
                     )
-                    FriendsSections.showsSkeleton(requests, discover, friends) ->
+                    FriendsSections.showsSkeleton(requests, discover, friends, friendsSettled) ->
                         item(key = "friends-skeleton", contentType = "state") { PeopleListSkeleton() }
                     sections.isEmpty -> item(key = "friends-empty", contentType = "state") { FriendsEmpty() }
-                    else -> friendsSections(sections, rail.state, actions)
+                    else -> friendsSections(sections, rail.state, actions, index.groups)
                 }
             }
+            if (index.showsRail) {
+                AlphabetIndexRail(
+                    filled = index.filled,
+                    onSelect = { letter ->
+                        railUsed = true
+                        index.headers[letter]?.let { scope.launch { listState.scrollToItem(it) } }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
         }
+    }
+}
+
+/** Garde la liste en tête à chaque arrivée de lignes, jusqu'au premier glissé de l'utilisateur (ou [released]). */
+@Composable
+private fun KeepListOnTopUntilDragged(listState: LazyListState, released: Boolean = false) {
+    var dragged by remember { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.filterIsInstance<DragInteraction.Start>().first()
+        dragged = true
+    }
+    val kept = !dragged && !released
+    LaunchedEffect(listState, kept) {
+        if (!kept) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.collect { listState.scrollToItem(0) }
     }
 }
 
@@ -251,10 +334,15 @@ private fun friendsSectionTitle(key: String): String = when (key) {
     else -> stringResource(R.string.contacts_discover_suggestions_title)
 }
 
-private fun LazyListScope.friendsSections(sections: FriendsSections, rail: SectionRailState<String>, actions: FriendsTabActions) {
+private fun LazyListScope.friendsSections(
+    sections: FriendsSections,
+    rail: SectionRailState<String>,
+    actions: FriendsTabActions,
+    groups: List<AlphabetGroup<FriendRequestUser>>?,
+) {
     if (sections.toAnswer.isNotEmpty() && rail.shows(FriendsSections.TO_ANSWER)) {
         item(key = "friends-title-to-answer", contentType = "title") {
-            SectionTitle(friendsSectionTitle(FriendsSections.TO_ANSWER))
+            SectionTitle(friendsSectionTitle(FriendsSections.TO_ANSWER), sections.toAnswer.size)
         }
         items(sections.toAnswer, key = { "to-answer-${it.id}" }, contentType = { "received" }) { request ->
             ReceivedRequestRow(
@@ -266,10 +354,10 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, rail: Secti
             )
         }
     }
-    if (sections.hasFriendsSection && rail.shows(FriendsSections.FRIENDS)) friendsSection(sections, actions)
+    if (sections.hasFriendsSection && rail.shows(FriendsSections.FRIENDS)) friendsSection(sections, actions, groups)
     if (sections.suggestions.isNotEmpty() && rail.shows(FriendsSections.SUGGESTIONS)) {
         item(key = "friends-title-suggestions", contentType = "title") {
-            SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS))
+            SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS), sections.suggestions.size)
         }
         items(sections.suggestions, key = { "suggestion-${it.user.id}" }, contentType = { "suggestion" }) { row ->
             SuggestionRow(row = row, actions = actions, modifier = Modifier.animateItem())
@@ -279,36 +367,29 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, rail: Secti
 
 /**
  * La section « Amis » (#22022) : mes amis, chacun avec ses boutons « écrire » et « caméra », puis les demandes que
- * j'ai envoyées sous le sous-titre « En attente · n », avec leurs lignes et leur « annuler » d'avant.
+ * j'ai envoyées sous le sous-titre « En attente » et son compte (`MeeshySectionHeader`), en lignes plates (#22117).
  */
-private fun LazyListScope.friendsSection(sections: FriendsSections, actions: FriendsTabActions) {
+private fun LazyListScope.friendsSection(
+    sections: FriendsSections,
+    actions: FriendsTabActions,
+    groups: List<AlphabetGroup<FriendRequestUser>>?,
+) {
     item(key = "friends-title-friends", contentType = "title") {
-        SectionTitle(friendsSectionTitle(FriendsSections.FRIENDS))
+        SectionTitle(friendsSectionTitle(FriendsSections.FRIENDS), sections.friends.size)
     }
-    items(sections.friends, key = { "friend-${it.id}" }, contentType = { "friend" }) { friend ->
-        FriendRow(
-            friend = friend,
-            moodEmoji = null,
-            onClick = { actions.onOpenProfile(friend.id) },
-            modifier = Modifier.animateItem(),
-            trailing = {
-                FriendRowActions(
-                    name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } },
-                    enabled = friend.id.isNotBlank(),
-                    onWrite = { launch -> actions.onWriteFriend(friend.id, launch) },
-                )
-            },
-        )
+    if (groups == null) {
+        items(sections.friends, key = { "friend-${it.id}" }, contentType = { "friend" }) { friend -> FriendLine(friend, actions) }
+    } else {
+        groups.forEach { group ->
+            item(key = "friends-letter-${group.letter}", contentType = "letter") {
+                AlphabetLetterHeader(letter = group.letter, modifier = Modifier.animateItem())
+            }
+            items(group.items, key = { "friend-${it.id}" }, contentType = { "friend" }) { friend -> FriendLine(friend, actions) }
+        }
     }
     if (sections.pending.isEmpty()) return
     item(key = "friends-title-pending", contentType = "subtitle") {
-        SectionTitle(
-            stringResource(
-                R.string.contacts_rail_chip_count,
-                stringResource(R.string.contacts_discover_pending),
-                MeeshyBadgeCount.text(sections.pending.size).orEmpty(),
-            ),
-        )
+        SectionTitle(stringResource(R.string.contacts_discover_pending), sections.pending.size)
     }
     items(sections.pending, key = { "pending-${it.id}" }, contentType = { "sent" }) { request ->
         SentRequestRow(
@@ -318,6 +399,25 @@ private fun LazyListScope.friendsSection(sections: FriendsSections, actions: Fri
             modifier = Modifier.animateItem(),
         )
     }
+}
+
+/** Un ami de la section « Amis » : sa ligne, ses boutons « écrire » et « caméra », son aperçu au long press. */
+@Composable
+private fun LazyItemScope.FriendLine(friend: FriendRequestUser, actions: FriendsTabActions) {
+    FriendRow(
+        friend = friend,
+        moodEmoji = null,
+        onClick = { actions.onOpenProfile(friend.id) },
+        modifier = Modifier.animateItem(),
+        onPreview = { actions.onPreviewFriend(friend) },
+        trailing = {
+            FriendRowActions(
+                name = friend.shownName,
+                enabled = friend.id.isNotBlank(),
+                onWrite = { launch -> actions.onWriteFriend(friend.id, launch) },
+            )
+        },
+    )
 }
 
 @Composable
@@ -343,21 +443,20 @@ private fun SearchAndInviteRow(query: String, onQueryChanged: (String) -> Unit, 
     }
 }
 
+/** L'en-tête d'une section de la vue Amis, avec son compte (iso `FriendsSectionList.header` iOS : `MeeshySectionHeader`). */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        fontSize = MeeshyFontSize.label,
-        fontWeight = FontWeight.SemiBold,
-        color = MeeshyTheme.tokens.textSecondary,
-        modifier = Modifier.padding(horizontal = MeeshySpacing.lg).semantics { heading() },
+private fun SectionTitle(text: String, count: Int) {
+    MeeshySectionHeader(
+        title = text,
+        count = count,
+        modifier = Modifier.padding(start = MeeshySpacing.lg, end = MeeshySpacing.lg, top = MeeshySpacing.md),
     )
 }
 
 /**
- * Une personne proposée (#21346), en ligne de verre teintée de son accent : sa photo dans le contour
- * qu'elle a équipé, son nom, le drapeau de son pays quand il diffère de celui du lecteur, la raison
- * la plus forte, ses langues, puis « Écrire », le contrôle de connexion et « écarter ». Toucher
+ * Une personne proposée (#21346), sur UNE ligne de verre teintée de son accent, comme `FriendSuggestionRow` iOS
+ * (#21930) : sa photo dans le contour qu'elle a équipé, son nom, le drapeau de son pays quand il diffère de celui du
+ * lecteur, la raison la plus forte et ses langues sous le nom, puis « Écrire », le contrôle de connexion et « écarter ». Toucher
  * l'identité ouvre le profil. Aucune présence n'y figure : le contrat n'en sert pas.
  */
 @Composable
@@ -374,80 +473,74 @@ private fun SuggestionRow(row: DiscoverRow, actions: FriendsTabActions, modifier
         tone = MeeshyGlassTone.Theme,
     ) {
         FriendSuggestionBanner(face = face, accent = accent, modifier = Modifier.matchParentSize().alpha(MeeshyOpacity.medium))
-        Column(modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.md, top = MeeshySpacing.xs, bottom = MeeshySpacing.xs)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            enabled = user.id.isNotBlank(),
-                            role = Role.Button,
-                            onClickLabel = stringResource(R.string.contacts_discover_view_profile),
-                            onClick = { actions.onOpenProfile(user.id) },
-                        )
-                        .padding(vertical = MeeshySpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-                ) {
-                    MeeshyAvatar(
-                        name = name,
-                        context = AvatarContext.UserListItem,
-                        modifier = Modifier.decorative(),
-                        containerColor = accent,
-                        imageUrl = user.avatar,
-                        userId = user.id.ifBlank { null },
-                        decorRing = row.suggestion?.avatarRing,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.md, top = MeeshySpacing.xs, bottom = MeeshySpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(
+                        enabled = user.id.isNotBlank(),
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.contacts_discover_view_profile),
+                        onClick = { actions.onOpenProfile(user.id) },
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-                        ) {
-                            Text(
-                                text = name,
-                                fontSize = MeeshyFontSize.label,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MeeshyTheme.tokens.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            FriendSuggestionCountryFlag(face = face)
-                        }
+                    .padding(vertical = MeeshySpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+            ) {
+                MeeshyAvatar(
+                    name = name,
+                    context = AvatarContext.UserListItem,
+                    modifier = Modifier.decorative(),
+                    containerColor = accent,
+                    imageUrl = user.avatar,
+                    userId = user.id.ifBlank { null },
+                    decorRing = row.suggestion?.avatarRing,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+                    ) {
                         Text(
-                            text = reason ?: "@${user.username}",
-                            fontSize = MeeshyFontSize.small,
-                            color = MeeshyTheme.tokens.textSecondary,
-                            maxLines = 2,
+                            text = name,
+                            fontSize = MeeshyFontSize.label,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MeeshyTheme.tokens.textPrimary,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        FriendSuggestionCountryFlag(face = face)
                     }
-                }
-                IconButton(onClick = { actions.onDismissSuggestion(user.id) }) {
-                    Icon(
-                        imageVector = MeeshyIcons.Close,
-                        contentDescription = stringResource(R.string.contacts_friends_dismiss_a11y, name),
-                        tint = MeeshyTheme.tokens.textSecondary,
-                        modifier = Modifier.size(MeeshyIconSize.md),
+                    Text(
+                        text = reason ?: "@${user.username}",
+                        fontSize = MeeshyFontSize.small,
+                        color = MeeshyTheme.tokens.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    FriendSuggestionLanguageBadges(face = face)
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(end = MeeshySpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-            ) {
-                FriendSuggestionLanguageBadges(face = face)
-                Spacer(modifier = Modifier.weight(1f))
-                WriteButton(name = name, accent = accent, enabled = user.id.isNotBlank(), onClick = { actions.onWrite(user.id) })
-                ConnectControl(
-                    action = row.connect,
-                    userName = name,
-                    accent = accent,
-                    onAdd = { actions.onAdd(user.id) },
-                    onAccept = { actions.onAcceptUser(user.id) },
-                    onDecline = { actions.onDeclineUser(user.id) },
-                    onCancel = { actions.onCancelUser(user.id) },
+            WriteButton(name = name, accent = accent, enabled = user.id.isNotBlank(), onClick = { actions.onWrite(user.id) })
+            ConnectControl(
+                action = row.connect,
+                userName = name,
+                accent = accent,
+                onAdd = { actions.onAdd(user.id) },
+                onAccept = { actions.onAcceptUser(user.id) },
+                onDecline = { actions.onDeclineUser(user.id) },
+                onCancel = { actions.onCancelUser(user.id) },
+            )
+            IconButton(onClick = { actions.onDismissSuggestion(user.id) }) {
+                Icon(
+                    imageVector = MeeshyIcons.Close,
+                    contentDescription = stringResource(R.string.contacts_friends_dismiss_a11y, name),
+                    tint = MeeshyTheme.tokens.textSecondary,
+                    modifier = Modifier.size(MeeshyIconSize.md),
                 )
             }
         }

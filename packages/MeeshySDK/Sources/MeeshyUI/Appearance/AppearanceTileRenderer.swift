@@ -12,11 +12,21 @@ import MeeshySDK
 @MainActor
 enum AppearanceTileRenderer {
 
+    /// Une tuile ne se rend jamais au-delà de @2x : ses traits sont posés à 12 % d'opacité au plus,
+    /// et un @3x coûtait 6 à 14 Mo PAR tuile pour une différence que l'œil ne voit pas (#24363).
+    static let maxRenderScale: CGFloat = 2
+
+    /// L'échelle de rendu d'une tuile pour un écran : celle de l'écran, plafonnée.
+    static func renderScale(forDisplayScale displayScale: CGFloat) -> CGFloat {
+        min(max(displayScale, 1), maxRenderScale)
+    }
+
     static func tileImage(design: AppearanceDesign, isDark: Bool, accentHex: String, displayScale: CGFloat) -> UIImage? {
         guard let tile = design.tile, tile.width > 0, tile.height > 0 else { return nil }
-        let key = AppearanceTileCache.key(design: design, isDark: isDark, accentHex: accentHex, displayScale: displayScale)
+        let scale = renderScale(forDisplayScale: displayScale)
+        let key = AppearanceTileCache.key(design: design, isDark: isDark, accentHex: accentHex, displayScale: scale)
         return AppearanceTileCache.shared.image(forKey: key) {
-            render(tile: tile, palette: design.palette(isDark ? .dark : .light), accentHex: accentHex, displayScale: displayScale)
+            render(tile: tile, palette: design.palette(isDark ? .dark : .light), accentHex: accentHex, displayScale: scale)
         }
     }
 

@@ -1,4 +1,10 @@
-import { BATTERY_ANNOUNCEMENT_KINDS, BATTERY_NOTIFICATION_TYPE, type BatteryAnnouncementKind } from '@meeshy/shared/types/battery-constants';
+import {
+  BATTERY_ANNOUNCEMENT_KINDS,
+  BATTERY_ASK_ANSWERS,
+  BATTERY_NOTIFICATION_TYPE,
+  type BatteryAnnouncementKind,
+  type BatteryAskAnswer,
+} from '@meeshy/shared/types/battery-constants';
 
 import type { NotificationRecord } from '@/lib/notifications/record';
 import { pillAnnouncementStore, type PillAnnouncementStoreApi, type PillAnnouncementTone } from '@/lib/view/sync-pill-announcements';
@@ -21,6 +27,37 @@ export const batteryPillTone = (kind: BatteryAnnouncementKind): PillAnnouncement
 };
 
 const keyOf = (userId: string): string => `battery:${userId}`;
+
+/**
+ * La réponse à « Tu as la charge ? » : même clé que la batterie de la personne (la socket et la notification d'une
+ * même réponse ne disent qu'une chose), teinte « bonne » pour Oui, « attention » pour Non.
+ */
+export function announceBatteryAnswerOnPill({
+  store = pillAnnouncementStore,
+  userId,
+  text,
+  answer,
+  level,
+  charging,
+  now,
+}: {
+  readonly store?: PillAnnouncementStoreApi;
+  readonly userId: string;
+  readonly text: string;
+  readonly answer: BatteryAskAnswer;
+  readonly level: number | null;
+  readonly charging: boolean;
+  readonly now: number;
+}): void {
+  store.getState().announce({
+    id: `${keyOf(userId)}:answer:${now}`,
+    key: keyOf(userId),
+    text,
+    tone: answer === 'yes' ? 'good' : 'warn',
+    icon: { kind: 'battery', level, charging },
+    at: now,
+  });
+}
 
 export function announceBatteryOnPill({
   store = pillAnnouncementStore,
@@ -55,9 +92,15 @@ export function announceBatteryNotification(
   { store = pillAnnouncementStore, now = Date.now() }: { readonly store?: PillAnnouncementStoreApi; readonly now?: number } = {},
 ): boolean {
   if (notification.type !== BATTERY_NOTIFICATION_TYPE || notification.state.isRead) return false;
-  const kind = BATTERY_ANNOUNCEMENT_KINDS.find((candidate) => candidate === notification.metadata.batteryKind) ?? 'critical';
   const text = [notification.title, notification.content].filter((part): part is string => part !== null && part.trim() !== '').join(' · ');
   if (text === '') return false;
+  const answer = notification.metadata.batteryKind === 'answer' ? BATTERY_ASK_ANSWERS.find((candidate) => candidate === notification.metadata.answer) : undefined;
+  if (answer !== undefined) {
+    const userId = notification.metadata.userId ?? notification.actor?.id ?? notification.id;
+    announceBatteryAnswerOnPill({ store, userId, text, answer, level: notification.metadata.level ?? null, charging: notification.metadata.charging === true, now });
+    return true;
+  }
+  const kind = BATTERY_ANNOUNCEMENT_KINDS.find((candidate) => candidate === notification.metadata.batteryKind) ?? 'critical';
   announceBatteryOnPill({
     store,
     userId: notification.actor?.id ?? notification.id,

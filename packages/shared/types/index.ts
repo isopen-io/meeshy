@@ -60,11 +60,15 @@ export * from './playback-qoe.js';
 // Le point de départ du Jeu servi à l'administration (#17363, #20617)
 export * from './game-baseline.js';
 
-// Sticker porté par un message (#4823) — descripteur dédié, hissé depuis `metadata.sticker`
+// Sticker porté par un message (#4823) — descripteur dédié, hissé depuis `metadata.sticker` ; sa référence de pack (#23141) : un item de pack, jamais une image
 export * from './message-sticker.js';
 export * from './sticker-definition.js';
 export * from './sticker-pack.js';
+export * from './sticker-ref.js';
+// Partage en direct attaché à un message de lieu (#24830) — `metadata.liveLocation`, échéance posée par le serveur
+export * from './message-live-location.js';
 export * from './sticker-pack-asset.js';
+export * from './sticker-zone-fonts.js';
 
 // Favori de message (#7377) — étoile personnelle, liste et paramètres
 export * from './message-star.js';
@@ -615,12 +619,10 @@ export interface ConversationLink {
   readonly stats?: ConversationLinkStats;
 }
 
-
 /**
  * Modes d'authentification
  */
 export type AuthMode = 'welcome' | 'login' | 'register' | 'join';
-
 
 // ValidationError is exported from messaging.ts via `export * from './messaging.js'`
 
@@ -674,10 +676,8 @@ export interface LanguageCode {
   translateText: string;
 }
 
-
 // TranslationModel is now exported from message-types.ts (via conversation.ts)
 // MessageType is now exported from socketio-events.ts
-
 
 // ===== TYPES POUR MISE À JOUR UTILISATEUR =====
 
@@ -983,9 +983,10 @@ export type {
   SharedLocationAck,
   SharedLocationStopAck,
   SharedLocationChangedEventData,
-  SharedLocationEndedEventData,
+  SharedLocationEndedEventData, SharedLocationForgottenEventData,
   SharedLocationSnapshot,
 } from './shared-location.js';
+export type * from './location-ask.js';
 // La fin d'un partage de position portée à l'appareil suspendu (#19463)
 export * from './shared-location-live-activity.js';
 
@@ -994,6 +995,5 @@ export * from './content-capture.js';
 
 // Traduction calculée par un membre et partagée scellée (#9899)
 export * from './shared-translation.js';
-
 // ===== CE QUE CHAQUE PERSONNE DE LA LISTE DES VUES A FAIT (#9727) =====
 export type { PostViewerEngagement, PostViewerRow } from './publication-viewers.js';

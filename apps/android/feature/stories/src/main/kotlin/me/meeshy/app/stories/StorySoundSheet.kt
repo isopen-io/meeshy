@@ -28,7 +28,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,12 +57,12 @@ import me.meeshy.sdk.model.composer.sound.ComposerSoundRoles
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 
-private enum class StorySoundSheetPage { MAIN, LIBRARY }
-
 /**
  * La feuille « Son de la story » (#13848, iOS `MeeshyComposerHost+Sound` + `AudioPostComposerView`) : les sons de la
- * diapo et leurs réglages (rôle, volume, langue, transcription, rognage, atténuation des vidéos), puis trois sources —
- * le micro, les fichiers, la bibliothèque. Elle réduit la scène au-dessus d'elle et se ferme par OK.
+ * diapo et leurs réglages (rôle, volume, langue, transcription, rognage, atténuation des vidéos), puis UNE page de sources
+ * (#23057) — « Créer un son » en tête, la bibliothèque posée dessous, les fichiers derrière « Parcourir… ». Elle réduit
+ * la scène au-dessus d'elle. Poser un son la referme d'un seul geste (« Utiliser », « Ajouter »), comme sur iOS ; OK la
+ * ferme après un réglage.
  */
 @Composable
 internal fun StorySoundSheet(
@@ -73,17 +72,6 @@ internal fun StorySoundSheet(
     viewModel: StorySoundSheetViewModel = hiltViewModel(),
 ) {
     val sheet by viewModel.state.collectAsStateWithLifecycle()
-    var page by rememberSaveable { mutableStateOf(StorySoundSheetPage.MAIN) }
-    if (page == StorySoundSheetPage.LIBRARY) {
-        SoundShelfSheet(
-            onUse = { sound ->
-                composer.onBorrowSound(sound)
-                page = StorySoundSheetPage.MAIN
-            },
-            onDismiss = { page = StorySoundSheetPage.MAIN },
-        )
-        return
-    }
     val recorder = rememberStorySoundRecorder(onTake = viewModel::onTake)
     val importFile = rememberStorySoundImport(onTake = viewModel::onTake, onFailed = viewModel::onImportFailed)
     Column(Modifier.fillMaxWidth()) {
@@ -106,12 +94,23 @@ internal fun StorySoundSheet(
                     take = take,
                     automatic = ComposerSoundRoles.automatic(state.selectedSlideAudio),
                     viewModel = viewModel,
-                    onAdd = { automatic -> viewModel.onAdd(automatic, composer::onPlaceSendingSound) },
+                    onAdd = { automatic ->
+                        viewModel.onAdd(automatic, composer::onPlaceSendingSound)
+                        onDone()
+                    },
                 )
                 state.canBorrowSound -> StorySoundSources(
                     onRecord = recorder.request,
                     onFiles = importFile,
-                    onLibrary = { page = StorySoundSheetPage.LIBRARY },
+                    library = { browse ->
+                        SoundShelfLibrary(
+                            onUse = { sound ->
+                                composer.onBorrowSound(sound)
+                                onDone()
+                            },
+                            headingAccessory = browse,
+                        )
+                    },
                 )
                 else -> SheetNotice(stringResource(state.soundCapRefusal))
             }
@@ -143,27 +142,46 @@ private fun StorySoundSheetHeader(onDone: () -> Unit) {
     }
 }
 
-/** Les trois sources d'un son, à égalité : le micro, les fichiers, la bibliothèque. */
+/**
+ * La page des sources d'un son (#23057, iOS `AudioPostComposerView`) : « Créer un son » en tête, puis la bibliothèque
+ * ([library], qui reçoit « Parcourir… » pour son en-tête), les fichiers étant la troisième source. Plus de page à part
+ * pour la bibliothèque : elle se lit sous le micro.
+ */
 @Composable
-internal fun StorySoundSources(onRecord: () -> Unit, onFiles: () -> Unit, onLibrary: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        SourceButton(MeeshyIcons.Mic, R.string.story_sound_sheet_source_record, onRecord, Modifier.weight(1f))
-        SourceButton(MeeshyIcons.Folder, R.string.story_sound_sheet_source_files, onFiles, Modifier.weight(1f))
-        SourceButton(MeeshyIcons.QueueMusic, R.string.story_sound_sheet_source_library, onLibrary, Modifier.weight(1f))
+internal fun StorySoundSources(
+    onRecord: () -> Unit,
+    onFiles: () -> Unit,
+    library: @Composable (browse: @Composable () -> Unit) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+        OutlinedButton(
+            onClick = onRecord,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            contentPadding = PaddingValues(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+        ) {
+            Icon(MeeshyIcons.Mic, contentDescription = null)
+            Text(
+                stringResource(R.string.story_sound_sheet_source_record),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                modifier = Modifier.padding(start = MeeshySpacing.sm),
+            )
+        }
+        library { StorySoundBrowseButton(onFiles) }
     }
 }
 
+/** « Parcourir… » : les fichiers, derrière l'en-tête de la bibliothèque — joignables quelle que soit sa longueur. */
 @Composable
-private fun SourceButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, onClick: () -> Unit, modifier: Modifier) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 56.dp),
-        contentPadding = PaddingValues(horizontal = MeeshySpacing.xs, vertical = MeeshySpacing.sm),
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null)
-            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        }
+private fun StorySoundBrowseButton(onFiles: () -> Unit) {
+    TextButton(onClick = onFiles, modifier = Modifier.heightIn(min = 48.dp)) {
+        Icon(MeeshyIcons.Folder, contentDescription = null)
+        Text(
+            stringResource(R.string.story_sound_sheet_browse),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            modifier = Modifier.padding(start = MeeshySpacing.xs),
+        )
     }
 }
 

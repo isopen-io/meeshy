@@ -21,7 +21,9 @@ import type { NotificationRecord } from './record';
  * - une nouvelle bannière REMPLACE la précédente, sans file d'attente ;
  * - la batterie d'un Proche (`device_battery`, #14147) ne descend JAMAIS en bannière : onglet ouvert, la
  *   pastille de synchronisation la dit À LA PLACE du push — une seule voix pour un même palier ; le téléphone
- *   injoignable d'un Proche (`device_unreachable`, #18737) suit le même régime.
+ *   injoignable d'un Proche (`device_unreachable`, #18737) suit le même régime ;
+ * - « Tu as la charge ? » (`device_battery_ask`, spec 2026-12-06) ne descend pas non plus en bannière : il ouvre la
+ *   modale Oui / Non, par l'ouvreur que l'hôte de la batterie confie (`handBatteryAskOpener`).
  */
 
 const CALL_LAYER_TYPES = new Set(['incoming_call', 'incoming_call_alert', 'call', 'CALL_INCOMING', 'call_ended']);
@@ -48,7 +50,7 @@ export function shouldShowBanner(notification: NotificationRecord, location: { r
  */
 export function readsOnArrival(notification: NotificationRecord, location: { readonly pathname: string }): boolean {
   if (notification.state.isRead || isCallLayerNotification(notification)) return false;
-  if (notification.type === IN_APP_BATTERY_TYPE || notification.type === IN_APP_PHONE_REACHABILITY_TYPE) return false;
+  if (notification.type === IN_APP_BATTERY_TYPE || notification.type === IN_APP_PHONE_REACHABILITY_TYPE || notification.type === IN_APP_BATTERY_ASK_TYPE) return false;
   return conversationOnScreen(notification, location);
 }
 
@@ -127,7 +129,34 @@ export function handPhoneReachabilityAnnouncer(announcer: BatteryAnnouncer): () 
   };
 }
 
+/**
+ * « Tu as la charge ? » (`BATTERY_ASK_NOTIFICATION_TYPE`), écrit en LITTÉRAL comme la batterie : sa notification
+ * ouvre la modale Oui / Non — arrivée onglet ouvert, ou touchée dans la cloche. Avant que l'hôte de la batterie ait
+ * confié son ouvreur, elle se tait : la cloche la garde, la toucher plus tard l'ouvrira.
+ */
+export const IN_APP_BATTERY_ASK_TYPE = 'device_battery_ask';
+
+let batteryAskOpener: BatteryAnnouncer | null = null;
+
+export function handBatteryAskOpener(opener: BatteryAnnouncer): () => void {
+  batteryAskOpener = opener;
+  return () => {
+    if (batteryAskOpener === opener) batteryAskOpener = null;
+  };
+}
+
+/** `true` : la notification était « Tu as la charge ? », et la modale s'ouvre (si l'hôte est là). */
+export function openBatteryAskNotification(notification: NotificationRecord): boolean {
+  if (notification.type !== IN_APP_BATTERY_ASK_TYPE) return false;
+  batteryAskOpener?.(notification);
+  return true;
+}
+
 export function offerInAppBanner(notification: NotificationRecord, location: { readonly pathname: string }): void {
+  if (notification.type === IN_APP_BATTERY_ASK_TYPE) {
+    if (!notification.state.isRead) batteryAskOpener?.(notification);
+    return;
+  }
   if (notification.type === IN_APP_BATTERY_TYPE) {
     batteryAnnouncer?.(notification);
     return;

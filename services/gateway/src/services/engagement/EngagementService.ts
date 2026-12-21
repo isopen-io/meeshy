@@ -12,6 +12,7 @@
 
 import type { MissionFactSignal } from '@meeshy/shared/utils/game/missions';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { GameCreditOptions } from '../game/GameCredit';
 import {
   BADGE_THRESHOLDS,
   LEVEL_THRESHOLDS,
@@ -174,7 +175,7 @@ export class EngagementService {
     });
     this.game =
       deps.game ??
-      new EngagementGameHooks(prisma, (userId, points, axisKey) => this.creditGamePoints(userId, points, axisKey), {
+      new EngagementGameHooks(prisma, (userId, points, axisKey, options) => this.creditGamePoints(userId, points, axisKey, options), {
         emitIO: deps.emitIO ?? getEngagementEmitIO,
       });
     this.streaks = new EngagementStreaks(prisma, this.quotas, this.game, (userId, points) => this.updateEngagementScore(userId, points));
@@ -415,11 +416,17 @@ export class EngagementService {
    * s'exécute dans la session de la transaction — annulée et rejouée avec elle,
    * mesuré — et crédite une colonne `points` absente ou `null` comme un zéro, là
    * où `{ increment }` la laissait à `null` pendant que le score montait.
+   *
+   * **Scellé (#13375).** Un appelant qui RENDRAIT sa réclamation sur un échec passe un `seal` : son écriture vit
+   * dans la même transaction, donc un crédit versé se lit après coup même quand le commit a rendu une erreur.
    */
-  async creditGamePoints(userId: string, points: number, axisKey: EngagementAxisKey): Promise<void> {
+  async creditGamePoints(userId: string, points: number, axisKey: EngagementAxisKey, options: GameCreditOptions = {}): Promise<void> {
     if (!Number.isInteger(points) || points <= 0) return;
     const written = await withRetry(() =>
       this.prisma.$transaction(async (tx) => {
+        // Le sceau d'abord (#13375) : un crédit déjà versé — commit réussi mais rendu en erreur, puis rejoué — ne
+        // trouve plus rien à sceller, et la transaction ne crédite rien.
+        if (options.seal && !(await options.seal(tx))) return null;
         const account = await tx.user.findUnique({ where: { id: userId }, select: { ...SPARKS_USER_SELECT, prestige: true, gameRevision: true } });
         if (!account) return null;
         await creditEngagementCounter(tx, { userId, axisKey, points, count: 0 });

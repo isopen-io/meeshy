@@ -13,6 +13,12 @@ import asyncio
 
 logger = logging.getLogger(__name__)
 
+DATABASE_HEALTH_CHECK_FAILED = "Database health check failed"
+ZMQ_HEALTH_CHECK_FAILED = "ZMQ health check failed"
+MODELS_HEALTH_CHECK_FAILED = "Models health check failed"
+HEALTH_CHECK_FAILED = "Health check failed"
+READINESS_CHECK_FAILED_DETAIL = "Readiness check failed"
+
 # Variables globales pour les services
 translation_service = None
 database_service = None
@@ -52,11 +58,11 @@ async def check_database_health() -> Dict[str, Any]:
                 "note": "Using temporary database service"
             }
     except Exception as e:
-        logger.error(f"Database health check failed: {e}")
+        logger.error(f"Database health check failed: {type(e).__name__}")
         return {
             "connected": False,
             "status": "error",
-            "error": str(e)
+            "error": DATABASE_HEALTH_CHECK_FAILED
         }
 
 async def check_zmq_health() -> Dict[str, Any]:
@@ -84,11 +90,11 @@ async def check_zmq_health() -> Dict[str, Any]:
             "address": f"tcp://0.0.0.0:{getattr(zmq_server, 'port', 5555)}"
         }
     except Exception as e:
-        logger.error(f"ZMQ health check failed: {e}")
+        logger.error(f"ZMQ health check failed: {type(e).__name__}")
         return {
             "running": False,
             "status": "error",
-            "error": str(e)
+            "error": ZMQ_HEALTH_CHECK_FAILED
         }
 
 async def check_models_health() -> Dict[str, Any]:
@@ -115,7 +121,7 @@ async def check_models_health() -> Dict[str, Any]:
                         "type": "transformer_model"
                     }
         except Exception as e:
-            logger.warning(f"Erreur lors de la vérification des modèles: {e}")
+            logger.warning(f"Erreur lors de la vérification des modèles: {type(e).__name__}")
         
         # Vérifier les pipelines avec gestion d'erreur
         pipelines_count = 0
@@ -133,7 +139,7 @@ async def check_models_health() -> Dict[str, Any]:
                             "pipeline_ready": True
                         }
         except Exception as e:
-            logger.warning(f"Erreur lors de la vérification des pipelines: {e}")
+            logger.warning(f"Erreur lors de la vérification des pipelines: {type(e).__name__}")
         
         # Déterminer le statut global des modèles
         if models_count == 0 and pipelines_count == 0:
@@ -148,7 +154,7 @@ async def check_models_health() -> Dict[str, Any]:
         try:
             degraded_mode = hasattr(translation_service, 'degraded_mode') and translation_service.degraded_mode
         except Exception as e:
-            logger.warning(f"Impossible de vérifier le mode dégradé: {e}")
+            logger.warning(f"Impossible de vérifier le mode dégradé: {type(e).__name__}")
             
         return {
             "loaded": models_count > 0 or pipelines_count > 0,
@@ -161,15 +167,13 @@ async def check_models_health() -> Dict[str, Any]:
         }
         
     except Exception as e:
-        logger.error(f"Models health check failed: {e}")
-        import traceback
-        traceback.print_exc()
+        logger.error(f"Models health check failed: {type(e).__name__}")
         return {
             "loaded": False,
             "count": 0,
             "models": {},
             "status": "error",
-            "error": str(e)
+            "error": MODELS_HEALTH_CHECK_FAILED
         }
 
 # Router pour les routes de santé
@@ -189,11 +193,11 @@ async def comprehensive_health_check() -> Dict[str, Any]:
         
         # Gérer les exceptions
         if isinstance(db_health, Exception):
-            db_health = {"connected": False, "status": "error", "error": str(db_health)}
+            db_health = {"connected": False, "status": "error", "error": DATABASE_HEALTH_CHECK_FAILED}
         if isinstance(zmq_health, Exception):
-            zmq_health = {"running": False, "status": "error", "error": str(zmq_health)}
+            zmq_health = {"running": False, "status": "error", "error": ZMQ_HEALTH_CHECK_FAILED}
         if isinstance(models_health, Exception):
-            models_health = {"loaded": False, "status": "error", "error": str(models_health)}
+            models_health = {"loaded": False, "status": "error", "error": MODELS_HEALTH_CHECK_FAILED}
         
         # Déterminer le statut global
         db_ok = db_health.get("connected", False) or db_health.get("status") == "degraded_mode"
@@ -244,13 +248,13 @@ async def comprehensive_health_check() -> Dict[str, Any]:
         }
         
     except Exception as e:
-        logger.error(f"Comprehensive health check failed: {e}")
+        logger.error(f"Comprehensive health check failed: {type(e).__name__}")
         return {
             "status": "error",
             "service": "meeshy-translator",
             "version": "1.0.0",
             "timestamp": time.time(),
-            "error": str(e),
+            "error": HEALTH_CHECK_FAILED,
             "uptime_seconds": time.time() - startup_time
         }
 
@@ -285,8 +289,8 @@ async def readiness_check() -> Dict[str, Any]:
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Readiness check failed: {e}")
-        raise HTTPException(status_code=503, detail=f"Readiness check failed: {str(e)}")
+        logger.error(f"Readiness check failed: {type(e).__name__}")
+        raise HTTPException(status_code=503, detail=READINESS_CHECK_FAILED_DETAIL)
 
 @health_router.get("/live")
 async def liveness_check() -> Dict[str, Any]:

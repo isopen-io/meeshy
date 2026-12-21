@@ -105,4 +105,53 @@ class SendBootReconcilerTest {
         assertThat(harness.outbox.row(cid)).isNull()
         assertThat(harness.cachedSendState(cid)).isEqualTo(LocalSendState.FAILED.name)
     }
+
+    private suspend fun MessageCollaboratorHarness.twoPhotoBubbleWhoseMessageRowDied(sends: MessageSendCoordinator): String {
+        val cid = sends.sendOptimistic(
+            "c1", "", "fr", sender, messageType = "image", attachmentUploadCmids = listOf("up_1", "up_2"),
+            attachments = listOf(photo, ApiMessageAttachment(id = "up_2", mimeType = "image/jpeg")),
+        )
+        database.outboxDao().deleteAll(listOf(cid))
+        return cid
+    }
+
+    private suspend fun MessageCollaboratorHarness.sealedUpload(cid: String, cmid: String) {
+        outbox.enqueue(
+            OutboxMutation(
+                kind = OutboxKind.UPLOAD_MEDIA,
+                lane = OutboxLanes.MEDIA,
+                targetId = cmid,
+                payload = """{"conversationId":"c1","messageCid":"$cid"}""",
+                cmid = cmid,
+            ),
+        )
+    }
+
+    @Test
+    fun `a two-photo bubble killed after both uploads were sealed leaves at boot with both`() = runHarnessTest { harness ->
+        val sends = sends(harness)
+        val cid = harness.twoPhotoBubbleWhoseMessageRowDied(sends)
+        harness.sealedUpload(cid, "up_1")
+        harness.sealedUpload(cid, "up_2")
+
+        reconciler(harness, sends).reconcile()
+
+        val message = harness.outbox.deliverable("message:c1").single { it.cmid == cid }
+        assertThat(OutboxDependencyKey.decode(message.dependsOn)).containsExactly("up_1", "up_2")
+        assertThat(MeeshyApi.json.decodeFromString<SendMessageRequest>(message.payload).attachmentIds).containsExactly("up_1", "up_2")
+        assertThat(harness.cachedSendState(cid)).isEqualTo(LocalSendState.SENDING.name)
+    }
+
+    @Test
+    fun `a two-photo bubble killed with one upload sealed fails, sends nothing and drops the sealed upload`() = runHarnessTest { harness ->
+        val sends = sends(harness)
+        val cid = harness.twoPhotoBubbleWhoseMessageRowDied(sends)
+        harness.sealedUpload(cid, "up_1")
+
+        reconciler(harness, sends).reconcile()
+
+        assertThat(harness.outbox.row(cid)).isNull()
+        assertThat(harness.outbox.row("up_1")).isNull()
+        assertThat(harness.cachedSendState(cid)).isEqualTo(LocalSendState.FAILED.name)
+    }
 }

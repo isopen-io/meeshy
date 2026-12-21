@@ -22,9 +22,9 @@ import {
   contentTargetStateOf,
   type ContentCardDeps,
 } from '@/lib/api/content-card';
-import { performPostGesture } from '@/lib/api/feed-gestures';
+import { performPostGesture, postGestureRefusalText } from '@/lib/api/feed-gestures';
 import { recordTrackingClick } from '@/lib/api/tracking-links';
-import { cardTextIn, contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
+import { cardTextIn, contentCardModelOf, seesContentViews, type ContentCardModel } from '@/lib/feed/content-card';
 import { FEED_FOCUS_PARAM } from '@/lib/feed/feed-focus';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate } from '@/lib/i18n-catalog';
@@ -47,6 +47,7 @@ import { GLYPHS } from './glyphs';
 import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
 
 import '@/styles/content-card.css';
+import '@/styles/content-press.css';
 
 /**
  * **LA CARTE VIVANTE D'UN LIEN MEESHY VERS UN CONTENU** (#19334, parapluie
@@ -92,11 +93,11 @@ import '@/styles/content-card.css';
 const CARD_WIDTH = 280;
 const CARD_RADIUS = 16;
 /** La face d'une publication sans média (post texte, humeur) ; celle d'un son, plus basse. */
-const IMAGER_FACE_HEIGHT = 220;
-const SOUND_FACE_HEIGHT = 180;
+const IMAGER_FACE_HEIGHT = 350;
+const SOUND_FACE_HEIGHT = 280;
 /** Le squelette devine la face attendue d'après l'adresse : un réel ou une story est un portrait. */
-const SKELETON_PORTRAIT_HEIGHT = 260;
-const SKELETON_HEIGHT = 160;
+const SKELETON_PORTRAIT_HEIGHT = 420;
+const SKELETON_HEIGHT = 210;
 
 const INK_2 = 'var(--color-ios-ink-2)';
 
@@ -259,17 +260,17 @@ function ContentUnavailable({ type, language }: { readonly type: ContentKind | n
 const headOf = (model: ContentCardModel, language: InterfaceLanguage): string =>
   model.author.name === '' ? translate(language, TYPE_LABEL[model.type]) : HEAD_OF[model.type](language, model.author.name);
 
-/** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint ; le j'aime et le favori se disent sur leurs boutons. */
-function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage): string {
+/** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint ; le j'aime et le favori se disent sur leurs boutons. Les vues, à l'auteur seul (#24747). */
+function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage, seesViews: boolean): string {
   const head = headOf(model, language);
   const body = [model.moodEmoji, model.text?.full].filter((part): part is string => part !== undefined).join(' ');
   const views = translate(language, model.stats.views === 1 ? 'story.views.count.one' : 'story.views.count.other', { count: String(model.stats.views) });
-  const figures = [views, ...(model.viewed === true ? [translate(language, 'content.card.viewed')] : [])].join(', ');
+  const figures = seesViews ? [views, ...(model.viewed === true ? [translate(language, 'content.card.viewed')] : [])].join(', ') : '';
   return [head, body, figures].filter((part) => part !== '').join('. ');
 }
 
-/** La réponse d'appui de la face : un voile bref sous le doigt (`content-card.css`). */
-const OPEN_PRESS_CLASS = 'content-card-press';
+/** La réponse d'appui de la face : un voile bref sous le doigt (`content-card.css`), et la carte entière qui se resserre (`content-press.css`). */
+const OPEN_PRESS_CLASS = 'content-card-press content-press-source';
 
 /** Les routes du flux qu'ouvre chaque type : le glissé du bord y reste armé tant qu'on y est (#21339). */
 const flowRoutesOf = (type: ContentCardModel['routeType']): readonly string[] =>
@@ -402,7 +403,7 @@ function ContentCard({
     (kind: PostToggleKind) => {
       impact('light');
       void performPostGesture({ postId, kind, deps: { ...deps, queryClient } }).then((result) => {
-        if (!result.ok) announce(translate(language, result.message), 'error');
+        if (!result.ok) announce(postGestureRefusalText(language, result), 'error');
         else if (result.notice !== undefined) announce(translate(language, result.notice));
       });
     },
@@ -412,6 +413,7 @@ function ContentCard({
   const accent = model.author.accentColor;
   const { visual, text } = model;
   const signedIn = viewerId !== null;
+  const seesViews = seesContentViews(model, viewerId);
   const shownText = text === undefined ? undefined : cardTextIn(text, chosenLanguage);
   const page = (face: ReactNode) => (
     <OpenLink model={model} token={token} signedIn={signedIn} onTrackedOpen={onTrackedOpen} returnToMessage={returnToMessage} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
@@ -447,8 +449,8 @@ function ContentCard({
       ref={ref}
       data-content-card="card"
       data-content-type={model.type}
-      aria-label={cardLabelOf(model, language)}
-      className="content-card mt-1.5"
+      aria-label={cardLabelOf(model, language, seesViews)}
+      className="content-card content-press mt-1.5"
       onClick={keepControlClicks}
     >
       <div className="content-card-face" data-content-card-face={visual.kind}>
@@ -475,7 +477,7 @@ function ContentCard({
           actions={{
             onToggle,
             ...(onSend === undefined ? {} : { onSend }),
-            ...(viewerId !== null && model.ownerId === viewerId ? { onViewers: () => setViewersOpen(true) } : {}),
+            ...(seesViews ? { onViewers: () => setViewersOpen(true) } : {}),
           }}
         />
       </div>

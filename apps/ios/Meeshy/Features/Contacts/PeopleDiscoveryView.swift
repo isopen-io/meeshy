@@ -40,6 +40,9 @@ struct PeopleDiscoveryView: View {
     @State private var openingSettled = false
     /// Le premier chargement est fini : une section Amis encore vide le restera, la puce d'ouverture est « Tout ».
     @State private var hasLoaded = false
+    /// L'ami que « Renommer » (menu de son aperçu) renomme, et le nom en cours de saisie.
+    @State private var renameTarget: FriendRequestUser?
+    @State private var renameText = ""
 
     init(initialTab: DiscoveryTab = .discover, friendship: FriendshipCache = .shared) {
         _panel = State(initialValue: FriendsPanel(initialTab: initialTab))
@@ -53,7 +56,8 @@ struct PeopleDiscoveryView: View {
             sent: requestsVM.sentRequests,
             suggestions: suggestionsVM.suggestions,
             isHydrated: friendship.isHydrated,
-            status: friendship.status(for:)
+            status: friendship.status(for:),
+            pendingReceived: friendship.pendingReceivedRequestId(from:)
         )
     }
 
@@ -61,6 +65,7 @@ struct PeopleDiscoveryView: View {
         let sections = self.sections
         let isSearching = discoverVM.isQueryActive
         let rail = MeeshySectionRail(filled: sections.filled, requested: railSelection, isSearching: isSearching)
+        let friendGroups = groupedFriends(sections, rail: rail, isSearching: isSearching)
         VStack(spacing: 0) {
             ScrollOffsetReader(relay: scrollRelay) { offset in
                 CollapsibleHeader(
@@ -74,7 +79,7 @@ struct PeopleDiscoveryView: View {
                     accessory: { AnyView(searchAndRail(sections, rail: rail)) }
                 )
             }
-            list(sections, rail: rail)
+            list(sections, rail: rail, friendGroups: friendGroups)
         }
         .background(theme.backgroundPrimary.ignoresSafeArea())
         .navigationBarHidden(true)
@@ -96,6 +101,16 @@ struct PeopleDiscoveryView: View {
         .sheet(item: $panel) { panel in
             FriendsPanelSheet(panel: panel, discoverViewModel: discoverVM)
         }
+        .modifier(FriendRenameAlert(target: $renameTarget, text: $renameText) { friend, name in
+            Task { await FriendRename.apply(friend, to: name, in: friendsVM) }
+        })
+    }
+
+    /// Mes amis rangés par lettre (C3), quand la section Amis est seule à l'écran ; `nil` sinon.
+    private func groupedFriends(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
+                                isSearching: Bool) -> [AlphabetGroup<FriendRequestUser>]? {
+        guard FriendsSections.alphabetizesFriends(visible: rail.visibleSections, isSearching: isSearching) else { return nil }
+        return AlphabetIndex.groups(sections.friends, name: \.shownName)
     }
 
     /// Ce dont dépend la puce gardée : les sections non vides et la recherche.
@@ -145,29 +160,46 @@ struct PeopleDiscoveryView: View {
         .accessibilityIdentifier("friends.search")
     }
 
-    private func list(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            ContactsScrollSentinel()
-            content(sections, rail: rail)
-                .padding(.top, MeeshySpacing.sm)
-                .padding(.bottom, MeeshySpacing.xl)
+    /// La liste, et à droite l'index alphabétique (C1–C5) quand les amis sont rangés par lettre et assez nombreux pour
+    /// défiler : il reste posé pendant le défilement, la liste lui laisse sa place.
+    private func list(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
+                      friendGroups: [AlphabetGroup<FriendRequestUser>]?) -> some View {
+        let indexed = friendGroups != nil
+            && AlphabetIndex.showsRail(entries: sections.friends.count, isSearching: discoverVM.isQueryActive)
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                ContactsScrollSentinel()
+                content(sections, rail: rail, friendGroups: friendGroups)
+                    .padding(.top, MeeshySpacing.sm)
+                    .padding(.bottom, MeeshySpacing.xl)
+                    .padding(.trailing, indexed ? AlphabetIndexRail.listInset : 0)
+            }
+            .reportsContactsScroll(active: true, onChange: { scrollRelay.offset = $0 })
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { await load(forceNetwork: true) }
+            .overlay(alignment: .trailing) {
+                if indexed, let friendGroups {
+                    AlphabetIndexRail(filled: AlphabetIndex.filled(friendGroups), identifier: "friends.index") { letter in
+                        proxy.scrollTo(AlphabetIndex.anchor(letter, in: FriendsSectionList.indexScope), anchor: .top)
+                    }
+                }
+            }
         }
-        .reportsContactsScroll(active: true, onChange: { scrollRelay.offset = $0 })
-        .scrollDismissesKeyboard(.interactively)
-        .refreshable { await load(forceNetwork: true) }
     }
 
     @ViewBuilder
-    private func content(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>) -> some View {
+    private func content(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
+                         friendGroups: [AlphabetGroup<FriendRequestUser>]?) -> some View {
         if discoverVM.isQueryActive {
             DiscoverTab(viewModel: discoverVM)
         } else {
-            sectionsOrState(sections, rail: rail)
+            sectionsOrState(sections, rail: rail, friendGroups: friendGroups)
         }
     }
 
     @ViewBuilder
-    private func sectionsOrState(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>) -> some View {
+    private func sectionsOrState(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
+                                 friendGroups: [AlphabetGroup<FriendRequestUser>]?) -> some View {
         if !sections.isEmpty {
             FriendsSectionList(
                 sections: sections,
@@ -178,7 +210,9 @@ struct PeopleDiscoveryView: View {
                 onWrite: write(to:),
                 onDismiss: { suggestion in Task { await suggestionsVM.dismiss(userId: suggestion.id) } },
                 onOpenFriend: { router.openProfileSheet(ProfileSheetUser(username: $0.username)) },
-                onReachFriend: reach(_:opening:)
+                onReachFriend: reach(_:opening:),
+                onRenameFriend: beginRename(_:),
+                friendGroups: friendGroups
             )
         } else if requestsVM.loadState == .loading || suggestionsVM.loadState == .loading || friendsVM.loadState == .loading {
             ContactsSkeletonList()
@@ -192,6 +226,11 @@ struct PeopleDiscoveryView: View {
     }
 
     // MARK: - Actions
+
+    private func beginRename(_ friend: FriendRequestUser) {
+        renameText = friend.shownName
+        renameTarget = friend
+    }
 
     private func load(forceNetwork: Bool) async {
         async let received: Void = requestsVM.loadReceived(forceNetwork: forceNetwork)

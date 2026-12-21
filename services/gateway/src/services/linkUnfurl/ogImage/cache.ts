@@ -10,8 +10,9 @@
  *   og-images/<postId>/<version>-<format>.png
  *
  * où `version` est l'empreinte de la recette (`OG_IMAGE_RECIPE`) et de la carte
- * entière (auteur, type, texte servi, média, graine). Une édition, une
- * traduction, un nouveau nom d'auteur ou une recette changée donnent une autre
+ * entière (auteur — nom, avatar, humeur, décoration —, type, texte servi, média,
+ * graine). Une édition, une traduction, un nouvel avatar, une humeur posée ou
+ * échue, une décoration changée ou une recette changée donnent une autre
  * clé : rien n'est jamais invalidé, rien n'est jamais servi périmé. L'empreinte
  * voyage aussi dans l'adresse `og:image` (`?v=`), pour que les caches des
  * messageries se renouvellent avec elle.
@@ -31,8 +32,8 @@ import type { Readable } from 'node:stream';
 import type { MediaObjectStore } from '../../storage/objects/MediaObjectStore';
 import type { OgCard, OgFormat } from './faces';
 
-/** À monter dès que le dessin change : toutes les clés changent avec elle. */
-export const OG_IMAGE_RECIPE = 1;
+/** À monter dès que le dessin change : toutes les clés changent avec elle. 2 : la zone auteur montre l'avatar, l'humeur et la décoration (#22628) ; 3 : les cadres illustrés et animés à leur première image (#22637). */
+export const OG_IMAGE_RECIPE = 3;
 
 const IN_FLIGHT_MAX = 256;
 
@@ -51,17 +52,23 @@ export type OgImageCache = {
   readonly get: (params: { readonly postId: string; readonly card: OgCard; readonly format: OgFormat }) => Promise<Buffer>;
 };
 
+/** Le même cache pour toute carte : une clé de stockage tirée de la carte et de sa version, le reste est commun (#19396). */
+export type KeyedPngCache<Card> = {
+  readonly get: (params: { readonly card: Card; readonly version: string }) => Promise<Buffer>;
+};
+
 async function bufferOf(stream: Readable): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
   return Buffer.concat(chunks);
 }
 
-export function createOgImageCache(deps: {
+export function createKeyedPngCache<Card>(deps: {
   readonly store: () => MediaObjectStore | null;
-  readonly compose: OgImageComposer;
+  readonly compose: (card: Card) => Promise<Buffer>;
+  readonly keyOf: (card: Card, version: string) => string;
   readonly onStoreError?: (error: unknown) => void;
-}): OgImageCache {
+}): KeyedPngCache<Card> {
   const inFlight = new Map<string, Promise<Buffer>>();
   const report = (error: unknown): null => {
     deps.onStoreError?.(error);
@@ -81,20 +88,20 @@ export function createOgImageCache(deps: {
     await store.write(key, { body: png, size: png.length, contentType: 'image/png' }).catch(report);
   };
 
-  const produce = async (key: string, card: OgCard, format: OgFormat): Promise<Buffer> => {
+  const produce = async (key: string, card: Card): Promise<Buffer> => {
     const found = await kept(key);
     if (found !== null && found.length > 0) return found;
-    const png = await deps.compose(card, format);
+    const png = await deps.compose(card);
     await keep(key, png);
     return png;
   };
 
   return {
-    get: ({ postId, card, format }) => {
-      const key = ogImageStorageKey({ postId, version: ogCardVersion(card), format });
+    get: ({ card, version }) => {
+      const key = deps.keyOf(card, version);
       const running = inFlight.get(key);
       if (running !== undefined) return running;
-      const promise = produce(key, card, format);
+      const promise = produce(key, card);
       if (inFlight.size < IN_FLIGHT_MAX) {
         inFlight.set(key, promise);
         const release = (): void => {
@@ -105,4 +112,20 @@ export function createOgImageCache(deps: {
       return promise;
     }
   };
+}
+
+type PublicationRequest = { readonly card: OgCard; readonly format: OgFormat };
+
+export function createOgImageCache(deps: {
+  readonly store: () => MediaObjectStore | null;
+  readonly compose: OgImageComposer;
+  readonly onStoreError?: (error: unknown) => void;
+}): OgImageCache {
+  const keyed = createKeyedPngCache<PublicationRequest & { readonly postId: string }>({
+    store: deps.store,
+    compose: ({ card, format }) => deps.compose(card, format),
+    keyOf: ({ postId, format }, version) => ogImageStorageKey({ postId, version, format }),
+    onStoreError: deps.onStoreError
+  });
+  return { get: (params) => keyed.get({ card: params, version: ogCardVersion(params.card) }) };
 }

@@ -89,8 +89,8 @@ describe('usePostGesture — « Partager » ouvre la feuille d’envoi (#8884)',
     });
     const request = sendSheetStore.getState().request;
     expect(request?.intent).toBe('share');
-    expect(request?.payload).toMatchObject({ kind: 'publication', postId: 'p9', url: 'https://meeshy.me/feeds/post/p9' });
-    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/feeds/post/p9' });
+    expect(request?.payload).toMatchObject({ kind: 'publication', postId: 'p9', url: 'https://meeshy.me/post/p9' });
+    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/post/p9' });
   });
 
   test('rien n’est annoncé ni copié à l’ouverture : la feuille parle pour elle-même', async () => {

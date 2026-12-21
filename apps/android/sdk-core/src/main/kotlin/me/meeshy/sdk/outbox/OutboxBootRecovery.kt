@@ -40,7 +40,8 @@ public fun interface PendingMediaPresence {
  *   retour au premier plan seules celles figées depuis plus de [OutboxRepository.STALE_INFLIGHT_MS] le sont.
  * - Une ligne de téléversement dont les octets ont disparu ne pourra jamais partir : `EXHAUSTED` avec [MediaLoss.REASON],
  *   la bulle propose de rechoisir le média.
- * - Les lignes terminales jetables échues sortent de la file ([OutboxTerminalRetention]).
+ * - Les lignes terminales jetables échues sortent de la file ([OutboxTerminalRetention]), sauf celles que la file retient
+ *   ([OutboxTerminalHold]) : une suppression refusée dont le règlement n'a pas fini ne sort pas avant qu'une session l'ait réglée.
  */
 public class OutboxBootRecovery(
     private val outbox: OutboxRepository,

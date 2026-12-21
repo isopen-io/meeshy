@@ -61,6 +61,14 @@ nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning,
         let enrolled = try await registrar().ensureEnrolled(userId: userId)
         let store = MeeshySignalProtocolStore(identity: enrolled.identity, ownUserId: enrolled.device.userId)
         let cipher = E2EESessionCipher(local: enrolled.device.address, store: store, vault: vault, lock: processLock)
+        // #24342 — les contacts d'avant le suivi des appareils sont tenus pour
+        // connus. Un échec ne coûte que de la prudence : leurs suppressions pour
+        // tous masquent sans vider le coffre tant qu'ils ne le sont pas.
+        do {
+            try cipher.adoptContactsKnownBeforeDeviceTracking()
+        } catch {
+            Logger.e2ee.warning("e2ee known contacts not adopted: \(String(describing: type(of: error)), privacy: .public)")
+        }
         let approvals = E2EEOwnDeviceApprovals(vault: vault)
         let directory = directory
         let sealer = E2EEMessageSealer(local: enrolled.device, cipher: cipher, directory: directory, approvals: approvals)
@@ -75,7 +83,9 @@ nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning,
             linking: E2EEOwnDeviceLinking(local: enrolled, cipher: cipher, directory: directory, approvals: approvals),
             ownDeviceDetails: { try await directory.ownDevices() },
             signalSealer: sealer,
-            signalInbox: inbox
+            signalInbox: inbox,
+            peerSecurity: E2EEPeerSecurityAlerts(vault: vault, owner: enrolled.device.userId),
+            safetyNumbers: E2EESafetyNumbers(local: enrolled, vault: vault)
         )
     }
 

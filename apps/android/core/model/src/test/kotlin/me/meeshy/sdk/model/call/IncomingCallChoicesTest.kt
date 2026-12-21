@@ -79,4 +79,10 @@ class IncomingCallChoicesTest {
         assertThat(IncomingCallLayout.VideoPreview.whiteCaptions).isTrue()
         assertThat(IncomingCallLayout.Audio.whiteCaptions).isFalse()
     }
+
+    @Test
+    fun `la legende du bouton vert dit Accepter en audio et Repondre sur la vue P17, comme iOS`() {
+        assertThat(IncomingCallLayout.Audio.acceptCaption).isEqualTo(IncomingAcceptCaption.Accept)
+        assertThat(IncomingCallLayout.VideoPreview.acceptCaption).isEqualTo(IncomingAcceptCaption.Answer)
+    }
 }

@@ -258,7 +258,6 @@ extension StoryComposerViewModel {
         }
         if survivors.count != drawingStrokes.count {
             drawingStrokes = survivors
-            HapticFeedback.light()
         }
     }
 

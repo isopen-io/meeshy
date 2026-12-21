@@ -58,4 +58,18 @@ final class MeeshyVideoPlayerInlineMinimalTests: XCTestCase {
                        "le toucher ne peut plus les faire revenir : masqués, pause et son deviendraient inatteignables")
         XCTAssertTrue(_InlineRenderer.autoHidesControls(surfaceTapAction: .toggleControls))
     }
+
+    func test_showsRestingDuration_conversationBubble_saysHowLongTheVideoLasts() {
+        XCTAssertTrue(_InlineRenderer.showsRestingDuration(controls: .inlineMinimal),
+                      "la bulle tait le temps de LECTURE, pas la durée au repos (#25191)")
+    }
+
+    func test_showsRestingDuration_fullInlineSet_keepsItsBadge() {
+        XCTAssertTrue(_InlineRenderer.showsRestingDuration(controls: .inlineDefault))
+    }
+
+    func test_showsRestingDuration_nothingToLaunch_staysSilent() {
+        XCTAssertFalse(_InlineRenderer.showsRestingDuration(controls: .none))
+        XCTAssertFalse(_InlineRenderer.showsRestingDuration(controls: [.expand]))
+    }
 }

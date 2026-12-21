@@ -82,6 +82,16 @@ class ShareLinkDetailViewModel @Inject constructor(
         }
     }
 
+    /** « Modifier » : la feuille d'édition s'ouvre sur le brouillon courant. */
+    fun openEdit() {
+        _state.update { it.editOpened() }
+    }
+
+    /** La feuille se referme sans enregistrer : le brouillon non enregistré s'efface. */
+    fun closeEdit() {
+        _state.update { it.editClosed() }
+    }
+
     /** Saisie dans le formulaire d'édition : n'écrit que le BROUILLON. */
     fun onDraftChange(draft: ShareLinkEditDraft) {
         _state.update { it.withDraft(draft) }

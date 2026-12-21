@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.ApiResponse
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -23,4 +24,7 @@ public interface SettingsActionApi {
 
     @PATCH
     public suspend fun patch(@Url endpoint: String, @Body body: JsonObject): ApiResponse<JsonElement>
+
+    @DELETE
+    public suspend fun delete(@Url endpoint: String): ApiResponse<JsonElement>
 }

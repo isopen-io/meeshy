@@ -60,6 +60,9 @@ public fun <T : Any> MeeshyAnimatedVisibility(
     content: @Composable AnimatedVisibilityScope.(T) -> Unit,
 ) {
     val presence = rememberHeldPresence(value)
+    // #22542 — absente et sortie finie, la valeur ne peint rien : aucune transition n'est composée (la plupart des
+    // rangées du fil n'ont ni épingle ni contenu secondaire). Quand elle arrive, la transition part de l'état caché.
+    if (presence.isGone) return
     val reduce = LocalReduceMotion.current
     val shown = presence.value
     AnimatedVisibility(

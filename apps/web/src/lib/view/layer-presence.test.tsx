@@ -115,7 +115,7 @@ describe('les couches du kit qui sortent en mouvement (#18327)', () => {
     'components/app-update-banner.tsx',
     'components/send-toast-host.tsx',
     'components/mention-suggestions.tsx',
-    'components/rail-title-slot.tsx',
+    'components/pinned-rail-band.tsx',
     'components/emoji-tone-menu.tsx',
     'components/protected-content.tsx',
     'components/collapsible-section.tsx',

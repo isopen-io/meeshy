@@ -4,6 +4,7 @@ import type {
   CommentAddedEventData,
   CommentDeletedEventData,
   CommentLikedEventData,
+  CommentReactionUpdateEventData,
   CommentUnlikedEventData,
   CommentUpdatedEventData,
   PostComment as SharedPostComment,
@@ -14,6 +15,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { unsentComments } from '@/lib/comments/unsent-comments';
 import { shiftedCount, withCommentCount } from '@/lib/feed/interactions';
 import type { PendingAttachment } from '@/lib/send/attachments';
+import { withReactionAggregate, withReactionTotal } from '@/lib/view/comment-reactions';
 
 import { updateCardPost, writeCardCache } from './card-caches';
 import { appendReply, commentRepliesQueryKey, dropReply, settleReply } from './comment-replies';
@@ -24,6 +26,7 @@ import type { FeedAuthor, FeedMedia } from './feed-pages';
 import type { ApiFailure, ApiResult, Credential, HttpTransport } from './http';
 import type { OwnerCredential } from './owner-session';
 import type { PostMediaUploadResult } from './post-media-upload';
+import { dailyGestureLimitOf, type DailyGestureLimit } from './daily-gesture-limit';
 import { outcomeOf } from './outcome';
 import { postQueryKey } from './publication-detail';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
@@ -89,6 +92,8 @@ export type PostComment = {
   readonly replyCount?: number | null;
   readonly effectFlags?: number | null;
   readonly currentUserReactions?: readonly string[] | null;
+  /** `{ emoji: compte }` servi par la passerelle (#24720) — lu par `commentReactionCount`, jamais en direct. */
+  readonly reactionSummary?: Readonly<Record<string, number>> | null;
   readonly media?: readonly FeedMedia[] | null;
   /** La carte `{ url, token }` des adresses suivies (#9074) — `metadata.trackingLinks`
    * en REST, hissée en `trackingLinks` par le socket ; décodée par `trackingLinksOf`,
@@ -296,7 +301,13 @@ export function shiftCommentCount(queryClient: QueryClient, postId: string, delt
 
 /** Une CLÉ de catalogue, jamais un texte déjà traduit — seule la surface qui
  * annonce connaît la langue d'interface (même patron que `feed-gestures.ts`). */
-type CommentMessageKey = 'comment.send.error' | 'comment.send.pending' | 'comment.send.empty' | 'comment.gesture.unconfirmed' | 'comments.closed';
+type CommentMessageKey =
+  | 'comment.send.error'
+  | 'comment.send.pending'
+  | 'comment.send.empty'
+  | 'comment.gesture.unconfirmed'
+  | 'comments.closed'
+  | 'post.daily_limit.comment.untimed';
 
 export const COMMENT_FAILED_MESSAGE: CommentMessageKey = 'comment.send.error';
 export const COMMENT_PENDING_MESSAGE: CommentMessageKey = 'comment.send.pending';
@@ -308,12 +319,14 @@ export const COMMENT_CLOSED_MESSAGE: CommentMessageKey = 'comments.closed';
  * se sert que sur une absence de réponse alors que le lecteur est hors ligne.
  * Un 5xx annoncé « hors ligne » envoie l'utilisateur vérifier son wifi. */
 export const COMMENT_UNCONFIRMED_MESSAGE: CommentMessageKey = 'comment.gesture.unconfirmed';
+/** LA LIMITE DU JOUR (#9670) — la phrase SANS heure, que tout hôte sait dire ; celui qui lit `dailyLimit` dit l'heure (`commentResultText`). */
+export const COMMENT_DAILY_LIMIT_MESSAGE: CommentMessageKey = 'post.daily_limit.comment.untimed';
 
 const readerIsOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 export type CommentResult =
   | { readonly ok: true; readonly notice?: CommentMessageKey }
-  | { readonly ok: false; readonly message: CommentMessageKey };
+  | { readonly ok: false; readonly message: CommentMessageKey; readonly dailyLimit?: DailyGestureLimit };
 
 /**
  * LA BORNE D'UN CONTENU DE COMMENTAIRE, SITE UNIQUE — `2000`, parce que la
@@ -387,6 +400,10 @@ const stickerRowOf = (send: CommentStickerSend | undefined, media?: readonly Pos
   };
 };
 
+/** Le palier de taille (#23153) : la clé `effectFlags` du corps et de la rangée provisoire, absente à 0. */
+const effectFlagsOf = (effectFlags: number | undefined): Pick<PostComment, 'effectFlags'> =>
+  effectFlags === undefined || effectFlags === 0 ? {} : { effectFlags };
+
 /**
  * `owner` — LA SESSION DE L'AUTEUR, OBLIGATOIRE (#9743, `owner-session.ts`) :
  * lue dans le tour de la requête, qui porte SON jeton ; relue au retour, avant
@@ -404,14 +421,25 @@ export const commentStillInFlight = (failure: ApiFailure): boolean => failure.st
 /** LE REFUS « COMMENTAIRES FERMÉS » (#16541, #16930) — sa SIGNATURE, une seule fois : l'envoi et la modification la lisent ici. */
 export const commentsClosedBy = (failure: ApiFailure): boolean => failure.status === 403 && failure.code === 'COMMENTS_DISABLED';
 
+/**
+ * **UN REFUS QU'AUCUN REJEU NE LÈVERA** — la règle de l'envoi ET du rejeu (`comment-replay.ts`), écrite une fois.
+ * `outcomeOf` lit le statut : un `429` y est passager, à raison pour le limiteur global. La LIMITE DU JOUR (#9670)
+ * partage ce statut et pas son sens — rejouer avant `resetAt` rend le même refus —, elle est donc définitive. Un
+ * `409 MUTATION_IN_FLIGHT` ne l'est jamais : la première tentative se crée encore.
+ */
+export const commentFailureIsFinal = (failure: ApiFailure): boolean =>
+  dailyGestureLimitOf(failure) !== null || (outcomeOf(failure) === 'permanent' && !commentStillInFlight(failure));
+
 /** Un refus PERMANENT : le message à dire — et, fermés, la publication passe fermée dans chaque caisse. */
 const refusalOf = (deps: CommentSendDeps, postId: string, failure: ApiFailure): CommentResult => {
+  const dailyLimit = dailyGestureLimitOf(failure);
+  if (dailyLimit !== null) return { ok: false, message: COMMENT_DAILY_LIMIT_MESSAGE, dailyLimit };
   if (!commentsClosedBy(failure)) return { ok: false, message: COMMENT_FAILED_MESSAGE };
   writeCommentsDisabled(deps.queryClient, postId, true);
   return { ok: false, message: COMMENT_CLOSED_MESSAGE };
 };
 
-const passing = (failure: ApiFailure): boolean => outcomeOf(failure) !== 'permanent' || commentStillInFlight(failure);
+const passing = (failure: ApiFailure): boolean => !commentFailureIsFinal(failure);
 
 /** L'auteur n'est plus le lecteur connecté au retour : on rend l'issue sans rien écrire. */
 const afterOwnerLeft = (result: ApiResult<PostComment> | null): CommentResult =>
@@ -444,6 +472,8 @@ export async function performComment(params: {
   readonly media?: readonly PostMediaUploadResult[] | undefined;
   /** Les pièces d'ORIGINE de ces médias (#9743) — rendues au brouillon si un rejeu est refusé pour de bon. */
   readonly pieces?: readonly PendingAttachment[] | undefined;
+  /** Le palier de taille choisi par le glissé sur Envoyer (#23153), sur les bits 20 à 22 ; 0 ou absent ⇒ aucune clé. */
+  readonly effectFlags?: number | undefined;
   readonly deps: CommentSendDeps;
 }): Promise<CommentResult> {
   const { postId, author, deps } = params;
@@ -465,6 +495,7 @@ export async function performComment(params: {
     author,
     pending: true,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerRowOf(params.sticker, params.media),
   };
 
@@ -475,6 +506,7 @@ export async function performComment(params: {
   const body = {
     content,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerBodyOf(params.sticker, params.media),
   };
 
@@ -552,6 +584,7 @@ async function performReply(params: {
   readonly sticker?: CommentStickerSend | undefined;
   readonly media?: readonly PostMediaUploadResult[] | undefined;
   readonly pieces?: readonly PendingAttachment[] | undefined;
+  readonly effectFlags?: number | undefined;
   readonly deps: CommentSendDeps;
 }): Promise<CommentResult> {
   const { postId, content, parentId, author, deps } = params;
@@ -566,6 +599,7 @@ async function performReply(params: {
     parentId,
     pending: true,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerRowOf(params.sticker, params.media),
   };
 
@@ -579,6 +613,7 @@ async function performReply(params: {
     content,
     parentId,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerBodyOf(params.sticker, params.media),
   };
   const result = await sendComment(deps, { postId, body, clientMutationId: mutationIdOf(tempId), credential }).catch(() => null);
@@ -980,17 +1015,35 @@ export function isCommentLikeEvent(payload: unknown): payload is CommentLikedEve
  */
 export function applyCommentLikeEvent(queryClient: QueryClient, payload: unknown, viewerId: string, liked: boolean): void {
   if (!isCommentLikeEvent(payload)) return;
-  const byViewer = payload.userId === viewerId;
-  const { commentId, likeCount } = payload;
-  commentCacheKeys(queryClient, payload.postId).forEach((key) =>
+  const { commentId, emoji, likeCount } = payload;
+  const mine = payload.userId === viewerId ? { mine: liked } : {};
+  rewriteComment(queryClient, payload.postId, commentId, (c) => withReactionTotal(c, { emoji, likeCount, ...mine }));
+}
+
+/** Réécrit UNE rangée dans chaque caisse de la publication — le fil et les réponses de chaque racine. */
+function rewriteComment(queryClient: QueryClient, postId: string, commentId: string, update: (comment: PostComment) => PostComment): void {
+  commentCacheKeys(queryClient, postId).forEach((key) =>
     queryClient.setQueryData<CommentInfiniteData>(key, (d) =>
-      mapAllPages(d, (comments) =>
-        comments.some((c) => c.id === commentId)
-          ? comments.map((c) => (c.id === commentId ? { ...c, likeCount, ...(byViewer ? { isLikedByMe: liked } : {}) } : c))
-          : comments,
-      ),
+      mapAllPages(d, (comments) => (comments.some((c) => c.id === commentId) ? comments.map((c) => (c.id === commentId ? update(c) : c)) : comments)),
     ),
   );
+}
+
+/**
+ * `comment:reaction-added` / `comment:reaction-removed` (#24720) — le chemin
+ * SOCKET (iOS réagit par lui) : l'agrégat de l'emoji est ABSOLU. Ma marque ne
+ * bouge que pour MON geste, dérivée de l'ACTEUR et du SENS (`action`), jamais
+ * d'une liste de réacteurs (#20410).
+ */
+export function applyCommentReactionEvent(queryClient: QueryClient, payload: unknown, viewerId: string): void {
+  if (typeof payload !== 'object' || payload === null) return;
+  const p = payload as Partial<CommentReactionUpdateEventData>;
+  const count = p.aggregation?.count;
+  if (typeof p.postId !== 'string' || typeof p.commentId !== 'string' || typeof p.emoji !== 'string' || typeof count !== 'number') return;
+  if (p.action !== 'add' && p.action !== 'remove') return;
+  const { emoji, action } = p;
+  const mine = p.userId === viewerId ? { mine: action === 'add' } : {};
+  rewriteComment(queryClient, p.postId, p.commentId, (c) => withReactionAggregate(c, { emoji, count, ...mine }));
 }
 
 /* ------------------------------------------------------------------ #7394 --

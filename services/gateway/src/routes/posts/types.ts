@@ -4,8 +4,9 @@ import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 import { POST_VISIBILITIES } from '@meeshy/shared/types/post';
 import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { utf16Bounded } from '@meeshy/shared/utils/validation-primitives';
-import { parseMessageSticker } from '../../services/stickers/messageSticker';
+import { carriesStickerReference, parseMessageSticker } from '../../services/stickers/messageSticker';
 import { enforceMediaIdsOnCreate, enforceMediaIdsOnUpdate, enforceStoryLimits, enforceStoryTextLengthOnCreate } from './storyLimits';
+import { sceneLinkSlotIssues } from '@meeshy/shared/utils/scene-link';
 import { StoryKeyframesBoundsSchema, StoryScenesBoundsSchema, StoryTimelineDurationSchema } from './storyEffectsBounds';
 
 // ============================================
@@ -193,7 +194,12 @@ const StoryStickerObjectSchema = z.object({
   rotation: z.number().min(-720).max(720).optional(),
   zIndex: z.number().int().min(-1000).max(1000).optional(),
   keyframes: StoryKeyframesBoundsSchema,
-}).passthrough();
+}).passthrough().superRefine((sticker, ctx) => {
+  // Un lien posé sur la scène (#25072) voyage dans `slots.linkUrl` et n'ouvre que le web.
+  for (const message of sceneLinkSlotIssues(sticker.slots)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['slots'] });
+  }
+});
 
 export const StoryAudioObjectSchema = z.object({
   id: z.string().max(STORY_ID_MAX).optional(),
@@ -374,6 +380,13 @@ export const CreatePostSchema = z.object({
   // dont la majorité n'est pas vérifiée), `EXACT` retombe sur `NEIGHBORHOOD`
   // côté serveur (`PostService.createPost` via `resolveDiscoverabilityPrecision`).
   discoverabilityPrecisionConfirmed: z.boolean().optional(),
+  // Position de l'APPAREIL à la publication — distincte du LIEU (`location`).
+  // Les clients l'arrondissent déjà à la ville ; le serveur la ramène de
+  // nouveau à la grille CITY avant toute écriture et l'ignore si l'auteur a
+  // coupé `attachCityToPublications` (`location/postOriginPosition.ts`).
+  // `unknown` comme `location` : une origine invalide est IGNORÉE, elle ne
+  // fait jamais échouer la publication qu'elle accompagne.
+  originPosition: z.unknown().optional(),
   // « Publier AUSSI en réel » (#9476) — OPTIONNEL : un client qui n'envoie que
   // `type` publie exactement comme avant. Vrai, il n'est admis que sur une
   // STORY originale (`ALSO_AS_REEL_REQUIRES_STORY` sinon) ; le réel reçoit ses
@@ -561,7 +574,10 @@ export const CreateCommentSchema = z.object({
   (data) =>
     (data.content?.trim().length ?? 0) > 0 ||
     (data.attachmentIds?.length ?? 0) > 0 ||
-    parseMessageSticker(data.sticker) !== null,
+    parseMessageSticker(data.sticker) !== null ||
+    // Une référence de pack, de bibliothèque ou de fournisseur (#23142) : la route la prouve, et son
+    // texte devient celui du commentaire.
+    carriesStickerReference(data.sticker),
   { message: 'A comment must have text content, an attached media or a sticker' },
 );
 

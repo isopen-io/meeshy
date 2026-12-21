@@ -118,6 +118,7 @@ internal fun MediaViewerContent(
     val scope = rememberCoroutineScope()
     val haptics = rememberMeeshyHaptics()
     val shareTitle = stringResource(R.string.viewer_share_outside)
+    val menu = rememberImageViewerMenu()
 
     SystemBarsForViewer(immersive = !chrome.showsChrome)
     LaunchedEffect(pagerState) {
@@ -200,9 +201,8 @@ internal fun MediaViewerContent(
         FullscreenChromeVisibility(visible = chromeVisible, onReveal = { chrome = chrome.revealing() }, modifier = Modifier.fillMaxSize()) {
             ImageViewerTopBar(
                 onClose = onDismiss,
-                exits = exits,
+                menu = menu.takeIf { exits.isNotEmpty() },
                 isBusy = busy,
-                onExit = ::runExit,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
                 trailing = { if (showsVideoControls) VideoStageSoundButton(videoStage) },
             )
@@ -243,6 +243,11 @@ internal fun MediaViewerContent(
                 }
             }
         }
+        ImageViewerMenuHost(
+            menu = menu,
+            entries = exits.map { it.asMenuAction() },
+            onSelect = { action -> action.asExit()?.let(::runExit) },
+        )
     }
 }
 

@@ -15,6 +15,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ThreadMessageSheets, type ThreadSheetsMenu } from './thread-sheets';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LES FEUILLES DU MESSAGE (#7429, extrait de `routes/thread.tsx`) — chaque

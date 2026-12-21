@@ -19,7 +19,8 @@ const locationGhostResponseSchema = {
 } as const;
 
 /**
- * LE FANTÔME GLOBAL DE POSITION (#19203) : « masque ma position pour tous, Sang compris ». Hors
+ * LE FANTÔME GLOBAL DE POSITION (#19203) : « masque ma position pour tous, sauf pour le Sang qui tient
+ * le verrou » (#25222 ; la loi vit dans `services/bloodLocation/bloodLocationVeil.ts`). Hors
  * du drapeau Sang — il ne fait que RETIRER de la visibilité, et doit pouvoir couper le partage
  * temporaire de tout compte. Compte inscrit seulement (`authenticate` refuse une session
  * anonyme). La relecture de l'état est l'affaire de #18025 ; ce PUT rend l'état réglé.
@@ -36,7 +37,7 @@ export default async function locationGhostMeRoutes(fastify: FastifyInstance): P
     onRequest: [fastify.authenticate],
     preHandler: [writes.middleware()],
     schema: {
-      description: 'Global location ghost mode: nobody sees my position, temporary shares and Blood included.',
+      description: 'Global location ghost mode: nobody sees my position, temporary shares included, except Blood relatives who hold the Blood lock (#25222).',
       tags: ['me'],
       summary: 'Set my global location ghost mode',
       body: { type: 'object', properties: { ghost: { type: 'boolean' } }, required: ['ghost'] },

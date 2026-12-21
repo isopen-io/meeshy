@@ -163,7 +163,7 @@ final class LentilleRowMuxSourceGuardTests: XCTestCase {
     }
 
     func test_rowPressBounceModifier_stillPresent_unchanged() throws {
-        let code = normalizedCode(try rowsSource())
+        let code = normalizedCode(try source(at: "Meeshy/Features/Main/Views/ConversationListView+Rows+Press.swift"))
         XCTAssertTrue(
             code.contains("struct RowPressBounceModifier: ViewModifier {"),
             "Le fallback iOS < 26 (RowPressBounceModifier) reste inchangé autour du mux"
