@@ -50,8 +50,15 @@ final class ConversationSettingsKitSourceGuardTests: XCTestCase {
         XCTAssertFalse(section.contains("Text(viewModel.title.isEmpty"), "le champ Titre l'écrit déjà")
     }
 
-    func test_description_aSonPropreTexteIndicatif() throws {
-        XCTAssertTrue(try source().contains("conversation.settings.field.description.placeholder"))
+    /// Le libellé au-dessus du champ le nomme déjà : un texte indicatif qui
+    /// le redit est un doublon, et une phrase de plus serait une explication
+    /// sur un champ que tout le monde connaît. Le nom reste pour VoiceOver.
+    func test_description_neRepetePasSonLibelle_etGardeSonNomAccessible() throws {
+        let code = try source()
+        XCTAssertFalse(code.contains("TextField(String(localized: \"conversation.settings.field.description\""))
+        XCTAssertFalse(code.contains("conversation.settings.field.description.placeholder"))
+        XCTAssertTrue(code.contains("TextField(text: $viewModel.descriptionText, axis: .vertical) { EmptyView() }"))
+        XCTAssertTrue(code.contains(".accessibilityLabel(descriptionLabel)"))
     }
 
     func test_plus_seDeplieParLeJetonRise_etSesActionsSontDesBoutonsDuKit() throws {

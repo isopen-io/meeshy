@@ -282,11 +282,13 @@ public struct ConversationSettingsView: View {
                         .foregroundStyle(theme.textPrimary)
                 }
 
-                settingsField(label: String(localized: "conversation.settings.field.description", defaultValue: "Description", bundle: .module)) {
-                    TextField(String(localized: "conversation.settings.field.description.placeholder", defaultValue: "Ajouter une description", bundle: .module), text: $viewModel.descriptionText, axis: .vertical)
+                let descriptionLabel = String(localized: "conversation.settings.field.description", defaultValue: "Description", bundle: .module)
+                settingsField(label: descriptionLabel) {
+                    TextField(text: $viewModel.descriptionText, axis: .vertical) { EmptyView() }
                         .font(MeeshyFont.relative(MeeshyFont.calloutSize, design: .rounded))
                         .foregroundStyle(theme.textPrimary)
                         .lineLimit(3...6)
+                        .accessibilityLabel(descriptionLabel)
                 }
             }
         }
