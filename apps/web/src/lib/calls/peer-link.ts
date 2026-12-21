@@ -102,8 +102,8 @@ export type PeerLink = {
   readonly setVideoTrack: (track: MediaStreamTrack | null) => Promise<void>;
   readonly setAudioTrack: (track: MediaStreamTrack | null) => Promise<void>;
   readonly setIceServers: (servers: readonly RTCIceServer[]) => void;
-  /** Le réseau a changé (#19776) : une reprise ICE tout de suite, veillée, sans annoncer de reconnexion. */
-  readonly restartIce: () => void;
+  /** Le réseau a changé (#19776) : une reprise ICE tout de suite, veillée, sans annoncer de reconnexion. `firstNegotiation` : aussi avant la première connexion (#24459). */
+  readonly restartIce: (options?: { readonly firstNegotiation?: boolean }) => void;
   readonly connection: () => RTCPeerConnection;
   readonly close: () => void;
 };
@@ -578,8 +578,9 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
       pc.setConfiguration({ ...pc.getConfiguration(), iceServers: [...next], ...(transport === 'relay' || relayForced ? { iceTransportPolicy: 'relay' as const } : {}) });
     },
 
-    restartIce: () => {
-      if (closed || !everConnected) return;
+    restartIce: (options) => {
+      /* Une première négociation n'est relancée que sur demande expresse : le guet de « Connexion… » (#24459, iOS `evaluateConnecting`). */
+      if (closed || (!everConnected && options?.firstNegotiation !== true)) return;
       graceTimer = clearTimer(graceTimer);
       restartTimer = clearTimer(restartTimer);
       restartAttempt = 1;

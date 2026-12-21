@@ -5,6 +5,8 @@ import type { CallReports } from '@/lib/calls/call-analytics';
 import { analyticsPayload, qualityReport } from '@/lib/calls/call-analytics-report';
 import { createCaptions } from '@/lib/calls/call-captions-controller';
 import { createEngineExtras } from '@/lib/calls/engine-extras';
+import { createEngineConnectWatch } from '@/lib/calls/engine-connect-watch';
+import { createEnginePreview } from '@/lib/calls/engine-preview';
 import { createEngineQuality, QUALITY_INTERVAL_MS } from '@/lib/calls/engine-quality';
 import { createCallNoticeStore, createCallReactionStore } from '@/lib/calls/call-control-state';
 import { mediaFailureOf } from '@/lib/calls/call-media';
@@ -66,7 +68,7 @@ export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
   return fake as unknown as MediaStream;
 };
 
-export type FakeLink = PeerLink & { readonly deps: PeerLinkDeps; readonly iceServers: Array<readonly RTCIceServer[]>; offers: number; restarts: number; closed: boolean; received: string[]; sent: unknown[] };
+export type FakeLink = PeerLink & { readonly deps: PeerLinkDeps; readonly iceServers: Array<readonly RTCIceServer[]>; offers: number; restarts: number; firstRestarts: number; closed: boolean; received: string[]; sent: unknown[] };
 
 export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports; readonly mediaGranted?: CallEngineDeps['mediaGranted']; readonly ringWarmup?: boolean; readonly previewConsents?: CallPreviewConsentStore; readonly viewer?: string } = {}) {
   resetCallTransportForTests();
@@ -141,6 +143,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
         iceServers: [],
         offers: 0,
         restarts: 0,
+        firstRestarts: 0,
         closed: false,
         received: [],
         sent: [],
@@ -151,7 +154,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
         setVideoTrack: async (sent) => void link.sent.push(sent),
         setAudioTrack: async (sent) => void link.sent.push(sent),
         setIceServers: (servers) => void link.iceServers.push(servers),
-        restartIce: () => void (link.restarts += 1),
+        restartIce: (options) => void ((link.restarts += 1), options?.firstNegotiation === true && (link.firstRestarts += 1)),
         connection: () => ({}) as RTCPeerConnection,
         close: () => void (link.closed = true),
       };
@@ -190,6 +193,8 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     random: () => options.random ?? 0.99,
     createExtras: createEngineExtras,
     createQuality: createEngineQuality,
+    createConnectWatch: createEngineConnectWatch,
+    createPreview: createEnginePreview,
     createCaptions: (ctx) => createCaptions(ctx, { speech: null, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w-1', elapsed: () => clock, serverMayHearCaptions: () => true }),
     ...(options.cameraEffects === undefined ? {} : { cameraEffects: options.cameraEffects }),
     previewConsents: options.previewConsents ?? createCallPreviewConsentStore(null),
