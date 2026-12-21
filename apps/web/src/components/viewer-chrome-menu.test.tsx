@@ -2,6 +2,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { patchPrototype } from '@/test-support/prototype-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ViewerMenu, type ViewerMenuItem } from './viewer-chrome-menu';
@@ -39,26 +40,22 @@ async function mount(node: ReactElement): Promise<HTMLDivElement> {
 }
 
 const PANEL_WIDTH = 192;
-const MEASURES = ['offsetWidth', 'offsetHeight'] as const;
-let native: readonly (readonly [string, PropertyDescriptor | undefined])[] = [];
-
-beforeAll(() => {
-  native = MEASURES.map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
-});
+let rendreMesures: readonly (() => void)[] = [];
 
 afterEach(() => {
-  native.forEach(([name, descriptor]) => {
-    if (descriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, name);
-    else Object.defineProperty(HTMLElement.prototype, name, descriptor);
-  });
+  rendreMesures.forEach((rendre) => rendre());
+  rendreMesures = [];
 });
 
 /** La géométrie posée à la main : happy-dom ne met rien en page. */
 function placeButton(view: HTMLElement, box: { readonly left: number; readonly right: number }): void {
   const button = view.querySelector<HTMLElement>('[data-viewer-menu-button]')!;
   button.getBoundingClientRect = () => ({ left: box.left, right: box.right, top: 60, bottom: 104, width: box.right - box.left, height: 44, x: box.left, y: 60, toJSON: () => ({}) }) as DOMRect;
-  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => PANEL_WIDTH });
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 120 });
+  rendreMesures = [
+    ...rendreMesures,
+    patchPrototype(HTMLElement.prototype, 'offsetWidth', { get: () => PANEL_WIDTH }),
+    patchPrototype(HTMLElement.prototype, 'offsetHeight', { get: () => 120 }),
+  ];
 }
 
 const item = (key: string, extra: Partial<ViewerMenuItem> = {}): ViewerMenuItem => ({ key, label: key, glyph: null, onSelect: () => undefined, ...extra });

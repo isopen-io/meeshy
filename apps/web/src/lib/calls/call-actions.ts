@@ -47,6 +47,14 @@ const run = (fn: (engine: CallEngine) => unknown): void => {
   void loadCallEngine().then(fn);
 };
 
+/* La rangée des icônes d'état d'un appel qui VIT (#25500) : son chunk part dès l'intention d'appel, AVANT le moteur et l'écran,
+   qui ne l'attend plus derrière le sien (`call-overlay.tsx` › `readyForFirstRender`, borné). Même module que `call-screen.tsx`
+   › `stateIconRow` : le navigateur ne le charge qu'une fois. Un échec se tait. */
+const dial = (fn: (engine: CallEngine) => unknown): void => {
+  void import('@/components/call-state-icon-row').catch(() => undefined);
+  run(fn);
+};
+
 /* Aucune porte d'appel n'est montée là où les appels sont coupés ; une porte
    oubliée ne compose pas pour autant (`calls-availability.ts`). */
 export const callActions = {
@@ -54,11 +62,11 @@ export const callActions = {
      avertissement (`maybe-driving-layer.tsx`) ; toutes les portes d'appel passent ici. */
   start: (request: StartCallRequest): void => {
     if (!callsAvailable() || holdIfMaybeDriving({ request, client: appQueryClient, now: Date.now() })) return;
-    run((engine) => engine.start(request));
+    dial((engine) => engine.start(request));
   },
   /** « Appeler quand même » : l'appel retenu part, dans le geste, sans second avertissement. */
-  startAnyway: (request: StartCallRequest): void => (callsAvailable() ? run((engine) => engine.start(request)) : undefined),
-  join: (request: JoinCallRequest): void => (callsAvailable() ? run((engine) => engine.join(request)) : undefined),
+  startAnyway: (request: StartCallRequest): void => (callsAvailable() ? dial((engine) => engine.start(request)) : undefined),
+  join: (request: JoinCallRequest): void => (callsAvailable() ? dial((engine) => engine.join(request)) : undefined),
   accept: (options?: AcceptOptions): void => run((engine) => engine.accept(options)),
   decline: (): void => run((engine) => engine.decline()),
   /** Entendre l'appelant avant de décrocher fait taire la sonnerie (#8627) ; l'appelant apprend le choix (#8796). */
