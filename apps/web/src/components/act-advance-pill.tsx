@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { ActAdvance } from '@meeshy/shared/utils/game/act-advance';
 
@@ -6,9 +6,8 @@ import { ENGAGEMENT_PROGRESS_QUERY_KEY } from '@/lib/api/game-state-order';
 import { appQueryClient } from '@/lib/api/query-client';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { ACT_ADVANCE_ARMED_MS, ACT_ADVANCE_SHOWN_MS, actAdvanceLabel, watchActAdvance } from '@/lib/view/act-advance';
-
-import { MeeshyGlass } from './kit/meeshy-glass-tone';
+import { ACT_ADVANCE_ARMED_MS, actAdvanceAnnouncement, watchActAdvance } from '@/lib/view/act-advance';
+import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
 
 type ProgressSource = {
   readonly read: () => unknown;
@@ -22,63 +21,49 @@ const progressCache: ProgressSource = {
 };
 
 /**
- * **L'ACTE QUI AVANCE, DANS LA CONVERSATION** (#17367) — après un envoi qui fait avancer un acte du Rêve, une pastille
- * discrète dit « Acte II · 3 sur 5 » sous l'en-tête, puis s'efface. Elle ne recouvre ni la zone de saisie ni la couleur
- * d'accent : capsule de verre neutre, posée en haut du défileur, insensible au toucher. Le lecteur d'écran la lit
- * (`role="status"`).
+ * **L'ACTE QUI AVANCE, DANS LA PASTILLE** (#17367, #25339) — après un envoi qui fait avancer un acte du Rêve, la
+ * pastille de synchronisation dit « Acte II · 3 sur 5 », puis cède. Ce n'est plus une capsule à part, posée sous
+ * l'en-tête du fil : la pastille est le seul porteur des signaux d'état (miroir de `ConversationActAdvancePill` iOS,
+ * devenue ancre invisible), et l'acte y entre dans la famille « Jeu », que l'utilisateur peut couper.
  *
  * `sent` compte les messages partis (le même compte que la flamme de l'en-tête rejoue) : chaque valeur > 0 arme le
- * guet pour `armedMs`. Rien sans envoi, rien sous « Jeu masqué », rien quand l'acte n'avance pas. Le composant ne se
- * rend qu'à l'envoi et à l'avancée : la frappe ne le touche pas.
+ * guet pour `armedMs`. Rien sans envoi, rien sous « Jeu masqué », rien quand l'acte n'avance pas. Le composant ne peint
+ * rien : il ANNONCE, et la frappe ne le touche pas.
  */
 export function ActAdvancePill({
   sent,
   source = progressCache,
   language,
   armedMs = ACT_ADVANCE_ARMED_MS,
-  shownMs = ACT_ADVANCE_SHOWN_MS,
+  store = pillAnnouncementStore,
+  now = Date.now,
 }: {
   readonly sent: number;
   readonly source?: ProgressSource;
   readonly language?: InterfaceLanguage;
   readonly armedMs?: number;
-  readonly shownMs?: number;
+  readonly store?: PillAnnouncementStoreApi;
+  readonly now?: () => number;
 }) {
   const hidden = useGamePrefs().hidden;
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
-  const [advance, setAdvance] = useState<ActAdvance | null>(null);
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   useEffect(() => {
     if (sent <= 0) return undefined;
-    const stop = watchActAdvance({ ...source, hidden: () => hiddenRef.current, onAdvance: setAdvance });
+    const onAdvance = (advance: ActAdvance) => {
+      if (hiddenRef.current) return;
+      store.getState().announce(actAdvanceAnnouncement(advance, languageRef.current ?? currentInterfaceLanguage(), now()));
+    };
+    const stop = watchActAdvance({ ...source, hidden: () => hiddenRef.current, onAdvance });
     const disarm = setTimeout(stop, armedMs);
     return () => {
       clearTimeout(disarm);
       stop();
     };
-  }, [sent, source, armedMs]);
+  }, [sent, source, armedMs, store, now]);
 
-  useEffect(() => {
-    if (advance === null) return undefined;
-    const timer = setTimeout(() => setAdvance(null), shownMs);
-    return () => clearTimeout(timer);
-  }, [advance, shownMs]);
-
-  if (advance === null || hidden) return null;
-  return (
-    <div className="thread-act-pill pointer-events-none absolute inset-x-0 z-10 flex justify-center">
-      <MeeshyGlass
-        as="span"
-        role="status"
-        tone="theme"
-        tint="card"
-        data-act-advance={advance.difficulty}
-        className="rounded-chip px-3 py-1.5 text-time font-semibold"
-        style={{ color: 'var(--color-day-ink)', border: '0.5px solid var(--color-day-hairline)' }}
-      >
-        {actAdvanceLabel(advance, language ?? currentInterfaceLanguage())}
-      </MeeshyGlass>
-    </div>
-  );
+  return null;
 }

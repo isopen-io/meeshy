@@ -3,6 +3,8 @@ import { actAdvance, type ActAdvance, type ActAdvanceSource } from '@meeshy/shar
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
+import type { PillAnnouncement } from './sync-pill-announcements';
+
 /**
  * **L'ACTE QUI AVANCE** (#17367) — après un envoi qui fait avancer un acte du Rêve, la conversation dit
  * « Acte II · 3 sur 5 » quelques secondes, puis s'efface. L'envoi ARME le guet (`ACT_ADVANCE_ARMED_MS`) ; le guet
@@ -13,8 +15,6 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 /** Le temps, après un envoi, pendant lequel une avancée d'acte lui est attribuée. */
 export const ACT_ADVANCE_ARMED_MS = 15_000;
 
-/** Le temps pendant lequel la pastille reste lisible avant de s'effacer. */
-export const ACT_ADVANCE_SHOWN_MS = 2_600;
 
 export function watchActAdvance(options: {
   readonly read: () => unknown;
@@ -37,6 +37,18 @@ export function actAdvanceLabel(advance: ActAdvance, language: InterfaceLanguage
     progress: String(advance.progress),
     target: String(advance.target),
   });
+}
+
+/** L'annonce que la pastille fait défiler : une seule source (`game.actAdvance`), qu'une avancée suivante remplace. */
+export function actAdvanceAnnouncement(advance: ActAdvance, language: InterfaceLanguage, at: number): PillAnnouncement {
+  return {
+    id: `game.actAdvance.${at}`,
+    key: 'game.actAdvance',
+    text: actAdvanceLabel(advance, language),
+    tone: 'good',
+    icon: { kind: 'game', difficulty: advance.difficulty },
+    at,
+  };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;

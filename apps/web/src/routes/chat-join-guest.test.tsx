@@ -139,6 +139,7 @@ describe('GuestForm — le geste atteint `onEdit`', () => {
     const { host } = mount({ refusedField: null, refusalMessage: 'Une information manque' });
     expect(nicknameField(host)?.getAttribute('aria-invalid')).toBe('false');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Une information manque');
+    expect(host.querySelector('[role="alert"]')?.hasAttribute('data-layer-motion')).toBe(true);
   });
 
   test('hors ligne : le bouton (hors du formulaire, rattaché par `form`) est inactif et l’écran le dit', () => {
@@ -151,6 +152,9 @@ describe('GuestForm — le geste atteint `onEdit`', () => {
     expect(button?.disabled).toBe(true);
     expect(button?.getAttribute('form')).toBe(GUEST_FORM_ID);
     expect(container.textContent).toContain('Hors ligne');
+    const note = container.querySelector<HTMLElement>('[role="status"]');
+    expect(note?.textContent).toContain('Hors ligne');
+    expect(note?.hasAttribute('data-layer-motion')).toBe(true);
   });
 });
 

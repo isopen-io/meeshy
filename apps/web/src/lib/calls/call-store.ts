@@ -44,6 +44,8 @@ export type CallMember = {
   readonly screenSharing: boolean;
   /** La passerelle signale que SON lien reste dégradé (`call:quality-alert`, #8047) ; s'éteint seul. */
   readonly weakNetwork: boolean;
+  /** L'AUTRE se reconnecte (`call:peer-reconnecting`, #24471, #25359) : levé par `call:peer-reconnected`, son départ, la fin de l'appel ou la grâce de rejointe. Absent ⇒ faux (aucun événement reçu). */
+  readonly peerReconnecting?: boolean;
   /** Il capture l'écran de l'appel (`call:screen-capture-alert`, #8047). */
   readonly capturing: boolean;
   /** `ringing` : invité dans l'appel en cours (#8433), il sonne et n'a pas encore décroché. */
@@ -223,6 +225,9 @@ export function patchMember(call: ActiveCall, userId: string, patch: Partial<Omi
   const current = call.members[userId];
   return current === undefined ? call : withMember(call, { ...current, ...patch });
 }
+
+/** La fin de l'appel lève la marque « se reconnecte » de chaque pair (#25359). */
+export const withoutPeerReconnecting = (members: Readonly<Record<string, CallMember>>): Readonly<Record<string, CallMember>> => Object.fromEntries(Object.entries(members).map(([id, member]) => [id, member.peerReconnecting === true ? { ...member, peerReconnecting: false } : member]));
 
 /** La phase d'ensemble d'un maillage : le meilleur lien l'emporte (connecté > reconnexion > connexion). */
 export function meshPhase(members: Readonly<Record<string, CallMember>>): 'connected' | 'reconnecting' | 'connecting' | null {

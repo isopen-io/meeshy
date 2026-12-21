@@ -30,7 +30,7 @@ export function MagicLinkFlow({ deps, next = null }: { deps?: MagicLinkFlowDeps;
   return (
     <AuthColumn>
       <AuthHeader back="login" title={translate(currentInterfaceLanguage(), 'magicLink.flowTitle')} />
-      <MagicLinkPanel {...(deps === undefined ? {} : { deps })} autoFocus next={next} />
+      <MagicLinkPanel {...(deps === undefined ? {} : { deps })} autoFocus next={next} titled={false} />
       <AuthBrandFooter />
     </AuthColumn>
   );

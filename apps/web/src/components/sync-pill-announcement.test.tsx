@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act } from 'react';
 
 import { createPillAnnouncementStore, type PillAnnouncement, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
+import { SYNC_PILL_DEFAULTS, type SyncPillPreferences } from '@/lib/view/sync-pill-filter';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -37,8 +38,16 @@ const said = (overrides: Partial<PillAnnouncement> = {}): PillAnnouncement => ({
   ...overrides,
 });
 
-function Probe({ store, suppressed }: { readonly store: PillAnnouncementStoreApi; readonly suppressed: boolean }) {
-  const shown = useShownPillAnnouncement({ store, suppressed });
+function Probe({
+  store,
+  suppressed,
+  preferences = SYNC_PILL_DEFAULTS,
+}: {
+  readonly store: PillAnnouncementStoreApi;
+  readonly suppressed: boolean;
+  readonly preferences?: SyncPillPreferences;
+}) {
+  const shown = useShownPillAnnouncement({ store, suppressed, preferences });
   return shown === null ? <p data-probe="none" /> : <PillAnnouncementBody announcement={shown} />;
 }
 
@@ -147,5 +156,37 @@ describe('le défilement', () => {
     await wait(0);
     expect(host.querySelector('[data-sync-pill="announcement"]')).toBeNull();
     expect(store.getState().queue).toEqual([]);
+  });
+});
+
+describe('les familles et leurs réglages (#25339)', () => {
+  test('une alerte d’un proche se dit même quand la pastille a plus urgent à dire', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said({ key: 'fall:ada', text: 'Ada est peut-être tombée', icon: { kind: 'fall', responded: false } }));
+    const host = await mount(<Probe store={store} suppressed />);
+    expect(host.querySelector('[data-sync-pill-announcement="fall:ada"]')).not.toBeNull();
+  });
+
+  test('l’alerte passe devant une annonce arrivée avant elle', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said());
+    store.getState().announce(said({ id: 'a2', key: 'sos:ada', text: 'Ada a déclenché un SOS', icon: { kind: 'sos', ended: false } }));
+    const host = await mount(<Probe store={store} suppressed={false} />);
+    expect(host.querySelector('[data-sync-pill-announcement="sos:ada"]')).not.toBeNull();
+  });
+
+  test('une famille coupée ne se dit pas, et ne garde pas la pastille armée', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said());
+    const host = await mount(<Probe store={store} suppressed={false} preferences={{ ...SYNC_PILL_DEFAULTS, showsCloseOnes: false }} />);
+    expect(host.querySelector('[data-probe="none"]')).not.toBeNull();
+    expect(store.getState().queue).toEqual([]);
+  });
+
+  test('l’acte du Jeu se dit avec son trophée et sa marque d’acte', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said({ key: 'game.actAdvance', text: 'Acte II · 3 sur 5', tone: 'good', icon: { kind: 'game', difficulty: 'medium' } }));
+    const host = await mount(<Probe store={store} suppressed={false} />);
+    expect(host.querySelector('[data-act-advance="medium"]')?.textContent).toBe('Acte II · 3 sur 5');
   });
 });

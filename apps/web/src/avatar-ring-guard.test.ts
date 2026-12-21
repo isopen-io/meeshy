@@ -22,7 +22,6 @@ type Exemption = { readonly fichier: string; readonly combien: number; readonly 
 
 const AVANT_SESSION = 'parcours sans session (connexion, inscription, invitation) — la charge ne porte que nom et photo, aucun décor';
 const ENTITE = 'une conversation, une communauté, un lien — pas une personne : aucun contour d’avatar ne s’y pose';
-const ANNEAU_HOTE = 'le contour est posé AUTOUR par l’hôte (`<AvatarRing ring={…}>`, l’en-tête du profil / de l’humeur)';
 const NON_SERVI = 'la passerelle ne sert pas encore `profileDecor` sur cette charge — suivi #10957';
 const ADMIN = 'administration et modération : l’objet est la fiche, la charge d’administration ne porte aucun décor';
 
@@ -42,9 +41,6 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/vitrine-preview.tsx', combien: 1, pourquoi: 'l’aperçu « Voir comme » dit ce que les cercles OUVRENT (ses rangées) ; le contour équipé reste celui de la fiche sous la feuille, non rejoué ici — suivi #19169' },
   { fichier: 'components/shared-locations-map-layers.tsx', combien: 1, pourquoi: 'mon épingle sur la carte (#21568) : l’avatar de 40 px se pose DANS la goutte de l’épingle, un contour illustré débordant y serait rogné — même raison que « Voir sur la carte »' },
   { fichier: 'components/profile-see-on-map.tsx', combien: 1, pourquoi: 'l’avatar de 40 px de la rangée « Voir sur la carte » voyage vers l’épingle (K29) : un contour illustré débordant serait rogné par le voyage — suivi #18881' },
-  { fichier: 'routes/profile-sections.tsx', combien: 1, pourquoi: ANNEAU_HOTE },
-  { fichier: 'routes/user-profile-header.tsx', combien: 1, pourquoi: ANNEAU_HOTE },
-  { fichier: 'components/mood-page.tsx', combien: 1, pourquoi: ANNEAU_HOTE },
   { fichier: 'components/device-account-list.tsx', combien: 1, pourquoi: 'les comptes mémorisés sur l’appareil : la carte locale ne garde que nom et photo, et le compte actif a déjà son disque' },
   { fichier: 'routes/onboarding-visuals.tsx', combien: 1, pourquoi: 'illustration décorative de l’arrivée (`aria-hidden`) — le visage du nouveau compte, sans décor équipé à ce stade' },
   { fichier: 'routes/onboarding-profile.tsx', combien: 1, pourquoi: 'l’aperçu de « Montre-toi » (#17237) — la photo que le nouveau compte pose, sans décor équipé à ce stade' },

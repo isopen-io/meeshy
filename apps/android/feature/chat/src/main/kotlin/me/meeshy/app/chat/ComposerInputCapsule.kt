@@ -97,7 +97,7 @@ internal fun ComposerInputCapsule(
  * mains libres. Quitter le champ efface sa place : un appui là où il était ne démarre rien.
  */
 @Composable
-private fun ComposerMicDoor(iconTint: Color, onRequestVoice: () -> Unit, holdState: ComposerHoldState?) {
+internal fun ComposerMicDoor(iconTint: Color, onRequestVoice: () -> Unit, holdState: ComposerHoldState?) {
     val micLabel = stringResource(R.string.chat_record_voice)
     val keyboard = remember { MutableInteractionSource() }
     val gesture = if (holdState == null) {

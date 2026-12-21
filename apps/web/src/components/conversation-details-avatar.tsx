@@ -1,6 +1,7 @@
 import type { Conversation } from '@/lib/api/types';
 import { avatarOf, initialsOf, peerOf } from '@/lib/view/conversation';
 import { peerKeyIn, useIsHere, useIsHereActive, useIsHereFocused } from '@/lib/view/use-conversation-viewing';
+import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { usePresence } from '@/lib/view/use-presence';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 
@@ -31,8 +32,11 @@ export function ConversationDetailsAvatar({
   const hereFocused = useIsHereFocused(conversation.id, peerKey);
   /* LE CONTOUR DU PAIR D'UN DIRECT (#10946) ; un groupe n'a pas de pair, donc pas de contour. */
   const ring = useRingDesign(servedRingOf(peerOf(conversation, viewerId)));
+  /* CE QUE LE PAIR PORTE (#25388) : cercle, batterie, humeur servis à ce lecteur ; un groupe n'a pas de pair. */
+  const wears = usePersonAvatarSignals(peerKey);
   return (
     <Avatar
+      {...wears}
       initials={initialsOf(title)}
       color={accent}
       size={88}

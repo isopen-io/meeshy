@@ -93,7 +93,9 @@ const RECORDER = (selfTest) => {
       for (const node of mutation.addedNodes) {
         const pill = pillOf(node);
         if (pill === null) continue;
-        record.inserted.push({ at: performance.now(), role: pill.getAttribute('role'), text: pill.textContent ?? '' });
+        /* Depuis #25339, l'acte se dit DANS la pastille de synchronisation : la région `role="status"` est la sienne. */
+        const region = pill.closest('[role="status"]');
+        record.inserted.push({ at: performance.now(), role: region === null ? pill.getAttribute('role') : 'status', text: pill.textContent ?? '' });
         watched = pill;
         inner.observe(pill, { subtree: true, childList: true, characterData: true, attributes: true });
         if (selfTest) {

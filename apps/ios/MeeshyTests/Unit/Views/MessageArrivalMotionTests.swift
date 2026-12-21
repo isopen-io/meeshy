@@ -525,9 +525,10 @@ final class MessageSendLandingTests: XCTestCase {
         XCTAssertEqual(MessageSendLanding.launch(rowSize: size, site: site(edge: .left), viewportHeight: 800).dx, -slack, accuracy: 0.01)
     }
 
-    func test_launch_neverTravelsMoreThanHalfTheViewport() {
+    func test_launch_neverTravelsMoreThanTheViewport() {
         let launch = MessageSendLanding.launch(rowSize: CGSize(width: 366, height: 1400), site: site(composer: 400), viewportHeight: 600)
-        XCTAssertEqual(launch.drop, 300, accuracy: 0.01)
+        XCTAssertEqual(launch.drop, 600, accuracy: 0.01)
+        XCTAssertTrue(launch.fades, "l'envoi naît d'un fondu, dans la zone de saisie")
     }
 
     func test_launch_unknownViewport_orNoComposer_stillLaunchesFromUnderTheRow() {
@@ -535,12 +536,20 @@ final class MessageSendLandingTests: XCTestCase {
         XCTAssertEqual(launch.drop, 40, accuracy: 0.01)
     }
 
-    func test_rise_travelsLikeASend_withoutLeaning() {
-        let size = CGSize(width: 366, height: 80)
-        let sent = MessageSendLanding.launch(rowSize: size, site: site(composer: 60), viewportHeight: 800)
-        let received = MessageSendLanding.rise(rowSize: size, site: site(composer: 60), viewportHeight: 800)
-        XCTAssertEqual(received, MessageSendLanding.Launch(dx: 0, drop: sent.drop, scale: sent.scale))
+    /// #25455 — une réception part entièrement SOUS le bord bas de la fenêtre :
+    /// sa hauteur plus la bande de saisie qui couvre ce bord, pleine et à sa taille.
+    func test_rise_startsBelowTheBottomOfTheViewport_fullAndStraight() {
+        let received = MessageSendLanding.rise(rowSize: CGSize(width: 366, height: 80), site: site(composer: 60), viewportHeight: 800)
+        XCTAssertEqual(received, MessageSendLanding.Launch(dx: 0, drop: 140, scale: 1, fades: false))
+        XCTAssertGreaterThan(received.drop,
+            MessageSendLanding.launch(rowSize: CGSize(width: 366, height: 80), site: site(composer: 60), viewportHeight: 800).drop,
+            "la réception vient de plus loin que l'envoi, qui sort de la zone de saisie")
         XCTAssertEqual(MessageSendLanding.rise(rowSize: .zero, site: site(), viewportHeight: 800), .rest)
+    }
+
+    func test_rise_neverTravelsMoreThanTheViewport() {
+        let received = MessageSendLanding.rise(rowSize: CGSize(width: 366, height: 900), site: site(composer: 60), viewportHeight: 700)
+        XCTAssertEqual(received.drop, 700, accuracy: 0.01)
     }
 
     func test_duration_isLongEnoughToSettle_andStaysUnderHalfASecond() {
@@ -682,14 +691,16 @@ final class MessageSendLandingAnimatorTests: XCTestCase {
         XCTAssertNil(target.layer.animation(forKey: MessageArrivalAnimator.animationKey))
     }
 
-    func test_play_peerMessage_leavesTheBottomOfThePage_andRisesStraight() throws {
+    func test_play_peerMessage_leavesTheBottomOfTheViewport_andRisesStraight() throws {
         var animator = armed(isLocalSend: false)
         let target = cell()
         animator.play(on: target, item: mine, viewportHeight: 800, now: now)
         let start = try flightStart(on: target)
-        XCTAssertEqual(start.m42, -70, accuracy: 0.01, "une réception part du bas de la page, comme un envoi (#25179)")
+        XCTAssertEqual(start.m42, -140, accuracy: 0.01, "une réception part sous le bord bas de la fenêtre : rangée (80) + bande (60) (#25455)")
         XCTAssertEqual(start.m41, 0, accuracy: 0.01, "elle monte droit : seul MON envoi penche vers son bord")
-        XCTAssertEqual(start.m11, MessageSendLanding.startScale, accuracy: 0.0001)
+        XCTAssertEqual(start.m11, 1, accuracy: 0.0001, "elle entre à sa taille")
+        XCTAssertNil(try parts(on: target).first { ($0 as? CAPropertyAnimation)?.keyPath == "opacity" },
+            "pleine dès le départ : c'est le bord de la fenêtre qui la cache, pas un fondu")
     }
 }
 
@@ -835,7 +846,37 @@ final class MessageGroupFlagHandoffAnimatorTests: XCTestCase {
         let source = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController.swift")
         XCTAssertTrue(source.contains("completion: MessageGroupFlagHandoffPose(list: self).around(completion)"),
             "toute pose du fil passe par le passage des drapeaux")
-        XCTAssertTrue(source.contains("arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: MessageGroupFlagCarrier.carries("),
-            "chaque rangée configurée dit si elle porte les drapeaux de son groupe")
+        let inputs = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+MessageCellInputs.swift")
+        XCTAssertTrue(inputs.contains("MessageGroupFlagCarrier.noted(localId: localId, isLastReceived: vm?.lastReceivedMessageId == message.id, in: self)"),
+            "chaque rangée configurée passe par le porteur")
+        let carrier = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageGroupFlagCarrier.swift")
+        XCTAssertTrue(carrier.contains("list.arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: isLastReceived || (list.readingMode.usesFlatRow && flags))"),
+            "chaque rangée configurée dit si elle porte les drapeaux de son groupe ou le (+) d'ajout de réaction")
+    }
+
+    /// #25457 — le (+) quitte l'ancien dernier reçu pendant que le message du
+    /// même groupe monte, dans les DEUX modes : le passage ne se limite plus
+    /// à la rangée plate, et il suit le (+) autant que les drapeaux.
+    func test_handoff_followsTheAddReactionButton_inBubblesToo() throws {
+        let pose = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageGroupFlagHandoffPose.swift")
+        XCTAssertFalse(pose.contains("usesFlatRow && list.dataSource"), "le passage joue aussi en Bulles")
+        XCTAssertTrue(pose.contains("MessageGroupFlagCarrier.carriesAccessories("))
+        XCTAssertTrue(MessageGroupFlagCarrier.isLastReceived(localId: "b", lastReceived: "b"))
+        XCTAssertFalse(MessageGroupFlagCarrier.isLastReceived(localId: "a", lastReceived: "b"))
+        XCTAssertFalse(MessageGroupFlagCarrier.isLastReceived(localId: "a", lastReceived: nil), "aucun reçu, aucun porteur")
+    }
+
+    /// La hauteur que l'ancien porteur rend (son (+) et sa réserve sous la
+    /// bulle) se compense : les rangées repartent de leur place d'avant, et
+    /// l'arrivée ne « freine » pas sur un saut du fil.
+    func test_plan_formerCarrierShrinks_rowsSlideFromTheirFormerPlace() throws {
+        let before = [MessageGroupFlagHandoff.Row(key: "old", carriesFlags: true, height: 90)]
+        let after = [
+            MessageGroupFlagHandoff.Row(key: "new", carriesFlags: true, height: 60),
+            MessageGroupFlagHandoff.Row(key: "old", carriesFlags: false, height: 65),
+        ]
+        let plan = try XCTUnwrap(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+        XCTAssertEqual(plan.departing, ["old"])
+        XCTAssertEqual(plan.slides["old"] ?? 0, 25, accuracy: 0.01, "l'ancien porteur a rendu 25 pt : il repart de sa place d'avant")
     }
 }
