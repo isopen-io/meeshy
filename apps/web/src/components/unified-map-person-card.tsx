@@ -13,6 +13,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatDistance } from '@/lib/map/publications';
 import { MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import { remainingMinutes, shownMotion, SHOWN_MOTION_KEY, type CardOverflow } from '@/lib/map/unified-map-people';
+import { shownVitals, vitalShown, vitalSpoken, type CardVital, type CardVitalKind, type ServedVitals } from '@/lib/map/unified-map-vitals';
 import type { PersonAction, RailDirection, UnifiedMapDistance } from '@/lib/map/unified-map-rules';
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
@@ -20,18 +21,22 @@ import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/
 import { arrivalWords, shownArrival } from '@/lib/shared-locations/arrival';
 import { remainingWords } from '@/lib/shared-locations/position-card';
 import { whereStampOf, whereStampText } from '@/lib/shared-locations/where-stamp';
+import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { initialsOf } from '@/lib/view/conversation';
+import { identityTarget } from '@/lib/view/identity-target';
 import { talkieHoldHandlers } from '@/routes/user-profile-talkie';
 
 import '@/styles/unified-map.css';
 import { Avatar } from './avatar';
 import { BringBadge } from './bring-badge';
+import { CallAvailabilityGlyph } from './call-availability-glyph';
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyBadge } from './kit/meeshy-badge';
 import { MeeshyGlassButton, MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
 import { MeeshyActionGrid } from './kit/meeshy-labeled-action';
 import { TalkieSpectrumField } from './talkie-spectrum-field';
+import { UnwellGlyph } from './unwell-glyph';
 
 /**
  * **LA FICHE D'UNE PERSONNE SUR LA CARTE** (#22652, iso `UnifiedMapPersonCard` d'iOS, vues A2 à A4) : qui (l'avatar
@@ -74,6 +79,14 @@ export type PersonCardModel = {
   readonly ringRef?: ServedProfileDecorItem | null;
   /** Ce que la passerelle sert du Bring vers elle : la pastille « 1 » et le compte dit (#24076). */
   readonly bringAvailability?: BringAvailabilityView | null;
+  /** Sa vie servie (malaise, dispo pour un appel, pas du jour, dernière présence) ; jugée à l'instant (#25271). */
+  readonly vitals?: ServedVitals;
+  /** Son humeur publiée, telle que servie ; absente, aucune. */
+  readonly mood?: string;
+  /** Sa story : l'anneau, et l'avatar qui l'ouvre (#25271) ; absente, aucun anneau. */
+  readonly storyRing?: AuthorStoryRing;
+  /** Son pseudo : une story déjà vue laisse le toucher de l'avatar à son profil (`identityTarget`). */
+  readonly handle?: string;
 };
 
 export type PersonCardHandlers = {
@@ -96,7 +109,13 @@ const MOTION_GLYPH: Readonly<Record<keyof typeof SHOWN_MOTION_KEY, GlyphShape>> 
   cycling: UNIFIED_MAP_GLYPHS.bicycle,
   automotive: UNIFIED_MAP_GLYPHS.car,
 };
-const OVERFLOW_KEY = { shareMine: 'positions.card.shareMine', askExtend: 'map.card.askExtend', pullBattery: 'map.card.pullBattery' } as const satisfies Readonly<Record<CardOverflow, string>>;
+const OVERFLOW_KEY = {
+  shareMine: 'positions.card.shareMine',
+  askExtend: 'map.card.askExtend',
+  pullBattery: 'map.card.pullBattery',
+  askWellbeing: 'map.card.askWellbeing',
+  askCall: 'map.card.askCall',
+} as const satisfies Readonly<Record<CardOverflow, string>>;
 const PRECISION_KEY = { exact: 'positions.card.exact', neighborhood: 'positions.card.neighborhood', city: 'positions.card.city' } as const satisfies Readonly<Record<SharedLocationPrecision, string>>;
 
 type SaidDistance = { readonly shown: string; readonly spoken: string };
@@ -117,6 +136,34 @@ function Signal({ data, glyph, text, label }: { readonly data: `data-${string}`;
     <span {...{ [data]: '' }} {...(label === undefined ? {} : { 'aria-label': label })}>
       <MeeshyBadge content={{ label: text }} {...(glyph === null ? {} : { leading: { glyph } })} surface="outline" tint="var(--color-ios-ink-2)" size={MAP_DENSITY.cardBadge} />
     </span>
+  );
+}
+
+const VITAL_TONE: Readonly<Record<CardVitalKind, string>> = { unwell: 'var(--color-warn)', callAvailable: 'var(--color-ok)', steps: 'var(--color-ios-ink-2)', lastSeen: 'var(--color-ios-ink-2)' };
+const VITAL_GLYPH = 12;
+
+function vitalGlyph(kind: CardVitalKind): ReactNode {
+  if (kind === 'unwell') return <UnwellGlyph size={VITAL_GLYPH} />;
+  if (kind === 'callAvailable') return <CallAvailabilityGlyph size={VITAL_GLYPH} />;
+  return <GlyphSvg glyph={kind === 'steps' ? UNIFIED_MAP_GLYPHS.footprints : UNIFIED_MAP_GLYPHS.clock} size={VITAL_GLYPH} />;
+}
+
+/**
+ * CE QU'ELLE VIT (#25271, iso `vitalsLine` d'iOS) : le malaise en tête et en couleur d'alerte, puis la dispo pour un
+ * appel, les pas du jour et la dernière présence — un glyphe et une valeur courte chacun. Muette : le nom accessible de
+ * la fiche dit les phrases entières.
+ */
+function VitalsLine({ language, vitals, now }: { readonly language: InterfaceLanguage; readonly vitals: readonly CardVital[]; readonly now: number }) {
+  if (vitals.length === 0) return null;
+  return (
+    <p data-unified-map-card-vitals="" aria-hidden="true" className="flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap text-caption font-semibold">
+      {vitals.map((vital) => (
+        <span key={vital.kind} data-unified-map-card-vital={vital.kind} className="inline-flex shrink-0 items-center gap-1 tabular-nums" style={{ color: VITAL_TONE[vital.kind] }}>
+          {vitalGlyph(vital.kind)}
+          {vitalShown({ language, vital, now })}
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -161,7 +208,14 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
   const accent = tint(model.circle);
   const bringTitle = translateCircles(language, 'bring.action');
   const bringCount = bringSpokenCount(language, model.bringAvailability ?? null);
-  const detail = [model.circle === undefined ? undefined : relationLevelLabel(language, model.circle), translateCircles(language, PRECISION_KEY[model.precision]), model.battery?.spoken]
+  const vitals = shownVitals({ circle: model.circle, served: model.vitals ?? {}, now });
+  const opensIdentity = identityTarget({ username: model.handle, storyRing: model.storyRing }) !== null;
+  const detail = [
+    model.circle === undefined ? undefined : relationLevelLabel(language, model.circle),
+    translateCircles(language, PRECISION_KEY[model.precision]),
+    model.battery?.spoken,
+    ...vitals.map((vital) => vitalSpoken({ language, vital, now })),
+  ]
     .filter((part): part is string => part !== undefined && part !== '')
     .join(', ');
   const action = (kind: PersonAction, node: ReactNode) => (
@@ -197,14 +251,17 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
     >
       {talking ? <TalkieSpectrumField tint={accent} origin="62% 100%" /> : null}
       <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="shrink-0">
+        <span {...(opensIdentity ? {} : { 'aria-hidden': 'true' as const })} className="shrink-0">
           <Avatar
             ring={ring}
             initials={initialsOf(model.name)}
             color={tint(model.circle)}
             size={AVATAR}
             name={model.name}
-            redundant
+            redundant={!opensIdentity}
+            {...(model.mood === undefined ? {} : { mood: model.mood })}
+            {...(model.storyRing === undefined ? {} : { storyRing: model.storyRing })}
+            {...(model.handle === undefined ? {} : { profileUsername: model.handle })}
             {...(model.avatar === undefined ? {} : { src: model.avatar })}
             {...(model.presence === undefined ? {} : { presence: model.presence })}
             {...(model.battery === undefined ? {} : { battery: model.battery })}
@@ -238,6 +295,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
               )}
             </div>
           )}
+          <VitalsLine language={language} vitals={vitals} now={now} />
           <span id={detailId} className="sr-only">
             {detail}
           </span>
