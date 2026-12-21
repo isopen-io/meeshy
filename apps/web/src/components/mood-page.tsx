@@ -15,7 +15,6 @@ import { initialsOf } from '@/lib/view/conversation';
 import { href } from '@/routes/route-table';
 
 import { PeerAvatar } from './peer-avatar';
-import { AvatarRing } from './avatar-ring';
 import { GlyphSvg } from './glyph';
 import { DISCOVER_GLYPHS } from './glyphs-discover';
 import { MoodRain } from './mood-rain';
@@ -213,9 +212,17 @@ export function MoodPageBody({
 
       <section className="relative grid flex-1 content-center justify-items-center gap-5 px-6 text-center">
         <span className="block rounded-full p-1" style={{ background: 'var(--color-on-media-2)', boxShadow: '0 12px 40px var(--color-scrim-soft)' }}>
-          <AvatarRing ring={banner.ring} size={AVATAR_SIZE}>
-            <PeerAvatar presenceKey={mine ? undefined : view.authorId} initials={initialsOf(view.authorName)} color={accent} size={AVATAR_SIZE} name={view.authorName} {...(view.avatar === null ? {} : { src: view.avatar })} />
-          </AvatarRing>
+          {/* L'humeur est la page elle-même : l'avatar ne la redit pas (#25388). */}
+          <PeerAvatar
+            presenceKey={mine ? undefined : view.authorId}
+            withMood={false}
+            initials={initialsOf(view.authorName)}
+            color={accent}
+            size={AVATAR_SIZE}
+            name={view.authorName}
+            {...(view.avatar === null ? {} : { src: view.avatar })}
+            {...(banner.ring === null ? {} : { ring: banner.ring, ringOutset: true })}
+          />
         </span>
         <p className="text-thread font-semibold" style={{ textShadow: '0 1px 8px var(--color-scrim)' }}>
           {view.authorName}

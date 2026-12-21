@@ -4,7 +4,7 @@ import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-ba
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MembershipLine } from './profile-membership-line';
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
-import { AvatarRing, ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
+import { ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import {   SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { DISCOVER_GLYPHS } from '@/components/glyphs-discover';
@@ -17,6 +17,7 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useDecorDesigns } from '@/lib/profile-decor/use-decor-designs';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
+import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import type { ProfilePresenceLine } from '@/lib/profile/presence-line';
 import type { ProfileActionKind, ProfileRelation } from '@/lib/profile/relation';
 import { initialsOf } from '@/lib/view/conversation';
@@ -81,11 +82,14 @@ export const ProfileHero = memo(function ProfileHero({
   const scheme = useScheme();
   /* CE QU'IL ÉCOUTE OU REGARDE (#16729) — au détail que son cercle ouvre, tel que servi. */
   const listening = useListeningBand(profile.id, currentInterfaceLanguage());
+  /* SON CERCLE ET SA BATTERIE (#25388) — l'humeur, elle, vient du corpus que la fiche a déjà résolu. */
+  const wears = usePersonAvatarSignals(profile.id, { mood: false });
   const ringExtra = designs.ring === null ? 0 : (ringBoxSize(90) - 90) / 2;
   /* Le film d'un cadre illustré déborde au-dessus sur la bannière, et le nom passe dessous (#15157). */
   const decorSpill = ringDecorSpill(designs.ring, ringBoxSize(90));
   const avatar = (
     <Avatar
+      {...wears}
       initials={initialsOf(name)}
       color={accent}
       size={90}
@@ -94,6 +98,7 @@ export const ProfileHero = memo(function ProfileHero({
       {...(presence === null ? {} : { presence: presence.status })}
       {...(mood === undefined ? {} : { mood })}
       {...(listening === undefined ? {} : { listening })}
+      {...(designs.ring === null ? {} : { ring: designs.ring, ringOutset: true, ringRoom: decorSpill })}
     />
   );
   const paint = bannerPaint({ image: profile.banner, design: designs.banner });
@@ -117,15 +122,15 @@ export const ProfileHero = memo(function ProfileHero({
         {game}
       </div>
       <span className="relative block rounded-chip" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill, padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
-        <AvatarRing ring={designs.ring} size={90} room={decorSpill}>
-          {profile.avatar === null ? (
-            avatar
-          ) : (
-            <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
-              {avatar}
-            </ProfileImageButton>
-          )}
-        </AvatarRing>
+        {/* LE CONTOUR AUTOUR, CE QU'IL PORTE PAR-DESSUS (#25388) : `ringOutset` pose présence, humeur et cercle au-dessus
+            des films du cadre — enveloppé ici, le film de devant les recouvrait. */}
+        {profile.avatar === null ? (
+          avatar
+        ) : (
+          <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
+            {avatar}
+          </ProfileImageButton>
+        )}
         {/* L'HUMEUR SE TOUCHE (#10528) — sa cible est posée ICI, à côté du
             bouton de la photo : un bouton dans un bouton n'est pas du HTML
             valide. `inset` = le liseré de 4 px qui entoure l'avatar. */}
