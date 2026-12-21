@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
 
@@ -20,6 +20,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 
 import { Glyph } from './glyph';
 import { MediaUnavailable } from './media-unavailable';
+import { glideFilmstrip } from './media-viewer-motion';
 import { GLYPH_SIZE } from './ui-chrome';
 
 /**
@@ -62,8 +63,12 @@ export function MediaFilmstrip({
   readonly language: InterfaceLanguage;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const reelRef = useRef<HTMLDivElement | null>(null);
+  const placed = useRef(false);
+  /** La page que le doigt vient de choisir en faisant défiler : la bande y est déjà, rien ne glisse. */
+  const scrolledTo = useRef<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = trackRef.current;
     if (el === null) return;
     // `paddingInlineStart` (contenu RÉEL, pas seulement `scroll-padding-*`,
@@ -76,7 +81,13 @@ export function MediaFilmstrip({
     const inset = `${filmstripLeadingInset(el.clientWidth)}px`;
     el.style.paddingInlineStart = inset;
     el.style.scrollPaddingInlineStart = inset;
+    const before = el.scrollLeft;
     el.scrollLeft = inlineSign(el) * filmstripScrollOffset(currentIndex);
+    const byHand = scrolledTo.current === currentIndex;
+    scrolledTo.current = null;
+    const reel = reelRef.current;
+    if (placed.current && !byHand && reel !== null) glideFilmstrip(reel, el.scrollLeft - before);
+    placed.current = true;
   }, [currentIndex]);
 
   const onScroll = (): void => {
@@ -84,7 +95,9 @@ export function MediaFilmstrip({
     if (el === null) return;
     const bounded = Math.min(filmstripMaxScrollOffset(items.length, el.clientWidth), Math.abs(el.scrollLeft));
     const next = filmstripIndexAtPlayhead(bounded, items.length);
-    if (next !== currentIndex) onSelect(next);
+    if (next === currentIndex) return;
+    scrolledTo.current = next;
+    onSelect(next);
   };
 
   if (items.length <= 1) return null;
@@ -99,58 +112,59 @@ export function MediaFilmstrip({
       className="pointer-events-auto flex overflow-x-auto box-border"
       style={{
         height: FILMSTRIP_RESERVED_HEIGHT,
-        gap: FILMSTRIP.spacing,
         paddingBlockStart: FILMSTRIP.verticalPadding,
         paddingBlockEnd: FILMSTRIP.verticalPadding + FILMSTRIP.bottomPadding,
         paddingInlineEnd: FILMSTRIP.trailingInset,
       }}
     >
-      {items.map((attachment, index) => {
-        const isCurrent = index === currentIndex;
-        // `maskedAttachment` (#6189, cycle 125) — LA VIGNETTE EST UN CONTENU :
-        // sans cette garde, la pellicule rendait `attachment.thumbnailUrl` (ou
-        // son ThumbHash, dérivé de l'image) pour CHAQUE pièce, masquée ou
-        // non — la seule case que `MediaGrid` retient déjà, révélée un cran
-        // plus loin par le couloir bas de la visionneuse.
-        const isMasked = maskedAttachment(attachment);
-        const thumb = isMasked
-          ? undefined
-          : attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== ''
-            ? attachmentSrc(attachment.thumbnailUrl)
-            : thumbHashPlaceholder(attachment.thumbHash);
+      <div ref={reelRef} data-filmstrip-reel="" className="flex shrink-0" style={{ gap: FILMSTRIP.spacing }}>
+        {items.map((attachment, index) => {
+          const isCurrent = index === currentIndex;
+          // `maskedAttachment` (#6189, cycle 125) — LA VIGNETTE EST UN CONTENU :
+          // sans cette garde, la pellicule rendait `attachment.thumbnailUrl` (ou
+          // son ThumbHash, dérivé de l'image) pour CHAQUE pièce, masquée ou
+          // non — la seule case que `MediaGrid` retient déjà, révélée un cran
+          // plus loin par le couloir bas de la visionneuse.
+          const isMasked = maskedAttachment(attachment);
+          const thumb = isMasked
+            ? undefined
+            : attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== ''
+              ? attachmentSrc(attachment.thumbnailUrl)
+              : thumbHashPlaceholder(attachment.thumbHash);
 
-        return (
-          <button
-            key={`${index}:${attachment.id}`}
-            type="button"
-            data-filmstrip-item
-            data-attachment={attachment.id}
-            {...(isMasked ? { 'data-protected-attachment': 'hidden' as const } : {})}
-            aria-label={translate(language, isMasked ? 'media.filmstrip.item.protected' : 'media.filmstrip.item', { index: String(index + 1), total: String(items.length) })}
-            {...(isCurrent ? { 'aria-current': 'true' as const } : {})}
-            onClick={() => onSelect(index)}
-            className="media-filmstrip-item relative flex shrink-0 items-center justify-center overflow-hidden bg-media-backdrop"
-            style={{
-              width: FILMSTRIP.itemSide,
-              height: FILMSTRIP.itemSide,
-              opacity: isCurrent ? 1 : 0.55,
-              transform: isCurrent ? 'scale(1)' : 'scale(0.9)',
-              border: isCurrent ? '2px solid var(--color-on-media)' : '1px solid var(--color-media-hairline)',
-            }}
-          >
-            {isMasked ? (
-              <Glyph name="eyeSlash" size={GLYPH_SIZE.sm} className="text-on-media-3" />
-            ) : (
-              <>
-                {thumb !== undefined ? <FilmstripThumb src={thumb} language={language} /> : null}
-                {kindOf(attachment) === 'video' ? (
-                  <Glyph name="fillPlay" size={GLYPH_SIZE.md} className="absolute inset-0 m-auto text-on-media" />
-                ) : null}
-              </>
-            )}
-          </button>
-        );
-      })}
+          return (
+            <button
+              key={`${index}:${attachment.id}`}
+              type="button"
+              data-filmstrip-item
+              data-attachment={attachment.id}
+              {...(isMasked ? { 'data-protected-attachment': 'hidden' as const } : {})}
+              aria-label={translate(language, isMasked ? 'media.filmstrip.item.protected' : 'media.filmstrip.item', { index: String(index + 1), total: String(items.length) })}
+              {...(isCurrent ? { 'aria-current': 'true' as const } : {})}
+              onClick={() => onSelect(index)}
+              className="media-filmstrip-item relative flex shrink-0 items-center justify-center overflow-hidden bg-media-backdrop"
+              style={{
+                width: FILMSTRIP.itemSide,
+                height: FILMSTRIP.itemSide,
+                opacity: isCurrent ? 1 : 0.55,
+                transform: isCurrent ? 'scale(1)' : 'scale(0.9)',
+                border: isCurrent ? '2px solid var(--color-on-media)' : '1px solid var(--color-media-hairline)',
+              }}
+            >
+              {isMasked ? (
+                <Glyph name="eyeSlash" size={GLYPH_SIZE.sm} className="text-on-media-3" />
+              ) : (
+                <>
+                  {thumb !== undefined ? <FilmstripThumb src={thumb} language={language} /> : null}
+                  {kindOf(attachment) === 'video' ? (
+                    <Glyph name="fillPlay" size={GLYPH_SIZE.md} className="absolute inset-0 m-auto text-on-media" />
+                  ) : null}
+                </>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
