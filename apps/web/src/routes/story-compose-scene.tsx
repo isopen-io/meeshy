@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentProps, type RefObject } from 'react';
+import { lazy, Suspense, type ComponentProps, type CSSProperties, type RefObject } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
@@ -53,23 +53,29 @@ function StudioQuickCaptureHint({ lang, capture }: { readonly lang: InterfaceLan
         // gris sont fixes, jamais ceux du schéma. Les tailles suivent la
         // LARGEUR de la carte (`cqw`) : sur un petit écran, le bloc tient sous
         // l'invite d'écriture centrale, sans jamais descendre sous la légende
-        // d'avant (14 px) pour les gestes. Sur une carte étroite (320 px
-        // d'écran), l'invitation n'est plus que lue : peinte, elle montait
-        // sur l'invite d'écriture (#25468).
-        className="pointer-events-none absolute inset-x-4 flex flex-col items-center gap-1.5 text-center leading-snug"
-        style={{ color: 'rgba(156,163,175,0.95)', zIndex: 2, bottom: 'clamp(24px, 15.2cqw, 56px)' }}
+        // d'avant (14 px) pour les gestes. Sur une carte de moins de 16rem
+        // (écran de 320 px), l'invitation n'est plus que LUE : peinte, elle
+        // montait sur l'invite d'écriture (#25468). `--studio-invite-room`
+        // vaut 1px sur une carte assez large, 0 sinon — une bascule sans
+        // feuille de style, donc sans octet avant le premier pixel.
+        className="pointer-events-none absolute inset-x-4 flex flex-col items-center text-center leading-snug"
+        style={{ color: 'rgba(156,163,175,0.95)', zIndex: 2, bottom: 'clamp(24px, 15.2cqw, 56px)', '--studio-invite-room': 'clamp(0px, calc((100cqw - 16rem) * 1000), 1px)' } as CSSProperties}
       >
         <p data-story-empty-scene-title className="font-bold" style={{ color: 'rgba(243,244,246,0.92)', fontSize: 'clamp(16px, 5.9cqw, 22px)' }}>
           {translate(lang, 'story.studio.scene.empty.title')}
         </p>
-        <p data-story-empty-scene-invite className="text-balance @max-[16rem]:sr-only" style={{ fontSize: 'clamp(12px, 4cqw, 15px)' }}>
+        <p
+          data-story-empty-scene-invite
+          className="text-balance"
+          style={{ fontSize: 'clamp(12px, 4cqw, 15px)', marginTop: 'calc(var(--studio-invite-room) * 6)', maxHeight: 'calc(var(--studio-invite-room) * 1000)', overflow: 'hidden' }}
+        >
           {translate(lang, 'story.studio.scene.empty.invite')}
         </p>
         <div
           aria-hidden="true"
           data-story-quick-capture-hint
-          className="mt-2 flex flex-col items-center gap-1 font-semibold"
-          style={{ color: 'rgba(209,213,219,0.95)', fontSize: 'clamp(14px, 4.6cqw, 17px)' }}
+          className="flex flex-col items-center gap-1 font-semibold"
+          style={{ marginTop: 14, color: 'rgba(209,213,219,0.95)', fontSize: 'clamp(14px, 4.6cqw, 17px)' }}
         >
           {capture.hintLines.map((line) => (
             <p key={line.key} data-story-quick-capture-line={line.glyph} className="flex items-center gap-2">

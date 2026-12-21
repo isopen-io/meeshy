@@ -156,6 +156,8 @@ const frStudioChrome = {
   'story.studio.unsent': 'Publication non envoyée.',
   'story.studio.unsent.discard': 'Supprimer',
   'story.studio.unsent.offline': 'Publication non envoyée — hors ligne.',
+  'story.studio.sound.posed': 'Son posé',
+  'story.studio.publish.waiting.short': 'En attente…',
   'story.studio.volatile': 'Cet appareil ne garde pas les médias : ne rechargez pas la page avant la publication.',
 } as const;
 

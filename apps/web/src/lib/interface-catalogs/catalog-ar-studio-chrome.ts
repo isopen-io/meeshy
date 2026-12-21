@@ -151,6 +151,8 @@ const arStudioChrome = {
   'story.studio.unsent': 'لم يُرسَل المنشور.',
   'story.studio.unsent.discard': 'حذف',
   'story.studio.unsent.offline': 'لم يُرسَل المنشور — غير متصل.',
+  'story.studio.sound.posed': 'تمت إضافة الصوت',
+  'story.studio.publish.waiting.short': 'في الانتظار…',
   'story.studio.volatile': 'هذا الجهاز لا يحتفظ بالوسائط: لا تُعِد تحميل الصفحة قبل النشر.',
 } satisfies StudioChromeCatalogSlice;
 

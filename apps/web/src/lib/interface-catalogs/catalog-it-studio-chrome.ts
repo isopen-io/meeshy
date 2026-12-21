@@ -151,6 +151,8 @@ const itStudioChrome = {
   'story.studio.unsent': 'Pubblicazione non inviata.',
   'story.studio.unsent.discard': 'Elimina',
   'story.studio.unsent.offline': 'Pubblicazione non inviata — offline.',
+  'story.studio.sound.posed': 'Suono aggiunto',
+  'story.studio.publish.waiting.short': 'In attesa…',
   'story.studio.volatile': 'Questo dispositivo non conserva i tuoi media: non ricaricare la pagina prima di pubblicare.',
 } satisfies StudioChromeCatalogSlice;
 
