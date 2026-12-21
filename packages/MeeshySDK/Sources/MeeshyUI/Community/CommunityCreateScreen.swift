@@ -8,10 +8,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
-    private var reduceMotion: Bool {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
-    }
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     public var onCreated: ((MeeshyCommunity) -> Void)?
     public var onDismiss: (() -> Void)?
@@ -145,8 +143,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
         .frame(height: 160)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
         .shadow(color: Color(hex: color).opacity(0.35), radius: 12, y: 6)
-        .meeshyAnimation(MeeshyAnimation.springDefault, value: viewModel.name)
-        .meeshyAnimation(MeeshyAnimation.springDefault, value: viewModel.selectedEmoji)
+        .meeshyMotion(.morph, value: viewModel.name)
+        .meeshyMotion(.morph, value: viewModel.selectedEmoji)
     }
 
     // MARK: - Form Fields
@@ -216,7 +214,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 HStack(spacing: MeeshySpacing.smPlus) {
                     ForEach(Self.popularEmojis, id: \.self) { emoji in
                         Button {
-                            meeshyWithAnimation(MeeshyAnimation.springBouncy, reduceMotion: reduceMotion) {
+                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                                 viewModel.selectedEmoji = viewModel.selectedEmoji == emoji ? "" : emoji
                             }
                         } label: {
@@ -281,7 +279,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
         .padding(MeeshySpacing.mdPlus)
         .background(theme.backgroundSecondary.opacity(0.5))
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.isPrivate)
+        .meeshyMotion(.morph, value: viewModel.isPrivate)
     }
 
     // MARK: - Member Search Section
@@ -314,7 +312,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     .meeshyTransition(.opacity)
                 }
             }
-            .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.memberSearch.isEmpty)
+            .meeshyMotion(.morph, value: viewModel.memberSearch.isEmpty)
             .padding(MeeshySpacing.md)
             .background(theme.backgroundSecondary.opacity(0.5))
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
@@ -350,8 +348,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 .meeshyTransition(.opacity)
             }
         }
-        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.isSearchingMembers)
-        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.searchResults.count)
+        .meeshyMotion(.morph, value: viewModel.isSearchingMembers)
+        .meeshyMotion(.morph, value: viewModel.searchResults.count)
     }
 
     private func selectedMemberBadge(_ user: UserSearchResult) -> some View {
@@ -360,7 +358,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(Color.white)
             Button {
-                meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) {
+                meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                     viewModel.selectedMembers.removeAll { $0.id == user.id }
                 }
             } label: {
@@ -386,7 +384,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
     private func searchResultRow(_ user: UserSearchResult) -> some View {
         let isSelected = viewModel.selectedMembers.contains { $0.id == user.id }
         return Button {
-            meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                 if isSelected {
                     viewModel.selectedMembers.removeAll { $0.id == user.id }
                 } else {

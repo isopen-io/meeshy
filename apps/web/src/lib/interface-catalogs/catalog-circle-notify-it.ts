@@ -77,6 +77,16 @@ const it = {
   'settings.privacy.analytics.info': 'Metriche d’uso anonime: schermate aperte, funzioni usate, arresti anomali. Mai il contenuto dei messaggi né i contatti. L’impostazione ha effetto immediato.',
   'settings.media.autosave.question': 'Quali contenuti vengono salvati?',
   'settings.media.autosave.note': 'Le immagini e i video ricevuti finiscono nella galleria, una sola volta. Mai un contenuto effimero, sfocato o visualizzabile una volta.',
+  'settings.sync_pill.title': 'Pillola di sincronizzazione',
+  'settings.sync_pill.question': 'Cosa viene sempre mostrato?',
+  'settings.sync_pill.footer': 'Gli invii non riusciti e gli avvisi dei tuoi cari vengono sempre mostrati.',
+  'settings.sync_pill.typing_direct': 'Digitazione nelle mie chat private',
+  'settings.sync_pill.typing_groups': 'Digitazione nei gruppi',
+  'settings.sync_pill.typing_communities': 'Digitazione nelle community e nei canali',
+  'settings.sync_pill.connection': 'Connessione e offline',
+  'settings.sync_pill.outbox': 'Invii in corso',
+  'settings.sync_pill.close_ones': 'Avvisi dei miei cari',
+  'settings.sync_pill.game': 'Atto del Gioco',
 } as const satisfies CircleNotifyCatalog;
 
 export default it;

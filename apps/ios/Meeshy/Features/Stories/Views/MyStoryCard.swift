@@ -115,7 +115,7 @@ struct MyStoryCard: View {
             .overlay(alignment: .topTrailing) { moreButton }
             .overlay { saveProgressOverlay }
             .contentShape(Rectangle())
-            .onTapGesture(perform: onOpen)
+            .modifier(OpensCard(onOpen: onOpen))
             .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(selectionIndicator == .selected ? .isSelected : [])
             .accessibilityLabel(thumbnailAccessibilityLabel)

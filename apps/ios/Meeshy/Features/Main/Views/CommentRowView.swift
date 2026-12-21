@@ -331,8 +331,8 @@ extension CommentRowView {
         )
         .tint(Color(hex: accentColor))
         .fixedSize(horizontal: false, vertical: true)
-        .animation(.easeInOut(duration: 0.2), value: showOriginal)
-        .meeshyAnimation(.easeInOut(duration: 0.2), value: chosenLanguage)
+        .meeshyMotion(.morph, value: showOriginal)
+        .meeshyMotion(.morph, value: chosenLanguage)
         .accessibilityLabel(String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent))
     }
 

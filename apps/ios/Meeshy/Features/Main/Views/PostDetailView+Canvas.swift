@@ -264,7 +264,7 @@ private extension View {
     func detailSceneOpening(_ onOpen: (() -> Void)?) -> some View {
         if let onOpen {
             contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-                .onTapGesture(perform: onOpen)
+                .modifier(OpensCard(onOpen: onOpen))
                 .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint",
                                                         defaultValue: "Ouvrir en plein écran",
                                                         bundle: .main)),

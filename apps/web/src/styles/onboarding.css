@@ -298,15 +298,6 @@
   color: var(--ios-indigo-600);
 }
 
-.onb-spinner {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2.5px solid color-mix(in srgb, white 35%, transparent);
-  border-top-color: white;
-  animation: onb-spin 800ms linear infinite;
-}
-
 /* ---- Champs, puces, jauge ----------------------------------------------- */
 
 .onb-field {
@@ -1120,12 +1111,6 @@
   50% {
     opacity: 0.25;
     transform: rotate(45deg) scale(0.6);
-  }
-}
-
-@keyframes onb-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 

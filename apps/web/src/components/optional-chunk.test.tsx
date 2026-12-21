@@ -78,6 +78,24 @@ describe('un chunk optionnel injoignable', () => {
     }
   });
 
+  test('un chunk injoignable laisse à sa place ce que l’hôte demande de garder : la sortie d’un mode qui ne vient pas (#24632)', async () => {
+    const Host = unreachableChunk();
+    const silenced = console.error;
+    console.error = () => undefined;
+    try {
+      const root = await mount(
+        <OptionalChunk failed={<button type="button" data-exit="">Fermer</button>}>
+          <Host tick={0} />
+        </OptionalChunk>,
+      );
+      await settle();
+
+      expect(root.querySelector('[data-exit]')?.textContent).toBe('Fermer');
+    } finally {
+      console.error = silenced;
+    }
+  });
+
   test('un chunk qui arrive se peint normalement', async () => {
     const Host = lazy(async () => ({ default: ({ label }: { readonly label: string }) => <span data-host="">{label}</span> }));
     const root = await mount(

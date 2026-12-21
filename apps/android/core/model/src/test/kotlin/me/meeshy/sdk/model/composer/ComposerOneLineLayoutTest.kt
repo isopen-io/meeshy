@@ -54,18 +54,32 @@ class ComposerOneLineLayoutTest {
         assertThat(ComposerToolbarLaw.wordCount("  un  deux\ntrois ")).isEqualTo(3)
     }
 
-    @Test fun `au repos sans focus tout est dans le champ et la fin porte la photo`() {
+    @Test fun `sans focus baguette emoji et @ sont dans le champ, la camera et le micro a cote de lui (#25394)`() {
         val p = placement()
         assertThat(p.mic).isTrue()
+        assertThat(p.camera).isTrue()
         assertThat(p.wand).isEqualTo(Spot.FIELD)
         assertThat(p.emoji).isTrue()
         assertThat(p.mention).isEqualTo(Spot.FIELD)
-        assertThat(p.fieldEnd).isEqualTo(FieldEnd.PHOTO)
+        assertThat(p.fieldEnd).isEqualTo(FieldEnd.NONE)
         assertThat(p.aboveAdd).isEmpty()
         assertThat(p.stickerOnRight).isFalse()
     }
 
-    @Test fun `avec le focus la langue remplace la photo jusqu'a dix mots`() {
+    @Test fun `au focus la camera et le micro restent a cote du champ (#25394)`() {
+        val p = placement(focused = true)
+        assertThat(p.camera).isTrue()
+        assertThat(p.mic).isTrue()
+    }
+
+    @Test fun `au repos le champ borne sa largeur, et la place du texte se compte sur cette borne (#25394)`() {
+        val wide = ComposerOneLineLayout.Room(rowWidthDp = 600f)
+        val capped = wide.copy(fieldCapDp = 300f)
+        assertThat(ComposerOneLineLayout.textWidthDp(placement(), capped)).isLessThan(ComposerOneLineLayout.textWidthDp(placement(), wide))
+        assertThat(ComposerOneLineLayout.textWidthDp(ComposerOneLineLayout.fit(placement(), capped), capped)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
+    }
+
+    @Test fun `avec le focus la langue parait au bout du champ jusqu'a dix mots`() {
         assertThat(placement(focused = true, words = 10).fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
         assertThat(placement(stage = ComposerLineStage.LONG, focused = true, words = 11).fieldEnd).isEqualTo(FieldEnd.NONE)
     }
@@ -99,10 +113,11 @@ class ComposerOneLineLayoutTest {
         assertThat(placement(stage = ComposerLineStage.LONG, offer = bare).stickerOnRight).isFalse()
     }
 
-    @Test fun `pendant une prise le micro part et la fin du champ reste la photo`() {
+    @Test fun `pendant une prise le micro part, la camera reste a cote du champ et sa fin reste vide`() {
         val p = ComposerOneLineLayout.placement(Context(fieldFocused = true, recording = true))
         assertThat(p.mic).isFalse()
-        assertThat(p.fieldEnd).isEqualTo(FieldEnd.PHOTO)
+        assertThat(p.camera).isTrue()
+        assertThat(p.fieldEnd).isEqualTo(FieldEnd.NONE)
     }
 
     @Test fun `un vocal joint a un texte retire le micro`() {
@@ -137,42 +152,48 @@ class ComposerOneLineLayoutTest {
 
     private val phone360 = ComposerOneLineLayout.Room(rowWidthDp = 344f)
 
-    @Test fun `sur 360 dp au repos la photo cede pour que le texte garde de quoi s'ecrire, la camera gardant sa tuile du panneau`() {
+    @Test fun `sur 360 dp sans focus la camera et le micro gardent leur place a cote du champ, et le texte la sienne`() {
         val fitted = ComposerOneLineLayout.fit(placement(), phone360)
-        assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.NONE)
-        assertThat(fitted.wand).isEqualTo(Spot.FIELD)
-        assertThat(fitted.mention).isEqualTo(Spot.FIELD)
+        assertThat(fitted.camera).isTrue()
+        assertThat(fitted.mic).isTrue()
         assertThat(ComposerOneLineLayout.textWidthDp(fitted, phone360)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
     }
 
-    @Test fun `sur 360 dp avec le focus la baguette monte au-dessus de (+) et la langue reste`() {
+    @Test fun `sur 360 dp avec le focus la langue et le micro restent, la camera cede, et le texte garde de quoi s'ecrire`() {
         val fitted = ComposerOneLineLayout.fit(placement(focused = true), phone360)
         assertThat(fitted.wand).isEqualTo(Spot.ABOVE_ADD)
-        assertThat(fitted.mention).isEqualTo(Spot.FIELD)
         assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
+        assertThat(fitted.mic).isTrue()
+        assertThat(fitted.camera).isFalse()
         assertThat(ComposerOneLineLayout.textWidthDp(fitted, phone360)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
     }
 
     @Test fun `le bouton de droite compte dans la largeur du champ`() {
         val room = phone360.copy(trailing = true)
-        val fitted = ComposerOneLineLayout.fit(placement(), room)
-        assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.NONE)
-        assertThat(fitted.wand).isEqualTo(Spot.ABOVE_ADD)
-        assertThat(fitted.mention).isEqualTo(Spot.FIELD)
-        assertThat(ComposerOneLineLayout.textWidthDp(fitted, room)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
+        assertThat(ComposerOneLineLayout.textWidthDp(placement(), room))
+            .isLessThan(ComposerOneLineLayout.textWidthDp(placement(), phone360))
+        assertThat(ComposerOneLineLayout.textWidthDp(ComposerOneLineLayout.fit(placement(), room), room)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
+    }
+
+    @Test fun `les portes posees a cote du champ se comptent sur sa place (#25394)`() {
+        val room = ComposerOneLineLayout.Room(rowWidthDp = 600f)
+        val beside = placement()
+        val none = beside.copy(camera = false, mic = false)
+        assertThat(ComposerOneLineLayout.textWidthDp(none, room) - ComposerOneLineLayout.textWidthDp(beside, room))
+            .isEqualTo(2 * ComposerOneLineGeometry.SIDE_DOOR_DP + ComposerOneLineGeometry.BESIDE_GAP_DP + ComposerOneLineGeometry.GAP_DP)
     }
 
     @Test fun `une ligne assez large ou une largeur inconnue ne fait rien ceder`() {
         val rest = placement()
-        assertThat(ComposerOneLineLayout.fit(rest, ComposerOneLineLayout.Room(rowWidthDp = 396f))).isEqualTo(rest)
+        assertThat(ComposerOneLineLayout.fit(rest, ComposerOneLineLayout.Room(rowWidthDp = 520f))).isEqualTo(rest)
         assertThat(ComposerOneLineLayout.fit(rest, ComposerOneLineLayout.Room(rowWidthDp = 0f))).isEqualTo(rest)
     }
 
-    @Test fun `trop etroite la ligne fait ceder la photo puis monter la baguette et @, jamais le micro ni l'emoji`() {
+    @Test fun `trop etroite la ligne fait monter la baguette et @, puis cede la camera et en dernier le micro ; jamais l'emoji`() {
         val fitted = ComposerOneLineLayout.fit(placement(), ComposerOneLineLayout.Room(rowWidthDp = 200f))
-        assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.NONE)
         assertThat(fitted.aboveAdd).containsExactly(AboveAdd.MENTION, AboveAdd.WAND).inOrder()
-        assertThat(fitted.mic).isTrue()
+        assertThat(fitted.camera).isFalse()
+        assertThat(fitted.mic).isFalse()
         assertThat(fitted.emoji).isTrue()
     }
 
@@ -189,7 +210,7 @@ class ComposerOneLineLayoutTest {
         val typed = Context(fieldFocused = true, hasText = true, wordCount = 1)
         val before = ComposerOneLineLayout.fit(ComposerOneLineLayout.placement(empty), phone360)
         val after = ComposerOneLineLayout.fit(ComposerOneLineLayout.placement(typed), phone360)
-        assertThat(after.mic).isTrue()
+        assertThat(after.mic).isEqualTo(before.mic)
         assertThat(after.wand).isEqualTo(before.wand)
         assertThat(after.mention).isEqualTo(before.mention)
         assertThat(after.aboveAdd).isEqualTo(before.aboveAdd)
@@ -214,19 +235,22 @@ class ComposerOneLineLayoutTest {
         val fitted = ComposerOneLineLayout.fit(placement(), narrow)
         val widest = listOf(
             placement(),
-            placement().copy(fieldEnd = FieldEnd.NONE),
-            placement().copy(fieldEnd = FieldEnd.NONE, wand = Spot.ABOVE_ADD),
-            placement().copy(fieldEnd = FieldEnd.NONE, wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD),
+            placement().copy(wand = Spot.ABOVE_ADD),
+            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD),
+            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD, camera = false),
+            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD, camera = false, mic = false),
         ).maxOf { ComposerOneLineLayout.textWidthDp(it, narrow) }
         assertThat(ComposerOneLineLayout.textWidthDp(fitted, narrow)).isEqualTo(widest)
     }
 
-    @Test fun `une pastille de langue elargie par la police fait ceder davantage, et le texte garde sa place`() {
+    @Test fun `une pastille de langue elargie par la police fait ceder davantage, et la langue reste`() {
         val largeFont = phone360.copy(languagePillDp = 90f)
         val fitted = ComposerOneLineLayout.fit(placement(focused = true), largeFont)
         assertThat(fitted.aboveAdd).containsExactly(AboveAdd.MENTION, AboveAdd.WAND).inOrder()
         assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
-        assertThat(ComposerOneLineLayout.textWidthDp(fitted, largeFont)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
+        assertThat(fitted.camera).isFalse()
+        assertThat(ComposerOneLineLayout.textWidthDp(fitted, largeFont))
+            .isGreaterThan(ComposerOneLineLayout.textWidthDp(placement(focused = true), largeFont))
     }
 
     @Test fun `la loi compte la geometrie que les vues posent`() {

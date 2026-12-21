@@ -61,6 +61,7 @@ const frCallQuality = {
   'call.video.frozen': 'Réseau faible : votre vidéo est ralentie',
   'call.video.suspended': 'Réseau faible : votre vidéo est en pause, l’audio continue',
   'call.alert.weakNetwork': 'La connexion de {name} est instable',
+  'call.alert.peerReconnecting': '{name} se reconnecte…',
   'call.alert.screenshot': '{name} a fait une capture d’écran',
   'call.alert.screenRecording': '{name} enregistre l’écran',
 } as const;

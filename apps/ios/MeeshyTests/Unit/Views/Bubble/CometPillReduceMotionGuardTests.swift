@@ -101,4 +101,21 @@ final class CometPillReduceMotionGuardTests: XCTestCase {
             "`startCometLanding()` doit être APRÈS le `guard !reduceMotion` — sinon la comète part avant que le garde-fou joue."
         )
     }
+
+    /// #25457 — le bouton d'ajout de réaction se range TOUT À GAUCHE de la
+    /// rangée, avant les pastilles (directive porteur du 2026-12-21).
+    func test_addButton_isTheLeftmostItemOfTheStrip() throws {
+        let source = try strippedSource()
+        let add = try XCTUnwrap(source.range(of: "addButton(accent: accent)"))
+        let pills = try XCTUnwrap(source.range(of: "ForEach(visible, id: \\.emoji)"))
+        XCTAssertLessThan(add.lowerBound, pills.lowerBound, "le (+) précède les pastilles de réaction")
+    }
+
+    /// #25456 — une pastille DÉJÀ posée rejoue l'impact quand un nouvel ajout
+    /// la touche : l'apparition ne suffit pas, il faut écouter le numéro.
+    func test_alreadyMountedPill_replaysTheImpact_onANewAddition() throws {
+        let block = try cometPillModifierBlock()
+        XCTAssertTrue(block.contains("adaptiveOnChange(of: impact)"),
+            "sans écoute du numéro d'impact, une pastille dont le compteur bouge ne tremble pas")
+    }
 }

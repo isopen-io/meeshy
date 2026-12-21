@@ -256,7 +256,7 @@ final class FeedPostCardScenePlayerGuardTests: XCTestCase {
         let text = try sceneSource()
         let block = try cardScenePlayerBlock(in: text)
         XCTAssertTrue(
-            block.contains(".onTapGesture { (onTapScene ?? { onTapPost?(post) })() }"),
+            block.contains(".modifier(OpensCard { (onTapScene ?? { onTapPost?(post) })() })"),
             "Le tap doit ouvrir le PLEIN ÉCRAN (`onTapScene`), et retomber sur `onTapPost` chez " +
             "les hôtes qui ne savent pas en présenter un (aperçu de repost, liste de profil). " +
             "Un tap SANS effet serait pire que la mauvaise destination — c'est la loi 4."

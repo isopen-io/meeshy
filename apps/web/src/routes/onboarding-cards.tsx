@@ -1,6 +1,6 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import type { OnboardingSuggestion, StoryDefaultVisibility } from '@meeshy/shared/types/onboarding';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { GlyphSvg } from '@/components/glyph';
@@ -14,6 +14,7 @@ import type { GreetingOutcome } from '@/lib/onboarding/greeting-send';
 import { greetingTemplates } from '@/lib/onboarding/greetings';
 import { greetingDraft, LEVEL_ONE_POINTS, type GreetingDraft } from '@/lib/onboarding/journey';
 import { initialsOf } from '@/lib/view/conversation';
+import { layerMotion } from '@/lib/view/layer-presence';
 
 import {
   BellIllustration,
@@ -39,6 +40,8 @@ import {
  * le studio, les demandes d'ami partent par le geste de Découvrir. Aucune
  * récompense n'est annoncée avant l'accusé qui la fonde.
  */
+
+export const NOTE_SHIFT = { '--layer-shift': '0 -6px' } as CSSProperties;
 
 export type CardHost = {
   readonly lang: InterfaceLanguage;
@@ -178,7 +181,7 @@ export function LanguagesCard({
         </div>
       </div>
       {failed ? (
-        <p role="alert" className="onb-error">
+        <p role="alert" className="onb-error" {...layerMotion(false, NOTE_SHIFT)}>
           {translateOnboarding(lang, 'onboarding.languages.failed')}
         </p>
       ) : null}
@@ -224,7 +227,7 @@ function ResendButton({ host, resend }: { readonly host: CardHost; readonly rese
         {phase === 'sending' ? translateOnboarding(lang, 'onboarding.email.sending') : translateOnboarding(lang, 'onboarding.email.resend')}
       </PrimaryButton>
       {phase === 'sent' || phase === 'failed' ? (
-        <p role={phase === 'failed' ? 'alert' : 'status'} className={phase === 'failed' ? 'onb-error' : 'onb-note'} data-onb-resend-status>
+        <p role={phase === 'failed' ? 'alert' : 'status'} className={phase === 'failed' ? 'onb-error' : 'onb-note'} data-onb-resend-status {...layerMotion(false, NOTE_SHIFT)}>
           {phase === 'failed' ? translateOnboarding(lang, 'onboarding.email.failed') : translateOnboarding(lang, 'onboarding.email.sent')}
         </p>
       ) : null}
@@ -265,7 +268,7 @@ export function EmailCard({ host, resend, onLater }: { readonly host: CardHost; 
 
 export type GreetingSend = GreetingOutcome;
 
-type GlobalPhase = 'draft' | 'sending' | 'sent' | 'failed';
+type GlobalPhase = 'draft' | 'sending' | 'sent' | 'failed' | 'offline';
 
 export function GlobalCard({
   host,
@@ -302,9 +305,18 @@ export function GlobalCard({
   const [text, setText] = useState(draft.text);
   const [phase, setPhase] = useState<GlobalPhase>(alreadySent ? 'sent' : 'draft');
   const [sentText, setSentText] = useState<string | null>(null);
-  const [offline, setOffline] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
+  const sawOffline = useRef(false);
+  useEffect(() => {
+    if (!host.online) {
+      sawOffline.current = true;
+      return;
+    }
+    if (!sawOffline.current) return;
+    sawOffline.current = false;
+    setPhase((current) => (current === 'offline' ? 'draft' : current));
+  }, [host.online]);
 
   const shuffle = () => {
     const next = (index + 1 + pick(Math.max(1, templates.length - 1))) % templates.length;
@@ -324,7 +336,6 @@ export function GlobalCard({
     const content = text.trim();
     if (content === '' || phase === 'sending' || alreadySent) return;
     setPhase('sending');
-    setOffline(false);
     const outcome = await send(content);
     if (outcome === 'sent') {
       setSentText(content);
@@ -332,8 +343,7 @@ export function GlobalCard({
       onReward();
       return;
     }
-    setOffline(outcome === 'offline');
-    setPhase('failed');
+    setPhase(outcome === 'offline' ? 'offline' : 'failed');
   };
 
   /* `alreadySent` peut ARRIVER pendant que la carte est montée (la relecture
@@ -407,9 +417,9 @@ export function GlobalCard({
             <span className="onb-reward-hint">{translateOnboarding(lang, 'onboarding.global.reward', { points: String(reward) })}</span>
           </div>
           {!host.online ? <p className="onb-note">{translateOnboarding(lang, 'onboarding.offline')}</p> : null}
-          {phase === 'failed' ? (
-            <p role="alert" className="onb-error">
-              {offline ? translateOnboarding(lang, 'onboarding.offline') : translateOnboarding(lang, 'onboarding.global.failed')}
+          {phase === 'failed' || (phase === 'offline' && host.online) ? (
+            <p role="alert" className="onb-error" {...layerMotion(false, NOTE_SHIFT)}>
+              {translateOnboarding(lang, phase === 'offline' ? 'onboarding.offline' : 'onboarding.global.failed')}
             </p>
           ) : null}
         </div>
@@ -518,7 +528,7 @@ export function StoryCard({
 
 const FRIENDS_GOAL = 3;
 
-type RequestPhase = 'idle' | 'sending' | 'sent' | 'failed';
+type RequestPhase = 'idle' | 'pending' | 'sent' | 'failed';
 
 export function FriendsCard({
   host,
@@ -545,14 +555,20 @@ export function FriendsCard({
     Object.fromEntries(alreadySent.map((id) => [id, 'sent' as const])),
   );
   const sentCount = Object.values(phases).filter((phase) => phase === 'sent').length;
+  const inFlight = useRef<ReadonlySet<string>>(new Set());
 
   const request = async (suggestion: OnboardingSuggestion) => {
-    const current = phases[suggestion.id];
-    if (current === 'sending' || current === 'sent') return;
-    setPhases((all) => ({ ...all, [suggestion.id]: 'sending' }));
+    if (inFlight.current.has(suggestion.id) || phases[suggestion.id] === 'sent') return;
+    inFlight.current = new Set([...inFlight.current, suggestion.id]);
+    setPhases((all) => ({ ...all, [suggestion.id]: 'pending' }));
     const outcome = await add(suggestion);
-    setPhases((all) => ({ ...all, [suggestion.id]: outcome === 'done' ? 'sent' : 'failed' }));
-    if (outcome === 'done') onSent(suggestion.id);
+    inFlight.current = new Set([...inFlight.current].filter((id) => id !== suggestion.id));
+    if (outcome === 'done') {
+      setPhases((all) => ({ ...all, [suggestion.id]: 'sent' }));
+      onSent(suggestion.id);
+      return;
+    }
+    setPhases((all) => ({ ...all, [suggestion.id]: 'failed' }));
   };
 
   const speaks = (languages: readonly string[]) =>
@@ -590,6 +606,7 @@ export function FriendsCard({
           <ul className="onb-people">
             {suggestions.map((suggestion) => {
               const phase = phases[suggestion.id] ?? 'idle';
+              const shownSent = phase === 'sent' || phase === 'pending';
               return (
                 <li key={suggestion.id} className="onb-person" data-onb-person={suggestion.id}>
                   <Avatar
@@ -611,19 +628,19 @@ export function FriendsCard({
                   </span>
                   <button
                     type="button"
-                    className={phase === 'sent' ? 'onb-add onb-add-sent' : 'onb-add'}
+                    className={shownSent ? 'onb-add onb-add-sent' : 'onb-add'}
                     data-onb-action="friends.add"
-                    aria-label={phase === 'sent' ? `${suggestion.displayName} — ${translateOnboarding(lang, 'onboarding.friends.added')}` : translateOnboarding(lang, 'onboarding.friends.addNamed', { name: suggestion.displayName })}
-                    aria-pressed={phase === 'sent'}
-                    disabled={phase === 'sending' || !host.online}
+                    aria-label={shownSent ? `${suggestion.displayName} — ${translateOnboarding(lang, 'onboarding.friends.added')}` : translateOnboarding(lang, 'onboarding.friends.addNamed', { name: suggestion.displayName })}
+                    aria-pressed={shownSent}
+                    disabled={!host.online}
                     onClick={() => void request(suggestion)}
                   >
-                    {phase === 'sent' ? (
+                    {shownSent ? (
                       <GlyphSvg glyph={DISCOVER_GLYPHS.userCheck} size={18} />
                     ) : (
                       <GlyphSvg glyph={DISCOVER_GLYPHS.userPlus} size={18} />
                     )}
-                    <span>{phase === 'sent' ? translateOnboarding(lang, 'onboarding.friends.added') : translateOnboarding(lang, 'onboarding.friends.add')}</span>
+                    <span>{shownSent ? translateOnboarding(lang, 'onboarding.friends.added') : translateOnboarding(lang, 'onboarding.friends.add')}</span>
                   </button>
                 </li>
               );

@@ -38,7 +38,7 @@ describe('chaque langue porte toutes les clés du français, et rien d’autre',
     const french = await loadAccountRecoveryCatalog('fr');
     for (const [language, catalog] of await loadAll()) {
       if (language === 'fr') continue;
-      for (const key of ['recovery.forgot.lead', 'recovery.reset.submit', 'recovery.reset.invalid.action', 'recovery.reset.done.text'] as const) {
+      for (const key of ['recovery.forgot.lead', 'recovery.reset.submit', 'recovery.reset.invalid.action', 'recovery.reset.done.title'] as const) {
         expect({ language, key, copied: catalog[key] === french[key] }).toEqual({ language, key, copied: false });
       }
     }

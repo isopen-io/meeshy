@@ -114,7 +114,7 @@ struct StoryRingCell: View, Equatable {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { openStory() }
+        .modifier(OpensCard(onOpen: openStory))
         .accessibilityAction(named: Text(StoryTrayCopy.viewStories)) { openStory() }
     }
 
