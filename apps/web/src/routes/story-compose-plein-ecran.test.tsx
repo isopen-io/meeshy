@@ -263,13 +263,11 @@ describe('le panneau Cadre (#8414)', () => {
   });
 });
 
-/** « Une story reste visible vingt heures. » ne se dit que d'une STORY : sous
- * un post ou un réel, la phrase était FAUSSE (retour de revue #8425). Et le
- * socle ne garde pas une carte vide quand il n'a rien à dire. */
 describe('le message du socle suit le format', () => {
-  test('STORY : la durée de vie se dit', () => {
+  test('STORY vide : le socle se tait, comme celui d’iOS — ni la phrase, ni carte (#25401)', () => {
     const el = mount(harness({}).deps, 'STORY');
-    expect(el.querySelector('[data-story-studio-bottom]')?.textContent).toContain('vingt heures');
+    expect(el.querySelector('[data-story-studio-bottom]')?.textContent).not.toContain('vingt heures');
+    expect(el.querySelector('[data-story-studio-socle-card]')).toBeNull();
   });
 
   test('POST vide : ni la phrase, ni carte vide au-dessus de Publier', () => {

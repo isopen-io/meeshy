@@ -24,4 +24,8 @@ describe('le studio ne promet que ce qu’il sait faire (#25401)', () => {
       expect(`${name} : ${value}`).not.toMatch(DRAWING);
     }
   });
+
+  test('la phrase des vingt heures n’a plus de lecteur au socle : elle a quitté les sept langues', () => {
+    expect(valuesOf('story.studio.hint.duration')).toHaveLength(0);
+  });
 });

@@ -744,7 +744,6 @@ const ar = {
   'story.studio.upload.retry': 'إعادة المحاولة',
   'story.studio.text.label': 'نص القصة',
   'story.studio.text.placeholder': 'إضافة نص',
-  'story.studio.hint.duration': 'تبقى القصة مرئية لمدة عشرين ساعة.',
   'story.studio.error.publish': 'تعذّر نشر القصة.',
   'story.studio.refusal.title': 'يلزم حساب لإنشاء قصة.',
   'story.studio.refusal.login': 'تسجيل الدخول',

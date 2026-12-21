@@ -751,7 +751,6 @@ const pt = {
   'story.studio.upload.retry': 'Tentar novamente',
   'story.studio.text.label': 'Texto da story',
   'story.studio.text.placeholder': 'Adicionar texto',
-  'story.studio.hint.duration': 'Uma story permanece visível durante vinte horas.',
   'story.studio.error.publish': 'A story não pôde ser publicada.',
   'story.studio.refusal.title': 'É necessária uma conta para criar uma story.',
   'story.studio.refusal.login': 'Iniciar sessão',

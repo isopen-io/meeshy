@@ -747,7 +747,6 @@ const it = {
   'story.studio.upload.retry': 'Riprova',
   'story.studio.text.label': 'Testo della story',
   'story.studio.text.placeholder': 'Aggiungi testo',
-  'story.studio.hint.duration': 'Una story resta visibile per venti ore.',
   'story.studio.error.publish': 'La story non è stata pubblicata.',
   'story.studio.refusal.title': 'Serve un account per creare una story.',
   'story.studio.refusal.login': 'Accedi',

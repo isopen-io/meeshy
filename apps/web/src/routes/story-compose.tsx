@@ -794,7 +794,7 @@ function StoryStudio({
   };
   /** La carte du socle — hors retouche, un média en montée ou en échec, le
    * son, et le message du pied ; plus rien de ce qu'on touche (lot 6). */
-  const showsSocleCard = !retouching && (studioAssetsShown(page) || studioFooterSpeaks({ kind, placeRefusal, kindRefusal, publishFailure }));
+  const showsSocleCard = !retouching && (studioAssetsShown(page) || studioFooterSpeaks({ placeRefusal, kindRefusal, publishFailure }));
   /** UN OUTIL OUVERT (Cadre, édition d'un objet) PREND TOUTE LA PLACE (#8654,
    * jumelle de #8652) — en-tête, rails et leurs (+), socle cèdent en fondu ;
    * restent ses réglages et son (X). La capture rapide, elle, n'existe que sur
@@ -1079,7 +1079,7 @@ function StoryStudio({
               onSoundPlane={(plane) => edit((current) => withSoundPlane(current, plane))}
               locked={publishing}
             />
-            <StudioFooterMessage lang={lang} kind={kind} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
+            <StudioFooterMessage lang={lang} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
           </div>
         ) : null}
         <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { retry: () => void publish(outbox.unsent!.choice, outbox.unsent!.promoted), discard: discardUnsent }} volatile={outbox.volatile} />
