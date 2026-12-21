@@ -227,7 +227,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Temas',
   'admin.agentPanel.card.topics.hint': 'Os temas que o agente pode lançar, seus padrões e suas instruções.',
   'admin.agentPanel.card.reset': 'Reinícios',
-  'admin.agentPanel.card.reset.hint': 'Apagar o que o agente aprendeu de uma conversa, de um membro ou da plataforma inteira.',
 
   'admin.agentPanel.activity.search': 'Buscar uma conversa',
   'admin.agentPanel.activity.empty': 'Nenhuma resposta recente do agente',

@@ -226,7 +226,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Topics',
   'admin.agentPanel.card.topics.hint': 'The themes the agent can start, their patterns and their instructions.',
   'admin.agentPanel.card.reset': 'Resets',
-  'admin.agentPanel.card.reset.hint': 'Erase what the agent learned from a conversation, a member or the whole platform.',
 
   'admin.agentPanel.activity.search': 'Search for a conversation',
   'admin.agentPanel.activity.empty': 'No recent reply from the agent',

@@ -228,7 +228,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Sujets',
   'admin.agentPanel.card.topics.hint': 'Les thèmes que l’agent peut lancer, leurs motifs et leurs consignes.',
   'admin.agentPanel.card.reset': 'Remises à zéro',
-  'admin.agentPanel.card.reset.hint': 'Effacer ce que l’agent a appris d’une conversation, d’un membre ou de toute la plateforme.',
 
   'admin.agentPanel.activity.search': 'Rechercher une conversation',
   'admin.agentPanel.activity.empty': 'Aucune réponse récente de l’agent',
