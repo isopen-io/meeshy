@@ -7,11 +7,12 @@
  * et redescend en fondu. Seuls `scale`, `transform` et `opacity` s'animent ; les jetons de `kit-motion.css`
  * portent la réduction de mouvement, et sous mouvement réduit il ne reste que des fondus.
  *
- * UNE plaque (#25393) : au repos une capsule de la moitié de la largeur, agrandie au focus. Sa largeur se morphe en
- * transition (jamais en image clé) ; sous mouvement réduit, elle bascule sans glisser.
+ * UNE plaque (#25393) : au repos une capsule de la moitié de la largeur, agrandie au focus. La mise en page bascule
+ * UNE fois ; le morph est une découpe (`clip-path`) qui s'ouvre de la capsule à la pleine largeur — jamais une
+ * largeur animée (#11314). Sous mouvement réduit, elle bascule sans glisser.
  */
-[data-search-plate] {
-  transition: width var(--motion-morph-duration) var(--motion-morph);
+[data-search-plate][data-expanded='true'] {
+  animation: list-search-plate-open var(--motion-morph-duration) var(--motion-morph);
 }
 
 [data-search-box] {
@@ -42,6 +43,15 @@
 [data-search-communities-band][data-leaving] {
   pointer-events: none;
   animation: list-search-band-out var(--motion-reduced-duration) var(--motion-rise) forwards;
+}
+
+@keyframes list-search-plate-open {
+  from {
+    clip-path: inset(0 25% round 22px);
+  }
+  to {
+    clip-path: inset(0 0 round 22px);
+  }
 }
 
 @keyframes list-search-pop {
@@ -78,8 +88,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-search-plate] {
-    transition: none;
+  [data-search-plate][data-expanded='true'] {
+    animation: none;
   }
 
   [data-search-box]:focus-within,

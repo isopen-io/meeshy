@@ -190,10 +190,13 @@ describe('ListSearchBar — compacte au repos, une seule plaque qui s’agrandit
     expect(host.querySelector('a[aria-label="Recherche globale"]')?.className).toContain('size-11');
   });
 
-  test('la largeur se morphe sur le ressort morph, et plus du tout sous mouvement réduit', () => {
+  test('le morph s’ouvre en découpe depuis la capsule, jamais en largeur animée, et plus du tout sous mouvement réduit', () => {
     const css = readFileSync(new URL('../styles/list-search-bar.css', import.meta.url), 'utf8');
-    expect(/\[data-search-plate\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/transition:\s*width var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(/\[data-search-plate\]\[data-expanded='true'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('animation: list-search-plate-open var(--motion-morph-duration) var(--motion-morph)');
+    const open = /@keyframes list-search-plate-open\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(open).toContain('clip-path: inset(0 25% round 22px)');
+    expect(css).not.toMatch(/transition:\s*width/);
     const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
-    expect(reduced).toMatch(/\[data-search-plate\][^{]*\{[^}]*transition:\s*none/);
+    expect(reduced).toMatch(/\[data-search-plate\][^{]*\{[^}]*animation:\s*none/);
   });
 });
