@@ -3,17 +3,12 @@ import XCTest
 
 /// **Le composeur de stickers mène à la vitrine unique** (#10712, spec § 9).
 ///
-/// La feuille liste ce que je possède et ai installé (un onglet par pack) ; sa
-/// Boutique propose « Plus dans la boutique », qui ouvre la vitrine unique
-/// filtrée sur les stickers — le même lien que le web (`?volet=packs&domaine=sticker`).
-/// La conversation l'offre ; la scène d'un composer non, partir vers Réglages
-/// y laisserait la composition derrière une couverture.
+/// « Plus de stickers » ouvre LA boutique en feuille, partout (#25274, `StickerSheetOpensTheShopTests`).
+/// Reste ici la ligne du complément (#23049) : elle seule part vers la vitrine filtrée sur les stickers —
+/// le même lien que le web (`?volet=packs&domaine=sticker`) —, et la conversation seule l'offre ; la scène
+/// d'un composer non, partir vers Réglages y laisserait la composition derrière une couverture.
 @MainActor
 final class StickerSheetVitrineLinkTests: XCTestCase {
-
-    func test_leLienOuvreLaVitrineFiltreeSurLesStickers() {
-        XCTAssertEqual(StickerPackShopScreen.vitrine, .packShop(domain: .sticker))
-    }
 
     func test_leLienDeLaVitrineEstUnLienDeLaVitrine() {
         XCTAssertEqual(DeepLinkParser.parse(URL(string: "meeshy://settings/packs?domaine=sticker")!), .packShop(domain: .sticker))
