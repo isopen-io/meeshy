@@ -177,6 +177,19 @@ public extension View {
     func avatarBadgeRim(_ color: Color, width: CGFloat) -> some View {
         background(Circle().fill(color).padding(-width))
     }
+
+    /// La DÉCOUPE d'un avatar posé sur une bannière ou dans une pile (#25388) : un aplat de la couleur du fond, plus
+    /// grand que l'empreinte de `width` de chaque côté, peint DERRIÈRE l'avatar. Un contour posé en `.overlay` se peint
+    /// APRÈS l'avatar, donc par-dessus le point, l'humeur, la pastille de cercle et la batterie ; la découpe se peint
+    /// avant, et les badges restent au-dessus. Ne jamais rogner un avatar (`.clipShape`) : il rogne déjà son visage.
+    func avatarCutout(_ color: Color, width: CGFloat) -> some View {
+        avatarCutout(color, width: width, shape: Circle())
+    }
+
+    /// La découpe d'un avatar d'ENTITÉ, dans sa forme (un carré arrondi pour une communauté).
+    func avatarCutout<S: Shape>(_ color: Color, width: CGFloat, shape: S) -> some View {
+        background(shape.fill(color).padding(-width))
+    }
 }
 
 struct AvatarBadgeCenterPlacement: ViewModifier {

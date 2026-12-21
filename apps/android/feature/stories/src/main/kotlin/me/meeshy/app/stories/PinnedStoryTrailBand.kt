@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -24,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,6 +45,7 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
+import androidx.compose.material3.ripple
 
 /** Le compte courant, pour la première cellule quand il n'a (plus) aucun anneau : son avatar, jamais un « + ». */
 data class PinnedBandSelf(
@@ -183,8 +182,11 @@ private fun PinnedRingCell(ring: StoryRing, moodEmoji: String?, onOpen: () -> Un
     Box(
         modifier = Modifier
             .size(CELL_TARGET)
-            .clip(CircleShape)
-            .combinedClickable(onClick = { haptics.medium(); onOpen() })
+            .combinedClickable(
+                interactionSource = null,
+                indication = ripple(bounded = false, radius = CELL_TARGET / 2),
+                onClick = { haptics.medium(); onOpen() },
+            )
             .semantics { role = Role.Button; contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
