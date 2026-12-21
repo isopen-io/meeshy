@@ -71,7 +71,13 @@
   transition: none;
 }
 
+/* Le menu se pose au BAS de la grappe, à sa hauteur étendue (#21773) : la loi le décale de
+   `menuExpanded - menu` vers le bas, donc compact il montre `menuCompact`, étendu tout. Posé
+   dans le flux sous la carte, il tombait de toute la course sous l'écran. */
 .conversation-peek-sheet {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
