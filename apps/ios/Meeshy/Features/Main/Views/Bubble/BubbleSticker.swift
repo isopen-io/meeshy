@@ -494,7 +494,11 @@ struct BubbleSticker: View, Equatable {
                 : ProtectedVeilAffordance.hiddenLabel)
             : Self.accessibilityLabel(for: sticker)
         var parts = [dessin, timeString]
-        parts.append(contentsOf: MessageProtectionChrome.accessibilityLabels(for: protection))
+        // Le voile d'une vue unique dit déjà « message à vue unique » : le
+        // badge du chrome ne le redit pas (#25399).
+        let saysViewOnce = isVeiled && protection.isViewOnce
+        parts.append(contentsOf: MessageProtectionChrome.accessibilityLabels(for: protection)
+            .filter { !saysViewOnce || $0 != MessageProtectionChrome.viewOnceA11y })
         if !reactions.isEmpty {
             let reactionText = reactions.map { "\($0.emoji) \($0.count)" }.joined(separator: ", ")
             parts.append(String(format: String(localized: "a11y.message.reactions", bundle: .main), reactionText))

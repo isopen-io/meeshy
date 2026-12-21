@@ -16,7 +16,7 @@ import MeeshySDK
 ///
 /// Un flou nu se lit « contenu masqué » : il ne dit pas que le regarder le
 /// DÉTRUIT. Le voile d'une vue unique porte donc son libellé en clair —
-/// « Vue unique · touchez pour afficher » — à parité avec le web. Le toucher
+/// « Touchez pour afficher », le mot de la puce scellée — à parité avec le web. Le toucher
 /// est le consentement ; c'est lui qui appelle `/consume`, chez l'hôte.
 ///
 /// Composant de SDK : il ne connaît ni message, ni réseau, ni singleton. Il
@@ -55,16 +55,14 @@ public struct ProtectedVeilAffordance: View, Equatable {
                     // Le pictogramme de la vue unique vit dans le chrome, en
                     // violet, juste au-dessus (#7599) : le voile ne le répète
                     // pas, il offre le GESTE.
-                    Text(Self.viewOnceVeilLabel)
+                    Text(Self.viewOnceVeilText)
                         .font(.caption.weight(.semibold))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                         .foregroundColor(isDark ? .white.opacity(0.92) : .black.opacity(0.85))
                         .padding(.horizontal, MeeshySpacing.smPlus)
                         .padding(.vertical, MeeshySpacing.xsPlus)
-                        .background(
-                            Capsule().fill(.ultraThinMaterial)
-                        )
+                        .meeshyGlass(in: Capsule())
                 }
             }
             .contentShape(Rectangle())
@@ -84,9 +82,17 @@ public struct ProtectedVeilAffordance: View, Equatable {
 
     // MARK: - Libellés (catalogue MeeshyUI, 7 langues)
 
+    /// Ce que le voile d'une vue unique ÉCRIT : le geste seul, celui de la
+    /// puce scellée (`ViewOnceChip`, directive du 2026-09-23) — le « 1 » cerclé
+    /// vit dans le chrome et remplace le mot « Vue unique » (#25399).
+    public static var viewOnceVeilText: String {
+        ViewOnceChip.label(for: .sealed)
+    }
+
+    /// Ce que le voile d'une vue unique DIT au lecteur d'écran : la phrase de
+    /// la puce scellée, un seul vocabulaire pour la même vue unique.
     public static var viewOnceVeilLabel: String {
-        String(localized: "protection.veil.view_once",
-               defaultValue: "Vue unique · touchez pour afficher", bundle: .module)
+        ViewOnceChip.accessibilityLabel(for: .sealed)
     }
 
     public static var viewOnceVeilHint: String {

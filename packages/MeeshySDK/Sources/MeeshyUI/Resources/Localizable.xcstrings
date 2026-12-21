@@ -39402,53 +39402,6 @@
         }
       }
     },
-    "protection.veil.view_once": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "عرض مرة واحدة · اضغط للعرض"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einmal ansehen · zum Anzeigen tippen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View once · tap to reveal"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver una vez · toca para mostrar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vue unique · touchez pour afficher"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Visualizza una volta · tocca per mostrare"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver uma vez · toque para exibir"
-          }
-        }
-      }
-    },
     "protection.veil.view_once.hint": {
       "extractionState": "manual",
       "localizations": {
