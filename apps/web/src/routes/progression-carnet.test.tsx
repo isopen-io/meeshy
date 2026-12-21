@@ -255,6 +255,15 @@ describe('les moments en attente', () => {
     expect(by(host, 'data-carnet-take')).not.toBeNull();
   });
 
+  test('« Photographier » est LE bouton photo du jeu, le même verre du kit que celui du Rêve (#25400)', async () => {
+    const { env } = bench(entries);
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    const button = by(host, 'data-carnet-take');
+    expect(button?.hasAttribute('data-game-photo-button')).toBe(true);
+    expect(button?.className ?? '').toContain('kit-btn');
+  });
+
   test('« Photographier » rouvre la proposition du moment', async () => {
     const { env } = bench(entries);
     const host = await mount(<CarnetBody env={env} />);

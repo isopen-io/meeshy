@@ -11,7 +11,6 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { timerLabel } from '@/lib/view/game-copy-v2';
 
 import { Chest, useChoreography } from '@/components/game';
-import { Glyph } from '@/components/glyph';
 import { ConceptGauge } from './game-gauge';
 import { difficultyName, formatCount, fullDreamLine, gameText, meeshCount, missionTitle, pointsLabel } from '@/lib/view/game-copy';
 import { chestRewardLines, starFragmentsLabel } from '@/lib/view/game-chest-copy';
@@ -20,6 +19,7 @@ import { chestDetail, missionDetail } from '@/lib/view/game-detail';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_WARM, GameCard, GameChip } from './game-surface';
 import { GameFactChips, GameRequirementLine, GameSpendLine, GameTouch } from './game-touch';
 import { gamePopAttributes, useGamePop } from './game-pop';
+import { GamePhotoButton } from './game-photo-button';
 import { MeeshyButton } from './kit/meeshy-button';
 
 /**
@@ -248,16 +248,13 @@ function PersonalMissionRow({
         <GameChip tint={GAME_BRAND}>{gameText('game.mission.personal.chip')}</GameChip>
         <GameChip tint={done ? GAME_GOOD : clock.phase === 'missed' ? GAME_INK_2 : GAME_WARM}>{status}</GameChip>
         {done && onPhoto !== undefined ? (
-          <button
-            type="button"
-            data-mission-photo={mission.id}
-            aria-label={`${gameText('game.photo.offer.start')} — ${title}`}
-            onClick={() => onPhoto({ id: mission.id, templateKey: mission.templateKey, target: mission.target })}
-            className="ms-auto grid size-11 shrink-0 place-items-center rounded-chip"
-            style={{ color: GAME_BRAND }}
-          >
-            <Glyph name="image" size={18} />
-          </button>
+          <span className="ms-auto">
+            <GamePhotoButton
+              label={`${gameText('game.photo.offer.start')} — ${title}`}
+              marker={{ 'data-mission-photo': mission.id }}
+              onPress={() => onPhoto({ id: mission.id, templateKey: mission.templateKey, target: mission.target })}
+            />
+          </span>
         ) : null}
       </div>
       <p className="text-body font-semibold" style={{ color: GAME_INK }}>

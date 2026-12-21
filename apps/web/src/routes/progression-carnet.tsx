@@ -9,11 +9,10 @@ import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { GameBird } from '@/components/game';
 import { gameHint } from '@/components/game-hint';
-import { GlyphSvg } from '@/components/glyph';
 import { InfoNoted } from '@/components/info-hint';
-import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
+import { GamePhotoButton } from '@/components/game-photo-button';
 import { appPhotoAlerts } from '@/lib/game-photo/app-alerts';
 import { appPhotoEnv } from '@/lib/game-photo/app-env';
 import type { PhotoEnv } from '@/lib/game-photo/env';
@@ -168,9 +167,6 @@ function KeptEntry({ entry, env, onRemoved, onRetake }: { readonly entry: Notebo
   );
 }
 
-/** Un seul geste nominal par carte : l'appareil photo, nommé « Photographier — titre » pour le lecteur d'écran. */
-const TAKE_CLASS = 'grid size-11 shrink-0 place-items-center rounded-chip';
-const TAKE_STYLE = { color: 'var(--color-ios-surface)', backgroundColor: GAME_BRAND } as const;
 
 function PendingEntry({ entry, onTake }: { readonly entry: NotebookEntry; readonly onTake: (moment: PhotoMoment) => void }) {
   const { kicker, title } = momentOf(entry);
@@ -187,16 +183,7 @@ function PendingEntry({ entry, onTake }: { readonly entry: NotebookEntry; readon
           {gameText('game.notebook.pending_until')}
         </p>
       </div>
-      <button
-        type="button"
-        data-carnet-take=""
-        aria-label={`${gameText('game.photo.offer.start')} — ${title}`}
-        onClick={() => onTake(momentOf(entry))}
-        className={TAKE_CLASS}
-        style={TAKE_STYLE}
-      >
-        <GlyphSvg glyph={PROGRESSION_GLYPHS.camera} size={18} />
-      </button>
+      <GamePhotoButton label={`${gameText('game.photo.offer.start')} — ${title}`} marker={{ 'data-carnet-take': '' }} onPress={() => onTake(momentOf(entry))} />
     </li>
   );
 }
@@ -254,16 +241,7 @@ function CatchUpEntry({ entry, firstTitle, groupLabel, onTake }: { readonly entr
           {title}
         </p>
       </div>
-      <button
-        type="button"
-        data-carnet-catch-up-take=""
-        aria-label={`${gameText('game.photo.offer.start')} — ${title}`}
-        onClick={() => onTake(entry.moment)}
-        className={TAKE_CLASS}
-        style={TAKE_STYLE}
-      >
-        <GlyphSvg glyph={PROGRESSION_GLYPHS.camera} size={18} />
-      </button>
+      <GamePhotoButton label={`${gameText('game.photo.offer.start')} — ${title}`} marker={{ 'data-carnet-catch-up-take': '' }} onPress={() => onTake(entry.moment)} />
     </li>
   );
 }

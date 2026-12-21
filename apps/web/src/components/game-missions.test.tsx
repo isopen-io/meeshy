@@ -495,6 +495,14 @@ describe('la photo de fin de mission', () => {
     expect(renderToStaticMarkup(<GameMissions {...pending} now={new Date('2026-10-06T19:00:00.000Z')} />)).not.toContain('data-mission-photo');
   });
 
+  test('le bouton est LE bouton photo du jeu : un verre du kit sur la carte, glyphe caméra (#25400)', async () => {
+    const host = await mount(<GameMissions {...done(() => undefined)} now={new Date('2026-10-06T19:00:00.000Z')} />);
+    const button = host.querySelector<HTMLElement>('[data-mission-photo]');
+    expect(button?.hasAttribute('data-game-photo-button')).toBe(true);
+    expect(button?.className ?? '').toContain('kit-btn');
+    expect(button?.getAttribute('data-glass-tone')).toBe('theme');
+  });
+
   test('le toucher remet la mission à l’hôte', async () => {
     const taken: string[] = [];
     const host = await mount(<GameMissions {...done((mission) => taken.push(`${mission.id}:${mission.templateKey}:${mission.target}`))} now={new Date('2026-10-06T19:00:00.000Z')} />);
