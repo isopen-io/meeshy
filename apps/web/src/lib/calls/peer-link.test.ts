@@ -186,6 +186,18 @@ describe('reprise ICE d’un lien de groupe (#25361)', () => {
     expect(reprises(undefined)).toBe(RESTART_BOUNDS.duo.maxAttempts);
   });
 
+  test('un lien de maillage garde la dernière chance par le relais après ses 5 reprises (#19776)', () => {
+    const { fake, states } = link({ cadence: 'mesh', iceServers: [{ urls: 'turn:relay.example.test:3478', username: 'u', credential: 'c' }] });
+    fake.setState('connected');
+    for (let attempt = 0; attempt < RESTART_BOUNDS.mesh.maxAttempts; attempt += 1) fake.setState('failed');
+    expect(fake.calls.some((call) => call.endsWith(':relay'))).toBe(false);
+    fake.setState('failed');
+    expect(fake.calls).toContain('config:0:relay');
+    expect(states.at(-1)).toBe('reconnecting');
+    fake.setState('failed');
+    expect(states.at(-1)).toBe('failed');
+  });
+
   test('les reprises d’un lien de maillage attendent 0, 2, 4, 8, 16 s', () => {
     const { fake, timers } = link({ cadence: 'mesh', random: () => 0.5 });
     fake.setState('connected');

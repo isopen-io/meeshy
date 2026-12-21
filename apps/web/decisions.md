@@ -6560,3 +6560,5 @@ Directive porteur : « si le contenu est lourd, le détail de l'upload doit se f
 **La décision : DEUX cadences, pas une loi unique.** `RESTART_BOUNDS` porte `duo` (3,5 s, 8, 2 à 4 s) et `mesh` (3 s, 5, 2 à 16 s) ; `PeerLinkDeps.cadence` choisit, et `engine.ts` pose `mesh` pour tout lien d'un appel `isGroup`. Un lien sans `cadence` (duo, aperçu) ne change pas. Rétrocompatible : aucun événement socket touché. Le commentaire Android devient vrai, il n'est pas modifié.
 
 **Le témoin.** `peer-link-bounds-parity.test.ts` lit les sources Swift et Kotlin et les confronte à `RESTART_BOUNDS.mesh` : une borne qui dérive d'un côté rougit.
+
+**Ce qui reste propre au web, et se dit.** La dernière chance par le relais TURN (#19776) suit les reprises épuisées dans les DEUX cadences : iOS `WebRTCGroupPeerLink` rend `.failed` à la sixième, le web tente d'abord une reprise relayée quand il connaît un relais. La cadence se fixe à la NAISSANCE du lien : un duo qui devient groupe par invitation garde, pour le lien déjà établi, la cadence du duo, et ses nouveaux liens prennent celle du maillage. Poids : `call_engine` 15,83 Ko (+0,06), sous son plafond de 16.

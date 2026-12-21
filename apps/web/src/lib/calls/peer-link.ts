@@ -32,7 +32,8 @@
  * tard, elle repart — même si aucun état ne bouge, ce qui arrive quand la
  * signalisation l'a perdue (socket morte après un changement de réseau) ;
  * une offre restée en `have-local-offer` est annulée avant d'être refaite.
- * Les reprises épuisées, un relais TURN est imposé pour une dernière.
+ * Les reprises épuisées, un relais TURN est imposé pour une dernière, dans les
+ * deux cadences (#19776, propre au web : iOS et Android rendent le lien perdu).
  */
 
 import { browserIceTransport, type IceTransport } from './call-address-privacy';
@@ -259,7 +260,8 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const cancel = deps.cancel ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const createConnection = deps.createConnection ?? ((config: RTCConfiguration) => new RTCPeerConnection(config));
   const polite = isPolitePeer(deps.localUserId, deps.remoteUserId);
-  const bounds = RESTART_BOUNDS[deps.cadence ?? 'duo'];
+  const cadence = deps.cadence ?? 'duo';
+  const bounds = RESTART_BOUNDS[cadence];
   const codecEfficiency = deps.videoCodecEfficiency ?? pageCodecEfficiency;
 
   const transport = deps.transport ?? browserIceTransport();
@@ -397,7 +399,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     restartTimer = schedule(() => {
       restartTimer = null;
       void sendRestart().catch(() => undefined);
-    }, lastChance ? 0 : restartBackoffMs(restartAttempt, (deps.random ?? Math.random)(), deps.cadence ?? 'duo'));
+    }, lastChance ? 0 : restartBackoffMs(restartAttempt, (deps.random ?? Math.random)(), cadence));
   };
 
   pc.onicecandidate = (event) => {
