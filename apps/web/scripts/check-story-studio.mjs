@@ -120,8 +120,7 @@ const twoFrames = (page) =>
 
 /** Le rebond d'une scène ajoutée ou de la capsule (#25401) se lit à son
  * terme : mesurée en vol, une tuile n'a pas encore sa taille. */
-const settledMotion = (page) =>
-  page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'), undefined, { timeout: 4000 }).catch(() => undefined);
+const settledMotion = (page) => auRepos(page, { selecteur: '*', timeout: 4000 });
 
 const readBox = async (page, selector) => {
   await auRepos(page);

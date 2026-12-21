@@ -117,11 +117,11 @@ export function StudioPendingCancel({ lang, pending }: { readonly lang: Interfac
 export function StudioPendingBand(props: {
   readonly lang: InterfaceLanguage;
   readonly online: boolean;
-  readonly pending: Pick<StudioPendingSend, 'awaitingNetwork' | 'sending' | 'cancel'>;
+  readonly pending: Pick<StudioPendingSend, 'awaitingNetwork' | 'sending'>;
   readonly unsent?: { readonly discard: () => void } | null;
   readonly volatile?: boolean;
 }) {
-  const { awaitingNetwork, sending, cancel } = props.pending;
+  const { awaitingNetwork, sending } = props.pending;
   const cancellable = awaitingNetwork || sending;
   const unsent = cancellable ? null : (props.unsent ?? null);
   if (unsent !== null) {
