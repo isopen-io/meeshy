@@ -407,6 +407,7 @@ describe('la proposition en attente', () => {
     expect(host.querySelector('[data-gameseasons-reject-reason]')).toBeNull();
     await mounter.click(host.querySelector('[data-gameseasons-reject="p1"]'));
     expect(calls(spy, 'POST', '/proposals/p1/reject')).toHaveLength(0);
+    expect(document.querySelector<HTMLTextAreaElement>('[data-admin-confirm] [data-admin-motive]')?.maxLength).toBe(280);
     mounter.type(document, '[data-admin-confirm] [data-admin-motive]', 'hors sujet');
     await mounter.click(document.querySelector('[data-admin-confirm] [data-admin-action="confirm"]'));
     expect(calls(spy, 'POST', '/proposals/p1/reject')[0]?.body).toEqual({ reason: 'hors sujet' });
