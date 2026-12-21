@@ -97,7 +97,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
 
     func test_callPills_keepTheSemanticGreen_notTheAccent() throws {
         let call = try source(Self.views + "ConversationLayers/ConversationHeaderCallButton.swift")
-        XCTAssertTrue(call.contains(".meeshyGlass(in: Capsule(), tint: MeeshyColors.success"),
+        XCTAssertTrue(call.contains(".meeshyGlass(in: Capsule(), tone: .theme, tint: MeeshyColors.success"),
                       "la pastille d'un appel en cours est du verre du kit teinté du vert sémantique")
         XCTAssertTrue(call.contains("CallHeaderDurationLabel()"), "la puce « revenir à l'appel » garde sa durée (§104)")
     }
@@ -123,7 +123,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
 
     func test_searchResultsBanner_isKitGlass_andStaysOutOfTheTouch() throws {
         let row = try source(Self.views + "ConversationView+MessageRow.swift")
-        XCTAssertTrue(row.contains(".meeshyGlass(in: Capsule())"), "le bandeau de résultats est du verre du kit, non interactif")
+        XCTAssertTrue(row.contains(".meeshyGlass(in: Capsule(), tone: .theme)"), "le bandeau de résultats est du verre du kit, non interactif")
         XCTAssertTrue(row.contains(".allowsHitTesting(false)"), "le bandeau laisse passer le toucher vers les bulles filtrées")
     }
 
@@ -169,7 +169,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         let overlay = try source(Self.views + "Bubble/BubbleReactionsOverlay.swift")
         XCTAssertTrue(overlay.contains(".frame(width: Self.chipDiameter, height: Self.chipDiameter)"),
                       "le disque est dimensionné par la constante que la loi de pose lit")
-        XCTAssertTrue(overlay.contains(".meeshyGlass(in: Circle(), tint: accent"), "le disque est du verre du kit teinté à l'accent")
+        XCTAssertTrue(overlay.contains(".meeshyGlass(in: Circle(), tone: .theme, tint: accent"), "le disque est du verre du kit teinté à l'accent")
         XCTAssertFalse(overlay.contains(".spring("), "la comète atterrit par la recette celebrate")
         XCTAssertFalse(overlay.contains(".easeOut("), "le tremblement s'amortit par un jeton")
     }
@@ -205,7 +205,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
 
     func test_daySeparator_isNonInteractiveKitGlass_withoutHardcodedIndigo() throws {
         let separator = try source(Self.views + "Bubble/MessageDaySeparator.swift")
-        XCTAssertTrue(separator.contains(".meeshyGlass(in: Capsule())"))
+        XCTAssertTrue(separator.contains(".meeshyGlass(in: Capsule(), tone: .theme)"))
         XCTAssertFalse(separator.contains("indigo"), "texte et liseré portent l'accent de la conversation")
     }
 
@@ -282,7 +282,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         let toolbar = try source(Self.components + "UniversalComposerBar+Toolbar.swift")
         guard let start = toolbar.range(of: "func foldButton(") else { return XCTFail("foldButton introuvable") }
         let fold = String(toolbar[start.lowerBound...].prefix(900))
-        XCTAssertTrue(fold.contains(".meeshyGlass(in: Circle(), isInteractive: true)"))
+        XCTAssertTrue(fold.contains(".meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)"))
         XCTAssertTrue(fold.contains(".buttonStyle(MeeshyGlassPressStyle())"))
         XCTAssertTrue(fold.contains("Image(systemName: fold.symbol)"))
     }

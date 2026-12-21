@@ -3,6 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { Glyph } from './glyph';
 import { PillAnnouncementBody, useShownPillAnnouncement } from './sync-pill-announcement';
+import { TypingPillBody, useTypingPillTarget } from './sync-pill-typing';
 import { outboxStore } from '@/lib/send/outbox-store';
 import { useOnline } from '@/lib/net/online';
 import { useRoute } from '@/lib/router';
@@ -10,6 +11,8 @@ import { nextSyncPillExpiry, resolveSyncPill, syncPillLabel } from '@/lib/view/s
 import { belowScreenTop } from '@/lib/view/safe-area';
 import { syncPillTop } from '@/lib/view/sync-pill-offset';
 import { pillAnnouncesOffline } from '@/lib/view/sync-pill-voice';
+import { showsCategory, type SyncPillCategory } from '@/lib/view/sync-pill-filter';
+import { useSyncPillPreferences } from '@/lib/view/sync-pill-preferences';
 
 /**
  * **LA PASTILLE DE SYNCHRONISATION** (#6080) — miroir `SyncPill` /
@@ -55,6 +58,13 @@ import { pillAnnouncesOffline } from '@/lib/view/sync-pill-voice';
  * sa couleur doit rester franche sur n'importe quel contenu.
  */
 
+/** La famille de chaque état de l'outbox : un échec ne se règle jamais muet (#25339). */
+const FAMILLE: Readonly<Record<'failed' | 'offline' | 'syncing', SyncPillCategory>> = {
+  failed: 'outboxFailure',
+  offline: 'network',
+  syncing: 'outbox',
+};
+
 const TEINTE = {
   failed: { fond: 'var(--color-error)', encre: 'var(--color-ios-on-brand)', glyphe: 'warningCircle' },
   offline: { fond: 'var(--color-warn)', encre: 'var(--color-ios-ink)', glyphe: 'warningCircle' },
@@ -62,6 +72,7 @@ const TEINTE = {
 } as const;
 
 export function SyncPill() {
+  const preferences = useSyncPillPreferences();
   const online = useOnline();
   const entries = useStore(outboxStore, (s) => s.entries);
   const [now, setNow] = useState(() => Date.now());
@@ -90,26 +101,37 @@ export function SyncPill() {
     return () => clearTimeout(t);
   }, [echeance]);
 
-  /* LES ANNONCES (#14147) — la batterie d'un Proche qui faiblit, d'un Sang qui s'éteint : elles défilent quand
-     la pastille n'a rien de PLUS URGENT à dire (un envoi échoué, la coupure qu'elle annonce), et passent devant
-     l'envoi en cours, qui reste visible dans le fil. La file vide, la pastille disparaît. */
-  const urgent = state.kind === 'failed' || (state.kind === 'offline' && pillAnnouncesOffline(routeKey));
-  const annonce = useShownPillAnnouncement({ suppressed: urgent });
+  /* LES RÉGLAGES (#25339) — chaque état appartient à une famille que l'utilisateur peut couper, sauf l'échec ; et sur
+     les routes qui peignent leur PROPRE carte hors ligne, la pastille ne double pas le mot (revue #7083, D-11,
+     `sync-pill-voice.ts`). */
+  const dit =
+    state.kind !== 'hidden'
+    && showsCategory(preferences, FAMILLE[state.kind])
+    && (state.kind !== 'offline' || pillAnnouncesOffline(routeKey));
+
+  /* L'ORDRE DE PAROLE (#14147, #25339) — une alerte d'un proche passe devant tout ; puis l'envoi échoué et la coupure
+     annoncée ; puis les annonces, qui défilent et cèdent ; puis la frappe d'une autre conversation ; l'envoi en cours,
+     visible aussi dans le fil, parle en dernier. */
+  const urgent = dit && (state.kind === 'failed' || state.kind === 'offline');
+  const annonce = useShownPillAnnouncement({ suppressed: urgent, preferences });
+  const frappe = useTypingPillTarget(preferences);
+  const pose = { top: belowScreenTop(top) };
   if (annonce !== null) {
     return (
-      <div className="sync-pill pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={{ top: belowScreenTop(top) }} role="status" aria-live="polite">
+      <div className="sync-pill pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={pose} role="status" aria-live="polite">
         <PillAnnouncementBody announcement={annonce} />
       </div>
     );
   }
+  if (frappe !== null && !urgent) {
+    return (
+      <div className="sync-pill pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={pose} role="status" aria-live="polite">
+        <TypingPillBody target={frappe} />
+      </div>
+    );
+  }
 
-  if (state.kind === 'hidden') return null;
-  /* UNE SEULE VOIX POUR L'ÉTAT RÉSEAU (revue #7083, D-11) — sur les routes qui
-     peignent leur PROPRE carte hors ligne, la pastille disait le même mot au
-     même pixel, à demi recouvert. La loi et ses raisons vivent dans
-     `sync-pill-voice.ts` ; `failed` et `syncing` ne se taisent jamais, ils
-     parlent de l'outbox et aucun écran ne les double. */
-  if (state.kind === 'offline' && !pillAnnouncesOffline(routeKey)) return null;
+  if (!dit) return null;
 
   const teinte = TEINTE[state.kind];
 
