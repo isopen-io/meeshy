@@ -558,6 +558,44 @@ final class MessagePieceTargetTests: XCTestCase {
                        "la feuille système ne reçoit plus la seule légende")
     }
 
+    // MARK: - #25346 — le « Partager » de la feuille d'envoi emporte ce que le lecteur LIT
+
+    func test_sendSheetShareOut_translatedTextMessage_sharesTheDisplayedTranslation() {
+        let message = captioned([], "Hello")
+        XCTAssertEqual(MessageExitTransport.sendSheetShareOut(for: message, displayedText: "Bonjour", piece: nil, sharesAlone: true),
+                       .text("Bonjour"), "un lecteur qui lit « Bonjour » partage « Bonjour », jamais l'original")
+    }
+
+    func test_sendSheetShareOut_translatedCaption_travelsWithTheFile() throws {
+        let message = captioned([photo("p1")], "Hello")
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.sendSheetShareOut(
+            for: message, displayedText: "Bonjour", piece: nil, sharesAlone: true)))
+        XCTAssertEqual(shared.request.attachmentId, "p1")
+        XCTAssertEqual(shared.caption, "Bonjour", "la légende d'un média part dans la langue où la bulle l'affiche")
+    }
+
+    func test_sendSheetShareOut_targetedPiece_sharesTheFileWithoutTheMessageText() throws {
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.sendSheetShareOut(
+            for: lotOfFive, displayedText: "Bonjour", piece: "v4", sharesAlone: true)))
+        XCTAssertEqual(shared.request.attachmentId, "v4")
+        XCTAssertNil(shared.caption, "une pièce choisie dans un lot part seule")
+    }
+
+    func test_sendSheetShareOut_severalMessages_leavesTheSheetToItsOwnText() {
+        XCTAssertNil(MessageExitTransport.sendSheetShareOut(for: captioned([], "Hello"), displayedText: "Bonjour",
+                                                            piece: nil, sharesAlone: false))
+    }
+
+    func test_sendSheet_sharesTheDisplayedText_throughTheLaw() throws {
+        let sheets = try source("Meeshy/Features/Main/Views/ConversationView+Forward.swift")
+        XCTAssertTrue(sheets.contains("MessageExitTransport.sendSheetShareOut("),
+                      "la feuille d'envoi lit la loi, elle ne trie plus le texte hors du partage")
+        XCTAssertTrue(sheets.contains("displayedText: MessageExitTransport.displayedText(message, in: viewModel)"),
+                      "le texte partagé est celui que la bulle affiche (Prisme)")
+        XCTAssertFalse(sheets.contains("case .media = payload"),
+                       "un message texte ne retombe plus sur le texte original de la feuille")
+    }
+
     // MARK: - #25188 — UN média offre les mêmes actions, sous les mêmes noms, partout
 
     private func everyOffer() -> MediaPieceActionLaw.Offers {
