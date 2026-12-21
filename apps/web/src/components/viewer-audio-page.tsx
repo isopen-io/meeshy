@@ -70,6 +70,8 @@ export type ViewerAudioPageProps = {
   readonly deps?: ConversationsDeps;
   /** « Transcrire » a un effet pour ce vocal (#10700) — absent ⇒ offert. */
   readonly transcribable?: boolean;
+  /** La colonne d'actions flotte au bord de fin de la scène (#21668) : la page lui laisse sa marge. */
+  readonly railClearance?: boolean;
 };
 
 const WAVE_BARS = 48;
@@ -80,6 +82,7 @@ const POSITION_DATA = { 'data-viewer-audio-position': '' } as const;
 const COLUMN_MAX_PX = 560;
 const TRANSPORT_COLUMNS = 'minmax(0,1fr) auto auto auto minmax(0,1fr)';
 const TRANSCRIPT_MAX_PX = 168;
+const RAIL_CLEARANCE = 'calc(0.5rem + 2.75rem + 0.5rem)';
 
 const KARAOKE_STYLE: Readonly<Record<KaraokeTone, CSSProperties>> = {
   idle: { opacity: 0.85 },
@@ -108,6 +111,7 @@ export default function ViewerAudioPage({
   onPlayingChange,
   deps,
   transcribable = true,
+  railClearance = false,
 }: ViewerAudioPageProps) {
   const [explored, setExplored] = useState<string | undefined>(displayLanguage);
   const onDemand = useAudioOnDemand({ attachment: received, fallbackLanguage, readerLanguages: languages, transcribable, ...(deps !== undefined ? { deps } : {}) });
@@ -283,8 +287,9 @@ export default function ViewerAudioPage({
       ref={rootRef}
       data-viewer-audio={attachment.id}
       data-viewer-audio-status={status}
+      {...(railClearance ? { 'data-viewer-audio-clears-rail': '' } : {})}
       className="flex size-full flex-col items-center overflow-y-auto bg-media-backdrop text-on-media"
-      style={{ padding: '16px 16px 24px' }}
+      style={{ padding: '16px 16px 24px', ...(railClearance ? { paddingInlineEnd: RAIL_CLEARANCE } : {}) }}
     >
       <audio
         key={`${track.url}${loudness.remountKey}`}
