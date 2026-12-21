@@ -463,7 +463,7 @@ export class CallEventsHandler {
       return;
     }
     this.callCancellationPushSentAt.set(callId, Date.now());
-    await sendNeverJoinedCancellationPushes({ prisma: this.prisma, pushService: this.pushService }, { callId, conversationId, endedBy: endedEvent.endedBy });
+    await sendNeverJoinedCancellationPushes({ prisma: this.prisma, pushService: this.pushService }, { callId, conversationId, endedBy: endedEvent.endedBy, reason: endedEvent.reason });
   }
 
   private buildRingingTimeoutHandler(io: SocketIOServer, callId: string): () => Promise<void> {

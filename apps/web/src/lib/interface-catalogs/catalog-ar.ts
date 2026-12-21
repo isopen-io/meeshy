@@ -879,7 +879,7 @@ const ar = {
   'story.viewer.repost': 'إعادة نشر',
   'story.viewer.repostOf': 'أُعيد نشره من @{handle}',
   'story.action.views': 'المشاهدات',
-  'story.action.share': 'إرسال',
+  'story.action.share': 'مشاركة',
   'story.action.save': 'حفظ',
   'story.action.bookmark': 'المفضلة',
   'story.viewer.fullscreen.enter': 'ملء الشاشة',

@@ -164,6 +164,18 @@ describe('AdminLensModerationPanel', () => {
     expect(calls.filter((call) => call.method === 'POST').map((call) => call.path)).toEqual(['/api/v1/packs/lens/givre/restore', '/api/v1/packs/lens/brume/restore']);
   });
 
+  test('une file illisible se dit dans l’état d’erreur du kit, et « Réessayer » la relit (#25402)', async () => {
+    let failing = true;
+    const { calls, deps } = gateway((request) => (failing && request.path.endsWith('/pending') ? { ok: false, error: 'HTTP_503' } as ApiResult<unknown> : undefined));
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-admin-error] [data-admin-retry]') !== null);
+    failing = false;
+    const before = calls.filter((call) => call.path.endsWith('/pending')).length;
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-retry]'));
+    await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
+    expect(calls.filter((call) => call.path.endsWith('/pending')).length).toBeGreaterThan(before);
+  });
+
   test('les textes existent dans les quatre langues de l’administration', () => {
     const source = [...lensModerationTextKeysOf('fr')].sort();
     for (const language of ['en', 'es', 'pt'] as const) expect([...lensModerationTextKeysOf(language)].sort()).toEqual(source);

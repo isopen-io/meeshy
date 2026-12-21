@@ -913,7 +913,7 @@ const fr = {
   'story.viewer.repost': 'Republication',
   'story.viewer.repostOf': 'Republication de @{handle}',
   'story.action.views': 'Vues',
-  'story.action.share': 'Envoyer',
+  'story.action.share': 'Partager',
   'story.action.save': 'Enregistrer',
   'story.action.bookmark': 'Favori',
   'story.viewer.fullscreen.enter': 'Plein écran',
