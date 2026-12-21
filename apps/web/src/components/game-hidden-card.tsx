@@ -6,7 +6,8 @@ import { useOnline } from '@/lib/net/online';
 import { gameText } from '@/lib/view/game-copy';
 import { Link } from '@/routes/route-table';
 
-import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_ON_WARM, GameCard } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * LE JEU MASQUÉ (#9481) — ce qui remplace le jeu sur cet appareil quand la
@@ -34,16 +35,7 @@ export function GameHiddenCard({ show = () => setGameHidden(false), online }: { 
       <p className="text-caption" style={{ color: GAME_INK_2 }}>
         {gameText('game.settings.hidden.card')} {gameText('game.settings.hidden.reopen_note')}
       </p>
-      <button
-        type="button"
-        data-game-show=""
-        disabled={!connected}
-        onClick={reveal}
-        className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-        style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-      >
-        {gameText('game.settings.hidden.show')}
-      </button>
+      <MeeshyButton kind="glass" tint={GAME_BRAND} title={gameText('game.settings.hidden.show')} disabled={!connected} onPress={reveal} data={{ 'data-game-show': '' }} />
       {connected ? null : (
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
           {gameText('game.offline.action')}

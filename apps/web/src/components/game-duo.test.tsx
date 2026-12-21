@@ -160,7 +160,8 @@ describe('les autres états', () => {
 
   test('hors ligne : les gestes sont suspendus et l’écran le dit', async () => {
     const host = await mount(<GameDuo {...props({ duo: duo(NONE), online: false })} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-duo-invite]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-duo-invite]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-duo-invite]')?.getAttribute('data-kind')).toBe('glass');
     expect(host.textContent).toContain('Hors ligne');
   });
 

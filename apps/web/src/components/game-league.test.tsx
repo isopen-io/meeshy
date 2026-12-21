@@ -162,11 +162,13 @@ describe('le nom choisi est FERMÉ tant que la modération ne l’est pas (confo
     expect(host.querySelector('#game-league-pseudonym') === null).toBe(true);
     expect(host.querySelector('[data-game-pseudonym-submit]') === null).toBe(true);
     expect(host.querySelector('[data-game-league-leave]') === null).toBe(false);
+    expect(host.querySelector('[data-game-league-leave]')?.getAttribute('data-kind')).toBe('text');
   });
 
   test('hors ligne, rejoindre reste suspendu', async () => {
     const host = await mount(<GameLeague {...asking} online={false} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-pseudonym-submit]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('data-kind')).toBe('glass');
   });
 });
 
@@ -204,7 +206,8 @@ describe('le consentement et le pseudonyme (nom choisi ouvert)', () => {
 
   test('hors ligne : le geste est suspendu et le dit', async () => {
     const host = await mount(<GameLeague {...asking} online={false} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-pseudonym-submit]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('data-kind')).toBe('glass');
     expect(host.textContent).toContain('Hors ligne');
   });
 

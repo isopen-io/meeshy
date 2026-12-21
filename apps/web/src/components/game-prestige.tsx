@@ -13,7 +13,8 @@ import { starDetail } from '@/lib/view/game-detail';
 
 import { GameBird } from './game/game-bird';
 import { PrestigeScene } from './game/prestige-scene';
-import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM, GameCard } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_WARM, GameCard } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 import { GameFactChips, GameRequirementLine, GameTouch, type GameFactChip } from './game-touch';
 
 /**
@@ -159,33 +160,29 @@ export function GamePrestige({ level, score, prestige, online, pending, error, o
                 <li>{gameText('game.prestige.confirm.access')}</li>
                 <li>{gameText('game.prestige.confirm.consent')}</li>
               </ul>
-              <button
-                type="button"
-                data-game-prestige-confirm-go=""
-                disabled={!online || pending}
-                aria-busy={pending}
-                onClick={pass}
-                className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-                style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-              >
-                {gameText('game.prestige.go')}
-              </button>
-              <button type="button" data-game-prestige-confirm-stay="" onClick={() => setConfirming(false)} className="rounded-chip px-4 text-body font-semibold" style={{ minHeight: 44, color: GAME_INK_2 }}>
-                {gameText('game.prestige.stay')}
-              </button>
+              <MeeshyButton
+                kind="glass"
+                width="fill"
+                tint={GAME_WARM}
+                title={gameText('game.prestige.go')}
+                isPending={pending}
+                disabled={!online}
+                onPress={pass}
+                data={{ 'data-game-prestige-confirm-go': '' }}
+              />
+              <MeeshyButton kind="text" title={gameText('game.prestige.stay')} onPress={() => setConfirming(false)} data={{ 'data-game-prestige-confirm-stay': '' }} />
             </section>
           ) : (
             <>
-              <button
-                type="button"
-                data-game-prestige-go=""
+              <MeeshyButton
+                kind="glass"
+                width="fill"
+                tint={GAME_WARM}
+                title={gameText('game.prestige.go')}
                 disabled={!online || pending}
-                onClick={() => setConfirming(true)}
-                className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-                style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-              >
-                {gameText('game.prestige.go')}
-              </button>
+                onPress={() => setConfirming(true)}
+                data={{ 'data-game-prestige-go': '' }}
+              />
               <p className="text-caption" style={{ color: GAME_INK_2 }}>
                 {gameText('game.prestige.confirm.keeps')}
               </p>

@@ -5,7 +5,8 @@ import { DUO_MIN_LEVEL } from '@meeshy/shared/utils/game/duo';
 
 import { formatCount, gameText, missionTitle, pointsLabel } from '@/lib/view/game-copy';
 
-import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM, GameCard } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 import { GameRequirementLine } from './game-touch';
 
 /**
@@ -43,20 +44,8 @@ function Bar({ value, target, tint }: { readonly value: number; readonly target:
   );
 }
 
-function Action({ marker, onClick, disabled, busy, tint, children }: { readonly marker: string; readonly onClick: () => void; readonly disabled: boolean; readonly busy: boolean; readonly tint: string; readonly children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      {...{ [marker]: '' }}
-      disabled={disabled || busy}
-      aria-busy={busy}
-      onClick={onClick}
-      className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-      style={{ minHeight: 44, backgroundColor: tint, color: GAME_ON_WARM }}
-    >
-      {children}
-    </button>
-  );
+function Action({ marker, onClick, disabled, busy, tint, children }: { readonly marker: `data-${string}`; readonly onClick: () => void; readonly disabled: boolean; readonly busy: boolean; readonly tint: string; readonly children: string }) {
+  return <MeeshyButton kind="glass" tint={tint} title={children} isPending={busy} disabled={disabled} onPress={onClick} data={{ [marker]: '' }} />;
 }
 
 function Quiet({ marker, onClick, disabled, children }: { readonly marker: string; readonly onClick: () => void; readonly disabled: boolean; readonly children: React.ReactNode }) {

@@ -9,6 +9,7 @@ import { gemDetail, playerDetail } from '@/lib/view/game-detail';
 
 import { CHOSEN_PSEUDONYM_OPEN, GameLeagueConsent, PseudonymField } from './game-league-consent';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard, GameChip } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 import { LeagueGem } from './game/league-gem';
 import { GameRequirementLine, GameTouch } from './game-touch';
 import { Trophy } from './game/trophy';
@@ -268,17 +269,15 @@ export function GameLeague(props: GameLeagueProps) {
             onSubmit={onPseudonym}
           />
         ) : null}
-        <button
-          type="button"
-          data-game-league-leave=""
-          disabled={!online || consent.pending}
-          aria-busy={consent.pending}
-          onClick={() => onConsent(false)}
-          className="rounded-chip px-4 text-body font-semibold disabled:opacity-60"
-          style={{ minHeight: 44, color: GAME_ERROR }}
-        >
-          {gameText('game.league.consent.leave')}
-        </button>
+        <MeeshyButton
+          kind="text"
+          isDestructive
+          title={gameText('game.league.consent.leave')}
+          isPending={consent.pending}
+          disabled={!online}
+          onPress={() => onConsent(false)}
+          data={{ 'data-game-league-leave': '' }}
+        />
         {consent.error === undefined ? null : (
           <p role="alert" className="text-caption" style={{ color: GAME_ERROR }}>
             {consent.error}

@@ -110,6 +110,8 @@ describe('la proposition au niveau 100', () => {
     const host = await mount(<GamePrestige {...props(undefined, 1, { onPass: () => (passes += 1) })} />);
     await click(host.querySelector('[data-game-prestige-go]'));
     expect(host.querySelector('[data-game-prestige-confirm-stay]')?.textContent).toContain('Continuer à briller');
+    expect(host.querySelector('[data-game-prestige-confirm-stay]')?.getAttribute('data-kind')).toBe('text');
+    expect(host.querySelector('[data-game-prestige-confirm-go]')?.getAttribute('data-kind')).toBe('glass');
     await click(host.querySelector('[data-game-prestige-confirm-stay]'));
     expect(passes).toBe(0);
     expect(host.querySelector('[data-game-prestige-confirm]')).toBeNull();
@@ -117,7 +119,8 @@ describe('la proposition au niveau 100', () => {
 
   test('hors ligne : on ne passe pas, et l’écran le dit', async () => {
     const host = await mount(<GamePrestige {...props(undefined, 1, { online: false })} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-prestige-go]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-prestige-go]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-prestige-go]')?.getAttribute('data-kind')).toBe('glass');
     expect(host.textContent).toContain('Hors ligne');
   });
 

@@ -32,7 +32,8 @@ describe('la carte « jeu masqué »', () => {
 
   test('hors ligne : le bouton est suspendu et la carte le dit', async () => {
     const host = await mount(<GameHiddenCard online={false} show={async () => ({ status: 'saved' })} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-show]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-show]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-show]')?.getAttribute('data-kind')).toBe('glass');
     expect(host.textContent).toContain('connexion');
   });
 
