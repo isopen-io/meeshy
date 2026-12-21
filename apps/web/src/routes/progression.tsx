@@ -98,7 +98,7 @@ export function ProgressionBody({
       {hidden ? <GameHiddenCard /> : playing ? (guide ?? null) : <MascotCoach moment={mascotMoment(progress, mascotEvent)} />}
       <ul data-progression-concepts="" className={ROW_GAP}>
         {shownConcepts(progress, hidden).map((concept, index) => (
-          <li key={concept} {...(entering ? { 'data-game-enter': '', style: { '--game-enter-index': Math.min(index, 8) } as CSSProperties } : {})}>
+          <li key={concept} {...(entering ? { 'data-game-enter': '', style: { '--game-enter-index': Math.min(index, 10) } as CSSProperties } : {})}>
             <ConceptCard concept={conceptView(concept, view, clock, { hub: true })} view={view} />
           </li>
         ))}
