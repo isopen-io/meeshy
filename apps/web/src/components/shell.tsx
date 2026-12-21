@@ -11,7 +11,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { conversationPreviewStore } from '@/lib/notifications/conversation-preview';
-import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
+import { inAppBannerStore } from '@/lib/notifications/in-app-banner-store';
 import { skipLinkLabel } from '@/lib/skip-link';
 import { contentFlowReturnArmed } from '@/lib/view/content-flow-armed';
 import { departureNoticeArmed, subscribeDepartureNotice } from '@/lib/view/departure-notice';
