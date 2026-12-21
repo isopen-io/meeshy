@@ -137,3 +137,82 @@ final class QuotedReferenceFactoryTests: XCTestCase {
         XCTAssertEqual(reference.attachmentId, "p1")
     }
 }
+
+/// #25302 — répondre à une carte de position pose, au-dessus du champ, un repère
+/// et ce que la carte dit du lieu : son nom et son adresse, sinon le nom qu'elle
+/// a trouvé, sinon « Position ». Jamais des coordonnées, jamais une ligne vide.
+@MainActor
+final class QuotedPlaceLinesTests: XCTestCase {
+
+    private let flore = SharedPlace(latitude: 48.854, longitude: 2.333, name: "Café de Flore",
+                                    address: "172 Bd Saint-Germain, Paris")
+
+    private func quoted(location: SharedPlace? = nil, attachments: [MessageAttachment] = []) -> Message {
+        Message(id: "q1", conversationId: "000000000000000000000091", content: "",
+                attachments: attachments, senderName: "Bob", isMe: false, location: location)
+    }
+
+    func test_quotedPlace_messageLocation_isThePlaceOfTheCard() {
+        XCTAssertEqual(BubbleLocationLines.quotedPlace(of: quoted(location: flore), isProtected: false), flore)
+    }
+
+    func test_quotedPlace_locationAttachment_isThePlaceOfTheAttachmentCard() {
+        let pin = MessageAttachment(id: "a1", originalName: "Gare de Lyon", mimeType: "application/x-location",
+                                    latitude: 48.844, longitude: 2.374)
+        let place = BubbleLocationLines.quotedPlace(of: quoted(attachments: [pin]), isProtected: false)
+        XCTAssertEqual(place, SharedPlace(latitude: 48.844, longitude: 2.374, name: "Gare de Lyon"))
+    }
+
+    func test_quotedPlace_protectedMessage_showsNoPlace() {
+        XCTAssertNil(BubbleLocationLines.quotedPlace(of: quoted(location: flore), isProtected: true))
+    }
+
+    func test_quotedPlace_messageWithoutPlace_isNil() {
+        XCTAssertNil(BubbleLocationLines.quotedPlace(of: quoted(), isProtected: false))
+        XCTAssertNil(BubbleLocationLines.quotedPlace(of: nil, isProtected: false))
+    }
+
+    func test_quoted_withNameAndAddress_saysTheNameThenTheAddress() {
+        XCTAssertEqual(BubbleLocationLines.quoted(flore, found: nil),
+                       .init(title: "Café de Flore", subtitle: "172 Bd Saint-Germain, Paris"))
+    }
+
+    func test_quoted_withAnAddressOnly_saysTheAddress() {
+        let place = SharedPlace(latitude: 48.8, longitude: 2.3, address: "10 rue de Rivoli, Paris")
+        XCTAssertEqual(BubbleLocationLines.quoted(place, found: "Le Marais, Paris"),
+                       .init(title: "10 rue de Rivoli, Paris", subtitle: nil))
+    }
+
+    func test_quoted_withoutNameNorAddress_saysWhatTheCardFound() {
+        let place = SharedPlace(latitude: 48.8, longitude: 2.3, name: " ", address: "")
+        XCTAssertEqual(BubbleLocationLines.quoted(place, found: "Le Marais, Paris"),
+                       .init(title: "Le Marais, Paris", subtitle: nil))
+    }
+
+    func test_quoted_nothingKnown_saysPosition_neverCoordinates() {
+        let place = SharedPlace(latitude: 48.85341, longitude: 2.3488)
+        let lines = BubbleLocationLines.quoted(place, found: nil)
+        XCTAssertEqual(lines, .init(title: MediaKindLabel.name(.location), subtitle: nil))
+        XCTAssertFalse(lines.title.isEmpty)
+        XCTAssertFalse(lines.title.contains("48"), "aucune coordonnée brute")
+    }
+
+    func test_quoted_liveShare_saysTheSameLinesAsAFixedPlace() {
+        let live = SharedPlace(latitude: flore.latitude, longitude: flore.longitude, name: flore.name,
+                               address: flore.address, live: SharedPlaceLive(durationMinutes: 60))
+        XCTAssertEqual(BubbleLocationLines.quotedPlace(of: quoted(location: live), isProtected: false), live)
+        XCTAssertEqual(BubbleLocationLines.quoted(live, found: nil), BubbleLocationLines.quoted(flore, found: nil))
+    }
+
+    func test_composerBanner_drawsThePinAndTheLinesOfTheQuotedPlace() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let banner = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/ConversationView+ComposerBanners.swift"),
+            encoding: .utf8))
+        XCTAssertTrue(banner.contains("BubbleLocationLines.quotedPlace(of: quoted, isProtected: reply.quotedMediaIsProtected)"),
+                      "le bandeau lit le lieu du message cité, jamais celui d'un message protégé")
+        XCTAssertTrue(banner.contains("LocationPlaceNamer.knownName(at:"),
+                      "le nom trouvé est celui que la carte a déjà résolu, sans nouvelle demande")
+    }
+}
