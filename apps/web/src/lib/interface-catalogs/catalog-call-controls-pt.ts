@@ -49,6 +49,7 @@ const pt = {
   'callControls.error.alreadyIn': '{name} já está na chamada',
   'callControls.error.full': 'A chamada está cheia',
   'callControls.error.rateLimited': 'Tentativas demais: tente novamente em instantes',
+  'callControls.error.call': 'Ocorreu um problema durante a chamada',
   'callControls.error.unavailable': 'Não foi possível verificar: tente novamente em instantes',
   'callControls.error.denied': 'Você não tem esse direito nesta chamada',
   'callControls.error.notActive': 'A chamada não está mais ativa',

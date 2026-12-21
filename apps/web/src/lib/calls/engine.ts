@@ -1,4 +1,5 @@
 import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
+import { classerErreurAppel } from '@meeshy/shared/types/call-join-refusal';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
@@ -801,8 +802,14 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ERROR: {
         const error = decodeError(payload);
         const call = read();
-        if (error === null || call === null || error.callId !== call.callId) return;
-        if (call.phase.kind === 'outgoing' || call.phase.kind === 'connecting') finish('failed', error.code);
+        if (error === null || call === null || call.phase.kind === 'ended') return;
+        if (error.callId !== null && error.callId !== call.callId) return;
+        const attributed = error.callId === call.callId;
+        const disposition = classerErreurAppel(error.code, call.phase.kind === 'reconnecting');
+        if (disposition === 'ignorer') return;
+        if (disposition === 'fin' && attributed && call.callId !== null) finish('remote');
+        else if (disposition === 'fatale' && attributed && (call.phase.kind === 'outgoing' || call.phase.kind === 'connecting')) finish('failed', error.code);
+        else if (call.phase.kind !== 'incoming') showNotice(controlState.notices, { kind: 'call-error', code: error.code });
         return;
       }
       case SERVER_EVENTS.CALL_MEDIA_TOGGLED: {
