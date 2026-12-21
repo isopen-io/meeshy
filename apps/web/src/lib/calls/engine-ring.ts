@@ -1,5 +1,3 @@
-import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
-
 import type { DecodedInitiated, DecodedPerson, decodeAck } from './call-decode';
 import { markNegotiating, createTelemetry } from './call-analytics';
 import { isCallLive, type ActiveCall, type CallStoreApi, type WaitingCall } from './call-store';
@@ -32,6 +30,8 @@ export type EngineRingDeps = {
   readonly emit: (event: string, payload: unknown) => void;
   readonly resetToIdle: () => void;
   readonly leaveServer: () => void;
+  /** Le refus d'un appel : une dette `call:end` `rejected`, rejouée à la reconnexion (#24468). */
+  readonly refuse: (callId: string) => void;
   /** `quiet` : l'échec ne finit pas l'appel et ne dit rien (le média d'une sonnerie, #24457). */
   readonly acquire: (video: boolean, facing: 'user', quiet?: boolean) => Promise<MediaStream | null>;
   readonly releaseStale: (stream: MediaStream) => void;
@@ -58,7 +58,7 @@ export type EngineRing = {
 };
 
 export function createEngineRing(ctx: EngineRingDeps): EngineRing {
-  const { deps, store, read, write, update, session, request } = ctx;
+  const { deps, store, read, write, update, session } = ctx;
   let timer: unknown = null;
   const stopTimer = (): void => {
     if (timer !== null) deps.cancel(timer);
@@ -85,7 +85,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     const title = event.isGroup ? (event.conversationTitle ?? event.initiator.name) : event.initiator.name;
     if (isCallLive(current)) {
       const waiting = store.getState().waiting;
-      if (waiting !== null && waiting.callId !== event.callId) void request(CLIENT_EVENTS.CALL_END, { callId: event.callId, reason: 'rejected' });
+      if (waiting !== null && waiting.callId !== event.callId) ctx.refuse(event.callId);
       if (waiting === null) {
         const next: WaitingCall = { callId: event.callId, conversationId: event.conversationId, media: event.media, callerName: event.initiator.name, callerAvatar: event.initiator.avatar, callerKey: event.initiator.userId, isGroup: event.isGroup, title };
         store.setState({ waiting: next });
@@ -129,7 +129,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     if (stream !== null && token !== ctx.generation()) ctx.releaseStale(stream);
     if (token !== ctx.generation()) return;
     if (stream === null) {
-      void request(CLIENT_EVENTS.CALL_END, { callId, reason: 'rejected' });
+      ctx.refuse(callId);
       return;
     }
     const muted = options?.micMuted === true;
@@ -145,7 +145,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
   const decline = (): void => {
     const call = read();
     if (call === null || call.callId === null) return;
-    void request(CLIENT_EVENTS.CALL_END, { callId: call.callId, reason: 'rejected' });
+    ctx.refuse(call.callId);
     ctx.resetToIdle();
   };
 
@@ -170,7 +170,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     const waiting = store.getState().waiting;
     if (waiting === null) return;
     store.setState({ waiting: null });
-    void request(CLIENT_EVENTS.CALL_END, { callId: waiting.callId, reason: 'rejected' });
+    ctx.refuse(waiting.callId);
   };
 
   return { incoming, accept, decline, answerWaiting, declineWaiting, stopTimer, holds: warm.holds, heldStream: warm.heldStream };

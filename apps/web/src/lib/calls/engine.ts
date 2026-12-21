@@ -915,6 +915,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     emit,
     resetToIdle,
     leaveServer,
+    refuse: (callId) => void departures.pay(callId, CLIENT_EVENTS.CALL_END, 'rejected'),
     acquire,
     releaseStale,
     requestJoin,
