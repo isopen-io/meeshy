@@ -437,7 +437,7 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertTrue(try source("UniversalComposerBar+OneLine.swift").contains("var restsCompact: Bool { ComposerRestLaw.isAtRest("))
         let trailing = try source("ComposerSendButton.swift")
         XCTAssertTrue(trailing.contains("ComposerStickerDisc(symbol:"))
-        XCTAssertTrue(trailing.contains(".adaptiveLiquidGlass(in: Circle(), interactive: true)"))
+        XCTAssertTrue(trailing.contains(".meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)"))
         XCTAssertTrue(trailing.contains("MeeshyControlSize.tapTarget"), "la cible reste de 44 pt")
     }
 

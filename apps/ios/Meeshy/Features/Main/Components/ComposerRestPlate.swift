@@ -1,7 +1,7 @@
 import SwiftUI
 import MeeshyUI
 
-/// **La barre de saisie se fait petite au repos** (#25386, directive porteur du 2026-12-21) : sans focus, sans
+/// **La barre de saisie se fait petite au repos** (#25386, directive porteur) : sans focus, sans
 /// contenu, sans prise, sans panneau ni bandeau, elle n'est plus qu'un champ compact au centre, flanqué de deux
 /// boutons ronds qui flottent — (+) à gauche, le sticker à droite. Au focus, la plaque de verre paraît sous eux et
 /// les rassemble en UN composant, sur toute la largeur.
@@ -50,7 +50,7 @@ struct ComposerRestPlate<S: Shape>: ViewModifier {
             .frame(maxWidth: ComposerRestLaw.plateWidth(available: available, atRest: atRest))
             .background {
                 shape.fill(Color.clear)
-                    .adaptiveLiquidGlass(in: shape, tint: tint)
+                    .meeshyGlass(in: shape, tone: .theme, tint: tint)
                     .opacity(atRest ? 0 : 1)
                     .allowsHitTesting(false)
             }

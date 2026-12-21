@@ -164,9 +164,9 @@ struct ComposerStickerDisc: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
-            .foregroundColor(tint)
+            .foregroundStyle(tint)
             .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
-            .adaptiveLiquidGlass(in: Circle(), interactive: true)
+            .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
             .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
             .contentShape(Rectangle())
             .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
