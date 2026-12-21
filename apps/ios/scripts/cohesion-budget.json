@@ -51,7 +51,7 @@
     "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageViewsConsumptionCard.swift::MessageViewsConsumptionCard.body": 169,
     "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageViewsDetailView.swift::MessageViewsDetailView.viewsSentContent": 106,
     "apps/ios/Meeshy/Features/Main/Components/MessageOverlayMenu.swift::MessageOverlayMenu.body": 145,
-    "apps/ios/Meeshy/Features/Main/Components/MiniAudioPlayerBar.swift::MiniAudioPlayerBar.content": 110,
+    "apps/ios/Meeshy/Features/Main/Components/MiniAudioPlayerBar.swift::MiniAudioPlayerBar.content": 109,
     "apps/ios/Meeshy/Features/Main/Components/StatusBubbleOverlay.swift::StatusBubbleOverlay.body": 81,
     "apps/ios/Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift::UniversalComposerBar.expandedComposer": 108,
     "apps/ios/Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift::BackgroundTransitionCoordinator.enterBackground": 112,

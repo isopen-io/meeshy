@@ -249,7 +249,7 @@ extension PostDetailView {
                             attachment: repostAudio,
                             context: .feedPost,
                             accentColor: repost.authorColor,
-                            transcription: nil,
+                            onFullscreen: { audioFullscreen = .fromRepostAudio(repost, attachmentId: repostAudio.id, audioUrl: audioUrl) },
                             availability: availability,
                             onDownload: onDownload,
                             externalPlayer: external,

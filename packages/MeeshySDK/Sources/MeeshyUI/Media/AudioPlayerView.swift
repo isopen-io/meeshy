@@ -482,7 +482,7 @@ public struct AudioPlayerView: View {
 
             if let heading = kindPresentation.heading {
                 AudioKindHeading(heading: heading, accent: accent, isDark: isDark,
-                                 onOpenFullscreen: kindPresentation.ornaments.titleOpensFullscreen ? openFullscreen : nil)
+                                 onOpenFullscreen: fullscreenDoor == .title ? openFullscreen : nil)
                     .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
                     .padding(.top, chromePlan.showsCardBackground ? MeeshySpacing.sm : MeeshySpacing.xs)
             }
@@ -572,6 +572,18 @@ public struct AudioPlayerView: View {
             onOpenFullscreen: openFullscreen,
             belowClearance: belowClearance
         )
+    }
+
+    /// La porte visible vers le plein écran (#21831) : le pourcentage quand il s'écrit, sinon le titre d'un fichier
+    /// son ; jamais les deux à la fois.
+    private var fullscreenDoor: AudioFullscreenDoor {
+        let written = AudioProgressRingRecipe.writtenPercent(
+            availability: availability, isLoading: player.isLoading, isLive: displayedProgress.isLive,
+            percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration),
+            showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing)
+        return AudioProgressRingRecipe.fullscreenDoor(
+            titleCanOpen: kindPresentation.ornaments.titleOpensFullscreen, percentIsWritten: written != nil,
+            hasFullscreen: onFullscreen != nil, inFullscreen: false)
     }
 
     /// L'ouverture du plein écran, une seule fermeture pour ses deux portes : le pourcentage sous l'anneau et le titre

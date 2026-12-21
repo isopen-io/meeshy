@@ -174,4 +174,28 @@ struct AudioWaveformChipsTests {
         #expect(control.contains("haptic: .none"), "l'hôte joue l'haptique, le bouton ne la double pas")
         #expect(!control.contains("LinearGradient"), "plus de disque dégradé maison")
     }
+
+    @Test("en plein écran, le pourcentage est lu comme une VALEUR : ni bouton, ni tu à VoiceOver (#21831)")
+    func percentBadge_inFullscreen_isReadAsAValue() throws {
+        let chips = try source("Sources/MeeshyUI/Media/AudioWaveformChips.swift")
+        let start = try #require(chips.range(of: "struct AudioProgressPercentBadge"))
+        let badge = String(chips[start.lowerBound...])
+        #expect(badge.contains("percentIsInteractive(inFullscreen: inFullscreen, hasFullscreen: onOpenFullscreen != nil)"),
+                "le bouton n'existe que hors plein écran")
+        #expect(badge.contains(".accessibilityLabel(String(localized: \"media.audio.playback\""), "nommé « Lecture »")
+        #expect(badge.contains(".accessibilityValue(AudioWaveformChipLaw.percentText(percent, locale: locale))"),
+                "sa valeur est le pourcentage écrit")
+        #expect(!badge.contains(".accessibilityHidden("), "le pourcentage du plein écran se lit, il ne se tait pas")
+    }
+
+    @Test("une seule porte visible vers le plein écran : le titre n'ouvre que tant que le pourcentage se tait (#21831)")
+    func player_mountsOneFullscreenDoorAtATime() throws {
+        let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")
+        #expect(player.contains("onOpenFullscreen: fullscreenDoor == .title ? openFullscreen : nil"),
+                "le titre suit la loi de la porte, jamais la seule forme")
+        #expect(player.contains("AudioProgressRingRecipe.fullscreenDoor("))
+        #expect(player.contains("AudioProgressRingRecipe.writtenPercent("),
+                "l'hôte lit le pourcentage ÉCRIT par la même loi que la commande")
+    }
 }
+
