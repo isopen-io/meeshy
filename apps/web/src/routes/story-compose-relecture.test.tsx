@@ -1,14 +1,21 @@
 import { act } from 'react';
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
 import { memoryDeviceRecords } from '@/lib/send/send-queue';
 import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
 import { createStudioOutbox } from '@/lib/stories/studio-outbox';
 import { VIEWER_ID, flush, harness, mount, onePageSnapshot, publishButton, registerStudioBench, selectFile, typeText, unmountAll } from '@/test-support/story-studio-bench';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { stubGlobal } from '@/test-support/global-patch';
 
 isolateInterfaceLanguage();
 registerStudioBench();
+
+let rendreEnLigne: () => void = () => undefined;
+afterEach(() => {
+  rendreEnLigne();
+  rendreEnLigne = () => undefined;
+});
 
 const click = (element: Element | null) => {
   if (element === null) throw new Error('élément absent');
@@ -20,7 +27,7 @@ const classes = (element: Element | null): readonly string[] => (element?.getAtt
 const AWAITING = 'En attente du réseau…';
 
 async function armedOffline() {
-  Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+  rendreEnLigne = stubGlobal(window.navigator, 'onLine', false);
   const el = mount(harness({}).deps);
   typeText(el, 'Écrit dans le métro');
   click(el.querySelector('[data-story-option="edit:exit"]'));
