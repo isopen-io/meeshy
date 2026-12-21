@@ -4,9 +4,12 @@ import { useState } from 'react';
 import { PACK_DOMAINS, type PackDomain } from '@meeshy/shared/types/content-pack';
 import type { PackRegistryOverride } from '@meeshy/shared/types/pack-registry-override';
 
-import { AdminSkeleton } from '@/components/admin/states';
+import { AdminButton } from '@/components/admin/button';
+import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
+import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { formOfRow, patchOfForm, type RegistryForm } from '@/lib/admin/packs-registry-form';
-import { registryDomainText, registryFailureText, registryText } from '@/lib/admin/packs-registry-texts';
+import { registryDomainText, registryFailureText, registryText, type RegistryTextKey } from '@/lib/admin/packs-registry-texts';
 import {
   ADMIN_PACKS_REGISTRY_QUERY_KEY,
   loadPacksRegistry,
@@ -19,6 +22,7 @@ import {
 import type { AdminDeps } from '@/lib/api/admin';
 import { apiDeps } from '@/lib/api/deps';
 import type { AdminLanguage } from '@/lib/i18n-admin-catalog';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
  * **LE REGISTRE DES PACKS, BLOC DU BARÈME** (W17, #11323) — publier, retirer,
@@ -32,6 +36,11 @@ import type { AdminLanguage } from '@/lib/i18n-admin-catalog';
  *
  * La modération d'un pack COMMUNAUTAIRE garde ses routes de revue par domaine :
  * hors de ce bloc (S20 ne la porte pas).
+ *
+ * **LE DESTRUCTIF SE CONFIRME, DERRIÈRE ⋯** (#25534) : « Publier » et
+ * « Modifier » restent en clair ; « Retirer » et « Revenir au dépôt » vivent
+ * dans le ⋯ de la ligne et ouvrent la feuille de confirmation du kit — rien ne
+ * part avant « Confirmer ».
  */
 const INK2 = 'var(--color-ios-ink-2)';
 
@@ -103,12 +112,10 @@ function RegistryEditor({
         </p>
       ) : null}
       <div className="flex gap-2">
-        <button type="submit" disabled={busy} className="min-h-11 rounded-full px-4 font-semibold" style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--color-ios-on-brand)' }}>
+        <AdminButton type="submit" tone="primary" busy={busy}>
           {registryText(language, 'save')}
-        </button>
-        <button type="button" onClick={onCancel} className="min-h-11 rounded-full px-4" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
-          {registryText(language, 'cancel')}
-        </button>
+        </AdminButton>
+        <AdminButton onClick={onCancel}>{registryText(language, 'cancel')}</AdminButton>
       </div>
     </form>
   );
@@ -116,7 +123,21 @@ function RegistryEditor({
 
 type Gesture = { readonly key: string; readonly failure: RegistryFailure | null };
 
-export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonly language: AdminLanguage; readonly deps: AdminDeps; readonly auditHref: string | null }) {
+type Confirming = { readonly kind: 'withdraw' | 'reset'; readonly row: RegistryRow };
+
+type Announce = (message: string, tone?: AnnouncementTone) => void;
+
+export function AdminPacksRegistryPanel({
+  language,
+  deps,
+  auditHref,
+  onAnnounce,
+}: {
+  readonly language: AdminLanguage;
+  readonly deps: AdminDeps;
+  readonly auditHref: string | null;
+  readonly onAnnounce: Announce;
+}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ADMIN_PACKS_REGISTRY_QUERY_KEY,
@@ -130,6 +151,7 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
 
   const keyOf = (row: RegistryRow): string => `${row.domain}:${row.slug}`;
 
@@ -140,11 +162,12 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
   const reload = (): Promise<void> => queryClient.invalidateQueries({ queryKey: ADMIN_PACKS_REGISTRY_QUERY_KEY });
 
   /* Une réponse écrite remplace sa ligne ; un retour au dépôt relit le registre ; une révision périmée aussi. */
-  const settle = async (row: RegistryRow, run: () => Promise<{ readonly ok: true; readonly row?: RegistryRow } | { readonly ok: false; readonly failure: RegistryFailure }>): Promise<void> => {
+  const settle = async (row: RegistryRow, done: RegistryTextKey, run: () => Promise<{ readonly ok: true; readonly row?: RegistryRow } | { readonly ok: false; readonly failure: RegistryFailure }>): Promise<void> => {
     const key = keyOf(row);
     setBusy(key);
     const outcome = await run();
     setBusy(null);
+    setConfirming(null);
     if (!outcome.ok) {
       setGesture({ key, failure: outcome.failure });
       if (outcome.failure === 'conflict') await reload();
@@ -152,32 +175,35 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
     }
     setGesture(null);
     setEditing(null);
+    onAnnounce(registryText(language, done));
     if (outcome.row === undefined) await reload();
     else replace(outcome.row);
   };
 
-  const update = (row: RegistryRow, patch: PackRegistryOverride): Promise<void> =>
-    settle(row, async () => {
+  const update = (row: RegistryRow, patch: PackRegistryOverride, done: RegistryTextKey): Promise<void> =>
+    settle(row, done, async () => {
       const result = await updatePackRegistry(deps, { domain: row.domain, slug: row.slug, expectedRevision: row.revision, patch });
       return result.ok ? { ok: true, row: result.data } : { ok: false, failure: registryFailureOf(result) };
     });
 
   const reset = (row: RegistryRow): Promise<void> =>
-    settle(row, async () => {
+    settle(row, 'done.reset', async () => {
       const result = await resetPackRegistry(deps, { domain: row.domain, slug: row.slug, expectedRevision: row.revision });
       return result.ok ? { ok: true } : { ok: false, failure: registryFailureOf(result) };
     });
 
+  const rareGestures = (row: RegistryRow): readonly AdminOverflowItem[] => [
+    ...(row.effective.hidden
+      ? []
+      : [{ id: 'withdraw', label: registryText(language, 'withdraw'), tone: 'danger' as const, glyph: 'eyeSlash' as const, data: { 'data-packs-registry-withdraw': keyOf(row) }, onSelect: () => setConfirming({ kind: 'withdraw', row }) }]),
+    ...(row.overridden
+      ? [{ id: 'reset', label: registryText(language, 'reset'), tone: 'danger' as const, glyph: 'arrowClockwise' as const, data: { 'data-packs-registry-reset': keyOf(row) }, onSelect: () => setConfirming({ kind: 'reset', row }) }]
+      : []),
+  ];
+
   if (query.isPending) return <AdminSkeleton rows={4} language={language} />;
   if (query.isError) {
-    return (
-      <div role="alert" data-packs-registry-error className="grid gap-2">
-        <p>{registryText(language, 'load.failed')}</p>
-        <button type="button" onClick={() => void query.refetch()} className="min-h-11 justify-self-start rounded-full px-4" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
-          {registryText(language, 'retry')}
-        </button>
-      </div>
-    );
+    return <AdminErrorState language={language} message={registryText(language, 'load.failed')} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
   }
 
   const rows = query.data;
@@ -214,28 +240,18 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
                       </p>
                     )}
                     {editing === key ? (
-                      <RegistryEditor language={language} row={row} busy={busy === key} onSave={(patch) => void update(row, patch)} onCancel={() => setEditing(null)} />
+                      <RegistryEditor language={language} row={row} busy={busy === key} onSave={(patch) => void update(row, patch, 'done.updated')} onCancel={() => setEditing(null)} />
                     ) : (
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          data-packs-registry-toggle={key}
-                          disabled={busy === key}
-                          aria-busy={busy === key}
-                          onClick={() => void update(row, { hidden: !row.effective.hidden })}
-                          className="min-h-11 rounded-full px-4 font-semibold"
-                          style={{ backgroundColor: 'var(--color-ios-fill)' }}
-                        >
-                          {registryText(language, row.effective.hidden ? 'publish' : 'withdraw')}
-                        </button>
-                        <button type="button" data-packs-registry-edit={key} onClick={() => setEditing(key)} className="min-h-11 rounded-full px-4" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
-                          {registryText(language, 'edit')}
-                        </button>
-                        {row.overridden ? (
-                          <button type="button" data-packs-registry-reset={key} disabled={busy === key} onClick={() => void reset(row)} className="min-h-11 rounded-full px-4" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
-                            {registryText(language, 'reset')}
-                          </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {row.effective.hidden ? (
+                          <AdminButton tone="primary" busy={busy === key} data={{ 'data-packs-registry-toggle': key }} onClick={() => void update(row, { hidden: false }, 'done.published')}>
+                            {registryText(language, 'publish')}
+                          </AdminButton>
                         ) : null}
+                        <AdminButton data={{ 'data-packs-registry-edit': key }} onClick={() => setEditing(key)}>
+                          {registryText(language, 'edit')}
+                        </AdminButton>
+                        <AdminOverflowMenu language={language} label={registryText(language, 'more', { slug: row.slug })} title={row.slug} disabled={busy === key} anchor={key} items={rareGestures(row)} />
                       </div>
                     )}
                   </li>
@@ -244,11 +260,23 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
           </ul>
         </section>
       ))}
+      {confirming === null ? null : (
+        <AdminConfirmSheet
+          language={language}
+          title={registryText(language, `confirm.${confirming.kind}.title`, { slug: confirming.row.slug })}
+          body={registryText(language, `confirm.${confirming.kind}.body`)}
+          confirmLabel={registryText(language, confirming.kind)}
+          tone="danger"
+          busy={busy === keyOf(confirming.row)}
+          onConfirm={() => void (confirming.kind === 'withdraw' ? update(confirming.row, { hidden: true }, 'done.withdrawn') : reset(confirming.row))}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
     </div>
   );
 }
 
-export default function AdminPacksRegistryBlock({ language, auditHref }: { readonly language: AdminLanguage; readonly auditHref: string | null }) {
+export default function AdminPacksRegistryBlock({ language, auditHref, onAnnounce }: { readonly language: AdminLanguage; readonly auditHref: string | null; readonly onAnnounce: Announce }) {
   return (
     <section aria-labelledby="packs-registry-title" className="grid gap-4" data-admin-packs-registry-block>
       <div className="grid gap-1">
@@ -259,7 +287,7 @@ export default function AdminPacksRegistryBlock({ language, auditHref }: { reado
           {registryText(language, 'hint')}
         </p>
       </div>
-      <AdminPacksRegistryPanel language={language} deps={apiDeps} auditHref={auditHref} />
+      <AdminPacksRegistryPanel language={language} deps={apiDeps} auditHref={auditHref} onAnnounce={onAnnounce} />
     </section>
   );
 }

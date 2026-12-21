@@ -141,6 +141,34 @@ describe('StoryComposeScreen — une publication en cours se retrouve après un 
     expect(await stores.outbox.load(VIEWER_ID)).toBeNull();
   });
 
+  test('ÉCHOUÉE, rechargée HORS LIGNE : la même plaque dit la publication non envoyée ET l’absence de réseau, une seule fois (#25509)', async () => {
+    const stores = device();
+    const before = harness({ ...stores, postsStatus: () => 500 });
+    const first = mount(before.deps, 'POST');
+    selectFile(first, 'visual', image());
+    await flush(() => publishButton(first)?.disabled === false);
+    act(() => publishButton(first)!.click());
+    await flush(() => before.posts.length === 1);
+    await flush();
+    unmountAll();
+
+    goOffline();
+    const after = harness(stores);
+    const el = mount(after.deps, 'POST');
+    await flush(() => el.querySelector('[data-studio-unsent]') !== null);
+    const band = el.querySelector('[data-studio-unsent]');
+    expect(band?.hasAttribute('data-studio-offline')).toBe(true);
+    expect(band?.textContent).toContain('Publication non envoyée');
+    expect(band?.textContent).toContain('hors ligne');
+    expect(el.querySelectorAll('[data-studio-offline]')).toHaveLength(1);
+    expect(band?.querySelector('[data-studio-unsent-discard]')).not.toBeNull();
+
+    act(() => goOnline());
+    await flush();
+    expect(el.querySelector('[data-studio-unsent]')?.hasAttribute('data-studio-offline')).toBe(false);
+    expect(el.querySelector('[data-studio-unsent]')?.textContent).not.toContain('hors ligne');
+  });
+
   test('un appareil qui refuse de garder les médias (navigation privée) : le studio marche, et le DIT', async () => {
     const refusing: DeviceRecords = { load: async () => undefined, save: () => Promise.reject(new DOMException('plein', 'QuotaExceededError')) };
     const bench = harness({ outbox: createStudioOutbox(refusing), uploadsHold: () => true });

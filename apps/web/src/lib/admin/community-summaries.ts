@@ -59,13 +59,10 @@ export function communitySummaryOf(
       };
     case 'conversations':
       return {
-        values: [v('admin.community.stat.conversations', formatCount(fiche.conversationCount, language))],
+        values: [],
         sentence: seesConversations ? null : t('admin.community.card.conversationsRestricted'),
       };
     case 'members':
-      return {
-        values: [v('admin.community.stat.members', formatCount(fiche.activeMemberCount, language)), v('admin.community.stat.left', formatCount(fiche.leftMemberCount, language))],
-        sentence: null,
-      };
+      return { values: [], sentence: null };
   }
 }

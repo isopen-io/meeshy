@@ -6,13 +6,14 @@ import { useMemo, useRef } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { FeedPostCard } from '@/components/feed-post-card';
-import { Glyph } from '@/components/glyph';
+import { Glyph, GlyphSvg } from '@/components/glyph';
+import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { apiDeps } from '@/lib/api/deps';
 import { hashtagInfiniteOptions, normalizeHashtag, type HashtagPage } from '@/lib/api/hashtag-posts';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
-import { returnToOrigin } from '@/lib/view/header-back';
+import { leaveToOrigin, returnToOrigin } from '@/lib/view/header-back';
 import { useMinute } from '@/lib/view/use-minute';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
@@ -25,7 +26,7 @@ import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useReaderLanguages } from '@/lib/view/use-reader';
-import { Link } from '@/routes/route-table';
+import { href, Link } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
 import { translate } from '@/lib/i18n-catalog';
@@ -110,11 +111,7 @@ export default function HashtagScreen() {
         ) : page.isError ? (
           <HashtagError online={online} onRetry={() => void page.refetch()} isPending={page.isFetching} />
         ) : models.length === 0 ? (
-          <div className="grid flex-1 content-center justify-items-center gap-2 px-8 text-center">
-            <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-              {translate(currentInterfaceLanguage(), 'hashtag.empty.title', { tag: canonical })}
-            </p>
-          </div>
+          <HashtagEmpty tag={canonical} />
         ) : (
           <ul className="flex flex-col gap-3">
             {models.map((model, index) => (
@@ -160,6 +157,23 @@ export function HashtagError({ online, onRetry, isPending = false }: { readonly 
         kind={online ? 'error' : 'offline'}
         title={translate(language, online ? 'hashtag.error' : 'common.offline')}
         primary={{ title: translate(language, 'common.retry'), perform: onRetry, isPending }}
+      />
+    </div>
+  );
+}
+
+/** Rien sous ce mot-clé : le bloc du kit, comme l'erreur et le hors-ligne (#21866) ; « Retour » en sort, un vide n'est pas un cul-de-sac. */
+const leaveHashtag = (): void => leaveToOrigin(href('feed'));
+
+export function HashtagEmpty({ tag }: { readonly tag: string }) {
+  const language = currentInterfaceLanguage();
+  return (
+    <div className="grid flex-1 content-center">
+      <MeeshyStateBlock
+        kind="empty"
+        title={translate(language, 'hashtag.empty.title', { tag })}
+        glyph={<GlyphSvg glyph={FEED_GLYPHS.hash} size={28} />}
+        secondary={{ title: translate(language, 'common.back'), perform: leaveHashtag }}
       />
     </div>
   );

@@ -466,7 +466,14 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
           </div>
         ) : null}
         <div className="pointer-events-auto">
-          <FeedActionsRow postId={model.id} stats={model.stats} viewer={model.viewer} tone="onDark" {...hostsOf(hosts, model)} />
+          <FeedActionsRow
+            postId={model.id}
+            stats={model.stats}
+            viewer={model.viewer}
+            tone="onDark"
+            {...hostsOf(hosts, model)}
+            {...(hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model) } : {})}
+          />
         </div>
       </div>
     </div>

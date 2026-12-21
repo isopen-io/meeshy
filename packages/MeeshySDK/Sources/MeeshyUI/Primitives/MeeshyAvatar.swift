@@ -295,7 +295,11 @@ public struct MeeshyAvatar: View {
     }
 
     @State private var tapScale: CGFloat = 1.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
     @Environment(\.avatarCircleLevels) private var circleLevels
     /// Toucher la pastille de cercle ouvre le lien avec la personne (« Notre cercle »), quand l'app le sait.
     @Environment(\.avatarCircleTap) private var circleTap
@@ -312,7 +316,7 @@ public struct MeeshyAvatar: View {
         guard !reduceMotion else { return .opacity }
         return .asymmetric(
             insertion: AnyTransition.scale(scale: 0.2).combined(with: .opacity)
-                .animation(.spring(response: 0.42, dampingFraction: 0.45).delay(0.12)),
+                .animation(MeeshyMotion.animation(.morph, reduce: false)?.delay(0.12)),
             removal: AnyTransition.scale(scale: 0.1).combined(with: .opacity)
                 .animation(.easeIn(duration: 0.18))
         )
@@ -473,7 +477,7 @@ public struct MeeshyAvatar: View {
     }
 
     private func performTap(tapStory: (() -> Void)?) {
-        withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) { tapScale = 0.9 }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { tapScale = 0.9 }
         if let tapStory { tapStory(); return }
         if let onTap { onTap(); return }
         if let onViewProfile { onViewProfile(); return }
@@ -510,11 +514,10 @@ public struct MeeshyAvatar: View {
         )
         .overlay { presenceBadge }
         .overlay { circleBadge }
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.5),
-                   value: shownPresence?.transitionKey)
+        .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: shownPresence?.transitionKey)
         .adaptiveOnChange(of: shownPresence?.transitionKey) { _, _ in presenceChanged = true }
         .scaleEffect(tapScale)
-        .settling($tapScale, to: 1.0, after: .milliseconds(100), animation: .spring(response: 0.2, dampingFraction: 0.6))
+        .settling($tapScale, to: 1.0, after: .milliseconds(100), animation: MeeshyMotion.animation(.morph, reduce: reduceMotion))
 
         let tappable = Group {
             if hasTapHandler(tapStory: tapStory) {

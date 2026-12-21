@@ -10,23 +10,17 @@ import { StudioChip } from './story-compose-parts';
 
 /**
  * **CE QUI RÈGLE UN MÉDIA, OÙ QU'IL SOIT** (#8518) — le calque se règle dans
- * sa plaque d'édition, le fond dans le Cadre ; le filtre et le texte
- * alternatif y sont les MÊMES contrôles, écrits une fois (deux champs écrits
+ * sa plaque d'édition, le fond dans le Cadre ; le texte alternatif y est le
+ * MÊME contrôle, écrit une fois, et le filtre ne vit plus que dans la plaque
+ * du calque — l'Effet visuel est la porte de la scène (deux champs écrits
  * côte à côte divergent au premier réglage — iOS l'a payé sur les légendes,
  * `ComposerObjectEditorView+Media.swift:88-92`).
  */
 
-/** `heading="plate"` : le titre d'une section du Cadre (capitales, encre pleine — l'encre
- * secondaire ne tient pas AA sur son verre, #6308). */
-export type StudioSectionHeading = 'editor' | 'plate';
-
-export function StudioSection({ label, heading = 'editor', children }: { readonly label: string; readonly heading?: StudioSectionHeading; readonly children: ReactNode }) {
+export function StudioSection({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className="flex flex-col gap-1">
-      <span
-        className={heading === 'plate' ? 'text-caption font-bold uppercase tracking-wide' : 'text-check font-semibold'}
-        style={{ color: heading === 'plate' ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-2)' }}
-      >
+      <span className="text-check font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
         {label}
       </span>
       <div className="flex flex-wrap gap-1">{children}</div>
@@ -54,15 +48,13 @@ export function StudioFilterSection({
   lang,
   filter,
   onFilter,
-  heading,
 }: {
   readonly lang: InterfaceLanguage;
   readonly filter: StoryFilterId | null;
   readonly onFilter: (filter: StoryFilterId | null) => void;
-  readonly heading?: StudioSectionHeading;
 }) {
   return (
-    <StudioSection label={translate(lang, 'story.studio.editor.filter')} {...(heading !== undefined ? { heading } : {})}>
+    <StudioSection label={translate(lang, 'story.studio.editor.filter')}>
       <StudioChip label={translate(lang, 'story.studio.editor.none')} pressed={filter === null} onPress={() => onFilter(null)} probe="filter:none" />
       {STORY_FILTERS.map((id) => (
         <StudioChip key={id} label={translate(lang, STUDIO_FILTER_KEYS[id])} pressed={filter === id} onPress={() => onFilter(id)} probe={`filter:${id}`}>

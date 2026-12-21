@@ -25,6 +25,7 @@ const click = (element: Element | null) => {
 const classes = (element: Element | null): readonly string[] => (element?.getAttribute('class') ?? '').split(/\s+/);
 
 const AWAITING = 'En attente du réseau…';
+const AWAITING_SHORT = 'En attente…';
 
 async function armedOffline() {
   rendreEnLigne = stubGlobal(window.navigator, 'onLine', false);
@@ -45,9 +46,10 @@ const audienceWord = (el: ParentNode) => {
 const liveStatus = (el: ParentNode) => [...el.querySelectorAll('[role="status"]')].map((node) => node.textContent ?? '').join('|');
 
 describe('armée hors ligne, Publier dit son état en entier', () => {
-  test('la puce d’audience se réduit à son icône, et Publier porte « En attente du réseau… » sans coupure', async () => {
+  test('la puce d’audience se réduit à son icône, et Publier porte « En attente… » sans coupure, l’état entier restant au statut (#25518)', async () => {
     const el = await armedOffline();
-    expect(publishButton(el)?.textContent).toBe(AWAITING);
+    expect(publishButton(el)?.textContent).toBe(AWAITING_SHORT);
+    expect(liveStatus(el)).toContain(AWAITING);
     expect(publishButton(el)?.querySelector('.truncate')).toBeNull();
     expect(classes(publishButton(el))).not.toContain('truncate');
     expect(classes(publishButton(el))).not.toContain('whitespace-nowrap');
@@ -133,6 +135,17 @@ describe('poser un son se voit', () => {
     expect(soundDoorBadge(el)).not.toBeNull();
     expect(soundDoorBadge(el)?.getAttribute('aria-hidden')).toBe('true');
     expect(soundDoorBadge(el)?.textContent).toBe('');
+  });
+
+  test('la porte Son DIT au lecteur d’écran qu’un son est posé (#25517)', async () => {
+    const el = mount(harness({}).deps);
+    const door = () => el.querySelector<HTMLInputElement>('input[data-door="sound"]')!;
+    const described = () => (door().getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(door().getAttribute('aria-label')).toBe('Ajouter un son');
+    expect(described()).toBe('');
+    selectFile(el, 'sound', new File([new Uint8Array([1, 2, 3])], 'son.m4a', { type: 'audio/mp4' }));
+    await flush(() => soundDoorBadge(el) !== null);
+    expect(described()).toBe('Son posé');
   });
 });
 

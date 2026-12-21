@@ -130,11 +130,15 @@ describe('CallScreen', () => {
     expect(html).not.toContain('Accepter');
   });
 
-  test('un appel sortant sans réponse se termine sur « Pas de réponse » et propose Réessayer', () => {
+  test('un appel sortant sans réponse se termine sur « Pas de réponse » sans Réessayer (iOS, #25523)', () => {
     const html = screen({ phase: { kind: 'ended', reason: 'missed', detail: null } });
     expect(html).toContain('Pas de réponse');
-    expect(html).toContain('Réessayer');
+    expect(html).not.toContain('Réessayer');
     expect(html).toContain('Fermer');
+  });
+
+  test('un appel sortant qui échoue propose Réessayer', () => {
+    expect(screen({ phase: { kind: 'ended', reason: 'failed', detail: null } })).toContain('Réessayer');
   });
 
   test('un appel raccroché ne propose PAS Réessayer', () => {

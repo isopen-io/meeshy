@@ -9,7 +9,7 @@ import { adminShareLinkKey } from '@/lib/api/admin-share-links';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRouter, navigate } from '@/lib/router';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectSummariesSilentOnStrip } from '@/test-support/admin-assertions';
 import { clearActions, offeredActions, openOverflow, overflowTrigger, reachAction } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
@@ -104,6 +104,11 @@ const openCard = async (host: ParentNode, id: string) => {
 const announcement = (host: ParentNode) => host.querySelector('[data-admin-announcement]')?.textContent ?? '';
 
 describe('la fiche — nommée, métadonnées interprétées', () => {
+  test('les cartes ne redisent aucun chiffre du bandeau (#25402)', async () => {
+    const host = await open(fakeServer());
+    expectSummariesSilentOnStrip(host);
+  });
+
   test('le titre, le créateur, l’état, l’usage : des mots, jamais un identifiant ni un ISO', async () => {
     const host = await open(fakeServer());
 
@@ -250,13 +255,15 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => new Promise<never>(() => undefined) as unknown as ApiResult<unknown> }));
 
     expect(host.querySelector('[data-admin-share-link-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Lien de partage');
   });
 
   test('404 : « ce lien n’existe plus », avec le retour à la liste — pas une panne', async () => {
     const host = await open(fakeServer({ read: () => ({ ok: false, status: 404, error: 'Lien de partage non trouvé' }) }));
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Ce lien n’existe plus');
-    expect(host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/share-links');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/share-links').length).toBeGreaterThan(0);
     expect(host.querySelector('[data-admin-error]')).toBeNull();
   });
 

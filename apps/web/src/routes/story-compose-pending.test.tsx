@@ -47,7 +47,7 @@ describe('StoryComposeScreen — la publication en attente se voit et se retire 
     act(() => publishButton(el)!.click());
     await flush();
     act(() => cancelButton(el)!.click());
-    expect(publishButton(el)?.textContent).not.toBe('En attente du réseau…');
+    expect(publishButton(el)?.textContent).not.toBe('En attente…');
     expect(cancelButton(el)).toBeNull();
 
     act(() => goOnline());
@@ -167,7 +167,7 @@ describe('le bandeau d’attente vit au socle et ne redit pas la capsule (#25401
     expect(cancel.closest('[data-story-socle-row]')).not.toBeNull();
     expect(cancel.closest('[data-story-socle-row]')?.querySelector('[data-publish-split]')).not.toBeNull();
     expect(el.querySelector('[data-story-studio-bottom] [data-glass-tone] [data-studio-cancel-send]')).toBeNull();
-    expect(publishButton(el)?.textContent).toBe('En attente du réseau…');
+    expect(publishButton(el)?.textContent).toBe('En attente…');
     expect(el.querySelector('[data-publish-split] [aria-busy="true"], [data-publish-split][aria-busy="true"]')).not.toBeNull();
     goOnline();
   });

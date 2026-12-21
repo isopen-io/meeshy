@@ -122,7 +122,6 @@ export function AdminTrackingLinksPanel({ language, deps = apiDeps, now = defaul
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.trackingLinks')}
-        subtitle={translateAdmin(language, 'admin.tracking.subtitle')}
         place={{ section: 'trackingLinks' }}
       />
       <AdminOfflineNotice language={language} />

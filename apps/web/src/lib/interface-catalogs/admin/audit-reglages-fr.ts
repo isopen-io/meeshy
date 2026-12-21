@@ -8,7 +8,6 @@
  */
 const f = {
   // ── Journal d’audit : l’écran ──────────────────────────────────────────────
-  'admin.audit.subtitle': 'Chaque geste d’administration et chaque lecture du privé laissent une trace.',
   'admin.audit.list.caption': 'Journal d’audit',
   'admin.audit.list.count': '{count} entrées',
   'admin.audit.list.empty': 'Aucune trace pour l’instant',
@@ -17,7 +16,7 @@ const f = {
   'admin.audit.list.onAdminGeneric': 'Actions d’un seul administrateur',
   'admin.audit.list.onSubject': 'Actions concernant {name}',
   'admin.audit.list.onSubjectGeneric': 'Actions concernant un seul membre',
-  'admin.audit.list.onReset': 'Voir toute la trace',
+  'admin.audit.list.onRemove': 'Retirer',
   'admin.audit.filter.family': 'Famille d’actions',
   'admin.audit.filter.entity': 'Élément concerné',
   'admin.audit.filter.period': 'Période',

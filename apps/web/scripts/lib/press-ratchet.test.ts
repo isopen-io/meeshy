@@ -101,8 +101,11 @@ const sourcesOfTree = () =>
  * Fusion de dev dans la passe du studio (#25401) : 642 et 10 remesurés sur l’arbre fusionné.
  * La passe Jeu et progression (#25400) : les gestes du guide, de la Flamme, du carnet, de la Ligue, des réglages et
  * des reprises passent au kit ou s'enfoncent à l'appui : 602 et 10 sur l'arbre fusionné avec dev (d8027f2697).
+ * La relecture de la console d'administration (#25402) : 594 et 10 sur l'arbre fusionné avec dev (feea4943370).
+ * Les restes de la console (#25534) : le registre des packs passe ses gestes au kit, 589 et 10 sur l'arbre fusionné
+ * avec dev (c362f6cf17b).
  */
-const PLAFOND = { mute: 602, durations: 10 } as const;
+const PLAFOND = { mute: 589, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

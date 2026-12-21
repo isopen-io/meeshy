@@ -11,6 +11,7 @@
  */
 const f = {
   'admin.conversation.subtitle': 'Le contenu des messages ne se lit que sous motif écrit, depuis la fiche.',
+  'admin.conversation.list.readQuestion': 'Peut-on lire les messages ?',
   'admin.conversation.search': 'Rechercher par titre ou identifiant',
   'admin.conversation.list.caption': 'Liste des conversations',
   'admin.conversation.list.empty': 'Aucune conversation',
@@ -36,7 +37,6 @@ const f = {
 
   'admin.conversation.fiche.loading': 'Chargement de la conversation',
   'admin.conversation.fiche.notFound': 'Cette conversation n’existe plus',
-  'admin.conversation.fiche.back': 'Retour aux conversations',
   'admin.conversation.fiche.configure': 'Configurer',
 
   'admin.conversation.stat.members': 'Membres actifs',

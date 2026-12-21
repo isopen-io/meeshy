@@ -8,8 +8,6 @@ import {
   contactEditOf,
   identityDraftOf,
   identityEditOf,
-  roleDraftOf,
-  roleEditOf,
   sectionIsDirty,
 } from './member-sections';
 
@@ -108,14 +106,3 @@ describe('contact — e-mail et téléphone', () => {
   });
 });
 
-describe('rôle et statut', () => {
-  test('seul ce qui change part — le rôle sans le statut', () => {
-    const m = membre();
-    expect(roleEditOf(m, { ...roleDraftOf(m), role: 'MODERATOR' })).toEqual({ role: 'MODERATOR' });
-  });
-
-  test('suspendre présente isActive:false', () => {
-    const m = membre();
-    expect(roleEditOf(m, { ...roleDraftOf(m), isActive: false })).toEqual({ isActive: false });
-  });
-});

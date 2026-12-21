@@ -269,10 +269,10 @@ describe('ce que chaque bouton ANNONCE et FAIT', () => {
     for (const bouton of host.querySelectorAll('[data-story-action]')) {
       expect(bouton.getAttribute('aria-label')?.length ?? 0).toBeGreaterThan(0);
       /* LA CIBLE EST CELLE DES PRIMITIVES COMMUNES (#8879) : 44 de cible
-         (`size-11`) autour d'un disque de verre de 40 (`viewer-disc`).
+         autour de la face de verre du kit, de 40 (`viewer-disc`, #21548).
          happy-dom ne calcule aucune feuille : le test prouve la STRUCTURE, le
          gate navigateur (`check-story-scene.mjs`) mesure les pixels rendus. */
-      expect(bouton.querySelector('.size-11 > .viewer-disc')).not.toBeNull();
+      expect(bouton.querySelector<HTMLElement>(':scope > .viewer-disc.kit-btn')?.style.getPropertyValue('--kit-btn-slack')).toBe('2px');
     }
   });
 
@@ -322,7 +322,7 @@ describe('ce que chaque bouton ANNONCE et FAIT', () => {
   test('le cœur POSÉ prend le rouge HORS SCHÉMA du SDK : la scène est sombre dans les deux schémas', async () => {
     const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS, pressed: { react: true } });
     const disque = host.querySelector<HTMLElement>('[data-story-action="react"] [data-viewer-disc]');
-    expect(disque?.style.color).toBe('var(--ios-error)');
+    expect(disque?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--ios-error)');
   });
 
   test('le rail masqué avec le chrome reste MONTÉ — il ne refait pas sa mise en page au relâchement', async () => {

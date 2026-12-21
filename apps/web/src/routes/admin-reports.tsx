@@ -1,5 +1,6 @@
 import { Suspense, lazy, useId, useState, type ReactNode } from 'react';
 
+import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
 import { AdminButton } from '@/components/admin/button';
@@ -36,11 +37,10 @@ import type { AdminOption } from '@/components/admin/list-toolbar';
 import { withReportClosed } from '@/lib/admin/report-acts';
 
 import type { AdminPage } from '@/lib/api/admin-page';
-import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { useLiveAnnouncer, type AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 import { AdminReportActBar } from './admin-report-acts';
 import { ReportPerson, ReportReasonBadge, ReportStatusBadge, ReportedElement } from './admin-report-parts';
-import { AdminGlyph } from '@/components/admin/admin-glyph';
 
 import { AdminReportsStats, REPORT_STATUS_COUNTS, useAdminReportStats } from './admin-reports-stats';
 
@@ -69,7 +69,7 @@ type ReportsPanelProps = {
   readonly language: AdminLanguage;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
-  readonly lens?: ReactNode;
+  readonly lens?: (onAnnounce: (message: string, tone?: AnnouncementTone) => void) => ReactNode;
 };
 
 const REPORT_TABS = ['reports', 'lens'] as const;
@@ -99,8 +99,9 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
 
   const [statsOpen, setStatsOpen] = useState(false);
   const stats = useAdminReportStats(deps).data;
+  const narrowed = Object.keys(list.state.filters).some((key) => key !== 'status') || list.state.ids.reportedEntityId !== undefined;
   const countOf = (status: string): { readonly count?: string } => {
-    if (stats === undefined) return {};
+    if (stats === undefined || narrowed) return {};
     const count = status === '' ? stats.total : REPORT_STATUS_COUNTS[status]?.(stats);
     return count === undefined ? {} : { count: formatCount(count, language) };
   };
@@ -165,10 +166,12 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
         title={translateAdmin(language, 'admin.nav.reports')}
         place={{ section: 'reports' }}
         actions={
-          <AdminButton popup="dialog" data={{ 'data-admin-reports-stats-open': '' }} onClick={() => setStatsOpen(true)}>
-            <AdminGlyph name="chartBar" size={16} />
-            {translateAdmin(language, 'admin.moderation.stats.open')}
-          </AdminButton>
+          onLens ? undefined : (
+            <AdminButton popup="dialog" data={{ 'data-admin-reports-stats-open': '' }} onClick={() => setStatsOpen(true)}>
+              <AdminGlyph name="chartBar" size={16} />
+              {translateAdmin(language, 'admin.moderation.stats.open')}
+            </AdminButton>
+          )
         }
       />
       {lens === undefined ? null : (
@@ -183,7 +186,7 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
       <AdminOfflineNotice language={language} />
       {onLens ? (
         <AdminTabPanel idBase={tabsBase} tab="lens">
-          {lens}
+          {lens(announcer.announce)}
         </AdminTabPanel>
       ) : null}
       {!onLens && scopedToEntity ? (
@@ -204,7 +207,7 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
         />
       ) : null}
       {onLens ? null : (
-          <AdminEntityList
+        <AdminEntityList
           language={language}
           section="reports"
           list={list}
@@ -247,9 +250,9 @@ export default function AdminReportsScreen() {
           language={language}
           {...(reach.can('canModerateContent')
             ? {
-                lens: (
+                lens: (onAnnounce: (message: string, tone?: AnnouncementTone) => void) => (
                   <Suspense fallback={<AdminSkeleton rows={3} />}>
-                    <LensModerationBlock language={language} />
+                    <LensModerationBlock language={language} onAnnounce={onAnnounce} />
                   </Suspense>
                 ),
               }

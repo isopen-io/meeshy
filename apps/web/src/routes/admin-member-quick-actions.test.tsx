@@ -13,7 +13,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { AdminMemberContactSection } from './admin-member-contact';
 import { AdminMemberQuickActions } from './admin-member-quick-actions';
-import { AdminMemberRoleSection } from './admin-member-role';
+import { AdminMemberQuickEdit } from './admin-member-quick-edit';
 
 /**
  * **LES ACTIONS EN UN CLIC** (#8289, demande porteur) — « Activer le compte »,
@@ -109,7 +109,7 @@ function Fiche({ initial, deps }: { readonly initial: AdminUserDetail; readonly 
     <>
       <AdminMemberQuickActions membre={m} language="fr" onAnnounce={(texte) => dites.push(texte)} deps={deps} />
       <AdminMemberContactSection membre={m} language="fr" onAnnounce={() => {}} deps={deps} />
-      <AdminMemberRoleSection membre={m} language="fr" onAnnounce={() => {}} onOpenBan={() => {}} deps={deps} />
+      <AdminMemberQuickEdit membre={m} language="fr" onAnnounce={() => {}} onOpenPassword={() => {}} onOpenBan={() => {}} deps={deps} />
     </>
   );
 }
@@ -182,8 +182,7 @@ describe('« Activer le compte » — actif ET sorti de `blocked`, en un geste',
 
     expect(host.querySelector('dialog')).toBeNull();
     expect(badge(host, 'email')).toBe('true');
-    expect(host.querySelector('#admin-member-active')?.getAttribute('aria-checked')).toBe('true');
-    expect(host.querySelector('[data-admin-section-save="role"]')?.hasAttribute('disabled')).toBe(true);
+    expect(host.querySelector('[data-admin-inline="active"]')?.textContent).toContain('Actif');
 
     await t.liberer();
     expect(t.appels.map((a) => a.body)).toEqual([{ isActive: true }, { emailVerified: true }]);

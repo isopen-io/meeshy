@@ -9,6 +9,7 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'Message content can only be read with a written reason, from the sheet.',
+  'admin.conversation.list.readQuestion': 'Can messages be read?',
   'admin.conversation.search': 'Search by title or identifier',
   'admin.conversation.list.caption': 'List of conversations',
   'admin.conversation.list.empty': 'No conversation',
@@ -34,7 +35,6 @@ const f = {
 
   'admin.conversation.fiche.loading': 'Loading the conversation',
   'admin.conversation.fiche.notFound': 'This conversation no longer exists',
-  'admin.conversation.fiche.back': 'Back to conversations',
   'admin.conversation.fiche.configure': 'Configure',
 
   'admin.conversation.stat.members': 'Active members',

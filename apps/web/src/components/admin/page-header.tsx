@@ -4,7 +4,7 @@ import { adminEntityOfSection, adminTrailOf, type AdminPlace, type AdminTrailSte
 import type { AdminTarget } from '@/lib/admin/admin-routes';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
-import { AdminGlyph } from './admin-glyph';
+import { AdminGlyph, AdminNoted } from './admin-glyph';
 import { AdminLink } from './entity-chip';
 import { INK, INK2 } from './tone';
 
@@ -30,6 +30,7 @@ export function AdminPageHeader({
   title,
   subtitle,
   place,
+  note,
   badges,
   actions,
 }: {
@@ -38,11 +39,12 @@ export function AdminPageHeader({
   readonly subtitle?: string;
   /** Où est l'écran — sa section, et `fiche` s'il montre un objet dont `title` est le nom. */
   readonly place?: AdminPlace;
+  readonly note?: { readonly question: string; readonly text: string };
   readonly badges?: ReactNode;
   readonly actions?: ReactNode;
 }) {
   const trail = place === undefined ? [] : adminTrailOf(place, place.object === null ? undefined : (place.object ?? title));
-  const entity = place?.fiche === true ? adminEntityOfSection(place.section) : null;
+  const entity = place?.fiche === true && place.object !== null ? adminEntityOfSection(place.section) : null;
   return (
     <header className="grid gap-3" data-admin-page-header>
       {trail.length === 0 ? null : (
@@ -65,13 +67,15 @@ export function AdminPageHeader({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <h1 data-admin-page-title className="min-w-0 hyphens-auto wrap-anywhere text-screen font-bold" style={{ color: INK }}>
-              {title}
-            </h1>
+            <AdminNoted inline question={note?.question ?? ''} text={note?.text}>
+              <h1 data-admin-page-title className="min-w-0 hyphens-auto wrap-anywhere text-screen font-bold" style={{ color: INK }}>
+                {title}
+              </h1>
+            </AdminNoted>
             {badges}
           </div>
           {subtitle === undefined ? null : (
-            <p className="text-body" style={{ color: INK2 }}>
+            <p data-admin-page-subtitle className="text-body" style={{ color: INK2 }}>
               {subtitle}
             </p>
           )}
