@@ -180,12 +180,12 @@ const ES: BloodBundleCopy = {
   },
   ghost: 'Entre vosotros, el modo fantasma no oculta nada, en ambos sentidos:',
   traces: {
-    delivery: 'los acuses de entrega',
-    read: 'los acuses de lectura',
+    delivery: 'las confirmaciones de entrega',
+    read: 'las confirmaciones de lectura',
     storyView: 'las vistas de historias',
     conversationPresence: 'la presencia en la conversación',
     activity: 'el indicador de escritura',
-    mediaConsumption: 'los medios consultados',
+    mediaConsumption: 'el contenido multimedia visto',
   },
   statements: [
     'Ocultar tu ubicación no la desactiva para {name}.',
@@ -236,7 +236,7 @@ const PT: BloodBundleCopy = {
     storyView: 'as visualizações de stories',
     conversationPresence: 'a presença na conversa',
     activity: 'o indicador de digitação',
-    mediaConsumption: 'as mídias consultadas',
+    mediaConsumption: 'as mídias vistas',
   },
   statements: [
     'Ocultar sua localização não a desativa para {name}.',
@@ -285,8 +285,8 @@ const DE: BloodBundleCopy = {
     delivery: 'Zustellbestätigungen',
     read: 'Lesebestätigungen',
     storyView: 'Story-Aufrufe',
-    conversationPresence: 'die Anwesenheit im Chat',
-    activity: 'die Tippanzeige',
+    conversationPresence: 'die Anwesenheit in der Unterhaltung',
+    activity: 'die Schreibanzeige',
     mediaConsumption: 'angesehene Medien',
   },
   statements: [
@@ -337,7 +337,7 @@ const IT: BloodBundleCopy = {
     read: 'le conferme di lettura',
     storyView: 'le visualizzazioni delle storie',
     conversationPresence: 'la presenza nella conversazione',
-    activity: "l'indicatore di scrittura",
+    activity: "l'indicatore di digitazione",
     mediaConsumption: 'i media consultati',
   },
   statements: [
@@ -384,8 +384,8 @@ const AR: BloodBundleCopy = {
   },
   ghost: 'بينكما، لا يُخفي وضع الشبح شيئًا، في الاتجاهين:',
   traces: {
-    delivery: 'إشعارات التسليم',
-    read: 'إشعارات القراءة',
+    delivery: 'إيصالات التسليم',
+    read: 'إيصالات القراءة',
     storyView: 'مشاهدات القصص',
     conversationPresence: 'الحضور في المحادثة',
     activity: 'مؤشر الكتابة',

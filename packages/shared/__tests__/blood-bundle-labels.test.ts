@@ -30,7 +30,7 @@ import { CONVERSATION_PREVIEW_LANGUAGES } from '../utils/conversation-preview-st
 
 const LABELS_SEAL = {
   version: '2026-12-21',
-  sha256: '490089eb4993b5f64e9d3d5c4473477e698c423f9ddb2ae26c0da3ea1e50ee16',
+  sha256: 'e8f31c551580a5001a572dfdc6499aad101b3d6f942941bc9d9ff65da9422027',
 } as const;
 
 const REPO = join(__dirname, '..', '..', '..');
@@ -178,6 +178,33 @@ describe('la copie servie à un lecteur', () => {
     expect(fillBloodBundleText('Avec {name}, liste du {date}', { name: 'Léo', date: '21/12/2026' })).toBe('Avec Léo, liste du 21/12/2026');
     expect(fillBloodBundleText('Avec {name}', { name: '{date}', date: 'jamais' })).toBe('Avec {date}');
     expect(fillBloodBundleText('Sans jeton', { name: 'Léo', date: 'x' })).toBe('Sans jeton');
+  });
+});
+
+const GHOST_SETTING_KEYS = {
+  delivery: 'settings.privacy.ghost.delivery',
+  read: 'settings.privacy.read_receipts',
+  storyView: 'settings.privacy.ghost.story_views',
+  conversationPresence: 'settings.privacy.ghost.conversation_presence',
+  activity: 'settings.privacy.typing_indicator',
+  mediaConsumption: 'settings.privacy.ghost.media_consumption',
+} as const;
+
+type IosCatalog = {
+  readonly strings: Readonly<Record<string, { readonly localizations?: Readonly<Record<string, { readonly stringUnit?: { readonly value?: string } }>> }>>;
+};
+
+describe('les six traces portent les mots des réglages du mode fantôme', () => {
+  const catalog = JSON.parse(readFileSync(join(REPO, 'apps/ios/Meeshy/Localizable.xcstrings'), 'utf8')) as IosCatalog;
+  const settingWord = (key: string, language: BloodBundleLanguage): string | undefined =>
+    catalog.strings[key]?.localizations?.[language === 'pt' ? 'pt-BR' : language]?.stringUnit?.value;
+
+  it.each(LANGUAGES)('%s : chaque trace reprend le libellé du réglage qu\'elle ne retient plus', (language) => {
+    const strangers = BLOOD_BUNDLE_UNHELD_TRACES.filter((kind) => {
+      const word = settingWord(GHOST_SETTING_KEYS[kind], language);
+      return word === undefined || !BLOOD_BUNDLE_LABELS[language].traces[kind].toLowerCase().includes(word.toLowerCase());
+    });
+    expect(strangers, 'la liste nomme une trace autrement que le réglage : la personne ne reconnaît pas ce qu\'elle a coupé').toEqual([]);
   });
 });
 
