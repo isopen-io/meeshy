@@ -148,3 +148,18 @@ final class ReelPageMotionAndAvatarTests: XCTestCase {
         XCTAssertEqual(page.components(separatedBy: "meeshyWithMotion(.rise, reduceMotion: reduceMotion)").count - 1, 2)
     }
 }
+
+/// #25461 (reels-24) — un seul accent par écran : la commande audio d'un réel
+/// prend la couleur de l'auteur, comme la page et le transcript.
+final class ReelAudioControlAccentGuardTests: XCTestCase {
+
+    func test_audioControl_takesThePageAccent_neverTheMediaTint() throws {
+        let layer = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelAudioLayer.swift"))
+        let control = try XCTUnwrap(layer.range(of: "struct ReelAudioControl"))
+        XCTAssertFalse(layer[control.upperBound...].contains("accentColor: media.thumbnailColor"))
+        let page = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageView.swift"))
+        XCTAssertTrue(page.contains("player: audioPlayer,\n                        accentColor: accentColor,"))
+    }
+}

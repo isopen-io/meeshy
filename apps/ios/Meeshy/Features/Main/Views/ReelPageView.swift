@@ -199,6 +199,7 @@ struct ReelPageView: View {
                         media: audioMedia,
                         selectedLanguage: $selectedLanguage,
                         player: audioPlayer,
+                        accentColor: accentColor,
                         onFullscreen: {
                             audioFullscreen = .fromFeed(
                                 media: audioMedia,
