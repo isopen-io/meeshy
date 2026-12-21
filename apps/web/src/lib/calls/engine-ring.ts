@@ -16,6 +16,17 @@ import type { EffetDuRefus, JoinSettings } from './join-flights';
 
 export const INCOMING_RING_SAFETY_MS = 70_000;
 
+/**
+ * **UN APPEL REFUSÉ NE RESONNE PAS À LA RECONNEXION** (#24468). Le pont émet
+ * `call:check-active` AVANT de rejouer la dette du refus, et la passerelle traite les
+ * deux en parallèle : elle relit l'appel encore `ringing` et rejoue `call:initiated`.
+ * Sans mémoire, l'appel qu'on vient de refuser sonnait de nouveau, jusqu'au
+ * `call:ended` du refus — ou jusqu'au filet de 70 s si la relecture arrivait après lui.
+ * Seule une INVITATION explicite (`invitedBy`) le fait resonner : c'est un geste neuf
+ * de quelqu'un, pas une relecture. Bornée comme la dette : une anomalie, pas un journal.
+ */
+const REFUS_RETENUS_MAX = 8;
+
 export type EngineRingDeps = {
   readonly deps: Pick<CallEngineDeps, 'tones' | 'schedule' | 'cancel' | 'now' | 'ringLabel' | 'createStream' | 'ringWarmup' | 'mediaGranted'>;
   readonly store: CallStoreApi;
@@ -26,7 +37,6 @@ export type EngineRingDeps = {
   /** La génération courante, et son incrément : un geste qui a changé de génération est abandonné. */
   readonly generation: () => number;
   readonly bump: () => number;
-  readonly request: (event: string, payload: unknown) => Promise<unknown>;
   readonly emit: (event: string, payload: unknown) => void;
   readonly resetToIdle: () => void;
   readonly leaveServer: () => void;
@@ -65,6 +75,18 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     timer = null;
   };
 
+  const refused = new Set<string>();
+  const refuse = (callId: string): void => {
+    refused.delete(callId);
+    refused.add(callId);
+    while (refused.size > REFUS_RETENUS_MAX) {
+      const oldest = refused.values().next().value;
+      if (oldest === undefined) break;
+      refused.delete(oldest);
+    }
+    ctx.refuse(callId);
+  };
+
   const warm = createRingWarm({
     enabled: deps.ringWarmup !== false,
     ...(deps.mediaGranted === undefined ? {} : { mediaGranted: deps.mediaGranted }),
@@ -82,10 +104,11 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
   const incoming = (event: DecodedInitiated): void => {
     const current = read();
     if (current?.callId === event.callId) return;
+    if (refused.has(event.callId) && event.invitedBy === null) return;
     const title = event.isGroup ? (event.conversationTitle ?? event.initiator.name) : event.initiator.name;
     if (isCallLive(current)) {
       const waiting = store.getState().waiting;
-      if (waiting !== null && waiting.callId !== event.callId) ctx.refuse(event.callId);
+      if (waiting !== null && waiting.callId !== event.callId) refuse(event.callId);
       if (waiting === null) {
         const next: WaitingCall = { callId: event.callId, conversationId: event.conversationId, media: event.media, callerName: event.initiator.name, callerAvatar: event.initiator.avatar, callerKey: event.initiator.userId, isGroup: event.isGroup, title };
         store.setState({ waiting: next });
@@ -129,7 +152,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     if (stream !== null && token !== ctx.generation()) ctx.releaseStale(stream);
     if (token !== ctx.generation()) return;
     if (stream === null) {
-      ctx.refuse(callId);
+      refuse(callId);
       return;
     }
     const muted = options?.micMuted === true;
@@ -145,7 +168,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
   const decline = (): void => {
     const call = read();
     if (call === null || call.callId === null) return;
-    ctx.refuse(call.callId);
+    refuse(call.callId);
     ctx.resetToIdle();
   };
 
@@ -170,7 +193,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     const waiting = store.getState().waiting;
     if (waiting === null) return;
     store.setState({ waiting: null });
-    ctx.refuse(waiting.callId);
+    refuse(waiting.callId);
   };
 
   return { incoming, accept, decline, answerWaiting, declineWaiting, stopTimer, holds: warm.holds, heldStream: warm.heldStream };

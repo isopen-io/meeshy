@@ -27,6 +27,20 @@ const perdu = (pertes: number) => {
   };
 };
 
+const PERTE = Symbol('perte');
+
+const suite = (...reponses: readonly unknown[]) => {
+  let servis = 0;
+  return {
+    then: (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => {
+      const reponse = reponses[Math.min(servis, reponses.length - 1)];
+      servis += 1;
+      if (reponse === PERTE) reject(new Error('socket tombée'));
+      else resolve(reponse);
+    },
+  };
+};
+
 const ends = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END);
 
 describe('refus rejoué (#24468)', () => {
@@ -49,15 +63,42 @@ describe('refus rejoué (#24468)', () => {
     ]);
   });
 
-  test('appel terminé entre-temps : la réponse d’erreur solde la dette sans rejeu ni erreur visible', async () => {
-    const h = harness({ acks: { [CLIENT_EVENTS.CALL_END]: { success: false, error: { code: 'NOT_A_PARTICIPANT', message: 'x' } } } });
+  test('appel terminé entre-temps : le refus d’accusé solde la dette sans rejeu ni erreur visible', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_END]: suite(PERTE, { success: false }) } });
     h.engine.handle(SERVER_EVENTS.CALL_INITIATED, initiated);
     h.engine.decline();
     await flush();
     h.binding.authenticated();
+    h.engine.handle(SERVER_EVENTS.CALL_ERROR, { code: 'NOT_A_PARTICIPANT', message: 'x', callId: 'call-9' });
     await flush();
-    expect(ends(h.requested)).toHaveLength(1);
+    h.binding.authenticated();
+    await flush();
+    expect(ends(h.requested)).toHaveLength(2);
     expect(h.call()).toBeNull();
+    expect(h.notices.getState().notice).toBeNull();
+  });
+
+  test('la relecture de check-active ne refait pas sonner l’appel refusé', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_END]: perdu(1) } });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, initiated);
+    h.engine.decline();
+    await flush();
+    h.binding.authenticated();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, initiated);
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, initiated);
+    expect(h.call()).toBeNull();
+    expect(h.tones.filter((tone) => tone === 'start:ring')).toHaveLength(1);
+  });
+
+  test('une invitation explicite fait de nouveau sonner l’appel refusé', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_END]: { success: true } } });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, initiated);
+    h.engine.decline();
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, { ...initiated, invitedBy: { userId: 'u-awa', username: 'awa', displayName: 'Awa', avatar: null } });
+    expect(h.call()?.phase.kind).toBe('incoming');
+    expect(h.call()?.callId).toBe('call-9');
   });
 
   test('refus de l’appel en attente : même dette, raison conservée', async () => {
@@ -72,5 +113,31 @@ describe('refus rejoué (#24468)', () => {
       [CLIENT_EVENTS.CALL_END, { callId: 'call-2', reason: 'rejected' }],
       [CLIENT_EVENTS.CALL_END, { callId: 'call-2', reason: 'rejected' }],
     ]);
+  });
+
+  test('la relecture de check-active ne remet pas en attente l’appel refusé', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_END]: perdu(1) } });
+    await h.engine.start(DIRECT);
+    const second = { ...initiated, callId: 'call-2', conversationId: 'c-2' };
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, second);
+    h.engine.declineWaiting();
+    await flush();
+    h.binding.authenticated();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, second);
+    await flush();
+    expect(h.store.getState().waiting).toBeNull();
+  });
+
+  test('la mémoire des refus est bornée aux huit derniers', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_END]: { success: true } } });
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      h.engine.handle(SERVER_EVENTS.CALL_INITIATED, { ...initiated, callId: `call-r${n}` });
+      h.engine.decline();
+    }
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, { ...initiated, callId: 'call-r2' });
+    expect(h.call()).toBeNull();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, { ...initiated, callId: 'call-r1' });
+    expect(h.call()?.callId).toBe('call-r1');
   });
 });

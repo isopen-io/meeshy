@@ -911,7 +911,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session: () => session,
     generation: () => generation,
     bump: () => (generation += 1),
-    request,
     emit,
     resetToIdle,
     leaveServer,
