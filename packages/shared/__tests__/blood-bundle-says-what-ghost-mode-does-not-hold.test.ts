@@ -64,6 +64,10 @@ describe('ce que le Sang ouvre, version du 2026-12-21', () => {
     expect(isCurrentBloodBundle(BLOOD_BUNDLE_VERSION)).toBe(true);
   });
 
+  it('ne change de version qu\'ici : une fonction hors de la liste ne périme aucun accord', () => {
+    expect(BLOOD_BUNDLE_VERSION).toBe('2026-12-21');
+  });
+
   it('range chaque fonction verrouillée dans un groupe, une seule fois', () => {
     const grouped = BLOOD_BUNDLE_GROUPS.flatMap((group) => group.features);
     expect(grouped).toHaveLength(new Set(grouped).size);
