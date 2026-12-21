@@ -5,6 +5,7 @@ import { useStore } from 'zustand/react';
 import { GameBird } from '@/components/game';
 import { GameHiddenCard } from '@/components/game-hidden-card';
 import { GameDetailHost } from '@/components/game-detail-sheet';
+import { RulesDoor } from '@/components/game-rules-door';
 import { GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { PRESS } from '@/components/game-touch';
 import { MascotCoach } from '@/components/mascot';
@@ -14,7 +15,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress, type EngagementWithGame } from '@/lib/api/engagement';
 import { appPhotoAlerts } from '@/lib/game-photo/app-alerts';
 import { useGamePrefs } from '@/lib/game/preferences';
-import { redirectOf } from '@/lib/game/progression-nav';
+import { redirectOf, ROW_GLYPH } from '@/lib/game/progression-nav';
 import { useGameSettings } from '@/lib/game/use-game-settings';
 import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -108,12 +109,12 @@ export function ProgressionBody({
           <ProgressionRow
             target={{ to: 'progressionCarnet' }}
             marker="carnet"
-            emblem={<RowEmblem tint={GAME_WARM} />}
+            emblem={<RowEmblem tint={GAME_WARM} glyph={ROW_GLYPH.progressionCarnet} />}
             name={gameText('game.door.notebook')}
             {...(photoBadge ? { badge: gameText('game.photo.alert.badge_a11y') } : {})}
           />
-          <ProgressionRow target={{ to: 'progressionRegles' }} marker="regles" emblem={<RowEmblem />} name={gameText('game.door.rules')} />
-          <ProgressionRow target={{ to: 'progressionReglages' }} marker="reglages" emblem={<RowEmblem tint={GAME_INK_2} />} name={gameText('game.door.settings')} />
+          <RulesDoor />
+          <ProgressionRow target={{ to: 'progressionReglages' }} marker="reglages" emblem={<RowEmblem tint={GAME_INK_2} glyph={ROW_GLYPH.progressionReglages} />} name={gameText('game.door.settings')} />
         </nav>
       ) : null}
     </div>

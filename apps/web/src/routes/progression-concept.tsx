@@ -26,7 +26,7 @@ import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { FICHE_SECTION_PARAM, ficheSection } from '@/lib/game/progression-nav';
+import { FICHE_SECTION_PARAM, ficheSection, ROW_GLYPH } from '@/lib/game/progression-nav';
 import { useOptionalRoute, useParams } from '@/lib/router';
 import { gameText } from '@/lib/view/game-copy';
 import { detailOfRef } from '@/lib/view/game-detail';
@@ -344,7 +344,7 @@ export function ConceptFiche({
             {gameText('game.fiche.more')}
           </h2>
           {shown.more.map((page) => (
-            <ProgressionRow key={page.to} target={{ to: page.to }} marker={page.to} emblem={<RowEmblem />} name={page.label} />
+            <ProgressionRow key={page.to} target={{ to: page.to }} marker={page.to} emblem={<RowEmblem glyph={ROW_GLYPH[page.to]} />} name={page.label} />
           ))}
         </nav>
       )}

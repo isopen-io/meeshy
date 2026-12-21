@@ -225,7 +225,8 @@ export function ConceptCard({ concept, view }: { readonly concept: ConceptView; 
 }
 
 type RowTarget =
-  | { readonly to: 'progressionCarnet' | 'progressionRegles' | 'progressionReglages' }
+  | { readonly to: 'progressionCarnet' | 'progressionReglages' }
+  | { readonly to: 'progressionRegles'; readonly search?: { readonly section: string } }
   | { readonly to: ConceptView['more'][number]['to'] }
   | { readonly to: 'progressionConcept'; readonly concept: ProgressionConcept };
 
@@ -237,6 +238,7 @@ export function ProgressionRow({
   value,
   marker,
   badge,
+  data,
 }: {
   readonly target: RowTarget;
   readonly emblem: ReactNode;
@@ -245,6 +247,7 @@ export function ProgressionRow({
   readonly marker: string;
   /** La pastille NEUTRE (#10174) : un point d'accent, sans chiffre ni animation ; son texte pour le lecteur d'écran. */
   readonly badge?: string;
+  readonly data?: Readonly<Record<`data-${string}`, string>>;
 }) {
   const className = `${PRESS} relative flex flex-col rounded-card px-4 py-3`;
   const style = { minHeight: 44, backgroundColor: GAME_CARD } as const;
@@ -258,19 +261,34 @@ export function ProgressionRow({
       )}
     </>
   );
-  return target.to === 'progressionConcept' ? (
-    <Link to="progressionConcept" params={{ concept: target.concept }} data-progression-row={marker} className={className} style={style}>
-      {head}
-    </Link>
-  ) : (
-    <Link to={target.to} data-progression-row={marker} className={className} style={style}>
+  if (target.to === 'progressionConcept') {
+    return (
+      <Link to="progressionConcept" params={{ concept: target.concept }} data-progression-row={marker} className={className} style={style} {...data}>
+        {head}
+      </Link>
+    );
+  }
+  if (target.to === 'progressionRegles') {
+    return (
+      <Link to="progressionRegles" {...('search' in target && target.search !== undefined ? { search: target.search } : {})} data-progression-row={marker} className={className} style={style} {...data}>
+        {head}
+      </Link>
+    );
+  }
+  return (
+    <Link to={target.to} data-progression-row={marker} className={className} style={style} {...data}>
       {head}
     </Link>
   );
 }
 
-export function RowEmblem({ tint = GAME_BRAND }: { readonly tint?: string }) {
-  return <SignatureEmblem size={36} tint={tint} />;
+export function RowEmblem({ tint = GAME_BRAND, glyph }: { readonly tint?: string; readonly glyph?: keyof typeof PROGRESSION_GLYPHS }) {
+  if (glyph === undefined) return <SignatureEmblem size={36} tint={tint} />;
+  return (
+    <span data-row-glyph={glyph} className="grid size-9 place-items-center rounded-card" style={{ backgroundColor: `color-mix(in srgb, ${tint} 16%, transparent)`, color: tint }}>
+      <GlyphSvg glyph={PROGRESSION_GLYPHS[glyph]} size={20} />
+    </span>
+  );
 }
 
 type FactRow = { readonly label: string; readonly value: string; readonly id?: FactId };
