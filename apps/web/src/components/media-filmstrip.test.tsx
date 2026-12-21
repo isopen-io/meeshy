@@ -86,6 +86,8 @@ function rerender(currentIndex: number, onSelect: (index: number) => void = () =
   return container.querySelector<HTMLElement>('[data-filmstrip]')!;
 }
 
+const glidesOf = (played: readonly Played[]): number => played.filter((entry) => entry.target.hasAttribute('data-filmstrip-reel')).length;
+
 const shiftOf = (keyframes: readonly Keyframe[]): string => String(keyframes[0]?.transform ?? '');
 
 describe('La pellicule se recentre en glissant (#21551, #21631)', () => {
@@ -127,7 +129,18 @@ describe('La pellicule se recentre en glissant (#21551, #21631)', () => {
       act(() => void strip.dispatchEvent(new Event('scroll')));
       rerender(4);
       expect(picked).toEqual([4]);
-      expect(played.filter((entry) => entry.target.hasAttribute('data-filmstrip-reel'))).toEqual([]);
+      expect(glidesOf(played)).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  test('des pages plus anciennes arrivent par le début : la pièce regardée ne change pas, rien ne glisse', () => {
+    const { played, restore } = recordAnimations();
+    try {
+      mount('ltr', 1);
+      act(() => root.render(<MediaFilmstrip items={[photo('y'), photo('z'), ...items]} currentIndex={3} onSelect={() => {}} language="fr" />));
+      expect(glidesOf(played)).toBe(0);
     } finally {
       restore();
     }
@@ -141,7 +154,7 @@ describe('La pellicule se recentre en glissant (#21551, #21631)', () => {
       mount('ltr', 1);
       const strip = rerender(3);
       expect(strip.scrollLeft).toBe(filmstripScrollOffset(3));
-      expect(played.filter((entry) => entry.target.hasAttribute('data-filmstrip-reel'))).toEqual([]);
+      expect(glidesOf(played)).toBe(0);
     } finally {
       window.matchMedia = originalMatch;
       restore();

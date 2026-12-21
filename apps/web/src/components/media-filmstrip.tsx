@@ -64,7 +64,9 @@ export function MediaFilmstrip({
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const reelRef = useRef<HTMLDivElement | null>(null);
-  const placed = useRef(false);
+  /** La pièce que la bande montrait : des pages plus anciennes arrivées par le début déplacent l'index, pas la pièce, et rien ne glisse. */
+  const shownId = useRef<string | null>(null);
+  const currentId = items[currentIndex]?.id ?? null;
   /** La page que le doigt vient de choisir en faisant défiler : la bande y est déjà, rien ne glisse. */
   const scrolledTo = useRef<number | null>(null);
 
@@ -85,10 +87,11 @@ export function MediaFilmstrip({
     el.scrollLeft = inlineSign(el) * filmstripScrollOffset(currentIndex);
     const byHand = scrolledTo.current === currentIndex;
     scrolledTo.current = null;
+    const moved = shownId.current !== null && shownId.current !== currentId;
+    shownId.current = currentId;
     const reel = reelRef.current;
-    if (placed.current && !byHand && reel !== null) glideFilmstrip(reel, el.scrollLeft - before);
-    placed.current = true;
-  }, [currentIndex]);
+    if (moved && !byHand && reel !== null) glideFilmstrip(reel, el.scrollLeft - before);
+  }, [currentIndex, currentId]);
 
   const onScroll = (): void => {
     const el = trackRef.current;
