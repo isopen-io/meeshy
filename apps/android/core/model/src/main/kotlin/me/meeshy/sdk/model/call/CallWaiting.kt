@@ -1,5 +1,8 @@
 package me.meeshy.sdk.model.call
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
 /**
@@ -64,9 +67,13 @@ data class WaitingCall(
                 isGroupConversation = isGroupConversation,
                 groupTitle = GroupCallEvidence.declaredGroupTitle(payload.conversationTitle, isGroupConversation),
                 iceServers = CallTurnCredentialsLaw.fromRing(payload.iceServers),
-                isInvitation = !payload.invitedBy?.userId.isNullOrBlank(),
+                isInvitation = namesAnInviter(payload.invitedBy),
             )
         }
+
+        /** Une invitation se reconnaît à l'identifiant de qui invite : tout autre `invitedBy` est une sonnerie ordinaire. */
+        private fun namesAnInviter(invitedBy: JsonElement?): Boolean =
+            ((invitedBy as? JsonObject)?.get("userId") as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
 
         private fun resolveName(initiator: CallInitiatorInfo?): String {
             initiator?.displayName?.let { if (it.isNotBlank()) return it }

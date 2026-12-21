@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.sdk.model.call.CallCaptureKind
+import me.meeshy.sdk.model.call.CallEndEmission
 import me.meeshy.sdk.model.call.CallEndedSignal
-import me.meeshy.sdk.model.call.DeclinedCallMemory
 import me.meeshy.sdk.model.call.CallErrorSignal
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallInitiateAckParser
@@ -27,6 +27,7 @@ import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
 import me.meeshy.sdk.model.call.CallTranslatedSegmentPayload
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallSignalMapper
+import me.meeshy.sdk.model.call.DeclinedCallMemory
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
 import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.session.AccountFence
@@ -321,7 +322,7 @@ class CallSignalManager internal constructor(
      * `missed` et le journal de l'appelant ment (« manqué » pour un refus).
      */
     fun emitEnd(callId: String, reason: String? = null) {
-        if (reason == REASON_REJECTED) noteDeclined(callId)
+        if (reason == CallEndEmission.REJECTED) noteDeclined(callId)
         socketManager.emit(
             SocketEventNames.CALL_END,
             JSONObject().put("callId", callId).apply { reason?.let { put("reason", it) } },
@@ -336,7 +337,7 @@ class CallSignalManager internal constructor(
      * `false` sur un refus, une session finie ou un accusé absent. Sert à la réconciliation des fins différées.
      */
     fun emitEndAcked(callId: String, reason: String? = null, onResult: (Boolean) -> Unit) {
-        if (reason == REASON_REJECTED) noteDeclined(callId)
+        if (reason == CallEndEmission.REJECTED) noteDeclined(callId)
         socketManager.emit(
             SocketEventNames.CALL_END,
             JSONObject().put("callId", callId).apply { reason?.let { put("reason", it) } },
@@ -627,9 +628,6 @@ class CallSignalManager internal constructor(
 
         /** Message du fast-fail quand la socket n'a jamais connecté dans la fenêtre. */
         const val SOCKET_OFFLINE = "socket not connected"
-
-        /** Raison wire d'un refus explicite de `call:end`. */
-        const val REASON_REJECTED = "rejected"
 
         /** The single inbound frame that also carries incoming-offer identity. */
         const val INITIATED_EVENT = SocketEventNames.CALL_INITIATED
