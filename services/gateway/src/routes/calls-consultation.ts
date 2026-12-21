@@ -27,6 +27,7 @@ import { clearCallHistory, hideCallFromHistory } from '../services/calls/callHis
 import { refuserCommeIntrouvable } from './conversations/utils/access-control';
 import { CallParams, CallRouteDeps } from './calls-shared';
 import { originConversationActiveCallId } from '../services/calls/originConversationCall';
+import { holdsOnlyRingJoinLines } from '../services/calls/ringJoin';
 
 interface ConversationParams {
   conversationId: string;
@@ -459,7 +460,8 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
         orderBy: { startedAt: 'desc' },
       });
 
-      if (!activeCall) {
+      // #24466 — une ligne de SONNERIE seule (#24453) n'est pas un appel à reprendre : les apps relancées le rejoignent seules.
+      if (!activeCall || holdsOnlyRingJoinLines(activeCall.participants, userId)) {
         return sendNotFound(reply, 'NO_ACTIVE_CALL');
       }
 

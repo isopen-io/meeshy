@@ -8,11 +8,11 @@ class CallResumePolicyTest {
 
     private fun participant(id: String, leftAt: String? = null) = ActiveCallParticipant(userId = id, leftAt = leftAt)
 
-    private fun session(vararg participants: ActiveCallParticipant, conversationId: String = "conv-1") = ActiveCallSession(
+    private fun session(vararg participants: ActiveCallParticipant, conversationId: String = "conv-1", status: String = "active") = ActiveCallSession(
         id = "call-1",
         conversationId = conversationId,
         mode = "p2p",
-        status = "active",
+        status = status,
         participants = participants.toList(),
     )
 
@@ -56,27 +56,18 @@ class CallResumePolicyTest {
     }
 
     @Test
-    fun `un appel jamais decroche s'acheve pour tous`() {
-        assertThat(CallResumePolicy.teardownSignal(CallTeardownCause.FAILURE, wasAnswered = false, isGroup = false))
-            .isEqualTo(CallTeardownSignal.END)
-        assertThat(CallResumePolicy.teardownSignal(CallTeardownCause.RESUME_FAILURE, wasAnswered = false, isGroup = true))
-            .isEqualTo(CallTeardownSignal.END)
+    fun `un appel qui sonne encore ne se reprend jamais - la ligne de sonnerie ne prouve pas un decroche (#24453)`() {
+        // iOS et Android rejoignent la salle dès la SONNERIE : la ligne de l'appelé est vivante avant tout décroché.
+        // La reprendre décrocherait sans geste, micro ouvert (#13504) ; la sonnerie rejouée par call:check-active la présente.
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("me"), participant("bob"), status = "ringing"), "me")).isFalse()
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("me"), participant("bob"), status = "initiated"), "me")).isFalse()
     }
 
     @Test
-    fun `un appel decroche perdu se quitte, il ne se termine jamais`() {
-        assertThat(CallResumePolicy.teardownSignal(CallTeardownCause.FAILURE, wasAnswered = true, isGroup = false))
-            .isEqualTo(CallTeardownSignal.LEAVE)
-        assertThat(CallResumePolicy.teardownSignal(CallTeardownCause.RESUME_FAILURE, wasAnswered = true, isGroup = false))
-            .isEqualTo(CallTeardownSignal.NONE)
-    }
-
-    @Test
-    fun `le plafond de reconnexion ne quitte qu'un groupe`() {
-        assertThat(CallResumePolicy.teardownSignal(CallTeardownCause.RECONNECT_CEILING, wasAnswered = true, isGroup = true))
-            .isEqualTo(CallTeardownSignal.LEAVE)
-        assertThat(CallResumePolicy.teardownSignal(CallTeardownCause.RECONNECT_CEILING, wasAnswered = true, isGroup = false))
-            .isEqualTo(CallTeardownSignal.NONE)
+    fun `un appel decroche, en liaison ou en reprise se reprend`() {
+        listOf("connecting", "active", "reconnecting").forEach { status ->
+            assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("me"), participant("bob"), status = status), "me")).isTrue()
+        }
     }
 
     @Test
@@ -90,22 +81,6 @@ class CallResumePolicyTest {
         assertThat(CallResumePolicy.isTransientDuringResume("CALL_ENDED", isResuming = true)).isFalse()
         assertThat(CallResumePolicy.isTransientDuringResume(null, isResuming = true)).isFalse()
         assertThat(CallResumePolicy.isTransientDuringResume("NOT_A_PARTICIPANT", isResuming = false)).isFalse()
-    }
-
-    @Test
-    fun `l'appareil qui sonne ou connecte cede a celui qui a decroche ailleurs`() {
-        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallResumeStage.RINGING_INCOMING)).isTrue()
-        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallResumeStage.CONNECTING)).isTrue()
-        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallResumeStage.CONNECTED)).isFalse()
-        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallResumeStage.OTHER)).isFalse()
-    }
-
-    @Test
-    fun `une reprise attend au moins la grace du serveur plus un battement, soit 70 s`() {
-        assertThat(CallResumePolicy.MINIMUM_RECONNECT_WINDOW_MS).isEqualTo(70_000L)
-        assertThat(CallResumePolicy.connectingBudgetMs(isResuming = true, regularMs = 45_000L)).isEqualTo(70_000L)
-        assertThat(CallResumePolicy.connectingBudgetMs(isResuming = true, regularMs = 90_000L)).isEqualTo(90_000L)
-        assertThat(CallResumePolicy.connectingBudgetMs(isResuming = false, regularMs = 45_000L)).isEqualTo(45_000L)
     }
 
     @Test

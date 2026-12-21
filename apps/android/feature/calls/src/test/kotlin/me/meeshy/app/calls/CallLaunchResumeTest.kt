@@ -1,6 +1,7 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -26,12 +27,15 @@ class CallLaunchResumeTest {
         me: String? = "me",
         idle: () -> Boolean = { true },
         reads: IntArray = IntArray(1),
+        latch: CallLaunchResumeLatch = CallLaunchResumeLatch(),
+        connections: Flow<Unit> = flowOf(Unit, Unit),
     ) = CallLaunchResume(
-        connections = flowOf(Unit, Unit),
+        connections = connections,
         ownActiveCall = { reads[0]++; session },
         currentUserId = { me },
         isIdle = idle,
         fallbackPeerName = "Appel",
+        latch = latch,
     )
 
     @Test
@@ -79,11 +83,46 @@ class CallLaunchResumeTest {
     }
 
     @Test
-    fun `groupe - le pair est la conversation, sans nom de pair`() = runTest {
+    fun `groupe - aucun pair a negocier, le maillage prend la conversation`() = runTest {
         val out = resume(session(participant("me"), participant("bob"), participant("eve"))).resumes().toList()
 
         assertThat(out.single().isGroupConversation).isTrue()
-        assertThat(out.single().peerId).isEqualTo("conv-1")
+        assertThat(out.single().peerId).isEmpty()
+        assertThat(out.single().conversationId).isEqualTo("conv-1")
+    }
+
+    @Test
+    fun `groupe dont un membre est parti - reste un groupe (iOS compte tous les autres)`() = runTest {
+        val out = resume(session(participant("me"), participant("bob", "Bob"), participant("eve", leftAt = "x"))).resumes().toList()
+
+        assertThat(out.single().isGroupConversation).isTrue()
+        assertThat(out.single().peerId).isEmpty()
+    }
+
+    @Test
+    fun `une seule relecture par session d'app - l'ecran recompose ne reprend pas deux fois`() = runTest {
+        val latch = CallLaunchResumeLatch()
+        val reads = IntArray(1)
+        val live = session(participant("me"), participant("bob", "Bob"))
+
+        val first = resume(live, reads = reads, latch = latch).resumes().toList()
+        val second = resume(live, reads = reads, latch = latch).resumes().toList()
+
+        assertThat(first).hasSize(1)
+        assertThat(second).isEmpty()
+        assertThat(reads[0]).isEqualTo(1)
+    }
+
+    @Test
+    fun `une attente sans connexion ne consomme pas la reprise`() = runTest {
+        val latch = CallLaunchResumeLatch()
+        val live = session(participant("me"), participant("bob", "Bob"))
+
+        val before = resume(live, latch = latch, connections = flowOf()).resumes().toList()
+        val after = resume(live, latch = latch).resumes().toList()
+
+        assertThat(before).isEmpty()
+        assertThat(after).hasSize(1)
     }
 
     @Test
