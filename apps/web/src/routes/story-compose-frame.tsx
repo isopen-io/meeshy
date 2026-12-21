@@ -7,15 +7,14 @@ import {
   type SceneBackdrop,
   type SceneFitMode,
 } from '@/lib/canvas/backdrop';
-import type { StoryFilterId } from '@/lib/canvas/media-filter';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryFrame } from '@/lib/stories/story-document';
 import type { StudioBackgroundSection } from '@/lib/stories/studio-background-tools';
-import { pageWithVisualFilter, type StudioVisualAsset } from '@/lib/stories/studio-page';
+import type { StudioVisualAsset } from '@/lib/stories/studio-page';
 import type { StudioPageEdit } from '@/lib/stories/studio-page-edit';
 import { StudioInlinePanel } from '@/routes/story-compose-inline-panel';
-import { StudioAltField, StudioFilterSection } from '@/routes/story-compose-media-fields';
+import { StudioAltField } from '@/routes/story-compose-media-fields';
 import { StudioCropControls, StudioSoundControls, StudioTrimControls } from '@/routes/story-compose-retouch-edits';
 
 /**
@@ -49,7 +48,6 @@ const BACKDROP_KEY = {
 /** Le nom de chaque outil — celui de sa tuile au rail. */
 export const STUDIO_BACKGROUND_SECTION_KEYS = {
   frame: 'story.studio.tile.frame',
-  filter: 'story.studio.editor.filter',
   describe: 'story.studio.background.tools.describe',
   trim: 'story.studio.background.tools.trim',
   sound: 'story.studio.background.tools.sound',
@@ -155,7 +153,7 @@ export function StudioBackgroundToolPanel({
   /** LE TEXTE ALTERNATIF (`PostMedia.alt`) et LE FILTRE du fond (#8518) — la
    * plaque écrit la page elle-même (`onPage`), pour que leur câblage vive
    * dans ce chunk à la demande, pas dans celui du studio. */
-  readonly media?: { readonly alt: string; readonly filter: StoryFilterId | null; readonly onPage: StudioPageEdit };
+  readonly media?: { readonly alt: string; readonly onPage: StudioPageEdit };
   /** LES ÉDITIONS DE BASE d'une pièce retouchée (#9136) — coupe, muet, recadrage. */
   readonly edits?: { readonly asset: StudioVisualAsset; readonly onPage: StudioPageEdit };
   readonly onClose: () => void;
@@ -172,9 +170,6 @@ export function StudioBackgroundToolPanel({
       marks={{ 'data-story-background-tool': section, ...(section === 'frame' ? { 'data-story-frame-panel': '' } : {}) }}
     >
         {section === 'frame' ? <FrameControls lang={lang} frame={frame} onFrame={onFrame} /> : null}
-        {section === 'filter' && media !== undefined ? (
-          <StudioFilterSection lang={lang} heading="plate" filter={media.filter} onFilter={(filter) => media.onPage((page) => pageWithVisualFilter(page, 'visual', filter))} />
-        ) : null}
         {section === 'describe' && caption !== undefined ? (
           <input
             id="story-studio-caption-visual"

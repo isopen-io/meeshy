@@ -65,7 +65,7 @@ export function AdminMemberQuickActions({
   const visibles = ACTIONS.filter((action) => action.visible(membre));
   const etat = ecriture.state;
 
-  if (visibles.length === 0 && etat.phase === 'idle') return null;
+  if (visibles.length === 0 && etat.phase !== 'saving' && etat.phase !== 'error') return null;
 
   const lancer = (action: QuickAction) => {
     if (action.id === 'activate') {
@@ -105,7 +105,7 @@ export function AdminMemberQuickActions({
       )}
       <AdminFormStatus
         phase={etat.phase}
-        text={etat.phase === 'saved' || etat.phase === 'error' ? etat.message : ''}
+        text={etat.phase === 'error' ? etat.message : ''}
         data={{ 'data-admin-quick-state': etat.phase }}
       />
     </section>

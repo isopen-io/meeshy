@@ -63,8 +63,11 @@ export function useArrivalRebound(
 }
 
 export function useCapsuleArrival(offered: boolean): void {
+  const previous = useRef(offered);
   useEffect(() => {
-    if (!offered || typeof document === 'undefined') return;
+    const was = previous.current;
+    previous.current = offered;
+    if (was || !offered || typeof document === 'undefined') return;
     playStudioRebound(() => document.querySelector('[data-publish-split]'));
   }, [offered]);
 }

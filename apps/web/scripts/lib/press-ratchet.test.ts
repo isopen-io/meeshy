@@ -96,10 +96,13 @@ const sourcesOfTree = () =>
  * 702 et 11 sur l'arbre fusionné avec dev. Sa relecture fait répondre au doigt la ligne du menu ⋯ d'un compte : 701 et 11.
  * Le studio de story (#25401) : ses disques passent au kit et ses gestes s'enfoncent à l'appui (`btn-press`) : 674 et
  * 10 sur l’arbre fusionné avec dev (le volet du flash ne déclare plus de durée littérale).
+ * La console d'administration (#25402) passe ses gestes sur AdminButton, AdminCopyButton et AdminRetryButton : 644 et
+ * 10 sur l’arbre fusionné avec dev.
+ * Fusion de dev dans la passe du studio (#25401) : 642 et 10 remesurés sur l’arbre fusionné.
  * La passe Jeu et progression (#25400) : les gestes du guide, de la Flamme, du carnet, de la Ligue, des réglages et
- * des reprises passent au kit ou s'enfoncent à l'appui : 634 et 10 sur l'arbre fusionné avec dev (6858c1e12b).
+ * des reprises passent au kit ou s'enfoncent à l'appui : 602 et 10 sur l'arbre fusionné avec dev (d8027f2697).
  */
-const PLAFOND = { mute: 634, durations: 10 } as const;
+const PLAFOND = { mute: 602, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

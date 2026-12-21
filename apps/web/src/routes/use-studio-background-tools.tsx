@@ -114,7 +114,7 @@ export function useStudioBackgroundTools({
                   ? { edits: { asset: background, onPage: editPage } }
                   : {
                       caption: { value: background.caption, onChange: (value: string) => edit((current) => withVisualCaption(current, 'visual', value), 'caption:visual') },
-                      media: { alt: background.alt ?? '', filter: background.filter ?? null, onPage: editPage },
+                      media: { alt: background.alt ?? '', onPage: editPage },
                     })}
               />
             </Suspense>

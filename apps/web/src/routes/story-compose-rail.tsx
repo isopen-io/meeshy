@@ -40,6 +40,7 @@ export function StudioLeadingRail({
   onAddText,
   add,
   sound = true,
+  soundPosed = false,
   hidden = false,
   children,
 }: {
@@ -53,6 +54,7 @@ export function StudioLeadingRail({
   readonly add?: StudioAddDoorState;
   /** La porte du SON — absente d'une retouche d'image (#8416). */
   readonly sound?: boolean;
+  readonly soundPosed?: boolean;
   /** UN OUTIL OUVERT (#8654) — les portes et leurs (+) cèdent en fondu. */
   readonly hidden?: boolean;
   /** LES BOUTONS DE SCÈNE après la dernière porte (#8713) — l'éclair, puis le
@@ -96,6 +98,7 @@ export function StudioLeadingRail({
           accept="audio/*,video/mp4"
           onSelect={(file) => onPlace('sound', file)}
           disabled={locked}
+          posed={soundPosed}
         />
       ) : null}
       <StudioTile label={translate(lang, 'story.studio.tile.text')} hint={translate(lang, 'story.studio.text.add')} probe="add-text" onPress={onAddText} disabled={locked}>

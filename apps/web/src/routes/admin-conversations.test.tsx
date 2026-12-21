@@ -246,7 +246,8 @@ describe('recherche, filtres, tri et pagination — dans l’adresse, jamais au-
     const { deps, paths } = scripted(() => page(ROWS, 57, true));
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('57 conversation(s)');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-list-next]'));
 
     expect(query(listPaths(paths).at(-1)).offset).toBe('20');

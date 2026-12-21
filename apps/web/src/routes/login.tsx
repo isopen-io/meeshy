@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
 import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from '@/components/auth-chrome';
@@ -185,6 +185,14 @@ export function LoginForm({
   const [password, setPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [focused, setFocused] = useState<'username' | 'password' | 'code' | null>(null);
+  const otherAccountRef = useRef<HTMLButtonElement | null>(null);
+  const [usernameAwaitsFocus, setUsernameAwaitsFocus] = useState(false);
+  useEffect(() => {
+    if (!usernameAwaitsFocus) return;
+    setUsernameAwaitsFocus(false);
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected) document.getElementById('login-username')?.focus();
+  }, [usernameAwaitsFocus]);
   const [isSubmitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   /** Pseudo ou numéro sans mot de passe : dit SOUS le champ qu'il concerne. */
@@ -255,7 +263,9 @@ export function LoginForm({
     accounts.vault.forget(account.user.id);
     const remaining = accounts.vault.list();
     setDeviceAccounts(remaining);
-    if (remaining.length === 0) setFormReturned(true);
+    if (remaining.length > 0) return;
+    setFormReturned(true);
+    setUsernameAwaitsFocus(true);
   }
 
   function typePassword(value: string) {
@@ -465,9 +475,12 @@ export function LoginForm({
               onChoose={chooseAccount}
               onForget={forgetAccount}
               forgetPlacement="menu"
+              focusFallback={() => otherAccountRef.current}
             />
             <button
+              ref={otherAccountRef}
               type="button"
+              data-login-other-account
               onClick={() => openForm(true)}
               className="btn-press justify-self-center px-4 text-title font-semibold"
               style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}

@@ -11,6 +11,7 @@ import { RELATION_LINKS_QUERY_KEY, type RelationLink } from '@/lib/api/relations
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { INITIAL_RITUAL, reduceRitual, type RitualEvent, type RitualState } from '@/lib/relations/blood-ritual';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
+import { fixtureRealtimeSettled } from '@/test-support/fixture-realtime-settled';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { BloodRitualBody, BloodRitualDialog, ritualEventOf } from './blood-ritual-dialog';
@@ -36,7 +37,7 @@ const { mount, rerender, unmountAll, click, settle, submit } = createActMounter(
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadCirclesCatalog('fr'), loadCirclesCatalog('en'), loadCirclesCatalog('ar')]);
+  await Promise.all([loadCirclesCatalog('fr'), loadCirclesCatalog('en'), loadCirclesCatalog('ar'), fixtureRealtimeSettled()]);
 });
 
 afterAll(async () => {

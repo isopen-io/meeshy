@@ -5,7 +5,7 @@ import { AdminStatCard, AdminStatGrid } from '@/components/admin/stat-card';
 import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminMomentText } from '@/components/admin/meta';
 import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminLoading } from '@/components/admin/states';
-import { BRAND, EDGE, INK, INK2, SURFACE, TONE_COLOR } from '@/components/admin/tone';
+import { EDGE, INK, INK2, SURFACE, TONE_COLOR } from '@/components/admin/tone';
 import { interpretServiceStatus } from '@/lib/admin/interpret/enums';
 import { formatBytes, formatCount, formatPercent } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf, formatDuration } from '@/lib/admin/interpret/time';
@@ -258,17 +258,6 @@ export function MonitoringHealth({ language, deps, now = defaultNow, refreshMs =
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.kit.cached')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void query.refetch()}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
         />
       ) : null}
 

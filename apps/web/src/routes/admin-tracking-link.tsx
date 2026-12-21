@@ -144,7 +144,7 @@ export function AdminTrackingLinkPanel({ language, linkId, reach, deps = apiDeps
         header={
           <AdminIdentityHeader
             language={language}
-            title={title}
+            name={title}
             {...(address === '' ? {} : { secondary: address })}
             glyph="target"
             badges={<TrackingStateBadge language={language} link={link} now={clock} />}
@@ -205,7 +205,7 @@ export function AdminTrackingLinkPanel({ language, linkId, reach, deps = apiDeps
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

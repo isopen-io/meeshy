@@ -82,7 +82,7 @@ describe('AdminAnonymousFiche — l’identité d’un invité', () => {
     const { host } = await open();
     expect(host.querySelector('[data-admin-fiche="anonymous"]')).not.toBeNull();
     const identity = textOf(host.querySelector('[data-admin-identity]'));
-    expect(identity).toContain('Awa');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Awa');
     expect(identity).toContain('Invité sans compte');
     expect(identity).toContain('Actif');
     expect(identity).toContain('En ligne');
@@ -93,7 +93,7 @@ describe('AdminAnonymousFiche — l’identité d’un invité', () => {
 
   test('un invité sans nom se dit « Invité sans nom »', async () => {
     const { host } = await open({ reply: { ok: true, data: { ...FICHE, displayName: '' } } });
-    expect(textOf(host.querySelector('[data-admin-identity]'))).toContain('Invité sans nom');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Invité sans nom');
   });
 
   test('la présence est peinte par l’avatar d’après la règle partagée', async () => {

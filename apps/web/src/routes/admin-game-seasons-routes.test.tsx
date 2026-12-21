@@ -30,17 +30,28 @@ const DENIED = '[data-admin-shell] main#contenu p.text-screen';
 
 describe('le calendrier des saisons dans /admin|/adm/engagement-scale', () => {
   for (const space of ['admin', 'adm'] as const) {
-    test(`sous /${space}, un ADMIN avec canManageGame voit le bloc sous le barème`, async () => {
-      const host = await mountAdminAt(mounter, `/${space}/engagement-scale`, ADMIN, BLOCK);
+    test(`sous /${space}, un ADMIN avec canManageGame trouve le calendrier dans l’onglet « Saisons » (#25402)`, async () => {
+      const host = await mountAdminAt(mounter, `/${space}/engagement-scale?tab=seasons`, ADMIN, BLOCK);
       expect(host.querySelector(`${SCREEN} ${BLOCK} h2`)?.textContent).toBe(translateAdmin('fr', 'admin.gameSeasons.title'));
+      expect(host.querySelector('[data-admin-engagement-scale]')).toBeNull();
       expect(host.querySelectorAll('h1').length).toBe(1);
+      resetAdminRouter(mounter);
+    });
+
+    test(`sous /${space}, le barème, les saisons et les packs sont trois onglets ; le barème par défaut, seul (#25402)`, async () => {
+      const host = await mountAdminAt(mounter, `/${space}/engagement-scale`, ADMIN, SCREEN);
+      const tabs = [...host.querySelectorAll(`${SCREEN} > [role="tablist"] [role="tab"]`)].map((tab) => tab.textContent);
+      expect(tabs).toEqual(['scale', 'seasons', 'packs'].map((id) => translateAdmin('fr', `admin.scale.screenTab.${id}` as 'admin.scale.screenTab.scale')));
+      expect(host.querySelector(BLOCK)).toBeNull();
+      expect(host.querySelector('[data-admin-packs-registry-block]')).toBeNull();
       resetAdminRouter(mounter);
     });
 
     test(`sous /${space}, une matrice SANS canManageGame ne montre pas le bloc`, async () => {
       const sansDroit = adminIdentityFixture({ role: 'ADMIN', permissions: { canManageGame: false } });
-      const host = await mountAdminAt(mounter, `/${space}/engagement-scale`, sansDroit, SCREEN);
+      const host = await mountAdminAt(mounter, `/${space}/engagement-scale?tab=seasons`, sansDroit, SCREEN);
       expect(host.querySelector(BLOCK)).toBeNull();
+      expect(host.querySelector(`${SCREEN} > [role="tablist"]`)).toBeNull();
       resetAdminRouter(mounter);
     });
 
