@@ -311,7 +311,7 @@ final class NSEAttachmentPolicyTests: XCTestCase {
         "locationLat", "locationLon", "locationName", "locationAddress", "contactName",
         "inviteUrl", "inviteConversationTitle", "inviteMemberCount", "linkUrl", "linkDomain",
         "thumbnailUrl", "storyReply",
-        "askId", "userId", "askerLevel", "askerCharging",
+        "askId", "userId", "askerLevel", "askerCharging", "checkKind",
     ]
 
     /// Les clés que la passerelle pose dans `data` (`createNotification`) et

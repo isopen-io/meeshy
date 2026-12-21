@@ -75,9 +75,13 @@ final class WellnessCheckNotificationTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("MeeshyNotificationExtension/NotificationService.swift")
         let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
-        let branch = try XCTUnwrap(source.range(of: "case \"wellness_check\":"), "la NSE ne range pas « Tout va bien ? »")
-        let next = source[branch.upperBound...].prefix(80)
-        XCTAssertTrue(next.contains("\"\(MeeshyNotificationCategory.wellnessCheck.rawValue)\""))
+        let branch = try XCTUnwrap(source.range(of: "case \"wellness_check\","), "la NSE ne range pas « Tout va bien ? »")
+        let next = source[branch.upperBound...].prefix(200)
+        XCTAssertTrue(next.contains("NotificationPayloadHelpers.askCategoryIdentifier(type: rawType)"))
+        XCTAssertEqual(
+            NotificationPayloadHelpers.askCategoryIdentifier(type: "wellness_check"),
+            MeeshyNotificationCategory.wellnessCheck.rawValue
+        )
     }
 
     // MARK: - Les mots de l'état
