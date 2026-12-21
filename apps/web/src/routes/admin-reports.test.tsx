@@ -12,6 +12,7 @@ import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
 import { AdminReportsPanel } from './admin-reports';
+import { translateAdmin } from '@/lib/i18n-admin-catalog';
 
 /**
  * **LA LISTE DES SIGNALEMENTS** (#8876, #6726) — nommée, filtrée dans l'adresse,
@@ -74,17 +75,17 @@ const ROWS = [
   }),
 ];
 
-function Screen({ deps }: { readonly deps: AdminDeps }) {
+function Screen({ deps, lens }: { readonly deps: AdminDeps; readonly lens?: boolean }) {
   return (
     <AdminSectionScreen section="reports" language="fr" title="Signalements">
-      {() => <AdminReportsPanel language="fr" deps={deps} now={() => NOW} />}
+      {() => <AdminReportsPanel language="fr" deps={deps} now={() => NOW} {...(lens === true ? { lens: <p data-lens-probe>lens</p> } : {})} />}
     </AdminSectionScreen>
   );
 }
 
-async function open(deps: AdminDeps, url = '/admin/reports', identity = BIGBOSS) {
+async function open(deps: AdminDeps, url = '/admin/reports', identity = BIGBOSS, lens = false) {
   const { Router } = createRouter(
-    { adminReports: { pattern: '/admin/reports', screen: async () => ({ default: () => <Screen deps={deps} /> }) } },
+    { adminReports: { pattern: '/admin/reports', screen: async () => ({ default: () => <Screen deps={deps} lens={lens} /> }) } },
     () => <p>absent</p>,
   );
   navigate(url, true);
@@ -98,6 +99,35 @@ async function open(deps: AdminDeps, url = '/admin/reports', identity = BIGBOSS)
 
 const rowIds = (host: ParentNode) => [...host.querySelectorAll('[data-admin-row]')].map((row) => row.getAttribute('data-admin-row'));
 const listPaths = (paths: readonly string[]) => paths.filter((path) => !path.startsWith(adminEndpoints.reportsStats));
+
+describe('deux files, deux onglets dans l’adresse (#25402)', () => {
+  test('sans la modération des lens, aucun onglet : la liste seule', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps);
+    expect(host.querySelector('[role="tablist"]')).toBeNull();
+    expect(rowIds(host).length).toBeGreaterThan(0);
+  });
+
+  test('avec elle, « Signalements » | « Lens » en tête ; l’onglet Lens remplace la liste et s’écrit dans l’adresse', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps, '/admin/reports', BIGBOSS, true);
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual([translateAdmin('fr', 'admin.moderation.tab.reports'), translateAdmin('fr', 'admin.moderation.tab.lens')]);
+    expect(host.querySelector('[data-lens-probe]')).toBeNull();
+
+    await mounter.click(tabs[1] ?? null);
+    await mounter.settle();
+    expect(window.location.search).toContain('tab=lens');
+    expect(host.querySelector('[data-lens-probe]')).not.toBeNull();
+    expect(rowIds(host)).toEqual([]);
+  });
+
+  test('l’adresse ?tab=lens ouvre la file des lens', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps, '/admin/reports?tab=lens', BIGBOSS, true);
+    expect(host.querySelector('[data-lens-probe]')).not.toBeNull();
+  });
+});
 
 describe('la liste — nommée, jamais par identifiant', () => {
   test('chaque signalement dit qui est visé, pourquoi, où il en est, qui a signalé et qui le traite', async () => {

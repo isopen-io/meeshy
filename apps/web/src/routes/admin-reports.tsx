@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useId, useState, type ReactNode } from 'react';
 
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
@@ -8,6 +8,7 @@ import { AdminFilterChips, AdminListToolbar, type AdminToolbarFilter } from '@/c
 import { AdminMomentText } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
+import { AdminTabPanel, AdminTabs, useAdminTab } from '@/components/admin/tabs';
 import { AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { interpretReportStatus, interpretReportType, interpretReportedEntity } from '@/lib/admin/interpret/enums';
@@ -68,10 +69,17 @@ type ReportsPanelProps = {
   readonly language: AdminLanguage;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
+  readonly lens?: ReactNode;
 };
 
-export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }: ReportsPanelProps) {
+const REPORT_TABS = ['reports', 'lens'] as const;
+type ReportTab = (typeof REPORT_TABS)[number];
+
+export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, lens }: ReportsPanelProps) {
   const announcer = useLiveAnnouncer();
+  const tabsBase = useId();
+  const [tab, setTab] = useAdminTab<ReportTab>(REPORT_TABS, 'reports');
+  const onLens = lens !== undefined && tab === 'lens';
   const list = useAdminList<AdminReport, ReportSortKey, ReportFilterKey, ReportIdFilterKey>({
     spec: REPORT_LIST_SPEC,
     queryKey: adminReportsListKey,
@@ -163,8 +171,22 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }
           </AdminButton>
         }
       />
+      {lens === undefined ? null : (
+        <AdminTabs
+          idBase={tabsBase}
+          label={translateAdmin(language, 'admin.nav.reports')}
+          tabs={REPORT_TABS.map((id) => ({ id, label: translateAdmin(language, `admin.moderation.tab.${id}`) }))}
+          active={tab}
+          onChange={setTab}
+        />
+      )}
       <AdminOfflineNotice language={language} />
-      {scopedToEntity ? (
+      {onLens ? (
+        <AdminTabPanel idBase={tabsBase} tab="lens">
+          {lens}
+        </AdminTabPanel>
+      ) : null}
+      {!onLens && scopedToEntity ? (
         <AdminInlineNotice
           tone="info"
           text={translateAdmin(language, 'admin.moderation.list.onEntity')}
@@ -181,29 +203,31 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }
           }
         />
       ) : null}
-      <AdminEntityList
-        language={language}
-        section="reports"
-        list={list}
-        columns={columns}
-        rowKey={(row) => row.id}
-        rowTarget={(row) => ({ kind: 'entity', entity: 'report', id: row.id })}
-        caption={translateAdmin(language, 'admin.moderation.list.caption')}
-        toolbar={
-          <div className="grid gap-3">
-            <AdminListToolbar language={language} secondary={filters} onReset={list.reset} />
-            <AdminFilterChips
-              label={translateAdmin(language, 'admin.moderation.filter.status')}
-              options={statusChips}
-              value={list.state.filters.status ?? ''}
-              anchor="data-admin-report-status-chip"
-              onChange={(value) => list.filter('status', value === '' ? null : value)}
-            />
-          </div>
-        }
-        empty={{ title: translateAdmin(language, 'admin.moderation.list.empty') }}
-        filteredEmpty={{ title: translateAdmin(language, 'admin.moderation.list.filteredEmpty') }}
-      />
+      {onLens ? null : (
+          <AdminEntityList
+          language={language}
+          section="reports"
+          list={list}
+          columns={columns}
+          rowKey={(row) => row.id}
+          rowTarget={(row) => ({ kind: 'entity', entity: 'report', id: row.id })}
+          caption={translateAdmin(language, 'admin.moderation.list.caption')}
+          toolbar={
+            <div className="grid gap-3">
+              <AdminListToolbar language={language} secondary={filters} onReset={list.reset} />
+              <AdminFilterChips
+                label={translateAdmin(language, 'admin.moderation.filter.status')}
+                options={statusChips}
+                value={list.state.filters.status ?? ''}
+                anchor="data-admin-report-status-chip"
+                onChange={(value) => list.filter('status', value === '' ? null : value)}
+              />
+            </div>
+          }
+          empty={{ title: translateAdmin(language, 'admin.moderation.list.empty') }}
+          filteredEmpty={{ title: translateAdmin(language, 'admin.moderation.list.filteredEmpty') }}
+        />
+      )}
       <AdminDetailSheet language={language} id="reports-stats" title={translateAdmin(language, 'admin.moderation.stats.open')} open={statsOpen} onClose={() => setStatsOpen(false)}>
         <AdminReportsStats language={language} deps={deps} />
       </AdminDetailSheet>
@@ -219,15 +243,18 @@ export default function AdminReportsScreen() {
   return (
     <AdminSectionScreen section="reports" language={language} title={translateAdmin(language, 'admin.nav.reports')}>
       {(reach) => (
-        <div className="grid gap-6">
-          <AdminReportsPanel language={language} />
-          {/* W16 — la modération des lens, chargée à la demande, pour `canModerateContent` seulement. */}
-          {reach.can('canModerateContent') ? (
-            <Suspense fallback={<AdminSkeleton rows={3} />}>
-              <LensModerationBlock language={language} />
-            </Suspense>
-          ) : null}
-        </div>
+        <AdminReportsPanel
+          language={language}
+          {...(reach.can('canModerateContent')
+            ? {
+                lens: (
+                  <Suspense fallback={<AdminSkeleton rows={3} />}>
+                    <LensModerationBlock language={language} />
+                  </Suspense>
+                ),
+              }
+            : {})}
+        />
       )}
     </AdminSectionScreen>
   );

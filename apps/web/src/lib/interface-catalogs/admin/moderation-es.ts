@@ -15,6 +15,8 @@ const f = {
 
   'admin.moderation.stats.heading': 'Estado de la cola',
   'admin.moderation.stats.open': 'Estadísticas',
+  'admin.moderation.tab.reports': 'Denuncias',
+  'admin.moderation.tab.lens': 'Lentes',
   'admin.moderation.stats.average': 'Tiempo medio de resolución',
   'admin.moderation.stats.averageNote': 'No cuenta las denuncias archivadas sin acción, que no tienen fecha de resolución.',
   'admin.moderation.stats.averageNone': 'Todavía no hay ninguna denuncia resuelta ni rechazada.',
