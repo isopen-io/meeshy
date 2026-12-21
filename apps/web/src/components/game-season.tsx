@@ -11,7 +11,9 @@ import { localMoment } from '@/lib/game/local-moment';
 import { translateGamePlural } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
-import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM, GameCard } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { gamePopAttributes, useGamePop } from './game-pop';
+import { MeeshyButton } from './kit/meeshy-button';
 import { SealMark } from './game/seal-mark';
 import { GameSpendLine, GameTouch, PRESS, touchProps } from './game-touch';
 
@@ -67,10 +69,13 @@ function Step({ season, step, online, busy, onClaim }: { readonly season: GameSe
   const reward = seasonStepReward(step, season.stepPoints);
   const special = reward !== null && reward.kind !== 'points';
   const tint = state === 'claimed' ? GAME_GOOD : state === 'ready' ? GAME_BRAND : GAME_INK_2;
+  const pop = useGamePop(state === 'claimed');
   return (
     <li className="contents">
       <button
+        key={pop}
         type="button"
+        {...gamePopAttributes(pop)}
         data-game-season-step={step}
         data-game-season-state={state}
         /* Prête, l'étape se RÉCLAME (le geste d'avant) ; réclamée ou à venir, elle se touche et dit ses précisions (#9563). */
@@ -183,6 +188,7 @@ function GameSeasonUpcomingCard({ upcoming }: { readonly upcoming: GameUpcomingS
 export function GameSeason(props: GameSeasonProps) {
   const { season, held, online, claimingStep, buyingSeal, errors, onClaim, onBuySeal } = props;
   const language = currentInterfaceLanguage();
+  const sealPop = useGamePop(season?.sealOwned === true);
 
   if (season === null && props.upcoming) return <GameSeasonUpcoming upcoming={props.upcoming} moment={props.moment} />;
   if (season === null && props.paused) return <GameSeasonPaused season={props.paused} />;
@@ -250,17 +256,17 @@ export function GameSeason(props: GameSeasonProps) {
           {gameText('game.season.path')}
         </h2>
         {next === null ? null : (
-          <button
-            type="button"
-            data-game-season-claim=""
-            disabled={!online || claimingStep !== null}
-            aria-busy={claimingStep !== null}
-            onClick={() => onClaim(next.step)}
-            className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-            style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-          >
-            {gameText('game.season.claim', { step: formatCount(next.step) })} · {rewardLabel(next.step, season.stepPoints)}
-          </button>
+          <MeeshyButton
+            kind="glass"
+            width="fill"
+            tint={GAME_BRAND}
+            title={`${gameText('game.season.claim', { step: formatCount(next.step) })} · ${rewardLabel(next.step, season.stepPoints)}`}
+            isPending={claimingStep !== null}
+            pendingLabel={gameText('game.season.claim', { step: formatCount(next.step) })}
+            disabled={!online}
+            onPress={() => onClaim(next.step)}
+            data={{ 'data-game-season-claim': '' }}
+          />
         )}
         {errors.claim === undefined ? null : (
           <p role="alert" className="text-caption" style={{ color: GAME_ERROR }}>
@@ -286,18 +292,20 @@ export function GameSeason(props: GameSeasonProps) {
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
           {gameText('game.season.seal.body', { every: formatCount(SEASON_SEAL_EVERY) })}
         </p>
-        <ul className="flex flex-wrap gap-2" aria-label={gameText('game.season.seal.cosmetic')}>
-          {sealSteps.map((step) => (
-            <li key={step}>
-              <GameTouch detail={sealDetail(season)} className="flex flex-col items-center justify-center gap-0.5 rounded-chip" style={{ minHeight: 44, minWidth: 44 }}>
-                <SealMark owned={season.sealOwned} reached={step <= season.steps} size={36} />
-                <span className="text-check tabular-nums" style={{ color: GAME_INK_2 }}>
-                  {step}
-                </span>
-              </GameTouch>
-            </li>
-          ))}
-        </ul>
+        <div key={sealPop} data-game-seal-row="" {...gamePopAttributes(sealPop)}>
+          <GameTouch detail={sealDetail(season)} named className="w-full rounded-chip">
+            <ul aria-hidden="true" className="grid grid-cols-5 gap-x-1.5 gap-y-2">
+              {sealSteps.map((step) => (
+                <li key={step} className="flex flex-col items-center justify-center gap-0.5" style={{ minHeight: 44 }}>
+                  <SealMark owned={season.sealOwned} reached={step <= season.steps} size={36} />
+                  <span className="text-check tabular-nums" style={{ color: GAME_INK_2 }}>
+                    {step}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </GameTouch>
+        </div>
         {season.sealOwned ? (
           <p className="text-caption font-semibold" style={{ color: GAME_GOOD }}>
             {gameText('game.season.seal.owned')}
@@ -305,17 +313,17 @@ export function GameSeason(props: GameSeasonProps) {
         ) : (
           <>
             <GameSpendLine concept="season" held={held} cost={season.sealPrice} format={meeshCount} />
-            <button
-              type="button"
-              data-game-seal-buy=""
-              disabled={!online || !seal.affordable || buyingSeal}
-              aria-busy={buyingSeal}
-              onClick={onBuySeal}
-              className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-              style={{ minHeight: 44, backgroundColor: 'var(--color-warn)', color: 'var(--color-on-state)' }}
-            >
-              {gameText('game.season.seal.buy')}
-            </button>
+            <MeeshyButton
+              kind="glass"
+              width="fill"
+              tint="var(--color-warn)"
+              title={gameText('game.season.seal.buy')}
+              isPending={buyingSeal}
+              pendingLabel={gameText('game.season.seal.buy')}
+              disabled={!online || !seal.affordable}
+              onPress={onBuySeal}
+              data={{ 'data-game-seal-buy': '' }}
+            />
           </>
         )}
         {errors.seal === undefined ? null : (

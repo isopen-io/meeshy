@@ -12,7 +12,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { GameSeason, type GameSeasonProps } from './game-season';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/me/progression/saison' });
@@ -140,7 +140,7 @@ describe('le Sceau', () => {
 
   test('pas assez de Meeshes : le bouton se tait en disant combien il manque', async () => {
     const host = await mount(<GameSeason {...props({ held: 3 })} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-seal-buy]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-seal-buy]')?.getAttribute('aria-disabled')).toBe('true');
     const page = text(host.innerHTML);
     expect(page).toContain('Tu as 3 Meeshes');
     expect(page).toContain('Il faut 10 Meeshes');
@@ -183,5 +183,42 @@ describe('les autres états', () => {
     expect(text(html)).toContain('Le voyage 1 part le 21 décembre 2026');
     expect(text(html)).not.toContain('Aucun voyage n’est en cours');
     expect(html).not.toContain('data-game-season-step=');
+  });
+});
+
+describe('réclamer et prendre le Sceau répondent au geste (#25400)', () => {
+  test('« Réclamer » et « Prendre le Sceau » sont des boutons de verre du kit, sur toute la largeur', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    for (const marker of ['data-game-season-claim', 'data-game-seal-buy']) {
+      const button = host.querySelector(`[${marker}]`);
+      expect({ marker, kit: button?.getAttribute('data-kit-button'), kind: button?.getAttribute('data-kind'), width: button?.getAttribute('data-width') }).toEqual({ marker, kit: '', kind: 'glass', width: 'fill' });
+    }
+  });
+
+  test('une étape qui passe à « réclamée » rebondit, elle seule', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    expect(host.querySelector('[data-game-pop]')).toBeNull();
+    const before = season();
+    await rerender(host, <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />);
+    expect([...host.querySelectorAll('[data-game-pop]')].map((node) => node.closest('[data-game-season-step]')?.getAttribute('data-game-season-step') ?? node.getAttribute('data-game-season-step'))).toEqual(['4']);
+  });
+
+  test('le Sceau pris : sa rangée rebondit', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    await rerender(host, <GameSeason {...props({ season: season({ sealOwned: true }) })} />);
+    expect(host.querySelector('[data-game-seal-row][data-game-pop]')).not.toBeNull();
+  });
+});
+
+describe('la rangée du Sceau est UN élément (#25400)', () => {
+  test('un seul arrêt clavier ouvre ses précisions ; les pastilles sont décoratives, en deux rangées de cinq', () => {
+    const html = renderToStaticMarkup(<GameSeason {...props()} />);
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    const row = host.querySelector('[data-game-seal-row]');
+    expect(row?.querySelectorAll('button')).toHaveLength(1);
+    expect(row?.querySelector('button')?.getAttribute('aria-label')).toContain('Sceau');
+    expect(row?.querySelector('ul')?.getAttribute('aria-hidden')).toBe('true');
+    expect(row?.querySelector('ul')?.className).toContain('grid-cols-5');
   });
 });
