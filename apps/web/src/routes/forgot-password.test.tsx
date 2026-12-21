@@ -207,7 +207,7 @@ describe('« Mot de passe oublié » sert aussi à créer un premier mot de pass
  * fait, et un mot faux pour qui n'a jamais eu de mot de passe.
  */
 describe('l’écran d’envoi est celui de la connexion par e-mail', () => {
-  test('« E-mail envoyé », « Ouvrez le lien reçu à … », « Rien reçu ? » et le retour — dans la colonne', async () => {
+  test('« E-mail envoyé », « Ouvrez le lien reçu à … », « Rien reçu ? » — dans la colonne, le chevron pour seule sortie', async () => {
     const request = acceptedRequest();
     const el = mount(request.deps);
     await sendFrom(el);
@@ -217,9 +217,28 @@ describe('l’écran d’envoi est celui de la connexion par e-mail', () => {
     expect(text(el)).toContain(`Ouvrez le lien reçu à ${EMAIL}`);
     // Dit EN CLAIR (#16452), plus derrière le (i) de #6626.
     expect(el.querySelector('[data-spam-hint]')?.textContent).toBe(SPAM_HINT_TEXT);
-    const retour = [...el.querySelectorAll('a')].find((a) => text(a).trim() === 'Retour à la connexion');
-    expect(retour?.getAttribute('href')).toBe('/login');
+    expect([...el.querySelectorAll('a')].filter((a) => a.getAttribute('href') === '/login').map((a) => a.hasAttribute('data-auth-back'))).toEqual([true]);
     expect(strayFromAuthColumn(el)).toEqual([]);
+  });
+
+  test('l’écran envoyé paraît en fondu et prend le focus sur son titre', async () => {
+    const el = mount(acceptedRequest().deps);
+    await sendFrom(el);
+    const heading = el.querySelector('h2');
+    expect(heading?.closest('[data-layer-motion]')).not.toBeNull();
+    expect(document.activeElement).toBe(heading);
+  });
+
+  test('le formulaire n’a pas de seconde sortie : le chevron de l’en-tête suffit', () => {
+    const el = mount();
+    expect([...el.querySelectorAll('a[href="/login"]')].map((a) => a.hasAttribute('data-auth-back'))).toEqual([true]);
+  });
+
+  test('le bandeau d’échec glisse depuis le haut', async () => {
+    const el = mount(rejectedRequest(500).deps);
+    await sendFrom(el);
+    const alert = el.querySelector<HTMLElement>('[role="alert"]');
+    expect(alert?.hasAttribute('data-layer-motion')).toBe(true);
   });
 });
 
@@ -234,7 +253,6 @@ describe('/forgot-password parle la langue d’interface', () => {
     expect(text(el)).toContain('Get a link by email.');
     expect(text(el)).toContain('Never had a password?');
     expect(el.querySelector('button[type="submit"]')?.textContent).toBe('Get the link');
-    expect(text(el)).toContain('Back to sign in');
     expect(text(el)).not.toMatch(/Recevez|Jamais eu|Recevoir le lien|Retour à la connexion/u);
   });
 

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 
-import { AuthBrandFooter, AuthSubmitButton } from '@/components/auth-chrome';
+import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from '@/components/auth-chrome';
 import { AuthColumn } from '@/components/auth-column';
 import { AuthHeader } from '@/components/auth-header';
 import { EmailSentNotice } from '@/components/email-sent-notice';
@@ -15,7 +15,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { useOnline } from '@/lib/net/online';
 import { isEmailValid } from '@/lib/signup-form';
 import { resolveForgotPasswordOutcome, type ForgotPasswordOutcome } from '@/lib/view/auth-feedback';
-import { Link } from '@/routes/route-table';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 
 /**
  * MOT DE PASSE OUBLIÉ, flux E-MAIL (#5816, reformé par #6583) — 200 ET 404
@@ -38,7 +38,8 @@ import { Link } from '@/routes/route-table';
  *
  * Ce qu'il prend de `/login` : le fond et la colonne — la MÊME, `AuthColumn`
  * (#6643), plus une recopie —, un glyphe pour toute en-tête, une phrase, un
- * champ, un bouton, puis le retour vers la connexion et le pied de marque. La
+ * champ, un bouton et le pied de marque ; le chevron de l'en-tête est la seule
+ * sortie, comme le « Fermer » de la feuille iOS (#25365). La
  * seule différence assumée est la TEINTE (`--color-ios-brand`,
  * `MeeshyForgotPasswordView.swift:309`) : les deux écrans ne font pas la même
  * promesse, et la couleur du bouton est ce qui le dit.
@@ -94,7 +95,6 @@ export default function ForgotPasswordScreen({
   const neverHadOne = useInfoHint();
   const language = currentInterfaceLanguage();
   const neverHadAPasswordHint = neverHadAPassword(language);
-  const backToLogin = translate(language, 'verifyEmail.backToLogin');
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -122,20 +122,9 @@ export default function ForgotPasswordScreen({
       <AuthHeader back="login" />
       <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-10">
         {sent ? (
-          <EmailSentNotice email={email}>
-            <Link
-              to="login"
-              replace
-              className="grid w-full place-items-center rounded-field px-6 font-semibold"
-              style={{
-                minHeight: 52,
-                border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)',
-                color: 'var(--color-ios-ink)',
-              }}
-            >
-              {backToLogin}
-            </Link>
-          </EmailSentNotice>
+          <div className="flex flex-1 flex-col" {...layerMotion(false, INFORM_FADE)}>
+            <EmailSentNotice email={email} focusOnMount />
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="grid w-full gap-6" noValidate>
             {/* L'ENVELOPPE POUR TOUTE EN-TÊTE — le pendant de la baguette de
@@ -185,11 +174,7 @@ export default function ForgotPasswordScreen({
               )}
             </Field>
 
-            {banner !== null ? (
-              <p role="alert" className="text-center text-caption" style={{ color: 'var(--ios-error)' }}>
-                {banner}
-              </p>
-            ) : null}
+            {banner !== null ? <AuthRefusal>{banner}</AuthRefusal> : null}
 
             <AuthSubmitButton
               disabled={!isEmailValid(email) || !online}
@@ -199,16 +184,6 @@ export default function ForgotPasswordScreen({
               background={FORGOT_PASSWORD_TINT}
             />
 
-            {/* LE RETOUR, EN PIED — la place qu'occupent les deux liens de
-                `/login`, jamais une croix en haut d'écran (§ doc-comment). */}
-            <Link
-              to="login"
-              replace
-              className="inline-flex items-center justify-self-center font-medium text-title"
-              style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
-            >
-              {backToLogin}
-            </Link>
           </form>
         )}
 
