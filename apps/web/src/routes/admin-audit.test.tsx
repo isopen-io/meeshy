@@ -11,7 +11,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient, persistableQuery } from '@/lib/api/query-client';
 import { createRouter, navigate } from '@/lib/router';
 import { typeInto } from '@/test-support/act-mount';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectListHeaderBare } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 
 import { AdminAuditPanel } from './admin-audit';
@@ -118,6 +118,12 @@ const openDetail = async (host: ParentNode, id: string) => {
 };
 
 describe('la liste — nommée, jamais par identifiant', () => {
+  test('l’en-tête de liste se réduit à son titre, comme les autres listes (#25402)', async () => {
+    const { deps } = scripted(() => page(ROWS));
+    const host = await open(deps);
+    expectListHeaderBare(host);
+  });
+
   test('chaque entrée dit QUI (nommé), QUOI (libellé), À QUI (puce nommée), POURQUOI (extrait) et QUAND', async () => {
     const { deps } = scripted(() => page(ROWS));
     const host = await open(deps);
@@ -698,12 +704,12 @@ describe('qui voit le journal — canViewAuditLogs, et rien d’autre', () => {
 });
 
 describe('l’en-tête', () => {
-  test('le titre est « Journal d’audit », la phrase dit ce qu’on y lit, le fil d’Ariane situe la section', async () => {
+  test('le titre est « Journal d’audit », sans phrase sous l’en-tête, le fil d’Ariane situe la section', async () => {
     const { deps } = scripted(() => page(ROWS));
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Journal d’audit');
-    expect(host.querySelector('[data-admin-page-header] p')?.textContent).toContain('Chaque geste d’administration et chaque lecture du privé laissent une trace.');
+    expect(host.querySelector('[data-admin-page-subtitle]')).toBeNull();
     expect(host.querySelector('[data-admin-page-header] nav')?.textContent).toContain('Modération');
   });
 });

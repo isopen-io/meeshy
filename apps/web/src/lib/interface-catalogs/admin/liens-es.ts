@@ -56,7 +56,6 @@ const f = {
   'admin.invitation.done.cancelled': 'Solicitud cancelada',
 
   // ── Share links ────────────────────────────────────────────────────────────
-  'admin.shareLink.subtitle': 'Enlaces que abren una conversación a invitados.',
   'admin.shareLink.list.caption': 'Enlaces para compartir',
   'admin.shareLink.list.count': '{count} enlaces',
   'admin.shareLink.list.empty': 'Ningún enlace para compartir',
@@ -144,7 +143,6 @@ const f = {
   'admin.shareLink.secret.copied': 'Clave copiada',
 
   // ── Tracking links ─────────────────────────────────────────────────────────
-  'admin.tracking.subtitle': 'Enlaces con seguimiento y los clics que aportan.',
   'admin.tracking.list.caption': 'Enlaces de seguimiento',
   'admin.tracking.list.count': '{count} enlaces',
   'admin.tracking.list.empty': 'Ningún enlace de seguimiento',

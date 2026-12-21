@@ -8,7 +8,6 @@
  */
 const f = {
   // ── Journal d’audit : l’écran ──────────────────────────────────────────────
-  'admin.audit.subtitle': 'Chaque geste d’administration et chaque lecture du privé laissent une trace.',
   'admin.audit.list.caption': 'Journal d’audit',
   'admin.audit.list.count': '{count} entrées',
   'admin.audit.list.empty': 'Aucune trace pour l’instant',

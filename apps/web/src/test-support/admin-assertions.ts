@@ -152,3 +152,9 @@ export function expectSummariesSilentOnStrip(host: ParentNode): void {
   expect(strip.size).toBeGreaterThan(0);
   expect(echoed).toEqual([]);
 }
+
+export function expectListHeaderBare(host: ParentNode): void {
+  const header = host.querySelector('[data-admin-page-header]');
+  expect(header).not.toBeNull();
+  expect(header?.querySelector('[data-admin-page-subtitle]') ?? null).toBeNull();
+}

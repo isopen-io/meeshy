@@ -3,7 +3,6 @@ import type fr from './audit-reglages-fr';
 
 const f = {
   // ── Audit log: the screen ──────────────────────────────────────────────────
-  'admin.audit.subtitle': 'Every administration gesture and every read of private content leaves a trace.',
   'admin.audit.list.caption': 'Audit log',
   'admin.audit.list.count': '{count} entries',
   'admin.audit.list.empty': 'No trace yet',

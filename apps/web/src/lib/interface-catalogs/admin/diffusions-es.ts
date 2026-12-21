@@ -2,7 +2,6 @@ import type { AdminCatalogFragment } from './fragment';
 import type fr from './diffusions-fr';
 
 const f = {
-  'admin.broadcast.list.subtitle': 'A todas las cuentas o a algunas de ellas.',
   'admin.broadcast.list.caption': 'Lista de difusiones',
   'admin.broadcast.list.search': 'Buscar por nombre o asunto',
   'admin.broadcast.list.count': '{count} difusiones',

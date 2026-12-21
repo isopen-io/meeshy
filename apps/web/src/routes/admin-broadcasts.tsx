@@ -150,7 +150,6 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.broadcasts')}
-        subtitle={translateAdmin(language, 'admin.broadcast.list.subtitle')}
         place={{ section: 'broadcasts' }}
         actions={
           <AdminButton tone="primary" disabled={!online} data={{ 'data-admin-action': 'new' }} onClick={compose}>

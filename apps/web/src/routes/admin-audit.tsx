@@ -154,7 +154,6 @@ export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: 
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.audit')}
-        subtitle={translateAdmin(language, 'admin.audit.subtitle')}
         place={{ section: 'audit' }}
       />
       <AdminOfflineNotice language={language} />

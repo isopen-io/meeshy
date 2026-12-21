@@ -209,7 +209,7 @@ export function AdminConversationsPanel({ language, deps = apiDeps, now = defaul
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.conversations')}
-        subtitle={translateAdmin(language, 'admin.conversation.subtitle')}
+        note={{ question: translateAdmin(language, 'admin.conversation.list.readQuestion'), text: translateAdmin(language, 'admin.conversation.subtitle') }}
         place={{ section: 'conversations' }}
       />
       <AdminOfflineNotice language={language} />

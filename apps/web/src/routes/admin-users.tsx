@@ -309,7 +309,6 @@ export default function AdminUsersScreen() {
           <AdminPageHeader
             language={language}
             title={title}
-            subtitle={translateAdmin(language, 'admin.nav.users.hint')}
             place={{ section: 'users' }}
             actions={
               /* CRÉER UN COMPTE (#8217) — en haut à droite de l'en-tête (#8289) ; le compte créé
