@@ -106,9 +106,8 @@ private struct AdaptiveGlassModifier<S: Shape>: ViewModifier {
         if isNested {
             content.background(shape.fill((tint ?? .clear).opacity(Self.nestedTintWash)))
         } else if #available(iOS 26.0, *) {
-            content
+            content.glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
                 .environment(\.meeshyGlassIsNested, true)
-                .glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
         } else {
             content
                 .environment(\.meeshyGlassIsNested, true)
@@ -161,9 +160,8 @@ private struct AdaptiveGlassProminentModifier<S: Shape>: ViewModifier {
     /// Posé DANS un verre, le fond plein de l'emphase remplace le second verre (#25335).
     func body(content: Content) -> some View {
         if !isNested, #available(iOS 26.0, *) {
-            content
+            content.glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
                 .environment(\.meeshyGlassIsNested, true)
-                .glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
         } else {
             content
                 .environment(\.meeshyGlassIsNested, true)
