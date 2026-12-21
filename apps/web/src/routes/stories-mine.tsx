@@ -96,31 +96,27 @@ function ThumbnailImage({ thumbnail }: { readonly thumbnail: MyStoryThumbnail })
   );
 }
 
-/** Le chiffre seul, dès qu'il dépasse 0 (`MyStoryActionBar.swift:63`) ; le nom accessible porte le mot. */
 function BandCounter({
   probe,
   glyph,
   label,
-  count = 0,
   onPress,
 }: {
   readonly probe: Readonly<Record<string, string>>;
   readonly glyph: GlyphShape;
   readonly label: string;
-  readonly count?: number | undefined;
   readonly onPress: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onPress}
-      aria-label={count > 0 ? `${label}, ${count}` : label}
+      aria-label={label}
       {...probe}
       className="btn-press-fade flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
       style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
     >
       <GlyphSvg glyph={glyph} size={GLYPH_SIZE.lg} />
-      {count > 0 ? <span className="text-check">{count}</span> : null}
     </button>
   );
 }
@@ -142,13 +138,8 @@ export function MyStoryCard({
   onSave,
   onRequestDelete,
   deleteDisabled,
-  reactionCount,
-  commentCount,
 }: {
   readonly story: StoryTrayPost;
-  /** Les comptes de la story, lus du flux (`useStoryFeed`) : le plateau ne sert que les vues. */
-  readonly reactionCount?: number | undefined;
-  readonly commentCount?: number | undefined;
   readonly language: InterfaceLanguage;
   readonly now: Date;
   readonly onOpenViews: (postId: string) => void;
@@ -243,7 +234,6 @@ export function MyStoryCard({
           probe={{ 'data-my-story-reactions': '' }}
           glyph={STORIES_MINE_GLYPHS.heart}
           label={translate(language, 'media.reactions.badge.a11y')}
-          count={reactionCount}
           onPress={() => onOpenViews(story.id)}
         />
         {onOpenComments === undefined ? null : (
@@ -251,7 +241,6 @@ export function MyStoryCard({
             probe={{ 'data-my-story-comments': '' }}
             glyph={STORIES_MINE_GLYPHS.chatCircle}
             label={translate(language, 'story.action.comments')}
-            count={commentCount}
             onPress={() => onOpenComments(story.id)}
           />
         )}
@@ -263,8 +252,6 @@ export function MyStoryCard({
     </li>
   );
 }
-
-export type StoryBandCounts = { readonly reactionCount?: number | undefined; readonly commentCount?: number | undefined };
 
 export function MyStoriesEmpty({ language }: { readonly language: InterfaceLanguage }) {
   return (
@@ -284,12 +271,10 @@ export function MyStoriesList({
   onOpenComments,
   onSend,
   saveOf,
-  countsOf,
   onRequestDelete,
   deleteDisabled,
 }: {
   readonly stories: readonly StoryTrayPost[];
-  readonly countsOf?: ((postId: string) => StoryBandCounts) | undefined;
   readonly language: InterfaceLanguage;
   readonly now: Date;
   readonly onOpenViews: (postId: string) => void;
@@ -315,7 +300,6 @@ export function MyStoriesList({
           onOpenComments={onOpenComments}
           onSend={onSend}
           onSave={saveOf?.(story.id)}
-          {...countsOf?.(story.id)}
           onRequestDelete={onRequestDelete}
           deleteDisabled={deleteDisabled}
         />
@@ -349,14 +333,6 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
     (postId: string) =>
       storySaveOffer({ story: feed.data?.find((post) => post.id === postId), online, announce, language }),
     [feed.data, online, announce, language],
-  );
-
-  const countsOf = useCallback(
-    (postId: string): StoryBandCounts => {
-      const post = feed.data?.find((entry) => entry.id === postId);
-      return { reactionCount: post?.reactionCount ?? undefined, commentCount: post?.commentCount ?? undefined };
-    },
-    [feed.data],
   );
 
   const mine = useMemo(
@@ -422,7 +398,6 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
             onOpenComments={commentsHost.open}
             onSend={send}
             saveOf={saveOf}
-            countsOf={countsOf}
             onRequestDelete={requestDelete}
             deleteDisabled={!online}
           />
