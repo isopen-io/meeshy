@@ -170,7 +170,7 @@ describe('AdminLensModerationPanel', () => {
     expect(host.querySelector('[data-lens-published="neige"] input')).toBeNull();
     await withdrawFrom(host, 'neige');
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
-    typeInto(document.querySelector<HTMLTextAreaElement>('[data-admin-confirm] [data-admin-motive]'), 'Signalée');
+    mounter.type(document, '[data-admin-confirm] [data-admin-motive]', 'Signalée');
     await act(settle);
     await mounter.click(confirmer());
     await until(() => said('withdrawn'));
