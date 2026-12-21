@@ -122,6 +122,7 @@ final class ProfileInCommonMediaSourceTests: XCTestCase {
 
     // MARK: - Les comptes en tête
 
+    @MainActor
     func test_filterTitle_carriesTheCountOfItsKind() {
         XCTAssertEqual(ProfileInCommonCopy.filterTitle(.image, count: 200),
                        "\(ProfileInCommonCopy.filter(.image)) · \(200.formatted())")
@@ -141,11 +142,13 @@ final class ProfileInCommonMediaSourceTests: XCTestCase {
         XCTAssertTrue(ProfileInCommonMediaList.reachesEnd(index: 0, count: 1))
     }
 
+    @MainActor
     func test_fileLine_saysTheSizeAndNothingWithout() {
         XCTAssertNil(ProfileInCommonCopy.fileDetail(size: nil))
         XCTAssertEqual(ProfileInCommonCopy.fileDetail(size: 2_048_000), MediaFormat.bytes(Int64(2_048_000)))
     }
 
+    @MainActor
     func test_mediaTotal_saysTheCountInFrontOfTheTitleLikePublications() {
         let total = ProfileInCommonCopy.mediaTotal(118)
 
@@ -153,11 +156,13 @@ final class ProfileInCommonMediaSourceTests: XCTestCase {
         XCTAssertNotEqual(total, 118.formatted())
     }
 
+    @MainActor
     func test_conversationsTotal_saysTheConversationsInFrontOfEnCommon_andNothingWithoutOne() {
         XCTAssertEqual(ProfileInCommonCopy.conversationsTotal(4), ProfileInCommonCopy.figure(.conversations(4)))
         XCTAssertNil(ProfileInCommonCopy.conversationsTotal(0))
     }
 
+    @MainActor
     func test_filterTitle_anUncountedKindKeepsItsBareName() {
         XCTAssertEqual(ProfileInCommonCopy.filterTitle(.file, count: nil), ProfileInCommonCopy.filter(.file))
     }
