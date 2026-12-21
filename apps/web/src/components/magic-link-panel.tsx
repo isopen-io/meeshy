@@ -14,6 +14,7 @@ import {
   type MagicLinkRequestOutcome,
 } from '@/lib/view/magic-link';
 import { layerMotion } from '@/lib/view/dialog-exit';
+import { INFORM_FADE } from '@/lib/view/layer-presence';
 import { useCountdown } from '@/lib/view/use-countdown';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -145,6 +146,9 @@ export type MagicLinkPanelProps = {
    * `/signup`) : il voyage avec chaque demande, et le panneau ne montre pas de
    * seconde case. Absent : le panneau porte la sienne, cochée (#24012). */
   readonly rememberDevice?: boolean;
+  /** Faux sur l'écran plein, dont l'en-tête porte déjà le titre : la phrase
+   * reste seule, le (i) après son dernier mot. */
+  readonly titled?: boolean;
 };
 
 export function MagicLinkPanel({
@@ -157,10 +161,11 @@ export function MagicLinkPanel({
   sendOnMount = false,
   sent,
   rememberDevice: hostChoice,
+  titled = true,
 }: MagicLinkPanelProps) {
   const online = useOnline();
   const [step, setStep] = useState<'input' | 'waiting'>(sent === undefined ? 'input' : 'waiting');
-  const [stepChanged, setStepChanged] = useState(false);
+  const [stepChanged, setStepChanged] = useState(sent !== undefined);
   const [email, setEmail] = useState(initialEmail);
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<MagicLinkRequestOutcome | null>(null);
@@ -217,7 +222,7 @@ export function MagicLinkPanel({
   const fieldError = outcome?.kind === 'invalid-email' ? translate(language, 'magicLink.email.invalid') : undefined;
   const banner = bannerFor(outcome, language);
   const hint = howItWorks(language);
-  const stepMotion = stepChanged ? layerMotion(false, { '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties) : null;
+  const stepMotion = stepChanged ? layerMotion(false, INFORM_FADE) : null;
 
   if (step === 'waiting') {
     const expired = deadline !== null && remaining <= 0;
@@ -239,9 +244,7 @@ export function MagicLinkPanel({
           status={
             <>
               {expired ? (
-                <p role="alert" style={{ color: 'var(--ios-error)' }}>
-                  {translate(language, 'magicLink.linkExpired')}
-                </p>
+                <AuthRefusal className="">{translate(language, 'magicLink.linkExpired')}</AuthRefusal>
               ) : (
                 <p
                   role="timer"
@@ -254,7 +257,7 @@ export function MagicLinkPanel({
                 </p>
               )}
               {codeVerified ? (
-                <p role="status" className="text-title font-semibold" style={{ color: 'var(--ios-success)' }}>
+                <p role="status" className="text-title font-semibold" {...layerMotion(false, { ...INFORM_FADE, color: 'var(--ios-success)' } as CSSProperties)}>
                   {translate(language, 'verifyEmail.verified')}
                 </p>
               ) : (
@@ -277,7 +280,7 @@ export function MagicLinkPanel({
             disabled={(!expired && remaining > 0) || submitting || !online}
             aria-label={translate(language, 'magicLink.resend.label')}
             onClick={send}
-            className="inline-flex items-center gap-2 font-semibold text-title"
+            className="btn-press-fade inline-flex items-center gap-2 font-semibold text-title"
             style={{ minHeight: 44, color: expired ? 'var(--ios-indigo-400)' : 'var(--color-ios-ink-2)' }}
           >
             <GlyphSvg glyph={AUTH_GLYPHS.arrowClockwise} size={18} />
@@ -287,7 +290,7 @@ export function MagicLinkPanel({
           <button
             type="button"
             onClick={cancel}
-            className="text-title font-medium"
+            className="btn-press text-title font-medium"
             style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
           >
             {translate(language, 'magicLink.cancel')}
@@ -320,15 +323,24 @@ export function MagicLinkPanel({
           « e-mail » ne se coupe pas : le navigateur cassait au trait d'union
           (« e- » / « mail »), mesuré à la capture suivante. */}
       <div className="grid gap-1 text-center">
-        <div>
-          <h2 className="inline text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-            <UnbrokenLastWord text={translate(language, 'magicLink.title')} />
-          </h2>
-          <InfoHintButton hint={hint} state={howItWorksState} style={{ display: 'inline-grid', verticalAlign: 'middle' }} />
-        </div>
-        <p data-magic-link-lead className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(language, 'magicLink.lead')}
-        </p>
+        {titled ? (
+          <>
+            <div>
+              <h2 className="inline text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+                <UnbrokenLastWord text={translate(language, 'magicLink.title')} />
+              </h2>
+              <InfoHintButton hint={hint} state={howItWorksState} style={{ display: 'inline-grid', verticalAlign: 'middle' }} />
+            </div>
+            <p data-magic-link-lead className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+              {translate(language, 'magicLink.lead')}
+            </p>
+          </>
+        ) : (
+          <p data-magic-link-lead className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+            <UnbrokenLastWord text={translate(language, 'magicLink.lead')} />
+            <InfoHintButton hint={hint} state={howItWorksState} style={{ display: 'inline-grid', verticalAlign: 'middle' }} />
+          </p>
+        )}
         <InfoHintText hint={hint} state={howItWorksState} />
       </div>
 

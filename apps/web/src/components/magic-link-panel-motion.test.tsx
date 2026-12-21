@@ -70,3 +70,43 @@ describe('MagicLinkPanel — le passage d’une étape à l’autre est animé',
     expect(refusal.style.getPropertyValue('--layer-shift')).toMatch(/^0 -/);
   });
 });
+
+describe('MagicLinkPanel — l’attente montée par l’hôte, et ce qui y paraît (#25365)', () => {
+  const sent = { deadline: { startedAt: 1000, expiresInSeconds: 600 }, pendingSessionToken: null };
+  const expired = { deadline: { startedAt: 1000 - 601_000, expiresInSeconds: 600 }, pendingSessionToken: null };
+  const ok = depsAnswering({ ok: true, status: 200, data: { expiresInSeconds: 600 } });
+  const named = (host: ParentNode, key: Parameters<typeof translate>[1]) =>
+    [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === translate('fr', key)) ?? null;
+
+  test('l’attente que l’hôte monte (la connexion) entre en fondu', async () => {
+    const host = await mounter.mount(<MagicLinkPanel deps={ok} initialEmail="reader@example.com" sent={sent} />);
+    const title = [...host.querySelectorAll('h2')].find((node) => node.textContent === translate('fr', 'emailSent.title'));
+    expect(title?.closest('[data-layer-motion]')).not.toBeNull();
+  });
+
+  test('« Renvoyer » et « Annuler » répondent au doigt', async () => {
+    const host = await mounter.mount(<MagicLinkPanel deps={ok} initialEmail="reader@example.com" sent={sent} />);
+    expect(named(host, 'magicLink.resend')?.className).toContain('btn-press-fade');
+    expect(named(host, 'magicLink.cancel')?.className).toContain('btn-press');
+  });
+
+  test('« Lien expiré » glisse depuis le haut, comme tout refus', async () => {
+    const host = await mounter.mount(<MagicLinkPanel deps={ok} initialEmail="reader@example.com" sent={expired} />);
+    const alert = [...host.querySelectorAll<HTMLElement>('[role="alert"]')].find((node) => node.textContent === translate('fr', 'magicLink.linkExpired'));
+    expect(alert?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(alert?.style.getPropertyValue('--layer-shift')).toBe('0 -6px');
+  });
+
+  test('sans titre (l’écran plein le porte déjà), la phrase seule, le (i) après son dernier mot', async () => {
+    const host = await mounter.mount(<MagicLinkPanel deps={ok} titled={false} />);
+    expect(host.querySelector('h2')).toBeNull();
+    const lead = host.querySelector('[data-magic-link-lead]');
+    expect(lead?.textContent).toContain(translate('fr', 'magicLink.lead'));
+    expect(lead?.querySelector('button')).not.toBeNull();
+  });
+
+  test('avec titre (la connexion, l’inscription), le h2 reste', async () => {
+    const host = await mounter.mount(<MagicLinkPanel deps={ok} />);
+    expect(host.querySelector('h2')?.textContent).toContain(translate('fr', 'magicLink.title'));
+  });
+});
