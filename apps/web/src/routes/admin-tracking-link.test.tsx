@@ -373,7 +373,8 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => ({ ok: false, status: 404, error: 'Lien de suivi introuvable' }) }));
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Ce lien de suivi n’existe plus');
-    expect(host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/tracking-links');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/tracking-links').length).toBeGreaterThan(0);
     expect(host.querySelector('[data-admin-error]')).toBeNull();
   });
 

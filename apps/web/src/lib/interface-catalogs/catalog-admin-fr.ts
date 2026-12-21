@@ -175,7 +175,7 @@ const fr = {
   'admin.shell.fold': 'Replier le menu',
   'admin.shell.unfold': 'Déplier le menu',
   'admin.shell.open': 'Ouvrir le menu',
-  'admin.shell.backTo': 'Retour à {label}',
+  'admin.shell.backTo': 'Retour : {label}',
   'admin.shell.close': 'Fermer le menu',
   'admin.shell.backToApp': 'Retour à l\'application',
   'admin.list.all': 'Tous',

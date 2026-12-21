@@ -355,7 +355,8 @@ describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () =>
   test('membre introuvable (404), refus (403) et panne : chacun se dit à sa façon', async () => {
     const notFound = await open({ replies: [at('', { ok: false, status: 404, error: 'User not found' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
     expect(textOf(notFound.host.querySelector('[data-admin-empty]'))).toContain('n’existe pas');
-    expect(notFound.host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/users');
+    expect(notFound.host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...notFound.host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/users').length).toBeGreaterThan(0);
     expect(notFound.host.querySelector('[data-admin-page-title]')?.textContent).toBe('Membre');
     mounter.unmountAll();
     const denied = await open({ replies: [at('', { ok: false, status: 403, error: 'Forbidden' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
