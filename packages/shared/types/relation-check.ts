@@ -55,6 +55,15 @@ export const RELATION_CHECK_TTL_SECONDS = 60 * 60;
 /** Expirée, déjà répondue, ou pas la mienne : rien à rejouer. */
 export const RELATION_CHECK_GONE = 'RELATION_CHECK_GONE' as const;
 
+export const RELATION_CHECK_ERROR_CODES = {
+  INVALID: 'RELATION_CHECK_INVALID',
+  /** La loi de la paire refuse : la même réponse pour tout refus, aucun motif. */
+  FORBIDDEN: 'RELATION_CHECK_FORBIDDEN',
+  TOO_SOON: 'RELATION_CHECK_TOO_SOON',
+  GONE: RELATION_CHECK_GONE,
+} as const;
+export type RelationCheckErrorCode = (typeof RELATION_CHECK_ERROR_CODES)[keyof typeof RELATION_CHECK_ERROR_CODES];
+
 const askId = z.string().regex(/^[0-9a-f]{32}$/i);
 
 export const relationCheckAskBodySchema = z.object({ kind: z.enum(RELATION_CHECK_KINDS) }).strict();

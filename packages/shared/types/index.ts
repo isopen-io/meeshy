@@ -987,7 +987,6 @@ export type {
   SharedLocationSnapshot,
 } from './shared-location.js';
 export type * from './location-ask.js';
-export type * from './relation-check.js';
 // La fin d'un partage de position portée à l'appareil suspendu (#19463)
 export * from './shared-location-live-activity.js';
 

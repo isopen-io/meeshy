@@ -39,8 +39,7 @@ export function isNotificationTypeEnabledByPreference(
     case 'location_ask':
     case 'location_ask_answered': return prefs.locationShareEnabled ?? true;
     case 'blood_proximity':   return prefs.bloodProximityEnabled ?? true;
-    case 'wellbeing_ask':
-    case 'wellbeing_answered': return prefs.bringEnabled ?? true;
+    case 'wellbeing_ask':     return prefs.bringEnabled ?? true;
     case 'game_duo_invited':
     case 'game_duo_accepted':
     case 'game_league_result':

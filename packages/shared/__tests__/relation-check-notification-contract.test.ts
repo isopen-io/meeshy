@@ -27,11 +27,11 @@ describe('« Tu vas bien ? » et « Dispo pour un appel ? » — le contrat (#25
     for (const type of TYPES) expect(notificationTypeEnum.safeParse(type).success).toBe(true);
   });
 
-  it('« Tu vas bien ? » suit le réglage du Bring ; « Dispo pour un appel ? » est toujours reçu', () => {
+  it('« Tu vas bien ? » suit le réglage du Bring, sa réponse est toujours reçue ; « Dispo pour un appel ? » est toujours reçu', () => {
     const bringOff = { ...NOTIFICATION_PREFERENCE_DEFAULTS, bringEnabled: false };
     for (const type of TYPES) expect(isNotificationTypeEnabled(NOTIFICATION_PREFERENCE_DEFAULTS, type)).toBe(true);
     expect(isNotificationTypeEnabled(bringOff, 'wellbeing_ask')).toBe(false);
-    expect(isNotificationTypeEnabled(bringOff, 'wellbeing_answered')).toBe(false);
+    expect(isNotificationTypeEnabled(bringOff, 'wellbeing_answered')).toBe(true);
     expect(isNotificationTypeEnabled(bringOff, 'call_ask')).toBe(true);
   });
 

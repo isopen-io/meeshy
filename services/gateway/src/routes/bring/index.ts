@@ -4,6 +4,8 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { getCacheStore } from '../../services/CacheStore';
 import { getPushNotificationService } from '../../services/PushNotificationService';
+import { announceFineAfterBringStop } from '../../services/relationCheck/relationCheck';
+import { relationCheckDepsOf } from '../../services/relationCheck/relationCheckDeps';
 import { bringAvailability, sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut, type BringDeps, type BringOutcome, type BringQuota } from '../../services/bring/bringService';
 import { bringRecipientsOf } from '../../services/bring/bringRecipients';
 import { bringServiceEnabled, criticalAlertsGranted } from '../../services/bring/bringPush';
@@ -66,6 +68,11 @@ export function bringDepsOf(fastify: FastifyInstance, quota: BringQuota): BringD
     criticalAlerts: criticalAlertsGranted(),
     enabled: bringServiceEnabled(),
     report: (message, error) => logError(fastify.log, message, error),
+    onRecipientStop: (pair) => {
+      void announceFineAfterBringStop(relationCheckDepsOf({ prisma: fastify.prisma }), pair).catch((error: unknown) =>
+        logError(fastify.log, 'Bring fine answer error:', error),
+      );
+    },
   };
 }
 
