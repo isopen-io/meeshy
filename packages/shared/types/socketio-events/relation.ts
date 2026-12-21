@@ -15,9 +15,11 @@ export const RELATION_RITUAL_PHASES = ['start', 'hold', 'confirm'] as const;
 export type RelationRitualPhase = (typeof RELATION_RITUAL_PHASES)[number];
 
 /**
- * Les quatre partages que le rituel présente un à un : titre d'écoute, position en
- * direct, historique de position, alerte de proximité. Explicite, refusable feature
- * par feature, pour TOUS les âges (décision porteur 2026-10-31).
+ * Les quatre partages que le rituel OUVRE pour les deux membres : titre d'écoute, position
+ * en direct, historique de position, alerte de proximité. Ils ne se refusent plus un à un
+ * au rituel : entrer en Sang vaut accord à tout ce que le Sang ouvre (décision porteur du
+ * 2026-12-21, #25261). Le corps à quatre booléens qu'envoient les anciens clients ne scelle
+ * plus rien, quelles que soient ses valeurs (`409 RELATION_RITUAL_INVALID`).
  */
 export const RELATION_RITUAL_CONSENT_KEYS = ['listeningTitle', 'locationLive', 'locationHistory', 'locationProximity'] as const;
 export type RelationRitualConsentKey = (typeof RELATION_RITUAL_CONSENT_KEYS)[number];
@@ -26,9 +28,10 @@ export type RelationRitualConsents = Readonly<Record<RelationRitualConsentKey, b
 /**
  * L'accord UNIQUE au palier Sang (#20362, directive porteur du 2026-11-22) : le rituel ne demande
  * plus quatre interrupteurs mais « j'accepte ce que le Sang ouvre », à la version de la liste qu'on
- * m'a montrée (`BLOOD_BUNDLE_VERSION`, `@meeshy/shared/utils/blood-bundle`). Le corps à quatre
- * booléens (`RelationRitualConsents`) reste accepté des anciens clients : il n'écrit aucun accord
- * au palier, et ses refus restent appliqués (décision B, #20367).
+ * m'a montrée (`BLOOD_BUNDLE_VERSION`, `@meeshy/shared/utils/blood-bundle`). C'est la SEULE
+ * confirmation qui scelle un Sang (#25261) : l'accord enregistré est la preuve de la liste
+ * montrée, et le corps à quatre booléens (`RelationRitualConsents`) vient de clients qui ne la
+ * montrent pas.
  */
 export type RelationRitualBundleConsent = { readonly acceptsBloodBundle: true; readonly version: string };
 export type RelationRitualConfirmation = RelationRitualConsents | RelationRitualBundleConsent;

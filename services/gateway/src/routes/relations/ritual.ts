@@ -16,8 +16,10 @@ import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams }
 const corpsRituel = z.object({
   phase: z.enum(RELATION_RITUAL_PHASES),
   token: z.string().optional(),
-  // Lu par le rituel, qui refuse en 400 `RELATION_CONSENT_REQUIRED` tout ce qui n'est pas
-  // les quatre booléens : le corps ne le filtre pas.
+  // Lu par le rituel (#25261), qui ne scelle que l'accord au palier courant
+  // `{ acceptsBloodBundle: true, version }` : les quatre booléens d'un ancien client rendent
+  // 409 `RELATION_RITUAL_INVALID`, tout autre corps 400 `RELATION_CONSENT_REQUIRED`. Le corps
+  // ne le filtre pas.
   consents: z.unknown().optional(),
 });
 
@@ -34,7 +36,7 @@ export function registerRelationRitual(fastify: FastifyInstance): void {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, steps.middleware()],
     schema: {
-      description: 'Blood ritual: start (open or join), hold (keep the screen), confirm (with an explicit consent for each of the four shares).',
+      description: 'Blood ritual: start (open or join), hold (keep the screen), confirm (with the acceptance of the current list of what Blood opens).',
       tags: ['relations'],
       summary: 'Blood ritual',
       params: userIdParams,

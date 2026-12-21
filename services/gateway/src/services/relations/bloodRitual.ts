@@ -277,13 +277,20 @@ function confirmationOf(consents: unknown): RelationRitualBundleConsent | Transi
 const isTransition = (value: RelationRitualBundleConsent | Transition): value is Transition => 'kind' in value;
 
 /**
- * La confirmation de l'autre ne compte que si elle nomme l'accord au palier : un état écrit par la
- * version précédente (60 s de vie au plus) peut porter quatre interrupteurs, qui ne scellent rien.
+ * La confirmation STOCKÉE de l'autre ne compte que si elle nomme l'accord à la liste COURANTE : un état
+ * écrit par la version précédente (60 s de vie au plus) peut porter quatre interrupteurs, et une liste
+ * peut avoir changé entre sa confirmation et la nôtre. Tout autre contenu, illisible compris, vaut
+ * « pas confirmé » : rien ne se scelle, et aucun accord n'est fabriqué à la place de la personne.
  */
+const storedBundleOf = (stored: unknown): RelationRitualBundleConsent | null => {
+  const bundle = bundleOf(stored);
+  return bundle !== null && isCurrentBloodBundle(bundle.version) ? bundle : null;
+};
+
 function confirmTransition(state: RitualState, actorId: string, otherId: string, consents: unknown, now: number): Transition {
   const confirmation = confirmationOf(consents);
   if (isTransition(confirmation)) return confirmation;
-  const otherBundle = bundleOf(state.confirms[otherId]);
+  const otherBundle = storedBundleOf(state.confirms[otherId]);
   const otherConfirmed = otherBundle !== null;
   const neverHeld = state.holds[actorId] === undefined || (!otherConfirmed && state.holds[otherId] === undefined);
   if (neverHeld) {

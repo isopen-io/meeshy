@@ -5,9 +5,10 @@
  * `409 RELATION_BLOOD_LOCKED`, et restreindre, c'est redescendre à Proche.
  *
  * Le verrou ne vaut que pour un Sang RÉEL : entre collègues de l'équipe sans lien, il n'y a ni
- * accord ni baisse possible, donc ni verrou (analyse de conformité #20364, C2). Tant que je n'ai pas
- * accepté la liste, je garde le retrait partage par partage (C3, décision B #20367). Un blocage
- * ouvre toujours la coupure.
+ * accord ni baisse possible, donc ni verrou (analyse de conformité #20364, C2). Un Sang sans accord
+ * ne se CRÉE plus depuis #25261 (seul l'accord au palier scelle le rituel), mais il peut exister
+ * pour une paire scellée avant : celui qui n'a pas accepté la liste y garde le retrait partage par
+ * partage (C3, décision B #20367). Un blocage ouvre toujours la coupure.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getBlockedUserIdsAmong, isBlockedBetween } from '../../utils/blocking';
