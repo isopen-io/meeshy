@@ -49,6 +49,9 @@ internal class CallNegotiator(
     /** Le pair a-t-il déjà remis son offre ? Un appelé qui l'attend n'est pas en panne ICE (le minuteur d'offre tient la phase). */
     private var remoteOfferSeen: Boolean = false
 
+    /** L'offre du pair vient d'être posée au moteur : l'appelé qui l'attendait cesse d'attendre. */
+    var onRemoteOfferApplied: (() -> Unit)? = null
+
     /** Whether WE placed this call — a callee still waiting for the first offer has nothing to re-offer ([awaitingRemoteOffer]). */
     private var isCaller: Boolean = false
 
@@ -291,6 +294,7 @@ internal class CallNegotiator(
                 val sdp = signal.sdp ?: return
                 remoteOfferSeen = true
                 if (!acceptOffer(signal.negotiationId, sdp, signal.from)) return
+                onRemoteOfferApplied?.invoke()
                 // The offer's sender is our reply target. An incoming call may carry no
                 // peerId through the ring/route (an older push without its caller), so the
                 // answer + ICE candidates would otherwise be sent with a blank `to`
