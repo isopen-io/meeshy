@@ -5,6 +5,8 @@ import { parseLens } from '@meeshy/shared/types/lens-format';
 
 import { AdminInfoAlone } from '@/components/admin/admin-glyph';
 import { AdminButton } from '@/components/admin/button';
+import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
@@ -21,6 +23,7 @@ import {
   type LensReview,
 } from '@/lib/api/lens-packs';
 import type { AdminLanguage } from '@/lib/i18n-admin-catalog';
+import { useOnline } from '@/lib/net/online';
 import { lensModerationText } from '@/lib/lens-packs/moderation-texts';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { lensReviewRefusalOf, reviewOfApproval, type ApprovalForm, type LensReviewRefusal } from '@/lib/lens-packs/review-form';
@@ -38,6 +41,11 @@ import { lensReviewRefusalOf, reviewOfApproval, type ApprovalForm, type LensRevi
  * retirées ne reviennent pas, et l'écran le dit. Chaque geste est journalisé par la
  * passerelle avant d'agir (famille « Packs » du journal). Le géo-créneau, le
  * prix et le crédit n'existent pas ici (#11251).
+ *
+ * **LE DESTRUCTIF SE CONFIRME** (#25534) : « Refuser » ouvre la feuille de
+ * confirmation du kit ; « Retirer » vit derrière le ⋯ de sa ligne, et le mot au
+ * partenaire s'écrit dans la feuille, plus en ligne. Rien ne part avant
+ * « Confirmer », et hors ligne les gestes sont fermés.
  */
 const INK2 = 'var(--color-ios-ink-2)';
 
@@ -48,6 +56,8 @@ type Outcome = {
 };
 
 type Announce = (message: string, tone?: AnnouncementTone) => void;
+
+type Confirming = { readonly kind: 'withdraw'; readonly pack: LensPack } | { readonly kind: 'reject'; readonly pack: LensPack; readonly review: LensReview };
 
 function DocumentSummary({ language, deps, slug }: { readonly language: AdminLanguage; readonly deps: ConversationsDeps; readonly slug: string }) {
   const query = useQuery({
@@ -88,15 +98,19 @@ function PendingRow({
   deps,
   pack,
   busy,
+  online,
   outcome,
   onReview,
+  onReject,
 }: {
   readonly language: AdminLanguage;
   readonly deps: ConversationsDeps;
   readonly pack: LensPack;
   readonly busy: LensReview['decision'] | null;
+  readonly online: boolean;
   readonly outcome: Outcome | null;
   readonly onReview: (review: LensReview | null) => void;
+  readonly onReject: (review: LensReview) => void;
 }) {
   const [form, setForm] = useState<ApprovalForm>(EMPTY_FORM);
   const [showDocument, setShowDocument] = useState(false);
@@ -143,7 +157,7 @@ function PendingRow({
         <AdminButton
           tone="primary"
           busy={busy === 'approve'}
-          disabled={busy === 'reject'}
+          disabled={busy === 'reject' || !online}
           data={{ 'data-lens-approve': pack.slug }}
           onClick={() => {
             const approval = reviewOfApproval(form);
@@ -155,9 +169,9 @@ function PendingRow({
         <AdminButton
           tone="danger"
           busy={busy === 'reject'}
-          disabled={busy === 'approve'}
+          disabled={busy === 'approve' || !online}
           data={{ 'data-lens-reject': pack.slug }}
-          onClick={() => onReview({ decision: 'reject', ...(form.note.trim() === '' ? {} : { note: form.note.trim() }) })}
+          onClick={() => onReject({ decision: 'reject', ...(form.note.trim() === '' ? {} : { note: form.note.trim() }) })}
         >
           {lensModerationText(language, 'reject')}
         </AdminButton>
@@ -189,7 +203,8 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
   const [busy, setBusy] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<LensReview['decision'] | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
+  const online = useOnline();
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [withdrawn, setWithdrawn] = useState<readonly LensPack[]>([]);
   const [restoreSlug, setRestoreSlug] = useState('');
 
@@ -222,10 +237,11 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
     refresh();
   };
 
-  const withdraw = async (slug: string): Promise<void> => {
+  const withdraw = async (slug: string, note: string | undefined): Promise<void> => {
     setBusy(slug);
-    const result = await withdrawLens(deps, slug, notes[slug]);
+    const result = await withdrawLens(deps, slug, note);
     setBusy(null);
+    setConfirming(null);
     if (!result.ok) {
       refuse({ slug, refusal: lensReviewRefusalOf(result) });
       return;
@@ -240,7 +256,7 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
     const slug = rawSlug.trim();
     if (slug === '') return;
     setBusy(slug);
-    const result = await restoreLens(deps, slug, notes[slug]);
+    const result = await restoreLens(deps, slug);
     setBusy(null);
     if (!result.ok) {
       refuse({ slug, refusal: lensReviewRefusalOf(result), restoring: true });
@@ -279,8 +295,10 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
                 deps={deps}
                 pack={pack}
                 busy={busy === pack.slug ? deciding : null}
+                online={online}
                 outcome={outcome?.slug === pack.slug ? outcome : null}
                 onReview={(decision) => void review(pack.slug, decision)}
+                onReject={(decision) => setConfirming({ kind: 'reject', pack, review: decision })}
               />
             ))}
           </ul>
@@ -302,20 +320,15 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
                     {lensModerationText(language, `refusal.${outcome.refusal}`)}
                   </p>
                 ) : null}
-                <label className="grid gap-1 text-caption">
-                  <span style={{ color: INK2 }}>{lensModerationText(language, 'field.note')}</span>
-                  <input
-                    name="note"
-                    value={notes[pack.slug] ?? ''}
-                    onInput={(event) => setNotes({ ...notes, [pack.slug]: event.currentTarget.value })}
-                    className="min-h-11 rounded-lg px-3"
-                    style={{ backgroundColor: 'var(--color-ios-fill)' }}
+                <div className="flex justify-end">
+                  <AdminOverflowMenu
+                    language={language}
+                    label={lensModerationText(language, 'more', { name: pack.name })}
+                    title={pack.name}
+                    disabled={!online || busy === pack.slug}
+                    anchor={pack.slug}
+                    items={[{ id: 'withdraw', label: lensModerationText(language, 'withdraw'), tone: 'danger', glyph: 'eyeSlash', data: { 'data-lens-withdraw': pack.slug }, onSelect: () => setConfirming({ kind: 'withdraw', pack }) }]}
                   />
-                </label>
-                <div>
-                  <AdminButton tone="danger" busy={busy === pack.slug} data={{ 'data-lens-withdraw': pack.slug }} onClick={() => void withdraw(pack.slug)}>
-                    {lensModerationText(language, 'withdraw')}
-                  </AdminButton>
                 </div>
               </li>
             ))}
@@ -366,6 +379,26 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
           </AdminButton>
         </div>
       </section>
+      {confirming === null ? null : (
+        <AdminConfirmSheet
+          language={language}
+          title={lensModerationText(language, `confirm.${confirming.kind}.title`, { name: confirming.pack.name })}
+          body={lensModerationText(language, `confirm.${confirming.kind}.body`)}
+          confirmLabel={lensModerationText(language, confirming.kind)}
+          tone="danger"
+          {...(confirming.kind === 'withdraw' ? { motive: { label: lensModerationText(language, 'field.note'), minLength: 0, required: false, kind: 'note' as const } } : {})}
+          busy={busy === confirming.pack.slug}
+          onConfirm={(note) => {
+            if (confirming.kind === 'reject') {
+              setConfirming(null);
+              void review(confirming.pack.slug, confirming.review);
+              return;
+            }
+            void withdraw(confirming.pack.slug, note === null || note === '' ? undefined : note);
+          }}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
     </div>
   );
 }

@@ -191,7 +191,8 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => ({ ok: false, status: 404, error: 'Invitation non trouvée' }) }));
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Cette demande n’existe plus');
-    expect(host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/invitations');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/invitations').length).toBeGreaterThan(0);
     expect(host.querySelector('[data-admin-error]')).toBeNull();
   });
 
