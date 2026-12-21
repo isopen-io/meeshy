@@ -219,10 +219,7 @@ struct BubbleCarouselView: View {
         .frame(height: Self.pagerHeight(items: items, width: containerWidth))
         .clipped()
         .contentShape(Rectangle())
-        .onTapGesture {
-            guard presentation.opensFullscreen else { return }
-            fullscreenAttachment = attachment
-        }
+        .modifier(CardFrankTap(onOpen: { fullscreenAttachment = attachment }, isEnabled: presentation.opensFullscreen))
         .modifier(CarouselOpenAction(enabled: presentation.opensFullscreen) { fullscreenAttachment = attachment })
         .overlay(alignment: .bottom) {
             DownloadBadgeView(
@@ -244,6 +241,7 @@ struct BubbleCarouselView: View {
             )
             .padding(.bottom, MeeshySpacing.sm)
         }
+        .modifier(ElasticPress(isEnabled: presentation.opensFullscreen))
     }
 
     // MARK: - Image Cell

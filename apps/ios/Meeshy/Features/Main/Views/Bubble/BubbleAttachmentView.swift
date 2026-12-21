@@ -144,12 +144,16 @@ struct BubbleAttachmentView: View {
                 accentColor: accentHex
             )
         } else {
-            DocumentViewerView(
-                attachment: attachment,
-                context: .messageBubble,
-                accentColor: accentHex,
-                isMe: isMe
-            )
+            CardBounceReader { bounce in
+                DocumentViewerView(
+                    attachment: attachment,
+                    context: .messageBubble,
+                    accentColor: accentHex,
+                    isMe: isMe,
+                    openGate: { CardBounceAction.perform($0, through: bounce) }
+                )
+            }
+            .modifier(ElasticPress())
         }
     }
 }
