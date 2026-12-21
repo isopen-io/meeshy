@@ -1,7 +1,8 @@
-import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useRef, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
+import { OptionalChunk } from '@/components/optional-chunk';
 import { callBackPromptStore } from '@/lib/calls/call-back-prompt';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
@@ -23,7 +24,11 @@ import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
    Son CHARGEUR aussi est à la demande (#17650) : la coquille, sur toutes les
    routes, n'en paie que l'`import()`, jamais le code. */
 const loadCallControlsCatalog = () => import('@/lib/i18n-call-controls-catalog').then((catalog) => catalog.loadCallControlsCatalog(currentInterfaceLanguage()));
-const loadOverlay = () => Promise.all([import('./call-overlay'), loadCallControlsCatalog()]).then(([module]) => ({ default: module.CallOverlay }));
+const loadOverlay = () =>
+  Promise.all([import('./call-overlay'), loadCallControlsCatalog()]).then(async ([module]) => {
+    await module.readyForFirstRender(callStore.getState().call);
+    return { default: module.CallOverlay };
+  });
 const CallOverlay = lazy(loadOverlay);
 /* #8046 — la bulle et l'image dans l'image sont des FRÈRES de l'écran, pas
    ses enfants : un chunk chargé par un autre chunk à la demande ne peut
@@ -114,9 +119,9 @@ function CallStage({ children }: { readonly children: ReactNode }) {
  */
 export function CallResumeSlot() {
   return (
-    <Suspense fallback={null}>
+    <OptionalChunk>
       <CallResumeBanner />
-    </Suspense>
+    </OptionalChunk>
   );
 }
 
@@ -132,14 +137,14 @@ export function CallLayer() {
   return (
     <>
       {callingBack ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallBackPromptLayer />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       {maybeDriving ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <MaybeDrivingLayer />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       {staged ? (
         <CallStage>
@@ -166,25 +171,25 @@ function StagedLayers({
   return (
     <>
       {active ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallOverlay />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       {recording ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallRecordingLayer />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       {rating ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallFeedbackLayer />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       {hasCall ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallPipLayer />
           {bubble ? <CallBubbleLayer /> : null}
-        </Suspense>
+        </OptionalChunk>
       ) : null}
     </>
   );

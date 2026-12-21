@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 
 import { SEND_SLOT_HOLD_MS, aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
+import { COMPOSER_REST_FIELD_SHARE } from '@/lib/send/composer-rest';
 import { photoDoor } from '@/lib/send/composer-voice-band';
 import type { CharacterCounter } from '@/lib/send/compose-protection';
 import { translate } from '@/lib/i18n-catalog';
@@ -20,6 +21,8 @@ export type ComposerLineRight = 'send' | 'sticker' | 'none';
 export type ComposerLineProps = {
   readonly language: InterfaceLanguage;
   readonly placement: LinePlacement;
+  /** La barre est au repos (`composerAtRest`) : le champ compact au centre, les portes rondes flottent autour (#25394). */
+  readonly atRest: boolean;
   readonly focused: boolean;
   readonly recording: boolean;
   readonly plus: {
@@ -186,9 +189,65 @@ function RightSlot({
   );
 }
 
+/** Une porte ronde de verre posée À CÔTÉ du champ (#25394, iOS `ComposerFieldSideDoors`). */
+const BESIDE_DOOR = 'glass-prominent grid size-11 shrink-0 place-items-center rounded-full';
+
+/**
+ * LA CAMÉRA ET LE MICRO SORTENT DU CHAMP (#25394, iOS #25386) : deux portes rondes posées à côté de la capsule, hors
+ * d'elle, au repos comme au focus. La caméra ouvre la caméra au toucher et la photothèque à l'appui long ; pendant une
+ * prise, elle devient la photothèque (I5). Le pointeur posé ne retire pas le focus au champ : la barre ne se replie pas
+ * sous le doigt.
+ */
+function BesideDoors({ language, placement, recording, mic, photo }: Pick<ComposerLineProps, 'language' | 'placement' | 'recording' | 'mic' | 'photo'>) {
+  const showsMic = placement.mic && mic !== null;
+  if (!placement.camera && !showsMic) return null;
+  return (
+    <div data-composer-beside="" className="flex shrink-0 items-end gap-2" onPointerDown={keepFocus} onMouseDown={keepFocus}>
+      {placement.camera ? (
+        <span data-composer-beside-door="" className={BESIDE_DOOR}>
+          {photoDoor(recording) === 'library' ? (
+            <ComposerHoldDoor label={translate(language, 'composer.line.library')} onTap={photo.onLibrary} data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}>
+              <Glyph name="image" size={20} />
+            </ComposerHoldDoor>
+          ) : (
+            <ComposerHoldDoor
+              label={translate(language, 'composer.line.photo')}
+              holdHint={translate(language, 'composer.line.photo.hold')}
+              onTap={photo.onCamera}
+              onHold={photo.onLibrary}
+              data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}
+            >
+              <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.camera} size={20} />
+            </ComposerHoldDoor>
+          )}
+        </span>
+      ) : null}
+      {showsMic ? (
+        <span data-composer-beside-door="" className={BESIDE_DOOR}>
+          <button
+            type="button"
+            data-composer-door="mic"
+            data-composer-mic=""
+            onPointerDown={mic.onPointerDown}
+            onClick={mic.onClick}
+            aria-busy={mic.busy}
+            aria-label={translate(language, 'composer.attach.voice.action')}
+            aria-description={translate(language, 'composer.line.mic.hold')}
+            className="grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
+            style={{ color: 'var(--composer-icon)', touchAction: 'none' }}
+          >
+            <Glyph name="microphone" size={18} {...(mic.busy ? { className: 'animate-pulse' } : {})} />
+          </button>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * LA LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md` § A, iOS `UniversalComposerBar+OneLine`) —
- * `(+)` puis le champ : micro et baguette avant le texte, @ et photo (ou langue au focus) après — aucune porte emoji
+ * `(+)` puis le champ : la baguette avant le texte, @ (et la langue au focus) après, puis la caméra et le micro À CÔTÉ
+ * du champ (#25394) — aucune porte emoji
  * (iOS #24592) : le sticker de droite ouvre la rangée d'emojis. Ce composant ne
  * DÉCIDE rien : `linePlacement` dit où va chaque porte, le composeur dit ce qu'elle fait.
  *
@@ -196,10 +255,15 @@ function RightSlot({
  * le retrouve à la même verticale.
  */
 export function ComposerLine(props: ComposerLineProps) {
-  const { language, placement, recording, focused } = props;
+  const { language, placement, recording, focused, atRest } = props;
   const above = aboveAddOf(placement);
   return (
-    <div ref={props.rowRef} data-composer-line="" className="flex items-end gap-2 px-3 py-2.5">
+    <div
+      ref={props.rowRef}
+      data-composer-line=""
+      data-at-rest={atRest ? 'true' : 'false'}
+      className={`flex items-end gap-2 px-3 py-2.5${atRest ? ' justify-center' : ''}`}
+    >
       <div className="flex shrink-0 flex-col items-center gap-1">
         {above.length === 0 ? null : (
           <div data-composer-above-add="" className="flex flex-col items-center">
@@ -215,8 +279,9 @@ export function ComposerLine(props: ComposerLineProps) {
           const next = event.relatedTarget;
           if (!(next instanceof Node && event.currentTarget.contains(next))) props.onFieldLeave();
         }}
-        className="field-box composer-capsule flex min-w-0 flex-1 items-end"
+        className="field-box composer-capsule flex min-w-0 items-end"
         style={{
+          flex: atRest ? `0 1 ${COMPOSER_REST_FIELD_SHARE * 100}%` : '1 1 0%',
           minHeight: 44,
           borderRadius: 22,
           backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
@@ -225,48 +290,17 @@ export function ComposerLine(props: ComposerLineProps) {
           borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
         }}
       >
-        {placement.mic && props.mic !== null ? (
-          <button
-            type="button"
-            data-composer-door="mic"
-            data-composer-mic=""
-            onPointerDown={props.mic.onPointerDown}
-            onClick={props.mic.onClick}
-            aria-busy={props.mic.busy}
-            aria-label={translate(language, 'composer.attach.voice.action')}
-            aria-description={translate(language, 'composer.line.mic.hold')}
-            className="-my-px grid size-11 shrink-0 place-items-center self-end active:opacity-70"
-            style={{ color: 'var(--composer-icon)', touchAction: 'none' }}
-          >
-            <Glyph name="microphone" size={18} {...(props.mic.busy ? { className: 'animate-pulse' } : {})} />
-          </button>
-        ) : null}
         {placement.wand === 'field' ? props.wand : null}
         {props.field}
         {placement.mention === 'field' ? <MentionDoor language={language} onMention={props.onMention} /> : null}
-        {placement.fieldEnd === 'photo' ? (
-          photoDoor(recording) === 'library' ? (
-            <ComposerHoldDoor label={translate(language, 'composer.line.library')} onTap={props.photo.onLibrary} data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}>
-              <Glyph name="image" size={20} />
-            </ComposerHoldDoor>
-          ) : (
-            <ComposerHoldDoor
-              label={translate(language, 'composer.line.photo')}
-              holdHint={translate(language, 'composer.line.photo.hold')}
-              onTap={props.photo.onCamera}
-              onHold={props.photo.onLibrary}
-              data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}
-            >
-              <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.camera} size={20} />
-            </ComposerHoldDoor>
-          )
-        ) : null}
         {placement.fieldEnd === 'language' ? (
           <span className="shrink-0 self-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
             {props.languagePill}
           </span>
         ) : null}
       </div>
+
+      <BesideDoors language={language} placement={placement} recording={recording} mic={props.mic} photo={props.photo} />
 
       <RightSlot
         language={language}

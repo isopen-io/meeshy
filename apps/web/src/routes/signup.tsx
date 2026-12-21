@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
+import { AuthSubmitButton } from '@/components/auth-chrome';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { AuthColumn } from '@/components/auth-column';
 import { AuthHeader } from '@/components/auth-header';
 import { AuthSiteFooter } from '@/components/auth-site-footer';
@@ -44,8 +46,11 @@ import {
   composeRegisterBody,
   emptySignupForm,
   isEmailValid,
+  isPasswordValid,
   isPhoneValid,
   normalizedPhoneDigits,
+  PASSWORD_MIN,
+  isDisplayNameValid,
   phoneRefusal,
   usernameFieldRefusal,
   displayNameFieldRefusal,
@@ -148,6 +153,13 @@ function nextFromLocation(): string | null {
   return new URLSearchParams(window.location.search).get('next');
 }
 
+function identityBlockerId(form: SignupFormState): string | null {
+  if (!isDisplayNameValid(form.displayName) || !isDisplayNameValid(effectiveDisplayName(form))) return 'signup-display-name';
+  if (usernameFieldRefusal(form) !== null) return 'signup-username';
+  if (!isPasswordValid(form.password)) return 'signup-password';
+  return null;
+}
+
 /** `POST /auth/register` — injectable pour les témoins, `auth.register` sinon. */
 export type SignupRegister = (body: RegisterBody) => Promise<ApiResult<RegisterResponseData>>;
 
@@ -193,6 +205,12 @@ export default function SignupScreen({
   useEffect(() => {
     if (phoneFocusRequest > 0) phoneInput.current?.focus();
   }, [phoneFocusRequest]);
+  const [isEmailChecked, setEmailChecked] = useState(false);
+  const [isIdentityChecked, setIdentityChecked] = useState(false);
+  const [blockerFocus, setBlockerFocus] = useState<{ readonly id: string; readonly request: number } | null>(null);
+  useEffect(() => {
+    if (blockerFocus !== null) document.getElementById(blockerFocus.id)?.focus();
+  }, [blockerFocus]);
 
   /** Un compte créé par cet écran AUTHENTIFIE déjà (#4264) : sans ce drapeau,
    * l'effet ci-dessous mènerait à `list` avant l'onboarding. */
@@ -221,8 +239,29 @@ export default function SignupScreen({
 
   function handlePrimary(event?: FormEvent) {
     event?.preventDefault();
-    if (!ready || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!ready) {
+      refuseFirstBlocker();
+      return;
+    }
     void createAccount();
+  }
+
+  function focusBlocker(id: string) {
+    setBlockerFocus((current) => ({ id, request: (current?.request ?? 0) + 1 }));
+  }
+
+  function refuseFirstBlocker() {
+    if (refuseWithoutPhone()) return;
+    if (!isEmailValid(form.email)) {
+      setEmailChecked(true);
+      focusBlocker('signup-email');
+      return;
+    }
+    setIdentityChecked(true);
+    setIdentityRequested(true);
+    const identityBlocker = identityBlockerId(form);
+    if (identityBlocker !== null) focusBlocker(identityBlocker);
   }
 
   /** Les deux gestes qui créent un compte passent par ICI : aucun ne part
@@ -288,7 +327,8 @@ export default function SignupScreen({
     ? translate(interfaceLanguage, 'signup.emailTaken.message')
     : feedback.showSignIn
       ? undefined
-      : feedback.fieldErrors.email;
+      : (feedback.fieldErrors.email ??
+        (isEmailChecked && !isEmailValid(form.email) ? translate(interfaceLanguage, 'magicLink.email.invalid') : undefined));
   const typedEmail = isEmailValid(form.email) ? form.email.trim() : undefined;
   const loginSearch = { next: safeNext ?? undefined, email: typedEmail };
   const phoneRefusalNow = phoneRefusal(form.phoneDigits);
@@ -303,6 +343,11 @@ export default function SignupScreen({
   const displayNameError =
     feedback.fieldErrors.displayName ??
     (displayNameFieldRefusal(form) !== null ? translate(interfaceLanguage, 'signup.username.tooShort', { min: String(NAME_MIN_LENGTH) }) : undefined);
+  const passwordError =
+    feedback.fieldErrors.password ??
+    (isIdentityChecked && !isPasswordValid(form.password)
+      ? translate(interfaceLanguage, 'signup.username.tooShort', { min: String(PASSWORD_MIN) })
+      : undefined);
   const language = getLanguageInfo(form.systemLanguage);
   /** Un refus REPLIÉ serait un bouton éteint sans raison lisible : la zone
    * s'ouvre d'elle-même tant qu'un de ses champs en porte un. */
@@ -311,9 +356,10 @@ export default function SignupScreen({
     refused:
       usernameError !== undefined ||
       displayNameError !== undefined ||
-      feedback.fieldErrors.password !== undefined ||
+      passwordError !== undefined ||
       feedback.usernameSuggestions.length > 0,
   });
+  const identityEditor = useLayerPresence(isEditingIdentity || null);
 
   if (signInLinkEmail !== null) {
     return (
@@ -409,8 +455,7 @@ export default function SignupScreen({
 
             {/* PHASE 3 — DEUX PUCES (#23998) : ce que le compte sera, et la
                 zone qui ne se déplie que pour le changer. */}
-            {progress.identityShown ? (
-              <>
+            <RungReveal shown={progress.identityShown}>
                 <SignupChips
                   language={interfaceLanguage}
                   username={effectiveUsername(form)}
@@ -420,8 +465,8 @@ export default function SignupScreen({
                   onChooseLanguage={() => setShowingLanguageSheet(true)}
                 />
 
-                {isEditingIdentity ? (
-                  <div id={SIGNUP_IDENTITY_EDITOR_ID} className="grid gap-4" data-signup-identity-editor>
+                {identityEditor.value !== null ? (
+                  <div id={SIGNUP_IDENTITY_EDITOR_ID} className="grid gap-4 signup-spring" data-signup-identity-editor {...layerMotion(identityEditor.leaving, INFORM_FADE)}>
                     <DerivedIdentity
                       language={interfaceLanguage}
                       framed={false}
@@ -446,7 +491,7 @@ export default function SignupScreen({
                       focused={focused === 'password'}
                       onFocus={() => setFocused('password')}
                       onBlur={() => setFocused(null)}
-                      error={feedback.fieldErrors.password}
+                      error={passwordError}
                     />
                   </div>
                 ) : null}
@@ -458,16 +503,17 @@ export default function SignupScreen({
                   onFocus={() => setFocused('referral')}
                   onBlur={() => setFocused(null)}
                 />
-              </>
-            ) : null}
+            </RungReveal>
           </div>
         </form>
 
         <div className="grid gap-6 pb-8">
           {!online ? (
             <p
+              role="status"
+              data-signup-offline
               className="rounded-field px-4 py-2 text-center text-caption"
-              style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' }}
+              {...layerMotion(false, { '--layer-shift': '0 -6px', backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' } as CSSProperties)}
             >
               {translate(interfaceLanguage, 'signup.offline')}
             </p>
@@ -477,7 +523,7 @@ export default function SignupScreen({
             <div
               role="alert"
               className="flex items-start gap-2 rounded-field-ios p-3"
-              style={{ backgroundColor: 'color-mix(in srgb, var(--ios-error) 12%, transparent)' }}
+              {...layerMotion(false, { '--layer-shift': '0 -6px', backgroundColor: 'color-mix(in srgb, var(--ios-error) 12%, transparent)' } as CSSProperties)}
             >
               <Glyph name="warningCircle" size={18} style={{ color: 'var(--ios-error)', flexShrink: 0 }} />
               <p className="text-caption" style={{ color: 'var(--ios-error)' }}>
@@ -486,25 +532,23 @@ export default function SignupScreen({
             </div>
           ) : null}
 
-          {progress.identityShown ? <KeepSignedIn language={interfaceLanguage} checked={keepSignedIn} onChange={setKeepSignedIn} /> : null}
+          <RungReveal shown={progress.identityShown}>
+            <KeepSignedIn language={interfaceLanguage} checked={keepSignedIn} onChange={setKeepSignedIn} />
+          </RungReveal>
 
           {/* « CRÉER MON COMPTE » — le SEUL bouton (#23998) : présent dès
               l'ouverture, actif dès les puces. */}
-          <button
-            type="submit"
+          <AuthSubmitButton
             form="signup-form"
-            data-signup-primary="signup"
-            disabled={!ready || isSubmitting}
-            aria-busy={isSubmitting}
-            className="btn-press grid place-items-center rounded-field font-bold text-ios-on-brand transition-opacity"
-            style={{
-              minHeight: 52,
-              background: 'linear-gradient(90deg, var(--ios-indigo-500), var(--ios-indigo-700))',
-              opacity: !ready || isSubmitting ? 0.6 : 1,
-            }}
-          >
-            {translate(interfaceLanguage, isSubmitting ? 'signup.submit.busy' : 'signup.submit')}
-          </button>
+            marker={{ 'data-signup-primary': 'signup' }}
+            disabled={!ready}
+            isSubmitting={isSubmitting}
+            label={translate(interfaceLanguage, 'signup.submit')}
+            busyLabel={translate(interfaceLanguage, 'signup.submit.busy')}
+            background="linear-gradient(90deg, var(--ios-indigo-500), var(--ios-indigo-700))"
+            {...(online ? { onInactivePress: refuseFirstBlocker } : {})}
+            {...(phoneError === undefined ? {} : { describedBy: 'signup-phone-error' })}
+          />
 
           <p className="text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
             <LegalConsent language={interfaceLanguage} />
@@ -516,7 +560,7 @@ export default function SignupScreen({
             search={loginSearch}
             replace
             data-signup-login
-            className={`inline-flex items-center justify-self-center text-title font-semibold ${INDIGO_LINK}`}
+            className={`btn-press inline-flex items-center justify-self-center text-title font-semibold ${INDIGO_LINK}`}
             style={{ minHeight: 44 }}
           >
             {translate(interfaceLanguage, 'signup.haveAccount')}
@@ -527,6 +571,7 @@ export default function SignupScreen({
 
       {isShowingCountrySheet ? (
         <CountrySheet
+          selected={form.country.id}
           onSelect={(country: Country) => {
             patch({ country });
             setShowingCountrySheet(false);

@@ -38,6 +38,7 @@ import type { ParsedVCard } from '@meeshy/shared/types/contact-card';
 import { characterCounterOf, type ComposeProtection } from '@/lib/send/compose-protection';
 import { composeWordCount } from '@/lib/send/compose-language';
 import { lineAboveAddRoom, lineCharacterCount, linePlacement, nextLineStage, offersSticker, pendingDot, sendVisible, type LineStage } from '@/lib/send/composer-one-line';
+import { composerAtRest } from '@/lib/send/composer-rest';
 import { useElementSize } from '@/lib/view/use-element-size';
 import { sendsWhileRecording } from '@/lib/send/composer-voice-band';
 import type { ComposerDraft } from '@/lib/send/draft-store';
@@ -705,6 +706,8 @@ export const Composer = memo(function Composer({
   /* La caméra (photo du champ, appui long du (+)) n'existe que si une image peut partir (loi 4). */
   const canPhoto = mayAttachHere('image/*');
   const lineFocused = focused || band.lineHeld || languageSheetOpen;
+  /* PETITE AU REPOS (#25394, iOS #25386) : sans focus, contenu, prise, panneau ni bande, la ligne se fait compacte. */
+  const atRest = composerAtRest({ engaged: lineFocused, hasContent: sendTarget, recording: isRecording, panelOpen, accompanied: hasReply, bandOpen: band.occupant !== 'empty' });
   const placement = linePlacement({
     stage,
     fieldFocused: lineFocused,
@@ -715,6 +718,7 @@ export const Composer = memo(function Composer({
     aboveAddRoom,
     offer: { voice: canRecord, effects: true, emoji: true, mentions: true, camera: canPhoto, language: true },
     rowWidth: rowSize.width,
+    atRest,
   });
   const keyboard = useVirtualKeyboard(focused);
   const touchPrimary = useMemo(primaryPointerIsCoarse, []);
@@ -846,6 +850,7 @@ export const Composer = memo(function Composer({
       <ComposerLine
         language={uiLanguage}
         placement={placement}
+        atRest={atRest}
         focused={lineFocused}
         recording={isRecording}
         plus={{
@@ -923,7 +928,7 @@ export const Composer = memo(function Composer({
             className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3"
             style={{
               ...scale.fieldStyle,
-              paddingInlineStart: placement.mic || placement.wand === 'field' ? 2 : 16,
+              paddingInlineStart: placement.wand === 'field' ? 2 : 16,
               paddingInlineEnd: placement.mention === 'field' || placement.fieldEnd !== 'none' ? 2 : 16,
             }}
           />

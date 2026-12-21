@@ -267,6 +267,15 @@ describe('/login — mot de passe vide, adresse e-mail : un code, saisi sur plac
 
     expect((el.querySelector('#login-username') as HTMLInputElement).value).toBe('ada@meeshy.example');
     expect(el.querySelector('#verify-email-code')).toBeNull();
+    expect(el.querySelector('form')?.hasAttribute('data-layer-motion')).toBe(true);
+  });
+
+  test('la saisie du code entre en fondu à la place du formulaire', async () => {
+    const { magicLinkDeps } = gateway();
+    const el = mount({ magicLinkDeps });
+    type(el, '#login-username', 'ada@meeshy.example');
+    await submit(el);
+    expect(el.querySelector('#verify-email-code')?.closest('[data-layer-motion]')).not.toBeNull();
   });
 
   test('la demande refusée (trop de demandes) se dit sur le formulaire, qui reste', async () => {
