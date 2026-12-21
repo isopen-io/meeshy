@@ -55,10 +55,32 @@ export class SignupActiveDaysRecorder {
     }
   }
 
-  /** Vide les jours des comptes de plus de quatorze semaines : plus aucune semaine mesurée ne les lit. */
+  /**
+   * Vide les jours des comptes de plus de quatorze semaines : plus aucune semaine mesurée ne les lit.
+   *
+   * LA LISTE NON VIDE SE DEMANDE PAR UNE NÉGATION, JAMAIS PAR `isEmpty` (#23626,
+   * jumelle de #22268). `{ signupActiveDays: { isEmpty: false } }` devient un
+   * `$size` sous un `$expr`, et `$size` exige un tableau : sur un compte qui
+   * n'a pas la clé, MongoDB REFUSE la lecture entière (`P2010 … The argument to
+   * $size must be an array`). Or `signupActiveDays` est un `Int[]` SANS
+   * `@default([])`, le schéma ÉCRIT que son absence est normale (« compte
+   * inscrit avant la mesure »), et ce filtre ne vise QUE les comptes les plus
+   * anciens — c'est-à-dire exactement la population qui n'a pas la clé. Le
+   * nettoyage journalier levait donc à chaque passage, et la rétention que le
+   * schéma promet ne s'appliquait pas.
+   *
+   * `NOT: { signupActiveDays: { equals: [] } }` dit la même chose sans jamais
+   * demander de taille : Prisma double toute négation d'une exigence de
+   * présence de la clé (#8309, mesuré contre `mongo:8`), donc une liste ABSENTE
+   * n'apparie pas — et c'est le verdict JUSTE, « rien de gardé, donc rien à
+   * vider ». Le compte rendu redevient exact.
+   */
   async purgeExpired(now: Date = new Date()): Promise<number> {
     const result = await this.prisma.user.updateMany({
-      where: { createdAt: { lt: new Date(now.getTime() - SIGNUP_ACTIVE_DAYS_RETENTION_DAYS * DAY_MS) }, signupActiveDays: { isEmpty: false } },
+      where: {
+        createdAt: { lt: new Date(now.getTime() - SIGNUP_ACTIVE_DAYS_RETENTION_DAYS * DAY_MS) },
+        NOT: { signupActiveDays: { equals: [] } },
+      },
       data: { signupActiveDays: { set: [] } },
     });
     return result.count;

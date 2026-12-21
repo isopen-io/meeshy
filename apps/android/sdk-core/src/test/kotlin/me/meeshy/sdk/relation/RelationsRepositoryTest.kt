@@ -1,5 +1,8 @@
 package me.meeshy.sdk.relation
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -125,6 +128,16 @@ class RelationsRepositoryTest {
             "p", CirclePerson("p", "Paul Dupont", "paul", null),
         )
         coVerify(exactly = 0) { users.getPublicProfile("f", any()) }
+    }
+
+    @Test
+    fun `une personne de cercle porte le contour d'avatar qu'elle a equipe`() = runTest {
+        val decor = buildJsonObject { put("avatarRing", buildJsonObject { put("pack", "rings"); put("item", "aurora") }) }
+        coEvery { friendList.cachedSnapshot() } returns listOf(FriendRequestUser(id = "f", username = "fanny", profileDecor = decor))
+
+        val people = repository().people(listOf("f"))
+
+        assertThat(people.getValue("f").ring).isEqualTo(ServedProfileDecorItem(pack = "rings", item = "aurora"))
     }
 
     @Test

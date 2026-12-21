@@ -106,7 +106,8 @@ struct TusMediaGroupUploader: MediaGroupUploading {
             try await MessageAttachmentUpload.uploadMessageAttachment(
                 with: uploader, fileURL: item.fileURL, mimeType: item.mimeType, credential: credential,
                 thumbHash: item.thumbHash, transcription: item.transcription,
-                capturedInApp: item.capturedInApp, provenance: item.provenance, fileName: item.fileName
+                capturedInApp: item.capturedInApp, provenance: item.provenance, fileName: item.fileName,
+                progressTag: PieceTransferLaw.uploadKey(ofFile: item.fileURL)
             )
         }
 
@@ -158,7 +159,8 @@ nonisolated enum MessageAttachmentUpload {
     static func uploadMessageAttachment(
         with uploader: TusUploadManager, fileURL: URL, mimeType: String, credential: MeeshyRequestCredential,
         thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil,
-        capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil
+        capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil,
+        progressTag: String? = nil
     ) async throws -> TusUploadResult {
         let jpegFileName = fileName.map(Self.jpegFileName)
         return try await HEICUploadFallback.upload(
@@ -168,7 +170,8 @@ nonisolated enum MessageAttachmentUpload {
             try await uploader.uploadFile(
                 fileURL: sentURL, mimeType: sentMimeType, credential: credential, thumbHash: thumbHash,
                 transcription: transcription, capturedInApp: capturedInApp, provenance: provenance,
-                fileName: sentMimeType == mimeType ? fileName : jpegFileName
+                fileName: sentMimeType == mimeType ? fileName : jpegFileName,
+                progressTag: progressTag
             )
         }
     }

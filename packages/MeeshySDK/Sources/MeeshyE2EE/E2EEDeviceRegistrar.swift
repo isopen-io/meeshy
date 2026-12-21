@@ -51,6 +51,8 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
     private let directory: any E2EEDirectoryClientProviding
     private let platform: E2EEPlatform
     private let label: String?
+    /// Ce que cet appareil ANNONCE savoir faire (`E2EELiveLocationContract.capability`, #24660), sans doublon.
+    private let capabilities: [String]
     private let now: @Sendable () -> Date
     private let logger = MeeshyLog.logger(.e2ee, subsystem: .sdk)
 
@@ -61,6 +63,7 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         directory: any E2EEDirectoryClientProviding,
         platform: E2EEPlatform,
         label: String?,
+        capabilities: [String] = [],
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.identities = identities
@@ -69,6 +72,9 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         self.directory = directory
         self.platform = platform
         self.label = label
+        self.capabilities = capabilities.reduce(into: [String]()) { distinct, capability in
+            if !distinct.contains(capability) { distinct.append(capability) }
+        }
         self.now = now
     }
 
@@ -82,6 +88,7 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         if let recorded, recorded.userId == userId, recorded.registrationId == identity.registrationId,
            let kept = try await stillBound(recorded, identity: identity) {
             await recordEnrollmentDate(of: kept.device, justEnrolled: false)
+            await announceCapabilities(of: kept.device)
             return kept
         }
         let returning = recorded?.userId == userId
@@ -140,9 +147,10 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
 
     private func enroll(userId: String, identity: E2EELocalIdentity, returning: Bool, regenerateOnRevocation: Bool) async throws -> E2EEEnrolledDevice {
         let factory = keyFactory(for: identity)
-        let request = returning
+        var request = returning
             ? try factory.reenrollment(userId: userId, platform: platform, label: label, now: now())
             : try factory.enrollment(userId: userId, platform: platform, label: label, now: now())
+        if !capabilities.isEmpty { request.capabilities = capabilities }
         let enrollment: E2EEEnrollment
         do {
             enrollment = try await directory.enroll(request)
@@ -153,7 +161,11 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
             throw E2EEEnrollmentError.deviceLimitReached
         }
         let device = E2EELocalDevice(userId: userId, deviceId: enrollment.deviceId, registrationId: identity.registrationId)
-        try vault.write { try E2EELocalEnrollmentRecord.save(device, in: $0) }
+        let announced = capabilities
+        try vault.write { transaction in
+            try E2EELocalEnrollmentRecord.save(device, in: transaction)
+            try E2EELocalEnrollmentRecord.saveCapabilities(announced, of: device, in: transaction)
+        }
         if returning { try await replenish(try await directory.preKeyStock(), identity: identity) }
         await recordEnrollmentDate(of: device, justEnrolled: !returning)
         return E2EEEnrolledDevice(device: device, identity: identity)
@@ -170,6 +182,22 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         let served = listed?.first(where: { $0.current && $0.deviceId == device.deviceId })?.enrolledAt
         guard let date = served ?? (justEnrolled ? now() : nil) else { return }
         try? vault.write { try E2EELocalEnrollmentRecord.saveDate(date, of: device, in: $0) }
+    }
+
+    /// Une installation déjà enrôlée qui sait faire autre chose qu'à son enrôlement (une mise à jour) l'ANNONCE par
+    /// `publishKeys`, qui remplace l'ensemble déclaré sans toucher aux clés. Au mieux : un annuaire injoignable ne
+    /// fait pas échouer l'ouverture, l'annonce se refait au lancement suivant. Tant qu'elle n'est pas faite, la
+    /// passerelle ne remet aucun point de position en direct à cet appareil.
+    private func announceCapabilities(of device: E2EELocalDevice) async {
+        let announced = (try? vault.read { try E2EELocalEnrollmentRecord.loadCapabilities(in: $0) }) ?? []
+        let configured = capabilities
+        guard announced != configured else { return }
+        do {
+            _ = try await directory.publishKeys(deviceId: device.deviceId, E2EEPublishKeysRequest(capabilities: configured))
+            try vault.write { try E2EELocalEnrollmentRecord.saveCapabilities(configured, of: device, in: $0) }
+        } catch {
+            logger.warning("e2ee capabilities not announced: \(String(describing: type(of: error)), privacy: .public); retried at next launch")
+        }
     }
 
     /// Au mieux (#12668) : sans bail d'exécution, le processus va être

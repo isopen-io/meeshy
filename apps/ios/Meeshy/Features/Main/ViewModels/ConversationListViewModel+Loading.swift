@@ -81,8 +81,9 @@ extension ConversationListViewModel {
         let cached = await CacheCoordinator.shared.conversations.load(for: "list")
         switch cached {
         case .fresh(let data, _), .stale(let data, _):
-            // Frais ou périmé, le cache peint et le delta revalide (#7631) : un
-            // cache de moins de 5 min ignore la réaction ou l'appel survenus app fermée.
+            // Frais ou périmé, le cache peint (avatars décodés avant, hors du fil principal, #24180)
+            // et le delta revalide (#7631) : un cache de moins de 5 min ignore ce qui a eu lieu app fermée.
+            await ConversationListAvatarWarmup.decode(data)
             setConversations(data)
             loadFailed = false
             if case .fresh = cached { loadState = .cachedFresh } else { loadState = .cachedStale }
@@ -92,17 +93,13 @@ extension ConversationListViewModel {
                 self?.loadState = .loaded
             }
         case .expired:
-            // `load()` intentionally returns a data-less `.expired` once an
-            // entry crosses the policy's expiry threshold — it signals
-            // "don't trust this, go resync" — but the payload still EXISTS
-            // on disk. Recover it and paint it immediately: a resync that
-            // then fails offline must never leave the screen emptier than
-            // what's actually on disk (Offline Graceful Degradation).
-            // `syncAndReconcileList` below overwrites it with fresh data on
-            // success, same as any other cold path.
+            // `load()` returns a data-less `.expired` past the expiry threshold ("go resync"), but the
+            // payload is still on disk: paint it now, so a resync failing offline never leaves the screen
+            // emptier than the disk (Offline Graceful Degradation). `syncAndReconcileList` overwrites it.
             let recovered = await CacheCoordinator.shared.conversations.loadIgnoringExpiry(for: "list")
             let hadRecoveredData = !(recovered?.items.isEmpty ?? true)
             if hadRecoveredData, let recovered {
+                await ConversationListAvatarWarmup.decode(recovered.items)
                 setConversations(recovered.items)
                 isLoading = false
                 loadFailed = false
@@ -340,22 +337,18 @@ extension ConversationListViewModel {
 
     // MARK: - Pull to Refresh
 
-    /// Reset cursor + hasMore and refetch from the top. The view should
-    /// route the SwiftUI `.refreshable` action here so that pulling
-    /// down both clears the pagination cursor (otherwise the next
-    /// `loadMore` would page from the old tail) and triggers the
-    /// usual cache-first reload.
+    /// Reset cursor + hasMore and refetch from the top: the view routes `.refreshable` here so that pulling down
+    /// clears the pagination cursor (else the next `loadMore` pages from the old tail) and reloads cache-first.
     ///
-    /// Pull-to-refresh invalide AUSSI les caches transverses utilisés
-    /// par la home : préférences utilisateur/conversation, catégories
-    /// et tags personnalisés, profils (mood, last seen) et assets
-    /// visuels (avatars + bannières) — mais SEULEMENT une fois le fetch
-    /// réussi. Fetch-then-replace : une tentative de pull offline/échouée
-    /// ne doit jamais vider un cache qu'elle ne peut pas repeupler
-    /// (Offline Graceful Degradation). Sur succès, la listing est
-    /// repeuplée par `forceRefresh()` lui-même ; les autres stores se
-    /// rehydratent paresseusement à la prochaine lecture, cache-first.
+    /// Invalide AUSSI les caches transverses de la home (préférences, catégories et tags, profils, avatars et
+    /// bannières) — SEULEMENT une fois le fetch réussi : un pull hors ligne ne vide jamais un cache qu'il ne peut
+    /// repeupler. `.refreshable` ANNULE sa tâche dès que la liste se redessine pendant le geste (#23313) : le
+    /// /sync part donc dans une tâche NON STRUCTURÉE, sans l'annulation de la vue ; l'indicateur attend sa fin.
     func pullToRefresh() async {
+        await Task { await self.refreshFromPull() }.value
+    }
+
+    private func refreshFromPull() async {
         NotificationCenter.default.post(name: .playerBannerRecallRequested, object: nil) // le bandeau revient (#17366)
         // Cancel any in-flight persist BEFORE we reset the cursor. Otherwise an orphaned `loadMore` save scheduled
         // moments before the pull could re-write the old blob on disk after the fetch below replaces it.

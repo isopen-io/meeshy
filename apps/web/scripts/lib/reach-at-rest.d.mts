@@ -57,6 +57,31 @@ export type Mesure = {
 
 export declare function classerAtteinte(fait: FaitAtteinte): Ecarte | Mesure;
 
+/**
+ * Le sélecteur de CE QUI ENTRE — `dialog` et toute couche qui se déclare en
+ * mouvement (`data-layer-motion`). Exporté pour être sous témoin : une règle
+ * écrite pour un sélecteur ne couvre pas la propriété, et c'est ce qui a laissé
+ * la seconde famille dehors (#24558).
+ */
+export declare const EN_MOUVEMENT: string;
+
+/**
+ * LE PRÉDICAT DU REPOS, tel qu'il part dans la page — il ne lit que des globales,
+ * ce qui le rend jouable sur un `document` simulé. Exporté pour être sous témoin.
+ */
+export declare function pageAuRepos(selecteur: string): boolean;
+
+/**
+ * Attend que plus rien n'ENTRE — aucune animation FINIE en cours sur un `dialog`
+ * ou une couche déclarée, et aucun fantôme de modale. Une animation INFINIE
+ * (pulsation) est au repos : elle ne finira pas. `selecteur` restreint ce qui
+ * compte comme en mouvement, pour un garde qui n'attend qu'une famille de couches.
+ */
+export declare function auRepos(
+  page: Page,
+  options?: { readonly selecteur?: string; readonly timeout?: number },
+): Promise<void>;
+
 /** Ce qu'un gate LIT des mesures — la forme qu'il lisait déjà, plus `raison`. */
 export type Atteinte = Omit<Mesure, 'exclu'>;
 
@@ -85,3 +110,48 @@ export declare function reachAtRest(
     readonly porteeTextes?: string;
   },
 ): Promise<ReleveAtteinte>;
+
+/**
+ * Le plancher de la loi des 44 pt, et la tolérance qui absorbe le bruit
+ * sous-pixel de la boîte rendue (#18607). Exportés pour que la composition
+ * `auRepos` + rect + tolérance vive à UN endroit (#24563).
+ */
+export declare const TAP_FLOOR: 44;
+export declare const TOLERANCE_SOUS_PIXEL: 0.5;
+
+/**
+ * Les DEUX boîtes d'une cible. `rendue` est ce que le doigt touche — la boîte
+ * transformée ; `miseEnPage` est `offsetHeight`, aveugle aux transformations.
+ * La seconde ne décide rien : elle NOMME la cause quand la première est en
+ * défaut.
+ */
+export type FaitCible = {
+  readonly nom: string;
+  readonly rendue: number;
+  readonly miseEnPage: number;
+  readonly plancher?: number;
+};
+
+export type VerdictCible = {
+  readonly nom: string;
+  readonly ok: boolean;
+  readonly rendue: number;
+  readonly miseEnPage: number;
+  readonly raison: 'atteinte' | 'réduite par une transformation' | 'trop courte';
+};
+
+export declare function classerCible(fait: FaitCible): VerdictCible;
+
+/**
+ * Les cibles d'un sélecteur, mesurées APRÈS `auRepos` sur la boîte RENDUE.
+ * Un sélecteur sans correspondance rend `[]` : le plancher de comptage reste
+ * au gate.
+ */
+export declare function ciblesAuRepos(
+  page: Page,
+  selecteur: string,
+  options?: { readonly plancher?: number },
+): Promise<readonly VerdictCible[]>;
+
+/** Ce qu'un gate met dans son message : la hauteur rendue, et la cause si défaut. */
+export declare function resumeCibles(cibles: readonly VerdictCible[]): string;

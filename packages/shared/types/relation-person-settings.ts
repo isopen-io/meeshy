@@ -69,6 +69,12 @@ export const relationPersonSettingsSchema = z.object({
   locationShared: z.boolean(),
   locationHistoryShared: z.boolean(),
   proximityShared: z.boolean(),
+  /**
+   * #19434 — serai-je prévenu des publications de cette personne ? L'état EFFECTIF : mon exception si
+   * j'en ai posé une, sinon le défaut par cercle (Proche et au-dessus). Absent d'un serveur antérieur :
+   * le client ne montre pas l'interrupteur.
+   */
+  newsNotify: z.boolean().optional(),
   lockedByLevel: z.boolean().optional(),
   bloodBundleAccepted: z.boolean().optional(),
   ritualSharesLocked: z.boolean().optional(),
@@ -92,6 +98,8 @@ export const relationPersonSettingsUpdateSchema = z
     locationShared: z.boolean().optional(),
     locationHistoryShared: z.boolean().optional(),
     proximityShared: z.boolean().optional(),
+    /** #19434 — `true` : prévenu même hors du cran de l'auteur ; `false` : tu même dans son cran ; `null` : retour au cran. */
+    newsNotify: z.boolean().nullable().optional(),
   })
   .strict()
   .refine((update) => Object.keys(update).length > 0, { message: 'Aucun réglage' });

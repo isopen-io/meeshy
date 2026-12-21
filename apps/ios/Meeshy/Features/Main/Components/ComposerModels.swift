@@ -35,6 +35,9 @@ struct ComposerAttachment: Identifiable, Equatable {
     var size: Int?
     var duration: TimeInterval?
     var thumbnailColor: String = "808080"
+    /// Le sticker que cette image REPRÉSENTE (#23513) : posé par la porte
+    /// sticker d'un commentaire, il part comme sticker, pas comme photo.
+    var sticker: MessageSticker? = nil
 
     /// **Égales seulement si ELLES SONT les mêmes** (#9743). Comparer le seul
     /// identifiant faisait tenir pour inchangée une pièce dont le fichier
@@ -44,6 +47,7 @@ struct ComposerAttachment: Identifiable, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.url == rhs.url && lhs.size == rhs.size
             && lhs.duration == rhs.duration && lhs.type == rhs.type && lhs.name == rhs.name
+            && lhs.sticker == rhs.sticker
     }
 
     // Convenience factories
@@ -211,6 +215,22 @@ class KeyboardObserver: ObservableObject {
     nonisolated deinit {}
     @Published var height: CGFloat = 0
     @Published var isVisible = false
+    /// Le clavier à l'écran est celui des emojis : Retour n'y envoie pas, Envoyer paraît (#24353, A5, C2).
+    @Published var isEmojiKeyboard = false
+
+    /// Le mode de saisie système des emojis s'annonce par cette langue primaire.
+    nonisolated static func isEmoji(primaryLanguage: String?) -> Bool { primaryLanguage == "emoji" }
+
+    /// La langue du mode de saisie : celle du champ qui a le focus fait foi, celle qu'annonce la
+    /// notification ne sert qu'à défaut (son `object` est nul en pratique, #24546).
+    nonisolated static func resolvedInputLanguage(focused: String?, announced: String?) -> String? {
+        focused ?? announced
+    }
+
+    /// La langue du mode de saisie du premier répondant, relue à la demande.
+    static func focusedInputLanguage() -> String? {
+        KeyInputResponderLocator.current()?.textInputMode?.primaryLanguage
+    }
 
     /// Hauteur servie tant qu'aucun clavier n'a été mesuré.
     static let fallbackHeight: CGFloat = 280
@@ -223,8 +243,19 @@ class KeyboardObserver: ObservableObject {
     /// La hauteur de la fenêtre contre laquelle le clavier se mesure — injectable pour les témoins.
     private let windowHeight: () -> CGFloat
 
-    init(windowHeight: @escaping () -> CGFloat = { DeviceLayout.windowSize.height }) {
+    /// La langue du mode de saisie du champ focalisé — injectable pour les témoins.
+    private let inputLanguage: @MainActor () -> String?
+
+    /// Un observateur qui n'écoute rien : il tient la place tant que la barre
+    /// n'a pas encore adopté le sien, sans un abonnement de plus (#10544).
+    static let idle = KeyboardObserver(listens: false)
+
+    init(windowHeight: @escaping () -> CGFloat = { DeviceLayout.windowSize.height }, listens: Bool = true,
+         inputLanguage: @escaping @MainActor () -> String? = KeyboardObserver.focusedInputLanguage) {
         self.windowHeight = windowHeight
+        self.inputLanguage = inputLanguage
+        guard listens else { return }
+        observeInputMode()
         NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] notification in
@@ -248,6 +279,7 @@ class KeyboardObserver: ObservableObject {
                 if let measured, measured > 0 {
                     self.lastKnownHeight = measured
                 }
+                self.refreshInputMode()
 
                 // Une trame nulle garde la hauteur levée (#10544) ; c'est
                 // `keyboardDidHide`, ci-dessous, qui garantit le retour à zéro.
@@ -265,6 +297,28 @@ class KeyboardObserver: ObservableObject {
                 self?.publish(0, duration: 0)
             }
             .store(in: &cancellables)
+    }
+
+    /// Le globe change le mode sans changer forcément la trame, et un clavier peut s'ouvrir déjà sur
+    /// les emojis sans changer de mode : la langue se relit sur les deux signaux (#24546).
+    private func observeInputMode() {
+        NotificationCenter.default.publisher(for: UITextInputMode.currentInputModeDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notification in
+                self?.refreshInputMode(announced: (notification.object as? UITextInputMode)?.primaryLanguage)
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshInputMode() }
+            .store(in: &cancellables)
+    }
+
+    private func refreshInputMode(announced: String? = nil) {
+        let emoji = Self.isEmoji(primaryLanguage: Self.resolvedInputLanguage(focused: inputLanguage(), announced: announced))
+        guard isEmojiKeyboard != emoji else { return }
+        isEmojiKeyboard = emoji
     }
 
     private func publish(_ newHeight: CGFloat, duration: Double) {
@@ -295,6 +349,11 @@ final class ComposerKeyboardSource {
             return
         }
         if own == nil { own = KeyboardObserver() }
+    }
+
+    /// L'observateur que la barre lit : celui de l'hôte, sinon le sien, sinon `KeyboardObserver.idle`.
+    func observer(host: KeyboardObserver?) -> KeyboardObserver {
+        host ?? own ?? .idle
     }
 
     func lastKnownHeight(host: KeyboardObserver?) -> CGFloat {

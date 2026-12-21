@@ -127,33 +127,72 @@ extension ReelPageView {
 
             soundCreditRow
 
-            // Audio reels show the post caption only when it adds something
-            // beyond the transcript hero; text/image reels always show it.
-            // Collapsed: 3 lines + tap to expand. Expanded: a height-bounded
-            // ScrollView so a long caption stays fully readable AND scrollable
-            // instead of overflowing off the top of the screen (the previous
-            // `lineLimit(nil)` + `fixedSize` grew unbounded and clipped).
-            // #4484 — la légende du réel rejoint la couche PARTAGÉE.
-            //
-            // Trois surfaces repliaient la même chose de trois façons : la
-            // story par `MediaCaptionOverlay` (#4474), ce lecteur par
-            // `lineLimit(3)` puis un dépliage plafonné à 240 pt, la carte de
-            // feed par `lineLimit(2)`. Une même légende montrait donc un
-            // nombre de mots différent selon l'écran où on la lisait.
-            //
-            // Ce qui passe au composant est la RÈGLE — 15 mots de tête au-delà
-            // de 30, l'invite, l'ancrage bas-gauche déplié, le scrim. Le RENDU
-            // reste ici : `MessageTextRenderer` colore et rend cliquables les
-            // mentions et les hashtags, que la cible `2g` dessine
-            // explicitement (« … personne. #nord »). Un composant qui rendrait
-            // le texte lui-même les ferait disparaître — décision écrite dans
-            // #4484 avant d'être codée, conformément à la loi 2 de `BOUCLE.md`.
-            //
-            // La carte de feed n'est PAS visée : dans une liste défilante, une
-            // carte parmi beaucoup ne se déplie pas en plein écran.
-            if audioMedia == nil, !displayedDescription.isEmpty {
+            captionWithContentCard
+
+            // Indicateur de position type sticker —
+            // même pill que la story/le feed, cliquable → carte plein écran.
+            if let place = reel.location {
+                FeedPostLocationSticker(place: place) {
+                    reelFullscreenPlace = BubbleFullscreenPlace(place: place)
+                }
+            }
+
+            // Prisme Linguistique — meta row mirroring the message-bubble footer:
+            // timestamp, then the translate toggle, then the available-language
+            // flag pills (tap a flag to read that language; the active one is
+            // underlined). Inline next to the date, as in conversation bubbles.
+            // For an AUDIO reel the flags switch the AUDIO (transcript + TTS) —
+            // the original transcription language + every translated-audio target
+            // language — instead of the post-body text. For text/image reels they
+            // switch the post-body translation.
+            ReelMetaRow(
+                timestamp: RelativeTimeFormatter.shortString(for: reel.timestamp),
+                originalLanguage: metaOriginalLanguage,
+                translationLanguages: metaTranslationLanguages,
+                selectedLanguage: selectedLanguage,
+                onSelectLanguage: { code in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        selectedLanguage = (selectedLanguage?.lowercased() == code.lowercased()) ? nil : code
+                    }
+                }
+            )
+        }
+        .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// La légende du réel et la mini-carte du contenu qu'elle cite (#19363).
+    @ViewBuilder
+    var captionWithContentCard: some View {
+        // Audio reels show the post caption only when it adds something
+        // beyond the transcript hero; text/image reels always show it.
+        // Collapsed: 3 lines + tap to expand. Expanded: a height-bounded
+        // ScrollView so a long caption stays fully readable AND scrollable
+        // instead of overflowing off the top of the screen (the previous
+        // `lineLimit(nil)` + `fixedSize` grew unbounded and clipped).
+        // #4484 — la légende du réel rejoint la couche PARTAGÉE.
+        //
+        // Trois surfaces repliaient la même chose de trois façons : la
+        // story par `MediaCaptionOverlay` (#4474), ce lecteur par
+        // `lineLimit(3)` puis un dépliage plafonné à 240 pt, la carte de
+        // feed par `lineLimit(2)`. Une même légende montrait donc un
+        // nombre de mots différent selon l'écran où on la lisait.
+        //
+        // Ce qui passe au composant est la RÈGLE — 15 mots de tête au-delà
+        // de 30, l'invite, l'ancrage bas-gauche déplié, le scrim. Le RENDU
+        // reste ici : `MessageTextRenderer` colore et rend cliquables les
+        // mentions et les hashtags, que la cible `2g` dessine
+        // explicitement (« … personne. #nord »). Un composant qui rendrait
+        // le texte lui-même les ferait disparaître — décision écrite dans
+        // #4484 avant d'être codée, conformément à la loi 2 de `BOUCLE.md`.
+        //
+        // La carte de feed n'est PAS visée : dans une liste défilante, une
+        // carte parmi beaucoup ne se déplie pas en plein écran.
+        if audioMedia == nil, !displayedDescription.isEmpty {
+            CaptionWithContentCard(caption: displayedDescription, excludedPostId: reel.id,
+                                   horizontalInset: 0) { shown in
                 MediaCaptionOverlay(
-                    caption: displayedDescription,
+                    caption: shown,
                     isExpanded: descriptionExpanded,
                     // #9075 — les adresses de la légende s'ouvrent par `/l/`.
                     trackedLinks: reel.trackedLinkMap,
@@ -190,37 +229,7 @@ extension ReelPageView {
                     }
                 )
             }
-
-            // Indicateur de position type sticker —
-            // même pill que la story/le feed, cliquable → carte plein écran.
-            if let place = reel.location {
-                FeedPostLocationSticker(place: place) {
-                    reelFullscreenPlace = BubbleFullscreenPlace(place: place)
-                }
-            }
-
-            // Prisme Linguistique — meta row mirroring the message-bubble footer:
-            // timestamp, then the translate toggle, then the available-language
-            // flag pills (tap a flag to read that language; the active one is
-            // underlined). Inline next to the date, as in conversation bubbles.
-            // For an AUDIO reel the flags switch the AUDIO (transcript + TTS) —
-            // the original transcription language + every translated-audio target
-            // language — instead of the post-body text. For text/image reels they
-            // switch the post-body translation.
-            ReelMetaRow(
-                timestamp: RelativeTimeFormatter.shortString(for: reel.timestamp),
-                originalLanguage: metaOriginalLanguage,
-                translationLanguages: metaTranslationLanguages,
-                selectedLanguage: selectedLanguage,
-                onSelectLanguage: { code in
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        selectedLanguage = (selectedLanguage?.lowercased() == code.lowercased()) ? nil : code
-                    }
-                }
-            )
         }
-        .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

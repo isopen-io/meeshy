@@ -16,6 +16,7 @@ class ReceivedMediaAutoSaverTest {
 
     private class Harness(
         var enabled: Boolean = true,
+        var perKind: (MediaKind) -> Boolean = { true },
         var userId: String? = "me",
         var allowed: (MediaKind, Long?) -> Boolean = { _, _ -> true },
         var outcome: MediaSaveOutcome = MediaSaveOutcome.SAVED,
@@ -23,7 +24,7 @@ class ReceivedMediaAutoSaverTest {
         val written = mutableListOf<String>()
         val claims = InMemoryAutoSavedAttachmentClaims()
         val saver = ReceivedMediaAutoSaver(
-            isEnabled = { enabled },
+            isEnabled = { kind -> enabled && perKind(kind) },
             currentUserId = { userId },
             installedAtMillis = { WireDate.epochMillis("2026-11-01T00:00:00.000Z")!! },
             downloadAllowed = { kind, size -> allowed(kind, size) },
@@ -121,5 +122,22 @@ class ReceivedMediaAutoSaverTest {
         claims.claim("b")
         claims.claim("c")
         assertThat(claims.claim("a")).isTrue()
+    }
+
+    @Test
+    fun theSwitchesAreByType_aPhotoIsSavedWhenOnlyPhotosAreOn_andAVideoIsNot() = runTest {
+        val h = Harness(perKind = { it == MediaKind.IMAGE })
+        h.saver.consider(received(photo("a"), photo("v", mime = "video/mp4")))
+        assertThat(h.written).containsExactly("a")
+    }
+
+    @Test
+    fun aTypeThatIsOff_leavesThePieceUnclaimed_soTurningItOnLaterSavesItOnNextReception() = runTest {
+        val h = Harness(perKind = { false })
+        val message = received(photo("v", mime = "video/mp4"))
+        h.saver.consider(message)
+        h.perKind = { true }
+        h.saver.consider(message)
+        assertThat(h.written).containsExactly("v")
     }
 }

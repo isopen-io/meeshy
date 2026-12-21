@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "kernel.keep.action", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.filedIn", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.filedByType", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.mediaCount", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.done", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.done.many", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.open", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.partial", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.interrupted", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.tooLarge", "status": "adopted" },
+        { "catalog": "app", "iosKey": "media.save.error.source", "androidName": "kernel_keep_unreadable", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.add.name.photo", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.add.name.video", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.add.name.audio", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.add.name.document", "status": "adopted" },
+        { "catalog": "app", "iosKey": "media.save.preparing", "androidName": "kernel_keep_preparing", "status": "adopted" },
+        { "catalog": "app", "iosKey": "contacts.discover.invite.error.offline", "androidName": "kernel_keep_offline", "status": "adopted" },
+        { "androidName": "kernel_keep_device_memory", "status": "android-only" }
+      ]
+    }
+  }
+}

@@ -30,6 +30,7 @@ internal object StickerTemplateFamilyTable {
         StickerTemplateFamily.TRAVEL -> TravelStickerTemplates
         StickerTemplateFamily.WORK -> WorkStickerTemplates
         StickerTemplateFamily.MUSIC -> MusicStickerTemplates
+        StickerTemplateFamily.LINK -> LinkStickerTemplates
     }
 
     fun drawers(family: StickerTemplateFamily): List<StickerTemplateDrawer> = drawing(family).drawers

@@ -10,106 +10,11 @@ import MeeshySDK
 // MARK: - Barre d'outils du haut
 // ============================================================================
 //
-// Découpage mécanique du fichier (#4104, budget 800–1100 lignes/fichier) —
-// porte le chrome du haut : barre d'outils, pastille de sélection de
-// langue, bouton d'icône générique de la barre d'outils et la poignée de
-// balayage. Aucun changement de comportement, seulement un déplacement de
-// lignes.
+// Le repli, la pastille de langue et les portes de la ligne. La rangée
+// d'outils n'existe plus (#24353, A1) : la baguette, la photo et le glissé
+// de (+) la remplacent.
 
 extension UniversalComposerBar {
-
-    // ========================================================================
-    // MARK: - Top Toolbar
-    // ========================================================================
-
-    var topToolbar: some View {
-        ComposerToolbarStrip {
-            if !resolvedHideEphemeral {
-                ephemeralToggleButton
-            }
-
-            if !hideBlur {
-                blurToggleButton
-            }
-
-            // View-once mode toggle — À CÔTÉ du flou (#7472), et gardé par le
-            // même genre de drapeau : les deux protections de masquage se
-            // posent du même geste, au même endroit.
-            if !resolvedHideViewOnce {
-                viewOnceToggleButton
-            }
-
-            // Effects picker toggle (full sheet — messages only)
-            if !resolvedHideEffects {
-                effectsToggleButton
-            }
-
-            if resolvedShowPermanentEffects {
-                permanentEffectsToggleButton
-            }
-
-            // **Le sticker à la place de l'humeur** (#9082): l'indicateur passif de tonalité laisse sa place à
-            // la porte du sélecteur de stickers — rendue seulement si l'hôte
-            // sait l'ouvrir (loi 4).
-            if let openStickers = resolvedOnStickerPicker {
-                glassDoorButton(
-                    symbol: "rectangle.portrait.on.rectangle.portrait.angled",
-                    label: String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main),
-                    action: openStickers)
-            }
-
-        } pinned: {
-            // **La langue d'écriture ferme la bande sans y défiler** (#9254,
-            // jumelle web D-164) : dernière de la bande défilante, elle passait
-            // sous les portes de droite dès que la rangée débordait.
-            languageSelectorPill
-        } trailing: {
-            if let maxLen = maxLength {
-                let count = text.count
-                if count > Int(Double(maxLen) * 0.8) {
-                    Text("\(count)/\(maxLen)")
-                        .font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
-                        .foregroundColor(count >= maxLen ? MeeshyColors.error : mutedColor)
-                        .transition(.opacity)
-                }
-            }
-
-            // **La caméra à l'angle droit du verre** (#9082), juste avant le ⌄ ;
-            // la photothèque (images ET vidéos) à côté d'elle (#9120).
-            // Construites ICI, sur le fil principal : le `ForEach` ne fait que
-            // les relire (#9456, `AsyncRenderRow`).
-            ForEach(ComposerGlassDoors.trailing(offersLibrary: onPhotoLibrary != nil,
-                                                offersCamera: resolvedOnCamera != nil,
-                                                offersFold: resolvedFoldControl != nil)
-                        .map { AsyncRenderRow(id: $0, content: trailingGlassDoor($0)) },
-                    content: asyncRenderRowContent)
-        }
-    }
-
-    @ViewBuilder
-    private func trailingGlassDoor(_ door: ComposerGlassDoors.TrailingDoor) -> some View {
-        switch door {
-        case .library:
-            if let openLibrary = onPhotoLibrary {
-                glassDoorButton(
-                    symbol: "photo.on.rectangle.angled",
-                    label: String(localized: "composer.attach.photo", defaultValue: "Photos", bundle: .main),
-                    action: openLibrary)
-            }
-        case .camera:
-            if let openCamera = resolvedOnCamera {
-                glassDoorButton(
-                    symbol: "camera.fill",
-                    label: String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main),
-                    action: openCamera)
-            }
-        case .fold:
-            if let fold = resolvedFoldControl {
-                foldButton(fold)
-                    .meeshyPopTransition(scale: 0.8, anchor: .topTrailing)
-            }
-        }
-    }
 
     // ========================================================================
     // MARK: - Repli (#8642)
@@ -121,12 +26,19 @@ extension UniversalComposerBar {
     /// `trailing` ne défile jamais — Dynamic Type ne peut pas le pousser hors de
     /// l'écran. Glyphe au format des outils (30 pt), cible de 44 pt.
     func foldButton(_ fold: ComposerFoldControl) -> some View {
-        Button(action: fold.action) {
+        Button {
+            for step in ComposerFoldTap.steps(panelOpen: showAttachOptions) {
+                switch step {
+                case .closePanel: closeAttachMenu()
+                case .fold: fold.action()
+                }
+            }
+        } label: {
             Image(systemName: fold.symbol)
                 .font(.footnote.weight(.bold))
                 .foregroundColor(iconTint)
                 .frame(width: 30, height: 30)
-                .meeshyGlass(in: Circle(), isInteractive: true)
+                .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
                 .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
                 .contentShape(Rectangle())
         }
@@ -136,102 +48,26 @@ extension UniversalComposerBar {
         .accessibilityHint(fold.hint ?? "")
     }
 
-    /// Une porte de la bande (#9082) : glyphe au format des outils (30 pt),
-    /// cible de 44 pt, à la couleur servie.
-    private func glassDoorButton(symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button {
-            onAnyInteraction?()
-            HapticFeedback.light()
-            action()
-        } label: {
-            Image(systemName: symbol)
-                .font(.callout.weight(ComposerGlassDoors.glyphWeight))
-                .foregroundColor(iconTint)
-                .frame(width: 30, height: 30)
-                .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.vertical, -7)
-        .accessibilityLabel(label)
-    }
-
     // ========================================================================
     // MARK: - Language Selector Pill
     // ========================================================================
 
-    private func languageChoice(_ lang: LanguageOption) -> some View {
-        Button {
-            currentLanguage = lang.code
-            onLanguageChange?(lang.code)
-            if let detected = DetectedLanguage.find(code: lang.code) {
-                textAnalyzer.lockToLanguage(detected)
-            }
-        } label: {
-            HStack {
-                Text("\(lang.flag) \(lang.name)")
-                if lang.code == currentLanguage {
-                    Image(systemName: "checkmark")
-                }
-            }
-        }
+    func languageSelectorPill(onPresentationChange: @escaping (Bool) -> Void) -> some View {
+        ComposerLanguageMenu(options: availableLanguages, current: currentLangOption, tint: iconTint,
+                             glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage,
+                             onPresentationChange: onPresentationChange)
     }
 
-    /// La pastille ferme la bande d'outils, donc vit dans les candidats du
-    /// `ViewThatFits` de `ComposerToolbarStrip` : ses choix sont construits ici,
-    /// le `ForEach` ne fait que les relire (#9456, `AsyncRenderRow`).
-    private var languageSelectorPill: some View {
-        let choices = availableLanguages.map { AsyncRenderRow(id: $0.id, content: languageChoice($0)) }
-        return Menu {
-            ForEach(choices, content: asyncRenderRowContent)
-        } label: {
-            ComposerLanguagePillLabel(flag: currentLangOption.flag, code: currentLangOption.code)
-                .adaptiveLiquidGlass(in: Capsule(), tint: style == .dark ? nil : iconTint.opacity(0.18))
-                .foregroundColor(iconTint)
-        }
-        .accessibilityLabel(String(localized: "a11y.composer.language", defaultValue: "Langue du message", bundle: .main))
-        .accessibilityValue(currentLangOption.name)
-        .accessibilityHint(String(localized: "a11y.composer.language.hint", defaultValue: "Choisir la langue d'envoi du message", bundle: .main))
+    private func chooseLanguage(_ lang: LanguageOption) {
+        currentLanguage = lang.code
+        onLanguageChange?(lang.code)
+        if let detected = DetectedLanguage.find(code: lang.code) { textAnalyzer.lockToLanguage(detected) }
     }
 
-    // ========================================================================
-    // MARK: - Toolbar Icon Button
-    // ========================================================================
-
-    // ========================================================================
-    // MARK: - Swipe Handle
-    // ========================================================================
-
-    var swipeHandle: some View {
-        HStack {
-            Spacer()
-            RoundedRectangle(cornerRadius: 2)
-                .fill(style == .dark ? Color.white.opacity(0.2) : Color.black.opacity(0.12))
-                .frame(width: 36, height: 4)
-            Spacer()
-        }
-        .padding(.top, MeeshySpacing.sm)
-        .padding(.bottom, MeeshySpacing.xxs)
-    }
 }
 
-// ============================================================================
-// MARK: - Bande de la barre d'outils (#7997)
-// ============================================================================
-//
-// Un `HStack` dont aucun enfant ne se compresse (cadres de 30 pt, pastille de
-// langue en `.fixedSize()`, capsules des protections) rend une largeur PLUS
-// GRANDE que celle qu'on lui propose dès que Dynamic Type grossit les glyphes ;
-// chaque parent non borné la reprend, et tout l'écran de conversation était
-// mis en page sur 493 pt pour un iPhone de 402 pt. La bande garde la rangée
-// telle quelle quand elle tient, et la fait DÉFILER horizontalement sinon :
-// sa largeur ne dépasse jamais celle proposée.
+// MARK: - Portes de la ligne
 
-/// **L'angle droit du verre** (#9082) : la caméra se pose juste avant le ⌄,
-/// la photothèque à côté d'elle (#9120), et chaque porte n'existe que si
-/// l'hôte sait l'ouvrir. Leur glyphe, plus grand que celui des icônes de
-/// gauche (`.caption` semibold), prend un trait `.regular` pour garder la même
-/// épaisseur perçue (#9173).
 /// **Le ⌄ pendant une prise vocale** (#9893). La barre d'outils, qui le porte,
 /// s'efface pendant l'enregistrement. Un hôte qui le demande
 /// (`ComposerFoldControl.survivesRecording`) garde le ⌄ seul, tout à droite,
@@ -242,17 +78,129 @@ nonisolated enum ComposerFoldPlacement {
     }
 }
 
+/// Le trait des portes de la ligne (#9173) : `.regular`, la même épaisseur perçue que les icônes du champ.
 nonisolated enum ComposerGlassDoors {
     static let glyphWeight: Font.Weight = .regular
+}
 
-    enum TrailingDoor: Hashable, Sendable {
-        case library
-        case camera
-        case fold
+/// Le glyphe d'une porte de la bande (#9082) : 30 pt au trait des outils,
+/// cible de 44 pt, à la couleur servie.
+struct ComposerGlassDoorGlyph: View {
+    let symbol: String
+    let tint: Color
+    /// Dans le champ, les portes se serrent (`ComposerBarMetrics.fieldDoorWidth`) ; ailleurs, 44 pt.
+    var width: CGFloat = ComposerBottomClearance.doorDiameter
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.callout.weight(ComposerGlassDoors.glyphWeight))
+            .foregroundColor(tint)
+            .frame(width: min(width, 30), height: 30)
+            .frame(width: width, height: ComposerBottomClearance.doorDiameter)
+            .contentShape(Rectangle())
+    }
+}
+
+/// **Le micro et la caméra : deux disques de verre du kit** (#24651), à la hauteur de la pastille de langue :
+/// le micro avant la baguette, la caméra au bout du champ. Le verre est l'entrée du kit (`meeshyGlass`, Liquid
+/// Glass sur iOS 26, dessiné avant), teinté comme la pastille ; le glyphe lit la loi de la barre (`iconTint`).
+/// Sa cible de 44 pt de haut déborde du champ sans le grandir.
+struct ComposerFieldGlassDisc: View {
+    let symbol: String
+    let tint: Color
+
+    /// La hauteur de la pastille de langue : une ligne `caption2` et ses deux marges `xs`, qui suit Dynamic Type.
+    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = ComposerFieldGlassDisc.pillSide
+    static let pillSide: CGFloat = ComposerBarMetrics.fieldDiscSide
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.caption.weight(.semibold))
+            .foregroundColor(tint)
+            .frame(width: side, height: side)
+            .meeshyGlass(in: Circle(), tone: .theme, tint: tint.opacity(0.18))
+            .frame(width: max(side, ComposerBarMetrics.fieldDoorWidth), height: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+            .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
+    }
+}
+
+/// **La caméra de l'angle, deux gestes** (#22113) : le toucher ouvre la
+/// caméra ; l'appui long, la photothèque. Le relâcher d'un appui long n'ouvre
+/// pas AUSSI la caméra (`ComposerHoldLatch`).
+nonisolated enum ComposerCameraPress {
+    static let longPressDuration: Double = 0.5
+    static let longPressMaxMovement: CGFloat = 10
+}
+
+/// La porte caméra : un toucher, un appui long (si l'hôte sait ouvrir la
+/// photothèque) et, pour VoiceOver, l'action nommée qui le double (loi 1).
+struct ComposerCameraDoorButton: View {
+    let tint: Color
+    let onInteraction: (() -> Void)?
+    let onCamera: () -> Void
+    let onLongPress: (() -> Void)?
+    var symbol = "camera.fill"
+    var label: String? = nil
+
+    @State private var hold = ComposerHoldLatch()
+
+    var body: some View {
+        Button(action: tap) {
+            ComposerFieldGlassDisc(symbol: symbol, tint: tint)
+        }
+        .buttonStyle(MeeshyGlassPressStyle())
+        .modifier(ComposerCameraLongPress(perform: onLongPress.map { open in { fireLongPress(open) } },
+                                          onPressBegan: { hold.pressBegan() }))
+        .accessibilityLabel(label ?? String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main))
+        .modifier(ComposerCameraLibraryAction(perform: onLongPress.map { open in { onInteraction?(); open() } }))
     }
 
-    static func trailing(offersLibrary: Bool, offersCamera: Bool, offersFold: Bool) -> [TrailingDoor] {
-        (offersLibrary ? [.library] : []) + (offersCamera ? [.camera] : []) + (offersFold ? [.fold] : [])
+    private func tap() {
+        guard !hold.consumesTap() else { return }
+        onInteraction?()
+        onCamera()
+    }
+
+    private func fireLongPress(_ open: () -> Void) {
+        hold.fire()
+        onInteraction?()
+        HapticFeedback.medium()
+        open()
+    }
+}
+
+private struct ComposerCameraLongPress: ViewModifier {
+    let perform: (() -> Void)?
+    let onPressBegan: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let perform {
+            content.simultaneousGesture(
+                LongPressGesture(minimumDuration: ComposerCameraPress.longPressDuration,
+                                 maximumDistance: ComposerCameraPress.longPressMaxMovement)
+                    .onChanged { _ in onPressBegan() }
+                    .onEnded { _ in perform() }
+            )
+        } else {
+            content
+        }
+    }
+}
+
+private struct ComposerCameraLibraryAction: ViewModifier {
+    let perform: (() -> Void)?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let perform {
+            content.accessibilityAction(named: Text(String(localized: "composer.a11y.openFullLibrary",
+                                                           defaultValue: "Ouvrir toute la photothèque",
+                                                           bundle: .main)), perform)
+        } else {
+            content
+        }
     }
 }
 
@@ -261,19 +209,30 @@ nonisolated enum ComposerGlassDoors {
 /// Le toucher ouvre le menu des langues : la pastille n'a pas à l'annoncer par
 /// un ⌄. Polices sémantiques, la pastille suit Dynamic Type ; la bande d'outils
 /// défile si elle ne tient plus.
+///
+/// **Dans le champ, le code seul** (#23181) : le drapeau reste dans le
+/// listing des langues du menu, la puce du champ le perd.
 struct ComposerLanguagePillLabel: View {
     let flag: String
     let code: String
+    var showsFlag = true
 
-    init(flag: String, code: String) {
+    init(flag: String, code: String, showsFlag: Bool = true) {
         self.flag = flag
         self.code = code
+        self.showsFlag = showsFlag
+    }
+
+    static func parts(flag: String, code: String, showsFlag: Bool) -> [String] {
+        (showsFlag ? [flag] : []) + [code.uppercased()]
     }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xxs) {
-            Text(flag)
-                .font(.caption)
+            if showsFlag {
+                Text(flag)
+                    .font(.caption)
+            }
             Text(code.uppercased())
                 .font(.caption2).fontWeight(.semibold)
         }
@@ -292,109 +251,7 @@ struct ComposerFoldControl {
     var hint: String? = nil
     /// Le ⌄ reste visible pendant une prise vocale (`ComposerFoldPlacement`).
     var survivesRecording: Bool = false
+    /// Le ⌄ reste visible panneau d'ajout ouvert (`ComposerToolbarRowLaw.survivors`).
+    var survivesPanel: Bool = true
     let action: () -> Void
-}
-
-/// **Ce que la bande d'outils dit de son débordement** (#9254, jumelle web
-/// D-164 `useScrollsFurtherMark`) : tant qu'un outil reste au-delà du bord de
-/// fin, les 44 derniers points s'estompent — une CIBLE, si bien que le fondu
-/// recouvre toujours une partie d'un glyphe et dit qu'il y a plus loin.
-/// Défilée jusqu'au bout, la bande s'éclaire.
-nonisolated enum ComposerToolbarOverflow {
-    static let fadeWidth: CGFloat = 44
-
-    static func scrollsFurther(offset: CGFloat, contentWidth: CGFloat, viewportWidth: CGFloat) -> Bool {
-        viewportWidth > 0 && contentWidth - viewportWidth - abs(offset) > 0.5
-    }
-}
-
-/// La rangée d'outils du composeur : les outils (`leading`), la pastille qui
-/// les ferme (`pinned`) et l'angle droit du verre (`trailing`).
-///
-/// Quand tout tient, la rangée se lit d'un bloc, pastille accolée aux outils.
-/// Sinon, SEULS les outils défilent : la pastille et l'angle droit gardent
-/// leur place et leur largeur (#9254), et la bande signale qu'elle défile
-/// (`ComposerToolbarOverflow`). Sa largeur ne dépasse jamais celle proposée
-/// (#7997).
-struct ComposerToolbarStrip<Leading: View, Pinned: View, Trailing: View>: View {
-    @ViewBuilder let leading: Leading
-    @ViewBuilder let pinned: Pinned
-    @ViewBuilder let trailing: Trailing
-
-    @State private var contentWidth: CGFloat = 0
-    @State private var viewportWidth: CGFloat = 0
-    @State private var scrollsFurther = false
-    @State private var lastOffset = ComposerToolbarOffsetBox()
-
-    private static var scrollSpace: String { "composer.toolbar.strip" }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    leading
-                    pinned
-                    Spacer(minLength: 0)
-                }
-                HStack(spacing: 6) {
-                    scrollingTools
-                    pinned
-                }
-            }
-            trailing
-        }
-    }
-
-    /// Le décalage se lit par le cadre du contenu dans la fenêtre défilante
-    /// jusqu'à iOS 17, par `onScrollGeometryChange` à partir d'iOS 18. Il est
-    /// gardé hors du rendu (`ComposerToolbarOffsetBox`) : la bande ne se
-    /// réévalue qu'au moment où le fondu s'allume ou s'éteint, jamais à chaque
-    /// image du défilement.
-    ///
-    /// **Aucun `GeometryReader`** (#9456) : ce candidat du `ViewThatFits` est
-    /// mesuré sur le rendu asynchrone d'iOS 26 quand le clavier ou Dynamic
-    /// Type change la largeur, et la fermeture d'un `GeometryReader`, isolée au
-    /// main actor, y trapperait. `onGeometryChange` prend une transformation
-    /// `@Sendable` — non isolée — et rend son action sur le fil principal.
-    private var scrollingTools: some View {
-        let space = Self.scrollSpace
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) { leading }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
-                    contentWidth = frame.width
-                    record(offset: -frame.minX)
-                }
-        }
-        .coordinateSpace(name: space)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            viewportWidth = width
-            refreshFade()
-        }
-        .trackScrollContentOffsetX { record(offset: $0) }
-        .mask {
-            HStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                    .flipsForRightToLeftLayoutDirection(true)
-                    .frame(width: scrollsFurther ? ComposerToolbarOverflow.fadeWidth : 0)
-            }
-        }
-    }
-
-    private func record(offset: CGFloat) {
-        lastOffset.value = offset
-        refreshFade()
-    }
-
-    private func refreshFade() {
-        let next = ComposerToolbarOverflow.scrollsFurther(
-            offset: lastOffset.value, contentWidth: contentWidth, viewportWidth: viewportWidth)
-        if next != scrollsFurther { scrollsFurther = next }
-    }
-}
-
-/// Le dernier décalage lu, tenu HORS du graphe de rendu : le muter ne
-/// réévalue rien.
-nonisolated final class ComposerToolbarOffsetBox {
-    var value: CGFloat = 0
 }

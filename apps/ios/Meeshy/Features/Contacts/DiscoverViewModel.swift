@@ -114,7 +114,6 @@ final class DiscoverViewModel: ObservableObject {
             let refusal = EmailInvitationRefusal.classify(error)
             lastInvitationRefusal = refusal
             FeedbackToastManager.shared.showError(refusal.message())
-            HapticFeedback.error()
         }
         isSendingInvite = false
     }

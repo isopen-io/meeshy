@@ -60,6 +60,9 @@ public protocol PostServiceProviding: Sendable {
     /// laisse le contenu non trouvable. Aucun appelant ne doit poser une
     /// valeur que l'utilisateur n'a pas choisie.
     func create(content: String?, type: String, visibility: String, visibilityUserIds: [String]?, moodEmoji: String?, mediaIds: [String]?, audioUrl: String?, audioDuration: Int?, originalLanguage: String?, mobileTranscription: MobileTranscriptionPayload?, repostOfId: String?, location: SharedPlace?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, discoverabilityPrecision: DiscoverabilityPrecision?) async throws -> APIPost
+    /// Création complète, plus la VILLE d'origine (`originPosition`, spec « ville des publications » § 1). Requirement SÉPARÉE
+    /// avec défaut : un double qui ne la surcharge pas publie sans ville, ce qui va dans le sens protecteur.
+    func create(content: String?, type: String, visibility: String, visibilityUserIds: [String]?, moodEmoji: String?, mediaIds: [String]?, audioUrl: String?, audioDuration: Int?, originalLanguage: String?, mobileTranscription: MobileTranscriptionPayload?, repostOfId: String?, location: SharedPlace?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, discoverabilityPrecision: DiscoverabilityPrecision?, originPosition: PostOriginPosition?) async throws -> APIPost
     /// Même création, plus l'opt-in d'extraction de bande-son vidéo
     /// (`Post.allowSoundExtraction`) et le texte alternatif par média
     /// (`PostMedia.alt`, accessibilité — clé = un id de `mediaIds`).
@@ -103,8 +106,18 @@ public protocol PostServiceProviding: Sendable {
     func removeBookmark(postId: String) async throws
     func getPost(postId: String) async throws -> APIPost
     func getComments(postId: String, cursor: String?, limit: Int) async throws -> PaginatedAPIResponse<[APIPostComment]>
-    func likeComment(postId: String, commentId: String) async throws
-    func unlikeComment(postId: String, commentId: String) async throws
+    /// Réaction à un commentaire, EMOJI COMPRIS (#24722). C'est le repli REST du
+    /// geste socket (`comment:reaction-add/remove`) : la route sert les quatre
+    /// réactions, et `CommentHeartTransport` ne connaissait que le cœur parce que
+    /// ces deux requirements n'avaient aucun moyen de nommer l'emoji.
+    ///
+    /// L'emoji est un PARAMÈTRE, jamais un défaut de cette couche : au RETRAIT, une
+    /// absence de désignation fait retirer au serveur la réaction la PLUS RÉCENTE
+    /// (`UnlikeSchema`, délibérément sans défaut), c'est-à-dire un geste à
+    /// l'aveugle que l'appelant n'a pas demandé. La signature sans emoji reste
+    /// servie par `PostServiceProviding+Defaults`, qui déclare le cœur.
+    func likeComment(postId: String, commentId: String, emoji: String) async throws
+    func unlikeComment(postId: String, commentId: String, emoji: String) async throws
     func deleteComment(postId: String, commentId: String) async throws
     /// #11151 — le retrait du commentaire d'un AUTRE porte son motif.
     func deleteComment(postId: String, commentId: String, reason: String?) async throws
@@ -176,6 +189,8 @@ public protocol PostServiceProviding: Sendable {
     /// La même publication sous une clé d'idempotence (#10321) : `X-Client-Mutation-Id`
     /// fait reconnaître un rejeu par la passerelle, qui rend la publication déjà écrite.
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?) async throws -> APIPost
+    /// La même publication par canevas, avec la VILLE d'origine (spec « ville des publications » § 1).
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost
     func createWithType(_ type: PostType, content: String, visibility: String, moodEmoji: String?, storyEffects: StoryEffects?) async throws -> APIPost
     func requestTranslation(postId: String, targetLanguage: String) async throws
     /// `POST /posts/media/:mediaId/caption/translate` — traduction à la demande de

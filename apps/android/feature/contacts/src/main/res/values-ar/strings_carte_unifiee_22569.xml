@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La fiche d'une personne offre « Demander à prolonger » derrière ⋯ (#22569). -->
+<resources>
+    <string name="location_map_ask_extend">طلب التمديد</string>
+</resources>

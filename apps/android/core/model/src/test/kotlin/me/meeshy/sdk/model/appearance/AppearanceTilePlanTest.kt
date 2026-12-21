@@ -32,6 +32,70 @@ class AppearanceTilePlanTest {
     }
 
     @Test
+    fun `a tile renders at the screen density up to 2x, never above`() {
+        assertThat(AppearanceTilePlan.renderDensity(1.0)).isEqualTo(1.0)
+        assertThat(AppearanceTilePlan.renderDensity(1.5)).isEqualTo(1.5)
+        assertThat(AppearanceTilePlan.renderDensity(2.0)).isEqualTo(2.0)
+        assertThat(AppearanceTilePlan.renderDensity(2.625)).isEqualTo(2.0)
+        assertThat(AppearanceTilePlan.renderDensity(3.5)).isEqualTo(2.0)
+    }
+
+    @Test
+    fun `a capped tile is scaled up when drawn, so it covers the same screen size`() {
+        assertThat(AppearanceTilePlan.drawScale(1.5)).isEqualTo(1.0)
+        assertThat(AppearanceTilePlan.drawScale(2.0)).isEqualTo(1.0)
+        assertThat(AppearanceTilePlan.drawScale(3.0)).isEqualTo(1.5)
+        val tile = pattern().tile!!
+        val (rendered, _) = AppearanceTilePlan.pixelSize(tile, AppearanceTilePlan.renderDensity(3.0))
+        val (screen, _) = AppearanceTilePlan.pixelSize(tile, 3.0)
+        assertThat(rendered * AppearanceTilePlan.drawScale(3.0)).isEqualTo(screen.toDouble())
+    }
+
+    @Test
+    fun `an xxxhdpi screen holds a 2x bitmap of a signature tile, not a 4x one`() {
+        val prisme = catalog.wallpaper("essentiels", "signature-prisme") as WallpaperDesign.Designed
+        val tile = prisme.design.tile!!
+        val (width, height) = AppearanceTilePlan.pixelSize(tile, AppearanceTilePlan.renderDensity(4.0))
+        assertThat(width).isEqualTo(kotlin.math.ceil(tile.width * tile.scale * 2).toInt())
+        assertThat(height).isEqualTo(kotlin.math.ceil(tile.height * tile.scale * 2).toInt())
+    }
+
+    @Test
+    fun `only an upright tile drifts, its period is its height times its scale`() {
+        val tile = pattern().tile!!
+        assertThat(AppearanceTilePlan.drifts(tile)).isTrue()
+        assertThat(AppearanceTilePlan.drifts(tile.copy(rotation = 12.0))).isFalse()
+        assertThat(AppearanceTilePlan.driftPeriod(tile.copy(height = 260.0, scale = 2.0))).isEqualTo(520.0)
+    }
+
+    @Test
+    fun `the drift follows a quarter of the scroll, upwards, and wraps every period`() {
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 0.0, periodPx = 100.0)).isEqualTo(0.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 40.0, periodPx = 100.0)).isEqualTo(-10.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 396.0, periodPx = 100.0)).isEqualTo(-99.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 400.0, periodPx = 100.0)).isEqualTo(0.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 440.0, periodPx = 100.0)).isEqualTo(-10.0)
+    }
+
+    @Test
+    fun `scrolling back the other way stays inside one period, never uncovering the edge`() {
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = -40.0, periodPx = 100.0)).isEqualTo(-90.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = -400.0, periodPx = 100.0)).isEqualTo(0.0)
+        listOf(-1e7, -123.4, 0.5, 987.6, 1e9).forEach {
+            val offset = AppearanceTilePlan.driftOffset(it, 520.0)
+            assertThat(offset).isAtMost(0.0)
+            assertThat(offset).isGreaterThan(-520.0)
+        }
+    }
+
+    @Test
+    fun `a degenerate period or scroll holds the layer still`() {
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 40.0, periodPx = 0.0)).isEqualTo(0.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = Double.NaN, periodPx = 100.0)).isEqualTo(0.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = Double.POSITIVE_INFINITY, periodPx = 100.0)).isEqualTo(0.0)
+    }
+
+    @Test
     fun `a rotated layer is enlarged one and a half times, an upright one is not`() {
         val tile = pattern().tile!!
         assertThat(AppearanceTilePlan.spread(tile)).isEqualTo(1.0)

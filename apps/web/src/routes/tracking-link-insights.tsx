@@ -40,7 +40,6 @@ export function TrackingFigures({
           <div key={figure.stat} data-tracking-figure={figure.stat} className="contents">
             <MeeshyFigure
               unit={figure.unit}
-              rolls={false}
               tint={TRACKING_TINT}
               isLoading={figure.value === null && isLoading}
               emptyLabel={translateLinkFamilies(language, 'linkFamilies.noData')}
@@ -72,14 +71,12 @@ export function TrackingClicksChart({
   clicks,
   lastClickedAt,
   isLoading,
-  isError = false,
   now,
 }: {
   readonly language: InterfaceLanguage;
   readonly clicks: readonly { readonly clickedAt: string }[];
   readonly lastClickedAt: string | null;
   readonly isLoading: boolean;
-  readonly isError?: boolean;
   readonly now: Date;
 }) {
   const [period, setPeriod] = useState<ClickPeriod>('week');
@@ -90,46 +87,42 @@ export function TrackingClicksChart({
     id: dayId(bucket.day),
     value: bucket.count,
     label: dayLabel(language, bucket.day),
-    spoken: translateLinkFamilies(language, 'linkFamilies.tracking.chart.day', { day: dayLabel(language, bucket.day), count: format.format(bucket.count) }),
+    spoken: translateLinkFamilies(language, bucket.count === 1 ? 'linkFamilies.tracking.chart.day.one' : 'linkFamilies.tracking.chart.day.other', { day: dayLabel(language, bucket.day), count: format.format(bucket.count) }),
   }));
   const title = translateLinkFamilies(language, 'linkFamilies.tracking.chart.title');
   return (
     <section data-tracking-chart="" aria-label={title} className="grid gap-3">
       <MeeshySectionHeader title={title} level={2} />
-      {isError ? null : (
-        <>
-          <MeeshySegmented
-            label={translateLinkFamilies(language, 'linkFamilies.tracking.period.label')}
-            value={period}
-            onChange={setPeriod}
-            tone="theme"
-            options={PERIODS.map((id) => ({
-              id,
-              title: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}`),
-              label: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}.spoken`),
-              marker: { name: 'data-tracking-period', value: id },
-            }))}
-          />
-          <MeeshyChart
-            kind="bars"
-            points={total === 0 ? [] : points}
-            summary={translateLinkFamilies(language, 'linkFamilies.tracking.chart.summary', { count: format.format(total) })}
-            tint={TRACKING_TINT}
-            size="regular"
-            markers={[{ kind: 'peak' }]}
-            axisLabels={axisLabelsOf(language, days)}
-            isLoading={isLoading}
-            emptyText={translateLinkFamilies(language, 'linkFamilies.tracking.chart.empty')}
-          />
-        </>
+      <MeeshySegmented
+        label={translateLinkFamilies(language, 'linkFamilies.tracking.period.label')}
+        value={period}
+        onChange={setPeriod}
+        tone="theme"
+        options={PERIODS.map((id) => ({
+          id,
+          title: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}`),
+          label: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}.spoken`),
+          marker: { name: 'data-tracking-period', value: id },
+        }))}
+      />
+      <MeeshyChart
+        kind="bars"
+        points={total === 0 ? [] : points}
+        summary={translateLinkFamilies(language, total === 1 ? 'linkFamilies.tracking.chart.summary.one' : 'linkFamilies.tracking.chart.summary.other', { count: format.format(total) })}
+        tint={TRACKING_TINT}
+        size="regular"
+        markers={[{ kind: 'peak' }]}
+        axisLabels={axisLabelsOf(language, days)}
+        isLoading={isLoading}
+        emptyText={translateLinkFamilies(language, 'linkFamilies.tracking.chart.empty')}
+      />
+      {lastClickedAt === null ? null : (
+        <p data-tracking-last-click="" className="ps-1 text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+          {translateLinkFamilies(language, 'linkFamilies.tracking.lastClick', {
+            date: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(lastClickedAt)),
+          })}
+        </p>
       )}
-      <p data-tracking-last-click="" className="ps-1 text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {lastClickedAt === null
-          ? translateLinkFamilies(language, 'linkFamilies.tracking.noClick')
-          : translateLinkFamilies(language, 'linkFamilies.tracking.lastClick', {
-              date: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(lastClickedAt)),
-            })}
-      </p>
     </section>
   );
 }

@@ -293,9 +293,9 @@ describe('GET /communities/:id — private community, user not a member (line 71
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 403 for private community with no access', async () => {
+  it('returns 404 for private community with no access', async () => {
     const res = await app.inject({ method: 'GET', url: `/communities/${COMM_ID}` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
   });
 });
 
@@ -359,9 +359,9 @@ describe('GET /communities/:id/members — private community, no access (line 93
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 403 for private community with no access', async () => {
+  it('returns 404 for private community with no access', async () => {
     const res = await app.inject({ method: 'GET', url: `/communities/${COMM_ID}/members` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
   });
 });
 
@@ -715,9 +715,9 @@ describe('GET /communities/:id/conversations — private community, no access (l
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 403 for private community with no access', async () => {
+  it('returns 404 for private community with no access', async () => {
     const res = await app.inject({ method: 'GET', url: `/communities/${COMM_ID}/conversations` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
   });
 });
 
@@ -757,14 +757,14 @@ describe('POST /communities/:id/join — private community (line 1781)', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
     const prisma = makePrisma();
-    prisma.community.findFirst.mockResolvedValue({ id: COMM_ID, isPrivate: true });
+    prisma.community.findFirst.mockResolvedValue({ id: COMM_ID, isPrivate: true, createdBy: 'someone-else', members: [] });
     ({ app } = await buildAuthApp(prisma));
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 403 when trying to join a private community', async () => {
+  it('returns 404 when a stranger tries to join a private community (#21978)', async () => {
     const res = await app.inject({ method: 'POST', url: `/communities/${COMM_ID}/join` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
   });
 });
 

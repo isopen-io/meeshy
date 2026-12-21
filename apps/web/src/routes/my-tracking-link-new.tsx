@@ -9,6 +9,10 @@ import { publicWebOrigin } from '@/lib/links/public-origin';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { copyLinkText } from '@/lib/links/link-copy';
+import { noteCreatedAndCopied } from '@/lib/links/created-notice';
+import { portailDuNavigateur } from '@/lib/view/invitation';
+import { success } from '@/lib/view/haptics';
 import { Field, FormError, SubmitButton } from '@/routes/link-family-form';
 import { LinksGlyph, LinksHeader, LinksOfflineNotice, linksHint } from '@/routes/links-parts';
 import { href, navigate } from '@/routes/route-table';
@@ -64,6 +68,9 @@ export default function MyTrackingLinkNewScreen() {
       now: new Date(),
     });
     if (outcome.status === 'created') {
+      success();
+      const copied = await copyLinkText(trackingLinkUrl(publicWebOrigin(window.location.origin), outcome.link.token), portailDuNavigateur());
+      if (copied === 'copied') noteCreatedAndCopied(outcome.link.token);
       navigate(href('myTrackingLink', { token: outcome.link.token }), true);
       return;
     }

@@ -562,6 +562,20 @@ describe('un visiteur SANS session', () => {
     expect(recorded.joins).toEqual([]);
   });
 
+  test('« Se connecter » ne se dit qu’une fois : la barre d’en-tête le laisse aux sorties', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    const logins = [...el.querySelectorAll('a')].filter((a) => new URL(a.getAttribute('href') ?? '', 'http://localhost').pathname === '/login');
+    expect(logins).toHaveLength(1);
+    expect(el.querySelector('header a')).toBeNull();
+  });
+
+  test('un lien qui n’a pas pu se lire garde la connexion dans l’en-tête', async () => {
+    const { deps } = depsWith({ load: async () => ({ ok: false, status: 410, error: 'mort', code: 'LINK_EXPIRED' }) });
+    const el = await mount(deps);
+    expect(el.querySelector('header a')).not.toBeNull();
+  });
+
   test('un lien aux caractères encodés revient à la MÊME adresse', async () => {
     const { deps } = depsWith();
     const el = await mount(deps, 'mshy_équipe 7f3a');

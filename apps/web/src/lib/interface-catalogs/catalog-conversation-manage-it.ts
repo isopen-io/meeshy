@@ -78,6 +78,23 @@ const it = {
   'conversationManage.header.muted': 'Notifiche disattivate',
   'conversationManage.pinned.title': 'Messaggi fissati',
   'conversationManage.pinned.see_all': 'Vedi i {count} messaggi fissati',
+  'conversationManage.banned.section': 'Espulsi',
+  'conversationManage.banned.lift': 'Revoca l’espulsione',
+  'conversationManage.banned.lift_named': 'Revoca l’espulsione di {name}',
+  'conversationManage.banned.lifted': 'Espulsione revocata',
+  'conversationManage.banned.withheld.title': 'Espulsione revocata, senza rientro nella conversazione',
+  'conversationManage.banned.withheld.conversation_closed': 'Questa conversazione è chiusa: la persona non rientra.',
+  'conversationManage.banned.withheld.conversation_unverifiable': 'Conversazione non verificata: la persona non rientra. Riprova.',
+  'conversationManage.banned.withheld.community_invite_forbidden': 'Solo gli admin di questa community privata possono far rientrare qualcuno.',
+  'conversationManage.banned.withheld.community_not_addable': 'Questa persona non può più unirsi alla community di questa conversazione.',
+  'conversationManage.banned.withheld.community_budget': 'Troppe aggiunte recenti nella community: la persona non rientra ancora.',
+  'conversationManage.banned.withheld.community_admission_failed': 'Ingresso nella community non riuscito: la persona non rientra. Riprova.',
+  'conversationManage.banned.withheld.community_withdrawn': 'Nel frattempo la persona è stata rimossa dalla community.',
+  'conversationManage.banned.withheld.community_unverifiable': 'Appartenenza alla community non verificata: la persona non rientra.',
+  'conversationManage.banned.withheld.pair_full': 'Questa conversazione resta a due: la persona non rientra.',
+  'conversationManage.banned.withheld.pair_superseded': 'Hai una conversazione più recente con questa persona: aprila.',
+  'conversationManage.banned.withheld.retry_after': 'Riprova tra {delay}.',
+  'conversationManage.banned.withheld.open_conversation': 'Apri la conversazione',
 } satisfies ConversationManageCatalog;
 
 export default it;

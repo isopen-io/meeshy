@@ -18,6 +18,9 @@ import { Avatar } from './avatar';
 import { PersonName } from './person-name';
 import { ProfilePeekSheet } from './profile-peek-sheet';
 import { RichText } from './rich-text';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **LE PROFIL D'UN AUTEUR S'OUVRE LÀ OÙ L'ON EST** (parité iOS, directive

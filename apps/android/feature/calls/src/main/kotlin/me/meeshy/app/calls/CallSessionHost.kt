@@ -41,6 +41,13 @@ interface CallSessionHost {
      */
     fun endMedia()
 
+    /**
+     * Annonce la fin de l'appel à la passerelle (#23413) : différée en dette tant que le `call:join` de cet appel attend
+     * son accusé, émise par le réconciliateur sinon. Toute fin qu'un collaborateur décide passe par ici, jamais par
+     * `call:end` en direct.
+     */
+    fun endOnWire(reason: String? = null)
+
     /** Cancel every job the session itself launched (clock, quality, rejoin…): none survives the call. */
     fun cancelSessionJobs() {}
 
@@ -58,6 +65,9 @@ interface CallSessionHost {
 
     /** `true` once the call is proven to gather more than two people (a duo never is). */
     val isGroupCall: Boolean get() = false
+
+    /** `true` quand l'appelé a rejoint la salle PENDANT la sonnerie (préchauffage) : il y est participant sans avoir décroché. */
+    val joinedAtRing: Boolean get() = false
 }
 
 /** What an extension point needs to key its work to the call in flight. */
@@ -76,3 +86,6 @@ internal val CallState.carriesMedia: Boolean
 
 /** Raison wire d'un refus explicite (schéma gateway socketEndCallSchema). */
 internal const val END_REASON_REJECTED = "rejected"
+
+/** Raison wire d'un délai de sonnerie de l'appelé : ce qu'il dit à la passerelle plutôt que de se taire. */
+internal const val END_REASON_MISSED = "missed"

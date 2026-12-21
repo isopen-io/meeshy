@@ -88,21 +88,15 @@ struct ConversationDraftKeys: Equatable {
     let ephemeral: Int?
 }
 
-/// La persistance du brouillon et les deux replis du panneau emoji : il se
-/// referme quand le fil quitte le bas, et quand le clavier prend le focus.
+/// La persistance du brouillon : il s'écrit à chaque changement de ses clés.
+/// Les emojis vivent dans le tiroir du (+), dans la barre (#22112, #22193) :
+/// aucun panneau à replier ici.
 struct ConversationDraftPersistenceWatch: ViewModifier {
     let keys: ConversationDraftKeys
-    let isNearBottom: Bool
-    let isTyping: Bool
     let persist: () -> Void
-    let closeEmojiPanel: () -> Void
 
     func body(content: Content) -> some View {
         content
             .adaptiveOnChange(of: keys) { _, _ in persist() }
-            .adaptiveOnChange(of: isNearBottom) { _, _ in closeEmojiPanel() }
-            .adaptiveOnChange(of: isTyping) { _, focused in
-                if focused { closeEmojiPanel() }
-            }
     }
 }

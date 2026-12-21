@@ -91,21 +91,18 @@ jest.mock('../../middleware/validation', () => ({
 }));
 
 const mockCheckSocketRateLimit = jest.fn() as jest.Mock<any>;
-const mockGetSocketRateLimiter = jest.fn() as jest.Mock<any>;
-jest.mock('../../utils/socket-rate-limiter', () => ({
-  checkSocketRateLimit: (...a: unknown[]) => mockCheckSocketRateLimit(...a),
-  getSocketRateLimiter: (...a: unknown[]) => mockGetSocketRateLimiter(...a), callSignalBudgetId: (u: string, s: string) => `${u}:${s}`,
-  SOCKET_RATE_LIMITS: {
-    CALL_INITIATE: { max: 5, window: 60 },
-    CALL_JOIN: { max: 20, window: 60 },
-    CALL_LEAVE: { max: 20, window: 60 },
-    CALL_SIGNAL: { max: 100, window: 10 },
-    MEDIA_TOGGLE: { max: 50, window: 60 },
-    CALL_BACKGROUNDED: { max: 20, window: 60 },
-    CALL_FOREGROUNDED: { max: 20, window: 60 },
-    PRESENCE_APP_STATE: { max: 30, window: 60 },
-  },
-}));
+// #22029 — double de module ENTIER. `callSignalBudgetId` était recopié à la
+// main, à l'identique du réel (`${userId}:${socketId}`) : `requireActual` le
+// rend sans risque de dérive. L'instance n'est lue par personne ici, la garde
+// doublée étant `checkSocketRateLimit`.
+jest.mock('../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => mockCheckSocketRateLimit(...a) },
+    module: { checkSocketRateLimit: (...a: unknown[]) => mockCheckSocketRateLimit(...a) },
+  });
+});
 
 jest.mock('../../validation/call-schemas', () => ({
   socketInitiateCallSchema: {},
@@ -135,51 +132,6 @@ jest.mock('../../utils/logger', () => ({
   },
 }));
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_EVENTS: {
-    INITIATE: 'call:initiate',
-    JOIN: 'call:join',
-    LEAVE: 'call:leave',
-    SIGNAL: 'call:signal',
-    TOGGLE_AUDIO: 'call:toggle-audio',
-    TOGGLE_VIDEO: 'call:toggle-video',
-    END: 'call:end',
-    HEARTBEAT: 'call:heartbeat',
-    QUALITY_REPORT: 'call:quality-report',
-    RECONNECTING: 'call:reconnecting',
-    RECONNECTED: 'call:reconnected',
-    TRANSCRIPTION_SEGMENT: 'call:transcription-segment',
-    INITIATED: 'call:initiated',
-    PARTICIPANT_JOINED: 'call:participant-joined',
-    PARTICIPANT_LEFT: 'call:participant-left',
-    ENDED: 'call:ended',
-    ERROR: 'call:error',
-    MISSED: 'call:missed',
-    ALREADY_ANSWERED: 'call:already-answered',
-    QUALITY_ALERT: 'call:quality-alert',
-    MEDIA_TOGGLED: 'call:media-toggled',
-    TRANSLATED_SEGMENT: 'call:translated-segment',
-    REQUEST_ICE_SERVERS: 'call:request-ice-servers',
-    ICE_SERVERS_REFRESHED: 'call:ice-servers-refreshed',
-    BACKGROUNDED: 'call:backgrounded',
-    FOREGROUNDED: 'call:foregrounded',
-    SCREEN_CAPTURE_DETECTED: 'call:screen-capture-detected',
-    SCREEN_CAPTURE_ALERT: 'call:screen-capture-alert',
-    ANALYTICS: 'call:analytics',
-  },
-  CALL_ERROR_CODES: {
-    NOT_AUTHENTICATED: 'NOT_AUTHENTICATED',
-    NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT',
-    VALIDATION_ERROR: 'VALIDATION_ERROR',
-    PERMISSION_DENIED: 'PERMISSION_DENIED',
-    INVALID_SIGNAL: 'INVALID_SIGNAL',
-    SIGNAL_SENDER_MISMATCH: 'SIGNAL_SENDER_MISMATCH',
-    TARGET_NOT_FOUND: 'TARGET_NOT_FOUND',
-    CALL_NOT_FOUND: 'CALL_NOT_FOUND',
-    MEDIA_TOGGLE_FAILED: 'MEDIA_TOGGLE_FAILED',
-  },
-  CALL_TERMINAL_STATUSES: ['ended', 'missed', 'rejected', 'failed'],
-}));
 
 jest.mock('@meeshy/shared/prisma/client', () => ({
   PrismaClient: jest.fn(), Prisma: { validator: () => <T>(value: T): T => value }, // #20982 — le NAMESPACE généré manquait à ce double (cf. le journal du lot)
@@ -353,7 +305,6 @@ function setupWithSocket(prismaOverrides?: Record<string, any>) {
 describe('CallEventsHandler', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetSocketRateLimiter.mockReturnValue({});
     mockCheckSocketRateLimit.mockResolvedValue(true);
     // Echo the input back as `data`, mirroring the real validateSocketEvent
     // (Zod's schema.parse() on success) — handlers that forward the

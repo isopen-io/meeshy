@@ -172,6 +172,8 @@ extension ComposerMediaSeeding {
 /// montent désormais le MÊME meuble ; une porte qui composerait l'origine
 /// elle-même devrait demander « d'où viens-tu ? » à sa cible, c'est-à-dire
 /// refaire le `switch` que ces trois fabriques viennent de trancher.
+/// Ses champs lourds vivent sur le tas : la cible attend en `@State` dans la couche galerie de CHAQUE carte du fil et
+/// dans le lecteur de story, et le code générique de SwiftUI réserve la taille de la vue sur la pile (#24909).
 struct ComposerSeedTarget: Identifiable {
 
     /// L'identité pour `.fullScreenCover(item:)`. Préfixée par la surface : deux
@@ -181,7 +183,7 @@ struct ComposerSeedTarget: Identifiable {
     let id: String
 
     /// Ce que le porteur sème : le canvas ET la description, ensemble.
-    let plan: ComposableAttachment.SeedPlan
+    @Indirect var plan: ComposableAttachment.SeedPlan
 
     /// D'où la porte est ouverte — le contexte que le meuble transporte, jamais
     /// une donnée de décision (cf. `ComposerOrigin`).
@@ -190,7 +192,12 @@ struct ComposerSeedTarget: Identifiable {
     /// **La scène ENTIÈRE d'une story** (#9994) — `nil` pour un message ou un
     /// post, que leur `plan` suffit à semer. Quand elle est là, c'est elle que la
     /// porte matérialise, et le plan n'en garde que la description.
-    let recomposition: StoryRecomposition?
+    @Indirect var recomposition: StoryRecomposition?
+
+    /// **La carte Imager que « Composer » pose au premier plan** (#23013) —
+    /// `nil` pour « Post it » et les autres surfaces. Quand elle est là, la
+    /// porte la peint et le studio s'ouvre caméra armée pour le fond.
+    @Indirect var card: ComposerCardSeed? = nil
 
     /// La pièce à poser, pour les lecteurs qui n'ont besoin que d'elle.
     /// `nil` pour un porteur sans média composable.
@@ -215,6 +222,16 @@ struct ComposerSeedTarget: Identifiable {
         self.init(id: "message/\(message.id)/\(plan.media?.id ?? "description")",
                   plan: plan,
                   origin: .conversationMedia(messageId: message.id, attachmentId: plan.media?.id))
+    }
+
+    /// **La carte d'un message** (#23013) : le plan ne porte rien, la carte
+    /// porte tout. La demande vient de `MessageCardExportMenu.request`, qui a
+    /// déjà refusé ce qui ne s'image pas.
+    init(card: ComposerCardSeed, messageId: String) {
+        self.init(id: "card/\(messageId)/\(card.template)",
+                  plan: ComposableAttachment.cardSeedPlan,
+                  origin: .conversationMedia(messageId: messageId, attachmentId: nil))
+        self.card = card
     }
 
     /// **Le média d'un POST** (#6085). La règle d'offre est la MÊME : un post à
@@ -329,7 +346,7 @@ struct MediaComposerDoor: View {
     /// second site à tenir d'accord. C'est la table (`ComposerProfile`) qui
     /// décide ensuite du format d'ouverture et de la surface ; la porte ne les
     /// recopie pas.
-    private var intent: ComposerIntent { ComposerIntent(origin: target.origin) }
+    private var intent: ComposerIntent { ComposerIntent(origin: target.origin, armsCameraOnOpen: target.card != nil) }
 
     /// Le modèle des stories, **sans `@ObservedObject`** : la porte n'affiche
     /// rien qui en dépende, elle l'utilise pour publier. L'observer ferait
@@ -504,7 +521,9 @@ struct MediaComposerDoor: View {
     private func materialise() async {
         guard case .pending = materialisation else { return }
         let semee: StoryComposerSeed?
-        if let recomposition = target.recomposition {
+        if let card = target.card {
+            semee = await ComposerCardSeeding.seed(for: card)
+        } else if let recomposition = target.recomposition {
             semee = await StoryRecompositionSeeding.seed(for: recomposition, resolver: resolver)
         } else {
             semee = await ComposerMediaSeeding.seed(for: target.plan, resolver: resolver)

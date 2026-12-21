@@ -84,9 +84,10 @@ export function usePublishMentionSource(input: {
   const { conversationId, messages, conversation } = input;
   const selfId = useSelfId();
   const locals = useMemo(() => localMentionCandidates(messages, selfId), [messages, selfId]);
-  /* LA PORTÉE (#14071) — dérivée des TROIS primitives qu'elle lit : la
+  /* LA PORTÉE (#14071, #24603) — dérivée des primitives qu'elle lit : la
      conversation passe par un objet que l'hôte reconstruit à chaque rendu. */
   const conversationType = conversation?.type;
+  const openCommunity = conversation?.openCommunity;
   const isMember = conversation?.isMember;
   const currentUserRole = conversation?.currentUserRole;
   const participants = conversation?.participants;
@@ -100,12 +101,12 @@ export function usePublishMentionSource(input: {
         conversation:
           conversationType === undefined || participants === undefined
             ? undefined
-            : { type: conversationType, participants, isMember, currentUserRole },
+            : { type: conversationType, openCommunity, participants, isMember, currentUserRole },
         viewerId: selfId,
         isGuest: speaksAsGuest,
         threadAuthorIds: locals.map((candidate) => candidate.id),
       }),
-    [conversationType, isMember, currentUserRole, participants, selfId, speaksAsGuest, locals],
+    [conversationType, openCommunity, isMember, currentUserRole, participants, selfId, speaksAsGuest, locals],
   );
   const search = useMemo(
     () => (conversationId === undefined ? null : speaksAsGuest ? noSearch : contextSearch({ type: 'conversation', id: conversationId })),

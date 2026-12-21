@@ -298,7 +298,6 @@ public struct LanguagePickerSheet: View {
         let accent = MeeshyColors.brandPrimary
 
         return Button {
-            HapticFeedback.medium()
             selectedId = lang.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 onSelect?(lang)

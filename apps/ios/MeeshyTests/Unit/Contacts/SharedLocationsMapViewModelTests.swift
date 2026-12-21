@@ -263,6 +263,20 @@ final class SharedLocationsMapViewModelTests: XCTestCase {
         XCTAssertEqual(rig.sut.pins.first?.updatedAt, t0)
     }
 
+    /// L'avatar complet de la carte (#21406) : le décor servi par l'annuaire voyage avec l'épingle, jamais fabriqué.
+    func test_theDirectoryDecor_reachesThePin() async {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        let rig = makeRig(people: [CirclePerson(id: "alice", name: "Alice Martin", username: nil, avatarURL: nil, ring: ring)])
+
+        rig.live.receive(SharedLocationChanged(
+            userId: "alice", latitude: 38.71, longitude: -9.13, precision: .neighborhood, radiusMeters: 1200,
+            updatedAt: t0, expiresAt: t0.addingTimeInterval(3600), circle: .close
+        ))
+        await waitForPins(rig.sut) { $0.first?.ring != nil }
+
+        XCTAssertEqual(rig.sut.pins.first?.ring, ring)
+    }
+
     func test_aStoppedShare_goesNotOnTheMap_namedByTheDirectory_withoutAnyPosition() async {
         let rig = makeRig()
         let start = t0
@@ -336,27 +350,57 @@ final class SharedLocationsMapViewModelTests: XCTestCase {
         XCTAssertEqual(LocationMapPinsLayer.freshness(of: pin, isOffline: false, now: t0.addingTimeInterval(600)), .settled)
     }
 
-    // MARK: - L'emprise d'une région
+    func test_lastKnownStamp_offline_datesThePin() {
+        let pin = SharedLocationPin(id: "a", latitude: 0, longitude: 0, radiusMeters: 10, precision: .exact, name: "A",
+                                    initials: "A", presence: nil, deadline: t0.addingTimeInterval(3600), updatedAt: t0)
+        let now = t0.addingTimeInterval(420)
+
+        XCTAssertEqual(LocationMapPinsLayer.lastKnownStamp(of: pin, isOffline: true, now: now),
+                       ProfileWhereStamp.minutesAgo(7).text(now: now))
+    }
+
+    func test_lastKnownStamp_online_saysNothing() {
+        let pin = SharedLocationPin(id: "a", latitude: 0, longitude: 0, radiusMeters: 10, precision: .exact, name: "A",
+                                    initials: "A", presence: nil, deadline: t0.addingTimeInterval(3600), updatedAt: t0)
+
+        XCTAssertNil(LocationMapPinsLayer.lastKnownStamp(of: pin, isOffline: false, now: t0.addingTimeInterval(420)))
+    }
+
+    func test_spokenPin_lastKnown_saysTheAgeOfThePosition() {
+        XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .lastKnown, stamp: "il y a 7 min"),
+                       "Alice, \(LocationMapCopy.lastKnownPosition) · il y a 7 min")
+        XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .lastKnown, stamp: nil),
+                       "Alice, \(LocationMapCopy.lastKnownPosition)")
+        XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .live, stamp: nil), "Alice")
+    }
+
+    // MARK: - L'emprise d'une région : la section lit celle de la base (#24905)
 
     func test_regionBounds_matchTheVisibleRegion() {
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 48.5, longitude: 2.5),
-            span: MKCoordinateSpan(latitudeDelta: 1, longitudeDelta: 1)
-        )
+        let viewport = LocationMapViewport(centerLatitude: 48.5, centerLongitude: 2.5, latitudeDelta: 1,
+                                           longitudeDelta: 1, width: 390, height: 240)
 
         XCTAssertEqual(
-            SharedLocationsMapRegion.bounds(of: region),
+            viewport.bounds,
             SharedLocationBounds(minLongitude: 2, minLatitude: 48, maxLongitude: 3, maxLatitude: 49)
         )
     }
 
     func test_regionBounds_acrossTheAntimeridian_fallBackToTheWorld() {
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 0, longitude: 179.5),
-            span: MKCoordinateSpan(latitudeDelta: 1, longitudeDelta: 2)
-        )
+        let viewport = LocationMapViewport(centerLatitude: 0, centerLongitude: 179.5, latitudeDelta: 1,
+                                           longitudeDelta: 2, width: 390, height: 240)
 
-        XCTAssertNil(SharedLocationsMapRegion.bounds(of: region))
+        XCTAssertNil(viewport.bounds)
+    }
+
+    func test_section_drawsOnTheBase_withTheSharedLayers() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let code = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Contacts/SharedLocationsMapSection.swift"), encoding: .utf8))
+        XCTAssertTrue(code.contains("LocationMapCanvas("), "la section dessine sur la base commune")
+        XCTAssertTrue(code.contains("LocationMapPinsLayer("), "avec les épingles et les disques de flou communs")
+        XCTAssertFalse(code.contains("MKCircle"), "plus aucun cercle MapKit à part")
     }
 }
 
@@ -691,5 +735,67 @@ final class LocationMapFanTests: XCTestCase {
         XCTAssertEqual(cx, 50, accuracy: 0.001)
         XCTAssertEqual(cy, 80, accuracy: 0.001)
         XCTAssertEqual(placed, LocationMapFan.spread(points.reversed(), minimumDistance: 40))
+    }
+}
+
+/// #22664 — au-delà de 30 épingles de personnes à l'écran, les voisines se regroupent en pastille comptée ; la personne
+/// choisie ne se regroupe jamais, et sous le seuil rien ne change.
+final class LocationMapGroupingTests: XCTestCase {
+
+    private func crowd(_ count: Int, at point: CGPoint, prefix: String) -> [(String, CGPoint)] {
+        (0..<count).map { ("\(prefix)\($0)", CGPoint(x: point.x + Double($0 % 5), y: point.y + Double($0 / 5))) }
+    }
+
+    private func scattered(_ count: Int) -> [(String, CGPoint)] {
+        (0..<count).map { ("s\($0)", CGPoint(x: 1_000 + Double($0) * 200, y: 1_000)) }
+    }
+
+    func test_groups_underTheThreshold_leavesEveryPinAlone() {
+        let points = crowd(LocationMapGrouping.threshold, at: CGPoint(x: 100, y: 100), prefix: "c")
+
+        let grouped = LocationMapGrouping.groups(points, keepApart: [])
+
+        XCTAssertTrue(grouped.groups.isEmpty)
+        XCTAssertEqual(Set(grouped.singles), Set(points.map(\.0)))
+    }
+
+    func test_groups_beyondTheThreshold_neighboursBecomeOneCountedGroup() {
+        let points = crowd(20, at: CGPoint(x: 100, y: 100), prefix: "c") + scattered(11)
+
+        let grouped = LocationMapGrouping.groups(points, keepApart: [])
+
+        XCTAssertEqual(grouped.groups.count, 1)
+        XCTAssertEqual(grouped.groups.first?.ids.count, 20)
+        XCTAssertEqual(Set(grouped.singles), Set(scattered(11).map(\.0)))
+    }
+
+    func test_groups_theChosenPerson_isNeverGrouped() {
+        let points = crowd(20, at: CGPoint(x: 100, y: 100), prefix: "c") + scattered(11)
+
+        let grouped = LocationMapGrouping.groups(points, keepApart: ["c3"])
+
+        XCTAssertTrue(grouped.singles.contains("c3"))
+        XCTAssertFalse(grouped.groups.flatMap(\.ids).contains("c3"))
+    }
+
+    func test_groups_isStableWhateverTheOrderServed() {
+        let points = crowd(20, at: CGPoint(x: 100, y: 100), prefix: "c") + scattered(11)
+
+        XCTAssertEqual(LocationMapGrouping.groups(points, keepApart: []).groups,
+                       LocationMapGrouping.groups(points.reversed(), keepApart: []).groups)
+    }
+
+    func test_tap_spreadGroup_zoomsOnIt() {
+        let members = [("a", UnifiedMapPoint(latitude: 48.85, longitude: 2.35)),
+                       ("b", UnifiedMapPoint(latitude: 48.86, longitude: 2.36))]
+
+        XCTAssertEqual(LocationMapGrouping.tap(members), .zoom(["a", "b"]))
+    }
+
+    func test_tap_groupAtOnePoint_opensItsFirstPerson_sinceNoZoomCanSplitIt() {
+        let members = [("b", UnifiedMapPoint(latitude: 48.85, longitude: 2.35)),
+                       ("a", UnifiedMapPoint(latitude: 48.85, longitude: 2.35))]
+
+        XCTAssertEqual(LocationMapGrouping.tap(members), .select("a"))
     }
 }

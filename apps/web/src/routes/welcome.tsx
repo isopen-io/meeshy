@@ -34,7 +34,7 @@ export default function WelcomeScreen() {
 export function WelcomeDoors({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <AuthColumn className="items-center px-6 pb-10">
-      <AuthHeader back="home" />
+      <AuthHeader back="home" blazon="none" />
       <div className="flex flex-1 flex-col items-center justify-center gap-4">
         <AuthTitle gradient="brand" />
         <p className="mt-3 px-8 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>

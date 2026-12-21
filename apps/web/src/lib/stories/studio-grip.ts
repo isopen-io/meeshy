@@ -8,7 +8,9 @@ import { clampPose, movedBy, rotatedBy, scaledBy, type StudioPose } from './stud
  *
  * **Pincer et tourner à deux doigts** (`pinchPose`), comme iOS
  * (`StoryCanvasUIView+Gestures.swift`). Les bornes ne sont pas réécrites
- * ici — elles viennent toutes de `studio-pose.ts`.
+ * ici — elles viennent toutes de `studio-pose.ts` : l'échelle d'un geste n'a
+ * aucun plafond (loi de taille partagée, #22967), et son plancher de 5 pixels
+ * rendus se pose à la commise (`committedPose`), qui connaît l'objet.
  *
  * **Et tout ce que le pointeur fait, le clavier le fait** (`keyboardPose`) :
  * « un objet déplaçable doit aussi être déplaçable au clavier » (dimension 5,

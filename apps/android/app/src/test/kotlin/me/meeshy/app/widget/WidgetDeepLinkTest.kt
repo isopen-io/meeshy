@@ -20,7 +20,7 @@ class WidgetDeepLinkTest {
 
     @Test
     fun `a reply carries its draft encoded`() {
-        assertThat(WidgetDeepLink.reply("c1", "a b&c")).isEqualTo("meeshy://conversation/c1?draft=a+b%26c")
+        assertThat(WidgetDeepLink.reply("c1", "a b&c")).isEqualTo("meeshy://conversation/c1?draft=a%20b%26c")
     }
 
     @Test

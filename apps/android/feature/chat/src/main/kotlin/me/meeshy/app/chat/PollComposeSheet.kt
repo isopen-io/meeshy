@@ -13,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -64,6 +65,7 @@ internal fun PollComposeSheetHost(polls: ChatPollController?, accent: Color) {
  * options, « Plusieurs réponses » et « Vote anonyme ». Toute décision (bornes, doublon, envoi possible, échec à dire) vient
  * de [PollComposition] ; la feuille ne fait que la rendre.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PollComposeSheet(
     composition: PollComposition,
@@ -75,6 +77,7 @@ internal fun PollComposeSheet(
     val draft = composition.draft
     val editable = !composition.sending
     MeeshyModalSheet(onDismissRequest = onDismiss, containerColor = MeeshyTheme.tokens.backgroundPrimary) {
+        val sheet = this
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -155,7 +158,7 @@ internal fun PollComposeSheet(
                 horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { dismiss() }) {
+                TextButton(onClick = { sheet.dismiss() }) {
                     Text(stringResource(R.string.common_cancel), color = MeeshyTheme.tokens.textSecondary)
                 }
                 Button(

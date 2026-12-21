@@ -92,4 +92,34 @@ class FocalMediaGridLayoutTest {
         assertThat(FocalMediaGridLayout.showsCellBadges(FocalMediaSlot(149f, 119f, overflowCount = 3))).isFalse()
         assertThat(FocalMediaGridLayout.showsCellBadges(FocalMediaSlot(149f, 119f))).isTrue()
     }
+
+    @Test
+    fun `une image paysage seule suit son ratio, la largeur pleine`() {
+        assertThat(FocalMediaGridLayout.soloImageSlot(4000, 3000)).isEqualTo(FocalMediaSlot(300f, 225f))
+    }
+
+    @Test
+    fun `une image portrait seule est plafonnee a 1,6 fois la largeur`() {
+        assertThat(FocalMediaGridLayout.soloImageSlot(3000, 4000)).isEqualTo(FocalMediaSlot(300f, 400f))
+        assertThat(FocalMediaGridLayout.soloImageSlot(1000, 4000)).isEqualTo(FocalMediaSlot(120f, 480f))
+    }
+
+    @Test
+    fun `un panorama extreme garde un plancher de 80 sur la hauteur`() {
+        assertThat(FocalMediaGridLayout.soloImageSlot(4000, 500)).isEqualTo(FocalMediaSlot(300f, 80f))
+    }
+
+    @Test
+    fun `une image sans dimensions retombe sur 300 par 240`() {
+        assertThat(FocalMediaGridLayout.soloImageSlot(null, null)).isEqualTo(FocalMediaSlot(300f, 240f))
+        assertThat(FocalMediaGridLayout.soloImageSlot(0, 100)).isEqualTo(FocalMediaSlot(300f, 240f))
+        assertThat(FocalMediaGridLayout.soloImageSlot(100, null)).isEqualTo(FocalMediaSlot(300f, 240f))
+    }
+
+    @Test
+    fun `une image seule respecte une colonne etroite et un plancher borne par elle`() {
+        assertThat(FocalMediaGridLayout.soloImageSlot(4000, 3000, maxWidth = 200f)).isEqualTo(FocalMediaSlot(200f, 150f))
+        assertThat(FocalMediaGridLayout.soloImageSlot(1000, 4000, maxWidth = 50f).width).isEqualTo(50f)
+        assertThat(FocalMediaGridLayout.soloImageSlot(null, null, maxWidth = 200f)).isEqualTo(FocalMediaSlot(200f, 240f))
+    }
 }

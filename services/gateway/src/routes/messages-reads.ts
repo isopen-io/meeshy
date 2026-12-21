@@ -382,7 +382,9 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         const readStatusService = new MessageReadStatusService(prisma);
         const summaries = await readStatusService.getConversationReadStatuses(
           (message as any).conversationId,
-          [messageId]
+          [messageId],
+          null,
+          { viewerUserId: authRequest.authContext.isAnonymous ? null : authRequest.authContext.userId }
         );
         summary = summaries.get(messageId);
       } catch (err) {
@@ -689,7 +691,9 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         offset: pageOffset,
         limit: pageLimit,
         filter,
-        historyFloor
+        historyFloor,
+        // Mode fantôme (#25120) — réciprocité : le compte du lecteur (nul pour un invité).
+        viewerUserId: message.conversation.participants[0]?.userId ?? null
       });
 
       const viewerParticipantId = message.conversation.participants[0]?.id ?? null;

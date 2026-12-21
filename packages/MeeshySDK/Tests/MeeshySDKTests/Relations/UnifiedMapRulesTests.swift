@@ -38,6 +38,13 @@ struct UnifiedMapRulesTests {
         #expect(!UnifiedMapFocus.publications.expandsRail)
     }
 
+    @Test("la couche Amis s'atténue quand les publications ont le focus, sans jamais disparaître (#22640)")
+    func focus_peopleLayer_dimsOnPublications() {
+        #expect(UnifiedMapFocus.friends.peopleOpacity == 1)
+        #expect(UnifiedMapFocus.publications.peopleOpacity > 0)
+        #expect(UnifiedMapFocus.publications.peopleOpacity < 1)
+    }
+
     @Test("toucher une zone dense ou une publication passe côté publications ; un ami ou le rail, côté amis")
     func touch_choosesTheFocus() {
         #expect(UnifiedMapFocus.friends.after(.denseZone) == .publications)

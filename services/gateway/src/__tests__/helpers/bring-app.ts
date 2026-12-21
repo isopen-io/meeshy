@@ -40,6 +40,8 @@ export type BringAppOptions = {
 export type BringTestApp = {
   /** Les lignes `Notification` restées en base après les appels (#20542). */
   readonly notifications: () => readonly StoredNotification[];
+  /** Range une ligne comme `createNotification` l'aurait écrite — pour jouer une alerte écrite en pleine course. */
+  readonly insertNotification: (row: StoredNotification) => void;
   readonly store: RelationStore;
   readonly emissions: Emission[];
   readonly reglages: Map<string, Record<string, unknown>>;
@@ -178,7 +180,7 @@ export async function buildBringApp(
   await app.ready();
 
   return {
-    store, emissions, reglages, users, prisma, notifications: notes.rows,
+    store, emissions, reglages, users, prisma, notifications: notes.rows, insertNotification: notes.insert,
     call: async (method, url, body, as) => {
       acting = as ?? MOI;
       const res = await app.inject({

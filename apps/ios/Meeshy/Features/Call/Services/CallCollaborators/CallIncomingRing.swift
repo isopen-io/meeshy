@@ -493,8 +493,11 @@ final class CallIncomingRing: CallIncomingRingProviding {
         call.isVideoEnabled = isVideo
         call.isMuted = false
         call.isSpeaker = isVideo
-        // Force displayMode = .fullScreen (cf. startCall pour le rationale).
-        call.displayMode = .fullScreen
+        // #23183 — au premier plan, la grande bannière ; sinon le plein écran (cf. startCall
+        // pour le rationale), que CallKit fait retrouver au retour dans l'app.
+        call.displayMode = CallInAppBannerRule.incomingRingingMode(
+            appIsActive: UIApplication.shared.applicationState == .active
+        )
         call.callState = .ringing(isOutgoing: false)
         call.ringTimeouts.startIncomingRingTimeout()
     }

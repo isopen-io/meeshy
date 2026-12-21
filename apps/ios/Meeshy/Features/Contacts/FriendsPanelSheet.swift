@@ -13,13 +13,13 @@ struct FriendsToolbar: View {
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Button(action: onOpenCircles) {
-                MeeshyGlassButtonFace(systemImage: "circle.circle.fill", size: .s40, glyphTint: MeeshyColors.indigo500)
+                MeeshyGlassButtonFace(systemImage: "circle.circle.fill", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(FriendsToolbarCopy.circles)
             .accessibilityIdentifier("friends.toolbar.circles")
             Button { onOpen(.contacts) } label: {
-                MeeshyGlassButtonFace(systemImage: "book.closed.fill", size: .s40, glyphTint: MeeshyColors.indigo500)
+                MeeshyGlassButtonFace(systemImage: "book.closed.fill", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(FriendsToolbarCopy.phonebook)
@@ -36,7 +36,7 @@ struct FriendsToolbar: View {
                 Label(String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main), systemImage: "hand.raised.fill")
             }
         } label: {
-            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
         }
         .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
         .accessibilityIdentifier("friends.toolbar.more")
@@ -89,6 +89,8 @@ struct FriendsPanelSheet: View {
                 }
             }
         }
+        // La feuille recouvre les disques flottants : ses listes ne réservent rien (#22115).
+        .coversFloatingDiscs()
     }
 }
 

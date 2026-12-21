@@ -97,7 +97,7 @@ describe('loadMyShareLinks — GET /api/v1/links (les SIENS, `createdBy` côté 
       meta: { summary: { totalLinks: 4, activeLinks: 2, totalUses: 131 } },
     });
     const result = await loadMyShareLinks({ source: 'gateway', transport, offset: 0 });
-    expect([last().method, last().path]).toEqual(['GET', '/api/v1/links?offset=0&limit=50&expand=policy&include=summary']);
+    expect([last().method, last().path]).toEqual(['GET', '/api/v1/links?offset=0&limit=50&expand=policy%2Cconversation&include=summary']);
     expect(result.ok && result.data.summary).toEqual({ totalLinks: 4, activeLinks: 2, totalUses: 131 });
     expect(result.ok && result.data.nextOffset).toBeNull();
   });
@@ -105,12 +105,12 @@ describe('loadMyShareLinks — GET /api/v1/links (les SIENS, `createdBy` côté 
   test('une page suivante ne redemande pas le résumé, et `hasMore` donne l’offset suivant', async () => {
     const { transport, last } = recording({ ok: true, data: [wireLink()], pagination: { total: 51, offset: 50, limit: 50, hasMore: true } });
     const result = await loadMyShareLinks({ source: 'gateway', transport, offset: 50 });
-    expect(last().path).toBe('/api/v1/links?offset=50&limit=50&expand=policy');
+    expect(last().path).toBe('/api/v1/links?offset=50&limit=50&expand=policy%2Cconversation');
     expect(result.ok && result.data.summary).toBeNull();
     expect(result.ok && result.data.nextOffset).toBe(51);
   });
 
-  test('la projection garde ce que la page du créateur peint — message et politique — jamais le créateur, la conversation ni les plages IP', async () => {
+  test('la projection garde ce que la page du créateur peint — message, politique et l’identifiant de la conversation où il mène — jamais le créateur, le reste de la conversation ni les plages IP', async () => {
     const raw = wireLink({
       creator: { id: 'u1', username: 'moi', avatar: 'https://cdn/moi.png' },
       conversation: { id: 'c-1', title: 'Équipe', type: 'group' },
@@ -121,10 +121,17 @@ describe('loadMyShareLinks — GET /api/v1/links (les SIENS, `createdBy` côté 
     const result = await loadMyShareLinks({ source: 'gateway', transport: fakeTransport({ ok: true, data: [raw] }), offset: 0 });
     const decoded = result.ok ? result.data.links[0] : undefined;
     expect(Object.keys(decoded ?? {}).sort()).toEqual(
-      ['conversationTitle', 'createdAt', 'currentUses', 'description', 'expiresAt', 'id', 'identifier', 'inactiveReason', 'isActive', 'linkId', 'maxUses', 'name', 'policy'].sort(),
+      ['conversationId', 'conversationTitle', 'createdAt', 'currentUses', 'description', 'expiresAt', 'id', 'identifier', 'inactiveReason', 'isActive', 'linkId', 'maxUses', 'name', 'policy'].sort(),
     );
     expect(JSON.stringify(decoded)).not.toContain('10.0.0.0');
     expect(JSON.stringify(decoded)).not.toContain('moi.png');
+    expect(decoded?.conversationId).toBe('c-1');
+    expect(JSON.stringify(decoded)).not.toContain('"group"');
+  });
+
+  test('sans `conversation` servie, l’identifiant reste nul', async () => {
+    const result = await loadMyShareLinks({ source: 'gateway', transport: fakeTransport({ ok: true, data: [wireLink()] }), offset: 0 });
+    expect(result.ok && result.data.links[0]?.conversationId).toBeNull();
   });
 
   test('la politique décodée : droits des invités, conditions d’entrée, concurrence et langues autorisées', async () => {

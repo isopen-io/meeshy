@@ -12,6 +12,7 @@ import { drawDailyMissions, drawFirstDream } from '@meeshy/shared/utils/game/mis
 import { prismHourWindow } from '@meeshy/shared/utils/game/boosts';
 import { dailyChest, dayEffort } from '@meeshy/shared/utils/game/chest';
 import { MissionService } from '../MissionService';
+import type { CreditGamePoints } from '../GameCredit';
 import { GameRefusal } from '../GameRefusal';
 import { fakeGameDb, seedUser, USER, type FakeGameDb } from './fakeGameDb';
 
@@ -28,7 +29,7 @@ const NO_PROFILE = { capabilities: [], habits: {} } as const;
 const setup = (userFields: Record<string, unknown> = {}) => {
   const db = fakeGameDb();
   seedUser(db, { engagementScore: LEVEL_20, levelRecord: 20, ...userFields });
-  const creditPoints = jest.fn<(userId: string, points: number, axisKey: string) => Promise<void>>().mockResolvedValue(undefined);
+  const creditPoints = jest.fn<CreditGamePoints>().mockResolvedValue(undefined);
   const service = new MissionService(db.prisma, { creditPoints });
   return { db, service, creditPoints };
 };
@@ -248,7 +249,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
     for (let i = 0; i < 4; i += 1) await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
 
     expect(creditPoints).toHaveBeenCalledTimes(1);
-    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message', { seal: expect.any(Function) });
     expect(db.dailyMission.rows[0]).toMatchObject({ completedAt: NOW, paidPoints: 40 });
   });
 
@@ -261,7 +262,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: inside });
 
-    expect(creditPoints).toHaveBeenCalledWith(USER, 80, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 80, 'content.text_message', { seal: expect.any(Function) });
     expect(db.dailyMission.rows[0]?.paidPoints).toBe(80);
   });
 
@@ -274,7 +275,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: outside });
 
-    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message', { seal: expect.any(Function) });
   });
 
   it('un signal que la mission n’attend pas ne la touche pas', async () => {
@@ -335,6 +336,35 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
     expect(db.dailyMission.rows[0]?.completedAt).not.toBeNull();
+  });
+
+  it('un crédit ÉCRIT dont la confirmation se perd ne se repaie pas : la mission reste faite (#22171)', async () => {
+    const { db, service, creditPoints } = setup();
+    insertMission(db, { target: 1, reward: 40 });
+    creditPoints.mockImplementationOnce(async (_userId, _points, _axis, options) => {
+      await db.prisma.$transaction(async (tx) => {
+        if (options?.seal && !(await options.seal(tx))) throw new Error('scellé deux fois');
+      });
+      throw new Error('issue de commit incertaine');
+    });
+
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+
+    expect(creditPoints).toHaveBeenCalledTimes(1);
+    expect(db.dailyMission.rows[0]).toMatchObject({ completedAt: NOW, paidPoints: 40, creditedAt: NOW });
+  });
+
+  it('le sceau d’une mission ne passe qu’une fois : un crédit rejoué ne trouve plus rien à sceller (#22171)', async () => {
+    const { db, service, creditPoints } = setup();
+    insertMission(db, { target: 1, reward: 40 });
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+    const seal = creditPoints.mock.calls[0]?.[3]?.seal;
+
+    expect(seal).toEqual(expect.any(Function));
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(true);
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(false);
+    expect(db.dailyMission.rows[0]?.creditedAt).toEqual(NOW);
   });
 
   it('une mission dont `completedAt` est ABSENT (ligne écrite sans lui) avance, se termine et paie', async () => {
@@ -519,7 +549,7 @@ describe('MissionService.claimChest — le coffre du jour', () => {
     expect(issue.status).toBe('claimed');
     expect(issue.reward).toEqual(drawn);
     expect(drawn).toMatchObject({ points: 760 + 244, glory: 1298 + 1583, earlyGlory: 1583, bonus: 'fifth', bonusPoints: 244 });
-    expect(creditPoints).toHaveBeenCalledWith(USER, drawn.points, expect.any(String));
+    expect(creditPoints).toHaveBeenCalledWith(USER, drawn.points, expect.any(String), { seal: expect.any(Function) });
   });
 
   it('paie plus de points quand les missions du jour sont plus lourdes (#10011)', async () => {
@@ -632,7 +662,7 @@ describe('MissionService.claimChest — le coffre du jour', () => {
 
     expect(seen).toEqual([1587]);
     expect(issue.reward).toMatchObject({ points: 500 + 1587, bonus: 'whole', bonusPoints: 1587 });
-    expect(creditPoints).toHaveBeenCalledWith(USER, 500 + 1587, expect.anything());
+    expect(creditPoints).toHaveBeenCalledWith(USER, 500 + 1587, expect.anything(), { seal: expect.any(Function) });
     expect(db.meeshLedger.rows).toHaveLength(10);
   });
 
@@ -652,6 +682,38 @@ describe('MissionService.claimChest — le coffre du jour', () => {
     expect(retry.status).toBe('claimed');
     expect(db.gloryLedger.rows.filter((r) => r.reason === 'chest')).toHaveLength(1);
     expect(creditPoints).toHaveBeenCalledTimes(2);
+  });
+
+  it('des points ÉCRITS dont la confirmation se perd ne rendent pas le coffre : un nouvel essai ne repaie rien (#13375)', async () => {
+    const { db } = setup();
+    const creditPoints = jest.fn<CreditGamePoints>().mockImplementationOnce(async (_userId, _points, _axis, options) => {
+      await db.prisma.$transaction(async (tx) => {
+        if (options?.seal && !(await options.seal(tx))) throw new Error('scellé deux fois');
+      });
+      throw new Error('issue de commit incertaine');
+    });
+    const service = new MissionService(db.prisma, { creditPoints });
+    allDone(db);
+
+    const first = await service.claimChest({ userId: USER, requestId: 'coffre-incertain-1', now: NOW });
+    const again = await service.claimChest({ userId: USER, requestId: 'coffre-incertain-2', now: NOW });
+
+    expect(first.status).toBe('claimed');
+    expect(again.status).toBe('already-claimed');
+    expect(db.gameDay.rows[0]).toMatchObject({ chestClaimedAt: NOW, chestCreditedAt: NOW });
+    expect(creditPoints).toHaveBeenCalledTimes(1);
+  });
+
+  it('le sceau du coffre ne passe qu’une fois : un crédit rejoué ne trouve plus rien à sceller (#13375)', async () => {
+    const { db, service, creditPoints } = setup();
+    allDone(db);
+    await service.claimChest({ userId: USER, requestId: 'coffre-sceau-1', now: NOW });
+    const seal = (creditPoints.mock.calls[0] as unknown as Parameters<CreditGamePoints>)[3]?.seal;
+
+    expect(seal).toEqual(expect.any(Function));
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(true);
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(false);
+    expect(db.gameDay.rows[0]).toMatchObject({ chestCreditedAt: NOW });
   });
 
   it('rejouer un coffre ouvert AVANT #10011 rend zéro Gloire, aucune prime, son fragment d\'étoile, sans rien créditer', async () => {

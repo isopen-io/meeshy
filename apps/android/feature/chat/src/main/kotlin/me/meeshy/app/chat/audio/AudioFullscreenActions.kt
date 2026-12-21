@@ -20,6 +20,8 @@ import me.meeshy.app.chat.ChatController
 import me.meeshy.app.chat.ChatControllerHost
 import me.meeshy.app.chat.ChatHostActions
 import me.meeshy.app.chat.ChatUiState
+import me.meeshy.app.chat.fullscreenKernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.composer.ComposerSendGate
 import me.meeshy.sdk.composer.ComposerSendKind
@@ -75,10 +77,13 @@ class AudioFullscreenReplyController @Inject constructor(
     }
 
     /** Le message de la fenêtre qui porte [source] ; `null` s'il en est sorti, n'est pas accusé ou vit dans une autre conversation. */
-    internal fun carrierOf(source: AudioFullscreenSource): ApiMessage? {
+    internal fun carrierOf(source: AudioFullscreenSource): ApiMessage? = carrierOf(source.carrierId)
+
+    /** Le même porteur, nommé par son seul identifiant : la page d'une image en plein écran (#21926). */
+    internal fun carrierOf(messageId: String): ApiMessage? {
         val host = host ?: return null
         return host.messages.value
-            .firstOrNull { it.message.id == source.carrierId && it.sendState == LocalSendState.SYNCED }
+            .firstOrNull { it.message.id == messageId && it.sendState == LocalSendState.SYNCED }
             ?.message
             ?.takeIf { it.conversationId == host.conversationId }
     }
@@ -194,6 +199,17 @@ internal class ChatAudioFullscreenActions(
 
     override fun imager(source: AudioFullscreenSource) {
         if (offer(source).imager) openCard?.invoke(source.carrierId)
+    }
+
+    /**
+     * #24445 — la voix d'ORIGINE de la pièce, jamais la piste traduite que la page joue : l'adresse que la bulle a résolue
+     * pour elle, sous la loi du menu et de l'aperçu. Un porteur hors fenêtre, non accusé ou protégé n'a rien à garder.
+     */
+    override fun kernelKeepRequest(source: AudioFullscreenSource): KernelKeepRequest? {
+        val carrier = replies.carrierOf(source) ?: return null
+        val original = state.messages.firstOrNull { it.messageId == source.carrierId }
+            ?.audios?.firstOrNull { it.attachmentId == source.attachmentId }?.originalUrl
+        return carrier.fullscreenKernelKeepRequest(source.attachmentId, original, state.isEndToEnd)
     }
 
     @Composable

@@ -10,6 +10,15 @@ enum ImagerCardRequest {
         return MessageCardSubject.Viewer(id: user?.id ?? "", displayName: user?.displayName, username: user?.username)
     }
 
+    /// Une publication s'image-t-elle ? Sans lire le lecteur ni ses langues : la réponse ne dépend que
+    /// du contenu, et elle se pose au rendu de chaque carte.
+    static func offers(_ post: FeedPost) -> Bool {
+        isComposed(post) || MessageCardSubject.of(post: post, viewer: anonymousViewer, preferredLanguages: [],
+                                                  read: MessageTextRenderer.plainText) != nil
+    }
+
+    private static let anonymousViewer = MessageCardSubject.Viewer(id: "", displayName: nil, username: nil)
+
     static func isComposed(_ post: FeedPost) -> Bool {
         ReelSceneRouting.sceneDocument(for: post) != nil || post.storyEffects != nil
     }

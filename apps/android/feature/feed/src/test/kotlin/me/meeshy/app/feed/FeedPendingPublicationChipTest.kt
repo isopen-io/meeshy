@@ -7,11 +7,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.feature.feed.R
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -22,6 +24,8 @@ class FeedPendingPublicationChipTest {
     val compose = createComposeRule()
 
     private val calls = mutableListOf<String>()
+
+    private fun string(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
     private fun show(canRetry: Boolean) {
         compose.setContent {
@@ -44,7 +48,7 @@ class FeedPendingPublicationChipTest {
     fun `a publication on its way is marked pending and can only be canceled`() {
         show(canRetry = false)
 
-        compose.onNodeWithText("Pending").assertExists()
+        compose.onNodeWithText(string(R.string.feed_pending_chip)).assertExists()
         compose.onAllNodesWithText("Try again").assertCountEquals(0)
         compose.onNodeWithContentDescription("Cancel sending").performClick()
 

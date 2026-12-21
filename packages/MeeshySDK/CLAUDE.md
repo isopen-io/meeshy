@@ -64,6 +64,8 @@ MeeshySDK/                      -> Target core (logique mtier)
     AuthManager.swift          -> Singleton auth, token storage, session
     AuthService.swift          -> API calls auth (login, register, refresh)
     AuthModels.swift           -> LoginRequest/Response, RegisterRequest
+    MeeshyUser.swift           -> MeeshyUser (modele utilisateur) + conformance CacheIdentifiable
+    SavedAccount.swift         -> SavedAccount (multi-compte)
   Networking/
     APIClient.swift            -> Client HTTP gnrique async/await
     SocketConfig.swift         -> Configuration Socket.IO

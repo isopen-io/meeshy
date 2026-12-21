@@ -114,8 +114,8 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
       }
     },
 
-    emitState(userId, reason, epoch) {
-      broadcastToUser(fastify, userId, SERVER_EVENTS.KERNEL_STATE, { reason, epoch, at: new Date().toISOString() });
+    emitState(userId, reason, epoch, origin) {
+      broadcastToUser(fastify, userId, SERVER_EVENTS.KERNEL_STATE, { reason, epoch, at: new Date().toISOString(), ...(origin ? { origin } : {}) });
     },
 
     async removeBlobs(keys) {

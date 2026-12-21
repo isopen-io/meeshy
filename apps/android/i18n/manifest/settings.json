@@ -16,14 +16,20 @@
           "androidName": "about_copyright",
           "status": "adopted"
         },
-        { "androidName": "about_feature_cloud_sync", "status": "android-only" },
+        {
+          "androidName": "about_feature_cloud_sync",
+          "status": "android-only"
+        },
         {
           "catalog": "app",
           "iosKey": "about.feature.encryption",
           "androidName": "about_feature_encryption",
           "status": "adopted"
         },
-        { "androidName": "about_feature_themes", "status": "android-only" },
+        {
+          "androidName": "about_feature_themes",
+          "status": "android-only"
+        },
         {
           "catalog": "app",
           "iosKey": "about.feature.translation",
@@ -76,7 +82,10 @@
           "androidName": "about_section_features",
           "status": "adopted"
         },
-        { "androidName": "about_section_informations", "status": "android-only" },
+        {
+          "androidName": "about_section_informations",
+          "status": "android-only"
+        },
         {
           "catalog": "app",
           "iosKey": "about.section.links",
@@ -366,10 +375,6 @@
           "iosKey": "settings.data.export.content.messages",
           "androidName": "data_export_content_messages",
           "status": "adopted"
-        },
-        {
-          "androidName": "data_export_content_profile",
-          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -789,14 +794,20 @@
           "androidName": "privacy_read_receipts",
           "status": "adopted"
         },
-        { "androidName": "privacy_section_contacts", "status": "android-only" },
+        {
+          "androidName": "privacy_section_contacts",
+          "status": "android-only"
+        },
         {
           "catalog": "app",
           "iosKey": "settings.privacy.encryption",
           "androidName": "privacy_section_encryption",
           "status": "adopted"
         },
-        { "androidName": "privacy_section_media", "status": "android-only" },
+        {
+          "androidName": "privacy_section_media",
+          "status": "android-only"
+        },
         {
           "catalog": "app",
           "iosKey": "settings.privacy.visibility",
@@ -1147,32 +1158,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "profile.language.regional",
-          "androidName": "settings_regional_language",
-          "status": "adopted"
-        },
-        {
-          "androidName": "settings_regional_language_empty",
-          "status": "android-only"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "settings.security.not_set",
-          "androidName": "settings_regional_language_none",
-          "status": "adopted"
-        },
-        {
-          "androidName": "settings_regional_language_search",
-          "status": "android-only"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "settings.tools.bookmarks",
-          "androidName": "settings_saved_posts",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "settings.section.about",
           "androidName": "settings_section_about",
           "status": "adopted"
@@ -1185,26 +1170,8 @@
         },
         {
           "catalog": "app",
-          "iosKey": "settings.section.data",
-          "androidName": "settings_section_data",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "settings.section.notifications",
           "androidName": "settings_section_notifications",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "links.hub.share.title",
-          "androidName": "settings_share_links",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "settings.tools.starred",
-          "androidName": "settings_starred_messages",
           "status": "adopted"
         },
         {
@@ -1421,7 +1388,10 @@
           "androidName": "licenses_meeshy_body",
           "status": "adopted"
         },
-        { "androidName": "licenses_meeshy_body_mit", "status": "android-only" },
+        {
+          "androidName": "licenses_meeshy_body_mit",
+          "status": "android-only"
+        },
         {
           "catalog": "app",
           "iosKey": "about.licenses.source.title",

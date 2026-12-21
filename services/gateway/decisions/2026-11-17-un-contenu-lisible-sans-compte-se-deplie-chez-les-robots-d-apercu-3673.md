@@ -26,6 +26,7 @@ Ce classement datait d'avant #9149. Depuis, `GET /posts/:postId` sert un lecteur
 ### Conséquences
 
 - Aucune vue n'est comptée par la page : un robot n'est pas un lecteur.
+- Depuis #22422 (2026-12-06), cette page est aussi celle que lisent les moteurs de recherche, et un contenu servable s'y indexe : `decisions/2026-12-06-un-contenu-public-s-indexe-a-son-adresse-et-la-seulement-22422.md`. Le lien suivi `/l/<jeton>` reste `noindex`.
 - Le cache est celui des autres aperçus (5 min en mémoire, `Cache-Control: public, max-age=300`). Un contenu rendu privé peut donc encore se déplier pendant ce délai chez un robot qui le redemande ; c'est le régime déjà accepté pour les invitations.
 - Les images servies sont des clés de stockage absolutisées par `publicMediaUrlFromEnv` ; un média de post n'est pas une pièce jointe de message et se lit par l'adresse nue (`fileRouteVerdict`, « média de post »).
 - La route est déclarée d'exploitation (`packages/shared/api/ops-only-routes.ts`) : aucun catalogue client ne la porte. L'app lit le contenu par `GET /posts/:postId` pour sa carte vivante.

@@ -469,7 +469,6 @@ struct PlayerBannerSlot: View {
             sheen: sheen, backdrop: AuthManager.shared.currentUser?.banner,
             accessibilityLabel: PlayerBannerCopy.accessibilityLabel(for: banner),
             onSelect: { piece in
-                HapticFeedback.light()
                 guard piece == .offering else { return onSelect(piece) }
                 Task { @MainActor in await store.openOffering() }
             }

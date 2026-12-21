@@ -410,14 +410,13 @@ extension ConversationSyncEngine {
     /// jamais comme un delta de confiance, et escalade vers `fullSync` —
     /// exactement comme le web escalade vers la relecture complète.
     ///
-    /// DIVERGENCE ASSUMÉE avec le web sur le curseur, parce que sa nature
-    /// diffère : le web le RECALCULE depuis son cache à chaque exécution, iOS le
-    /// PERSISTE. Un curseur persisté avancé sur une page tronquée survivrait à
-    /// une escalade échouée et enjamberait les lignes coupées à vie ; iOS ne
-    /// l'avance donc pas tant que la page ne prouve pas sa complétude
-    /// (`SyncWatermark.advancedAfterDeltaPage`).
+    /// DIVERGENCE ASSUMÉE avec le web sur le curseur, parce que sa nature diffère : le web le RECALCULE depuis son
+    /// cache à chaque exécution, iOS le PERSISTE. Un curseur persisté avancé sur une page tronquée survivrait à une
+    /// escalade échouée et enjamberait les lignes coupées à vie ; iOS ne l'avance donc pas tant que la page ne prouve
+    /// pas sa complétude (`SyncWatermark.advancedAfterDeltaPage`).
     @discardableResult
     public func syncSinceLastCheckpoint() async -> Bool {
+        await ConversationListMuteRow.repair(for: self)
         let outcome = await deltaSyncCore()
         // Réconciliation complète, chaînée APRÈS le delta (hors du garde
         // `isSyncing` que le corps tient). Deux raisons de la déclencher, une
@@ -647,12 +646,12 @@ extension ConversationSyncEngine {
                 URLQueryItem(name: "updatedSince", value: sinceStr)
             ]
 
-            let response: OffsetPaginatedAPIResponse<[APIConversation]> = try await api.request(
+            let response: OffsetPaginatedAPIResponse<[APIConversation]> = try await ConversationIdentityHydrator.shared.hydrate(await api.request(
                 ConversationsEndpoint.root,
                 method: "GET",
                 body: nil,
                 queryItems: queryItems
-            )
+            ))
 
             let userId = await currentUserId()
             let deltaConversations = (await Self.mapConversationsOffMain(response.data, userId: userId))
@@ -670,8 +669,7 @@ extension ConversationSyncEngine {
             )
             let removedSet = Set(removedIds)
             for removedId in removedIds {
-                await cache.messages.invalidate(for: removedId)
-                await cache.invalidateConversationMedia(conversationId: removedId)
+                await cache.forgetAnnouncedRemoval(of: removedId, listed: existing)
                 // Une conversation sortie de la vue doit aussi cesser d'être
                 // TROUVABLE : l'index FTS local est une projection, et rien ne
                 // le purgeait — la ligne y survivait au retrait de la liste, et

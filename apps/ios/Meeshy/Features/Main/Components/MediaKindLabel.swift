@@ -229,7 +229,7 @@ nonisolated enum MediaKindLabel {
         }
     }
 
-    /// Depuis le type d'un message. Rend `nil` pour `.text` et `.poll`, qui ne
+    /// Depuis le type d'un message. Rend `nil` pour `.text`, `.poll` et `.sticker`, qui ne
     /// sont pas des médias : c'est à l'appelant de dire ce qu'il affiche à la place, pas à
     /// cette table d'inventer un libellé.
     static func kind(for type: Message.MessageType) -> Kind? {
@@ -239,7 +239,7 @@ nonisolated enum MediaKindLabel {
         case .audio: return .audio
         case .file: return .file
         case .location: return .location
-        case .text, .poll: return nil
+        case .text, .poll, .sticker: return nil
         }
     }
 
@@ -252,5 +252,38 @@ nonisolated enum MediaKindLabel {
         // une résolution ambiguë.
         guard let type = MessageAttachment.AttachmentType(rawValue: raw) else { return nil }
         return kind(for: type)
+    }
+}
+
+// MARK: - Ce que VoiceOver dit d'une pièce visuelle (#25195)
+
+/// **Le nom VoiceOver d'une pièce visuelle**, une loi pour toutes les surfaces :
+/// la tuile d'une grille de bulle, la page vidéo de la galerie et l'aperçu
+/// d'une pièce. Sans elle, la grille rendait des boutons sans nom et la page
+/// vidéo deux éléments muets.
+nonisolated enum MediaPieceSpeech {
+
+    /// « Photo 2 sur 4 », « Vidéo 1 sur 2 » : le rang d'une pièce dans son lot.
+    static func position(isVideo: Bool, index: Int, count: Int) -> String {
+        let format = isVideo
+            ? String(localized: "message.piece.a11y.video", defaultValue: "Vidéo %1$lld sur %2$lld", bundle: .main)
+            : String(localized: "message.piece.a11y.photo", defaultValue: "Photo %1$lld sur %2$lld", bundle: .main)
+        return String(format: format, index + 1, count)
+    }
+
+    /// La tuile d'une grille : son rang dans un lot, sa nature seule sinon,
+    /// puis la description servie quand elle existe.
+    static func gridTile(isVideo: Bool, position: Int?, count: Int, description: String?) -> String {
+        let head = position.flatMap { count > 1 ? self.position(isVideo: isVideo, index: $0, count: count) : nil }
+            ?? MediaKindLabel.name(isVideo ? .video : .photo)
+        return [head, description].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
+    }
+
+    /// La page vidéo de la galerie : sa légende servie, sinon « Vidéo, 0:12 ».
+    static func galleryVideo(caption: String?, durationMs: Int?) -> String {
+        if let caption, !caption.isEmpty { return caption }
+        let seconds = (durationMs ?? 0) / 1000
+        let duration = seconds > 0 ? MediaFormat.duration(seconds) : nil
+        return [MediaKindLabel.name(.video), duration].compactMap { $0 }.joined(separator: ", ")
     }
 }

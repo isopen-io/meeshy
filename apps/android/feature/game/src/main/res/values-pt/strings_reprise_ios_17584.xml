@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game2_duo_no_friends">Você precisa de um amigo aceito para fazer aliança.</string>
-    <string name="game2_league_locked">O torneio se abre no nível %1$s · você está no nível %2$s</string>
     <string name="game2_settings_hidden_card">O jogo está oculto neste aparelho.</string>
     <string name="game_atlas_tiers_prestige">O renascimento se oferece no nível %1$s: é opcional, sua luz também pode continuar crescendo.</string>
     <string name="game_concept_atlas_tip_2">Espere a resposta: é preciso uma mensagem em cada sentido.</string>

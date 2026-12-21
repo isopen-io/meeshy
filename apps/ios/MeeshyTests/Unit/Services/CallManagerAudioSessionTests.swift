@@ -363,7 +363,7 @@ final class CallManagerAudioSessionTests: XCTestCase {
         }
         let fnBody = String(source[fnRange.lowerBound ..< endRange.upperBound])
 
-        guard let awaitRange = fnBody.range(of: "await self.transcriptionService.requestPermission()"),
+        guard let awaitRange = fnBody.range(of: "await TranscriptionPermissionRoute.settle("),
               let guardRange = fnBody.range(of: "guard self.currentCallId == callId, self.callState.isActive else {"),
               let startRange = fnBody.range(of: "self.transcriptionService.startTranscribing(") else {
             XCTFail(
@@ -1299,10 +1299,12 @@ final class CallViewHintContrastTests: XCTestCase {
         try AppSourceGuard.callViewSource()
     }
 
+    /// #24183 — le texte de l'indice vit dans `CallOutgoingStatus.hint` ; l'écran ne fait plus
+    /// que le PEINDRE, et c'est là, au point de rendu, que son opacité se garde.
     func test_outgoingWaitingHint_meetsContrastThreshold() throws {
         let source = try callViewSource()
-        guard let range = source.range(of: "call.outgoing.waiting.hint") else {
-            XCTFail("call.outgoing.waiting.hint not found"); return
+        guard let range = source.range(of: "if let hint = status.hint") else {
+            XCTFail("le rendu de CallOutgoingStatus.hint est introuvable dans l'écran d'appel"); return
         }
         let endIdx = source.index(range.upperBound, offsetBy: 200, limitedBy: source.endIndex) ?? source.endIndex
         let vicinity = String(source[range.lowerBound..<endIdx])

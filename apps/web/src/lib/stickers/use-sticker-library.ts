@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
+import type { StickerSemantics } from '@meeshy/shared/types/sticker-copy';
 import type { StickerDefinition } from '@meeshy/shared/types/sticker-definition';
 
 import { apiDeps } from '@/lib/api/deps';
@@ -45,11 +46,11 @@ export function useStickerLibrary(enabled = true) {
   );
 
   const add = useCallback(
-    async (sticker: MessageSticker, picture: Picture): Promise<boolean> => {
+    async (sticker: MessageSticker, picture: Picture, semantics?: StickerSemantics): Promise<boolean> => {
       if (picture === undefined || picture.fileUrl === '') return false;
       const file = await receivedStickerFile(picture.fileUrl);
       if (file === null) return false;
-      const result = await createSticker(apiDeps, { file, origin: 'received' });
+      const result = await createSticker(apiDeps, { file, origin: 'received', ...(semantics === undefined ? {} : { semantics }) });
       if (!result.ok) return false;
       queryClient.setQueryData<readonly StickerDefinition[]>(STICKERS_QUERY_KEY, (list) => withStickerFirst(list ?? [], result.data));
       const key = stickerKeyOf(sticker, picture);

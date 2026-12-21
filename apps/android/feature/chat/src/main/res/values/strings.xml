@@ -5,7 +5,6 @@
     <string name="chat_attach_open">Add attachment</string>
     <string name="chat_composer_read_only">You can\'t send messages in this conversation</string>
     <string name="chat_slow_mode_wait">Slow mode · wait %1$ds</string>
-    <string name="chat_effect_ephemeral">Ephemeral</string>
     <string name="chat_effect_duration_30s">30s</string>
     <string name="chat_effect_duration_1h">1 h</string>
     <string name="chat_effect_duration_24h">24 h</string>
@@ -22,7 +21,6 @@
     <string name="chat_action_show_original">See original</string>
     <string name="chat_action_show_translation">See translation</string>
     <string name="chat_action_explore_languages">Explore languages</string>
-    <string name="chat_action_unstar">Unstar</string>
     <string name="chat_encryption_notice">Messages in this conversation are end-to-end encrypted. No one, not even Meeshy, can read them.</string>
     <string name="chat_date_day_before_yesterday">Two days ago</string>
     <string name="chat_scroll_to_bottom">Scroll to latest</string>

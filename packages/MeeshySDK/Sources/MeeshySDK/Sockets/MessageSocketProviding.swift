@@ -83,6 +83,8 @@ public protocol MessageSocketProviding: Sendable {
     /// `user:updated` — profil public d'un CONTACT. Dans le protocole parce que
     /// `ConversationSyncEngine` ne détient qu'un `MessageSocketProviding`.
     var userUpdated: PassthroughSubject<UserUpdatedEvent, Never> { get }
+    /// `user:identity-updated` (#23310) — la NOUVELLE version d'identité d'un contact (nom, pseudo, avatar, contour).
+    var userIdentityUpdated: PassthroughSubject<UserIdentityUpdatedEvent, Never> { get }
     /// `conversation:participant-joined` — l'adhésion d'un tiers, distincte de
     /// `conversationJoined` (ack de room, cf. `ParticipantJoinedEvent`).
     var participantJoined: PassthroughSubject<ParticipantJoinedEvent, Never> { get }

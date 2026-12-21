@@ -59,7 +59,6 @@ struct FriendSuggestionSeeAllCard: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: MeeshySpacing.sm) {

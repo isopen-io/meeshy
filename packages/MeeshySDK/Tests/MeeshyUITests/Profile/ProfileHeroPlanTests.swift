@@ -18,6 +18,15 @@ final class ProfileHeroPlanTests: XCTestCase {
         XCTAssertEqual(ProfileHeroPlan.presenceLine(state: nil, lastActiveAt: twoMinutesAgo), nil)
     }
 
+    /// #24850 : la ligne du pseudo dit « En ligne » quand le point est vert, sinon la date du dernier passage.
+    func test_seenText_saysOnlineForAGreenDot_andTheLastSeenDateOtherwise() {
+        let now = Date()
+        let fiveMinutesAgo = now.addingTimeInterval(-5 * 60)
+        XCTAssertEqual(ProfileHeroPlan.seenText(.online, now: now), RelativeTimeFormatter.lastSeenString(for: now, now: now))
+        XCTAssertEqual(ProfileHeroPlan.seenText(.seen(fiveMinutesAgo, .idle), now: now),
+                       RelativeTimeFormatter.lastSeenString(for: fiveMinutesAgo, now: now))
+    }
+
     /// #19854 : en plein écran, la barre système est au-dessus de la fiche — les commandes se posent SOUS elle, et la
     /// barre repliée grandit d'autant ; en feuille, rien ne change.
     func test_coverLayout_placesControlsBelowTheStatusBar_andGrowsTheCollapsedBar() {

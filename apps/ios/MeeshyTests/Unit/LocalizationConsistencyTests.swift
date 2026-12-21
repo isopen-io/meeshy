@@ -196,6 +196,10 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Profile/Views/ProfileMembershipLine.swift",
         "apps/ios/Meeshy/Features/Settings/Views/VoiceProfileManageView.swift",  // 34
         "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift",  // 32
+        // #23908 — la republication directe et l'enregistrement photothèque du rail ont quitté le rail
+        // pour leur propre fichier : leurs clés les suivent (le cliquet suit le CODE, leçon 578).
+        "apps/ios/Meeshy/Features/Stories/Views/StoryDirectRepost.swift",
+        "apps/ios/Meeshy/Features/Stories/Views/StoryExportRailControl.swift",
         // #4084 — l'en-tête du viewer story a QUITTÉ le fichier ci-dessus pour
         // le sien. Le cliquet suit le CODE, pas le chemin : sans cette ligne,
         // les deux tiers des clés épinglées ici seraient sorties de la garde
@@ -348,6 +352,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Stories/Views/MyStoryCard.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryCanvasAccessibility.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift",  // 3
+        "apps/ios/Meeshy/Features/Stories/Views/StoryTrayView+PinnedBand.swift",
         "apps/ios/Meeshy/Features/Main/Views/iPadRootView+Navigation.swift",  // 3
         "apps/ios/Meeshy/Features/Main/Components/BrandSignature.swift",  // 2
         "apps/ios/Meeshy/Features/Main/Components/ReelFeedSoundButton.swift",  // 2
@@ -412,6 +417,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/Skeletons/ProfileVitrineSkeleton.swift",  // 1
         "apps/ios/Meeshy/Features/Main/Views/Skeletons/SkeletonStoryThumb.swift",  // 1
         "apps/ios/Meeshy/Features/Stories/Views/StoryLocationReaderTapOverlay.swift",  // 1
+        "apps/ios/Meeshy/Features/Stories/Views/StorySceneLinkReaderTapOverlay.swift",  // 1
         // 268i (#4308) — les 105 écrans débloqués par la RÉCONCILIATION des
         // `defaultValue`. Ils ne butaient que sur la règle B : leur littéral
         // inline disait « Reply » là où le catalogue `fr` — celui qui
@@ -424,6 +430,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         // littéral à une valeur source qui n'existe pas pour un pluriel, et
         // aucune réconciliation ne peut la satisfaire (suivi ouvert).
         "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView.swift",  // 60
+        "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView+Tabs.swift",
         // Cohésion de `MyStoriesView` : le cliquet suit le CODE, pas le chemin (leçon 578). Les
         // alertes de suppression, le menu « ... » et les rangées de la file ont quitté l'hôte
         // avec leurs clés.
@@ -446,6 +453,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Settings/ViewModels/PhoneChangeFlowModel.swift",  // 2
         "apps/ios/Meeshy/Features/Contacts/PhonePromptSheet.swift",  // 11
         "apps/ios/Meeshy/Features/Settings/Views/NotificationSettingsView.swift",  // 56
+        "apps/ios/Meeshy/Features/Settings/Views/SyncPillSettingsSection.swift",  // #25336
         "apps/ios/Meeshy/Features/Main/Views/ConversationView.swift",  // 49
         // Cohésion de `ConversationView` : le cliquet suit le CODE, pas le chemin (leçon 578). Les
         // clés ont quitté l'hôte avec leur code — le consentement vocal, la bannière d'erreur, les
@@ -483,7 +491,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Share/ShareContentZone.swift",
         "apps/ios/Meeshy/Features/Navigation/Router.swift",  // 27
         "apps/ios/Meeshy/Features/Navigation/Router+DeepLinks.swift",
-        "apps/ios/Meeshy/Features/Main/Components/EffectsPickerView.swift",  // 24
         "apps/ios/Meeshy/Features/Links/Views/CreateTrackingLinkView.swift",  // 24
         "apps/ios/Meeshy/Features/Profile/Views/ProfileUserPostsList.swift",  // 10
         "apps/ios/Meeshy/Features/Profile/ViewModels/ProfileUserPostsViewModel.swift",  // 14
@@ -611,6 +618,13 @@ final class LocalizationConsistencyTests: XCTestCase {
         // quitté `UserStatsView.swift` avec leurs clés (leçon 578).
         "apps/ios/Meeshy/Features/Profile/Views/UserActivityCards.swift",
         "apps/ios/Meeshy/Features/Contacts/ContactsListTab.swift",  // 9
+        // Vue Amis v2 (#22468) — la parole et la ligne de détail de la ligne d'ami ont quitté `ContactsListTab.swift`
+        // avec leurs clés (dernière vue, présence) : le cliquet suit le code.
+        "apps/ios/Meeshy/Features/Contacts/FriendRowContent.swift",
+        // Vue Amis v2 (#22468), lot 2 — l'index alphabétique naît épinglé avec ses deux clés.
+        "apps/ios/Meeshy/Features/Contacts/AlphabetIndexRail.swift",
+        // … et l'aperçu au long press : « Renommer » a quitté `ContactsListTab.swift` pour son menu, avec sa clé.
+        "apps/ios/Meeshy/Features/Contacts/FriendPreview.swift",
         "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageReportDetailView.swift",  // 9
         "apps/ios/Meeshy/Features/Main/Views/BookmarksView.swift",  // 9
         "apps/ios/Meeshy/Features/Settings/Views/PrivacyPolicyView.swift",  // 9
@@ -619,6 +633,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Components/MessageDetailSentimentTab.swift",  // 8
         "apps/ios/Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift",  // 8
         "apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleFooter.swift",  // 8
+        "apps/ios/Meeshy/Features/Main/Components/PersonAvatarMenu.swift",  // 3
         "apps/ios/Meeshy/Features/Main/Views/ConversationView+Header.swift",  // 8
         "apps/ios/Meeshy/Features/Focal/Row/FocalQuotedReplyView.swift",  // 6
         "apps/ios/Meeshy/Features/Main/ViewModels/StatusViewModel.swift",  // 7
@@ -664,7 +679,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Composer/ComposerFormatVariant.swift",
         "apps/ios/Meeshy/Features/Main/Views/WebRTCVideoView.swift",  // 3
         "apps/ios/Meeshy/Features/Contacts/ContactsHubView.swift",  // 2
-        "apps/ios/Meeshy/Features/Main/Components/MentionSuggestionPanel.swift",  // 2
         "apps/ios/Meeshy/Features/Focal/Row/FocalProtectedContent.swift",  // 2
         "apps/ios/Meeshy/Features/Focal/Row/FocalSystemRows.swift",  // 2
         "apps/ios/Meeshy/Features/Main/ViewModels/BookmarksViewModel.swift",  // 2
@@ -681,7 +695,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Focal/Preferences/MessageAccessibilityLabelComposer.swift",  // 20
         "apps/ios/Meeshy/Features/Main/Components/AddParticipantSheet.swift",  // 11
         "apps/ios/Meeshy/Features/Main/Components/SyncPill.swift",  // 4
-        "apps/ios/Meeshy/Features/Focal/Lens/ReadingModeChip.swift",  // 4
         // 270i — the first two sources OUTSIDE the app target ever pinned. They
         // needed no work: both already passed BOTH rules against the widget
         // catalog. What was missing was the map entry telling this suite which

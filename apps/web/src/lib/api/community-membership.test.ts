@@ -214,7 +214,7 @@ describe('demander à entrer dans une communauté qui valide chaque entrée (#19
 });
 
 describe('performLeaveCommunity', () => {
-  test('la carte quitte TOUTES les listes en cache au geste, et le détail n’est plus membre', async () => {
+  test('la carte quitte TOUTES les listes en cache au geste ; le détail reste membre jusqu’à la réponse', async () => {
     const { deps, queryClient, release } = depsReplying({ status: 200, body: { success: true, data: { message: 'ok' } } });
     const member = club({ viewerRole: 'member' });
     queryClient.setQueryData(communityQueryKey('m-club'), member);
@@ -223,10 +223,12 @@ describe('performLeaveCommunity', () => {
     const pending = performLeaveCommunity({ community: member, deps });
     expect(listIds(queryClient, communitiesQueryKey(''))).toEqual(['m-autre']);
     expect(listIds(queryClient, communitiesQueryKey('clu'))).toEqual([]);
-    const detail = queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club'));
-    expect([detail?.viewerRole, detail?.memberCount]).toEqual([null, 9]);
+    const during = queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club'));
+    expect([during?.viewerRole, during?.memberCount]).toEqual(['member', 10]);
     release();
     expect(await pending).toEqual({ status: 'left' });
+    const detail = queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club'));
+    expect([detail?.viewerRole, detail?.memberCount]).toEqual([null, 9]);
   });
 
   test('quittée : ses conversations ne restent pas en cache', async () => {

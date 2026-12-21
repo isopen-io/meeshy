@@ -4,21 +4,22 @@ import MeeshySDK
 import MeeshyUI
 
 /// Le glyphe « téléphone injoignable » d'une personne (#18737) — feuille Equatable : elle ne reçoit que l'état servi.
-/// Pas d'état quand le téléphone répond : la vue n'existe alors pas.
+/// Pas d'état quand le téléphone répond : la vue n'existe alors pas. Sa taille n'est pas libre (#22622) : elle vient
+/// de la loi des badges projetée sur l'EMPREINTE de l'avatar qui le porte (`AvatarBadgeLayout`), ou de son plafond
+/// hors d'un avatar (`.legend`). Sous le seuil de la loi il ne se dessine pas, et reste DIT à VoiceOver.
 struct PhoneReachabilityGlyph: View, Equatable {
     let state: PhoneReachabilityState
-    let size: CGFloat
+    let layout: AvatarBadgeLayout
 
     var body: some View {
-        Image(systemName: "iphone.slash")
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(MeeshyColors.warning)
-            .padding(size * 0.16)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color.black.opacity(0.55)))
-            .accessibilityElement()
-            .accessibilityLabel(PhoneReachabilityWording.spoken(state))
+        AvatarCornerDisc(layout: layout) {
+            Image(systemName: "iphone.slash")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(MeeshyColors.warning)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(PhoneReachabilityWording.spoken(state))
     }
 }
 
@@ -51,7 +52,7 @@ struct PhoneReachabilityLiveGlyph: View {
     var body: some View {
         Group {
             if let state {
-                PhoneReachabilityGlyph(state: state, size: max(12, avatarSize * 0.32)).equatable()
+                PhoneReachabilityGlyph(state: state, layout: AvatarBadgeLayout(footprint: avatarSize)).equatable()
             }
         }
         .task(id: userId) {
@@ -64,17 +65,17 @@ struct PhoneReachabilityLiveGlyph: View {
     }
 }
 
-/// Le glyphe posé au coin bas-gauche d'un avatar (le haut-gauche porte la batterie), en élément à part pour que
-/// l'avatar garde son libellé.
+/// Le glyphe posé au coin bas, côté début, de l'EMPREINTE d'un avatar (le coin haut porte la batterie), au débord que
+/// la loi des badges donne, en élément à part pour que l'avatar garde son libellé.
 struct AvatarPhoneReachabilityOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottomLeading) {
+        content.overlay {
             if userId != nil {
                 PhoneReachabilityLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .offset(x: -avatarSize * 0.08, y: avatarSize * 0.04)
+                    .avatarBadge(in: .bottomLeading, of: AvatarBadgeLayout(footprint: avatarSize))
                     .allowsHitTesting(false)
             }
         }
@@ -90,7 +91,7 @@ struct PhoneReachabilityDetailCard: View, Equatable {
 
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.md) {
-            PhoneReachabilityGlyph(state: state, size: 22).equatable()
+            PhoneReachabilityGlyph(state: state, layout: .legend).equatable()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 Text(PhoneReachabilityWording.headline(state, now: now))

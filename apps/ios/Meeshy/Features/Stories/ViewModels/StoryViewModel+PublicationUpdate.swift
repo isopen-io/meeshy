@@ -307,7 +307,6 @@ extension StoryViewModel {
                 insertOrAppendStoryItem(item, forAuthor: post.author)
             }
             storyService.cache(post: post)
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(String(
                 localized: "story.edit.success", defaultValue: "Story mise à jour", bundle: .main))
             // succès serveur CONFIRMÉ — le brouillon

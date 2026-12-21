@@ -58,7 +58,7 @@ final class UserProfileSheetMoodTests: XCTestCase {
     }
 
     func test_messageBubbleMood_keepsA44PointTarget() {
-        let badge = AvatarContext.messageBubble.size * 0.42
+        let badge = AvatarContext.messageBubble.badgeSize
         XCTAssertGreaterThanOrEqual(MeeshyMoodBadge.hitDiameter(diameter: badge), 44)
     }
 }

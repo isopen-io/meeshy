@@ -150,6 +150,15 @@ nonisolated final class ComposerCaptureFixturePool: @unchecked Sendable {
     }
 }
 
+/// Ce que la caméra de recette nourrit : le guetteur du composer, ou la caméra d'un appel
+/// (#24166). Il dit s'il lit, et reçoit les tampons du capteur.
+nonisolated protocol ComposerCaptureFixtureSink: AnyObject, Sendable {
+    var isActive: Bool { get }
+    func inject(_ buffer: CVPixelBuffer)
+}
+
+extension ComposerCameraFeed: ComposerCaptureFixtureSink {}
+
 /// Le pilote de la caméra de recette : 30 trames par seconde dans le guetteur,
 /// peintes hors du fil principal, une photo, une copie du film à chaque prise.
 @MainActor
@@ -166,7 +175,7 @@ final class ComposerCaptureFixtureDriver {
 
     /// Le minuteur tourne dans les modes COMMUNS de la boucle : le viseur ne se
     /// fige pas pendant qu'on fait défiler la bande.
-    func start(feeding feed: ComposerCameraFeed) {
+    func start(feeding feed: any ComposerCaptureFixtureSink) {
         timer?.invalidate()
         let minuteur = Timer(timeInterval: 1.0 / Double(ComposerCaptureFixture.movieFrameRate),
                              repeats: true) { [weak self] minuterie in
@@ -204,7 +213,7 @@ final class ComposerCaptureFixtureDriver {
 
     /// Personne ne lit les trames (aucun look, palier critique, viseur rangé) :
     /// rien ne se peint.
-    private func tick(_ feed: ComposerCameraFeed) {
+    private func tick(_ feed: any ComposerCaptureFixtureSink) {
         guard timer != nil, !painting, feed.isActive else { return }
         phase = (phase + 1.0 / 240).truncatingRemainder(dividingBy: 1)
         painting = true

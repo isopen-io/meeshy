@@ -18,17 +18,20 @@
  *   Prod    : ssh root@meeshy.me "docker exec -i meeshy-database mongosh" < scripts/migrations/mongodb/021_backfill_callsession_hiddenForUserIds.js
  */
 
-const db = db.getSiblingDB("meeshy");
+// `const db = …` OMBRERAIT le global sur toute la portée du script, et son
+// propre initialiseur ne pourrait pas le lire : `ReferenceError` avant la
+// première écriture, donc une migration qui ne tourne jamais (#23683).
+const meeshy = db.getSiblingDB("meeshy");
 
 print("=== Migration 021 : backfill CallSession.hiddenForUserIds ===\n");
 
 const missing = { hiddenForUserIds: { $exists: false } };
-print(`Appels sans le champ : ${db.CallSession.countDocuments(missing)}`);
+print(`Appels sans le champ : ${meeshy.CallSession.countDocuments(missing)}`);
 
-const result = db.CallSession.updateMany(missing, { $set: { hiddenForUserIds: [] } });
+const result = meeshy.CallSession.updateMany(missing, { $set: { hiddenForUserIds: [] } });
 print(`hiddenForUserIds=[] posé sur ${result.modifiedCount} appels`);
 
-const stillMissing = db.CallSession.countDocuments(missing);
+const stillMissing = meeshy.CallSession.countDocuments(missing);
 print(`\nRestant sans le champ : ${stillMissing} ${stillMissing === 0 ? "(OK)" : "(ÉCHEC)"}`);
 
 print("\n=== Migration 021 terminée ===");

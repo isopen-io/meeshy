@@ -109,6 +109,7 @@ struct ProfileFaceSelector: View {
                     label: accessory.label,
                     kind: .active,
                     size: .s48,
+                    tone: .theme,
                     action: { onAccessory(accessory) }
                 )
                 .id(accessory)

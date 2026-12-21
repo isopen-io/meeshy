@@ -11,6 +11,7 @@
  *   Anonymous users are rejected (comments require registered users to react)
  */
 
+import { stickerFromMetadata } from '../../services/stickers/messageSticker';
 import type { MeeshySocket as Socket } from '../typed-socket';
 import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -32,6 +33,7 @@ import {
 } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
 import { admitCommentThread } from '../../services/posts/commentThreadGate.js';
 import { blockedIdsAroundViewer } from '../../services/ContactDirectoryService.js';
 import { createSeparatedRoomsResolver, type SeparatedRoomsResolver } from '../separatedRooms.js';
@@ -44,6 +46,21 @@ const COMMENT_REACTION_RATE_LIMIT = {
   maxRequests: 30,
   windowMs: 60_000,
   keyPrefix: 'socket:comment:reaction',
+} as const;
+
+/**
+ * #22036 — L'ALLOCATION DE REJEU : combien de fois par minute un geste qui ne
+ * change RIEN dans la base peut être rendu gratuit. Même rôle et même
+ * dimensionnement que `REACTION_ADD_REPLAY` (3 × l'enveloppe du seau qu'elle
+ * dispense) ; détail de l'arbitrage dans `socketio/utils/reaction-budget.ts`.
+ *
+ * UN SEUL seau, parce que le budget qu'elle dispense en est un seul : ici
+ * l'ajout et le retrait partagent `COMMENT_REACTION_RATE_LIMIT`.
+ */
+const COMMENT_REACTION_REPLAY_ALLOWANCE = {
+  maxRequests: 90,
+  windowMs: 60_000,
+  keyPrefix: 'socket:comment:reaction-replay',
 } as const;
 
 /** Resynchroniser un commentaire est une lecture : elle ne consomme pas le seau des réactions (#18100). */
@@ -371,17 +388,48 @@ export class CommentReactionHandler {
   }
 
   /**
-   * La room du post, moins ce que la loi nomme.
+   * L'audience d'une réaction de commentaire : la room du POST **et le salon de
+   * fil de l'AUTEUR du commentaire** (#23833).
    *
-   * La branche sans `except()` est **morte pour ses deux appelants** depuis que
-   * l'acteur sort toujours de la diffusion (#20337) : `separated` porte au
-   * minimum `ROOMS.user(actorId)`. Elle reste parce que la fonction ne
-   * présuppose pas ses appelants — mais son doc-comment ne doit pas laisser
-   * croire qu'un `except()` est l'exception ici : il est la règle.
+   * ## Pourquoi la room du post ne suffit pas
+   *
+   * `ROOMS.post(<id>)` n'est rejointe que par `post:join`, c'est-à-dire **tant
+   * qu'un écran MONTRE cette publication**. `ROOMS.feed(<userId>)` est rejointe
+   * **inconditionnellement à l'authentification** de tout compte inscrit
+   * (`AuthHandler` → `admitPersonalRooms(…, { withFeedRoom: true })`).
+   *
+   * L'auteur d'un commentaire qui n'a pas la publication à l'écran était donc,
+   * par construction, hors de la seule adresse que ce transport servait — alors
+   * que son jumeau REST lui sert ce salon depuis toujours
+   * (`socialEmissionCore.emitCommentActivity`, dont le doc-comment nomme les
+   * deux adresses). Deux transports de la MÊME mutation, deux audiences.
+   *
+   * ## Une seule émission, et l'exclusion fait le travail du garde
+   *
+   * Socket.IO ne dédoublonne par socket que PAR ÉMISSION : les deux adresses
+   * partent donc ensemble, sans quoi l'auteur qui a AUSSI la publication à
+   * l'écran recevrait deux copies. Et `except(separated)` retire ses sockets
+   * quand la loi l'en sépare — là où le jumeau REST, qui émet le salon de fil
+   * dans une émission SÉPARÉE et sans `except`, doit poser un garde explicite.
+   * L'acteur y est toujours (#20337), donc le cas « on aime son propre
+   * commentaire » ne double pas non plus : il reçoit sa charge filtrée par
+   * `emitToActor`, et rien d'autre. La branche sans `except()` est donc
+   * **morte pour les deux appelants** — elle reste parce que la fonction ne
+   * présuppose pas ses appelants, mais `except()` est la règle ici, pas
+   * l'exception. (Note héritée de `postRoom`, que ce lot remplace.)
+   *
+   * Un auteur ABSENT (`null` / `undefined`) ne nomme aucune adresse de plus :
+   * la fonction retombe exactement sur `postRoom`.
    */
-  private postRoom(postId: string, separated: readonly string[]) {
-    const target = this.io.to(ROOMS.post(postId));
-    return separated.length > 0 ? target.except([...separated]) : target;
+  private commentActivityAudience(
+    postId: string,
+    commentAuthorId: string | null | undefined,
+    separated: readonly string[],
+  ) {
+    const base = commentAuthorId
+      ? this.io.to(ROOMS.post(postId)).to(ROOMS.feed(commentAuthorId))
+      : this.io.to(ROOMS.post(postId));
+    return separated.length > 0 ? base.except([...separated]) : base;
   }
 
   /**
@@ -424,7 +472,16 @@ export class CommentReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, COMMENT_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: COMMENT_REACTION_RATE_LIMIT,
+        replayAllowance: COMMENT_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-add rate limit exceeded', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -512,6 +569,12 @@ export class CommentReactionHandler {
         // post-room socket and re-notifies the author for a reaction that never
         // changed state. Mirrors ReactionHandler.handleReactionAdd's `unchanged`
         // guard and this handler's own already-absent guard on remove.
+        // #22036 — et le jeton se rend : rien n'a été écrit. L'agrégation
+        // au-dessus, elle, a bien eu lieu — elle compose le `data` de l'accusé,
+        // qu'un accusé nu fait rejeter au décodeur iOS — donc ce que le rendu
+        // dispense n'est pas une lecture gâchée, c'est une lecture que le
+        // client REÇOIT. Borné par l'allocation de rejeu.
+        await budget.rendre();
         return;
       }
 
@@ -521,7 +584,7 @@ export class CommentReactionHandler {
       const separated = await this.separationAround(userId, thread.authorId, this.rosterOf(updateEvent));
 
       if (separated !== null) {
-        this.postRoom(postId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_ADDED, updateEvent);
+        this.commentActivityAudience(postId, thread.authorId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_ADDED, updateEvent);
         /* L'acteur est hors de la room (voir `separationAround`) : sa charge
            SERVIE part sur sa room personnelle, donc sur tous ses appareils.
            C'est elle qui purge son delta optimiste. */
@@ -586,7 +649,16 @@ export class CommentReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, COMMENT_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: COMMENT_REACTION_RATE_LIMIT,
+        replayAllowance: COMMENT_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-remove rate limit exceeded', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -648,6 +720,10 @@ export class CommentReactionHandler {
         // branche n'est donc atteignable que par un lecteur NON séparé, et une
         // seconde lecture du blocage y serait morte autant que coûteuse. Le
         // bit disparaît au même endroit que l'admission, pas après elle.
+        //
+        // #22036 — et le jeton se rend : rien n'a été retiré, donc rien n'a été
+        // écrit. Borné par l'allocation de rejeu.
+        await budget.rendre();
         if (callback) callback({ success: true });
         return;
       }
@@ -678,7 +754,7 @@ export class CommentReactionHandler {
       const separated = await this.separationAround(userId, thread.authorId, this.rosterOf(updateEvent));
 
       if (separated !== null) {
-        this.postRoom(postId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_REMOVED, updateEvent);
+        this.commentActivityAudience(postId, thread.authorId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_REMOVED, updateEvent);
         this.emitToActor(userId, SERVER_EVENTS.COMMENT_REACTION_REMOVED, servedToActor);
       }
 
@@ -799,7 +875,7 @@ export class CommentReactionHandler {
     const [comment, post] = await Promise.all([
       this.prisma.postComment.findUnique({
         where: { id: commentId },
-        select: { authorId: true, content: true },
+        select: { authorId: true, content: true, metadata: true },
       }),
       this.prisma.post.findUnique({
         where: { id: postId },
@@ -824,6 +900,7 @@ export class CommentReactionHandler {
         postId,
         reactionEmoji: emoji,
         commentPreview: comment.content ?? '',
+        commentSticker: stickerFromMetadata(comment.metadata),
         postAuthorName,
         // Forward the real post type (mirror PostReactionHandler) so a reaction on a
         // comment under a REEL/STATUS keeps its entity typing instead of collapsing to POST.

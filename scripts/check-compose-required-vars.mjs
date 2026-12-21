@@ -223,8 +223,9 @@ const SUBSTITUTIONS = Object.freeze({
   TURN_SECRET: {
     classe: DEFAUT_ACCEPTABLE,
     raison:
-      "TURNCredentialService.ts:49 REFUSE de démarrer en production/staging quand le secret est absent, vide " +
-      "ou égal au défaut public, en nommant la variable. C'est le modèle à imiter.",
+      "TURNCredentialService REFUSE de démarrer en production/staging quand le secret n'est pas 64 caractères " +
+      "hexadécimaux (openssl rand -hex 32) — absent, vide, défaut public ou marqueur de gabarit compris —, en " +
+      "nommant la variable. C'est le modèle à imiter.",
   },
   ATTACHMENT_MASTER_KEY: {
     classe: DEFAUT_ACCEPTABLE,

@@ -1,6 +1,17 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyStepper
+import me.meeshy.ui.component.kit.MeeshyStepperRung
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.CreateShareLinkForm
+import me.meeshy.sdk.model.InviteLinkDefaults
 import me.meeshy.sdk.model.InviteLinkDraft
 import me.meeshy.sdk.model.ShareLinkExpiration
 import me.meeshy.ui.theme.MeeshySpacing
@@ -76,14 +88,19 @@ internal fun InviteFriendsOptionsPanel(
             FormDivider()
             InviteToggleRow(
                 title = stringResource(R.string.invite_limitUses),
-                subtitle = if (form.maxUsesEnabled) "${form.maxUses} max" else stringResource(R.string.invite_unlimited),
+                subtitle = if (form.maxUsesEnabled) null else stringResource(R.string.invite_unlimited),
                 icon = MeeshyIcons.GroupFilled,
                 iconColor = MeeshyTheme.tokens.info,
                 accent = accent,
                 checked = form.maxUsesEnabled,
                 onCheckedChange = { value -> edit { it.withMaxUsesEnabled(value) } },
             )
-            if (form.maxUsesEnabled) {
+            val reduce = LocalReduceMotion.current
+            AnimatedVisibility(
+                visible = form.maxUsesEnabled,
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+            ) {
                 MaxUsesStepper(form.maxUses, accent, onStep = { onEvent(InviteFriendsUiEvent.StepMaxUses(it)) })
             }
         }
@@ -142,17 +159,17 @@ private fun ExpirationRow(selected: ShareLinkExpiration, accent: Color, onSelect
 
 @Composable
 private fun MaxUsesStepper(value: Int, accent: Color, onStep: (Int) -> Unit) {
-    Row(
+    MeeshyStepper(
+        value = value,
+        range = CreateShareLinkForm.MIN_MAX_USES..CreateShareLinkForm.MAX_MAX_USES,
+        label = stringResource(R.string.invite_limitUses),
+        onChange = { next -> onStep(if (next > value) 1 else -1) },
         modifier = Modifier.fillMaxWidth().padding(MeeshySpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text("$value", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = accent)
-        Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-            OutlinedButton(onClick = { onStep(-1) }, enabled = value > CreateShareLinkForm.MIN_MAX_USES) { Text("−") }
-            OutlinedButton(onClick = { onStep(1) }, enabled = value < CreateShareLinkForm.MAX_MAX_USES) { Text("+") }
-        }
-    }
+        stepLadder = InviteLinkDefaults.MAX_USES_STEP_RUNGS.map { (from, step) -> MeeshyStepperRung(from, step) },
+        decrementLabel = stringResource(R.string.share_link_uses_decrease),
+        incrementLabel = stringResource(R.string.share_link_uses_increase),
+        tint = accent,
+    )
 }
 
 @Composable

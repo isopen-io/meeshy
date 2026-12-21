@@ -19,8 +19,12 @@
  *  3. chaque tuile ENTIÈRE de la zone libre du grand plateau (hors du voile
  *     du bout, #21704) garde une CIBLE de 44 × 44 entièrement atteignable, et
  *     son VISAGE — le cercle de l'anneau — ne croise aucun disque ;
- *  4. l'en-tête du Flux S'ESCAMOTE : défilé, la bande compacte prend la fente
- *     du titre ; revenu en haut, elle la rend ;
+ *  4. la rangée d'en-tête NE CÈDE RIEN (#24573) : défilé, le titre reste
+ *     peint et annoncé, ses portes restent atteignables, et la bande compacte
+ *     se pose dans SA rangée, sous elles — chacune de ses tuiles visibles
+ *     atteignable, aucune sous une porte ni sous un disque ; revenu en haut,
+ *     la bande se retire. Ce point exigeait l'inverse jusqu'au 2026-12-18 (le
+ *     titre effacé derrière une bande montée dans sa fente) ;
  *  5. les cotes du plateau sont celles d'iOS, NOMMÉES en bornes absolues
  *     (#6133) — jamais un rapport entre deux mesures de la même page.
  *
@@ -205,11 +209,74 @@ const cotes = (page, variant) =>
     const li = document.querySelector(`[data-rail="${variant}"] [data-rail-tile]`);
     const anneau = li?.querySelector('[data-anneau]') ?? null;
     const avatar = anneau?.querySelector('.avatar-root') ?? null;
-    const fente = li?.closest('[data-title-slot]') ?? null;
+    const rangee = li?.closest('[data-pinned-band]') ?? null;
     const w = (el) => (el === null ? null : Math.round(el.getBoundingClientRect().width * 10) / 10);
     const h = (el) => (el === null ? null : Math.round(el.getBoundingClientRect().height * 10) / 10);
-    return { cellule: w(li), anneau: w(anneau), anneauH: h(anneau), avatar: w(avatar), fenteH: h(fente) };
+    return { cellule: w(li), anneau: w(anneau), anneauH: h(anneau), avatar: w(avatar), rangeeH: h(rangee) };
   }, variant);
+
+/**
+ * LA RANGÉE D'EN-TÊTE, BANDE RÉVÉLÉE (#24573) — qui reçoit le doigt au centre
+ * du titre, de chaque porte, et de chaque tuile de la bande entièrement dans
+ * la fenêtre. La bande a sa rangée SOUS l'en-tête : elle ne passe plus sous
+ * les portes, donc aucune tuile visible ne doit être volée — ni par une
+ * porte, ni par un disque flottant, dont le couloir commence plus bas.
+ */
+const enTeteDefile = (page) =>
+  page.evaluate(() => {
+    const touche = (el) => {
+      const box = el.getBoundingClientRect();
+      const dessus = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return dessus !== null && el.contains(dessus);
+    };
+    const nom = (el) => el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName;
+    const header = document.querySelector('header');
+    const h1 = header?.querySelector('h1') ?? null;
+    const band = header?.querySelector('[data-pinned-band]') ?? null;
+    const portes = [...(header?.querySelectorAll(':scope > a, :scope > button') ?? [])];
+    const tuiles = [...(band?.querySelectorAll('[data-rail-tile] a') ?? [])].filter((a) => {
+      const box = a.getBoundingClientRect();
+      return box.left >= 0 && box.right <= window.innerWidth;
+    });
+    const headerRect = header?.getBoundingClientRect() ?? null;
+    const disques = [...document.querySelectorAll('.floating-disc')].map((d) => d.getBoundingClientRect().top);
+    return {
+      h1Opacity: h1 === null ? null : Number(getComputedStyle(h1).opacity),
+      h1AriaHidden: h1?.getAttribute('aria-hidden') ?? null,
+      h1Touche: h1 === null ? null : touche(h1),
+      portes: portes.length,
+      portesVolees: portes.filter((porte) => !touche(porte)).map(nom),
+      bande: band !== null,
+      bandeDansLeTitre: band?.closest('[data-title-slot]') !== null && band !== null,
+      /* La boîte de MISE EN PAGE : le mouvement d'entrée décale le rect de quelques pixels. */
+      bandeHaut: band === null || headerRect === null ? null : headerRect.top + band.offsetTop,
+      bandeBas: band === null || headerRect === null ? null : headerRect.top + band.offsetTop + band.offsetHeight,
+      enTeteBas: headerRect?.bottom ?? null,
+      tuiles: tuiles.length,
+      tuilesVolees: tuiles.filter((tuile) => !touche(tuile)).map(nom),
+      premierDisque: disques.length === 0 ? null : Math.min(...disques),
+    };
+  });
+
+const exigeEnTeteDefile = (tag, etat) => {
+  constate(etat.h1Opacity === 1, `${tag} : défilé, le titre n'est plus pleinement opaque (${etat.h1Opacity}) — la rangée d'en-tête ne cède rien`);
+  constate(etat.h1AriaHidden === null, `${tag} : défilé, le titre est aria-hidden (${etat.h1AriaHidden})`);
+  constate(etat.h1Touche === true, `${tag} : défilé, le centre du titre est recouvert`);
+  constate(etat.portes > 0, `${tag} : défilé, aucune porte d'en-tête mesurée`);
+  constate(etat.portesVolees.length === 0, `${tag} : défilé, des portes de l'en-tête ne sont plus atteignables — ${JSON.stringify(etat.portesVolees)}`);
+  constate(etat.bande, `${tag} : défilé, la bande compacte n'a pas sa rangée (\`[data-pinned-band]\`)`);
+  constate(!etat.bandeDansLeTitre, `${tag} : la bande est montée DANS le créneau du titre`);
+  constate(
+    etat.bandeHaut !== null && etat.enTeteBas !== null && Math.abs(etat.bandeHaut - etat.enTeteBas) <= 1,
+    `${tag} : la bande n'est pas collée sous la rangée d'en-tête (${etat.bandeHaut} contre ${etat.enTeteBas})`,
+  );
+  constate(
+    etat.bandeBas !== null && etat.premierDisque !== null && etat.bandeBas <= etat.premierDisque,
+    `${tag} : la bande descend dans le couloir des disques flottants (bas ${etat.bandeBas}, premier disque ${etat.premierDisque})`,
+  );
+  constate(etat.tuiles > 0, `${tag} : défilé, aucune tuile de la bande entièrement visible à mesurer`);
+  constate(etat.tuilesVolees.length === 0, `${tag} : des tuiles de la bande ne reçoivent pas le doigt à leur centre — ${JSON.stringify(etat.tuilesVolees)}`);
+};
 
 const exigeRepos = (tag, mesure) => {
   constate(mesure.port !== null, `${tag} : le scrollport #contenu est introuvable`);
@@ -289,11 +356,21 @@ for (const bandeau of BANDEAUX) for (const scheme of ['light', 'dark']) {
     await capture(page, `feed-rest.${fichier}`);
 
     await defile(page, 600);
-    const bandeVenue = await attend(page, () => {
-      const h1 = document.querySelector('header h1');
-      return h1 !== null && Number(getComputedStyle(h1).opacity) === 0 && document.querySelector('header [data-rail="pinned"]') !== null;
-    });
-    constate(bandeVenue, `${tagFlux} : défilé, la bande compacte ne prend pas la fente du titre (en-tête non escamotable)`);
+    /* repos : ce prédicat AFFIRME que la bande s'est révélée — son résultat part dans `constate`
+       ci-dessous, et un échec est un défaut du produit, pas une mesure prise trop tôt. Ce n'est
+       donc pas une mise au repos, et il ne passe pas par `auRepos` (#24609, famille 3). */
+    const bandePosee = () => {
+      const band = document.querySelector('header [data-pinned-band]');
+      return (
+        band !== null &&
+        band.querySelector('[data-rail="pinned"] [data-rail-tile]') !== null &&
+        Number(getComputedStyle(band).opacity) === 1 &&
+        band.getAnimations().every((animation) => animation.playState === 'finished')
+      );
+    };
+    const bandeVenue = await attend(page, bandePosee);
+    constate(bandeVenue, `${tagFlux} : défilé, la bande compacte ne se révèle pas sous l'en-tête`);
+    exigeEnTeteDefile(tagFlux, await enTeteDefile(page));
     const pinnedFlux = await cotes(page, 'pinned');
     constate(
       pinnedFlux.avatar === IOS.storyTrayCompact,
@@ -304,17 +381,17 @@ for (const bandeau of BANDEAUX) for (const scheme of ['light', 'dark']) {
       `${tagFlux} : l'anneau de la bande ne vaut pas ${IOS.storyTrayCompact + IOS.ringOutset} — ${pinnedFlux.anneau}`,
     );
     constate(
-      pinnedFlux.anneauH !== null && pinnedFlux.fenteH !== null && pinnedFlux.anneauH <= pinnedFlux.fenteH,
-      `${tagFlux} : la bande déborde de la fente du titre (${pinnedFlux.anneauH} > ${pinnedFlux.fenteH})`,
+      pinnedFlux.anneauH !== null && pinnedFlux.rangeeH !== null && pinnedFlux.anneauH <= pinnedFlux.rangeeH,
+      `${tagFlux} : l'anneau déborde de la rangée de la bande (${pinnedFlux.anneauH} > ${pinnedFlux.rangeeH})`,
     );
     await capture(page, `feed-scrolled.${fichier}`);
 
     await defile(page, 0);
-    const bandeRendue = await attend(page, () => {
+    const bandeRetiree = await attend(page, () => {
       const h1 = document.querySelector('header h1');
-      return h1 !== null && Number(getComputedStyle(h1).opacity) === 1 && document.querySelector('header [data-rail="pinned"]') === null;
+      return h1 !== null && Number(getComputedStyle(h1).opacity) === 1 && document.querySelector('header [data-pinned-band]') === null;
     });
-    constate(bandeRendue, `${tagFlux} : revenu en haut, la bande ne rend pas la fente au titre`);
+    constate(bandeRetiree, `${tagFlux} : revenu en haut, la bande ne se retire pas`);
 
     // --------------------------------------------------------------- la liste
     await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
@@ -334,11 +411,40 @@ for (const bandeau of BANDEAUX) for (const scheme of ['light', 'dark']) {
     await capture(page, `list-rest.${fichier}`);
 
     await defile(page, 600);
-    await attend(page, () => document.querySelector('header [data-rail="pinned"] [data-rail-tile]') !== null);
+    constate(await attend(page, bandePosee), `${tagListe} : défilé, la bande compacte ne se révèle pas sous l'en-tête`);
+    exigeEnTeteDefile(tagListe, await enTeteDefile(page));
     const pinnedListe = await cotes(page, 'pinned');
     constate(
       pinnedListe.avatar === pinnedFlux.avatar && pinnedListe.anneau === pinnedFlux.anneau,
       `${tagListe} : la bande de la liste n'a pas la cote de celle du Flux (${JSON.stringify(pinnedListe)} ≠ ${JSON.stringify(pinnedFlux)})`,
+    );
+    /* BANDE RÉVÉLÉE, AUCUN DISQUE SUR L'EN-TÊTE DE SECTION COLLANT (#24573).
+       La bande repousse de sa hauteur la ligne d'épinglage des en-têtes de
+       section ; le couloir des disques descend d'autant (`--float-top` lit
+       `--pinned-band-inset`). Resté à 126, il posait le disque de gauche sur
+       le libellé et celui de droite sur le chevron — mesuré, trois points sur
+       cinq. Un en-tête collé se reconnaît à son bord haut : celui de la bande. */
+    const collant = await page.evaluate(() => {
+      const band = document.querySelector('header [data-pinned-band]')?.getBoundingClientRect();
+      if (band === undefined) return null;
+      const colle = [...document.querySelectorAll('[data-sticker]')].find((s) => Math.abs(s.getBoundingClientRect().top - band.bottom) < 1);
+      if (colle === undefined) return null;
+      const box = colle.getBoundingClientRect();
+      const y = box.top + box.height / 2;
+      const couverts = [0.05, 0.1, 0.15, 0.2, 0.5, 0.8, 0.85, 0.9, 0.95]
+        .map((f) => Math.round(box.left + box.width * f))
+        .filter((x) => (document.elementFromPoint(x, y)?.closest('.floating-menus') ?? null) !== null);
+      const disques = [...document.querySelectorAll('.floating-disc')].map((d) => Math.round(d.getBoundingClientRect().top));
+      return { haut: Math.round(box.top), bas: Math.round(box.bottom), couverts, disques };
+    });
+    constate(collant !== null, `${tagListe} : défilé, aucun en-tête de section n'est collé sous la bande — le relevé n'a rien mesuré`);
+    constate(
+      collant === null || collant.couverts.length === 0,
+      `${tagListe} : bande révélée, un disque flottant recouvre l'en-tête de section collant (${JSON.stringify(collant)})`,
+    );
+    constate(
+      collant === null || collant.disques.every((haut) => haut >= collant.bas),
+      `${tagListe} : bande révélée, un disque garé en haut commence au-dessus du bas de l'en-tête de section collant (${JSON.stringify(collant)})`,
     );
     await capture(page, `list-scrolled.${fichier}`);
 

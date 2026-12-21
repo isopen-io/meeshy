@@ -116,16 +116,20 @@ interface StoryApi {
         @Query("limit") limit: Int? = null,
     ): ApiResponse<List<ApiPostComment>>
 
+    /** Pose la réaction `{ emoji }` sur un commentaire (#24721) ; la passerelle lit le cœur quand le corps manque. */
     @POST("posts/{id}/comments/{commentId}/like")
     suspend fun likeComment(
         @Path("id") storyId: String,
         @Path("commentId") commentId: String,
+        @Body body: StoryLikeRequest,
     ): ApiResponse<Unit>
 
-    @DELETE("posts/{id}/comments/{commentId}/like")
+    /** Retire CETTE réaction : sans corps, la passerelle retirerait la plus récente, quelle qu'elle soit. */
+    @HTTP(method = "DELETE", path = "posts/{id}/comments/{commentId}/like", hasBody = true)
     suspend fun unlikeComment(
         @Path("id") storyId: String,
         @Path("commentId") commentId: String,
+        @Body body: StoryLikeRequest,
     ): ApiResponse<Unit>
 
     @PATCH("posts/{id}/comments/{commentId}")

@@ -69,7 +69,6 @@ struct ContactCardView: View, Equatable {
     private var header: some View {
         Button {
             guard model.card != nil else { return }
-            HapticFeedback.light()
             withoutCoverAnimation { isShowingDetail = true }
         } label: {
             HStack(spacing: MeeshySpacing.smPlus) {
@@ -109,7 +108,10 @@ struct ContactCardView: View, Equatable {
     @ViewBuilder
     private var leadingAvatar: some View {
         if let account = model.primaryAccount {
-            MeeshyAvatar(name: account.displayName, context: .messageBubble, accentColor: accentHex, avatarURL: account.avatarUrl, isDark: isDark)
+            MeeshyKnownIdentity(account.userId) { ring in
+                MeeshyAvatar(name: account.displayName, context: .messageBubble, accentColor: accentHex, avatarURL: account.avatarUrl,
+                             ring: ring, isDark: isDark)
+            }
                 .accessibilityHidden(true)
         } else {
             ZStack {
@@ -171,7 +173,6 @@ struct ContactAccountActionRow: View {
                     actionButton(String(localized: "contact-card.action.connect", defaultValue: "Se connecter", bundle: .main), icon: "person.badge.plus", filled: true, disabled: isBusy) {
                         Task {
                             guard await model.connect(account) else {
-                                HapticFeedback.error()
                                 FeedbackToastManager.shared.showError(String(localized: "contact-card.toast.request-failed", defaultValue: "Impossible d'envoyer la demande", bundle: .main))
                                 return
                             }

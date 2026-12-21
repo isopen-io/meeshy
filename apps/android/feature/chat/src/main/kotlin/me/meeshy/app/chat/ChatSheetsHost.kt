@@ -14,16 +14,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.app.chat.appearance.ConversationAppearanceSheet
+import me.meeshy.app.chat.appearance.SignatureBackground
 import me.meeshy.app.chat.export.CardDiscussion
 import me.meeshy.app.chat.export.CardExportSheet
 import me.meeshy.app.chat.export.DiscussionCardExportSheet
@@ -45,8 +43,11 @@ import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.focal.FlatRowExpansion
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.component.focal.LocalFlatRowExpansion
 import me.meeshy.ui.component.viewer.GalleryImageSaver
+import me.meeshy.ui.component.viewer.isAlreadyInPhone
 import me.meeshy.ui.component.viewer.MeeshyImageViewer
 import me.meeshy.sdk.model.e2ee.ConversationEncryptionRegime
 import me.meeshy.sdk.model.e2ee.ConversationSecurityRow
@@ -101,6 +102,14 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         val galleryContext = LocalContext.current
         val savedMessage = stringResource(R.string.image_saved_to_gallery)
         val saveFailedMessage = stringResource(R.string.image_save_failed)
+        val galleryActions = rememberChatGalleryActions(
+            gallery = gallery,
+            actions = actions,
+            state = state,
+            clearance = LocalChatSignalClearance.current,
+            closure = host.composerClosure,
+            openCard = sheets.openExportCard,
+        )
         MeeshyImageViewer(
             imageUrls = gallery.imageUrls,
             initialIndex = gallery.startIndex,
@@ -113,7 +122,9 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             altTexts = gallery.altTexts,
             exportable = gallery.exportable,
             secure = gallery.shieldsCapture,
+            actions = galleryActions,
             onImageSaved = { result ->
+                if (result.isAlreadyInPhone) return@MeeshyImageViewer
                 val message = if (result.isSuccess) savedMessage else saveFailedMessage
                 Toast.makeText(galleryContext, message, Toast.LENGTH_SHORT).show()
             },
@@ -126,6 +137,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         state.messages.firstOrNull { it.messageId == id }
     }
     val saveMessageMedia = rememberSaveMessageMedia()
+    val kernelKeep = LocalKernelKeep.current
+    val kernelOffered = kernelKeepOffered()
     if (actionTarget != null) {
         val nowMillis = System.currentTimeMillis()
         val createdAtMillis = isoToEpochMillisOrNull(actionTarget.createdAtIso)
@@ -201,6 +214,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationIsEndToEnd = state.isEndToEnd,
             onThread = { actions.openReplyThread(actionTarget.messageId) },
             onSaveMedia = { saveMessageMedia(actionTarget) },
+            offersKernel = kernelOffered,
+            onKeepInKernel = { actionTarget.onlyKernelKeepRequest(state.isEndToEnd)?.let { kernelKeep.keep(listOf(it)) } },
             onSharePiece = { pieceId -> actions.onFileAttachmentShare(actionTarget.messageId, pieceId) },
             onTranscription = { localRoute.open(MessageDetailRoute.Transcription(actionTarget.messageId)) },
             onReactions = { actions.openReactionDetails(actionTarget.messageId) },
@@ -255,7 +270,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                     onClick = openFrom { sheets.encryption = true },
                 ),
             )
-            if (ConversationSecurityRow.showsSafetyNumber(!state.isGroup, encryptionRegime)) {
+            if (ConversationSecurityRow.safetyNumberPeer(state.isKnownDirect, encryptionRegime, state.directPeerUserId) != null) {
                 add(
                     ConversationInfoEntry(
                         icon = MeeshyIcons.LockFilled,
@@ -334,8 +349,10 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         )
     }
 
-    if (sheets.securityVerification) {
+    val safetyNumberPeer = state.directPeerUserId?.takeIf { state.isKnownDirect && state.isEndToEnd }
+    if (sheets.securityVerification && safetyNumberPeer != null) {
         SecurityVerificationSheet(
+            peerUserId = safetyNumberPeer,
             conversationName = state.conversationTitle ?: stringResource(R.string.chat_conversation_info_title),
             onDismiss = { sheets.securityVerification = false },
         )
@@ -354,6 +371,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationId = state.conversationId,
             accentColor = accentColor,
             onDismiss = { sheets.members = false },
+            onOpenConversation = host.navigation.onOpenConversation,
         )
     }
 
@@ -371,6 +389,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationId = state.conversationId,
             computedAccentHex = state.accentColorHex,
             onDismiss = { sheets.appearance = false },
+            readingMode = host.readingMode,
+            signatureOf = { accentHex -> SignatureBackground.of(state.isGroup, state.encryptionMode, state.memberCount, emptyList(), accentHex) },
         )
     }
 
@@ -491,26 +511,11 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 
     val pickerMessageId = state.emojiPickerMessageId
     if (pickerMessageId != null) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = actions.dismissEmojiPicker,
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { actions.dismissEmojiPicker() } },
-            ) {
-                me.meeshy.ui.component.ReactionCategorySheet(
-                    onReact = { emoji ->
-                        actions.toggleReaction(pickerMessageId, emoji)
-                        actions.dismissEmojiPicker()
-                    },
-                    onDismiss = actions.dismissEmojiPicker,
-                    accentColor = accentColor,
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding(),
-                )
-            }
-        }
+        ChatReactionPickerDialog(
+            accentColor = accentColor,
+            onReact = { emoji -> actions.toggleReaction(pickerMessageId, emoji) },
+            onDismiss = actions.dismissEmojiPicker,
+        )
     }
 
     if (state.isPinnedSheetOpen) {
@@ -563,7 +568,7 @@ private val HOSTED_DETAIL_ENTRIES: Set<MessageAction> =
         MessageAction.Views, MessageAction.History, MessageAction.Sentiment, MessageAction.Map, MessageAction.PollResults,
         MessageAction.Select,
         MessageAction.ExportCard, MessageAction.OpenLink, MessageAction.CopyLink, MessageAction.Thread, MessageAction.Translate,
-        MessageAction.Share, MessageAction.Transcription, MessageAction.Reactions,
+        MessageAction.Share, MessageAction.Transcription, MessageAction.Reactions, MessageAction.KeepInKernel,
     )
 
 /**

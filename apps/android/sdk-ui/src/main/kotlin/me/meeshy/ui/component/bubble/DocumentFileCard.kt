@@ -42,13 +42,15 @@ public val DocumentCardWidth: Dp = 252.dp
 /**
  * La carte d'un document du fil (miroir de `DocumentViewerView.richCard`, iOS) : une pastille colorée par famille
  * (PDF distinct de Word), le nom en semibold — ou le libellé du type —, puis type, taille et « N pages » quand ils sont
- * connus. [trailing] porte l'état du transfert (télécharger, progression, prêt).
+ * connus. [trailing] porte l'état du transfert (télécharger, progression, prêt) ; [transferBytes] (« 4,8 MB / 14,2 MB »)
+ * remplace le poids pendant qu'il court.
  */
 @Composable
 internal fun DocumentFileCard(
     file: BubbleFile,
     onColor: Color,
     modifier: Modifier = Modifier,
+    transferBytes: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     val display = remember(file.mimeType, file.name) {
@@ -73,7 +75,7 @@ internal fun DocumentFileCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = listOfNotNull(typeLabel, size, pages).joinToString(" · "),
+                text = listOfNotNull(typeLabel, transferBytes ?: size, pages).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = onColor.copy(alpha = 0.7f),
                 maxLines = 1,

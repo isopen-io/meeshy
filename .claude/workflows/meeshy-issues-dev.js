@@ -3,7 +3,7 @@ export const meta = {
   description:
     "Développe d'un coup une liste d'issues depuis une session cloud, au moindre coût, jusqu'à une PR prête par lot, SANS la fusionner (le porteur fusionne dans dev quand il veut tester). Tous les lots partent en parallèle ; un lot qui dépend d'un autre part de la branche de son prédécesseur. Par lot : cadrage contre dev vivant, branche poussée tôt, TDD rouge→vert, gates locaux, revue-correction opus, audit adversarial si sensible, preuve CI par workflow_dispatch (CI des PR gelée), PR vers dev, consignes de recette appareil dans l'issue. dev est refusionné dans chaque branche au début de chaque étape, avant chaque push et toutes les ~10 minutes. Chaque lot travaille dans SON worktree (au plus « worktrees » lots à la fois, 3 par défaut, jamais plus de 4) et le range à la fin. Ni recette sur appareil (S8, iPhone, simulateur), ni fusion dans dev.",
   whenToUse:
-    "Développer d'un coup une liste d'issues depuis une session cloud (sans Xcode ni SDK Android), jusqu'aux PR prêtes. Args, tous optionnels : { issues ([{ n, plateforme: 'android'|'ios'|'web'|'serveur', cle, branche?, apres?: cle, notes? }] — défaut : #16168, #14702 (suite), #16133, #16134, #16275 ×3), attribution (lignes de pied de commit ; défaut AUCUNE), repo ('/home/user/meeshy'), racineWorktrees (dossier parent du clone), worktrees (lots simultanés, 3, plafond 4), base ('dev'), essais (2), sauter [cles], seulement [cles] }.",
+    "Développer d'un coup une liste d'issues depuis une session cloud (sans Xcode ni SDK Android), jusqu'aux PR prêtes. Args, tous optionnels : { issues ([{ n, plateforme: 'android'|'ios'|'web'|'serveur', cle, branche?, apres?: cle, notes? }] — défaut : #16168, #14702 (suite), #16133, #16134, #16275 ×3), attribution (lignes de pied de commit ; défaut AUCUNE), repo ('/home/user/meeshy'), racineWorktrees (dossier parent du clone), worktrees (lots simultanés, 3, plafond 4), base ('dev'), essais (2), sauter [cles], seulement [cles], qualite ('standard' | 'extra' : opus en effort maximal pour développer, relire et corriger), syncMinutes (10, 5 en extra) }.",
   phases: [
     { title: 'Développer', detail: 'sync dev, cadrage, branche poussée tôt, témoin rouge, vert, gates locaux', model: 'sonnet' },
     { title: 'Relire', detail: 'revue-correction contre l’issue et les règles du dépôt', model: 'opus' },
@@ -29,6 +29,11 @@ const SEULEMENT = new Set(Array.isArray(A.seulement) ? A.seulement : [])
 const GARDES_ANDROID = 'bash .claude/workflows/meeshy-dev-vert-android.gardes/run.sh (lancé depuis la racine du worktree du lot)'
 const RACINE_WT = typeof A.racineWorktrees === 'string' && A.racineWorktrees ? A.racineWorktrees : REPO.replace(/\/[^/]+$/, '')
 const ESPACES = Number.isInteger(A.worktrees) && A.worktrees > 0 ? Math.min(A.worktrees, 4) : 3
+const EXTRA = A.qualite === 'extra'
+const SYNC_MIN = Number.isInteger(A.syncMinutes) && A.syncMinutes > 0 ? A.syncMinutes : (EXTRA ? 5 : 10)
+const M = EXTRA
+  ? { dev: ['opus', 'xhigh'], revue: ['opus', 'xhigh'], preuve: ['sonnet', 'medium'], correction: ['opus', 'xhigh'], pr: ['sonnet', 'medium'], ranger: ['sonnet', 'low'] }
+  : { dev: ['sonnet', 'medium'], revue: ['opus', 'high'], preuve: ['sonnet', 'low'], correction: ['sonnet', 'medium'], pr: ['sonnet', 'low'], ranger: ['sonnet', 'low'] }
 const WT = l => `${RACINE_WT}/wt-${l.cle}`
 const brancheDe = l => l.branche || `claude/${l.cle}`
 
@@ -117,7 +122,7 @@ ISOLATION (plusieurs lots tournent en même temps : le 2026-11-05, un clone part
 - Seule l'étape Développer crée le worktree (git worktree add), seule l'étape Ranger le retire.
 
 SYNCHRONISATION AVEC ${BASE} (obligatoire — ne jamais travailler en déphasage)
-- Au DÉBUT de ton étape, AVANT CHAQUE push, et toutes les ~10 minutes d'un travail long :
+- Au DÉBUT de ton étape, AVANT CHAQUE push, et toutes les ~${SYNC_MIN} minutes d'un travail long :
   git fetch origin && git merge --no-edit origin/${BASE} dans ta branche.
 - Conflit : résous-le en gardant les deux intentions (lis le commit de ${BASE} qui l'a causé), rejoue les gates
   locaux, commit. Si ${BASE} a déjà livré ce que fait ton lot, dis-le plutôt que de dupliquer.
@@ -227,7 +232,16 @@ ${l.notes || '(aucune)'}
 2. Cadre contre l'arbre VIVANT : git fetch origin ; vérifie chaque affirmation des notes dans origin/${BASE}
    (chemins, symboles, comportement). Si le travail est déjà fait sur ${BASE}, dis-le dans bloque et arrête.
    Si une branche vivante d'une autre session écrit déjà ces chemins (git log origin --since=2.hours -- <chemins>),
-   cède : bloque = « cédé à <branche> ».
+   cède : bloque = « cédé à <branche> ». Joue aussi « node scripts/ci/lot-libre.mjs ${l.n} --moi ${brancheDe(l)} »
+   (code 1 ⇒ tu cèdes) et cherche les PR OUVERTES vers ${BASE} qui touchent tes chemins.
+2 bis. INVENTAIRE DE L'EXISTANT, AVANT TOUTE LIGNE (on ne réimplémente JAMAIS ce qui existe) : pour chaque
+   comportement que le lot doit livrer, cherche dans origin/${BASE} (grep des symboles, des libellés de catalogue,
+   des noms de vues, des services, des tests) ce qui le fait DÉJÀ, en tout ou en partie, et ce qui en est le jumeau
+   le plus complet. Écris cet inventaire (comportement → fichier:ligne existant → réutilisé tel quel / étendu /
+   extrait en composant / absent) dans le premier commit du lot sous forme de commentaire de l'issue #${l.n}.
+   Règle : on RÉUTILISE ou on ÉTEND l'existant ; on n'écrit du neuf que pour ce que l'inventaire déclare absent.
+   Deux types qui font la même chose à la fin du lot = défaut bloquant. Un existant qu'on remplace se retire dans
+   le même lot (appelants migrés, témoins gardés) ou reste explicitement routé, jamais en jumeau silencieux.
 3. Ouvre le worktree du lot, ${WT(l)}, sur la branche « ${brancheDe(l)} » (git -C ${REPO} fetch origin d'abord) :
    - s'il existe déjà (reprise) : réutilise-le, git pull --no-rebase origin ${brancheDe(l)} (si la branche distante existe), puis git merge origin/${BASE} ;
    - sinon, si origin/${brancheDe(l)} existe : git -C ${REPO} worktree add -B ${brancheDe(l)} ${WT(l)} origin/${brancheDe(l)},
@@ -246,7 +260,7 @@ ${l.notes || '(aucune)'}
    « bloque » reste VIDE dès que la branche est poussée avec le lot développé ; les réserves hors lot vont dans gatesLocaux.
 7. Rédige les étapes de recette APPAREIL (S8 pour Android, iPhone/simulateur pour iOS, Chrome pour le web) :
    compte, conversation, réseau (ralenti, coupé), gestes, et ce qu'on doit VOIR. Ne les exécute pas.`,
-  { label: `dev ${l.cle}`, phase: 'Développer', model: 'sonnet', effort: 'medium', schema: DEV })
+  { label: `dev ${l.cle}`, phase: 'Développer', model: M.dev[0], effort: M.dev[1], schema: DEV })
 
 const relire = (l, d) => agent(`${SOCLE}
 ${ici(l)}
@@ -254,12 +268,16 @@ REVUE-CORRECTION du lot ${titre(l)}, branche ${d.branche} (tête ${d.sha}).
 Tu n'approuves pas : tu cherches ce qui casse. Sync ${BASE} d'abord, puis git diff origin/${BASE}...HEAD.
 - Le critère de fin de l'issue #${l.n} est-il atteint, cas par cas ? Les témoins testent-ils le COMPORTEMENT, et
   auraient-ils rougi sans le correctif (relis le commit du rouge) ?
+- RÉIMPLÉMENTATION : relis l'inventaire de l'existant commenté sur #${l.n}, puis cherche toi-même dans origin/${BASE}
+  si un type, une vue, un service, une clé de catalogue ou une règle ajoutés par le diff existaient déjà sous un
+  autre nom. Doublon trouvé ⇒ défaut BLOQUANT : migre le lot sur l'existant (ou retire l'ancien et ses appelants),
+  témoins gardés. Un inventaire absent ou faux se complète.
 - Défauts : concurrence, cycle de vie (fuite d'observateur, état qui survit ou meurt au mauvais moment), états
   manquants (hors ligne, échec, reprise, mort du processus), recomposition / redessin inutile, accessibilité,
   rétrocompatibilité, ce qui part À CÔTÉ de la valeur corrigée.
 - Corrige toi-même sur la branche (témoin d'abord pour tout défaut de comportement), gates locaux, sync, commit, push.
 - sensible = vrai seulement si le lot touche crypto, auth, contrôle d'accès, migration de données ou protocole.`,
-  { label: `revue ${l.cle}`, phase: 'Relire', model: 'opus', effort: 'high', schema: REVUE })
+  { label: `revue ${l.cle}`, phase: 'Relire', model: M.revue[0], effort: M.revue[1], schema: REVUE })
 
 const auditer = (l, r, d) => agent(`Audit adversarial du lot ${titre(l)} : branche ${d.branche} (tête ${r.sha}),
 worktree ${WT(l)} (lecture seule : tu n'y écris rien), diff contre origin/${BASE}. Cherche à casser : fuite de données, contournement, migration non
@@ -276,7 +294,7 @@ PREUVE du lot ${titre(l)}, branche ${branche}.
     : 'Gates LOCAUX complets de la plateforme (web : bun test complet depuis apps/web + tsc ; serveur : test:coverage complet + tsc). run = « local ».'}
 3. Attends le verdict (surveillance en arrière-plan), même si le runner Mac fait attendre le run des heures : une file d'attente n'est pas un échec. Si rouge : extrais chaque échec (compilation fichier:ligne,
    témoin classe.méthode — message) sans rien corriger. Marque « préexistant » un échec déjà rouge sur origin/${BASE}.`,
-  { label: `preuve ${l.cle}`, phase: 'Prouver', model: 'sonnet', effort: 'low', schema: PREUVE })
+  { label: `preuve ${l.cle}`, phase: 'Prouver', model: M.preuve[0], effort: M.preuve[1], schema: PREUVE })
 
 const corriger = (l, branche, p, tour) => agent(`${SOCLE}
 ${ici(l)}
@@ -286,7 +304,7 @@ Sync ${BASE} d'abord (le rouge est peut-être déjà réparé sur ${BASE}). Pour
 témoin affaibli, pas de @Ignore/skip, pas de seuil relâché). Un échec « préexistant » sans lien avec le lot : ne le
 corrige pas. Gates locaux, sync, commit, push. vert = vrai seulement si tous les échecs du lot sont corrigés
 localement (la preuve CI sera rejouée).`,
-  { label: `correction ${l.cle} #${tour}`, phase: 'Corriger', model: 'sonnet', effort: 'medium', schema: PREUVE })
+  { label: `correction ${l.cle} #${tour}`, phase: 'Corriger', model: M.correction[0], effort: M.correction[1], schema: PREUVE })
 
 const ouvrirPR = (l, d, p, r, depart) => agent(`${SOCLE}
 ${ici(l)}
@@ -294,6 +312,7 @@ PR du lot ${titre(l)}, branche ${d.branche}. Preuve : ${p.vert ? `verte (${p.run
 1. Sync ${BASE}, push.
 2. PR vers ${BASE}, PRÊTE (pas en brouillon) — réutilise celle de la branche si elle existe. Titre = résultat attendu ;
    gabarit du dépôt ; « Refs #${l.n} »${depart && depart.branche ? ` ; « Dépend de la PR de la branche ${depart.branche} (lot ${depart.cle}, à fusionner avant) » — retrouve son numéro et cite-le` : ''} ;
+   section « Existant réutilisé » = l'inventaire (ce qui existait, ce qui est étendu, ce qui est neuf et pourquoi) ;
    section Testing = témoins + preuve${p.vert ? '' : ' + échecs restants, en tête du corps, en gras'} ;
    ${r.reste.length ? `section « Reste » : ${r.reste.join(' ; ')} ; ` : ''}corps terminé par
    « 🤖 Generated with [Claude Code](https://claude.com/claude-code) ». NE LA FUSIONNE PAS.
@@ -301,7 +320,7 @@ PR du lot ${titre(l)}, branche ${d.branche}. Preuve : ${p.vert ? `verte (${p.run
    « Recette appareil à faire (après fusion dans ${BASE}) » :
 ${d.recette.map(s => `   - ${s}`).join('\n')}
    L'issue reste OUVERTE.`,
-  { label: `PR ${l.cle}`, phase: 'PR', model: 'sonnet', effort: 'low', schema: PR })
+  { label: `PR ${l.cle}`, phase: 'PR', model: M.pr[0], effort: M.pr[1], schema: PR })
 
 const ranger = l => agent(`Ranger le worktree du lot ${titre(l)} : ${WT(l)}. Toutes les commandes passent par git -C.
 - S'il n'existe pas (git -C ${REPO} worktree list ne le cite pas) : retire = vrai.
@@ -310,7 +329,7 @@ const ranger = l => agent(`Ranger le worktree du lot ${titre(l)} : ${WT(l)}. Tou
   git -C ${REPO} worktree remove ${WT(l)} puis git -C ${REPO} worktree prune ; retire = vrai.
 - Sinon NE RETIRE RIEN : retire = faux, raison = ce qui reste (fichiers modifiés, commits non poussés).
 Tu ne pousses, ne commites, ne stashes et ne supprimes rien d'autre, et tu n'utilises jamais --force.`,
-  { label: `ranger ${l.cle}`, phase: 'Ranger', model: 'sonnet', effort: 'low', schema: RANGE })
+  { label: `ranger ${l.cle}`, phase: 'Ranger', model: M.ranger[0], effort: M.ranger[1], schema: RANGE })
 
 // ---------------------------------------------------------------------------
 // PLACES : au plus ESPACES lots ont un worktree en même temps (hook worktree-limit : 4, toutes sessions confondues)

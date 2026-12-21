@@ -32,7 +32,10 @@ on:
     paths:
       - 'apps/android/**'
       - '.github/workflows/android.yml'
+      # Le client OPAQUE natif de My Kernel se construit dans :core:kernel (#21489).
+      - 'packages/KernelOpaque/**'
       - 'scripts/check-verbosity-native.mjs'
+      - 'scripts/check-room-enum-column-fallback.mjs'
       - 'scripts/verbosity-native-budgets.json'
       - 'apps/ios/Meeshy/Localizable.xcstrings'
       - 'apps/ios/Meeshy/InfoPlist.xcstrings'
@@ -46,6 +49,8 @@ on:
       # Les tests de parité Kotlin rejouent ces vecteurs (loi d'actions, traduction, lecture) :
       # un vecteur qui change sans que la CI Android tourne laisse le miroir diverger en silence (#12822).
       - 'packages/shared/fixtures/**'
+      - 'packages/shared/design/sticker-packs/aliases.json'
+      - 'packages/shared/design/appearance/**'
       # Le miroir des cercles relit aussi la TABLE TypeScript (seuils, ensembles, échelle) : un seuil
       # assoupli sans que les cas communs bougent doit faire tourner la CI Android (#13927).
       - 'packages/shared/utils/relation-levels.ts'
@@ -65,6 +70,9 @@ on:
     paths:
       - 'apps/android/**'
       - '.github/workflows/android.yml'
+      # Le client OPAQUE natif de My Kernel se construit dans :core:kernel (#21489).
+      - 'packages/KernelOpaque/**'
+      - 'scripts/check-room-enum-column-fallback.mjs'
       - 'apps/ios/Meeshy/Localizable.xcstrings'
       - 'apps/ios/Meeshy/InfoPlist.xcstrings'
       - 'packages/MeeshySDK/Sources/MeeshyUI/Resources/Localizable.xcstrings'
@@ -77,6 +85,8 @@ on:
       # Les tests de parité Kotlin rejouent ces vecteurs (loi d'actions, traduction, lecture) :
       # un vecteur qui change sans que la CI Android tourne laisse le miroir diverger en silence (#12822).
       - 'packages/shared/fixtures/**'
+      - 'packages/shared/design/sticker-packs/aliases.json'
+      - 'packages/shared/design/appearance/**'
       # Le miroir des cercles relit aussi la TABLE TypeScript (seuils, ensembles, échelle) : un seuil
       # assoupli sans que les cas communs bougent doit faire tourner la CI Android (#13927).
       - 'packages/shared/utils/relation-levels.ts'
@@ -99,6 +109,27 @@ on:
       # main il les publie seulement en artefact.
       record_snapshots:
         description: "Enregistrer les références d'instantanés du kit (Roborazzi) et les publier"
+        type: boolean
+        required: false
+        default: false
+      # Les écrans de connexion et d'inscription, photographiés par Roborazzi et publiés en artefact
+      # (`android-auth-screens`). Rien n'est enregistré au dépôt : ni références du kit, ni commit.
+      auth_photos:
+        description: "Photographier les écrans de connexion et d'inscription (artefact seulement, aucun commit)"
+        type: boolean
+        required: false
+        default: false
+      # La fiche d'une personne et les rangées d'une zone de la carte (#24046), photographiées par Roborazzi et publiées
+      # en artefact (`android-map-screens`). Même régime que `auth_photos` : rien n'est enregistré au dépôt.
+      map_photos:
+        description: "Photographier la fiche et les rangées de zone de la carte (artefact seulement, aucun commit)"
+        type: boolean
+        required: false
+        default: false
+      # L'en-tête de mon profil, le haut de la face Actions, la feuille « Notre cercle » et les rangées d'amis (#24050),
+      # photographiés par Roborazzi et publiés en artefact (`android-profile-screens`). Même régime que `map_photos`.
+      profile_photos:
+        description: "Photographier les profils et les rangées d'amis (artefact seulement, aucun commit)"
         type: boolean
         required: false
         default: false
@@ -234,6 +265,11 @@ jobs:
       - name: Cliquet du texte natif (épure)
         run: node --test scripts/__tests__/check-verbosity-native.test.mjs && node scripts/check-verbosity-native.mjs
 
+      # #25089 — toute lecture d'une colonne Room en enum a son repli : la liste des sites se DÉRIVE des
+      # entités `@Entity` et de leurs colonnes, aucune n'est nommée dans la garde. Pur Node, aucun SDK requis.
+      - name: Repli des colonnes Room lues en enum
+        run: node scripts/check-room-enum-column-fallback.mjs --self-test && node scripts/check-room-enum-column-fallback.mjs
+
       # #13404 — témoins du contrôle de la release minifiée (job release-r8 ci-dessous). Pur Python.
       - name: Témoins du contrôle R8
         run: python3 -m unittest discover -s apps/android/scripts/r8/tests
@@ -241,7 +277,7 @@ jobs:
   android:
     name: Android (assemble + unit tests)
     needs: i18n
-    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots
+    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos && !inputs.profile_photos
     runs-on: ubuntu-latest
     # Measured on the first green runs (2026-08-12): ~8-10 min wall clock for
     # the whole job on a cold Gradle cache — of which assembleDebug is the bulk
@@ -339,6 +375,37 @@ jobs:
           echo "Platforms published for API ${compile_sdk}:"
           sdkmanager --channel=3 --list 2>/dev/null \
             | grep -oE "platforms;android-${compile_sdk}[^ |]*" | sort -u
+      # My Kernel (#21489) : `:core:kernel` construit libkernel_opaque_ffi.so depuis packages/KernelOpaque/rust
+      # (rustup du runner, NDK préinstallé). Le cache garde les crates et les objets entre deux passes.
+      - name: Cache Rust du client OPAQUE (My Kernel)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/KernelOpaque/rust/target
+          key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
+
+      # #23866 — Robolectric télécharge À L'EXÉCUTION une image `android-all-instrumented` par niveau d'API, dans
+      # `~/.m2/repository` (MavenDependencyResolver), que setup-gradle ne garde pas : une coupure pendant ce
+      # téléchargement rougissait toutes les classes de ce niveau (≈ 619 tests sur 1 486), et relancer passait.
+      # Restauré ici, sauvé en fin de job MÊME sur tests rouges : Robolectric télécharge dans un répertoire temporaire,
+      # vérifie le SHA-512, puis déplace le jar dans le dépôt (et retire l'artefact sur échec) — un jar présent est vérifié.
+      - name: Version de Robolectric (catalogue)
+        id: robolectric
+        run: |
+          version="$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          [ -n "$version" ] || { echo "::error::version de Robolectric introuvable dans gradle/libs.versions.toml"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer les images Robolectric
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}-
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -351,6 +418,7 @@ jobs:
       # a failure below is a behavioural regression, and the routine's run log
       # needs to tell them apart without reading the raw log.
       - name: Assemble debug (./apps/android/meeshy.sh build)
+        id: assemble
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Room schema export matches the committed JSON
@@ -359,14 +427,22 @@ jobs:
       # Le kit de la planche (K00, #17335) : son verdict propre, AVANT la passe générale. Sans cette étape, un échec ailleurs
       # (Gradle arrête de planifier au premier test rouge) laisse le catalogue, ses gardes et ses instantanés sans verdict.
       # Les instantanés se COMPARENT ici (mode `verify`), ils ne s'enregistrent que par `record_snapshots`.
+      # `--continue` (#23710) : deux modules, deux verdicts ; un rouge de :sdk-ui ne doit pas taire :feature:kit.
       - name: Kit du catalogue (modèle, gardes, instantanés)
-        run: ./gradlew :sdk-ui:testDebugUnitTest --tests 'me.meeshy.ui.component.kit.*' :feature:kit:testDebugUnitTest --no-daemon
+        run: ./gradlew :sdk-ui:testDebugUnitTest --tests 'me.meeshy.ui.component.kit.*' :feature:kit:testDebugUnitTest --continue --no-daemon
 
       # Un test FIGÉ ne laisse aucune trace : Gradle n'écrit le résultat d'une classe qu'à sa fin, et le délai du job
       # annule tout d'un « The operation was canceled » sans nom (vu le 2026-11-02, #14650, quand les tests de
       # :sdk-core ont recompilé). Passé 15 min — une passe normale en prend 10 à 12 —, le chien de garde vide deux
       # fois les piles des exécuteurs de test, à 2 min d'écart : le cadre qui ne bouge pas nomme le test figé.
+      # `--continue` (#23710) : sans lui, Gradle s'arrête au premier module rouge et un lot qui touche :app,
+      # :core:model et :feature:calls payait un run de 30 à 60 min par module. Gradle sort quand même en échec
+      # si une tâche a échoué (le verdict reste rouge), et « Summarise failing tests » nomme alors TOUS les
+      # rouges. La compilation (assembleDebug, bundleRelease) ne continue pas : un défaut de build s'arrête net.
+      # Le `if` (#23710) : la passe tourne aussi quand le kit ou l'export Room ont rougi — leurs échecs gardent le
+      # job rouge, et ceux des autres modules restent visibles. Elle ne tourne pas sans compilation, ni sur annulation.
       - name: Unit tests (./apps/android/meeshy.sh test)
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         run: |
           (
             sleep 900
@@ -379,7 +455,29 @@ jobs:
               sleep 120
             done
           ) &
-          ./gradlew testDebugUnitTest --no-daemon
+          ./gradlew testDebugUnitTest --continue --no-daemon
+
+      # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
+      # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
+      - name: Empreinte des images Robolectric
+        id: robolectric-images
+        if: ${{ !cancelled() }}
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric"
+          jars="$(find "$dir" -name '*.jar' 2>/dev/null | sort || true)"
+          if [ -z "$jars" ]; then
+            echo "::warning::aucune image Robolectric dans $dir — le chemin du dépôt a-t-il changé ?"
+            exit 0
+          fi
+          echo "$jars" | sed "s|$dir/||"
+          echo "key=robolectric-${RUNNER_OS}-${{ steps.robolectric.outputs.version }}-$(echo "$jars" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Sauver les images Robolectric
+        if: ${{ !cancelled() && steps.robolectric-images.outputs.key != '' && steps.robolectric-images.outputs.key != steps.robolectric-restore.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-images.outputs.key }}
 
       # Gradle only says "There were failing tests. See the report at ..." and
       # points at an HTML file. The agents this gate exists for cannot download
@@ -434,7 +532,7 @@ jobs:
   release-r8:
     name: Release minifiée (R8 garde Retrofit et les modèles)
     needs: i18n
-    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots
+    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos && !inputs.profile_photos
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -462,6 +560,16 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      # My Kernel (#21489) : `:core:kernel` construit libkernel_opaque_ffi.so depuis packages/KernelOpaque/rust
+      # (rustup du runner, NDK préinstallé). Le cache garde les crates et les objets entre deux passes.
+      - name: Cache Rust du client OPAQUE (My Kernel)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/KernelOpaque/rust/target
+          key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -492,7 +600,7 @@ jobs:
   # Enregistrement des références d'instantanés du kit (K00). Uniquement sur demande (workflow_dispatch).
   kit-snapshots-record:
     name: Enregistrer les instantanés du kit
-    if: github.event_name == 'workflow_dispatch' && inputs.record_snapshots
+    if: github.event_name == 'workflow_dispatch' && (inputs.record_snapshots || inputs.auth_photos || inputs.map_photos || inputs.profile_photos)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -522,16 +630,155 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      # My Kernel (#21489) : `:core:kernel` construit libkernel_opaque_ffi.so depuis packages/KernelOpaque/rust
+      # (rustup du runner, NDK préinstallé). Le cache garde les crates et les objets entre deux passes.
+      - name: Cache Rust du client OPAQUE (My Kernel)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/KernelOpaque/rust/target
+          key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
+
+      # #23866 — Robolectric télécharge À L'EXÉCUTION une image `android-all-instrumented` par niveau d'API, dans
+      # `~/.m2/repository` (MavenDependencyResolver), que setup-gradle ne garde pas : une coupure pendant ce
+      # téléchargement rougissait toutes les classes de ce niveau (≈ 619 tests sur 1 486), et relancer passait.
+      # Restauré ici, sauvé en fin de job MÊME sur tests rouges : Robolectric télécharge dans un répertoire temporaire,
+      # vérifie le SHA-512, puis déplace le jar dans le dépôt (et retire l'artefact sur échec) — un jar présent est vérifié.
+      - name: Version de Robolectric (catalogue)
+        id: robolectric
+        run: |
+          version="$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          [ -n "$version" ] || { echo "::error::version de Robolectric introuvable dans gradle/libs.versions.toml"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer les images Robolectric
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}-
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
       # Le mode `record` réécrit les références ; le témoin reste vert. Seuls les témoins d'instantané tournent.
       - name: Record kit snapshots
+        if: inputs.record_snapshots
         run: ./gradlew :feature:kit:testDebugUnitTest --tests '*SnapshotTest' -Pmeeshy.kit.snapshots=record --no-daemon
 
+      # Les photos des écrans d'auth : six PNG sous build/ (jamais dans src), publiés en artefact plus bas.
+      - name: Photographier les écrans de connexion et d'inscription
+        if: ${{ !cancelled() && inputs.auth_photos }}
+        run: ./gradlew :feature:auth:testDebugUnitTest --tests '*AuthScreensPhotoTest' -Pmeeshy.auth.photos=record --no-daemon
+
+      # Les photos de la carte (#24046) : quatre PNG sous build/ (jamais dans src), publiés en artefact plus bas.
+      - name: Photographier la fiche et les rangées de zone de la carte
+        if: ${{ !cancelled() && inputs.map_photos }}
+        run: ./gradlew :feature:contacts:testDebugUnitTest --tests '*MapScreensPhotoTest' -Pmeeshy.map.photos=record --no-daemon
+
+      # Les photos des profils (#24050) : huit PNG sous build/ (jamais dans src), publiés en artefact plus bas.
+      - name: Photographier les profils et les rangées d'amis
+        if: ${{ !cancelled() && inputs.profile_photos }}
+        run: >-
+          ./gradlew
+          :feature:profile:testDebugUnitTest --tests '*ProfileScreensPhotoTest'
+          :feature:contacts:testDebugUnitTest --tests '*FriendRowPhotoTest'
+          -Pmeeshy.profile.photos=record --no-daemon
+
+      # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
+      # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
+      - name: Empreinte des images Robolectric
+        id: robolectric-images
+        if: ${{ !cancelled() }}
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric"
+          jars="$(find "$dir" -name '*.jar' 2>/dev/null | sort || true)"
+          if [ -z "$jars" ]; then
+            echo "::warning::aucune image Robolectric dans $dir — le chemin du dépôt a-t-il changé ?"
+            exit 0
+          fi
+          echo "$jars" | sed "s|$dir/||"
+          echo "key=robolectric-${RUNNER_OS}-${{ steps.robolectric.outputs.version }}-$(echo "$jars" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Sauver les images Robolectric
+        if: ${{ !cancelled() && steps.robolectric-images.outputs.key != '' && steps.robolectric-images.outputs.key != steps.robolectric-restore.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-images.outputs.key }}
+
+      # Un conteneur de session ne peut pas télécharger un artefact (stockage refusé par son proxy) : il ne lit que le
+      # JOURNAL du job. Chaque photo y est donc imprimée en base64 (lignes de 1 000 caractères), entre
+      # `PHOTO-BEGIN <fichier>` et `PHOTO-END <fichier>`, réduite en JPEG quand ImageMagick est là, brute sinon.
+      - name: Imprimer les photos dans le journal
+        if: ${{ always() && (inputs.auth_photos || inputs.map_photos || inputs.profile_photos) }}
+        run: |
+          shopt -s nullglob
+          files=(feature/auth/build/outputs/auth-photos/*.png feature/contacts/build/outputs/map-photos/*.png feature/profile/build/outputs/profile-photos/*.png feature/contacts/build/outputs/profile-photos/*.png)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::warning::aucune photo produite"
+            exit 0
+          fi
+          for f in "${files[@]}"; do
+            stem="$(basename "$f" .png)"
+            out="$RUNNER_TEMP/$stem.jpg"
+            if command -v convert > /dev/null && convert "$f" -resize '720x>' -quality 85 "$out" 2> /dev/null && [ -s "$out" ]; then
+              name="$stem.jpg"
+            else
+              out="$f"
+              name="$stem.png"
+            fi
+            echo "::group::photo $name ($(stat -c %s "$out") octets)"
+            echo "PHOTO-BEGIN $name"
+            base64 -w 1000 "$out"
+            echo "PHOTO-END $name"
+            echo "::endgroup::"
+          done
+
+      - name: Publier les photos des écrans d'auth
+        if: ${{ always() && inputs.auth_photos }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-auth-screens
+          path: |
+            apps/android/feature/auth/build/outputs/auth-photos/
+            apps/android/feature/auth/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
+      - name: Publier les photos de la carte
+        if: ${{ always() && inputs.map_photos }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-map-screens
+          path: |
+            apps/android/feature/contacts/build/outputs/map-photos/
+            apps/android/feature/contacts/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
+      - name: Publier les photos des profils
+        if: ${{ always() && inputs.profile_photos }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-profile-screens
+          path: |
+            apps/android/feature/profile/build/outputs/profile-photos/
+            apps/android/feature/contacts/build/outputs/profile-photos/
+            apps/android/feature/profile/build/reports/tests/testDebugUnitTest/
+            apps/android/feature/contacts/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
       - name: Publish recorded snapshots
-        if: always()
+        if: ${{ always() && inputs.record_snapshots }}
         uses: actions/upload-artifact@v7
         with:
           name: android-kit-snapshots
@@ -541,7 +788,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Commit recorded snapshots (branche de travail seulement)
-        if: github.ref_name != 'dev' && github.ref_name != 'main'
+        if: inputs.record_snapshots && github.ref_name != 'dev' && github.ref_name != 'main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

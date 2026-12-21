@@ -158,15 +158,18 @@ public struct NotificationRowView: View, Equatable {
         ZStack(alignment: .topTrailing) {
             switch presentation.leading {
             case .avatar:
-                MeeshyLivePresence {
-                    MeeshyAvatar(
-                        name: notification.senderName ?? notifType.rawValue,
-                        context: .notification,
-                        accentColor: notifType.accentHex,
-                        avatarURL: notification.senderAvatar,
-                        presenceState: notification.senderId.flatMap { presenceResolver?($0) },
-                        circleUserId: notification.senderId
-                    )
+                MeeshyKnownIdentity(notification.senderId) { ring in
+                    MeeshyLivePresence {
+                        MeeshyAvatar(
+                            name: notification.senderName ?? notifType.rawValue,
+                            context: .notification,
+                            accentColor: notifType.accentHex,
+                            avatarURL: notification.senderAvatar,
+                            presenceState: notification.senderId.flatMap { presenceResolver?($0) },
+                            ring: ring,
+                            circleUserId: notification.senderId
+                        )
+                    }
                 }
             case .milestone(let symbol):
                 milestoneMedallion(symbol)

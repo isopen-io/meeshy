@@ -72,7 +72,6 @@ public struct ReferenceModeMenu: View {
         ForEach(modes, id: \.self) { mode in
             Button {
                 onSelect(mode)
-                HapticFeedback.light()
             } label: {
                 Label(mode.menuLabel, systemImage: mode.symbolName)
             }

@@ -7,7 +7,7 @@ import { performEmailInvitation, type EmailInvitationOutcome } from '@/lib/api/i
 import type { FriendRequestsDeps } from '@/lib/api/friend-requests';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { success } from '@/lib/view/haptics';
+import { success, warning } from '@/lib/view/haptics';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { AFFILIATE_TINT } from '@/routes/link-families-parts';
 import { Field } from '@/routes/link-family-form';
@@ -40,14 +40,13 @@ export function AffiliateInviteSheet({
     void performEmailInvitation({ email: address, deps }).then((result) => {
       setSending(false);
       setOutcome(result);
-      if (result === 'invalid') return;
       if (result === 'sent') {
         success();
-        onAnnounce(translate(language, 'discover.invite.sent', { email: address }), 'neutral');
         onClose();
+        onAnnounce(translate(language, 'discover.invite.sent', { email: address }), 'neutral');
         return;
       }
-      onAnnounce(translate(language, FAILURE[result]), 'error');
+      warning();
     });
   }, [deps, email, language, onAnnounce, onClose, sending]);
 
@@ -71,7 +70,7 @@ export function AffiliateInviteSheet({
             label={translate(language, 'discover.invite.placeholder')}
             placeholder={translate(language, 'discover.invite.placeholder')}
             value={email}
-            error={outcome === 'invalid' ? translate(language, 'discover.invite.invalid') : null}
+            error={outcome === null || outcome === 'sent' ? null : translate(language, outcome === 'invalid' ? 'discover.invite.invalid' : FAILURE[outcome])}
             onChange={(value) => {
               setEmail(value);
               setOutcome(null);

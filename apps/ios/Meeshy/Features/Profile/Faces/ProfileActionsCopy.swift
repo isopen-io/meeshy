@@ -1,6 +1,14 @@
 import Foundation
 import MeeshySDK
 
+/// Ce que « Ma position » montre derrière son titre (#24049) : une icône et un mot — « (œil barré) Personne »,
+/// « (œil) 3 », « (masques) En pause ». La phrase entière reste à VoiceOver.
+nonisolated struct ProfilePositionStatus: Equatable, Sendable {
+    let systemImage: String
+    let text: String
+    let spoken: String
+}
+
 /// Les mots de la face Actions de ma fiche (#18869, planche `Moi-Actions`).
 nonisolated enum ProfileActionsCopy {
 
@@ -31,15 +39,25 @@ nonisolated enum ProfileActionsCopy {
         String(localized: "profile.actions.position", defaultValue: "Ma position", bundle: .main)
     }
 
-    /// Ce que ma position est, en une ligne : en pause sous le fantôme, sinon non partagée ou vue par N personnes.
-    static func positionSubtitle(recipients: Int, isGhost: Bool) -> String {
+    /// Ce que ma position est, en une icône et un mot : en pause sous le fantôme, sinon vue par personne ou par N
+    /// personnes. Les phrases dites sont celles de la carte (`locationMap.nearby.*`) ; la rangée du fantôme, juste
+    /// dessous, dit ce qu'il masque.
+    static func positionStatus(recipients: Int, isGhost: Bool, locale: Locale = .current) -> ProfilePositionStatus {
         if isGhost {
-            return String(localized: "profile.actions.position.ghost", defaultValue: "En pause — le mode fantôme te masque à tous", bundle: .main)
+            let paused = String(localized: "profile.actions.position.ghost", defaultValue: "En pause", bundle: .main)
+            let ghost = String(localized: "bloodLocation.ghost", defaultValue: "Mode fantôme", bundle: .main)
+            return ProfilePositionStatus(systemImage: "theatermasks", text: paused, spoken: "\(paused), \(ghost)")
         }
         guard recipients > 0 else {
-            return String(localized: "profile.actions.position.off", defaultValue: "Non partagée — tu n'es visible par personne", bundle: .main)
+            return ProfilePositionStatus(
+                systemImage: "eye.slash",
+                text: String(localized: "profile.actions.position.off", defaultValue: "Personne", bundle: .main),
+                spoken: String(localized: "locationMap.nearby.nobody", defaultValue: "Tu n'es visible par personne", bundle: .main)
+            )
         }
-        return String(format: String(localized: "locationMap.nearby.seenBy", defaultValue: "Visible par %lld personne(s)", bundle: .main), recipients)
+        let seenBy = String(localized: "locationMap.nearby.seenBy", defaultValue: "Visible par %lld personne(s)", bundle: .main)
+        return ProfilePositionStatus(systemImage: "eye", text: recipients.formatted(.number.locale(locale)),
+                                     spoken: String(format: seenBy, recipients))
     }
 
     /// « Partager » n'est offert qu'à une position ni partagée ni en pause : sinon la rangée mène à la carte.

@@ -154,7 +154,8 @@ struct MemberManagementSection: View {
                 accentColor: avatarColor,
                 avatarURL: participant.resolvedAvatar,
                 presenceState: PresenceManager.shared.resolvedState(userId: participant.userId, isOnline: participant.isOnline, lastActiveAt: participant.lastActiveAt),
-                ring: participant.avatarRing
+                ring: participant.avatarRing,
+                personId: participant.personId
             ) }
             .frame(width: 36, height: 36)
             .clipShape(Circle())
@@ -245,7 +246,6 @@ struct MemberManagementSection: View {
 
     private var addMemberButton: some View {
         Button {
-            HapticFeedback.light()
             showAddParticipant = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

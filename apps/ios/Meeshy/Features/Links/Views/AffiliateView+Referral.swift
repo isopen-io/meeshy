@@ -182,9 +182,11 @@ extension AffiliateView {
 
     private func referralRow(_ referral: ReferralPage.Referral) -> some View {
         MeeshyPersonRow(title: referral.name, subtitle: Self.joinedLine(referral.joinedAt), showsDivider: false) {
-            LivePresence { MeeshyAvatar(name: referral.name, context: .custom(36), avatarURL: referral.avatar,
-                         presenceState: referral.userId.flatMap { PresenceManager.shared.knownPresenceState(for: $0) },
-                         enablePulse: false, isDark: isDark) }
+            MeeshyKnownIdentity(referral.userId) { ring in
+                LivePresence { MeeshyAvatar(name: referral.name, context: .custom(36), avatarURL: referral.avatar,
+                                            presenceState: referral.userId.flatMap { PresenceManager.shared.knownPresenceState(for: $0) },
+                                            ring: ring, enablePulse: false, isDark: isDark) }
+            }
         } trailing: {
             HStack(spacing: MeeshySpacing.sm) {
                 MeeshyBadge(.label(Self.statusTitle(referral.status)), leading: .dot, surface: .tonal,
@@ -221,7 +223,6 @@ extension AffiliateView {
     }
 
     private func sayHello(to referral: ReferralPage.Referral) {
-        HapticFeedback.light()
         Task {
             guard let conversation = await viewModel.sayHello(to: referral) else { return }
             HapticFeedback.success()
@@ -268,14 +269,11 @@ extension AffiliateView {
     }
 
     private func resend(_ invitation: SentEmailInvitation) {
-        HapticFeedback.light()
         Task {
             guard await viewModel.resend(invitation) else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ReferralCopy.resendFailed)
                 return
             }
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(ReferralCopy.resent)
         }
     }

@@ -147,20 +147,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () =>
   jest.requireActual('@meeshy/shared/types/api-schemas')
 );
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    MESSAGE_EDITED: 'message:edited',
-    MESSAGE_DELETED: 'message:deleted',
-    REACTION_ADDED: 'reaction:added',
-    REACTION_REMOVED: 'reaction:removed',
-    MENTION_CREATED: 'mention:created',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 jest.mock('@meeshy/shared/utils/validation', () => {
   const { z } = require('zod');
   return {
@@ -180,6 +166,7 @@ import { MessageReadStatusService } from '../../../services/MessageReadStatusSer
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { ConflictError } from '../../../errors/custom-errors';
 import { REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
+import { namedMentionMembers } from '../../helpers/named-mention-members';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -206,7 +193,7 @@ const makePrisma = (): any => ({
   },
   participant: {
     findFirst: jest.fn().mockResolvedValue(null),
-    findMany: jest.fn().mockResolvedValue([]),
+    findMany: jest.fn().mockImplementation(async (args: unknown) => namedMentionMembers(args)),
     // #14066 — l'auteur de l'édition est un membre ACTIF : sinon il ne cite personne.
     findUnique: jest.fn().mockResolvedValue({ userId: USER_ID, isActive: true, conversationId: CONV_ID }),
   },
@@ -406,7 +393,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getEditHandler(fastify)(req, reply);
 
-      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found');
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
     });
 
     /**
@@ -431,7 +418,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getEditHandler(fastify)(req, reply);
 
-      expect(mockSendError).toHaveBeenCalledWith(reply, 410, 'Cette conversation est terminée');
+      expect(mockSendError).toHaveBeenCalledWith(reply, 410, 'Cette conversation est terminée', { code: 'CONVERSATION_CLOSED' });
       expect(prisma.message.update).not.toHaveBeenCalled();
     });
 
@@ -824,10 +811,9 @@ describe('registerMessagesAdvancedRoutes', () => {
       );
     });
 
-    // `message:edited` ne fan qu'au salon de la conversation : quelqu'un que
-    // l'\u00e9dition vient de nommer n'y est pas forc\u00e9ment. C'est `mention:created`
-    // qui porte la nouvelle \u2014 et cette route, transport d'\u00e9dition PRIMAIRE du
-    // client iOS (`PUT /messages/:id`), n'en \u00e9mettait aucun.
+    // `message:edited` ne fan qu'au salon : un membre que l'\u00e9dition vient de nommer n'y est pas
+    // forc\u00e9ment. `mention:created` porte la nouvelle \u2014 et cette route, transport d'\u00e9dition
+    // PRIMAIRE du client iOS (`PUT /messages/:id`), n'en \u00e9mettait aucun.
     it('emits mention:created to the personal room of a newly mentioned user', async () => {
       fastify.mentionService = {
         extractMentionsWithParticipants: jest.fn().mockReturnValue(['bob']),
@@ -1100,7 +1086,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getEditHandler(fastify)(req, makeReply());
 
-      expect(mockSendNotFound).toHaveBeenCalled();
+      expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       expect(mockSendInternalError).not.toHaveBeenCalled();
     });
 
@@ -1403,7 +1389,19 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getPatchHandler(fastify)(req, reply);
 
-      expect(mockSendNotFound).toHaveBeenCalled();
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
+    });
+
+    it('nomme la clôture du fil (410 CONVERSATION_CLOSED) : un client qui lit le code ne réessaie pas un geste sans issue', async () => {
+      prisma.message.findFirst.mockResolvedValue(makeExistingMessage({ conversation: { isActive: true, closedAt: new Date() } }));
+
+      const req = makeRequest({ params: { messageId: MSG_ID }, body: { content: 'Updated' } });
+      const reply = makeReply();
+
+      await getPatchHandler(fastify)(req, reply);
+
+      expect(mockSendError).toHaveBeenCalledWith(reply, 410, 'Cette conversation est terminée', { code: 'CONVERSATION_CLOSED' });
+      expect(prisma.message.update).not.toHaveBeenCalled();
     });
 
     it('returns 403 when user is not author', async () => {
@@ -1937,7 +1935,7 @@ describe('registerMessagesAdvancedRoutes', () => {
       expect(prisma.message.update).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: MSG_ID, deletedAt: null } })
       );
-      expect(mockSendNotFound).toHaveBeenCalled();
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
       expect(mockSendInternalError).not.toHaveBeenCalled();
     });
 

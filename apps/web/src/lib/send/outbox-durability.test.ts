@@ -10,6 +10,7 @@ import { memoryDeviceRecords } from './device-records';
 import { createOutboxDurability, outboxRecordKey, queuedSendsInOrder } from './outbox-durability';
 import { createOutboxStore, entriesOf } from './outbox-store';
 import { performSend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
+import { SEND_CANCELLED } from './send-cancel';
 
 /**
  * #14698 — on compose et envoie d'autres messages pendant qu'une pièce jointe
@@ -274,6 +275,21 @@ describe('#20223 — la file part dans l’ordre de COMPOSITION, et un refus loc
     await performSend({ conversationId: 'c-a', draft: { content: 'sans ses pièces', originalLanguage: 'fr' }, viewerId: 'u-viewer', deps: { ...offline, now: () => 1 } });
     const id = entriesOf(outbox.getState(), 'c-a')[0]!.message.clientMessageId;
     outbox.getState().markFailed('c-a', id, { ok: false, status: 0, error: 'Pièces jointes introuvables pour cet envoi', code: UPLOAD_PARTIAL });
+
+    await createOutboxDurability({ outbox, records: memoryDeviceRecords(), activeViewer: () => 'u-viewer', deps: () => depsOf(impl, outbox, true) }).flush();
+
+    expect(calls).toHaveLength(0);
+    expect(entriesOf(outbox.getState(), 'c-a')[0]?.delivery).toBe('failed');
+  });
+
+  test('un envoi ANNULÉ par l’utilisateur (#25141) n’est pas rejoué seul à la reconnexion', async () => {
+    const { impl, calls } = flakyFetch(0);
+    const outbox = createOutboxStore();
+    const offline = depsOf(impl, outbox, false);
+
+    await performSend({ conversationId: 'c-a', draft: { content: 'annulé', originalLanguage: 'fr' }, viewerId: 'u-viewer', deps: { ...offline, now: () => 1 } });
+    const id = entriesOf(outbox.getState(), 'c-a')[0]!.message.clientMessageId;
+    outbox.getState().markFailed('c-a', id, { ok: false, status: 0, error: 'Envoi annulé', code: SEND_CANCELLED });
 
     await createOutboxDurability({ outbox, records: memoryDeviceRecords(), activeViewer: () => 'u-viewer', deps: () => depsOf(impl, outbox, true) }).flush();
 

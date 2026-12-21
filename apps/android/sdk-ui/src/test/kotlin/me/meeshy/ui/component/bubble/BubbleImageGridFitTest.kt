@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -30,7 +31,7 @@ class BubbleImageGridFitTest {
     private fun render(containerDp: Int) {
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
-                Box(Modifier.width(containerDp.dp)) { BubbleImageGrid(images = images, onImageClick = null) }
+                Box(Modifier.width(containerDp.dp)) { BubbleImageGrid(images = images, onImageClick = null, accent = MeeshyPalette.Indigo500) }
             }
         }
         compose.waitForIdle()
@@ -51,5 +52,28 @@ class BubbleImageGridFitTest {
     fun `a wide bubble keeps the 252 dp grid`() {
         render(320)
         assertThat(bounds(1).right.value).isWithin(1f).of(252f)
+    }
+
+    private fun renderSolo(image: BubbleImage) {
+        compose.setContent {
+            MeeshyTheme(darkTheme = false) {
+                Box(Modifier.width(320.dp)) { BubbleImageGrid(images = listOf(image), onImageClick = null, accent = MeeshyPalette.Indigo500) }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `a solo photo follows its own ratio, a portrait capped at 1,6 times the width`() {
+        renderSolo(BubbleImage(attachmentId = "p", url = "https://cdn/p.jpg", alt = "solo", width = 1000, height = 4000))
+        val box = compose.onNodeWithContentDescription("solo").getUnclippedBoundsInRoot()
+        assertThat(box.height.value).isWithin(1f).of(403.2f)
+    }
+
+    @Test
+    fun `a solo photo without dimensions keeps the iOS fallback height of 240`() {
+        renderSolo(BubbleImage(attachmentId = "p", url = "https://cdn/p.jpg", alt = "solo"))
+        val box = compose.onNodeWithContentDescription("solo").getUnclippedBoundsInRoot()
+        assertThat(box.height.value).isWithin(1f).of(240f)
     }
 }

@@ -200,7 +200,7 @@ export function resolveMediaAlt(params: {
  * une forme que la passerelle ne respecte pas (même détour que
  * `decodeAttachment`, `api/decode.ts`).
  */
-const transcriptionTextOf = (
+export const transcriptionTextOf = (
   transcription: NonNullable<Attachment['transcription']> | null | undefined,
 ): string | undefined => {
   // DURCI en `=== null` (défaut bloquant, revue #5805) : `decodeAttachment`

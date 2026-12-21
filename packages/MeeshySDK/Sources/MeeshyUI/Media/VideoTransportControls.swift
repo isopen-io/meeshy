@@ -172,7 +172,6 @@ public struct VideoTransportControls: View {
     private func skipButton(systemName: String, seconds: Double) -> some View {
         Button {
             manager.skip(seconds: seconds)
-            HapticFeedback.light()
         } label: {
             // Glyphe figé : contrôle circulaire de taille fixe (52pt).
             // Glass appliqué APRÈS le sizing (règle AdaptiveGlass).
@@ -190,7 +189,6 @@ public struct VideoTransportControls: View {
     private var playPauseButton: some View {
         Button {
             manager.togglePlayPause()
-            HapticFeedback.light()
         } label: {
             Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: MeeshyIconSize.xxxl, weight: .bold))
@@ -249,7 +247,6 @@ public struct VideoTransportControls: View {
     private var muteButton: some View {
         Button {
             manager.isMuted.toggle()
-            HapticFeedback.light()
         } label: {
             Image(systemName: manager.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.system(size: MeeshyIconSize.sm, weight: .semibold))
@@ -311,7 +308,6 @@ public struct VideoTransportControls: View {
     private var railMuteButton: some View {
         Button {
             manager.isMuted.toggle()
-            HapticFeedback.light()
         } label: {
             FullscreenChromeDisc(
                 systemImage: manager.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",

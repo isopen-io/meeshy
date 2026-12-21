@@ -251,6 +251,56 @@ final class ProfileInCommonTests: XCTestCase {
 
         XCTAssertTrue(source.fetchCalls.isEmpty)
     }
+
+    // MARK: - Toute la liste (#25225)
+
+    private func videoPage(_ ids: [String], next: String?) -> UserInCommon {
+        UserInCommon(id: "leo", media: InCommonMediaPart(
+            access: .open, counts: [.video: 30], items: ids.map { media($0, .video) },
+            pagination: InCommonMediaPage(limit: ids.count, hasMore: next != nil, nextCursor: next)))
+    }
+
+    func test_loadMore_appendsTheNextPageOfTheKindByItsCursor() async {
+        let source = StubInCommonLoading()
+        source.cached = .fresh([leoInCommon()], age: 1)
+        let model = ProfileInCommonModel()
+        await model.open(userId: "leo", using: source)
+        source.served = .success(videoPage(["v1", "v2"], next: "v2"))
+        await model.select(.video, userId: "leo", using: source)
+        source.servedMore = .success(videoPage(["v3", "v2", "v4"], next: nil))
+
+        await model.loadMore(.video, userId: "leo", using: source)
+
+        let digest = model.digest(conversations: 6)
+        XCTAssertEqual(source.moreCalls.map(\.cursor), ["v2"])
+        XCTAssertEqual(digest.map { model.media(of: .video, in: $0).map(\.id) }, ["v1", "v2", "v3", "v4"])
+    }
+
+    func test_loadMore_theLastPageIsNeverAskedTwice() async {
+        let source = StubInCommonLoading()
+        source.cached = .fresh([leoInCommon()], age: 1)
+        let model = ProfileInCommonModel()
+        await model.open(userId: "leo", using: source)
+        source.served = .success(videoPage(["v1"], next: nil))
+        await model.select(.video, userId: "leo", using: source)
+
+        await model.loadMore(.video, userId: "leo", using: source)
+
+        XCTAssertTrue(source.moreCalls.isEmpty)
+    }
+
+    func test_loadMore_onTheFirstPageAsksTheKindsOwnFirstPage() async {
+        let source = StubInCommonLoading()
+        source.cached = .fresh([leoInCommon()], age: 1)
+        let model = ProfileInCommonModel()
+        await model.open(userId: "leo", using: source)
+        source.served = .success(videoPage(["v1", "v2"], next: "v2"))
+
+        await model.loadMore(.video, userId: "leo", using: source)
+
+        XCTAssertEqual(source.fetchCalls.map { $0.kind }, [.video])
+        XCTAssertTrue(source.moreCalls.isEmpty)
+    }
 }
 
 @MainActor
@@ -261,6 +311,8 @@ private final class StubInCommonLoading: ProfileInCommonLoading {
     var served: Result<UserInCommon, Error> = .failure(StubFailure())
     private(set) var fetchCalls: [(userId: String, kind: InCommonMediaKind?)] = []
     private(set) var stored: [UserInCommon] = []
+    var servedMore: Result<UserInCommon, Error> = .failure(StubFailure())
+    private(set) var moreCalls: [(kind: InCommonMediaKind, cursor: String)] = []
 
     func cachedInCommon(with userId: String) async -> CacheResult<[UserInCommon]> { cached }
 
@@ -271,5 +323,10 @@ private final class StubInCommonLoading: ProfileInCommonLoading {
 
     func storeInCommon(_ inCommon: UserInCommon) async {
         stored.append(inCommon)
+    }
+
+    func fetchInCommonMedia(with userId: String, kind: InCommonMediaKind, cursor: String) async throws -> UserInCommon {
+        moreCalls.append((kind, cursor))
+        return try servedMore.get()
     }
 }

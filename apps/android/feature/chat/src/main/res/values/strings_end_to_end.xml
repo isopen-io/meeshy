@@ -4,4 +4,5 @@
     <string name="chat_menu_e2ee_signals_notice">React, pin and delete for everyone: not on this device yet.</string>
     <string name="chat_menu_e2ee_signals_notice_alone">End-to-end encrypted: react, pin and delete for everyone, not on this device yet.</string>
     <string name="chat_e2ee_send_not_sent">Encrypted message not sent: your text is back in the field</string>
+    <string name="chat_e2ee_gesture_not_sent">Action not sent: check your connection and try again</string>
 </resources>

@@ -75,7 +75,7 @@ jest.mock('../../../services/TrackingLinkService', () => ({
 
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
-    shouldShowReadReceipts: jest.fn().mockResolvedValue(true),
+    readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn().mockResolvedValue(true),
   })),
 }));
 

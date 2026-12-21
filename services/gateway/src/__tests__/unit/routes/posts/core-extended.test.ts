@@ -30,6 +30,14 @@ const mockDeletePost = jest.fn<any>().mockResolvedValue({
   id: '507f1f77bcf86cd799439022', authorId: '507f1f77bcf86cd799439011', type: 'POST', visibility: 'PUBLIC',
 });
 
+// Qui l'auteur a le droit de nommer est la loi de `postMentionReach`, gardée
+// par `postMentionReach-24657.test.ts` : ce double Prisma ne la modélise pas.
+jest.mock('../../../../services/posts/postMentionReach', () => ({
+  reachablePostMentions: jest.fn(async (_prisma: unknown, params: { candidateIds: readonly string[] }) =>
+    new Set(params.candidateIds)
+  ),
+}));
+
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     createPost: (...args: any[]) => mockCreatePost(...args),

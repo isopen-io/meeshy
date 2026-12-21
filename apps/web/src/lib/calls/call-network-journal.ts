@@ -44,7 +44,7 @@ const isLevel = one<ConnectionQualityLevel>({ excellent: true, good: true, fair:
 const isReason = one<CallEndReason>({ local: true, remote: true, rejected: true, missed: true, connectionLost: true, failed: true, busy: true, permission: true, removed: true });
 const isLink = one<CallMember['link']>({ ringing: true, waiting: true, connecting: true, connected: true, reconnecting: true });
 const isStage = one<SurvivalStage>({ sending: true, frozen: true, suspended: true });
-const isProfile = one<DataProfile>({ wifi: true, cellular: true, economy: true });
+const isProfile = one<DataProfile>({ wifi: true, cellular: true, economy: true, degraded: true });
 const isPath = one<MediaPath>({ direct: true, relay: true });
 const isLivePhase = one<Exclude<JournalPhase, 'ended'>>({ connecting: true, connected: true, reconnecting: true });
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);

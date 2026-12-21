@@ -7,7 +7,7 @@
         { "catalog": "app", "iosKey": "location.title", "status": "adopted" },
         { "catalog": "app", "iosKey": "location.search-placeholder", "status": "adopted" },
         { "catalog": "app", "iosKey": "location.settings.open", "status": "adopted" },
-        { "catalog": "app", "iosKey": "location.recenter", "status": "adopted" },
+        { "androidName": "location_recenter", "status": "android-only" },
         { "catalog": "app", "iosKey": "location.geocoding", "status": "adopted" },
         { "catalog": "app", "iosKey": "location.move-prompt", "status": "adopted" },
         { "catalog": "app", "iosKey": "location.unknown", "status": "adopted" },

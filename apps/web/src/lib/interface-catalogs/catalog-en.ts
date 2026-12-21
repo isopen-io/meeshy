@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import enComposerAttach from './catalog-en-composer-attach';
+import enComposerLine from './catalog-en-composer-line';
 import enIdentity from './catalog-en-identity';
 import enMediaHub from './catalog-en-media-hub';
 import enMediaViewer from './catalog-en-media-viewer';
@@ -32,6 +33,7 @@ import enShellLabels from './catalog-en-shell-labels';
 import enStudioChrome from './catalog-en-studio-chrome';
 import enEphemeral from './catalog-en-ephemeral';
 import enWriteRestriction from './catalog-en-write-restriction';
+import enDailyLimit from './catalog-en-daily-limit';
 import enConversationCard from './catalog-en-conversation-card';
 import enContentCard from './catalog-en-content-card';
 import enContentOrigin from './catalog-en-content-origin';
@@ -616,7 +618,6 @@ const en = {
   'discover.connection.blocked': 'Blocked',
   'discover.connection.acceptLabel': 'Accept the request from {name}',
   'discover.connection.rejectLabel': 'Decline the request from {name}',
-  'discover.requests.cancel': 'Cancel',
   'discover.blocked.unblock': 'Unblock',
   'discover.blocked.unblockLabel': 'Unblock {name}',
   'discover.blocked.confirm.title': 'Unblock?',
@@ -885,6 +886,9 @@ const en = {
   'story.action.views': 'Views',
   'story.action.share': 'Send',
   'story.action.save': 'Save',
+  'story.action.bookmark': 'Bookmark',
+  'story.viewer.fullscreen.enter': 'Full screen',
+  'story.viewer.fullscreen.exit': 'Exit full screen',
   'story.action.comments': 'Comments',
   'story.action.translations': 'Translations',
   'story.language.bar': 'Available languages',
@@ -981,9 +985,8 @@ const en = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...enComposerAttach,
-  'composer.viewOnce.activate': 'Enable view-once mode',
+  ...enComposerLine,
   'composer.viewOnce.active': 'View-once mode active',
-  'composer.viewOnce.label': 'View once',
   'conversation.composer.fold': 'Collapse the message bar',
   'conversation.composer.unfold': 'Show the message bar',
   'composer.protection.ephemeral.state': 'Ephemeral mode active',
@@ -1005,6 +1008,11 @@ const en = {
   'send.failure.offline': 'network unavailable',
   'send.failure.timeout': 'the server did not respond',
   'send.failure.uploadPartial': 'an attachment could not be uploaded',
+  'send.failure.cancelled': 'sending cancelled',
+  'transfer.upload.cancel': 'Cancel sending',
+  'transfer.download.label': 'Saving',
+  'transfer.download.cancel': 'Cancel saving',
+  'media.viewer.save_cancelled': 'Saving cancelled',
   'send.failure.newcomerSlowMode': 'welcome! new accounts can send one message every 30 s — try again in {seconds} s',
   'send.failure.newcomerSlowMode.soon': 'welcome! new accounts can send one message every 30 s — try again in a moment',
   'send.failure.sessionExpired': 'session expired — sign in again',
@@ -1071,6 +1079,7 @@ const en = {
   ...enStudioChrome,
   ...enEphemeral,
   ...enWriteRestriction,
+  ...enDailyLimit,
   ...enGallery,
   ...enMessageCard,
   ...enConversationCard,

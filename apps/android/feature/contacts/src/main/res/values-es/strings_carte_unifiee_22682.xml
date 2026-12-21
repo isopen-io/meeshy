@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hors ligne, l'épingle dit l'âge de sa position ; au-delà de 30 personnes, les voisines se regroupent (#22682). -->
+<resources>
+    <string name="map_pin_last_known">última ubicación conocida</string>
+    <string name="map_pin_stamp_just_now">ahora mismo</string>
+    <string name="map_pin_stamp_minutes">hace %1$d min</string>
+    <string name="map_pin_stamp_at">a las %1$s</string>
+    <string name="map_group_label">%1$d personas aquí</string>
+    <string name="map_group_zoom">Acerca el mapa</string>
+</resources>

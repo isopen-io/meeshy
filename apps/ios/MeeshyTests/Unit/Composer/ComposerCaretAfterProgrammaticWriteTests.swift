@@ -34,6 +34,7 @@ final class ComposerCaretAfterProgrammaticWriteTests: XCTestCase {
                 onCancelRecording: {},
                 externalIsRecording: false,
                 externalRecordingDuration: 0,
+                addPanelSeed: .open,
                 injectedEmoji: $host.emoji
             )
             .frame(width: 402)

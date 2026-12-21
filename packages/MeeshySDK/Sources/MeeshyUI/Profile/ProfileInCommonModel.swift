@@ -9,6 +9,21 @@ public protocol ProfileInCommonLoading: AnyObject {
     func cachedInCommon(with userId: String) async -> CacheResult<[UserInCommon]>
     func fetchInCommon(with userId: String, mediaKind: InCommonMediaKind?) async throws -> UserInCommon
     func storeInCommon(_ inCommon: UserInCommon) async
+    /// La copie de cette image est-elle déjà sur l'iPhone (#25225) ? L'app y répond par la loi de ses bulles. La
+    /// question coûte un `stat` : elle se pose HORS du fil principal, d'où une sonde `@Sendable` (#25254).
+    nonisolated var imageOnDeviceProbe: @Sendable (String) -> Bool { get }
+    /// La page suivante des médias d'un type, après `cursor` (#25225).
+    func fetchInCommonMedia(with userId: String, kind: InCommonMediaKind, cursor: String) async throws -> UserInCommon
+}
+
+public extension ProfileInCommonLoading {
+    /// Sans source qui pagine, la liste s'arrête à ce qui est servi.
+    func fetchInCommonMedia(with userId: String, kind: InCommonMediaKind, cursor: String) async throws -> UserInCommon {
+        throw CancellationError()
+    }
+
+    /// Une image est-elle déjà sur l'appareil, sous cette adresse ? Sans réponse de l'app : non, et la tuile charge.
+    nonisolated var imageOnDeviceProbe: @Sendable (String) -> Bool { { _ in false } }
 }
 
 /// Aucune source : la fiche s'en passe (aperçus, témoins, passerelle injoignable au premier lancement).
@@ -38,6 +53,9 @@ final class ProfileInCommonModel: ObservableObject {
     @Published private(set) var pagesByKind: [InCommonMediaKind: [InCommonMedia]] = [:]
 
     private var loadedUserId: String?
+    /// La suite de chaque type : absente ⇒ aucune page après (ou la première page du type n'est pas encore venue).
+    private var cursorByKind: [InCommonMediaKind: String] = [:]
+    private var loadingMore: Set<InCommonMediaKind> = []
 
     func open(userId: String, using source: any ProfileInCommonLoading) async {
         forgetAnotherPerson(userId)
@@ -90,9 +108,39 @@ final class ProfileInCommonModel: ObservableObject {
             let served = try await source.fetchInCommon(with: userId, mediaKind: kind)
             guard loadedUserId == userId else { return }
             pagesByKind[kind] = (served.media?.shownItems ?? []).filter { $0.mediaKind == kind }
+            cursorByKind[kind] = Self.nextCursor(of: served)
         } catch {
             return
         }
+    }
+
+    /// La fin de la liste approche : la page suivante du type s'ajoute, UNE demande à la fois, jamais après la dernière.
+    func loadMore(_ kind: InCommonMediaKind, userId: String, using source: any ProfileInCommonLoading) async {
+        guard !loadingMore.contains(kind), let media = inCommon?.media else { return }
+        guard let page = pagesByKind[kind] else {
+            loadingMore.insert(kind)
+            await select(kind, userId: userId, using: source)
+            loadingMore.remove(kind)
+            return
+        }
+        guard page.count < (media.countsByKind[kind] ?? 0), let cursor = cursorByKind[kind] else { return }
+        loadingMore.insert(kind)
+        defer { loadingMore.remove(kind) }
+        do {
+            let served = try await source.fetchInCommonMedia(with: userId, kind: kind, cursor: cursor)
+            guard loadedUserId == userId else { return }
+            let known = Set(page.map(\.id))
+            let fresh = (served.media?.shownItems ?? []).filter { $0.mediaKind == kind && !known.contains($0.id) }
+            pagesByKind[kind] = page + fresh
+            cursorByKind[kind] = Self.nextCursor(of: served)
+        } catch {
+            return
+        }
+    }
+
+    private static func nextCursor(of served: UserInCommon) -> String? {
+        guard let page = served.media?.pagination, page.hasMore == true else { return nil }
+        return page.nextCursor
     }
 
     private func forgetAnotherPerson(_ userId: String) {
@@ -101,10 +149,12 @@ final class ProfileInCommonModel: ObservableObject {
         inCommon = nil
         filter = nil
         pagesByKind = [:]
+        cursorByKind = [:]
     }
 
     private func show(_ value: UserInCommon) {
         inCommon = value
         pagesByKind = [:]
+        cursorByKind = [:]
     }
 }

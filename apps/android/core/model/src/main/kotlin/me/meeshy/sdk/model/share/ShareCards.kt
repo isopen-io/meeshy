@@ -32,16 +32,16 @@ object ShareCards {
 
     /**
      * [messageText] : la phrase déjà composée avec [PostShareLink.webLink] (« 🔗 Publication de X : lien », la forme de la
-     * story), sinon le lien seul.
+     * story), sinon le lien seul — l'adresse canonique d'un post, `/post/<id>` (#22422).
      */
     fun post(postId: String, title: String, authorId: String? = null, imageUrl: String? = null, messageText: String = PostShareLink.webLink(postId)) = ShareCard(
         kind = ShareCardKind.POST, contentId = postId, title = title, url = PostShareLink.webLink(postId),
         messageText = messageText, imageUrl = imageUrl, authorId = authorId,
     )
 
-    /** [messageText] : « 🔗 Réel de X : lien », sinon le lien seul. */
-    fun reel(reelId: String, title: String, authorId: String? = null, imageUrl: String? = null, messageText: String = PostShareLink.webLink(reelId)) = ShareCard(
-        kind = ShareCardKind.REEL, contentId = reelId, title = title, url = PostShareLink.webLink(reelId),
+    /** [messageText] : « 🔗 Réel de X : lien », sinon le lien seul — l'adresse canonique d'un réel, `/reel/<id>` (#22422). */
+    fun reel(reelId: String, title: String, authorId: String? = null, imageUrl: String? = null, messageText: String = PostShareLink.webLink(reelId, PostType.REEL)) = ShareCard(
+        kind = ShareCardKind.REEL, contentId = reelId, title = title, url = PostShareLink.webLink(reelId, PostType.REEL),
         messageText = messageText, imageUrl = imageUrl, authorId = authorId,
     )
 

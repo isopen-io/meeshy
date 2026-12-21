@@ -10,7 +10,8 @@ import {
   type StudioPage,
   type StudioUploadState,
 } from '@/lib/stories/studio-page';
-import { studioPlaceRefusal, withPage, withPlacedWhileAnimated, type StudioDraft } from '@/lib/stories/studio';
+import { currentStudioPage, studioPlaceRefusal, withPage, withPlacedWhileAnimated, type StudioDraft } from '@/lib/stories/studio';
+import { studioAddPlan } from '@/lib/stories/studio-add';
 import { studioImportPlan } from '@/lib/stories/studio-import';
 import type { StudioPlaceRefusalNotice } from '@/routes/story-compose-footer';
 import { measureAspectRatio, measureDurationMs } from '@/routes/story-compose-measure';
@@ -35,7 +36,8 @@ export function revokePageMedia(page: StudioPage): void {
  * (#8533, budget de taille) : la porte d'un fichier, inchangée, et l'import
  * multiple de la porte du fond (`studioImportPlan`), qui ouvre une scène par
  * média en UN pas d'historique puis mesure et monte chacun sur SA page, par le
- * même chemin qu'un fichier seul.
+ * même chemin qu'un fichier seul. Et ce que le panneau « Ajouter » remet
+ * (#23033), rangé par `studioAddPlan`.
  */
 export function studioPlacer({
   latest,
@@ -123,6 +125,12 @@ export function studioPlacer({
       if (only !== undefined) place('visual', only);
       return only === undefined ? [] : [{ pageId: latest.current.currentPage, file: only }];
     }
+    return importScenes(files);
+  }
+
+  /** Les médias rangés en scènes par `studioImportPlan`, même UN seul : une
+   * page qui a déjà un fond n'est jamais écrasée, il ouvre la sienne. */
+  function importScenes(files: readonly File[]): readonly { readonly pageId: string; readonly file: File }[] {
     const plan = studioImportPlan(latest.current, files, language);
     refuse(plan.refused === null ? null : { door: 'visual', reason: plan.refused.reason, count: plan.refused.count });
     if (plan.placements.length === 0) return [];
@@ -132,5 +140,17 @@ export function studioPlacer({
     return plan.placements;
   }
 
-  return { place, importMedia };
+  /** « AJOUTER » (#23033) — ce que le panneau remet se POSE, rien ne s'écrase
+   * (`studioAddPlan`) : le calque et le son sur la scène COURANTE d'abord,
+   * puis les scènes neuves, et le refus en dernier pour qu'il reste dit. */
+  function add(files: readonly File[]) {
+    const scene = currentStudioPage(latest.current);
+    const plan = studioAddPlan({ background: scene.background !== null, overlay: scene.overlay !== null, takesSound: !retouching }, files);
+    if (plan.overlay !== null) place('overlay', plan.overlay);
+    if (plan.sound !== null) place('sound', plan.sound);
+    if (plan.scenes.length > 0) importScenes(plan.scenes);
+    if (plan.refused > 0) refuse({ door: 'visual', reason: 'door', count: plan.refused });
+  }
+
+  return { place, importMedia, add };
 }

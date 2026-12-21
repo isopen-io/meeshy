@@ -259,7 +259,7 @@ const monte = () => {
       getLatestMessageSummary: jest.fn(),
     },
     privacyPreferencesService: {
-      shouldShowReadReceipts: jest.fn(async () => false),
+      readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn(async () => false),
       getPreferencesForUsers: jest.fn(async () => new Map()),
     },
   } as unknown as MessageHandlerDependencies;

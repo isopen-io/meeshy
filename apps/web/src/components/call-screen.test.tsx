@@ -9,6 +9,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { callActions } from '@/lib/calls/call-actions';
 import { callChromeStore } from '@/lib/calls/call-chrome-store';
+import { callSignalingStore } from '@/lib/calls/call-signaling';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
@@ -16,6 +17,15 @@ import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
 import { CallModePending, CallScreen, loadColdCallViews } from './call-screen';
 import { ThreadCallButton } from './thread-call-button';
 import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
+
+const signalingAvant = callSignalingStore.getState();
+const recordingAvant = callRecordingStore.getState();
+const chromeAvant = callChromeStore.getState();
+afterAll(() => {
+  callSignalingStore.setState(signalingAvant);
+  callRecordingStore.setState(recordingAvant);
+  callChromeStore.setState(chromeAvant);
+});
 
 /* Les rangées d'actions et les rails du duo vivent dans leurs chunks (`call-control-actions.tsx`, `call-rails.tsx`) : un premier rendu en amorce le chargement, et les témoins lisent ensuite l'écran comme l'utilisateur, le chunk arrivé. */
 beforeAll(async () => {
@@ -140,6 +150,18 @@ describe('CallScreen', () => {
     expect(screen({ members: { 'u-peer': member({ micMuted: true }) } })).toContain('data-call-pill="peer-muted"');
   });
 
+  test('#24129 — une pastille d’état est une ICÔNE nommée : son texte devient son nom accessible, rien ne s’écrit à l’écran', () => {
+    const html = screen({ micMuted: true, quality: { level: 'poor', packetLoss: 12, rtt: 600, jitter: 80, audioKbps: 20, videoKbps: 0, survival: 'sending' }, members: { 'u-peer': member({ micMuted: true }) } });
+    for (const [pill, label] of [['mic-muted', 'Micro coupé'], ['peer-muted', 'Contact en sourdine'], ['weak-network', 'Connexion instable']] as const) {
+      const tag = html.match(new RegExp(`<span[^>]*data-call-pill="${pill}"[^>]*>([\\s\\S]*?)</span>`));
+      const opening = tag?.[0] ?? '';
+      expect({ pill, tag: opening.includes(`aria-label="${label}"`) && opening.includes('role="img"') && opening.includes(`title="${label}"`) }).toEqual({ pill, tag: true });
+      const inner = tag?.[1] ?? '';
+      expect({ pill, inside: inner.replace(/<svg[\s\S]*?<\/svg>/g, '') }).toEqual({ pill, inside: '' });
+      expect(inner).toContain('<svg');
+    }
+  });
+
   test('l’écran est un dialogue nommé', () => {
     expect(screen()).toContain('role="dialog"');
   });
@@ -240,7 +262,7 @@ describe('CallScreen — partage d’écran (#8063)', () => {
     const html = screen({ media: 'audio', cameraOn: false, members: { 'u-peer': member({ screenSharing: true, cameraOn: false }) }, remoteStreams: { 'u-peer': liveVideo } }, false);
     expect(html).toContain('data-call-shared-screen=""');
     expect(html).toContain('object-fit:contain');
-    expect(html).toContain('Amina Diallo partage son écran');
+    expect(html).toContain('Écran de Amina Diallo');
   });
 });
 
@@ -272,6 +294,28 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     };
     return { host, find, press, rerender, done };
   };
+
+  test('#24129 — socket perdue appel établi : l’icône « Serveur déconnecté » paraît et s’annonce ; socket revenue, elle part', () => {
+    const view = mount({ members: { 'u-peer': member() } });
+    expect(view.find('[data-call-pill="signaling-degraded"]')).toBeNull();
+    act(() => callSignalingStore.setState({ connected: false }));
+    const icon = view.find('[data-call-pill="signaling-degraded"]');
+    expect(icon?.getAttribute('aria-label')).toBe('Serveur déconnecté');
+    expect(icon?.textContent).toBe('');
+    expect(view.find('[data-call-signaling-announce]')?.textContent).toBe('Serveur déconnecté');
+    act(() => callSignalingStore.setState({ connected: true }));
+    expect(view.find('[data-call-pill="signaling-degraded"]')).toBeNull();
+    expect(view.find('[data-call-signaling-announce]')?.textContent).toBe('');
+    view.done();
+  });
+
+  test('#24129 — socket perdue hors appel établi (sonnerie) : rien', () => {
+    const view = mount({ phase: { kind: 'outgoing' }, direction: 'outgoing' });
+    act(() => callSignalingStore.setState({ connected: false }));
+    expect(view.find('[data-call-pill="signaling-degraded"]')).toBeNull();
+    act(() => callSignalingStore.setState({ connected: true }));
+    view.done();
+  });
 
   const peers = { 'u-peer': member(), 'u-b': member({ userId: 'u-b', name: 'Bintou' }) };
 
@@ -1368,7 +1412,7 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
     const stack = view.find('[data-call-banner-stack]');
     expect(stack?.children[0]?.hasAttribute('data-call-screen-share-banner')).toBe(true);
     expect(stack?.children[1]?.hasAttribute('data-call-capture-slot')).toBe(true);
-    expect(stack?.textContent).toContain('Vous partagez votre écran');
+    expect(stack?.textContent).toContain('Écran partagé');
     expect(view.find('[data-call-pill="screen-sharing"]')).toBeNull();
     view.done();
   });
@@ -1380,15 +1424,15 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
     view.done();
   });
 
-  test('activer le son de l’aperçu fait taire la sonnerie ; le couper ne la relance pas (#8627)', () => {
+  test('activer puis couper le son de l’aperçu : le moteur apprend chaque bascule, que l’appelant lira (#8627, #8796)', () => {
     const original = callActions.hearPreview;
-    const heard: number[] = [];
-    callActions.hearPreview = () => void heard.push(1);
+    const heard: boolean[] = [];
+    callActions.hearPreview = (audible) => void heard.push(audible);
     const view = mount(ringing('video', previewStream(['video', 'audio'])));
     view.press('[data-call-preview-sound]');
-    expect(heard).toHaveLength(1);
+    expect(heard).toEqual([true]);
     view.press('[data-call-preview-sound]');
-    expect(heard).toHaveLength(1);
+    expect(heard).toEqual([true, false]);
     view.done();
     callActions.hearPreview = original;
   });
@@ -1405,10 +1449,31 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
     expect(html).not.toContain('data-call-preview');
   });
 
-  test('l’appelant lit que l’appelé le voit, ou peut l’entendre en vocal', () => {
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', previewed: true })).toContain('Amina Diallo vous voit avant de décrocher');
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'audio', previewed: true })).toContain('Amina Diallo peut vous entendre avant de décrocher');
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', previewed: false })).not.toContain('avant de décrocher');
+  test('les boutons de l’aperçu consenti vivent avec les contrôles, comme le micro et la caméra d’iOS à côté des effets (#8796)', () => {
+    const html = screen({ phase: { kind: 'outgoing' }, media: 'video', cameraOn: true });
+    const controls = html.slice(html.indexOf('data-call-controls'));
+    expect(controls).toContain('data-call-preview-mic');
+    expect(controls).toContain('data-call-preview-camera');
+    expect(html.indexOf('data-call-preview-consent')).toBeGreaterThan(html.indexOf('data-call-controls'));
+    expect(screen({ phase: { kind: 'connected' }, media: 'video', cameraOn: true })).not.toContain('data-call-preview-consent');
+    expect(screen({ phase: { kind: 'outgoing' }, isGroup: true })).not.toContain('data-call-preview-consent');
+  });
+
+  test('l’appelant lit que l’appelé le voit, ou l’entend quand il a activé le son (#8796)', () => {
+    const chip = (over: Partial<ActiveCall>): string | null => /data-call-previewed="">([^<]*)</.exec(screen({ phase: { kind: 'outgoing' }, ...over }))?.[1] ?? null;
+    const both = { sendsAudio: true, sendsVideo: true };
+    expect(chip({ media: 'video', cameraOn: true, previewed: true })).toBe('Amina Diallo vous voit avant de décrocher');
+    expect(chip({ media: 'audio', previewed: true, previewConsent: both })).toBeNull();
+    expect(chip({ media: 'audio', previewed: true, previewHeard: true, previewConsent: both })).toBe('Amina Diallo vous entend avant de décrocher');
+    expect(chip({ media: 'video', cameraOn: true, previewed: true, previewHeard: true, previewConsent: both })).toBe('Amina Diallo vous entend et vous voit avant de décrocher');
+    expect(chip({ media: 'audio', previewed: true })).toBeNull();
+    expect(chip({ media: 'video', previewed: false })).toBeNull();
+  });
+
+  test('l’appelant qui attend lit pourquoi, sous « En attente du correspondant… » (#24240, `CallOutgoingStatus.hint`)', () => {
+    expect(screen({ phase: { kind: 'outgoing' }, waitedLong: true })).toContain('Le correspondant n’a pas encore répondu.');
+    expect(screen({ phase: { kind: 'outgoing' } })).not.toContain('pas encore répondu');
+    expect(screen({ phase: { kind: 'outgoing' }, waitedLong: true, members: { 'u-peer': member({ link: 'connecting' }) } })).not.toContain('pas encore répondu');
   });
 });
 

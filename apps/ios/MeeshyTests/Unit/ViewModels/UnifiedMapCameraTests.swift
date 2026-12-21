@@ -32,6 +32,58 @@ final class UnifiedMapCameraTests: XCTestCase {
 
     // MARK: - Le cadrage d'ouverture, par entrée
 
+    // MARK: - La réserve du bas se mesure sur la carte réelle (#22231), le vol se tait sous « Réduire les animations »
+
+    func test_clearance_measuredCard_reservesItsShareOfTheMap() {
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 300, mapHeight: 600), 0.5, accuracy: 0.0001)
+    }
+
+    func test_clearance_tallCard_staysCappedSoTheMapRemains() {
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 900, mapHeight: 600), UnifiedMapCamera.maximumClearance)
+        XCTAssertLessThan(UnifiedMapCamera.maximumClearance, 1)
+    }
+
+    func test_clearance_notYetMeasured_fallsBackToTheFixedShare() {
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 0, mapHeight: 600), UnifiedMapCamera.selfCardClearance)
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 300, mapHeight: 0), UnifiedMapCamera.selfCardClearance)
+    }
+
+    func test_personChosen_reduceMotion_flightIsNotAnimated() {
+        var camera = UnifiedMapCamera()
+
+        camera.personChosen(flight(to: paris, token: 1), reduceMotion: true)
+
+        XCTAssertEqual(camera.focus?.animated, false)
+    }
+
+    func test_grouped_framesEveryMemberOfTheGroup() {
+        var camera = UnifiedMapCamera()
+
+        camera.grouped([paris, lyon], reduceMotion: false)
+
+        let region = camera.focus?.region
+        XCTAssertNotNil(region)
+        XCTAssertLessThan(region.map { abs($0.centerLatitude - (paris.latitude + lyon.latitude) / 2) } ?? 1, 0.01)
+        XCTAssertGreaterThanOrEqual(region?.latitudeDelta ?? 0, abs(paris.latitude - lyon.latitude))
+        XCTAssertEqual(camera.focus?.animated, true)
+    }
+
+    func test_grouped_reduceMotion_landsWithoutFlying() {
+        var camera = UnifiedMapCamera()
+
+        camera.grouped([paris, lyon], reduceMotion: true)
+
+        XCTAssertEqual(camera.focus?.animated, false)
+    }
+
+    func test_personChosen_motionAllowed_flightIsAnimated() {
+        var camera = UnifiedMapCamera()
+
+        camera.personChosen(flight(to: paris, token: 1), reduceMotion: false)
+
+        XCTAssertEqual(camera.focus?.animated, true)
+    }
+
     func test_settle_placeOpening_framesTheCenter_notMyPeople() {
         let camera = settled(.place(RouteCoordinate(latitude: lyon.latitude, longitude: lyon.longitude)),
                              me: paris, people: [dakar])
@@ -167,5 +219,44 @@ final class UnifiedMapCameraTests: XCTestCase {
         camera.settle(opening: .people, me: paris, people: [dakar], peopleAreSettled: true)
 
         assertCentered(camera, on: paris)
+    }
+
+    // MARK: - Le balayage des fiches amène la carte sur la personne, élastique (#24116)
+
+    func test_personChosen_springyFlight_springs_unlessMotionIsReduced() {
+        let springy = LocationMapFocus(region: flight(to: lyon, token: 1).region, token: 1, springs: true)
+        var camera = UnifiedMapCamera()
+        var calm = UnifiedMapCamera()
+
+        camera.personChosen(springy)
+        calm.personChosen(springy, reduceMotion: true)
+
+        XCTAssertEqual(camera.focus?.springs, true)
+        XCTAssertEqual(calm.focus?.springs, false, "« Réduire les animations » pose la carte sans ressort")
+        XCTAssertEqual(calm.focus?.animated, false)
+    }
+
+    func test_personChosen_ordinaryFlight_doesNotSpring() {
+        var camera = UnifiedMapCamera()
+
+        camera.personChosen(flight(to: lyon, token: 1))
+
+        XCTAssertEqual(camera.focus?.springs, false)
+    }
+
+    func test_located_bySwipingBackToMyCard_springs() {
+        var camera = UnifiedMapCamera()
+
+        camera.located(paris, springs: true)
+
+        assertCentered(camera, on: paris)
+        XCTAssertEqual(camera.focus?.springs, true)
+    }
+
+    func test_focusMotion_firstFramingNeverAnimates_aSpringOnlyWhenAsked() {
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: true, springs: true, isFirst: true), .none)
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: false, springs: true, isFirst: false), .none)
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: true, springs: false, isFirst: false), .standard)
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: true, springs: true, isFirst: false), .spring)
     }
 }

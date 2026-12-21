@@ -9,7 +9,7 @@ import { sessionStore } from '@/lib/api/session';
 import { draftStore } from '@/lib/send/draft-store';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { findCardPost } from '@/lib/api/card-caches';
-import { gestureIsOn } from '@/lib/api/feed-gestures';
+import { gestureIsOn, postGestureRefusalText } from '@/lib/api/feed-gestures';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { InteractionAction } from '@/lib/api/social-events-v2-types';
 import { interactionOf, negativeOf } from '@/lib/telemetry/card-context';
@@ -157,7 +157,7 @@ export function usePostGesture(options?: {
     (postId: string, kind: PostToggleKind) => {
       const turningOn = !gestureIsOn(findCardPost(appQueryClient, postId), kind);
       void postGestureAction(postId, kind).then((result) => {
-        if (!result.ok) announce(translate(currentInterfaceLanguage(), result.message), 'error');
+        if (!result.ok) announce(postGestureRefusalText(currentInterfaceLanguage(), result), 'error');
         else if (result.notice !== undefined) announce(translate(currentInterfaceLanguage(), result.notice), toneOfNotice(result.notice));
         if (result.ok && result.notice === undefined) readingTelemetry.recordV2(interactionOf(postId, toggleActionOf(kind, turningOn)));
       });

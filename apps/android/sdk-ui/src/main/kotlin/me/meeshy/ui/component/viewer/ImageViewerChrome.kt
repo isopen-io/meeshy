@@ -25,9 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BrokenImage
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,25 +48,21 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import coil.compose.AsyncImage
 import me.meeshy.sdk.model.MediaCaptionRule
-import me.meeshy.sdk.model.fullscreen.FullscreenChromeSymbol
 import me.meeshy.ui.R
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.fullscreenTappable
 import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.FullscreenCloseButton
-import me.meeshy.ui.component.fullscreen.icon
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -89,17 +82,15 @@ private val CAPTION_MAX_EXPANDED_HEIGHT = 220.dp
 
 /**
  * La barre haute du plein écran : la croix au début (disque de verre du kit), puis à la fin ce que
- * l'hôte y pose ([trailing] : le son d'une page vidéo) et le menu ⋯ des sorties. Pas de compteur « n / N » : la pellicule du bas montre la position.
+ * l'hôte y pose ([trailing] : le son d'une page vidéo) et le ⋯ quand un [menu] est offert — son menu se pose dans la
+ * visionneuse ([ImageViewerMenuHost]). Pas de compteur « n / N » : la pellicule du bas montre la position.
  */
 @Composable
 internal fun ImageViewerTopBar(
     onClose: () -> Unit,
-    exits: List<ImageViewerExit>,
+    menu: ImageViewerMenu?,
     isBusy: Boolean,
-    onExit: (ImageViewerExit) -> Unit,
     modifier: Modifier = Modifier,
-    menuOpen: Boolean = false,
-    onMenuOpenChange: ((Boolean) -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -115,72 +106,7 @@ internal fun ImageViewerTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             trailing()
-            if (exits.isNotEmpty()) {
-                if (onMenuOpenChange != null) {
-                    ImageViewerMoreMenuContent(exits, isBusy, onExit, menuOpen, onMenuOpenChange)
-                } else {
-                    ImageViewerMoreMenu(exits = exits, isBusy = isBusy, onExit = onExit)
-                }
-            }
-        }
-    }
-}
-
-/**
- * Le menu ⋯ des sorties — miroir de `FullscreenMoreMenu` : Enregistrer, puis « Partager hors de
- * Meeshy » ; la vidéo plein écran le partage. Pendant une sortie, le disque porte un anneau et s'annonce « Enregistrement… ».
- */
-@Composable
-internal fun ImageViewerMoreMenu(
-    exits: List<ImageViewerExit>,
-    isBusy: Boolean,
-    onExit: (ImageViewerExit) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    ImageViewerMoreMenuContent(exits, isBusy, onExit, expanded) { expanded = it }
-}
-
-/** Le menu ⋯ dont l'ouverture est portée par l'hôte : le bouton et l'appui long de la page l'ouvrent. */
-@Composable
-internal fun ImageViewerMoreMenuContent(
-    exits: List<ImageViewerExit>,
-    isBusy: Boolean,
-    onExit: (ImageViewerExit) -> Unit,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-) {
-    val savingLabel = stringResource(R.string.viewer_saving)
-    Box {
-        FullscreenChromeButton(
-            icon = FullscreenChromeSymbol.More.icon,
-            label = stringResource(R.string.viewer_more),
-            onClick = { if (!isBusy) onExpandedChange(true) },
-            modifier = Modifier.semantics { if (isBusy) stateDescription = savingLabel },
-        )
-        if (isBusy) {
-            CircularProgressIndicator(
-                color = MeeshyPalette.White,
-                strokeWidth = 2.dp,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(FullscreenChromeDimens.discDiameter),
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
-            exits.forEach { exit ->
-                val (label, symbol) = when (exit) {
-                    ImageViewerExit.Save -> stringResource(R.string.viewer_save) to FullscreenChromeSymbol.Save
-                    ImageViewerExit.Share -> stringResource(R.string.viewer_share_outside) to FullscreenChromeSymbol.Share
-                }
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    leadingIcon = { Icon(symbol.icon, contentDescription = null) },
-                    onClick = {
-                        onExpandedChange(false)
-                        onExit(exit)
-                    },
-                )
-            }
+            if (menu != null) ImageViewerMoreButton(menu = menu, isBusy = isBusy)
         }
     }
 }

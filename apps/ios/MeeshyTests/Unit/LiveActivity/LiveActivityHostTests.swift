@@ -121,6 +121,39 @@ final class LiveActivityHostTests: XCTestCase {
         XCTAssertEqual(backend.calls, ["areEnabled", "request:1", "openActivities", "end:old:nil"])
     }
 
+    // MARK: - Les jetons de poussée (#24881)
+
+    func test_pushTokens_ofTheRunningActivity_reachOnPushToken_withItsId() async throws {
+        let (host, backend) = makeSUT()
+        var received: [String] = []
+        host.onPushToken = { id, token in received.append("\(id):\(token.map { String(format: "%02x", $0) }.joined())") }
+
+        host.start(1)
+        await host.waitForPendingWork()
+        let handle = try XCTUnwrap(backend.handles.first)
+        handle.emitToken(Data([0xAB, 0x01]))
+        handle.emitToken(Data([0xCD]))
+        try await waitUntil { received.count == 2 }
+
+        XCTAssertEqual(received, ["a1:ab01", "a1:cd"], "le premier jeton puis sa rotation, dans l'ordre")
+    }
+
+    func test_aTokenArrivingAfterTheEnd_neverReachesOnPushToken() async throws {
+        let (host, backend) = makeSUT()
+        var received: [Data] = []
+        host.onPushToken = { _, token in received.append(token) }
+
+        host.start(1)
+        await host.waitForPendingWork()
+        let handle = try XCTUnwrap(backend.handles.first)
+        host.end(2, dismissAfter: 0)
+        await host.waitForPendingWork()
+        handle.emitToken(Data([0x01]))
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertEqual(received, [], "le jeton d'une activité fermée ne doit jamais partir vers la passerelle")
+    }
+
     // MARK: - Une seule frontière ActivityKit
 
     func test_onlyTheBackendNamesActivityKitAPIs() throws {
@@ -232,11 +265,18 @@ nonisolated final class FakeLiveActivityHandle: LiveActivityHandle, @unchecked S
     private let backend: FakeLiveActivityBackend
     private let closures: AsyncStream<Void>
     private let continuation: AsyncStream<Void>.Continuation
+    let pushTokens: AsyncStream<Data>
+    private let tokens: AsyncStream<Data>.Continuation
 
     init(id: String, backend: FakeLiveActivityBackend) {
         self.id = id
         self.backend = backend
         (closures, continuation) = AsyncStream<Void>.makeStream()
+        (pushTokens, tokens) = AsyncStream<Data>.makeStream()
+    }
+
+    func emitToken(_ token: Data) {
+        tokens.yield(token)
     }
 
     func closeFromOutside() {

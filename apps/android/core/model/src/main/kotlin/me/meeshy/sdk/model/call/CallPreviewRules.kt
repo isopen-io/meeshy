@@ -89,5 +89,17 @@ object CallPreviewIce {
         "stun:stun.cloudflare.com:3478",
     ).map { SocketIceServer(urls = listOf(it)) }
 
+    /**
+     * LE site unique du repli (iOS `IceServer.defaultServers`) : l'aperçu ET l'appel y passent. Une liste vide ouvrirait
+     * un pair sans aucun serveur le temps que `call:request-ice-servers` revienne ; elle part sur les STUN publics.
+     */
     fun orDefault(known: List<SocketIceServer>): List<SocketIceServer> = known.ifEmpty { DEFAULT_SERVERS }
+
+    /** iOS `IceServer.hasTURNURL` : au moins une adresse `turn:` ou `turns:`. */
+    fun hasTurn(servers: List<SocketIceServer>): Boolean =
+        servers.any { server -> server.urls.any { it.startsWith("turn:", ignoreCase = true) || it.startsWith("turns:", ignoreCase = true) } }
+
+    /** iOS `P2PWebRTCClient` : le journal de faute d'une config sans relais TURN (derrière un NAT symétrique l'appel ne passe pas) ; `null` quand un relais est là. */
+    fun turnFault(servers: List<SocketIceServer>): String? =
+        if (hasTurn(servers)) null else "ICE config without TURN (${servers.size} server(s)): a symmetric NAT will not connect"
 }

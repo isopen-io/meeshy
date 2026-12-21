@@ -44,6 +44,38 @@ final class RelationSocketEventsTests: XCTestCase {
         XCTAssertEqual(SocketEvent.relationRitualStarted.rawValue, "relation:ritual-started")
         XCTAssertEqual(SocketEvent.relationRitualProgress.rawValue, "relation:ritual-progress")
         XCTAssertEqual(SocketEvent.relationRitualCompleted.rawValue, "relation:ritual-completed")
+        XCTAssertEqual(SocketEvent.relationSettingsChanged.rawValue, "relation:settings-changed")
+    }
+
+    // MARK: - relation:settings-changed (#19397, #22123)
+
+    func test_settingsChangedIsDeliveredDecoded_withItsFamily() async {
+        let registrar = installed()
+        let user = "u-\(UUID().uuidString)"
+        _ = await firstValue(of: RelationEvents.settingsChanged, where: { $0.userId == user && $0.scope == .phoneReachability }) {
+            registrar.deliver("relation:settings-changed", [
+                "userId": user, "scope": "phone-reachability", "at": "2026-12-06T01:00:00.000Z",
+            ])
+        }
+    }
+
+    func test_settingsChanged_anUnknownFamilyDecodesAndConcernsNoSheet() async {
+        let registrar = installed()
+        let user = "u-\(UUID().uuidString)"
+        _ = await firstValue(of: RelationEvents.settingsChanged, where: { $0.userId == user && $0.scope == nil }) {
+            registrar.deliver("relation:settings-changed", ["userId": user, "scope": "future-family"])
+        }
+        let event = RelationSettingsChangedEvent(userId: user, scope: nil, at: nil)
+        XCTAssertFalse(event.concerns(userId: user, scope: .person))
+        XCTAssertFalse(event.concerns(userId: user, scope: .battery))
+    }
+
+    func test_settingsChanged_concernsOnlyThatPersonAndThatFamily() {
+        let event = RelationSettingsChangedEvent(userId: "bob", scope: .battery, at: nil)
+        XCTAssertTrue(event.concerns(userId: "bob", scope: .battery))
+        XCTAssertFalse(event.concerns(userId: "bob", scope: .person))
+        XCTAssertFalse(event.concerns(userId: "alice", scope: .battery))
+        XCTAssertFalse(RelationSettingsChangedEvent(userId: "", scope: .battery, at: nil).concerns(userId: "", scope: .battery))
     }
 
     func test_levelRaisedIsDeliveredDecoded() async {

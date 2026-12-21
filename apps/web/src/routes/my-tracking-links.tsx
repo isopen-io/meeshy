@@ -118,7 +118,7 @@ export default function MyTrackingLinksScreen() {
   const totals = summary.data ?? null;
   const body =
     links === null ? (
-      <li>{list.isError ? <LinksLoadError language={language} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} />}</li>
+      <li>{list.isError ? <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} />}</li>
     ) : links.length === 0 ? (
       <li>
         <FamilyEmpty

@@ -88,6 +88,19 @@ enum GameNavigationMap {
         .progressionRules(rule: nil, section: nil, concept: .concept(concept))
     }
 
+    /// « Comment ça marche » d'une page dédiée (#18426, miroir de `regle` des pages web #22003) : l'entrée du concept
+    /// dont elle est la sous-page ; les Réglages, qui ne sont la sous-page d'aucun concept, ouvrent la section des règles.
+    static func rulesEntry(of page: GamePage) -> Route {
+        guard let concept = concept(owning: page) else { return .progressionRules(rule: nil, section: .regles) }
+        return rulesEntry(of: concept)
+    }
+
+    /// « Comment ça marche » d'une section du hub ; `nil` pour les Badges, qui mènent déjà à leur section du carnet par
+    /// « Comprendre les badges » (`badgesGuide`).
+    static func rulesEntry(of section: ProgressionSection) -> Route? {
+        section == .badges ? nil : rulesEntry(of: concept(owning: section))
+    }
+
     /// Ce qu'un lien « Aller plus loin » d'une fiche ouvre : sa sous-page.
     static func route(for link: ProgressionConceptLink) -> Route {
         switch link {

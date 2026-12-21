@@ -52,7 +52,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * #13790 — dans une conversation chiffrée de bout en bout, réagir, épingler et supprimer pour tous n'ont AUCUN effet : ni
+ * #13790 — dans une conversation chiffrée de bout en bout que cet appareil ne sait PAS sceller, réagir, épingler et supprimer pour tous n'ont AUCUN effet : ni
  * puce optimiste, ni ligne d'outbox, ni réveil de l'envoi. Défense en profondeur sous le menu : la bulle, la feuille « qui a
  * réagi » et le sélecteur d'emoji passent tous par le ViewModel. « Supprimer pour moi », lui, reste : il ne quitte pas l'appareil.
  */

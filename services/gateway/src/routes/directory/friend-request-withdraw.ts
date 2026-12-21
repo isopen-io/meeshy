@@ -17,7 +17,7 @@ import { refuserEnSilence, type DemandeARepondre } from './friend-request-answer
 import type { Resultat } from './friend-request-parties';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
 import { captureBatteryBefore, refreshBatteryAfter } from '../../services/battery/batteryDeps';
-import { captureSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
+import { captureSharedLocationBefore, forgetSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { rejudgeTogetherAfter } from '../../services/together/togetherDeps';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { capturePresenceBefore, livePresenceOf, refreshPresenceAfter } from '../../services/relations/presenceAfterDrop';
@@ -89,6 +89,8 @@ async function rompreLien(
   await refreshNowPlayingAfter(ecoute, { userA: demande.senderId, userB: demande.receiverId, before: ecouteAvant });
   // #14147 — et la batterie.
   await refreshBatteryAfter(batterie, { userA: demande.senderId, userB: demande.receiverId, before: batterieAvant });
+  // #24979 — chacun oublie d'abord ce qu'il connaissait de la position de l'autre.
+  await forgetSharedLocationBefore(position, { actorId: acteurId, otherId: autre });
   // #16980 — et la position partagée, sous Ami.
   await refreshSharedLocationAfter(position, { userA: demande.senderId, userB: demande.receiverId, before: positionAvant });
   // #17012 — le lien rompu : la séance « ensemble » de la paire est rejugée.

@@ -165,7 +165,6 @@ struct VoiceProfileWizardView: View {
                 }
 
                 Button {
-                    HapticFeedback.medium()
                     viewModel.proceedToAgeVerification()
                 } label: {
                     HStack(spacing: MeeshySpacing.sm) {
@@ -232,7 +231,6 @@ struct VoiceProfileWizardView: View {
                 .padding(.horizontal, MeeshySpacing.xl)
 
             Button {
-                HapticFeedback.medium()
                 Task { await viewModel.grantConsent() }
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {

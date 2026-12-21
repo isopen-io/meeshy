@@ -83,3 +83,48 @@ plusieurs sessions en parallèle).
   les runs de poussée ; un vert planifié teste pourtant l'arbre ENTIER et serait
   une base légitime. L'ignorer est sûr (plus de zones tournent), donc c'est un
   suivi, pas un défaut.
+
+## Et une éviction se LIT, depuis #23802
+
+Ce document explique pourquoi les évictions sont fréquentes. Il manquait la
+moitié qui les rend lisibles : jusqu'au 2026-12-13, un run évincé faisait rendre
+à l'agrégateur `Verdict CI` la phrase
+
+```
+Verdict : rouge — build, glory-frames, test, test-gateway-coverage, …
+```
+
+alors qu'aucune assertion n'avait échoué — les six jobs nommés étaient
+`cancelled`, et le run lui-même concluait `cancelled`. GitHub enregistrant
+`conclusion: failure`, ce faux rouge était **indiscernable d'un vrai** pour la
+liste des checks d'une PR comme pour la notification qui réveille une session
+d'agent (« CI check failed — investigate the failure »).
+
+`scripts/ci/needs-verdict.mjs` rend désormais **trois** sorties :
+
+| cas | sortie | code |
+|---|---|---|
+| au moins un `failure` | `ROUGE`, nommant les seuls fautifs | 1 |
+| `cancelled` / inconnu seuls | `INCOMPLET`, disant que ces noms ne sont pas des fautifs | 3 |
+| que du vert | vert | 0 |
+
+**Le fail-closed ne bouge pas** : les deux cas non verts gardent un code de
+sortie non nul, parce qu'un agrégateur qui verdirait sur `cancelled` laisserait
+fusionner en annulant des jobs. Seul le vocabulaire change — et l'**ordre** est
+gelé par un témoin : un `failure` à côté d'une annulation reste ROUGE, sans quoi
+une éviction masquerait un vrai échec.
+
+Deux limites, écrites plutôt que promises :
+
+- **Le script ne sait pas POURQUOI un job a été annulé.** `needs` ne porte pas
+  l'âge du run, et le discriminant d'une vraie famine reste
+  `run_started_at - created_at` qui GRANDIT (§ « Le problème, mesuré », et
+  `tasks/lessons/2026-11-15-un-run-annule-n-est-ni-un-verdict-ni-une-panne.md`).
+  D'où le mot « annulé » et jamais « évincé ».
+- **La CONCLUSION du check reste `failure`.** GitHub la dérive du statut de
+  sortie du job ; aucun code ne fait conclure un job `cancelled`. La distinction
+  vit donc dans le message, pas dans la pastille.
+
+**Conséquence opérationnelle à connaître** : annuler soi-même un run devenu
+caduc — ce que la contention mesurée ici rend raisonnable — posait jusqu'ici un
+check rouge sur la PR. C'est désormais un `INCOMPLET` qui le dit.

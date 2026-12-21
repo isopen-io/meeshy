@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:community": {
+      "resDir": "feature/community/src/main/res",
+      "entries": [
+        {
+          "androidName": "community_members_remove_confirm_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "community_members_remove_confirm_body",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

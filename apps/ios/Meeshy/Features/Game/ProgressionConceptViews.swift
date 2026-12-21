@@ -206,6 +206,20 @@ struct GameStaggeredEntrance: ViewModifier {
     }
 }
 
+// MARK: - « Comment ça marche »
+
+/// LA PORTE VERS LE CARNET DES RÈGLES (#18422, #18426) — la même ligne partout où le Jeu renvoie à son explication :
+/// la première page, la fiche d'un concept et chaque page dédiée. Une vue montre l'instant ; son explication se lit
+/// dans le carnet, ouvert à la place que la vue désigne. Même mot, même pictogramme, même cible de 44 pt.
+struct GameRulesDoor: View {
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        ProgressionConceptRow(title: GameText.doorRules, symbol: "questionmark.circle", identifier: identifier, action: action)
+    }
+}
+
 // MARK: - Une ligne simple
 
 /// Une entrée qui n'est pas un concept — carnet, règles, réglages, sous-page d'une fiche : un

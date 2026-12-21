@@ -55,6 +55,8 @@ import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.scene.SceneObjectNumbers
 import me.meeshy.sdk.model.scene.SceneLookRecipe
 import me.meeshy.sdk.model.scene.StoryBackgroundObjectTransform
+import me.meeshy.sdk.model.story.StoryBookmarkState
+import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.story.StoryViewerContentRules
 import me.meeshy.sdk.model.story.StoryRepostFailure
@@ -104,6 +106,14 @@ class StoryViewerViewModel @Inject constructor(
     private val requestedStoryId: String? = savedStateHandle.get<String>(STORY_ID_ARG)?.takeIf { it.isNotBlank() }
 
     /**
+     * Une story republiée, nommée AVEC son auteur, a sa fiche pour repli ; ouverte par son seul id (lien, lien suivi,
+     * notification), le lecteur garde la main et dit « indisponible » (#19364).
+     */
+    private val fallsBackToPostDetail: Boolean = requestedStoryId != null && userId.isNotBlank()
+
+    private val requestedStory = StoryViewerRequestedStory(storyRepository, postRepository)
+
+    /**
      * L'intention d'entrée (feuille à ouvrir d'office, commentaire ciblé), posée par la route ; consommée une fois par
      * [consumeEntryIntent]. Sans auteur nommé (ouverture par l'id de la story), la lecture reste sur son groupe.
      */
@@ -118,11 +128,12 @@ class StoryViewerViewModel @Inject constructor(
 
     private var playback: StoryPlayback = StoryPlayback(groups = emptyList())
 
-    /** Pause de l'appui long — portée par [emit] tant que la story n'a pas repris. */
-    private var isHoldPaused = false
+    /** La pause et sa cause (appui long, double toucher, système, moment de jeu) — portée par [emit]. */
+    private var pause = StoryReaderPause()
+    private val _isHoldPaused = MutableStateFlow(false)
 
-    /** Une célébration du jeu recouvre l'écran : la story se fige dessous (iOS `isGameMomentShown`). */
-    private var isGameMomentShown = false
+    /** La pause vient d'un APPUI LONG : la seule qui masque le chrome (#21966, iOS `isHoldPaused`). */
+    val isHoldPaused: StateFlow<Boolean> = _isHoldPaused.asStateFlow()
 
     /** Son coupé pour toute la session de lecture — porté par [emit]. */
     private var isMuted = false
@@ -136,10 +147,14 @@ class StoryViewerViewModel @Inject constructor(
     val toasts: Flow<FeedbackToastRequest> = toastChannel.receiveAsFlow()
 
     /** Optimistic reaction state per slide id, seeded lazily from the slide's count. */
-    private val reactionStates = mutableMapOf<String, StoryReactionState>()
+    private val reactionStates = StoryReactionBook { rawItems[it]?.currentUserReactions }
 
     /** Raw items by slide id — needed to re-resolve text when the language override changes. */
     private val rawItems = mutableMapOf<String, StoryItem>()
+
+    /** Le marque-page de la story à l'écran (#22636), servi puis optimiste, remis à la file durable. */
+    private val bookmarks = StoryViewerBookmarks(viewModelScope) { id, on -> postRepository.setBookmarked(id, on) }
+    val bookmark: StateFlow<StoryBookmarkState> = bookmarks.state
 
     /** Ephemeral "Exploration" override, keyed to the slide it was chosen on. */
     private val languageController = StoryLanguageController { clock.nowMillis() }
@@ -196,14 +211,12 @@ class StoryViewerViewModel @Inject constructor(
         observeStoryDeletions()
         observeStoryUpdates()
         observeGameMoment()
+        bookmarks.follow(socialSocket.postBookmarked)
     }
 
     private fun observeGameMoment() {
         viewModelScope.launch {
-            gameMoment.isPresented.collect {
-                isGameMomentShown = it
-                _state.update { state -> state.copy(isPaused = isHoldPaused || it) }
-            }
+            gameMoment.isPresented.collect { applyPause(pause.withGameMoment(it)) }
         }
     }
 
@@ -223,13 +236,11 @@ class StoryViewerViewModel @Inject constructor(
         viewModelScope.launch {
             socialSocket.storyUpdated.collectEachSafely { event ->
                 val storyId = event.story.id
-                val existingSlide = playback.groups.firstNotNullOfOrNull { group ->
-                    group.slides.firstOrNull { it.id == storyId }
-                } ?: return@collectEachSafely
+                val existingSlide = slideNamed(storyId) ?: return@collectEachSafely
                 val prefs = sessionRepository.currentUser.value ?: EmptyContentPreferences
                 val newSlide = event.story.toStoryItem().let { item -> rawItems[item.id] = item; projector.project(item, existingSlide.accentHex, prefs) }
                 playback = playback.replacingSlide(newSlide)
-                if (event.engagementReset == true) reactionStates.remove(storyId)
+                if (event.engagementReset == true) reactionStates.forget(storyId)
                 emit()
             }
         }
@@ -251,7 +262,7 @@ class StoryViewerViewModel @Inject constructor(
                 if (next == playback) return@collectEachSafely
                 playback = next
                 rawItems.remove(event.storyId)
-                reactionStates.remove(event.storyId)
+                reactionStates.forget(event.storyId)
                 emit()
             }
         }
@@ -298,21 +309,12 @@ class StoryViewerViewModel @Inject constructor(
     }
 
     private fun onReactionDelta(storyId: String, emoji: String, delta: Int, actorId: String) {
-        val current = seededReactionState(storyId) ?: return
         val isOwn = actorId == sessionRepository.currentUserId
-        val next = current.applyDelta(emoji, delta, isOwn)
-        if (next == current) return
-        reactionStates[storyId] = next
-        emit()
+        if (reactionStates.applied(storyId, slideNamed(storyId), emoji, delta, isOwn)) emit()
     }
 
-    private fun seededReactionState(storyId: String): StoryReactionState? {
-        reactionStates[storyId]?.let { return it }
-        val slide = playback.groups.firstNotNullOfOrNull { group ->
-            group.slides.firstOrNull { it.id == storyId }
-        } ?: return null
-        return StoryReactionState(count = slide.reactionCount)
-    }
+    private fun slideNamed(id: String): StorySlideView? =
+        playback.groups.firstNotNullOfOrNull { group -> group.slides.firstOrNull { it.id == id } }
 
     /**
      * Ouvre la lecture sur l'auteur demandé, cache d'abord (iOS
@@ -321,32 +323,48 @@ class StoryViewerViewModel @Inject constructor(
      * l'auteur y manque. Introuvable des deux côtés ⇒ [StoryViewerUiState.loadFailed]
      * (Réessayer / Fermer), jamais la story d'un autre auteur, jamais une fermeture seule.
      *
-     * Une story PRÉCISE demandée ([requestedStoryId], une story republiée) que ni le cache ni le réseau ne portent vivante
-     * (expirée, supprimée, auteur absent) n'est pas un échec de chargement : [StoryViewerUiState.missingStoryId] laisse
-     * l'écran ouvrir la fiche du post, comme avant.
+     * Une story PRÉCISE demandée ([requestedStoryId]) que l'appareil tient déjà hors du plateau s'ouvre aussi
+     * sans réseau ([StoryViewerRequestedStory.held]). Que ni le cache ni le réseau ne la portent vivante (expirée,
+     * supprimée, hors audience, réseau coupé), son auteur nommé (une story republiée) laisse l'écran ouvrir la
+     * fiche du post ([StoryViewerUiState.missingStoryId]) ; ouverte par son seul id, le lecteur reste et montre
+     * son état « indisponible » ([StoryViewerUiState.loadFailed] : Réessayer / Fermer).
      */
     private fun load() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, loadFailed = false) }
             val selfId = sessionRepository.currentUserId
-            if (startFrom(viewedLedger.reinjected(attempt { storyRepository.cachedStories() }, selfId))) return@launch
+            if (startFrom(viewedLedger.reinjected(attempt { storyRepository.cachedStories() }, selfId)) ||
+                startFrom(requestedStoryId?.let { requestedStory.held(it) })
+            ) {
+                completeShownStory()
+                return@launch
+            }
             val network = attempt { (storyRepository.list() as? NetworkResult.Success)?.data }
             if (startFrom(viewedLedger.reinjected(network, selfId))) return@launch
-            if (startFrom(attempt { fetchRequestedStory() })) return@launch
+            if (startFrom(requestedStoryId?.let { requestedStory.fetched(it) })) return@launch
             _state.update {
-                if (requestedStoryId != null) it.copy(isLoading = false, missingStoryId = requestedStoryId)
+                if (fallsBackToPostDetail) it.copy(isLoading = false, missingStoryId = requestedStoryId)
                 else it.copy(isLoading = false, loadFailed = true)
             }
         }
     }
 
     /**
-     * Le plateau ignore ce groupe : on ne retélécharge pas tout le plateau, on demande la story nommée seule (iOS
-     * `fetchStoryPost`). Sans story nommée, ou si la passerelle la refuse, rien — le lecteur dit « introuvable ».
+     * La story affichée — NOMMÉE (carte reçue, republication, lien, recherche) ou première de l'anneau d'un auteur
+     * (#22635) — s'est ouverte depuis le plateau en cache : sa relecture par id lui rend ce que le cache ignorait
+     * (#22630) — ses j'aime, MON j'aime, ses vues, ses republications —, sans spinner et sans toucher à la slide à
+     * l'écran ([StoryRequestedCompletion]). Un geste posé entre-temps, ou encore dans la file d'envoi
+     * ([PostRepository.revalidatedPost]), garde son état local ; hors ligne, le plateau reste ce qu'on montre.
      */
-    private suspend fun fetchRequestedStory(): List<ApiPost>? {
-        val id = requestedStoryId ?: return null
-        return (postRepository.getPost(id) as? NetworkResult.Success)?.data?.let(::listOf)
+    private suspend fun completeShownStory() {
+        val id = requestedStoryId ?: playback.currentSlide?.id ?: return
+        val gestureBefore = reactionStates[id]
+        val served = attempt { (postRepository.revalidatedPost(id) as? NetworkResult.Success)?.data } ?: return
+        val (refreshed, slide) = StoryRequestedCompletion.completed(rawItems[id], slideNamed(id), served) ?: return
+        rawItems[id] = refreshed
+        playback = playback.replacingSlide(slide)
+        if (reactionStates[id] == gestureBefore) reactionStates.forget(id)
+        emit()
     }
 
     /** Relance l'ouverture après un échec (bouton Réessayer du repli). */
@@ -354,16 +372,6 @@ class StoryViewerViewModel @Inject constructor(
         if (!_state.value.loadFailed) return
         load()
     }
-
-    /** Une lecture qui échoue (cache illisible, réseau, projection) vaut « rien en main ». */
-    private inline fun <T> attempt(block: () -> T?): T? =
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
 
     /**
      * Les stories expirées d'un AUTRE auteur ne se rejouent pas (la barre les a déjà
@@ -401,11 +409,20 @@ class StoryViewerViewModel @Inject constructor(
     /** Le groupe d'auteur à [index] (l'interlude d'identité annonce le voisin), `null` hors bornes. */
     fun groupAt(index: Int): StoryGroupSlides? = playback.groups.getOrNull(index)
 
-    /** Appui long : la story se fige (iOS `explicitPause`). */
-    fun pauseByHold() {
-        if (playback.currentSlide == null || _state.value.isPaused) return
-        isHoldPaused = true
-        _state.update { it.copy(isPaused = true) }
+    /** Appui long : la story se fige et le chrome s'efface (iOS `explicitPause` + `isHoldPaused`). */
+    fun pauseByHold() = pauseBy(StoryReaderPause.Cause.LongPress)
+
+    /** Une interruption qui se dénoue en pause : la story reste figée, le chrome ne bouge pas. */
+    fun pauseBySystem() = pauseBy(StoryReaderPause.Cause.System)
+
+    private fun pauseBy(cause: StoryReaderPause.Cause) {
+        if (playback.currentSlide != null) applyPause(pause.paused(cause))
+    }
+
+    private fun applyPause(next: StoryReaderPause) {
+        pause = next
+        _isHoldPaused.value = next.hidesChrome
+        _state.update { it.copy(isPaused = next.isPaused) }
     }
 
     /**
@@ -414,7 +431,7 @@ class StoryViewerViewModel @Inject constructor(
      * relâchement, lui, ne reprend jamais (c'est le toucher suivant qui le fait, sans naviguer).
      */
     fun toggleByHold() {
-        if (isHoldPaused) resume() else pauseByHold()
+        if (pause.isUserPaused) resume() else pauseByHold()
     }
 
     /**
@@ -424,30 +441,27 @@ class StoryViewerViewModel @Inject constructor(
      */
     fun onCanvasTap(zone: StoryTapZone) {
         if (zone == StoryTapZone.Center) return
-        if (isHoldPaused) {
+        if (pause.isUserPaused) {
             resume()
             return
         }
         if (zone == StoryTapZone.Previous) back() else advance()
     }
 
-    /** Double toucher dans la bande centrale : bascule pause / lecture, sans naviguer. */
+    /** Double toucher dans la bande centrale : bascule pause / lecture, sans naviguer ni masquer le chrome. */
     fun onCanvasDoubleTap() {
-        if (isHoldPaused) resume() else pauseByHold()
+        if (pause.isUserPaused) resume() else pauseBy(StoryReaderPause.Cause.DoubleTap)
     }
 
-    /** Vrai tant qu'un appui long a figé la story (iOS `isLongPressPaused`). */
-    val isHeldPaused: Boolean get() = isHoldPaused
+    /** Vrai tant que l'utilisateur a figé la story, par quelque geste que ce soit (iOS `isLongPressPaused`). */
+    val isUserPaused: Boolean get() = pause.isUserPaused
 
-    /** Le toucher de reprise : relance une story figée par un appui long, sans naviguer. */
+    /** Le toucher de reprise : relance une story figée par l'utilisateur, sans naviguer. */
     fun resumeFromTouch() {
-        if (isHoldPaused) resume()
+        if (pause.isUserPaused) resume()
     }
 
-    private fun resume() {
-        isHoldPaused = false
-        _state.update { it.copy(isPaused = false) }
-    }
+    private fun resume() = applyPause(pause.resumed())
 
     /** Coupe ou rétablit le son de toutes les pistes de la session (iOS `StoryGlobalMute`). */
     fun toggleMute() {
@@ -477,7 +491,7 @@ class StoryViewerViewModel @Inject constructor(
             StorySwipeAction.Dismiss -> playback.dismissed()
             StorySwipeAction.None -> return
         }
-        isHoldPaused = false
+        applyPause(pause.resumed())
         emit()
     }
 
@@ -591,7 +605,7 @@ class StoryViewerViewModel @Inject constructor(
     fun react(emoji: String) {
         val slide = playback.currentSlide ?: return
         val slideId = slide.id
-        val snapshot = reactionStateFor(slide)
+        val snapshot = reactionStates.stateFor(slide)
         val optimistic = snapshot.reactedLocally(emoji)
         if (optimistic == snapshot) return
         reactionStates[slideId] = optimistic
@@ -605,12 +619,15 @@ class StoryViewerViewModel @Inject constructor(
                 StoryReactionDelivery.Refused(httpStatus = null, limitReached = false)
             }
             val recovery = StoryReactionRecovery.decide(delivery) as? StoryReactionRecovery.Rollback ?: return@launch
-            withdrawReaction(slideId, emoji)
+            if (reactionStates.withdraw(slideId, emoji)) emit()
             if (playback.currentSlide?.id == slideId) {
                 toastChannel.trySend(FeedbackToastRequest(recovery.messageRes, FeedbackKind.Error))
             }
         }
     }
+
+    /** Le marque-page (#22636) : la story à l'écran entre ou sort des favoris, à l'instant puis par la file durable. */
+    fun toggleBookmark() { playback.currentSlide?.id?.let { rawItems[it] }?.let(bookmarks::toggle) }
 
     /**
      * « Republier » (#14443, #15067, iOS `StoryDirectRepost`) : la story à l'écran repart d'un seul geste, chez autrui
@@ -640,15 +657,6 @@ class StoryViewerViewModel @Inject constructor(
             outcome.toast(destination)?.let { toastChannel.trySend(it) }
         }
     }
-
-    private fun withdrawReaction(slideId: String, emoji: String) {
-        val current = reactionStates[slideId] ?: return
-        reactionStates[slideId] = current.withdrawnLocally(emoji)
-        emit()
-    }
-
-    private fun reactionStateFor(slide: StorySlideView): StoryReactionState =
-        reactionStates[slide.id] ?: StoryReactionState(count = slide.reactionCount)
 
     /**
      * Moves the post-room subscription with the slide on screen — leave the one scrolled away
@@ -681,7 +689,8 @@ class StoryViewerViewModel @Inject constructor(
         val prefsNow = sessionRepository.currentUser.value ?: EmptyContentPreferences
         val currentItem = currentId?.let { rawItems[it] }
         val currentResolved = currentItem?.let { StoryContentResolver.resolve(it, prefsNow, override) }
-        val reaction = playback.currentSlide?.let { reactionStateFor(it) } ?: StoryReactionState()
+        val reaction = playback.currentSlide?.let { reactionStates.stateFor(it) } ?: StoryReactionState()
+        bookmarks.show(currentItem)
         // The current slide is always re-projected from its raw item: [rawItems] is the
         // single source of truth for translated content and can change at runtime (a
         // tapped exploration [override], an on-demand pull, or a realtime
@@ -735,7 +744,7 @@ class StoryViewerViewModel @Inject constructor(
             } else {
                 null
             },
-            isPaused = isHoldPaused || isGameMomentShown,
+            isPaused = pause.isPaused,
             isMuted = isMuted,
             authorAvatarUrl = playback.currentGroup?.avatarUrl,
             groupCount = playback.groups.size,
@@ -956,7 +965,7 @@ class StoryViewerViewModel @Inject constructor(
         if (!lastOne) {
             playback = next
             rawItems.remove(storyId)
-            reactionStates.remove(storyId)
+            reactionStates.forget(storyId)
             emit()
         }
         viewModelScope.launch {

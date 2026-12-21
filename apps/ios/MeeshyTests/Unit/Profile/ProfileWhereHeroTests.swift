@@ -30,6 +30,25 @@ final class ProfileWhereHeroTests: XCTestCase {
         XCTAssertNil(ProfileWhereStamp.of(.distantPast, now: Self.now))
     }
 
+    func test_spokenAge_keepsTheLastKnownLead_thatTheLegendNoLongerWrites() {
+        let stamp = ProfileWhereStamp.minutesAgo(7)
+
+        XCTAssertEqual(LocationMapCopy.lastKnown(stamp, now: Self.now),
+                       "\(LocationMapCopy.lastKnownPosition) · \(stamp.text(now: Self.now))")
+        XCTAssertEqual(LocationMapCopy.lastKnown(nil, now: Self.now), LocationMapCopy.lastKnownPosition)
+    }
+
+    func test_legend_writesTheAgeAlone() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/SharedLocation/Map/ProfileWhereHero.swift"), encoding: .utf8)
+        let code = AppSourceGuard.stripComments(source)
+
+        XCTAssertTrue(code.contains("Text(stamp.text(now: now))"), "la légende écrit l'horodatage seul")
+        XCTAssertFalse(code.contains("profile.where.hero.lastKnown"), "« Dernière position · » ne s'écrit plus")
+    }
+
     func test_ownPreview_keepsTheInstantOfTheKnownFix_evenWhenItIsOld() {
         let old = Self.now.addingTimeInterval(-5 * 3600)
         XCTAssertEqual(ProfileOwnPositionPreview.resolve(recipients: 1, isGhost: false, fix: fix(), at: old),

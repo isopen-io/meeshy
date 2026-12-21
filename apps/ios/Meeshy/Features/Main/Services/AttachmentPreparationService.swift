@@ -22,6 +22,20 @@ enum AttachmentPreparationStage: Equatable, Sendable {
     case failed(String)
 }
 
+extension AttachmentPreparationStage {
+    /// La part montrée sur la tuile (#23823) quand rien ne mesure mieux : chaque étape avance l'anneau.
+    nonisolated var fraction: Double? {
+        switch self {
+        case .loading: return 0.1
+        case .compressing: return 0.4
+        case .thumbnailing: return 0.75
+        case .hashing: return 0.9
+        case .ready: return 1
+        case .failed: return nil
+        }
+    }
+}
+
 // MARK: - Prepared Attachment (final value)
 
 /// Fully prepared attachment with everything the composer / uploader needs.
@@ -58,6 +72,8 @@ final class PreparingAttachment: ObservableObject, Identifiable {
     @Published var stage: AttachmentPreparationStage = .loading
     @Published var thumbnail: UIImage?
     @Published private(set) var prepared: PreparedAttachment?
+    /// La part mesurée (copie d'une pièce du Kernel, #23823) ; absente, l'étape en tient lieu.
+    @Published var progress: Double?
     let accentColor: String
 
     /// Continuations parked in `awaitCompletion()`. We resume them all once
@@ -74,6 +90,9 @@ final class PreparingAttachment: ObservableObject, Identifiable {
         self.thumbnail = initialThumbnail
         self.accentColor = accentColor
     }
+
+    /// Le pourcentage de la tuile : la part mesurée, sinon celle de l'étape.
+    var shownFraction: Double? { progress ?? stage.fraction }
 
     /// Suspend until the preparation reaches a terminal state. Multiple
     /// callers can wait concurrently — all are resumed with the same result.
@@ -327,6 +346,7 @@ final class AttachmentPreparationService {
         let thumbHash = thumb?.toThumbHash()
         let thumbnailData = thumb?.jpegData(compressionQuality: 0.8)
         let durationMs = await Self.videoDurationMs(url: compressedURL)
+        let displaySize = await Self.videoDisplaySize(url: compressedURL)
 
         let fileSize = Self.fileSize(at: compressedURL)
         let attachment = MessageAttachment(
@@ -336,6 +356,8 @@ final class AttachmentPreparationService {
             mimeType: "video/mp4",
             fileSize: fileSize,
             fileUrl: compressedURL.absoluteString,
+            width: displaySize.map { Int($0.width) },
+            height: displaySize.map { Int($0.height) },
             thumbHash: thumbHash,
             duration: durationMs,
             thumbnailColor: prep.accentColor
@@ -436,6 +458,30 @@ final class AttachmentPreparationService {
         } catch {
             return nil
         }
+    }
+
+    /// Les dimensions TELLES QUE LA BULLE LES MONTRE : la piste vidéo et sa `preferredTransform`.
+    /// Une vidéo portrait filmée à l'iPhone stocke 1920×1080 et se fait pivoter à la lecture ;
+    /// sans la transformation, la bulle optimiste serait paysage puis sauterait à l'écho.
+    /// `nil` si la piste est illisible (la bulle retombe alors sur le 16:9 provisoire).
+    static func videoDisplaySize(url: URL) async -> CGSize? {
+        let asset = AVURLAsset(url: url)
+        do {
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+            let naturalSize = try await track.load(.naturalSize)
+            let transform = try await track.load(.preferredTransform)
+            return displaySize(naturalSize: naturalSize, preferredTransform: transform)
+        } catch {
+            return nil
+        }
+    }
+
+    nonisolated static func displaySize(naturalSize: CGSize, preferredTransform: CGAffineTransform) -> CGSize? {
+        let transformed = naturalSize.applying(preferredTransform)
+        let width = abs(transformed.width).rounded()
+        let height = abs(transformed.height).rounded()
+        guard width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
     }
 
     private static func fileSize(at url: URL) -> Int {

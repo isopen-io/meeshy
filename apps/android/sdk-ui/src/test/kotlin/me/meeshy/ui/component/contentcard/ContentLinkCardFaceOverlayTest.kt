@@ -24,6 +24,8 @@ import me.meeshy.sdk.model.contentcard.ContentCardStats
 import me.meeshy.sdk.model.contentcard.ContentCardVisual
 import me.meeshy.sdk.model.contentcard.ContentLinkCardState
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
+import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyIconSize
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -64,12 +66,17 @@ class ContentLinkCardFaceOverlayTest {
     )
 
     private val photo = ContentCardVisual.Media(
-        ContentCardMedia(imageUrl = null, thumbHash = null, isVideo = false, durationSeconds = null, aspectRatio = 4f / 3f, maxHeightDp = 220, extraCount = 0, id = "m1"),
+        ContentCardMedia(imageUrl = null, thumbHash = null, isVideo = false, durationSeconds = null, aspectRatio = 4f / 3f, maxHeightDp = 350, extraCount = 0, id = "m1"),
     )
 
     private val events = mutableListOf<String>()
 
-    private fun show(card: ContentCard, viewers: Boolean = false, engagement: ContentLinkCardEngagement = ContentLinkCardEngagement.of(card)) {
+    private fun show(
+        card: ContentCard,
+        viewers: Boolean = false,
+        engagement: ContentLinkCardEngagement = ContentLinkCardEngagement.of(card),
+        author: Boolean = true,
+    ) {
         compose.setContent {
             MeeshyTheme(darkTheme = true) {
                 ContentLinkCardView(
@@ -82,6 +89,7 @@ class ContentLinkCardFaceOverlayTest {
                     onToggleLike = { events += "like" },
                     onToggleBookmark = { events += "bookmark" },
                     onSend = { events += "send" },
+                    showsViews = author,
                 )
             }
         }
@@ -115,12 +123,32 @@ class ContentLinkCardFaceOverlayTest {
     }
 
     @Test
-    fun `views are not a command on someone else's publication - a touch opens the card`() {
+    fun `views are not a command on my publication without viewers - a touch opens the card`() {
         show(card(photo))
 
         compose.onNodeWithTag(ViewsTag, useUnmergedTree = true).performClick()
 
         assertThat(events).containsExactly("open")
+    }
+
+    @Test
+    fun `someone else's publication shows and says no view count, and keeps its other counters`() {
+        show(card(photo, viewed = true), author = false)
+
+        compose.onAllNodes(androidx.compose.ui.test.hasTestTag(ViewsTag), useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithContentDescription("Post by Béa. Au marché. Seen").assertExists()
+        compose.onAllNodesWithContentDescription("views", substring = true, ignoreCase = true).assertCountEquals(0)
+        compose.onNodeWithContentDescription("Like").assertExists()
+        compose.onNodeWithContentDescription("Favorite").assertExists()
+    }
+
+    @Test
+    fun `viewers stay closed to a reader who is not the author, even with a viewers sheet`() {
+        show(card(photo), viewers = true, author = false)
+
+        val actions = compose.onNodeWithContentDescription("Post by Béa", substring = true)
+            .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        assertThat(actions.map { it.label }).containsExactly("View profile", "Send").inOrder()
     }
 
     @Test
@@ -164,6 +192,23 @@ class ContentLinkCardFaceOverlayTest {
 
         compose.onNodeWithContentDescription("Send").performClick()
         assertThat(events).containsExactly("send")
+    }
+
+    @Test
+    fun `the stats row is small - 14 dp glyphs and caption-size figures - and every command keeps a 48 dp target`() {
+        assertThat(FaceLayout.statGlyph).isEqualTo(MeeshyIconSize.sm)
+        assertThat(FaceLayout.ringGlyph).isEqualTo(MeeshyIconSize.lg)
+        assertThat(FaceLayout.countSize).isEqualTo(MeeshyFontSize.caption)
+
+        show(card(photo), viewers = true)
+
+        val density = compose.density.density
+        val targets = listOf("Like", "Send", "Favorite").map { compose.onNodeWithContentDescription(it).fetchSemanticsNode().size } +
+            compose.onNodeWithTag(ViewsTag, useUnmergedTree = true).fetchSemanticsNode().size
+        targets.forEach { size ->
+            assertThat(size.width / density).isAtLeast(48f)
+            assertThat(size.height / density).isAtLeast(48f)
+        }
     }
 
     @Test

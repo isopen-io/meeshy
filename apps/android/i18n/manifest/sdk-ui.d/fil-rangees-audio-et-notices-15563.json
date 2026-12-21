@@ -38,7 +38,7 @@
           "catalog": "app",
           "iosKey": "bubble.call.callback.hint.doubleTap",
           "androidName": "focal_call_callback_hint_double_tap",
-          "status": "adopted"
+          "status": "disabled"
         },
         {
           "catalog": "app",
@@ -80,7 +80,7 @@
           "catalog": "app",
           "iosKey": "bubble.call.join.a11y.hint.doubleTap",
           "androidName": "focal_call_join_a11y_hint_double_tap",
-          "status": "adopted"
+          "status": "disabled"
         },
         {
           "catalog": "app",

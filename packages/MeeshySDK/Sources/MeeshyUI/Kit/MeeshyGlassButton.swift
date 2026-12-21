@@ -85,10 +85,12 @@ public struct MeeshyGlassButtonFace<Glyph: View, Badge: View>: View {
             .accessibilityHidden(true)
             .frame(width: recipe.diameter, height: recipe.diameter)
             .background { MeeshyGlassButtonFillLayer(recipe: recipe, isDark: isDark) }
+            // La pastille est du CONTENU du verre (#23518) : posée après lui, un conteneur de verre
+            // (`MeeshyGlassGroup`) la composite sous le disque.
+            .overlay(alignment: .topTrailing) { badge.accessibilityHidden(true) }
             .modifier(MeeshyGlassButtonGlassLayer(request: recipe.glass, tone: tone, tint: tint, isPressed: isPressed))
             .meeshyAnimation(.easeInOut(duration: MeeshyGlassButtonRecipe.toneFadeDuration), value: recipe.kind)
             .onHover { isHovered = $0 }
-            .overlay(alignment: .topTrailing) { badge.accessibilityHidden(true) }
             .opacity(recipe.opacity)
     }
 
@@ -267,8 +269,8 @@ enum MeeshyGlassButtonTrigger {
 
 // MARK: - Le bouton
 
-/// Les VALEURS d'un bouton : ce que `==` compare. Les fermetures n'en font pas
-/// partie, l'hôte les garde stables.
+/// Les VALEURS d'un bouton : son nom, sa tenue, son état. Les fermetures n'en
+/// font pas partie.
 struct MeeshyGlassButtonSpec: Equatable {
     let label: String
     let hint: String?
@@ -296,8 +298,11 @@ struct MeeshyGlassButtonSpec: Equatable {
 ///   quand `kind` est absent.
 /// - La cible tactile déborde le disque ; l'encombrement reste son diamètre.
 ///
-/// `Equatable` sur les valeurs (fermetures hors comparaison) : un hôte qui se
-/// re-rend à paramètres égaux ne re-rend pas le bouton.
+/// Le disque (`MeeshyGlassButtonFace`) se compare par valeurs et ne se
+/// repeint pas à valeurs égales. Le bouton, lui, n'est jamais `Equatable` :
+/// une fermeture ne se compare pas, et SwiftUI garderait l'action du rendu
+/// précédent quand l'hôte change ce qu'elle fait sans changer le dessin
+/// (le second toucher d'un vocal ne relançait rien, #24648).
 public struct MeeshyGlassButton<Glyph: View, Badge: View>: View {
     private let spec: MeeshyGlassButtonSpec
     private let glyph: Glyph
@@ -458,12 +463,6 @@ public extension MeeshyGlassButton {
             spec: spec, glyph: glyph, badge: content(),
             action: action, onLongPress: onLongPress, onPressChange: onPressChange
         )
-    }
-}
-
-extension MeeshyGlassButton: Equatable where Glyph: Equatable, Badge: Equatable {
-    public static func == (lhs: MeeshyGlassButton, rhs: MeeshyGlassButton) -> Bool {
-        lhs.spec == rhs.spec && lhs.glyph == rhs.glyph && lhs.badge == rhs.badge
     }
 }
 

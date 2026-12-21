@@ -30,6 +30,9 @@ private fun NavBackStackEntry.isReels(): Boolean = destination.route == Routes.R
 
 private fun NavBackStackEntry.isCall(): Boolean = destination.route == Routes.CALL
 
+/** Le lecteur de stories monte du bas, la liste tenue dessous ([StoryCoverTransitions]). */
+private fun NavBackStackEntry.isStoryCover(): Boolean = StoryCoverTransitions.isStoryCover(destination.route)
+
 private val reduceMotion: Boolean get() = FeedOverlayTransition.reduceMotion
 
 /** Un appel vivant a sa capsule en haut : l'écran d'appel s'y contracte et s'en redéploie (#18218). */
@@ -51,13 +54,15 @@ internal fun stackedExit(reduce: Boolean, slide: () -> ExitTransition): ExitTran
  * largeur. Toutes les directions sont `Start`/`End`, donc miroitées en RTL. Sous « Réduire les animations », la
  * poussée et le retour deviennent le fondu court de 150 ms (#18387). Un écran poussé derrière une croix
  * ([IosPresentation.PUSH_CLOSE]) est empilé comme les autres ; les feuilles, plein écran et racines gardent le fondu
- * par défaut du `NavHost`.
+ * par défaut du `NavHost`, sauf le lecteur de stories, qui monte du bas ([StoryCoverTransitions]).
  */
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackEnter(): EnterTransition =
     if (targetState.isCall()) {
         CallCapsuleTransitions.windowEnter(reduceMotion, capsuleLive)
     } else if (initialState.isCall()) {
         CallCapsuleTransitions.underlayEnter(reduceMotion)
+    } else if (targetState.isStoryCover()) {
+        StoryCoverTransitions.enter(reduceMotion)
     } else if (targetState.isReels()) {
         fadeIn(tween(RevealGeometry.OPEN_MILLIS), initialAlpha = 1f)
     } else if (targetState.isStacked()) {
@@ -73,6 +78,8 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackExit(): Exit
         CallCapsuleTransitions.windowExit(reduceMotion, capsuleLive)
     } else if (targetState.isCall()) {
         CallCapsuleTransitions.underlayExit(reduceMotion)
+    } else if (targetState.isStoryCover()) {
+        StoryCoverTransitions.underlayExit(reduceMotion)
     } else if (targetState.isReels()) {
         fadeOut(tween(RevealGeometry.OPEN_MILLIS), targetAlpha = 1f)
     } else if (targetState.isStacked()) {
@@ -87,6 +94,8 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackExit(): Exit
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackPopEnter(): EnterTransition =
     if (initialState.isCall()) {
         CallCapsuleTransitions.underlayEnter(reduceMotion)
+    } else if (initialState.isStoryCover()) {
+        StoryCoverTransitions.underlayPopEnter(reduceMotion)
     } else if (initialState.isReels()) {
         EnterTransition.None
     } else if (initialState.isStacked()) {
@@ -101,6 +110,8 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackPopEnter(): 
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackPopExit(): ExitTransition =
     if (initialState.isCall()) {
         CallCapsuleTransitions.windowExit(reduceMotion, capsuleLive)
+    } else if (initialState.isStoryCover()) {
+        StoryCoverTransitions.popExit(reduceMotion)
     } else if (initialState.isReels()) {
         fadeOut(tween(RevealGeometry.CLOSE_MILLIS), targetAlpha = 1f)
     } else if (initialState.isStacked()) {

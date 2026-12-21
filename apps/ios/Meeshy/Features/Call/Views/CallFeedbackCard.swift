@@ -80,7 +80,6 @@ struct CallFeedbackCard: View {
     private func starButton(_ value: Int) -> some View {
         let lit = (viewModel.pendingRating ?? 0) >= value
         return Button {
-            HapticFeedback.light()
             viewModel.rate(value)
         } label: {
             Image(systemName: lit ? "star.fill" : "star")

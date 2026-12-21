@@ -11,6 +11,15 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+// Qui l'auteur a le droit de nommer (blocage, découvrabilité) est la loi de
+// `postMentionReach`, gardée par `postMentionReach-24657.test.ts` : ces cas
+// portent sur la RÉCONCILIATION, donc tout candidat y est atteignable.
+jest.mock('../../../../services/posts/postMentionReach', () => ({
+  reachablePostMentions: jest.fn(async (_prisma: unknown, params: { candidateIds: readonly string[] }) =>
+    new Set(params.candidateIds)
+  ),
+}));
+
 import { resolvePostMentions, reconcilePostMentions } from '../../../../services/posts/postMentions';
 
 // `visibility` voyage jusqu'au lot de notification, qui décide qui a le droit

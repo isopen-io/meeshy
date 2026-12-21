@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +69,7 @@ internal fun PollResultsSheetHost(polls: ChatPollController?, accent: Color) {
  * ouvert, sa question, chaque option avec sa part et son nombre de voix, le choix du lecteur, puis les votants. La
  * feuille lit le même cache que la carte : un vote ou un décompte poussé s'y voit sans la rouvrir.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PollResultsSheet(
     state: PollCardState,
@@ -75,6 +77,7 @@ internal fun PollResultsSheet(
     onDismiss: () -> Unit,
 ) {
     MeeshyModalSheet(onDismissRequest = onDismiss, containerColor = MeeshyTheme.tokens.backgroundPrimary) {
+        val sheet = this
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -111,7 +114,7 @@ internal fun PollResultsSheet(
                 PollCardState.Unavailable -> ResultsCaption(stringResource(R.string.poll_card_unavailable))
                 is PollCardState.Shown -> PollResultsBody(state.face, accent)
             }
-            TextButton(onClick = { dismiss() }, modifier = Modifier.align(Alignment.End)) {
+            TextButton(onClick = { sheet.dismiss() }, modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(R.string.poll_results_close), color = accent)
             }
         }

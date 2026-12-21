@@ -128,6 +128,7 @@ final class ReelRepostOffersQuoteTests: XCTestCase {
 
     func test_leDetailDUnPost_presenteLeChoixPartage_etCiterOuvreLaPorte() throws {
         let source = try sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView.swift")
+            + sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView+Actions.swift")
         XCTAssertTrue(source.contains("RepostChoiceDialog("),
                       "Le détail doit présenter le choix Repartager / Citer partagé.")
         XCTAssertFalse(source.contains(#".alert(String(localized: "feed.post.repost""#),

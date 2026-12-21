@@ -68,8 +68,39 @@ class OwnLocationSharingViewModelTest {
 
     private fun link(id: String, level: RelationLevel) = RelationLink(userId = id, effectiveLevel = level, grantedByMe = level)
 
-    private fun model(sharing: FakeSharing, circles: FakeCirclesGateway) =
-        OwnLocationSharingViewModel(sharing, circles, clock = { now })
+    private fun recentsStore(stored: MutableMap<String, String> = mutableMapOf()) =
+        OwnLocationRecentsStore(read = { stored[it] }, write = { key, value -> stored[key] = value })
+
+    private fun model(
+        sharing: FakeSharing,
+        circles: FakeCirclesGateway,
+        recents: OwnLocationRecentsStore = recentsStore(),
+    ) = OwnLocationSharingViewModel(sharing, circles, recents, clock = { now })
+
+    @Test
+    fun `un partage parti retient son destinataire, le plus recent d'abord, et un partage refuse ne retient personne`() = scope.runTest {
+        val stored = mutableMapOf<String, String>()
+        val sharing = FakeSharing().apply {
+            answers = ArrayDeque(listOf(null, null, SharedLocationShareProblem.LocationDenied))
+        }
+        val vm = model(sharing, FakeCirclesGateway(), recentsStore(stored))
+
+        vm.share(setOf(ada, bob, cyd), SharedLocationPrecision.CITY, SharedLocationShareDuration.ONE_HOUR)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.recents).containsExactly(bob, ada).inOrder()
+        assertThat(recentsStore(stored).ids).containsExactly(bob, ada).inOrder()
+    }
+
+    @Test
+    fun `les recents gardes reviennent a l'ouverture suivante`() = scope.runTest {
+        val stored = mutableMapOf(OwnLocationRecentsStore.KEY to "$cyd,$ada")
+
+        val vm = model(FakeSharing(), FakeCirclesGateway(), recentsStore(stored))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.recents).containsExactly(cyd, ada).inOrder()
+    }
 
     @Test
     fun `qui me voit est nomme par l'annuaire, jamais Quelqu'un pour une personne connue`() = scope.runTest {

@@ -99,12 +99,19 @@ extension Router {
     /// **La carte d'un contenu ouvre son FLUX** (#21306) : le Feed sur ce post,
     /// les réels sur ce réel (`ReelDoor`, qui continue la file depuis lui), le
     /// groupe de la story (`StoryDoor`), l'humeur en plein écran parmi les autres.
+    ///
+    /// Touchée sous la légende d'une story ou d'un réel (#19363), la carte vit
+    /// dans une surface présentée : le fil et l'humeur passent donc, comme le
+    /// réel et la story (refermés par la racine), par le site qui libère
+    /// l'écran (#10543) — sinon ils s'ouvraient DERRIÈRE le lecteur.
     func openContentFlow(_ flow: ContentCardFlow) {
         switch flow {
-        case .feed(let postId): pendingFeedFocusPostId = postId
+        case .feed(let postId):
+            clearPresentedSurfaces { [weak self] _ in self?.pendingFeedFocusPostId = postId }
         case .reels(let postId): DeepLinkRouter.shared.pendingDeepLink = .reel(postId: postId)
         case .stories(let postId): DeepLinkRouter.shared.pendingDeepLink = .storyDetail(postId: postId)
-        case .moods(let postId): push(.moodSpotlight(statusId: postId))
+        case .moods(let postId):
+            clearPresentedSurfaces { [weak self] _ in self?.push(.moodSpotlight(statusId: postId)) }
         }
     }
 
@@ -170,5 +177,15 @@ extension Router {
         } else {
             Self.logger.error("Share deep link received with no content")
         }
+    }
+}
+
+extension Router {
+    /// La racine referme ce qui est présenté avant d'ouvrir un lien (#10543) — sauf un lien de post, que
+    /// `push(.postDetail)` ouvre en dégageant lui-même ce qui doit l'être : refermer la feuille d'un post avant
+    /// lui faisait attendre son départ (≈ 630 ms mesurés) au lieu de la remplacer sur place (#24213).
+    static func rootClearsSurfaces(before link: DeepLink) -> Bool {
+        guard case .postDetail = link else { return true }
+        return false
     }
 }

@@ -10,8 +10,14 @@ protocol MoodReplySending: Sendable {
     func sendReply(_ text: String, to entry: StatusEntry) async throws -> String
 }
 
+/// La même réponse, pour toute publication citée : story, humeur (#21950).
+protocol StoryReplySending: Sendable {
+    /// Rend l'identifiant de la conversation où la réponse est partie.
+    func sendReply(_ text: String, postId: String, authorId: String) async throws -> String
+}
+
 @MainActor
-final class MoodReplySender: MoodReplySending {
+final class MoodReplySender: MoodReplySending, StoryReplySending {
     nonisolated deinit {}
 
     private let conversations: ConversationServiceProviding
@@ -63,14 +69,18 @@ final class MoodReplySender: MoodReplySending {
     }
 
     func sendReply(_ text: String, to entry: StatusEntry) async throws -> String {
-        let conversation = try await DirectConversationResolver.resolve(with: entry.userId, conversations: conversations,
+        try await sendReply(text, postId: entry.id, authorId: entry.userId)
+    }
+
+    func sendReply(_ text: String, postId: String, authorId: String) async throws -> String {
+        let conversation = try await DirectConversationResolver.resolve(with: authorId, conversations: conversations,
                                                                         ledger: destinationGuard.ledger)
         let language = ConversationViewModel.composeLanguage(for: text, preferred: await composingLanguages())
         guard await destinationGuard.seals(conversation.id, served: [conversation.encryptionMode]) else {
-            try await sendThroughOutbox(text, language: language, storyId: entry.id, conversationId: conversation.id)
+            try await sendThroughOutbox(text, language: language, storyId: postId, conversationId: conversation.id)
             return conversation.id
         }
-        try await sendSealed(text, language: language, storyId: entry.id, to: entry.userId, conversationId: conversation.id)
+        try await sendSealed(text, language: language, storyId: postId, to: authorId, conversationId: conversation.id)
         return conversation.id
     }
 

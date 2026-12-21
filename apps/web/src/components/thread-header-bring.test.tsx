@@ -93,8 +93,31 @@ describe('le Bring dans l’en-tête', () => {
     await settle();
     const button = node.querySelector<HTMLButtonElement>(BUTTON);
     expect(button).not.toBeNull();
-    expect(button?.getAttribute('aria-label')).toBe('Faire sonner le téléphone de Ada');
+    expect(button?.getAttribute('aria-label')).toBe('Faire sonner le téléphone de Ada, Restants aujourd’hui : 1');
     expect(button?.className).toContain('size-11');
+  });
+
+  test('il n’en reste qu’UN : une pastille « 1 » sur la cloche ; plusieurs ou sans limite : aucune, et aucun compte écrit (#24076)', async () => {
+    appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability({ remainingToday: 1 }));
+    const { deps } = scripted({});
+    const last = await mount(slot({ deps }));
+    expect(last.querySelector('[data-bring-badge]')?.textContent).toBe('1');
+    expect(last.querySelector('[data-bring-badge]')?.getAttribute('aria-hidden')).toBe('true');
+    unmountAll();
+    appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability({ perDay: 3, remainingToday: 2 }));
+    const several = await mount(slot({ deps }));
+    expect(several.querySelector('[data-bring-badge]')).toBeNull();
+    expect(several.querySelector(BUTTON)?.textContent).toBe('');
+    expect(several.querySelector(BUTTON)?.getAttribute('aria-label')).toBe('Faire sonner le téléphone de Ada, Restants aujourd’hui : 2');
+    unmountAll();
+    appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability({ perDay: null, remainingToday: null }));
+    const unlimited = await mount(slot({ deps }));
+    expect(unlimited.querySelector('[data-bring-badge]')).toBeNull();
+    unmountAll();
+    appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability({ remainingToday: 0 }));
+    const none = await mount(slot({ deps }));
+    expect(none.querySelector('[data-bring-badge]')).toBeNull();
+    expect(none.querySelector(BUTTON)?.getAttribute('aria-label')).toBe('Plus de Bring aujourd’hui vers Ada');
   });
 
   test('deux gestes : toucher ouvre la confirmation de la fiche, « Faire sonner » envoie', async () => {

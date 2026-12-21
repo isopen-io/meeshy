@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleEdge
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleHost
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleHostHaptic
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,20 +30,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import android.widget.Toast
 import me.meeshy.feature.chat.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.meeshy.sdk.model.call.ActiveCallSession
 import me.meeshy.ui.component.bubble.LocalBubbleContactCardAccounts
 import me.meeshy.ui.component.motion.rememberMotionCallGate
 import me.meeshy.ui.theme.MeeshyPalette
@@ -57,8 +59,10 @@ import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 @Composable
 fun ChatScreen(
     onBack: () -> Unit,
-    onStartCall: (peerName: String, isVideo: Boolean) -> Unit = { _, _ -> },
-    onRejoinCall: (call: ActiveCallSession, peerName: String) -> Unit = { _, _ -> },
+    /** Un appel lancé depuis le fil, avec la conversation de groupe que le fil connaît (#23632). */
+    onStartCall: (ChatCallRequest) -> Unit = {},
+    /** Rejoindre un appel encore vivant, avec la conversation de groupe que le fil connaît (#23745). */
+    onRejoinCall: (ChatRejoinRequest) -> Unit = {},
     onCreateShareLink: () -> Unit = {},
     /** True when THIS device is already engaged in a live call — suppresses the
      * « Rejoindre » pill so a minimised call viewing its own chat isn't offered
@@ -83,9 +87,7 @@ fun ChatScreen(
     LaunchedEffect(conversationEnded) { if (conversationEnded) leave() }
     ChatShellEffects(viewModel, remember(viewModel) { ChatLifecycleHooks() }, leave)
     ChatWindowCaptureShield(remember(state.messages) { ChatCaptureShield.shields(state.messages.map { it.exitOffer }) })
-    EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() })
     val endToEndSendRefusals by viewModel.endToEndSendRefusals.collectAsStateWithLifecycle()
-    EndToEndSendRefusalEffect(endToEndSendRefusals)
     val callEntry by viewModel.callEntry.collectAsStateWithLifecycle()
     val mayInviteFriends by viewModel.mayInviteFriends.collectAsStateWithLifecycle()
 
@@ -140,6 +142,7 @@ fun ChatScreen(
     val viewerRole by (governance?.viewerRole ?: NO_VIEWER_ROLE).collectAsStateWithLifecycle()
     val unreadAtOpening by viewModel.unreadAtOpening.collectAsStateWithLifecycle()
     val peerWithoutDevice = remember(viewModel) { viewModel.controllers.find<EndToEndPeerWithoutDeviceController>() }
+    val peerSecurityKey = remember(viewModel) { viewModel.controllers.find<PeerSecurityKeyController>() }
     EndToEndPeerWithoutDeviceEffect(peerWithoutDevice, onOpenConversation)
     // « Peut-être au volant » (#18754, ACT-02) : un direct dont le pair roule en voiture fait précéder l'appel d'un second geste.
     val drivingGate = rememberMotionCallGate(
@@ -154,8 +157,8 @@ fun ChatScreen(
         actions = actions,
         navigation = ChatNavigationActions(
             onBack = leave,
-            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(peerName, isVideo) } },
-            onRejoinCall = onRejoinCall,
+            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(ChatCallRequest.of(callEntry, peerName, isVideo)) } },
+            onRejoinCall = { call, peerName -> onRejoinCall(ChatRejoinRequest.of(callEntry, call, peerName)) },
             onCreateShareLink = onCreateShareLink,
             hasLocalLiveCall = hasLocalLiveCall,
             localCall = localCall,
@@ -180,7 +183,22 @@ fun ChatScreen(
         viewerRole = viewerRole,
         unreadAtOpening = unreadAtOpening,
         peerWithoutDevice = peerWithoutDevice,
+        peerSecurityKey = peerSecurityKey,
     )
+    val encryptionSwitched = stringResource(R.string.conversation_encryption_switched_enabled)
+    EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() }) {
+        host.chrome.announceUnderHeader(id = "e2ee-switched", message = encryptionSwitched)
+    }
+    val endToEndNotSent = stringResource(R.string.chat_e2ee_send_not_sent)
+    EndToEndSendRefusalEffect(endToEndSendRefusals) {
+        host.chrome.announceNearComposer(id = "e2ee-send-refused", message = endToEndNotSent, kind = MeeshyStatusCapsuleKind.Failure)
+    }
+    val gestureRefusals by (remember(viewModel) { viewModel.controllers.find<ChatSealedGesturesController>()?.refusals } ?: NO_REFUSALS)
+        .collectAsStateWithLifecycle()
+    val gestureNotSent = stringResource(R.string.chat_e2ee_gesture_not_sent)
+    EndToEndSendRefusalEffect(gestureRefusals) {
+        host.chrome.announceNearComposer(id = "e2ee-gesture-refused", message = gestureNotSent, kind = MeeshyStatusCapsuleKind.Failure)
+    }
 
     val cardsViewModel: ChatContactCardsViewModel = hiltViewModel()
     val uploadProgress = hiltViewModel<ChatUploadProgressViewModel>().progress
@@ -198,6 +216,7 @@ fun ChatScreen(
     val signalClearance = PlainSignalAdmission.clearanceOf(
         cardsViewModel.clearance(state.conversationId, state.encryptionMode),
         threadShowsEndToEnd = isEndToEnd,
+        sealsSignals = state.endToEndTextOpen,
     )
     CompositionLocalProvider(
         LocalBubbleContactCardAccounts provides contactCards,
@@ -209,7 +228,7 @@ fun ChatScreen(
         LocalChatPolls provides remember(viewModel) { viewModel.controllers.find<ChatPollController>() },
         LocalBubbleSkin provides remember(appearance.personalAccentHex) { BubbleSkin.of(appearance.personalAccentHex) },
     ) {
-    ChatBackgroundHost(appearance, state) {
+    ChatBackgroundHost(appearance, state, host.chrome.backdropDrift) {
         // L'en-tête est une bande FLOTTANTE posée au-dessus du fil (iOS : ZStack, zIndex 100) :
         // sa hauteur mesurée décale le haut du fil (`bandHeight`), et les bulles passent dessous.
         var headerHeightPx by remember { mutableIntStateOf(0) }
@@ -238,10 +257,24 @@ fun ChatScreen(
                 ) {
                     ChatHeaderHost(host, remember(viewModel) { viewModel.controllers.find<ChatServerSearch>() })
                 }
+                MeeshyStatusCapsuleHost(
+                    item = host.chrome.headerNotice,
+                    onDismiss = { id -> if (host.chrome.headerNotice?.id == id) host.chrome.headerNotice = null },
+                    modifier = Modifier.padding(top = headerHeight),
+                    edge = MeeshyStatusCapsuleEdge.Top,
+                )
                 // L'acte du Rêve qui avance (#17367) : sous la bande de l'en-tête, jamais sur la saisie.
                 ChatActAdvancePill(
                     advance = actAdvance.takeUnless { chromeHidden },
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = headerHeight + MeeshySpacing.sm),
+                )
+                // Ce que le fil dit d'un geste fait près de la saisie se pose juste au-dessus du composeur.
+                MeeshyStatusCapsuleHost(
+                    item = host.chrome.composerNotice,
+                    onDismiss = { id -> if (host.chrome.composerNotice?.id == id) host.chrome.composerNotice = null },
+                    modifier = Modifier.padding(bottom = composerHeight),
+                    edge = MeeshyStatusCapsuleEdge.Bottom,
+                    haptic = MeeshyStatusCapsuleHostHaptic.None,
                 )
                 Box(
                     Modifier
@@ -301,6 +334,7 @@ private val NO_CLOSURE: kotlinx.coroutines.flow.StateFlow<me.meeshy.sdk.model.Co
 private val NO_CAPABILITIES: kotlinx.coroutines.flow.StateFlow<me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NO_VIEWER_ROLE: kotlinx.coroutines.flow.StateFlow<String?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NOT_ENDED: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
+private val NO_REFUSALS: kotlinx.coroutines.flow.StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
 
 /** Une action qui ne s'exécute qu'une fois : le retour d'un fil qui se ferme (#14645). */
 internal class OnceAction(private val action: () -> Unit) : () -> Unit {
@@ -313,27 +347,26 @@ internal class OnceAction(private val action: () -> Unit) : () -> Unit {
     }
 }
 
-/** #13794 — le passage au bout en bout fait sous les yeux du fil s'annonce, avec le libellé d'iOS (toast d'information). */
+/** #13794 — le passage au bout en bout fait sous les yeux du fil s'annonce, avec le libellé d'iOS, sous l'en-tête. */
 @Composable
-private fun EncryptionSwitchAnnouncementEffect(announcer: EncryptionSwitchAnnouncementController?) {
-    val context = LocalContext.current
-    val notice = stringResource(R.string.conversation_encryption_switched_enabled)
-    LaunchedEffect(announcer, notice) {
-        announcer?.announcements?.collect { Toast.makeText(context, notice, Toast.LENGTH_LONG).show() }
+private fun EncryptionSwitchAnnouncementEffect(announcer: EncryptionSwitchAnnouncementController?, onSwitched: () -> Unit) {
+    val announce by rememberUpdatedState(onSwitched)
+    LaunchedEffect(announcer) {
+        announcer?.announcements?.collect { announce() }
     }
 }
 
 /**
  * #18975 — un envoi chiffré qui n'a pas pu partir se dit, traduit, UNE fois : ni une recomposition ni l'écran recréé
- * (rotation, retour au fil) ne rejouent l'avis (audit de #19077, P10). Son texte est déjà revenu dans le composeur.
+ * (rotation, retour au fil) ne rejouent l'avis (audit de #19077, P10). Son texte est déjà revenu dans le composeur ;
+ * l'avis se pose juste au-dessus de lui ([onRefused]).
  */
 @Composable
-internal fun EndToEndSendRefusalEffect(refusals: Int) {
-    val context = LocalContext.current
-    val notice = stringResource(R.string.chat_e2ee_send_not_sent)
+internal fun EndToEndSendRefusalEffect(refusals: Int, onRefused: () -> Unit) {
+    val announce by rememberUpdatedState(onRefused)
     var announced by rememberSaveable { mutableIntStateOf(refusals) }
     LaunchedEffect(refusals) {
-        if (refusals > announced) Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
+        if (refusals > announced) announce()
         announced = refusals
     }
 }

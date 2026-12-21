@@ -183,7 +183,6 @@ public struct MeeshyMapPin<Content: View, Badge: View, Above: View, Below: View>
             Group {
                 if let onPress {
                     Button(action: {
-                        if !isSelected { HapticFeedback.light() }
                         onPress()
                     }) { EmptyView() }
                         .buttonStyle(MeeshyMapPinStyle { pressed in pin(recipe: recipe(isPressed: pressed)) })

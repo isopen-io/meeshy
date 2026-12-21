@@ -24,11 +24,14 @@ jest.mock('../../../services/PushNotificationService', () => ({
 }));
 
 const mockCheckSocketRateLimit = jest.fn<any>().mockResolvedValue(true);
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  ...(jest.requireActual('../../../utils/socket-rate-limiter') as object),
-  getSocketRateLimiter: jest.fn().mockReturnValue({ checkLimit: jest.fn(), destroy: jest.fn() }),
-  checkSocketRateLimit: (...args: any[]) => mockCheckSocketRateLimit(...args),
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn() },
+    module: { checkSocketRateLimit: (...args: any[]) => mockCheckSocketRateLimit(...args) },
+  });
+});
 
 jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },

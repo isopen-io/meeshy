@@ -63,7 +63,6 @@ struct ContactsHubView: View {
             // Re-expand the header when switching tabs (the freshly shown tab's
             // offset only re-fires once the user scrolls it).
             scrollRelay.offset = 0
-            HapticFeedback.light()
         }
     }
 

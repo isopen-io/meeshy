@@ -12,7 +12,7 @@ import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
 import { prismToggleLabel } from '@/components/message-blocks';
 import { VIEWER_GLASS, ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
-import { ViewerCaption } from '@/components/viewer-caption';
+import { mayCarryLink, ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { usePopsOn } from '@/lib/view/use-pops';
 import type { CanvasDocument } from '@/lib/canvas/document';
@@ -119,6 +119,35 @@ function CaptionFold({
         {label}
       </button>
     </>
+  );
+}
+
+/**
+ * **SORTIR DU PLEIN ÉCRAN SANS LE GESTE** (#21966 — miroir de
+ * `StoryFullscreenExitAction`, `StoryViewerView+PlaybackHold.swift`). Le chrome
+ * y est masqué et rien ne le révèle : le menu « … » n'est plus atteignable, et
+ * le glisser vers le bas n'existe ni au clavier ni au lecteur d'écran. Monté
+ * SEULEMENT pendant la session ; visible quand il a le focus.
+ */
+export function StoryFullscreenExit({ language, onExit }: { readonly language: InterfaceLanguage; readonly onExit: () => void }) {
+  return (
+    <div className="pointer-events-none absolute start-3" style={{ top: 'calc(var(--safe-top, 0px) + 12px)', zIndex: 2 }}>
+      <button
+        type="button"
+        data-story-fullscreen-exit=""
+        data-claims-gesture=""
+        className="btn-press-fade sr-only pointer-events-auto rounded-chip px-2 text-caption font-semibold focus-visible:not-sr-only focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-on-media)', outlineColor: 'var(--color-on-media)' }}
+        onPointerDown={keepFromScene}
+        onPointerUp={keepFromScene}
+        onClick={(event) => {
+          event.stopPropagation();
+          onExit();
+        }}
+      >
+        {translate(language, 'story.viewer.fullscreen.exit')}
+      </button>
+    </div>
   );
 }
 
@@ -242,7 +271,7 @@ export function StoryTopBar({
             items={[
               {
                 key: 'fullscreen',
-                label: translate(language, fullscreen ? 'call.fullscreen.exit' : 'call.fullscreen.enter'),
+                label: translate(language, fullscreen ? 'story.viewer.fullscreen.exit' : 'story.viewer.fullscreen.enter'),
                 glyph: <GlyphSvg glyph={fullscreen ? STORY_READER_GLYPHS.cornersIn : STORY_READER_GLYPHS.cornersOut} size={18} />,
                 onSelect: onToggleFullscreen,
               },
@@ -346,7 +375,6 @@ export function StoryBottomBar({
  * lecteur de stories garde son plafond de première peinture.
  */
 const StoryCaptionWithCard = lazy(() => import('@/components/caption-content-card'));
-const MAY_CARRY_LINK = /https?:\/\//i;
 
 function StoryContentCaption({
   caption,
@@ -360,7 +388,7 @@ function StoryContentCaption({
   readonly style: CSSProperties;
 }) {
   const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={style} lang={caption.language} />;
-  if (!MAY_CARRY_LINK.test(caption.text)) return plain;
+  if (!mayCarryLink(caption.text)) return plain;
   return (
     <Suspense fallback={plain}>
       <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={style} {...(storyId === undefined ? {} : { storyId })} />

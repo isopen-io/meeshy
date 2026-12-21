@@ -176,8 +176,8 @@ internal object ProgressionConceptStatesMore {
         val league = block.league ?: return null
         if (league.access == LeagueAccess.Locked) {
             return line(
-                GameTextKey.LeagueLocked, ConceptFact.LeagueUnlockLevel, ConceptFact.Level,
-                args = listOf(count(GameLeague.MIN_LEVEL), count(block.level.shown.level)),
+                GameTextKey.DoorLeagueLocked, ConceptFact.LeagueUnlockLevel, ConceptFact.Level,
+                args = listOf(count(GameLeague.MIN_LEVEL)),
             )
         }
         val current = current(league) ?: return line(GameTextKey.StateLeagueUnplaced, ConceptFact.League)

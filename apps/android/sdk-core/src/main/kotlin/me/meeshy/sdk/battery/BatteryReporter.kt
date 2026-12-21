@@ -5,12 +5,12 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
-import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.meeshy.sdk.model.battery.BatteryReading
+import me.meeshy.sdk.model.battery.BatteryReportBodies
 import me.meeshy.sdk.model.battery.BatteryReportBody
 import me.meeshy.sdk.model.battery.BatteryReportCadence
 import me.meeshy.sdk.model.battery.BatteryReportTrigger
@@ -82,13 +82,7 @@ class BatteryReporter internal constructor(
         val current = ports.reader.read() ?: return@withLock false
         val now = ports.now()
         if (!BatteryReportCadence.shouldReport(lastReading, lastSentAtMs, current, trigger, now)) return@withLock false
-        val body = BatteryReportBody(
-            level = current.level,
-            charging = current.charging,
-            lowPower = current.lowPower,
-            measuredAt = Instant.ofEpochMilli(now).toString(),
-            deviceLabel = ports.reader.deviceLabel,
-        )
+        val body = BatteryReportBodies.of(current, now, ports.reader.deviceLabel)
         val accepted = ports.send(body)
         if (accepted) {
             lastReading = current

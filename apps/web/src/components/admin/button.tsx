@@ -44,6 +44,7 @@ export function AdminButton({
   size = 'md',
   disabled = false,
   busy = false,
+  wrap = false,
   label,
   onClick,
   data,
@@ -54,6 +55,11 @@ export function AdminButton({
   readonly size?: AdminButtonSize;
   readonly disabled?: boolean;
   readonly busy?: boolean;
+  /**
+   * Le libellé passe à la ligne au lieu de sortir de sa colonne : l'action d'un en-tête de page,
+   * seule sur sa ligne à 195 px (zoom de 200 % sur un téléphone, #22164).
+   */
+  readonly wrap?: boolean;
   /** Le nom accessible quand le texte visible ne le dit pas assez. */
   readonly label?: string;
   readonly onClick?: () => void;
@@ -71,7 +77,7 @@ export function AdminButton({
       {...(label === undefined ? {} : { 'aria-label': label })}
       {...(onClick === undefined ? {} : { onClick })}
       className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold disabled:cursor-not-allowed', inactive ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
-      style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND }}
+      style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? { whiteSpace: 'normal' } : {}) }}
     >
       {children}
     </button>

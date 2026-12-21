@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_incommon_title">In common</string>
+    <string name="profile_incommon_communities">Communities</string>
+    <string name="profile_incommon_friends">Friends in common</string>
+    <string name="profile_incommon_media">Shared media</string>
+    <string name="profile_incommon_friend_pair">%1$s and %2$s</string>
+    <string name="profile_incommon_media_filters">Media type</string>
+    <string name="profile_incommon_filter_image">Photos</string>
+    <string name="profile_incommon_filter_video">Videos</string>
+    <string name="profile_incommon_filter_audio">Audio</string>
+    <string name="profile_incommon_filter_link">Links</string>
+    <string name="profile_incommon_filter_file">Files</string>
+    <string name="profile_incommon_empty">You have nothing in common yet</string>
+    <string name="profile_incommon_open_media">Open %1$s</string>
+    <string name="profile_incommon_friend_circle">%1$s, %2$s</string>
+    <plurals name="profile_incommon_summary_conversations">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
+    <plurals name="profile_incommon_summary_communities">
+        <item quantity="one">%1$d community</item>
+        <item quantity="other">%1$d communities</item>
+    </plurals>
+    <plurals name="profile_incommon_summary_friends">
+        <item quantity="one">%1$d friend</item>
+        <item quantity="other">%1$d friends</item>
+    </plurals>
+    <plurals name="profile_incommon_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="profile_incommon_friend_lead">
+        <item quantity="one">%1$s and %2$d other</item>
+        <item quantity="other">%1$s and %2$d others</item>
+    </plurals>
+</resources>

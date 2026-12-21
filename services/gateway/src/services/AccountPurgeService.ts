@@ -342,6 +342,9 @@ export async function anonymizeUserIdentity(
       equippedBanner: null,
       equippedBannerFrame: null,
       bio: '',
+      // #19395 — la langue de la bio et ses traductions SONT la bio : elles partent avec elle.
+      bioLanguage: null,
+      bioTranslations: null,
       birthDate: null,
       // #18862 — la ville DÉCLARÉE est une donnée personnelle : elle part avec le compte, et son réglage aussi.
       city: null,

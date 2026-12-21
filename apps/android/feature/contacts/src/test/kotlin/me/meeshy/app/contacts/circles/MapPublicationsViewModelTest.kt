@@ -3,6 +3,8 @@ package me.meeshy.app.contacts.circles
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -19,8 +21,10 @@ import me.meeshy.sdk.model.NearbyDensityCellSize
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationMode
+import me.meeshy.sdk.model.relation.MapZone
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.NearbyMapPost
@@ -217,5 +221,160 @@ class MapPublicationsViewModelTest {
         vm.closeZone()
         assertThat(vm.state.value.zone).isNull()
     }
-}
 
+    @Test
+    fun `toucher une zone peinte dit qu'elle s'ouvre, toucher a vide ne dit rien (#22645)`() = scope.runTest {
+        val vm = model(cells = NetworkResult.Success(listOf(NearbyDensityCell(48.85, 2.35, 4, NearbyDensityByType(post = 4)))))
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        assertThat(vm.touchedMap(GeoPoint(48.851, 2.351))).isTrue()
+        vm.closeZone()
+        assertThat(vm.touchedMap(GeoPoint(10.0, 10.0))).isFalse()
+        assertThat(vm.state.value.zone).isNull()
+    }
+
+    @Test
+    fun `le mode d'affichage retenu revient a l'ouverture, et la liste lit le cadre a toute echelle (#22645)`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls, posts = { NetworkResult.Success(listOf(post("near", PublicationKind.REEL, 46.6))) })
+
+        vm.restoreMode(MapPublicationMode.LIST)
+        vm.frameChanged(country)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.mode).isEqualTo(MapPublicationMode.LIST)
+        assertThat(calls.posts).hasSize(1)
+        assertThat(vm.state.value.listed.map { it.publication.id }).containsExactly("near")
+    }
+
+    private class Memory : UnifiedMapDensityMemory {
+        val grids = mutableMapOf<String, MapDensityGrid>()
+        var last: MapDensityGrid? = null
+        override fun latest(): MapDensityGrid? = last
+        override fun grid(key: String): MapDensityGrid? = grids[key]
+        override fun keep(key: String, grid: MapDensityGrid) { grids[key] = grid; last = grid }
+    }
+
+    @Test
+    fun `un echec de la densite le dit, et Reessayer redemande le cadre sans attendre le calme (#22649)`() = scope.runTest {
+        val calls = Calls()
+        var answer: NetworkResult<List<NearbyDensityCell>> = NetworkResult.Failure(ApiError("coupé"))
+        val vm = MapPublicationsViewModel(
+            density = { _, _, _, size -> calls.density += size; answer },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+        )
+        vm.frameChanged(country)
+        advanceUntilIdle()
+        assertThat(vm.state.value.failed).isTrue()
+
+        answer = NetworkResult.Success(listOf(NearbyDensityCell(46.5, 2.5, 3, NearbyDensityByType(post = 3))))
+        vm.retry()
+        runCurrent()
+
+        assertThat(calls.density).hasSize(2)
+        assertThat(vm.state.value.failed).isFalse()
+        assertThat(vm.state.value.cells).hasSize(1)
+    }
+
+    @Test
+    fun `hors ligne, rien ne part et la carte le sait (#22649)`() = scope.runTest {
+        val calls = Calls()
+        val online = MutableStateFlow(false)
+        val vm = MapPublicationsViewModel(
+            density = { _, _, _, size -> calls.density += size; NetworkResult.Success(emptyList()) },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+            online = online,
+        )
+        vm.frameChanged(country)
+        advanceUntilIdle()
+
+        assertThat(calls.density).isEmpty()
+        assertThat(vm.state.value.isOffline).isTrue()
+
+        online.value = true
+        advanceUntilIdle()
+        assertThat(vm.state.value.isOffline).isFalse()
+        assertThat(calls.density).hasSize(1)
+    }
+
+    @Test
+    fun `un cadre deja connu se peint tout de suite depuis la memoire de session, et la derniere densite a l'ouverture (#22649)`() = scope.runTest {
+        val memory = Memory()
+        val cell = NearbyDensityCell(46.5, 2.5, 3, NearbyDensityByType(post = 3))
+        val first = MapPublicationsViewModel(
+            density = { _, _, _, _ -> NetworkResult.Success(listOf(cell)) },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+            memory = memory,
+        )
+        first.frameChanged(country)
+        advanceUntilIdle()
+
+        val reopened = MapPublicationsViewModel(
+            density = { _, _, _, _ -> NetworkResult.Failure(ApiError("coupé")) },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+            memory = memory,
+        )
+        assertThat(reopened.state.value.cells).containsExactly(cell)
+        reopened.frameChanged(country)
+        assertThat(reopened.state.value.cells).containsExactly(cell)
+    }
+
+    @Test
+    fun `ouvrir une zone nomme son lieu a la maille de sa cellule, une region ne se nomme pas (#22680)`() = scope.runTest {
+        val asked = mutableListOf<Pair<GeoPoint, SharedLocationPrecision>>()
+        val vm = MapPublicationsViewModel(
+            density = { _, _, _, _ -> NetworkResult.Success(emptyList()) },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+            placeName = { point, precision -> asked += point to precision; "Alfama, Lisbonne" },
+        )
+
+        vm.openZone(MapZone(NearbyDensityCell(38.71, -9.13, 4, NearbyDensityByType(post = 4)), NearbyDensityCellSize.NEIGHBORHOOD))
+        advanceUntilIdle()
+        assertThat(vm.state.value.zonePlace).isEqualTo("Alfama, Lisbonne")
+        assertThat(asked).containsExactly(GeoPoint(38.71, -9.13) to SharedLocationPrecision.NEIGHBORHOOD)
+
+        vm.openZone(MapZone(NearbyDensityCell(46.5, 2.5, 3, NearbyDensityByType(post = 3)), NearbyDensityCellSize.REGION))
+        advanceUntilIdle()
+        assertThat(vm.state.value.zonePlace).isNull()
+        assertThat(asked).hasSize(1)
+    }
+
+    @Test
+    fun `le nom d'une zone refermee ne nomme pas la suivante (#22680)`() = scope.runTest {
+        val vm = MapPublicationsViewModel(
+            density = { _, _, _, _ -> NetworkResult.Success(emptyList()) },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+            placeName = { _, _ -> kotlinx.coroutines.delay(1_000); "Alfama, Lisbonne" },
+        )
+
+        vm.openZone(MapZone(NearbyDensityCell(38.71, -9.13, 4, NearbyDensityByType(post = 4)), NearbyDensityCellSize.NEIGHBORHOOD))
+        runCurrent()
+        vm.closeZone()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.zone).isNull()
+        assertThat(vm.state.value.zonePlace).isNull()
+    }
+
+    @Test
+    fun `choisir la liste au clavier demande les publications du cadre, comme le bouton (#22683)`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls)
+        vm.frameChanged(country)
+        advanceUntilIdle()
+        assertThat(calls.posts).isEmpty()
+
+        vm.chooseMode(MapPublicationMode.LIST)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.mode).isEqualTo(MapPublicationMode.LIST)
+        assertThat(calls.posts).hasSize(1)
+    }
+}

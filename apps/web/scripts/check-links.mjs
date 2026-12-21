@@ -274,9 +274,9 @@ try {
       check((await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'true', `${label} : « Actif » est un interrupteur sous la carte`);
 
       check((await textOf(page, '[data-share-link-url]')) === 'meeshy.me/chat/equipe-deploiement', `${label} : l'adresse du lien se lit, sans protocole`);
-      check(await servedText(page, '[data-share-link-stat="arrivals"] strong', '412'), `${label} : les arrivées servies se lisent (${await textOf(page, '[data-share-link-stat="arrivals"] strong')})`);
+      check(await servedText(page, '[data-share-link-stat="arrivals"] [data-kit-figure-value]', '412'), `${label} : les arrivées servies se lisent (${await textOf(page, '[data-share-link-stat="arrivals"] [data-kit-figure-value]')})`);
       check((await textOf(page, '[data-share-link-entries] [data-kit-meter-end-caption]')) === 'Places restantes : 38' && (await page.$('[data-share-link-config="uses"]')) === null, `${label} : un lien plafonné montre sa jauge d'entrées, et la configuration ne la redit pas`);
-      check((await textOf(page, '[data-share-link-config="expires"] dd')) === 'Jamais', `${label} : aucune expiration inventée`);
+      check((await page.$('[data-share-link-expiry]')) === null && (await page.$('[data-share-link-config="expires"]')) === null, `${label} : aucune expiration inventée, et la configuration ne redit pas l'échéance`);
       check(await servedCount(page, '[data-share-link-arrival]', 3), `${label} : les trois derniers arrivés (${(await page.$$('[data-share-link-arrival]')).length})`);
       await capture(page, `detail-${slug}`);
       assertReach(
@@ -294,10 +294,10 @@ try {
         partager: '[data-share-link-action="share"] [data-kit-action-title]',
         copier: '[data-share-link-action="copy"] [data-kit-action-title]',
         actif: '[data-links-active-toggle] .kit-row__title',
-        tuile: '[data-share-link-stat="visits"] strong',
-        'tuile sans compte': '[data-share-link-stat="anonymous"] span',
-        'configuration, libellé': '[data-share-link-config="expires"] dt',
-        'configuration, valeur': '[data-share-link-config="expires"] dd',
+        tuile: '[data-share-link-stat="visits"] [data-kit-figure-value]',
+        'tuile sans compte': '[data-share-link-stat="anonymous"] .kit-figure__unit',
+        'configuration, libellé': '[data-share-link-config="concurrent"] dt',
+        'configuration, valeur': '[data-share-link-config="concurrent"] dd',
         'entrées, légende': '[data-share-link-entries] [data-kit-meter-end-caption]',
       });
       await assertGlyphs(label, 'le détail', page, 'data-share-link-action');
@@ -468,7 +468,7 @@ try {
       await page.waitForSelector('[data-share-link-hero]');
       check((await textOf(page, '[data-link-breadcrumb] [aria-current]')) === 'Recette du gate', `${label} : le lien créé REMPLACE l'écran de création`);
       check((await textOf(page, '[data-share-link-entries] [data-kit-meter-end-caption]')) === 'Places restantes : 25', `${label} : avec sa limite`);
-      check(((await textOf(page, '[data-share-link-config="expires"] dd')) ?? 'Jamais') !== 'Jamais', `${label} : et son expiration`);
+      check((await textOf(page, '[data-share-link-expiry="days"]')) === 'Expire dans 7 jours', `${label} : et son échéance, en badge sous l'interrupteur (${await textOf(page, '[data-share-link-expiry]')})`);
       await capture(page, `cree-${slug}`);
       await page.goBack();
       await page.waitForURL('**/links/share');

@@ -203,4 +203,35 @@ class FriendshipCacheTest {
 
         assertThat(cache.version.value).isEqualTo(start + 9)
     }
+
+    @Test
+    fun `les demandes recues en attente gardent le cran qu'elles visent (#22737)`() {
+        val cache = FriendshipCache()
+
+        cache.hydrate(
+            sent = listOf(req("s1", receiver = "u9")),
+            received = listOf(
+                req("r1", sender = "u1"),
+                req("r2", sender = "u2").copy(targetLevel = "CLOSE"),
+                req("r3", sender = "u3", status = "accepted").copy(targetLevel = "BLOOD"),
+            ),
+        )
+
+        assertThat(cache.currentReceivedPendingLevels).containsExactly(null, "CLOSE")
+    }
+
+    @Test
+    fun `une demande repondue ne signale plus son cran, et un retour arriere le rend (#22737)`() {
+        val cache = FriendshipCache()
+        cache.didReceiveRequest(senderId = "u1", requestId = "r1", targetLevel = "BLOOD")
+
+        cache.didRejectRequest(senderId = "u1")
+        assertThat(cache.currentReceivedPendingLevels).isEmpty()
+
+        cache.rollbackReject(senderId = "u1", requestId = "r1")
+        assertThat(cache.currentReceivedPendingLevels).containsExactly("BLOOD")
+
+        cache.clear()
+        assertThat(cache.currentReceivedPendingLevels).isEmpty()
+    }
 }

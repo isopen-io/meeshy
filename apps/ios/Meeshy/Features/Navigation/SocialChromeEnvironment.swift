@@ -141,6 +141,6 @@ extension View {
             // #6085 — les MODÈLES eux-mêmes, pas des résolveurs : les portes publient par leur modèle, et
             // emballer son contrat dans une fermeture créerait la seconde vérité que la porte existe pour éviter.
             .environment(\.meeshyStoryComposer, story)
-            .environment(\.meeshyStatusComposer, status)
+            .environment(\.meeshyStatusComposer, status).modifier(PersonAvatarDoorsEnvironment(storyViewer: storyViewer))
     }
 }

@@ -220,3 +220,68 @@ final class ConversationInfoSheetLiveConversationTests: XCTestCase {
         )
     }
 }
+
+/// #25189 — un média ouvert depuis Infos → Médias s'ouvre PAR-DESSUS la fiche,
+/// et le fermer ramène à l'onglet Médias, à sa position. La fiche ne se ferme
+/// que pour ce qui doit continuer dans le fil (composer, transférer, citer).
+@MainActor
+final class ConversationInfoSheetGalleryTests: XCTestCase {
+
+    private func makeMessage(id: String = "m1") -> Message {
+        Message(id: id, conversationId: "c1", senderId: "p1", content: "")
+    }
+
+    func test_exit_threadHost_promotesTheHandoff() {
+        XCTAssertEqual(ConversationGalleryHost.thread.exit(handsOffToThread: false), .promote)
+        XCTAssertEqual(ConversationGalleryHost.thread.exit(handsOffToThread: true), .promote)
+    }
+
+    func test_exit_infoSheetHost_withoutHandoff_staysOnTheInfoSheet() {
+        XCTAssertEqual(ConversationGalleryHost.infoSheet.exit(handsOffToThread: false), .stay)
+    }
+
+    func test_exit_infoSheetHost_withHandoff_closesTheInfoSheetFirst() {
+        XCTAssertEqual(ConversationGalleryHost.infoSheet.exit(handsOffToThread: true), .closeInfoSheet)
+    }
+
+    func test_hasDeferredHandoff_isFalse_whenNothingIsRetained() {
+        XCTAssertFalse(ConversationComposerState().hasDeferredHandoff)
+    }
+
+    func test_promoteDeferredHandoffs_pendingForward_opensTheShareScreenOnThePiece() {
+        var state = ConversationComposerState()
+        state.pendingForward = (makeMessage(), "piece-1")
+        XCTAssertTrue(state.hasDeferredHandoff)
+
+        state.promoteDeferredHandoffs()
+
+        XCTAssertNil(state.pendingForward)
+        XCTAssertEqual(state.forwardMessage?.id, "m1")
+        XCTAssertEqual(state.forwardPieceId, "piece-1")
+        XCTAssertFalse(state.hasDeferredHandoff)
+    }
+
+    func test_promoteDeferredHandoffs_withNothingRetained_opensNothing() {
+        var state = ConversationComposerState()
+        state.promoteDeferredHandoffs()
+        XCTAssertNil(state.forwardMessage)
+        XCTAssertNil(state.composeMediaTarget)
+    }
+
+    /// La galerie de la fiche ne se présente plus APRÈS la fermeture de la
+    /// fiche (`onDismiss`) : elle se monte sur le contenu de la feuille.
+    func test_infoSheetLayer_presentsTheGalleryOverTheSheet() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let raw = try String(contentsOf: iosRoot.appendingPathComponent(
+            "Meeshy/Features/Main/Views/ConversationView+InfoSheet.swift"), encoding: .utf8)
+        let layer = AppSourceGuard.stripComments(raw)
+        XCTAssertFalse(layer.contains("presentPendingGallery"),
+                       "La galerie ne doit plus attendre la fermeture de la fiche pour se présenter.")
+        XCTAssertTrue(layer.contains("galleryAttachment = attachment"),
+                      "Toucher une vignette ouvre la galerie de la fiche, sans fermer la fiche.")
+        XCTAssertTrue(layer.contains(".modifier(gallery($galleryAttachment))"),
+                      "La galerie se monte sur le contenu de la feuille, donc PAR-DESSUS elle.")
+    }
+}

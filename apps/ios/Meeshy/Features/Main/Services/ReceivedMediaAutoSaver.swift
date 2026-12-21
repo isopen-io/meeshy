@@ -55,6 +55,11 @@ enum ReceivedMediaAutoSavePolicy {
 @MainActor
 protocol ReceivedMediaAutoSaveSetting: AnyObject {
     var isEnabled: Bool { get }
+    var types: GalleryAutoSaveTypes { get }
+}
+
+extension ReceivedMediaAutoSaveSetting {
+    var types: GalleryAutoSaveTypes { isEnabled ? .all : .off }
 }
 
 @MainActor
@@ -65,12 +70,21 @@ final class ReceivedMediaAutoSaveUserSetting: ReceivedMediaAutoSaveSetting {
     static let shared = ReceivedMediaAutoSaveUserSetting()
 
     private let privacy: @MainActor () -> PrivacyPreferences
+    private let defaults: UserDefaults
 
-    init(privacy: @escaping @MainActor () -> PrivacyPreferences = { UserPreferencesManager.shared.privacy }) {
+    init(privacy: @escaping @MainActor () -> PrivacyPreferences = { UserPreferencesManager.shared.privacy },
+         defaults: UserDefaults = .standard) {
         self.privacy = privacy
+        self.defaults = defaults
     }
 
     var isEnabled: Bool { privacy().saveMediaToGallery }
+
+    var types: GalleryAutoSaveTypes {
+        GallerySaveLaw.autoSaveTypes(master: privacy().saveMediaToGallery,
+                                     photos: defaults.object(forKey: GalleryAutoSaveChoice.photosKey) as? Bool,
+                                     videos: defaults.object(forKey: GalleryAutoSaveChoice.videosKey) as? Bool)
+    }
 }
 
 /// Ce que la migration demande à la synchronisation des préférences.
@@ -275,9 +289,13 @@ final class ReceivedMediaAutoSaver: ReceivedMediaAutoSaving {
     }
 
     func consider(_ messages: [Message]) {
-        guard isActive, setting.isEnabled else { return }
+        guard isActive else { return }
+        let types = setting.types
+        guard types.savesAny else { return }
         let since = installation.installationStartedAt
-        let eligible = messages.flatMap { ReceivedMediaAutoSavePolicy.eligibleMedia(in: $0, receivedSince: since) }
+        let eligible = messages
+            .flatMap { ReceivedMediaAutoSavePolicy.eligibleMedia(in: $0, receivedSince: since) }
+            .filter { GallerySaveLaw.autoSaves(isVideo: $0.type == .video, types: types) }
         for attachment in eligible {
             guard downloadAllowed(attachment),
                   registry.claim(attachment.id) else { continue }

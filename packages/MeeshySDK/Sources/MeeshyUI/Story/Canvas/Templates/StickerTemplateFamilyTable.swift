@@ -45,6 +45,7 @@ enum StickerTemplateFamilyTable {
         case .travel: TravelStickerTemplates.self
         case .work: WorkStickerTemplates.self
         case .music: MusicStickerTemplates.self
+        case .link: LinkStickerTemplates.self
         }
     }
 

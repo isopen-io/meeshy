@@ -6,8 +6,8 @@ import MeeshySDK
 ///
 /// - **le lecteur** : `call-availability:updated` / `call-availability:cleared` tiennent le statut cache-first
 ///   (`CallAvailabilityStateStore`), rattrapé par l'instantané à chaque socket accrochée ; la fin poussée
-///   (`call_availability_ended`) le retire aussi, et une pose ANNONCÉE défile dans la SyncPill
-///   (`CallAvailabilityAnnouncementFeed`) — jamais persistée, jamais un message. L'expiration n'émet rien : la vue masque
+///   (`call_availability_ended`) le retire aussi, et une pose ANNONCÉE passe en toast
+///   (`CloseOneToast`) — jamais persistée, jamais un message. L'expiration n'émet rien : la vue masque
 ///   à `until` ;
 /// - **la personne qui se pose** : un toucher, une durée fermée (`PUT /me/call-availability`), posé tout de suite et
 ///   rendu à l'échec ; « Plus dispo » (`DELETE`) de même. Son statut se RELIT sur chacun de ses appareils
@@ -20,7 +20,7 @@ import MeeshySDK
 final class CallAvailabilityCenter: ObservableObject {
 
     let store: CallAvailabilityStateStore
-    let feed: CallAvailabilityAnnouncementFeed
+    let announcer: CloseOneAnnouncing
 
     @Published private(set) var own: CallAvailabilityWindow?
 
@@ -41,7 +41,7 @@ final class CallAvailabilityCenter: ObservableObject {
 
     init(
         store: CallAvailabilityStateStore,
-        feed: CallAvailabilityAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         service: CallAvailabilityServiceProviding,
         viewerId: @escaping () -> String?,
         displayName: @escaping @Sendable @concurrent (String) async -> String?,
@@ -53,7 +53,7 @@ final class CallAvailabilityCenter: ObservableObject {
         cacheOwner: CallAvailabilityCacheOwnerStoring = UserDefaultsCallAvailabilityCacheOwner()
     ) {
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.service = service
         self.viewerId = viewerId
         self.displayName = displayName
@@ -109,7 +109,6 @@ final class CallAvailabilityCenter: ObservableObject {
 
     private func clear(userId: String) {
         store.clear(userId: userId)
-        feed.withdraw(userId: userId)
     }
 
     /// Le nom se résout HORS du fil principal : une annonce dont le nom revient sous un autre compte ne part pas.
@@ -117,7 +116,8 @@ final class CallAvailabilityCenter: ObservableObject {
         let generation = accountGeneration
         let name = await displayName(userId)
         guard generation == accountGeneration, store.state(for: userId) != nil else { return }
-        feed.post(userId: userId, label: CallAvailabilityWording.pillLabel(name: name))
+        announcer.announce(CloseOneToast(userId: userId, name: name, label: CallAvailabilityWording.pillLabel(name: name),
+                                         destination: .conversation))
     }
 
     // MARK: - La personne qui se pose
@@ -177,7 +177,6 @@ final class CallAvailabilityCenter: ObservableObject {
         own = nil
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
-            feed.reset()
         }
         cacheOwner.owner = userId
     }
@@ -193,7 +192,7 @@ extension CallAvailabilityCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = CallAvailabilityCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         service: CallAvailabilityService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },

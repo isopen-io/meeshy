@@ -6,6 +6,7 @@ import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog'
 import type { NotificationRecord } from '@/lib/notifications/record';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { NotificationBanner } from './notification-toast';
@@ -49,14 +50,14 @@ describe('la bannière in-app bouge sur les ressorts du kit, comme RootSharedLay
   test('elle entre sur le ressort « travel » du kit, jamais sur une courbe écrite à la main', async () => {
     const played: KeyframeAnimationOptions[] = [];
     const original = HTMLElement.prototype.animate;
-    HTMLElement.prototype.animate = function animate(_frames: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
+    const rendre = stubPrototype(HTMLElement.prototype, 'animate', function animate(this: HTMLElement, _frames: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
       if (typeof options === 'object') played.push(options);
       return original.call(this, _frames, options);
-    };
+    });
     try {
       await mounter.mount(<NotificationBanner notification={record} onDismiss={noop} />);
     } finally {
-      HTMLElement.prototype.animate = original;
+      rendre();
     }
     const travel = meeshyMotionRecipe('travel');
     expect(played[0]?.easing).toBe(travel.easing);

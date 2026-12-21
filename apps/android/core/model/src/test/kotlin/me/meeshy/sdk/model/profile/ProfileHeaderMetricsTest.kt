@@ -1,6 +1,8 @@
 package me.meeshy.sdk.model.profile
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.banner.EntityBannerLayout
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import org.junit.Test
 
 class ProfileHeaderMetricsTest {
@@ -25,17 +27,31 @@ class ProfileHeaderMetricsTest {
 
     @Test
     fun `constants match iOS`() {
-        assertThat(ProfileHeaderMetrics.EXPANDED_BANNER_DP).isEqualTo(130f)
+        assertThat(EntityBannerLayout.height(EntityBannerSurface.CARD, 390f)).isEqualTo(130f)
         assertThat(ProfileHeaderMetrics.COLLAPSED_BAR_DP).isEqualTo(52f)
     }
 
     @Test
     fun `la banniere passe de 130 a 52 dp et perd 60 pour cent d'opacite`() {
-        assertThat(ProfileHeaderMetrics.bannerHeightDp(0f)).isEqualTo(130f)
-        assertThat(ProfileHeaderMetrics.bannerHeightDp(1f)).isEqualTo(52f)
-        assertThat(ProfileHeaderMetrics.bannerHeightDp(0.5f)).isEqualTo(91f)
+        val expanded = EntityBannerLayout.height(EntityBannerSurface.CARD, 390f)
+
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(0f, expanded)).isEqualTo(130f)
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(1f, expanded)).isEqualTo(52f)
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(0.5f, expanded)).isEqualTo(91f)
         assertThat(ProfileHeaderMetrics.bannerAlpha(1f)).isWithin(1e-6f).of(0.4f)
-        assertThat(ProfileHeaderMetrics.bannerHeightDp(3f)).isEqualTo(52f)
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(3f, expanded)).isEqualTo(52f)
+    }
+
+    @Test
+    fun `le repli part de la hauteur que la loi donne a la largeur de la fiche`() {
+        val narrow = EntityBannerLayout.height(EntityBannerSurface.CARD, 240f)
+        val tablet = EntityBannerLayout.height(EntityBannerSurface.CARD, 840f)
+
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(0f, narrow)).isEqualTo(96f)
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(0.5f, narrow)).isEqualTo(74f)
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(1f, narrow)).isEqualTo(52f)
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(0f, tablet)).isEqualTo(176f)
+        assertThat(ProfileHeaderMetrics.bannerHeightDp(1f, tablet)).isEqualTo(52f)
     }
 
     @Test

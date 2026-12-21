@@ -33,6 +33,8 @@ const arCommunitySettings = {
   'community.settings.error.gone': "لم يعد هذا المجتمع موجودًا.",
   'community.settings.error.offline': "غير متصل: لم يُرسل شيء.",
   'community.settings.error.default': "فشل. حاول مجددًا.",
+  'community.settings.error.tooMany': "يمكن أن ينضم {limit} شخصًا على الأكثر إلى مجتمع دفعة واحدة.",
+  'community.settings.error.throttled': "عدد كبير جدًا من الإضافات حاليًا. حاول لاحقًا.",
   'community.settings.delete.label': "حذف المجتمع",
   'community.settings.delete.confirm.title': "حذف «{name}»؟",
   'community.settings.delete.confirm.body': "يغادره أعضاؤه ويختفي. تبقى محادثاته خارج المجتمع. هذا نهائي.",

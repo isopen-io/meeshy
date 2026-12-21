@@ -28,7 +28,7 @@ final class CallAvailabilityCenterTests: XCTestCase {
         let sut: CallAvailabilityCenter
         let store: CallAvailabilityStateStore
         let persistence: MemoryCallAvailabilityStatePersistence
-        let feed: CallAvailabilityAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let service: MockCallAvailabilityService
         let session: Session
         let connected: PassthroughSubject<Bool, Never>
@@ -40,13 +40,13 @@ final class CallAvailabilityCenterTests: XCTestCase {
         let paris = self.paris
         let persistence = MemoryCallAvailabilityStatePersistence(cached)
         let store = CallAvailabilityStateStore(persistence: persistence, now: { clock })
-        let feed = CallAvailabilityAnnouncementFeed(now: { clock })
+        let feed = CloseOneAnnouncerSpy()
         let service = MockCallAvailabilityService()
         service.acknowledgedWindow = CallAvailabilityWindow(since: clock, until: clock.addingTimeInterval(3_600))
         let session = Session(viewer: viewer)
         let connected = PassthroughSubject<Bool, Never>()
         let sut = CallAvailabilityCenter(
-            store: store, feed: feed, service: service,
+            store: store, announcer: feed, service: service,
             viewerId: { session.viewer },
             displayName: { userId in names[userId] },
             now: { clock },
@@ -75,8 +75,9 @@ final class CallAvailabilityCenterTests: XCTestCase {
         await rig.sut.receive(updated(announced: true))
 
         XCTAssertEqual(rig.store.state(for: "peer"), state())
-        XCTAssertEqual(rig.feed.current.map(\.userId), ["peer"])
-        XCTAssertTrue(rig.feed.current.first?.label.contains("Awa") == true, "l'annonce nomme la personne")
+        XCTAssertEqual(rig.feed.toasts.map(\.userId), ["peer"])
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .conversation, "le toucher ouvre notre conversation")
+        XCTAssertTrue(rig.feed.toasts.first?.label.contains("Awa") == true, "l'annonce nomme la personne")
     }
 
     func test_receiveUpdated_withoutAnnouncement_holdsTheState_silently() async {
@@ -85,7 +86,7 @@ final class CallAvailabilityCenterTests: XCTestCase {
         await rig.sut.receive(updated(announced: false))
 
         XCTAssertEqual(rig.store.state(for: "peer"), state())
-        XCTAssertTrue(rig.feed.current.isEmpty, "une fin remplacée ou un rattrapage ne se réannonce pas")
+        XCTAssertTrue(rig.feed.toasts.isEmpty, "une fin remplacée ou un rattrapage ne se réannonce pas")
     }
 
     func test_receiveUpdated_withUnknownName_neverShowsAnId() async {
@@ -93,8 +94,8 @@ final class CallAvailabilityCenterTests: XCTestCase {
 
         await rig.sut.receive(updated(announced: true))
 
-        XCTAssertEqual(rig.feed.current.count, 1)
-        XCTAssertFalse(rig.feed.current[0].label.contains("peer"))
+        XCTAssertEqual(rig.feed.toasts.count, 1)
+        XCTAssertFalse(rig.feed.toasts[0].label.contains("peer"))
     }
 
     func test_receiveUpdated_aboutTheViewer_isIgnored() async {
@@ -103,17 +104,16 @@ final class CallAvailabilityCenterTests: XCTestCase {
         await rig.sut.receive(updated("me", announced: true))
 
         XCTAssertNil(rig.store.state(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty, "mon propre statut n'est jamais rangé comme celui d'un autre")
+        XCTAssertTrue(rig.feed.toasts.isEmpty, "mon propre statut n'est jamais rangé comme celui d'un autre")
     }
 
-    func test_receiveCleared_removesTheState_andWithdrawsTheAnnouncement_withoutAnnouncingAnything() async {
+    func test_receiveCleared_removesTheState_withoutAnnouncingAnything() async {
         let rig = makeSUT()
         await rig.sut.receive(updated(announced: true))
 
         await rig.sut.receive(CallAvailabilityCleared(userId: "peer", reason: .ended))
 
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
         XCTAssertTrue(rig.persistence.saved.isEmpty)
     }
 

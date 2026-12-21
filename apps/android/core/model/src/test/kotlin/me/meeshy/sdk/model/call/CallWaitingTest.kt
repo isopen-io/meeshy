@@ -43,6 +43,46 @@ class CallWaitingTest {
         assertThat(call?.conversationId).isEqualTo("conv-42")
     }
 
+    // --- #23632 : la sonnerie dit sa conversation de groupe -----------------
+
+    @Test
+    fun `#23632 a frame rung in a group conversation is known as a group from the ring`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "group"))?.isGroupConversation).isTrue()
+    }
+
+    @Test
+    fun `#23632 a one-to-one frame stays no group, even when a gateway flags it as one - its type speaks first`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "dm", isGroup = true))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload().copy(conversationType = "DM"))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload().copy(conversationType = "direct", isGroup = true))?.isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 a frame without conversation type falls back on the gateway group flag`() {
+        assertThat(WaitingCall.from(payload().copy(isGroup = true))?.isGroupConversation).isTrue()
+    }
+
+    @Test
+    fun `#23632 a direct frame, or one from an older gateway that says nothing, declares no group`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "direct"))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload())?.isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 the socket frame carries its conversation type and group flag through the decoder`() {
+        val group = CallSignalMapper.incomingOffer(
+            """{"callId":"c-1","conversationId":"g-1","type":"audio","conversationType":"group","initiator":{"userId":"u1"}}""",
+        )
+        val legacyOneToOne = CallSignalMapper.incomingOffer(
+            """{"callId":"c-2","conversationType":"dm","isGroup":true,"initiator":{"userId":"u1"}}""",
+        )
+        val older = CallSignalMapper.incomingOffer("""{"callId":"c-3","initiator":{"userId":"u1"}}""")
+
+        assertThat(group?.isGroupConversation).isTrue()
+        assertThat(legacyOneToOne?.isGroupConversation).isFalse()
+        assertThat(older?.isGroupConversation).isFalse()
+    }
+
     @Test
     fun `from a frame without conversation keeps a blank conversation`() {
         assertThat(WaitingCall.from(payload())?.conversationId).isEmpty()
@@ -160,5 +200,33 @@ class CallWaitingTest {
         val next = CallWaitingReducer.reduce(CallWaitingState.EMPTY, CallWaitingEvent.RemotelyEnded("call-9"))
 
         assertThat(next).isEqualTo(CallWaitingState.EMPTY)
+    }
+
+    // --- #13815 : les relais de la sonnerie ---
+
+    @Test
+    fun `from a frame carries the relays the gateway served to the callee`() {
+        val raw = """{"callId":"call-1","type":"video","iceServers":[{"urls":["turn:r:3478"],"username":"u","credential":"p"}]}"""
+        val payload = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<CallInitiatedPayload>(raw)
+
+        assertThat(WaitingCall.from(payload)!!.iceServers)
+            .containsExactly(SocketIceServer(urls = listOf("turn:r:3478"), username = "u", credential = "p"))
+    }
+
+    @Test
+    fun `from a frame of an older gateway has no relays`() {
+        assertThat(WaitingCall.from(payload())!!.iceServers).isEmpty()
+    }
+
+    @Test
+    fun `an incoming offer decoded from the wire keeps its relays and survives a malformed iceServers`() {
+        val served = CallSignalMapper.incomingOffer(
+            """{"callId":"c1","iceServers":[{"urls":"turn:r","username":"u","credential":"p"}]}""",
+        )
+        val malformed = CallSignalMapper.incomingOffer("""{"callId":"c1","iceServers":5}""")
+
+        assertThat(served!!.iceServers.single().urls).containsExactly("turn:r")
+        assertThat(malformed).isNotNull()
+        assertThat(malformed!!.iceServers).isEmpty()
     }
 }

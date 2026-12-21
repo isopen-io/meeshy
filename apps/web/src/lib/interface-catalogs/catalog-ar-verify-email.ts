@@ -14,6 +14,7 @@ const arVerifyEmail = {
   'verifyEmail.error.invalid': 'رمز غير صالح أو منتهي الصلاحية',
   'verifyEmail.error.offline': 'لا يوجد اتصال. تحقق من شبكتك وحاول مرة أخرى.',
   'verifyEmail.error.rateLimited': 'محاولات كثيرة جدًا — حاول مرة أخرى بعد بضع دقائق.',
+  'verifyEmail.error.generic': 'فشل التحقق — أعد المحاولة بعد لحظة. ({code})',
   'verifyEmail.link.checking': 'جارٍ التحقق من الرابط…',
   'verifyEmail.proven': 'تم تأكيد العنوان ✓ — أدخل الرمز الذي تلقيته لتسجيل الدخول هنا.',
   'emailSent.codeOrLink': 'أدخل الرمز المكوّن من 6 أرقام المرسل إلى {email}، أو افتح الرابط في البريد نفسه.',

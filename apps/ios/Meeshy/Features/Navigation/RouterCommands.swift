@@ -76,6 +76,11 @@ final class RouterCommands {
         router?.openContentFlow(flow)
     }
 
+    /// Un contenu repartagé s'ouvre dans son moteur (#22630, `RepostedContentRoute`).
+    func openReposted(id repostId: String, of repost: RepostContent?, from origin: OpenOrigin) {
+        router?.openReposted(id: repostId, of: repost, from: origin)
+    }
+
     func requestFeedComposer() {
         router?.pendingOpenFeedComposer = true
     }

@@ -10,6 +10,13 @@ import { AdminGlyph, type AdminGlyphName } from './admin-glyph';
 import { BRAND, EDGE, INK, INK2, SURFACE, TONE_COLOR, toneBackground } from './tone';
 
 const CARD = { backgroundColor: SURFACE, border: `1px solid ${EDGE}` } as const;
+
+/**
+ * Le rembourrage d'une carte d'état : 32 px dès qu'il y a la place, 12 px à 195 px (zoom de 200 %
+ * sur un téléphone, #22164), où « Réessayer » ne tenait plus. En style, pas en utilitaires : toute
+ * classe neuve entre dans la feuille de la première peinture, tenue au plafond (`budgets.json`).
+ */
+const STATE_CARD = { ...CARD, padding: 'clamp(1.5rem, 6%, 2rem) clamp(0.75rem, 6%, 2rem)' } as const;
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /**
@@ -125,7 +132,7 @@ export function AdminEmptyState({
   readonly data?: Readonly<Record<`data-${string}`, string>>;
 }) {
   return (
-    <div {...data} data-admin-empty className="grid justify-items-center gap-3 rounded-card p-8 text-center" style={CARD}>
+    <div {...data} data-admin-empty className="grid justify-items-center gap-3 rounded-card text-center" style={STATE_CARD}>
       {glyph === undefined ? null : (
         <span className="grid size-12 place-items-center rounded-full" style={{ backgroundColor: toneBackground('neutral'), color: INK2 }}>
           <AdminGlyph name={glyph} size={24} />
@@ -155,7 +162,7 @@ export function AdminErrorState({
   readonly onRetry: () => void;
 }) {
   return (
-    <div role="alert" data-admin-error className="grid justify-items-center gap-3 rounded-card p-8 text-center" style={CARD}>
+    <div role="alert" data-admin-error className="grid justify-items-center gap-3 rounded-card text-center" style={STATE_CARD}>
       <span className="grid size-12 place-items-center rounded-full" style={{ backgroundColor: toneBackground('danger'), color: TONE_COLOR.danger }}>
         <AdminGlyph name="warningCircle" size={24} />
       </span>
@@ -166,8 +173,8 @@ export function AdminErrorState({
         type="button"
         data-admin-retry
         onClick={onRetry}
-        className={`inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand ${FOCUS}`}
-        style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
+        className={`inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-chip text-body font-semibold text-ios-on-brand ${FOCUS}`}
+        style={{ minHeight: 44, paddingInline: 'clamp(0.75rem, 3vw, 1.25rem)', backgroundColor: BRAND, outlineColor: BRAND }}
       >
         <AdminGlyph name="arrowClockwise" size={16} />
         {translateAdmin(language, 'admin.kit.retry')}

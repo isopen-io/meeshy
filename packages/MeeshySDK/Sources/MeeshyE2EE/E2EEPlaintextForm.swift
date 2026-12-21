@@ -18,7 +18,7 @@ import Foundation
 /// borne : un clair de 65 à quelques centaines de niveaux se lisait ici et nulle
 /// part ailleurs.
 enum E2EEPlaintextForm {
-    /// `E2EE_MAX_DEPTH` du contrat : un contenu a 1 niveau, un signal 2 au plus.
+    /// `E2EE_MAX_DEPTH` du contrat : un contenu a 3 niveaux au plus (l'objet, son sticker, ses zones), un signal 2.
     static let maxDepth = 64
 
     static func isWellFormed(_ plaintext: Data) -> Bool {

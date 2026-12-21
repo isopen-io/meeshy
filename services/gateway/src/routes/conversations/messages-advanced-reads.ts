@@ -325,7 +325,10 @@ export function registerMessagesAdvancedReadRoutes(
       // qui se contredisait elle-même.
       const summaries = await readStatusService.getConversationReadStatuses(
         conversationId,
-        messages.map(message => message.id)
+        messages.map(message => message.id),
+        null,
+        // Mode fantôme (#25121) — les compteurs aussi suivent la réciprocité du lecteur.
+        { viewerUserId: authRequest.authContext.isAnonymous ? null : authRequest.authContext.userId }
       );
 
       // Ces `entries` exposent des accusés NOMINATIFS — identité et horodatage
@@ -333,7 +336,9 @@ export function registerMessagesAdvancedReadRoutes(
       // qu'au résumé ; il y manquait entièrement.
       const visibleParticipantIds = new Set(
         (await readStatusService.filterReadReceiptVisible(
-          messages.flatMap(message => message.statusEntries.map(entry => entry.participant))
+          messages.flatMap(message => message.statusEntries.map(entry => entry.participant)),
+          // Mode fantôme (#25120) — réciprocité : un lecteur qui tait ses accusés ne lit que les siens.
+          { viewerUserId: authRequest.authContext.isAnonymous ? null : authRequest.authContext.userId }
         )).map(participant => participant.id)
       );
 

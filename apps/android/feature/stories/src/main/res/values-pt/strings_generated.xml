@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">Todos exceto</string>
     <string name="audience_picker_only_title">Apenas estas pessoas</string>
     <string name="audience_picker_search">Buscar…</string>
+    <string name="composer_add_panel_scene_title">Adicionar à cena</string>
     <string name="composer_audience_apply">Aplicar</string>
     <string name="composer_audience_hashtag_remove">Remover esta hashtag</string>
     <string name="composer_audience_hashtags">HASHTAGS</string>
@@ -126,6 +127,7 @@
     <string name="composer_publish_as_storyPostAndReel">Publicar story, post e reel</string>
     <string name="composer_publish_format_unsupported">Este formato ainda não pode ser publicado daqui</string>
     <string name="composer_rail_background">Escolher um fundo</string>
+    <string name="composer_rail_camera">Câmera</string>
     <string name="composer_rail_hashtag">Adicionar uma hashtag</string>
     <string name="composer_rail_media">Adicionar mídia</string>
     <string name="composer_rail_mention">Mencionar alguém</string>
@@ -166,6 +168,7 @@
     <string name="composer_socle_audience">Público</string>
     <string name="composer_socle_blocked_audience">Escolha pelo menos uma pessoa para publicar</string>
     <string name="composer_socle_publish">Publicar</string>
+    <string name="composer_socle_publish_in_progress">Publicando</string>
     <string name="composer_sound_background_a11y">Som de fundo</string>
     <string name="composer_text_frame_cloud">Nuvem</string>
     <string name="composer_text_frame_diamond">Losango</string>
@@ -222,6 +225,7 @@
     <string name="my_stories_upload_title">Publicando…</string>
     <string name="my_stories_viewers">Visualizações</string>
     <string name="share_story_text">🔗 Story de %1$s: %2$s</string>
+    <string name="stories_action_bookmark">Adicionar aos favoritos</string>
     <string name="stories_action_delete">Excluir</string>
     <string name="stories_action_mute">Mudo</string>
     <string name="stories_action_react">Reagir</string>
@@ -233,6 +237,7 @@
     <string name="stories_action_share">Compartilhar</string>
     <string name="stories_action_sound">Som</string>
     <string name="stories_action_translations">Traduções</string>
+    <string name="stories_action_unbookmark">Remover dos favoritos</string>
     <string name="stories_action_views">Visualizações</string>
     <string name="stories_add">Adicionar</string>
     <string name="stories_audience_picker_cancel">Cancelar</string>
@@ -339,6 +344,7 @@
     <string name="stories_viewer_close">Fechar</string>
     <string name="stories_viewer_fullscreen_enter">Tela cheia</string>
     <string name="stories_viewer_fullscreen_exit">Sair da tela cheia</string>
+    <string name="stories_viewer_loading">Carregando…</string>
     <string name="stories_viewer_mute">Silenciar som de fundo</string>
     <string name="stories_viewer_next">Próxima story</string>
     <string name="stories_viewer_not_found_title">Story não encontrada</string>
@@ -500,6 +506,7 @@
     <string name="story_sound_library_trending">Em alta</string>
     <string name="story_sound_library_untitled">Som original</string>
     <string name="story_sound_library_use">Usar</string>
+    <string name="story_sound_sheet_browse">Procurar…</string>
     <string name="story_sticker_make">Criar figurinha</string>
     <string name="story_timeline_transport_zoomReset">Redefinir o zoom</string>
     <string name="story_tool_audio">Som</string>

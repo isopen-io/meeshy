@@ -211,33 +211,30 @@ img[data-loaded] ~ [data-avatar-initials] {
 }
 
 /**
- * L'ÉCOUTE QUI DÉFILE SUR L'AVATAR (#16729) — un bandeau sur le bas du cercle, dont
- * le texte passe en boucle : la piste porte DEUX copies du texte et glisse de
- * moitié, si bien que la boucle ne saute jamais. `prefers-reduced-motion` l'arrête
- * sur la première copie, tronquée : l'information reste, le mouvement part.
+ * L'ÉCOUTE EN ORBITE AUTOUR DE L'AVATAR (#22495, G2, remplace le bandeau #16729) — le texte suit un cercle posé
+ * au-delà de l'anneau de story et fait un tour en 14 s (`listening-orbit.tsx`). Encre indigo-700, indigo-100 en
+ * sombre. `prefers-reduced-motion` l'arrête, le début du texte en haut : l'information reste, le mouvement part.
  */
-@keyframes listening-marquee {
-  from {
-    transform: translateX(0);
-  }
+:root {
+  --listening-orbit-ink: var(--ios-indigo-700);
+}
+
+:root.dark {
+  --listening-orbit-ink: var(--ios-indigo-100);
+}
+
+@keyframes listening-orbit-turn {
   to {
-    transform: translateX(-50%);
+    transform: rotate(360deg);
   }
 }
 
-[data-listening-track] {
-  animation: listening-marquee var(--listening-duration, 8s) linear infinite;
+.listening-orbit-spin {
+  animation: listening-orbit-turn 14s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-listening-track] {
+  .listening-orbit-spin {
     animation: none;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  [data-listening-track] > [data-listening-copy='1'] {
-    display: none;
   }
 }

@@ -28,10 +28,12 @@ export function GroupedSection({
   card = true,
   untitled = false,
   note,
+  trail = null,
   children,
 }: {
   readonly id: string;
   readonly title: string;
+  readonly trail?: ReactNode;
   /** Sous un en-tête qui porte déjà ce nom : la section se nomme sans le redire. */
   readonly untitled?: boolean;
   readonly icon: ReactNode;
@@ -47,6 +49,7 @@ export function GroupedSection({
           <h2 id={id} className={`flex items-center gap-1.5 ps-1 text-check font-bold tracking-wide ${SECTION_BRAND_INK}`}>
             {icon}
             {title}
+            {trail}
           </h2>
         </InfoNoted>
       )}

@@ -4,7 +4,8 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import type { ConversationWriteRole } from '@meeshy/shared/types/conversation';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
-import { updateConversationSettings, type ConversationSettingsPatch } from '@/lib/api/conversation-settings';
+import type { MemberActionOutcome } from '@/lib/api/conversation-member-actions';
+import { performGroupPhotoUpdate, updateConversationSettings, type ConversationSettingsPatch } from '@/lib/api/conversation-settings';
 import type { Conversation } from '@/lib/api/types';
 import { manageText, type ConversationManageCatalogKey } from '@/lib/i18n-conversation-manage-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -68,10 +69,13 @@ export function ConversationSettingsSection({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  const statusOf = (outcome: MemberActionOutcome, done?: ConversationManageCatalogKey): string => {
+    if (outcome.ok) return done === undefined ? '' : t(done);
+    return t(outcome.reason === 'refused' ? 'conversationManage.error.refused' : 'conversationManage.error.failed');
+  };
   const apply = async (patch: ConversationSettingsPatch, done?: ConversationManageCatalogKey) => {
     const outcome = await updateConversationSettings({ deps: { ...deps, queryClient }, conversationId: conversation.id, patch });
-    if (outcome.ok) setStatus(done === undefined ? '' : t(done));
-    else setStatus(t(outcome.reason === 'refused' ? 'conversationManage.error.refused' : 'conversationManage.error.failed'));
+    setStatus(statusOf(outcome, done));
     return outcome.ok;
   };
 
@@ -97,14 +101,10 @@ export function ConversationSettingsSection({
   const onPhoto = async (file: File) => {
     setUploading(true);
     setStatus(t('conversationManage.settings.photo.uploading'));
-    const { uploadProfileImage } = await import('@/lib/profile/image-upload');
-    const upload = await uploadProfileImage({ kind: 'avatar', file, deps: { source: deps.source, transport: deps.transport, isOnline: () => navigator.onLine } });
+    const result = await performGroupPhotoUpdate({ deps: { ...deps, queryClient }, conversationId: conversation.id, file, isOnline: () => navigator.onLine });
     setUploading(false);
-    if (upload.status !== 'uploaded') {
-      setStatus(upload.status === 'cancelled' ? '' : t('conversationManage.settings.photo.failed'));
-      return;
-    }
-    await apply({ avatar: upload.url }, 'conversationManage.settings.saved');
+    if (result.status === 'applied') setStatus(statusOf(result.outcome, 'conversationManage.settings.saved'));
+    else setStatus(result.status === 'cancelled' ? '' : t('conversationManage.settings.photo.failed'));
   };
   /* #17256 — la photo du groupe passe par la retouche de la capture, en rond
      1:1 ; seule l'image retouchée part, Annuler ne pose rien. */

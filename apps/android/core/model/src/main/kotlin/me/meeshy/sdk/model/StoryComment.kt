@@ -38,9 +38,10 @@ data class StoryComment(
     val parentId: String? = null,
     /** Le nombre de réponses servi pour une racine (le fil dépend de lui, pas de ce qui est chargé). */
     val replyCount: Int = 0,
-    val likeCount: Int = 0,
-    /** Le cœur du lecteur sur ce commentaire (`currentUserReactions` contient ❤️). */
-    val likedByMe: Boolean = false,
+    /** Le résumé `emoji -> compte` servi (#24721) ; un compte nul n'y figure pas. */
+    val reactions: Map<String, Int> = emptyMap(),
+    /** Les emojis que le lecteur a posés sur ce commentaire (`currentUserReactions`). */
+    val myReactions: Set<String> = emptySet(),
     val originalLanguage: String? = null,
     /** Le texte tel qu'écrit : la bascule original/traduit le rend sans nouvel appel. */
     val originalContent: String = content,
@@ -49,9 +50,11 @@ data class StoryComment(
     val media: List<ApiPostMedia> = emptyList(),
     val location: SharedPlace? = null,
     val effectFlags: Int? = null,
+    /** Le sticker du commentaire (#24744), à dessiner par la loi des bulles avec son image de repli. */
+    val sticker: MessageSticker? = null,
 )
 
-/** Le cœur d'un commentaire de story : le seul emoji que la rangée sait poser (parité iOS `heartEmoji`). */
+/** Le cœur d'un commentaire : la première des quatre réactions de la rangée (parité iOS `heartEmoji`). */
 const val STORY_COMMENT_HEART: String = "❤️"
 
 /** Vrai quand une traduction a été appliquée : la bascule « voir l'original » a quelque chose à montrer. */
@@ -91,14 +94,15 @@ fun ApiPostComment.toStoryComment(prefs: ContentLanguagePreferences): StoryComme
         authorId = author?.id?.takeIf { it.isNotBlank() },
         parentId = parentId?.takeIf { it.isNotBlank() },
         replyCount = replyCount ?: 0,
-        likeCount = likeCount ?: 0,
-        likedByMe = currentUserReactions?.contains(STORY_COMMENT_HEART) == true,
+        reactions = servedReactions(),
+        myReactions = currentUserReactions.orEmpty().filter { it.isNotBlank() }.toSet(),
         originalLanguage = originalLanguage,
         originalContent = content,
         translations = translations,
         media = media.orEmpty(),
         location = location,
         effectFlags = effectFlags,
+        sticker = sticker,
     )
 }
 

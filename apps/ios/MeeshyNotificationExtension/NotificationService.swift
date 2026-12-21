@@ -60,10 +60,15 @@ class NotificationService: UNNotificationServiceExtension {
     /// un push `bring_stopped` la retire. Derrière le drapeau et iOS 26 : ailleurs, la ligne est sans effet. L'extension
     /// ne montre jamais la demande d'autorisation — l'app la fait au premier Bring reçu ouverte.
     private func ringBringAlarm(_ userInfo: [AnyHashable: Any]) {
-        let action = BringAlarmPlan.action(push: userInfo, now: Date())
+        let now = Date()
+        let action = BringAlarmPlan.action(push: userInfo, now: now)
         guard action != .none else { return }
-        BringAlarmLog.note("NSE : push du Bring reçu — \(Self.bringTrace(action))")
-        bringAlarm = Task { await BringAlarmCoordinator.system.apply(action, mayAsk: false) }
+        let store = BringAlarmTombstoneStore.appGroup
+        let tombstones = store.load()
+        let decision = BringAlarmPlan.settle(action, tombstones: tombstones, now: now)
+        if decision.tombstones != tombstones { store.save(decision.tombstones) }
+        BringAlarmLog.note("NSE : push du Bring reçu — \(Self.bringTrace(action)) → \(Self.bringTrace(decision.action))")
+        bringAlarm = Task { await BringAlarmCoordinator.system.apply(decision.action, mayAsk: false) }
     }
 
     /// Ce que le journal dit d'une action : son genre et l'identifiant du Bring, jamais le titre (le nom de l'expéditeur).
@@ -342,8 +347,9 @@ class NotificationService: UNNotificationServiceExtension {
         // Social graph — accept / decline
         case "friend_request", "contact_request":
             category = "MEESHY_FRIEND_REQUEST"
-        case "wellness_check": // « Tout va bien ? » (#18738) : « Je vais bien » répond sans ouvrir l'app
-            category = "MEESHY_WELLNESS_CHECK"
+        case "wellness_check", "device_battery_ask", "location_ask", "wellbeing_ask", "call_ask":
+            guard let askCategory = NotificationPayloadHelpers.askCategoryIdentifier(type: rawType) else { return }
+            category = askCategory
 
         // Social feed — view + mark as read ; commentable types WITH a postId
         // additionally expose the inline « Commenter » text action (R3).

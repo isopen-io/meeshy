@@ -17,11 +17,13 @@ import { BloodRitualBody, BloodRitualDialog, ritualEventOf } from './blood-ritua
 import { CirclesPanel } from './discover-circles';
 import { progressText } from '@/lib/relations/progress-text';
 
-import { CircleLinkRow, CircleLinkSheet, CircleRequestRow, CircleSectionHeader, type CircleRequestHandlers } from './discover-circles-parts';
+import { CircleLinkRow, CircleLinkSheet, CircleSectionHeader } from './discover-circles-parts';
+import { raiseCaption } from './discover-raise-caption';
+import { FriendRequestRow, type RequestRowHandlers } from './friend-request-row';
 
 /**
  * « MES CERCLES » DESSINÉ (#13938) — iso `CirclesTab`, `CircleRowView`,
- * `CircleRequestRow`, `CircleLinkSheet` et `BloodRitualView` : ce que chaque
+ * `FriendRequestRow`, `CircleLinkSheet` et `BloodRitualView` : ce que chaque
  * ligne DIT de sa progression, le geste qu'elle offre selon la loi de demande,
  * la demande de Sang qui ouvre le rituel au lieu d'« accepter », les réglages
  * du jalon 2 montrés désactivés et dits, et le rituel qui part des
@@ -73,7 +75,7 @@ const request = (overrides: Partial<FriendRequestRecord> = {}): FriendRequestRec
   ...overrides,
 });
 
-const handlers: CircleRequestHandlers = { onAccept: noop, onDecline: noop, onCancel: noop, onRitual: noop };
+const handlers: RequestRowHandlers = { onAccept: noop, onReject: noop, onCancel: noop, onRitual: noop };
 const noRename = (): Promise<FriendActionOutcome> => Promise.resolve('done');
 
 const row = (props: { readonly link?: RelationLink; readonly pendingLevel?: RelationRequestLevel | null }) =>
@@ -118,29 +120,31 @@ describe('la ligne d’un lien', () => {
 
 describe('les demandes de montée', () => {
   const rowOf = (r: FriendRequestRecord, direction: 'incoming' | 'outgoing') =>
-    renderToStaticMarkup(<CircleRequestRow language="fr" request={r} direction={direction} person={ada} handlers={handlers} />);
+    renderToStaticMarkup(
+      <FriendRequestRow language="fr" request={r} person={ada} bucket={direction === 'incoming' ? 'received' : 'sent'} now={NOW} caption={raiseCaption('fr', r, direction)} handlers={handlers} />,
+    );
 
   test('reçue pour Proche : refuser et accepter, chacun nommé', () => {
     const html = rowOf(request({ targetLevel: 'CLOSE' }), 'incoming');
     expect(html).toContain('Demande le niveau Proche');
-    expect(html).toContain('data-circle-request-action="decline"');
-    expect(html).toContain('data-circle-request-action="accept"');
+    expect(html).toContain('data-request-reject');
+    expect(html).toContain('data-request-accept');
     expect(html).toContain('aria-label="Accepter la demande de Ada Lovelace"');
   });
 
   test('reçue pour Sang : pas d’« accepter » — c’est le rituel qui la scelle', () => {
     const html = rowOf(request({ targetLevel: 'BLOOD' }), 'incoming');
-    expect(html).not.toContain('data-circle-request-action="accept"');
-    expect(html).toContain('data-circle-request-action="ritual"');
+    expect(html).not.toContain('data-request-accept');
+    expect(html).toContain('data-request-ritual');
     expect(html).toContain('aria-label="Ouvrir le rituel du Sang avec Ada Lovelace"');
   });
 
   test('envoyée pour Sang : le rituel et l’annulation ; envoyée pour Proche : l’annulation seule', () => {
     const blood = rowOf(request({ senderId: 'u-me', receiverId: 'u-ada', targetLevel: 'BLOOD' }), 'outgoing');
     expect(blood).toContain('En attente · Sang');
-    expect(blood).toContain('data-circle-request-action="ritual"');
-    expect(blood).toContain('data-circle-request-action="cancel"');
-    expect(rowOf(request({ senderId: 'u-me', receiverId: 'u-ada', targetLevel: 'CLOSE' }), 'outgoing')).not.toContain('data-circle-request-action="ritual"');
+    expect(blood).toContain('data-request-ritual');
+    expect(blood).toContain('data-request-cancel');
+    expect(rowOf(request({ senderId: 'u-me', receiverId: 'u-ada', targetLevel: 'CLOSE' }), 'outgoing')).not.toContain('data-request-ritual');
   });
 });
 
@@ -220,11 +224,11 @@ describe('l’onglet « Cercles », câblé', () => {
     } as typeof proto.animate;
     try {
       const host = await mount(withReceived([first, second]));
-      expect(host.querySelector('[data-circle-request="r-1"]')).not.toBeNull();
+      expect(host.querySelector('[data-request="r-1"]')).not.toBeNull();
       await rerender(host, withReceived([second]));
-      expect(host.querySelector('[data-circle-request="r-1"]')?.hasAttribute('data-row-exiting')).toBe(true);
-      expect(host.querySelector('[data-circle-request="r-1"]')?.hasAttribute('inert')).toBe(true);
-      expect(host.querySelector('[data-circle-request="r-2"]')?.hasAttribute('data-row-exiting')).toBe(false);
+      expect(host.querySelector('[data-request="r-1"]')?.hasAttribute('data-row-exiting')).toBe(true);
+      expect(host.querySelector('[data-request="r-1"]')?.hasAttribute('inert')).toBe(true);
+      expect(host.querySelector('[data-request="r-2"]')?.hasAttribute('data-row-exiting')).toBe(false);
       await rerender(host, withReceived([]));
       expect(host.querySelector('[data-circle-requests-section]')?.hasAttribute('data-row-exiting')).toBe(true);
       expect(host.querySelector('[data-circle-requests-section]')?.textContent).toContain('Bob');

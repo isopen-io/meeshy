@@ -16,6 +16,20 @@ final class MeeshyPasswordFieldTests: XCTestCase {
         Bundle.module.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .module
     }
 
+    // MARK: - Un secret n'est jamais un identifiant du domaine (#22450)
+
+    func test_role_secret_isNeverAPasswordForTheKeychain() {
+        XCTAssertNotEqual(MeeshyPasswordRole.secret.textContentType, .password)
+        XCTAssertNotEqual(MeeshyPasswordRole.secret.textContentType, .newPassword)
+        XCTAssertFalse(MeeshyPasswordRole.secret.offersKeychainCredentials,
+                       "le code du Kernel ne doit être ni rempli par le mot de passe du compte, ni enregistré contre meeshy.me")
+    }
+
+    func test_role_accountPassword_stillOffersTheKeychain() {
+        XCTAssertTrue(MeeshyPasswordRole.current.offersKeychainCredentials)
+        XCTAssertTrue(MeeshyPasswordRole.new.offersKeychainCredentials)
+    }
+
     // MARK: - Loi de la bascule
 
     func test_reveal_byDefault_isMasked() {

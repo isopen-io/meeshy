@@ -18,6 +18,7 @@
  *     Notifications depuis #20700, « Messagerie » en Notifications depuis
  *     #21180), plus
  *     celle de l'appareil (traduire sur cet appareil, #9898, réglage local) ;
+ *     dans Confidentialité, « Masquer mon adresse IP » (#11507) est aussi de l'appareil ;
  *     aucune entrée non portée n'est offerte — le legacy est décommissionné
  *     (#6702) — et aucun contrôle ne vise une autre origine : la suppression
  *     de compte ouvre sa page de la v2, dans le même onglet (#6715) ;
@@ -251,7 +252,10 @@ try {
       await page.waitForSelector('section[aria-labelledby="settings-privacy"] [role="switch"]');
       check((await textOf(page, 'h1')) === 'Confidentialité', `${label} : le volet Confidentialité dit son titre`);
       const privacySwitches = await page.$$eval('section[aria-labelledby="settings-privacy"] [role="switch"]', (els) => els.map((el) => el.getAttribute('data-setting')));
-      check(privacySwitches.length === 6 && privacySwitches[1] === 'notifyContactsOnReturn', `${label} : six bascules de visibilité, le retour sous le statut (${JSON.stringify(privacySwitches)})`);
+      check(
+        privacySwitches.length === 7 && privacySwitches[1] === 'notifyContactsOnReturn' && privacySwitches[2] === 'attachCityToPublications',
+        `${label} : sept bascules de visibilité, le retour sous le statut, la ville des publications ensuite (${JSON.stringify(privacySwitches)})`,
+      );
       check((await page.$$('section[aria-labelledby="settings-privacy-calls"] [data-setting="acceptCallsFromNonContacts"]')).length === 1, `${label} : les appels ont leur section`);
       check((await page.getAttribute('[data-settings-privacy-e2ee-devices]', 'href')) === '/settings?volet=appareils-chiffres', `${label} : le chiffrement mène à « Mes appareils chiffrés »`);
       const privacyInks = {
@@ -341,8 +345,12 @@ try {
       await context.setOffline(true);
       await page.waitForSelector('[data-settings-offline]');
       check(
-        (await page.$$eval('[role="switch"]', (els) => els.filter((el) => !el.disabled).length)) === 0,
+        (await page.$$eval('[role="switch"]:not([data-setting="hideIPAddress"])', (els) => els.filter((el) => !el.disabled).length)) === 0,
         `${label} : hors ligne, aucune bascule de la passerelle n'est actionnable`,
+      );
+      check(
+        (await page.$$eval('[role="switch"][data-setting="hideIPAddress"]', (els) => els.filter((el) => !el.disabled).length)) === 1,
+        `${label} : hors ligne, « Masquer mon adresse IP » reste actionnable — c'est un réglage de l'appareil (#11507)`,
       );
       await page.click('header a[href="/settings"]');
       await page.waitForSelector('[data-settings-offline]');

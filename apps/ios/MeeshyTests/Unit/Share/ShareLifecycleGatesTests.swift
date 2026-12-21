@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import UIKit
 
 /// `ShareCancelPolicy` et `ShareCompletionGate` (`ShareLifecycleGates.swift`,
 /// cible `MeeshyShareExtension`) — round 2 de revue (Critical).
@@ -153,3 +154,64 @@ private final class LockedCounter: @unchecked Sendable {
         return value
     }
 }
+
+/// `ShareAppOpener` (#22724) — une extension de PARTAGE n'ouvre pas l'app par
+/// `NSExtensionContext.open` (réservé aux extensions Today et iMessage) : elle
+/// remonte la chaîne des répondeurs jusqu'à l'APPLICATION et lui demande
+/// d'ouvrir le lien. Une scène répond au même sélecteur avec une autre
+/// signature : elle est passée, jamais appelée.
+@MainActor
+final class ShareAppOpenerTests: XCTestCase {
+
+    private final class Link: UIResponder {
+        let after: UIResponder?
+        init(_ after: UIResponder?) { self.after = after }
+        override var next: UIResponder? { after }
+    }
+
+    private final class FakeApplication: UIResponder {
+        var opened: [URL] = []
+        @objc(openURL:options:completionHandler:)
+        func open(_ url: NSURL, options: NSDictionary, completionHandler: ((Bool) -> Void)?) {
+            opened.append(url as URL)
+            completionHandler?(true)
+        }
+    }
+
+    private final class FakeScene: UIResponder {
+        var touched = false
+        let after: UIResponder
+        init(next: UIResponder) { after = next }
+        override var next: UIResponder? { after }
+        @objc(openURL:options:completionHandler:)
+        func open(_ url: NSURL, options: AnyObject?, completionHandler: ((Bool) -> Void)?) {
+            touched = true
+        }
+    }
+
+    private let target = URL(string: "meeshy://compose-share?id=cid_1")!
+
+    func test_open_climbsTheResponderChainToTheApplication_andOpensTheLink() {
+        let app = FakeApplication()
+        let scene = FakeScene(next: app)
+        let start = Link(Link(scene))
+        var answered: Bool?
+
+        let reached = ShareAppOpener.open(target, from: start, isApplication: { $0 is FakeApplication }) { answered = $0 }
+
+        XCTAssertTrue(reached)
+        XCTAssertEqual(app.opened, [target])
+        XCTAssertEqual(answered, true)
+        XCTAssertFalse(scene.touched, "une scène porte le même sélecteur avec une autre signature : elle n'est jamais appelée")
+    }
+
+    func test_open_withoutApplicationInTheChain_reachesNothing_andLeavesTheFallbackToTheCaller() {
+        var answered: Bool?
+
+        let reached = ShareAppOpener.open(target, from: Link(Link(nil)), isApplication: { $0 is FakeApplication }) { answered = $0 }
+
+        XCTAssertFalse(reached)
+        XCTAssertNil(answered, "rien n'a été tenté : c'est au repli (`extensionContext.open`) de répondre")
+    }
+}
+

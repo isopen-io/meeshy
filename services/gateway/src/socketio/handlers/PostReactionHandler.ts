@@ -31,6 +31,7 @@ import {
 } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
 import { resolveInteractionTarget, resolveConsumptionTarget } from '../../services/posts/postVisibility.js';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate.js';
 import { dailyGestureAck } from '../../utils/daily-gesture-refusal.js';
@@ -48,6 +49,21 @@ const POST_REACTION_RATE_LIMIT = {
   maxRequests: 30,
   windowMs: 60_000,
   keyPrefix: 'socket:post:reaction',
+} as const;
+
+/**
+ * #22036 — L'ALLOCATION DE REJEU : combien de fois par minute un geste qui ne
+ * change RIEN dans la base peut être rendu gratuit. Même rôle et même
+ * dimensionnement que `REACTION_ADD_REPLAY` (3 × l'enveloppe du seau qu'elle
+ * dispense) ; détail de l'arbitrage dans `socketio/utils/reaction-budget.ts`.
+ *
+ * UN SEUL seau, parce que le budget qu'elle dispense en est un seul : ici
+ * l'ajout et le retrait partagent `POST_REACTION_RATE_LIMIT`.
+ */
+const POST_REACTION_REPLAY_ALLOWANCE = {
+  maxRequests: 90,
+  windowMs: 60_000,
+  keyPrefix: 'socket:post:reaction-replay',
 } as const;
 
 /**
@@ -199,7 +215,16 @@ export class PostReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, POST_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: POST_REACTION_RATE_LIMIT,
+        replayAllowance: POST_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[PostReactionHandler] post:reaction-add rate limit exceeded', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -281,6 +306,12 @@ export class PostReactionHandler {
         // every feed/post-room socket and re-notifies the author for a reaction
         // that never changed state. Mirrors ReactionHandler.handleReactionAdd's
         // `unchanged` guard and this handler's own already-absent guard on remove.
+        // #22036 — et le jeton se rend : rien n'a été écrit. L'agrégation
+        // au-dessus, elle, a bien eu lieu — elle compose le `data` de l'accusé,
+        // qu'un accusé nu fait rejeter au décodeur iOS — donc ce que le rendu
+        // dispense n'est pas une lecture gâchée, c'est une lecture que le
+        // client REÇOIT. Borné par l'allocation de rejeu.
+        await budget.rendre();
         return;
       }
 
@@ -357,7 +388,16 @@ export class PostReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, POST_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: POST_REACTION_RATE_LIMIT,
+        replayAllowance: POST_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[PostReactionHandler] post:reaction-remove rate limit exceeded', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -403,6 +443,10 @@ export class PostReactionHandler {
         // que déclenche exactement le double-tap qu'un accusé idempotent existe
         // pour absorber. Les deux autres familles portaient la même, recopiée du
         // même endroit ; c'est la porte typée (`AckOf<…>`) qui les a nommées.
+        //
+        // #22036 — et le jeton se rend : rien n'a été retiré, donc rien n'a été
+        // écrit. Borné par l'allocation de rejeu.
+        await budget.rendre();
         if (callback) callback({ success: true });
         return;
       }

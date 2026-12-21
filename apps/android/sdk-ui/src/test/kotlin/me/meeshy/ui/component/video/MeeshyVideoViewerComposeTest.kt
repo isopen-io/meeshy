@@ -9,9 +9,20 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.runtime.CompositionLocalProvider
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.component.audio.AUDIO_PROGRESS_RING_LABEL_TAG
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
+import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
+import me.meeshy.ui.component.viewer.WatchOnlyViewerActions
 import me.meeshy.ui.component.viewer.VIEWER_EXIT_NOTICE_TAG
 import me.meeshy.ui.component.viewer.ViewerExitNotice
 import org.junit.Rule
@@ -113,6 +124,7 @@ class MeeshyVideoViewerComposeTest {
                 onDismiss = {},
             )
         }
+        awaitTheAbsentClipFailure(stage)
         compose.runOnIdle {
             stage.failed = false
             stage.paused = false
@@ -125,6 +137,14 @@ class MeeshyVideoViewerComposeTest {
         compose.onNodeWithContentDescription("Play").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertThat(stage.paused).isFalse()
+    }
+
+    /**
+     * #24800 — le clip du témoin n'existe pas : son lecteur échoue sur son propre fil, à une heure que l'inactivité du fil
+     * principal n'attend pas. Remis debout avant que l'échec soit arrivé, l'état retombait en pause entre deux touchers.
+     */
+    private fun awaitTheAbsentClipFailure(stage: VideoStageState) {
+        compose.waitUntil(timeoutMillis = ABSENT_CLIP_FAILURE_MILLIS) { stage.failed }
     }
 
     @Test
@@ -176,4 +196,148 @@ class MeeshyVideoViewerComposeTest {
         compose.onNodeWithContentDescription("Play").assertDoesNotExist()
         compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertDoesNotExist()
     }
+
+    private class PieceHost(private val offer: AudioFullscreenOffer) : ImageViewerActions {
+        val gestures = mutableListOf<String>()
+        override fun offer(page: Int) = offer
+        override fun quickReactions() = listOf("❤️", "👍")
+        override fun ownReactions(page: Int) = emptySet<String>()
+        override fun react(page: Int, emoji: String) { gestures += "react:$page:$emoji" }
+        override fun reply(page: Int) { gestures += "reply:$page" }
+        override fun forward(page: Int) { gestures += "forward:$page" }
+        override fun imager(page: Int) { gestures += "imager:$page" }
+    }
+
+    private fun showWith(host: ImageViewerActions?) {
+        compose.setContent {
+            MeeshyVideoViewer(mediaUrl = "file:///sdcard/clip.mp4", onDismiss = { closed++ }, actions = host)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `#22125 the video carries the column of the photo, react, reply and forward`() {
+        showWith(PieceHost(AudioFullscreenOffer(react = true, reply = true, forward = true, compose = false)))
+
+        compose.onNodeWithContentDescription("React").assertExists()
+        compose.onNodeWithContentDescription("Reply").assertExists()
+        compose.onNodeWithContentDescription("Forward").assertExists()
+    }
+
+    @Test
+    fun `#22125 reply cites the piece and closes the video, forward keeps it open`() {
+        val host = PieceHost(AudioFullscreenOffer(react = true, reply = true, forward = true, compose = false))
+        showWith(host)
+
+        compose.onNodeWithContentDescription("Forward").performClick()
+        compose.waitForIdle()
+        assertThat(closed).isEqualTo(0)
+        compose.onNodeWithContentDescription("Reply").performClick()
+        compose.waitForIdle()
+
+        assertThat(host.gestures).containsExactly("forward:0", "reply:0").inOrder()
+        assertThat(closed).isEqualTo(1)
+    }
+
+    @Test
+    fun `#22125 react opens the emoji row and the choice reacts to the piece`() {
+        val host = PieceHost(AudioFullscreenOffer(react = true, reply = false, forward = false, compose = false))
+        showWith(host)
+
+        compose.onNodeWithContentDescription("React").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("React with 👍").performClick()
+        compose.waitForIdle()
+
+        assertThat(host.gestures).containsExactly("react:0:👍")
+    }
+
+    @Test
+    fun `#22125 a protected video offers no column`() {
+        showWith(PieceHost(AudioFullscreenOffer.None))
+
+        compose.onNodeWithContentDescription("React").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reply").assertDoesNotExist()
+    }
+
+    private class RecordingKeep(available: Boolean) : KernelKeeping {
+        override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
+        override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+        val kept = mutableListOf<KernelKeepRequest>()
+        override fun keep(requests: List<KernelKeepRequest>) { kept += requests }
+    }
+
+    private val clip = KernelKeepRequest("https://cdn.meeshy.me/clip.mp4", KernelKeepSource.CONVERSATION, mimeType = "video/mp4")
+
+    private fun showKeeping(
+        keep: KernelKeeping,
+        request: KernelKeepRequest? = clip,
+        secure: Boolean = false,
+        exits: List<ImageViewerExit> = emptyList(),
+    ) {
+        compose.setContent {
+            CompositionLocalProvider(LocalKernelKeep provides keep) {
+                MeeshyVideoViewer(
+                    mediaUrl = "file:///sdcard/clip.mp4",
+                    onDismiss = { closed++ },
+                    secure = secure,
+                    exits = exits,
+                    actions = WatchOnlyViewerActions { request },
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `#24445 the more menu keeps the video in the Kernel, then closes it so the sheet shows`() {
+        val keep = RecordingKeep(available = true)
+        showKeeping(keep)
+
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Add to Kernel").performClick()
+        compose.waitForIdle()
+
+        assertThat(keep.kept).containsExactly(clip)
+        assertThat(closed).isEqualTo(1)
+    }
+
+    private fun assertNoKernelVerb() {
+        compose.onNodeWithText("Add to Kernel").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More").assertDoesNotExist()
+    }
+
+    @Test
+    fun `#24445 without the Kernel the verb does not exist`() {
+        showKeeping(RecordingKeep(available = false))
+
+        assertNoKernelVerb()
+    }
+
+    @Test
+    fun `#24445 a video with no address in clear has nothing to keep`() {
+        showKeeping(RecordingKeep(available = true), request = null)
+
+        assertNoKernelVerb()
+    }
+
+    @Test
+    fun `#24445 a watch-only video (media hub) keeps Save and Share and adds the Kernel after Save, without react or reply`() {
+        showKeeping(RecordingKeep(available = true), exits = listOf(ImageViewerExit.Save, ImageViewerExit.Share))
+
+        compose.onNodeWithContentDescription("React").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reply").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Save").assertExists()
+        compose.onNodeWithText("Add to Kernel").assertExists()
+    }
+
+    @Test
+    fun `#24445 a protected video is never offered to the Kernel`() {
+        showKeeping(RecordingKeep(available = true), secure = true)
+
+        assertNoKernelVerb()
+    }
 }
+
+private const val ABSENT_CLIP_FAILURE_MILLIS = 10_000L

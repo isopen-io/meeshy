@@ -420,7 +420,7 @@ final class CallRecordingControllerTests: XCTestCase {
         let stack = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopBannerStackView.swift"))
         XCTAssertTrue(stack.contains("requesterName: recording.phase.requesterName(resolvedBy: participantName)"), "Le nom vient du demandeur résolu")
         XCTAssertFalse(stack.contains("requesterName: remoteName"), "remoteUsername est le titre du groupe, pas le demandeur")
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertTrue(connected.contains("participantName: callManager.participantName(for:)"))
     }
 
@@ -428,12 +428,11 @@ final class CallRecordingControllerTests: XCTestCase {
 
     func test_bannerStage_followsThePhase() {
         let pending: (Bool) -> CallRecordingPhase = { .pending(callId: "c", recordingId: "r", requesterId: "u", mine: false, mustAnswer: $0) }
-        XCTAssertEqual(CallRecordingBannerStage.of(phase: pending(true), notice: nil), .consent)
-        XCTAssertEqual(CallRecordingBannerStage.of(phase: pending(false), notice: nil), .status)
-        XCTAssertEqual(CallRecordingBannerStage.of(phase: .asking(callId: "c"), notice: nil), .status)
-        XCTAssertEqual(CallRecordingBannerStage.of(phase: .recording(callId: "c", recordingId: "r", recorderId: "u", mine: true), notice: nil), .status)
-        XCTAssertEqual(CallRecordingBannerStage.of(phase: .idle, notice: .saved), .notice)
-        XCTAssertEqual(CallRecordingBannerStage.of(phase: .idle, notice: nil), .none)
+        XCTAssertEqual(CallRecordingBannerStage.of(phase: pending(true)), .none, "#24194 — la question vit dans la plaque")
+        XCTAssertEqual(CallRecordingBannerStage.of(phase: pending(false)), .none, "#24255 — l'attente vit dans la plaque")
+        XCTAssertEqual(CallRecordingBannerStage.of(phase: .asking(callId: "c")), .none, "#24255 — l'attente vit dans la plaque")
+        XCTAssertEqual(CallRecordingBannerStage.of(phase: .recording(callId: "c", recordingId: "r", recorderId: "u", mine: true)), .status)
+        XCTAssertEqual(CallRecordingBannerStage.of(phase: .idle), .none)
     }
 
     func test_overlay_leavesAndEntersByTheTop_andFadesAlone_underReduceMotion() throws {
@@ -442,10 +441,10 @@ final class CallRecordingControllerTests: XCTestCase {
         XCTAssertTrue(controls.contains("reduceMotion ? .opacity"))
         XCTAssertTrue(controls.contains(".animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: stage)"))
         let overlay = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var content: some View", in: controls))
-        XCTAssertTrue(overlay.contains("case .asking, .pending, .recording:"), "attente puis enregistrement : la MÊME capsule change de mot, elle n'est pas remplacée d'un coup")
+        XCTAssertTrue(overlay.contains("case .idle, .asking, .pending:\n            EmptyView()\n        case .recording:"), "#24255 — en haut, seul l'enregistrement en cours ; l'attente vit dans la plaque")
         XCTAssertTrue(controls.contains(".animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: phase.isRecording)"))
         let stack = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopBannerStackView.swift"))
-        XCTAssertTrue(stack.contains("value: CallRecordingBannerStage.of("), "Les bandeaux suivants glissent quand la hauteur change")
+        XCTAssertTrue(stack.contains("value: CallRecordingBannerStage.of(phase: recording.phase)"), "Les bandeaux suivants glissent quand la hauteur change")
     }
 
     // MARK: - #17790 R3.6 — la capsule se range en montant avec l'en-tête

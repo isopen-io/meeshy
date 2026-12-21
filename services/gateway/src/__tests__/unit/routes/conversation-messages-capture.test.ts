@@ -23,6 +23,7 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
 }));
 
 import { registerMessageCaptureRoutes, type MessageCaptureRouteOptions } from '../../../routes/conversations/messages-capture';
+import { limiterSpendPortFrom } from '../../helpers/socket-rate-limiter-double';
 
 const CONV = '507f1f77bcf86cd799439011';
 const USER = '507f1f77bcf86cd799439022';
@@ -84,7 +85,11 @@ function buildPrisma(member = true, closed = false) {
       },
     },
     messageStatusEntry: {
-      findFirst: async () => ({ readAt: NOW, viewedOnceAt: null, ephemeralExpiresAt: null }),
+      // #23409 — relevée en UNE lecture pour la déclaration (voir le double du
+      // handler socket : un `findFirst` seul rend une preuve vide, donc un 200
+      // à zéro avis).
+      findMany: async ({ where }: { where: { messageId: { in: readonly string[] } } }) =>
+        where.messageId.in.map((messageId) => ({ messageId, readAt: NOW, viewedOnceAt: null, ephemeralExpiresAt: null })),
     },
     conversation: { update: async () => ({}), findUnique: async () => ({ isActive: true, closedAt: closed ? NOW : null }) },
   };
@@ -117,8 +122,13 @@ async function buildApp(params: { member?: boolean; allowed?: boolean; closed?: 
       get: async () => null,
       set: async () => undefined,
     },
-    limiter: { checkLimit: async () => params.allowed ?? true },
-    mayRead: async () => true,
+    limiter: {
+      checkLimit: async () => params.allowed ?? true,
+      // #23402 — idem : le refus se pilote aussi sur `spend`.
+      ...limiterSpendPortFrom({ allowed: () => params.allowed ?? true }),
+    },
+    // #23409 — la forme ENSEMBLISTE, comme la production.
+    mayRead: async (_prisma, { messages }) => new Set(messages.map((message) => message.id)),
     now: () => NOW,
   };
   registerMessageCaptureRoutes(app, prisma as never, auth, options);

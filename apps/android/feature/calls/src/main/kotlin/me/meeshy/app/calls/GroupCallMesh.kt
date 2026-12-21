@@ -86,6 +86,7 @@ internal class GroupCallMesh(
 
     private var primaryUserId: String? = null
     private var isGroupCall: Boolean = false
+    private var inGroupConversation: Boolean = false
     private var primaryVacated: Boolean = false
     private var roster = GroupCallRoster(localUserId = "")
     private val links = LinkedHashMap<String, GroupPeerLink>()
@@ -106,6 +107,14 @@ internal class GroupCallMesh(
 
     val isGroup: Boolean get() = isGroupCall
 
+    /**
+     * L'appel est de groupe dès son départ quand sa conversation l'est (#23611, iOS `isGroupMeshCall =
+     * groupMesh?.isGroupConversation(conversationId)`), ou dès qu'un tiers l'a prouvé. Ne gouverne ni le routage ni
+     * les chiens de garde, qui attendent la preuve ([isGroup]) ; vrai dès la liaison quand la sonnerie l'a dit
+     * (#23632) ou dès que la passerelle l'a rattaché au groupe des présents (#23633), sinon une fois la sonde répondue.
+     */
+    val isKnownGroupConversation: Boolean get() = isGroupCall || inGroupConversation
+
     /** L'appel ouvre sa connexion : le maillage se lie à lui (et oublie le précédent). */
     fun bind(
         scope: CoroutineScope,
@@ -117,6 +126,7 @@ internal class GroupCallMesh(
         sendsAudio: Boolean,
         sendsVideo: Boolean,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) {
         teardown()
         this.scope = scope
@@ -130,7 +140,18 @@ internal class GroupCallMesh(
         this.sendsVideo = sendsVideo
         roster = GroupCallRoster(localUserId = selfId)
         publish()
+        if (isGroupConversation) declareGroupConversation()
         readNamesOfKnownGroup()
+    }
+
+    /**
+     * La sonnerie (ou le fil d'où l'on appelle) dit la conversation de groupe (#23632, iOS `markGroupConversation`) :
+     * l'appel le sait dès sa liaison, et ses noms se lisent sans attendre la sonde. La sonde court quand même ; sa
+     * réponse négative ne dédit jamais ce que la passerelle a dit.
+     */
+    private fun declareGroupConversation() {
+        inGroupConversation = true
+        readNames()
     }
 
     /**
@@ -142,23 +163,29 @@ internal class GroupCallMesh(
         val scope = scope ?: return
         val boundCall = callId
         val conversation = conversationId.takeIf { it.isNotBlank() } ?: return
+        groupProbeJob?.cancel()
         groupProbeJob = scope.launch {
-            if (names.isGroupConversation(conversation) && boundCall == callId) readNames()
+            val isGroupConversation = names.isGroupConversation(conversation)
+            if (!isGroupConversation || boundCall != callId || conversation != conversationId) return@launch
+            inGroupConversation = true
+            readNames()
         }
     }
 
     /**
      * L'appel est rattaché au groupe des présents (`call:conversation-changed`, #19650) : ses noms et son titre se
-     * relisent là, une fois ; avant que le groupe se prouve, la lecture qui viendra la prend. Un autre appel ne
-     * déplace rien.
+     * relisent là, une fois et dès le mouvement ; la preuve qui suit ne les relit pas. La conversation où il arrive
+     * est sondée à son tour (#23611). Le mouvement déclare le groupe (#23633, #23728, iOS `adoptCallConversation` →
+     * `markGroupConversation`) : l'appel ne cesse jamais d'être de groupe, et la sonde ne le dédit pas. Un autre appel
+     * ne déplace rien.
      */
     fun moveToConversation(callId: String, conversationId: String) {
         if (scope == null || callId != this.callId || conversationId.isBlank() || conversationId == this.conversationId) return
         this.conversationId = conversationId
-        val reading = namesJob ?: return
-        reading.cancel()
+        namesJob?.cancel()
         namesJob = null
-        readNames()
+        declareGroupConversation()
+        readNamesOfKnownGroup()
     }
 
     /**
@@ -328,6 +355,7 @@ internal class GroupCallMesh(
         callId = ""
         primaryUserId = null
         isGroupCall = false
+        inGroupConversation = false
         primaryVacated = false
         roster = GroupCallRoster(localUserId = selfId)
         publish()

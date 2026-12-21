@@ -168,6 +168,8 @@ interface CommunityApi {
     @GET("communities/{id}/conversations")
     suspend fun getConversations(
         @Path("id") communityId: String,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
     ): ApiResponse<List<ApiConversation>>
 
     @POST("communities/{id}/conversations/{conversationId}")

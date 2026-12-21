@@ -9,8 +9,8 @@ import UserNotifications
 /// - **émetteur** : le push silencieux `device_probe` réveille l'app, qui répond `POST /me/device/alive` (`answerProbe`) ;
 ///   la socket ouverte et le relevé de batterie sont déjà, côté passerelle, des signes de vie ;
 /// - **lecteur** : `phone:unreachable` / `phone:reachable` tiennent l'état cache-first (`PhoneReachabilityStateStore`),
-///   et leur annonce, quand la passerelle en sert une, défile dans la SyncPill (`PhoneReachabilityAnnouncementFeed`).
-///   Le push `device_unreachable` reçu app ouverte devient la même annonce, sans bannière.
+///   et leur annonce, quand la passerelle en sert une, passe en toast bref (`PhoneReachabilityAnnouncing`, #21977) dont le
+///   toucher ouvre le profil. Le push `device_unreachable` reçu app ouverte devient le même toast, sans bannière.
 ///
 /// Le serveur a déjà jugé (cercle, consentement, sondes) : ce centre ne rejuge rien. Mon propre état ne m'est jamais
 /// montré.
@@ -18,7 +18,7 @@ import UserNotifications
 final class PhoneReachabilityCenter {
 
     let store: PhoneReachabilityStateStore
-    let feed: PhoneReachabilityAnnouncementFeed
+    private let announcer: PhoneReachabilityAnnouncing
 
     private let service: PhoneReachabilityServiceProviding
     private let viewerId: () -> String?
@@ -30,7 +30,7 @@ final class PhoneReachabilityCenter {
 
     init(
         store: PhoneReachabilityStateStore,
-        feed: PhoneReachabilityAnnouncementFeed,
+        announcer: PhoneReachabilityAnnouncing,
         service: PhoneReachabilityServiceProviding,
         viewerId: @escaping () -> String?,
         displayName: @escaping @Sendable @concurrent (String) async -> String?,
@@ -40,7 +40,7 @@ final class PhoneReachabilityCenter {
         connected: AnyPublisher<Bool, Never>
     ) {
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.service = service
         self.viewerId = viewerId
         self.displayName = displayName
@@ -66,14 +66,14 @@ final class PhoneReachabilityCenter {
         guard event.userId != viewerId() else { return }
         store.apply(event)
         guard let announcement = event.announcement else { return }
-        await announce(announcement.kind, of: event.userId, since: event.state.unreachableSince)
+        await announce(announcement.kind, of: event.userId)
     }
 
     func receive(_ event: PhoneReachabilityCleared) async {
         guard event.userId != viewerId() else { return }
         store.apply(event)
         guard let announcement = event.announcement else { return }
-        await announce(announcement.kind, of: event.userId, since: nil)
+        await announce(announcement.kind, of: event.userId)
     }
 
     /// Le rattrapage à chaque socket accrochée : l'instantané fait foi.
@@ -83,16 +83,20 @@ final class PhoneReachabilityCenter {
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
-    /// Le push `device_unreachable` reçu app ouverte : il passe dans la SyncPill, avec les mots que le serveur a déjà
-    /// servis dans la langue du lecteur.
-    func announce(push content: PhoneReachabilityPushContent) {
-        feed.post(userId: content.userId, kind: content.kind, label: content.label)
+    /// Le push `device_unreachable` reçu app ouverte : le même toast bref. Sans nature lue, il garde le titre que le
+    /// serveur a servi dans la langue du lecteur.
+    func announce(push content: PhoneReachabilityPushContent) async {
+        guard let kind = content.kind, let userId = content.userId else {
+            announcer.announce(PhoneReachabilityToast(userId: content.userId, kind: content.kind, message: content.title))
+            return
+        }
+        await announce(kind, of: userId)
     }
 
-    private func announce(_ kind: PhoneReachabilityAnnouncementKind, of userId: String, since: Date?) async {
+    private func announce(_ kind: PhoneReachabilityAnnouncementKind, of userId: String) async {
         let name = await displayName(userId)
-        let label = PhoneReachabilityWording.pillLabel(kind: kind, name: name, since: since, now: now())
-        feed.post(userId: userId, kind: kind, label: label)
+        let message = PhoneReachabilityWording.toastMessage(kind: kind, name: name)
+        announcer.announce(PhoneReachabilityToast(userId: userId, kind: kind, message: message))
     }
 
     // MARK: - Émetteur
@@ -107,17 +111,16 @@ final class PhoneReachabilityCenter {
     func accountChanged(to userId: String?) {
         guard userId == nil else { return }
         store.reset()
-        feed.reset()
     }
 }
 
-/// Ce qu'un push `device_unreachable` apporte à la SyncPill.
+/// Ce qu'un push `device_unreachable` apporte au toast.
 nonisolated struct PhoneReachabilityPushContent: Equatable, Sendable {
-    let userId: String
+    let userId: String?
     let kind: PhoneReachabilityAnnouncementKind?
-    let label: String
+    let title: String
 
-    /// `nil` pour tout autre push. Le libellé est le titre et le corps que la passerelle a composés pour CE lecteur.
+    /// `nil` pour tout autre push. Le titre est celui que la passerelle a composé pour CE lecteur.
     init?(userInfo: [AnyHashable: Any], title: String, body: String) {
         guard userInfo["type"] as? String == PhoneReachabilityContract.notificationType else { return nil }
         let metadata = userInfo["metadata"] as? [String: Any]
@@ -125,9 +128,9 @@ nonisolated struct PhoneReachabilityPushContent: Equatable, Sendable {
         let rawKind = (userInfo["reachabilityKind"] as? String) ?? (metadata?["reachabilityKind"] as? String)
         let parts = [title, body].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !parts.isEmpty else { return nil }
-        self.userId = userId ?? "push"
+        self.userId = userId.flatMap { $0.isEmpty ? nil : $0 }
         self.kind = rawKind.flatMap(PhoneReachabilityAnnouncementKind.init(rawValue:))
-        self.label = parts.joined(separator: " · ")
+        self.title = parts[0]
     }
 }
 
@@ -136,7 +139,7 @@ extension PhoneReachabilityCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = PhoneReachabilityCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LivePhoneReachabilityAnnouncer.shared,
         service: PhoneReachabilityService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
@@ -156,12 +159,12 @@ extension PhoneReachabilityCenter {
             .sink { userId in center.accountChanged(to: userId) }
     }
 
-    /// Le push `device_unreachable` app ouverte : la SyncPill le dit, aucune bannière. Rend `false` pour tout autre push.
+    /// Le push `device_unreachable` app ouverte : un toast le dit, aucune bannière. Rend `false` pour tout autre push.
     nonisolated static func routesForegroundPush(_ content: UNNotificationContent) -> Bool {
         guard let push = PhoneReachabilityPushContent(userInfo: content.userInfo, title: content.title, body: content.body) else {
             return content.userInfo["type"] as? String == PhoneReachabilityContract.notificationType
         }
-        Task { @MainActor in shared.announce(push: push) }
+        Task { @MainActor in await shared.announce(push: push) }
         return true
     }
 

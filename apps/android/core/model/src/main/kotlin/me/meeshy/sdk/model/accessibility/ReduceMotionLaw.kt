@@ -41,6 +41,12 @@ object MotionSpecs {
     const val REDUCED_FADE_MILLIS = 150
     const val PRESSABLE_SCALE = 0.93f
     const val BOUNCE_ON_TAP_SCALE = 0.92f
+    /** Le toucher élastique d'une carte de contenu (#22421) : 0,96 à l'appui, et un relâché qui dépasse avant de se poser. */
+    const val ELASTIC_PRESS_SCALE = 0.96f
+    const val ELASTIC_PRESS_RESPONSE = 0.18f
+    const val ELASTIC_PRESS_DAMPING = 0.86f
+    const val ELASTIC_RELEASE_RESPONSE = 0.34f
+    const val ELASTIC_RELEASE_DAMPING = 0.5f
     const val BOUNCE_ON_FOCUS_SCALE = 1.02f
     const val BOUNCE_ON_APPEAR_FROM = 0.5f
     const val STAGGER_STEP_MILLIS = 50
@@ -56,8 +62,15 @@ object MotionSpecs {
 
     private val SETTLED = AppearState(alpha = 1f, offsetDp = 0f, scale = 1f, delayMillis = 0)
 
+    /** Un ressort iOS `(response, dampingFraction)`. */
+    data class SpringShape(val response: Float, val damping: Float)
+
     fun pressScale(pressed: Boolean, target: Float, reduce: Boolean): Float =
         if (pressed && !reduce) target else 1f
+
+    /** Le ressort du toucher élastique : raide et presque sans rebond à l'appui, sous-amorti (il dépasse) au relâché. */
+    fun elasticPressSpring(pressed: Boolean): SpringShape =
+        if (pressed) SpringShape(ELASTIC_PRESS_RESPONSE, ELASTIC_PRESS_DAMPING) else SpringShape(ELASTIC_RELEASE_RESPONSE, ELASTIC_RELEASE_DAMPING)
 
     fun staggeredAppear(
         index: Int,

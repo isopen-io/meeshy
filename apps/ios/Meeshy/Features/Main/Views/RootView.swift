@@ -124,6 +124,9 @@ struct RootView: View {
     /// La géométrie mesurée par le conteneur des boutons : l'échelle du menu et
     /// l'ancre des réels lisent la même.
     @State private var floatingGeometry: FloatingButtonGeometry?
+    /// Une liste défilée sous les disques les efface jusqu'à son retour en haut (#22115). Tenu en `@State` :
+    /// seul le chrome flottant l'observe, la racine ne se redessine pas quand il bascule.
+    @State private var floatingDiscsYield = FloatingDiscsYield()
     /// L'onboarding recouvre le chrome ; les boutons flottants, posés au-dessus
     /// du chrome, s'effacent tant qu'il est là.
     @ObservedObject private var onboardingPresence: OnboardingPresenceSignal
@@ -177,7 +180,7 @@ struct RootView: View {
 
             // 2. Main content -- NavigationStack
             NavigationStack(path: $router.path) {
-                CoveredFreeze(isCovered: reelsCoverScreen) { ConversationListView(
+                CoveredFreeze(isCovered: conversationListIsCovered) { ConversationListView(
                     isScrollingDown: $isScrollingDown,
                     feedIsVisible: $showFeed,
                     onSelect: { conversation in
@@ -193,9 +196,8 @@ struct RootView: View {
                 ) }
                 .equatable()
                 .navigationBarHidden(true)
-                // Les 27 écrans vivent dans `RootRouteDestination` (#5837) : le
-                // `switch` entrait sinon, avec la chaîne de chaque cas, dans le
-                // type concret de ce `body`.
+                // Les 27 écrans vivent dans `RootRouteDestination` (#5837) : le `switch` entrait
+                // sinon, avec la chaîne de chaque cas, dans le type concret de ce `body`.
                 .navigationDestination(for: Route.self) { route in
                     RootRouteDestination(
                         route: route,
@@ -207,6 +209,7 @@ struct RootView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.clear)
+            .publishesFloatingDiscs(floatingDiscFrames, yield: floatingDiscsYield)
             .opacity(reelsCoverScreen ? 0 : 1)
 
             // 3. Feed overlay — retenu une fois ouvert : le cacher ne le
@@ -439,6 +442,8 @@ struct RootView: View {
         // pour un tap de notification (#10543). Seules les conversations le
         // faisaient ; un lien vers un post, un tag, une communauté ou un profil
         // s'ouvrait SOUS la couverture, et le tap semblait sans effet.
+        ContentOpenTrace.postStage("root")
+        guard Router.rootClearsSurfaces(before: deepLink) else { return showDeepLink(deepLink) }
         router.clearPresentedSurfaces { _ in showDeepLink(deepLink) }
     }
 
@@ -743,10 +748,10 @@ struct RootView: View {
     }
 
     // MARK: - Pending Settings Banner
-    /// Surfaces the count of user-settings changes still queued in
-    /// `SettingsActionQueue` (typed offline, replayed on reconnect). Self-
-    /// hides when the queue drains. Shown only when the device is online so
-    /// it does not stack with `OfflineBanner`.
+    /// Surfaces the count of user-settings changes still queued in the single
+    /// durable queue (`OutboxKind.userSettingsRawValues`, #24933). Self-hides
+    /// when the queue drains. Shown only when the device is online so it does
+    /// not stack with `OfflineBanner`.
     private var pendingSettingsBannerOverlay: some View { RootPendingBanners() }
 
     // MARK: - Themed Background
@@ -758,6 +763,14 @@ struct RootView: View {
     private var floatingChrome: some View {
         ZStack { floatingChromeContent }
             .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: floatingChromeIsShown)
+            .modifier(YieldsToScrolledList(signal: floatingDiscsYield))
+    }
+
+    /// Les listes des écrans de premier niveau commencent sous les disques au repos (#22115) ; publiés même
+    /// sous un écran profond, pour qu'au retour la liste ne saute pas pendant la transition. Une feuille
+    /// qui recouvre les disques les retire (`coversFloatingDiscs()`).
+    private var floatingDiscFrames: [CGRect] {
+        floatingGeometry?.discFrames(feedStorage: feedButtonPosition, menuStorage: menuButtonPosition) ?? []
     }
 
     private var floatingChromeIsShown: Bool {

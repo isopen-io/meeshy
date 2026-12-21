@@ -1,7 +1,9 @@
 import { readMediaQuality } from './call-analytics-read';
 import type { MediaQuality } from './call-analytics-stats';
-import { audioBitrateFor, DATA_PROFILES, profiledEncoding, type DataProfile } from './call-data-profile';
+import { audioBitrateFor, DATA_PROFILES, profiledEncoding, resolveDataProfile, type DataProfile, type PathProfile } from './call-data-profile';
 import { aggregateQuality, initialTierState, linkTier, peerRate, readStats, sentTier, stepTier, TIER_ENCODING, type MediaPath, type PeerQuality, type StatsRead, type TierEncoding, type TierState, type VideoTier } from './call-quality';
+import { bweLevel, effectiveLevel, initialJitterCap, stepJitterCap, type JitterCap } from './call-quality-ladder';
+import { INITIAL_HALF_OPEN, stepHalfOpen, type HalfOpenState } from './call-half-open';
 import { initialSurvival, stepSurvival, type SurvivalStage, type SurvivalState } from './call-survival';
 
 /**
@@ -20,6 +22,8 @@ import { initialSurvival, stepSurvival, type SurvivalStage, type SurvivalState }
  * constate sur MA vidéo (`linkTier`), avec hystérésis (`stepTier`) ; il est
  * rattaché à la CONNEXION, pas au pair : un lien reconstruit reçoit ses
  * plafonds au premier relevé. La vidéo part en priorité réseau haute.
+ * #24467 — l'échelle, les paliers, les profils et la gigue sont ceux d'iOS (`call-quality-ladder.ts`) : un même lien
+ * rend le même niveau ; le profil `degraded` tient jusqu'à un lien `good`.
  * #19777 — pendant un partage d'écran, l'image garde sa résolution : le texte
  * doit rester lisible, quitte à descendre à 15 i/s.
  */
@@ -39,10 +43,14 @@ export type QualityLoopDeps = {
   readonly links: () => ReadonlyArray<readonly [string, RTCPeerConnection]>;
   readonly wantsVideo: () => boolean;
   readonly now: () => number;
-  /** Le profil de données du moment ; Wi-Fi quand rien n'est annoncé. */
-  readonly profile?: () => DataProfile;
+  /** Le profil de chemin du moment ; Wi-Fi quand rien n'est annoncé. La boucle y ajoute `degraded` quand le lien l'exige. */
+  readonly profile?: () => PathProfile;
   /** Je partage mon écran : la vidéo envoyée est un document, pas un visage (#19777). */
   readonly sharingScreen?: () => boolean;
+  /** #24463 — le pair a déclaré micro ET caméra coupés : son silence n'est pas une panne. */
+  readonly peerSilent?: (userId: string) => boolean;
+  /** #24463 — le soin d'un lien muet : une relance ICE de CE lien (`PeerLink.restartIce`). */
+  readonly heal?: (userId: string) => void;
 };
 
 const SCREEN_ENCODING: TierEncoding = { active: true, maxBitrate: 3_000_000, scaleResolutionDownBy: 1, maxFramerate: 15 };
@@ -80,6 +88,31 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
   let applied: ReadonlyMap<string, readonly [RTCPeerConnection, string]> = new Map();
   let steady: ReadonlyMap<string, readonly [RTCPeerConnection, TierState]> = new Map();
   let voiced: ReadonlyMap<string, readonly [RTCPeerConnection, number]> = new Map();
+  let profileState: DataProfile = 'wifi';
+  let jitterCap: JitterCap = initialJitterCap();
+  let startedAt: number | null = null;
+  let halfOpen: ReadonlyMap<string, readonly [RTCPeerConnection, HalfOpenState]> = new Map();
+
+  /**
+   * La sonde du lien muet (iOS `superviseHalfOpen`) : une époque par passage en `connected`, une relance au plus par
+   * lien. Un relevé manqué ne dit rien du lien : son état est gardé, jamais oublié — l'oublier rendrait la relance.
+   */
+  const superviseHalfOpen = (links: readonly (readonly [string, RTCPeerConnection])[], reads: readonly (readonly [string, RTCPeerConnection, StatsRead, MediaQuality])[]): void => {
+    const known = (userId: string, pc: RTCPeerConnection): HalfOpenState | null => {
+      const entry = halfOpen.get(userId);
+      return entry !== undefined && entry[0] === pc ? entry[1] : null;
+    };
+    const unread = links.flatMap(([userId, pc]) => {
+      const state = reads.some(([readId]) => readId === userId) ? null : known(userId, pc);
+      return state === null ? [] : [[userId, [pc, state]] as const];
+    });
+    const probed = reads.map(([userId, pc, read]) => {
+      const step = stepHalfOpen(known(userId, pc) ?? INITIAL_HALF_OPEN, { at: read.at, inbound: read.received, outbound: read.sent, connected: pc.connectionState === 'connected', peerSilent: deps.peerSilent?.(userId) === true });
+      if (step.outcome === 'heal') deps.heal?.(userId);
+      return [userId, [pc, step.state]] as const;
+    });
+    halfOpen = new Map([...unread, ...probed]);
+  };
 
   const measure = async ([userId, pc]: readonly [string, RTCPeerConnection]): Promise<readonly [string, RTCPeerConnection, StatsRead, MediaQuality] | null> => {
     if (typeof pc.getStats !== 'function') return null;
@@ -101,29 +134,36 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
     return done ? [userId, [pc, plan.key]] : null;
   };
 
-  const steadyTierOf = (userId: string, pc: RTCPeerConnection, read: StatsRead, rate: PeerQuality): TierState => {
+  const steadyTierOf = (userId: string, pc: RTCPeerConnection, read: StatsRead, rate: PeerQuality, sendingVideo: boolean): TierState => {
     const previousState = steady.get(userId);
     const state = previousState !== undefined && previousState[0] === pc ? previousState[1] : initialTierState();
-    return stepTier(state, linkTier({ level: rate.level, availableOutgoingBitrate: read.availableOutgoingBitrate, uplinkLoss: read.uplinkLoss }));
+    const level = effectiveLevel({ heuristic: rate.ladder, bwe: read.availableOutgoingBitrate === null ? null : bweLevel(read.availableOutgoingBitrate), sendingVideo, sinceStartMs: deps.now() - (startedAt ?? deps.now()) });
+    return stepTier(state, linkTier({ level, uplinkLoss: read.uplinkLoss }));
   };
 
   let inFlight = false;
 
   const measureAll = async (): Promise<QualityTick | null> => {
-    const reads = (await Promise.all(deps.links().map(measure))).filter((entry): entry is readonly [string, RTCPeerConnection, StatsRead, MediaQuality] => entry !== null);
+    const links = deps.links();
+    const reads = (await Promise.all(links.map(measure))).filter((entry): entry is readonly [string, RTCPeerConnection, StatsRead, MediaQuality] => entry !== null);
     const rates = reads.map(([userId, pc, read]) => [userId, pc, peerRate(read, previous.get(userId) ?? null), read] as const);
+    superviseHalfOpen(links, reads);
     previous = new Map(reads.map(([userId, , read]) => [userId, read]));
     const total = aggregateQuality(rates.map(([, , rate]) => rate));
     if (total === null) return null;
     const wantsVideo = deps.wantsVideo();
-    const profile = deps.profile?.() ?? 'wifi';
+    startedAt ??= deps.now();
+    const profile = resolveDataProfile({ path: deps.profile?.() ?? 'wifi', heuristic: total.ladder, current: profileState });
+    profileState = profile;
+    jitterCap = stepJitterCap(jitterCap, total.jitter);
+    const audioFor = (link: PeerQuality): number => audioBitrateFor(profile, { rtt: link.rtt, packetLoss: link.packetLoss, jitterCapped: jitterCap.capped });
     survival = stepSurvival(survival, { at: deps.now(), level: total.level, wantsVideo });
-    const voices = await Promise.all(rates.map(([userId, pc, rate]) => voice(userId, pc, audioBitrateFor(profile, rate.level))));
+    const voices = await Promise.all(rates.map(([userId, pc, rate]) => voice(userId, pc, audioFor(rate))));
     voiced = new Map(voices.filter((entry): entry is readonly [string, readonly [RTCPeerConnection, number]] => entry !== null));
-    const states = rates.map(([userId, pc, rate, read]) => [userId, pc, steadyTierOf(userId, pc, read, rate)] as const);
+    const states = rates.map(([userId, pc, rate, read]) => [userId, pc, steadyTierOf(userId, pc, read, rate, wantsVideo)] as const);
     steady = new Map(states.map(([userId, pc, state]) => [userId, [pc, state] as const]));
     const sharing = deps.sharingScreen?.() === true;
-    const tiers = await Promise.all(states.map(([userId, pc, state]) => applyTier(userId, pc, videoPlan(wantsVideo ? sentTier(state.tier, survival.stage) : 'high', profile, sharing))));
+    const tiers = await Promise.all(states.map(([userId, pc, state]) => applyTier(userId, pc, videoPlan(wantsVideo ? sentTier(state.tier, survival.stage) : 'excellent', profile, sharing))));
     applied = new Map(tiers.filter((entry): entry is readonly [string, readonly [RTCPeerConnection, string]] => entry !== null));
     const paths = reads.map(([, , read]) => read.path);
     return {
@@ -131,7 +171,7 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
       stage: survival.stage,
       codec: reads.map(([, , read]) => read.codec).find((codec) => codec !== null) ?? null,
       profile,
-      audioBitrate: audioBitrateFor(profile, total.level),
+      audioBitrate: audioFor(total),
       path: paths.includes('relay') ? 'relay' : paths.includes('direct') ? 'direct' : null,
       media: Object.fromEntries(reads.map(([userId, , , media]) => [userId, media])),
     };

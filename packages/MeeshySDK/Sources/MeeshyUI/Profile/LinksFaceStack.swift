@@ -59,7 +59,9 @@ public struct LinksFaceStack: View {
     @ViewBuilder
     private func face(at index: Int, diameter: CGFloat) -> some View {
         let member = index < members.count ? members[index] : nil
-        MeeshyAvatar(name: member?.name ?? "", context: .custom(diameter), avatarURL: member?.avatar,
-                     enablePulse: false, isDark: colorScheme == .dark)
+        MeeshyKnownIdentity(member?.id) { ring in
+            MeeshyAvatar(name: member?.name ?? "", context: .custom(diameter), avatarURL: member?.avatar,
+                         ring: ring, enablePulse: false, isDark: colorScheme == .dark)
+        }
     }
 }

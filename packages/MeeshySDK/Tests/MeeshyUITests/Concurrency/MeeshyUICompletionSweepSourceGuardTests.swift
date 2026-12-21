@@ -28,6 +28,10 @@ final class MeeshyUICompletionSweepSourceGuardTests: XCTestCase {
         "Community/CommunityListScreen.swift",
         "Primitives/MeeshyAvatar.swift",
         "Primitives/EmojiReactionPicker.swift",
+        "Primitives/EmojiCategory.swift",
+        "Primitives/EmojiFullPickerSheet.swift",
+        "Primitives/CategorizedEmojiPickerSheet.swift",
+        "Primitives/EmojiKeyboardPanel.swift",
     ]
 
     private static var sources: URL {

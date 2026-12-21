@@ -19,12 +19,15 @@ public struct ConversationSettingsView: View {
 
     public var onUpdated: ((MeeshyConversation) -> Void)? = nil
     public var onLeft: (() -> Void)? = nil
+    /// #23697 — ouvrir le tête-à-tête que la paire a ouvert depuis, quand une levée le nomme.
+    public var onOpenConversation: ((String) -> Void)? = nil
 
     public init(
         conversation: MeeshyConversation,
         currentUserRole: MemberRole = .member,
         onUpdated: ((MeeshyConversation) -> Void)? = nil,
-        onLeft: (() -> Void)? = nil
+        onLeft: (() -> Void)? = nil,
+        onOpenConversation: ((String) -> Void)? = nil
     ) {
         _viewModel = StateObject(wrappedValue: ConversationSettingsViewModel(
             conversation: conversation,
@@ -34,6 +37,7 @@ public struct ConversationSettingsView: View {
         ))
         self.onUpdated = onUpdated
         self.onLeft = onLeft
+        self.onOpenConversation = onOpenConversation
     }
 
     public var body: some View {
@@ -53,6 +57,7 @@ public struct ConversationSettingsView: View {
                         }
 
                         membersSection
+                        ConversationBannedMembersSection(viewModel: viewModel, theme: theme)
 
                         dangerSection
                     }
@@ -66,6 +71,7 @@ public struct ConversationSettingsView: View {
         } message: {
             Text(viewModel.errorMessage ?? String(localized: "conversation.settings.error.default", defaultValue: "Une erreur s'est produite", bundle: .module))
         }
+        .modifier(UnbanWithheldAlert(notice: $viewModel.unbanWithheldNotice, onOpenConversation: onOpenConversation))
         .alert(String(localized: "conversation.settings.leave.confirm.title", defaultValue: "Quitter la conversation", bundle: .module), isPresented: $viewModel.showLeaveConfirm) {
             Button(String(localized: "conversation.settings.leave.button", defaultValue: "Quitter", bundle: .module), role: .destructive) {
                 Task {
@@ -111,7 +117,7 @@ public struct ConversationSettingsView: View {
             Task { await viewModel.uploadCompressedBanner(data) }
         }
         .task {
-            await viewModel.loadMembers()
+            await viewModel.loadMembersAndBans()
         }
     }
 
@@ -164,6 +170,10 @@ public struct ConversationSettingsView: View {
 
     // MARK: - Visual Section (Hero Banner + Avatar)
 
+    /// L'avatar posé à cheval sur la bannière, et de combien il y mord : la moitié de son empreinte, dite par la loi.
+    private var avatarContext: AvatarContext { .profileSheet }
+    private var avatarOverlap: CGFloat { EntityBannerLayout.avatarOverlap(footprint: avatarContext.size) }
+
     private var visualSection: some View {
         // Valeurs `@MainActor` (bundle localisé, couleurs theme/viewModel) hissées
         // hors des closures de label `PhotosPicker` (inférées `@Sendable`) : on les
@@ -175,7 +185,7 @@ public struct ConversationSettingsView: View {
         return VStack(spacing: 0) {
             ZStack(alignment: .bottomTrailing) {
                 bannerView
-                    .frame(height: 120)
+                    .entityBanner(.card)
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
 
                 PhotosPicker(selection: $bannerItem, matching: .images) {
@@ -192,7 +202,7 @@ public struct ConversationSettingsView: View {
                 if viewModel.isUploadingBanner {
                     RoundedRectangle(cornerRadius: MeeshyRadius.lg)
                         .fill(Color.black.opacity(0.4))
-                        .frame(height: 120)
+                        .entityBanner(.card)
                         .overlay(ProgressView().tint(.white))
                 }
             }
@@ -200,7 +210,7 @@ public struct ConversationSettingsView: View {
             ZStack(alignment: .bottomTrailing) {
                 MeeshyAvatar(
                     name: viewModel.title.isEmpty ? viewModel.conversationName : viewModel.title,
-                    context: .profileSheet,
+                    context: avatarContext,
                     kind: .entity,
                     accentColor: viewModel.accentColor,
                     avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
@@ -226,8 +236,8 @@ public struct ConversationSettingsView: View {
                         .overlay(ProgressView().tint(.white))
                 }
             }
-            .offset(y: -40)
-            .padding(.bottom, -40)
+            .offset(y: -avatarOverlap)
+            .padding(.bottom, -avatarOverlap)
 
             Text(viewModel.title.isEmpty ? viewModel.conversationName : viewModel.title)
                 .meeshyScaledFont(MeeshyFont.subtitleSize, weight: .bold, design: .rounded)

@@ -5,6 +5,7 @@ import type { CallConversationChangedEvent } from '@meeshy/shared/types/call-con
 import type { ConversationNewEventData } from '@meeshy/shared/types/socketio-events';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { logger } from '../../utils/logger';
+import { servedCallTitle } from './served-call-title';
 import { createCallGroup, exactMembers, findExactCallGroups, type CallGroupCandidate } from './callGroupConversation';
 
 /**
@@ -46,6 +47,7 @@ export type RebranchOutcome =
   | {
       readonly kind: 'rebranched';
       readonly conversationId: string;
+      /** Le titre SERVI du groupe (`servedCallTitle`, borné) : celui de `call:conversation-changed`, à reprendre tel quel. */
       readonly title: string | null;
       readonly created: boolean;
       readonly memberUserIds: readonly string[];
@@ -94,8 +96,9 @@ export async function rebranchCall(deps: CallRebranchDeps, input: RebranchInput)
   });
   if (swapped.count === 0) return undoLostRace(deps, input, target);
 
-  await settleInGroup(deps, input, target, memberUserIds);
-  return { kind: 'rebranched', conversationId: target.id, title: target.title, created: target.created, memberUserIds };
+  const title = servedCallTitle(target.title);
+  await settleInGroup(deps, input, { ...target, title }, memberUserIds);
+  return { kind: 'rebranched', conversationId: target.id, title, created: target.created, memberUserIds };
 }
 
 /** Le premier groupe exact dont la réservation se prend, sinon un groupe neuf réservé. */

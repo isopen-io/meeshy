@@ -52,7 +52,7 @@ fun BatteryDetailCard(
     }
 }
 
-/** « Demander un relevé », au Sang seulement — que l'état soit servi ou non ; l'issue que la passerelle rend se dit dessous. */
+/** « Charge de la batterie » (ex « Demander un relevé »), au Sang seulement — que l'état soit servi ou non ; l'issue que la passerelle rend se dit dessous. */
 @Composable
 fun BatteryPullRow(pullOutcome: BatteryPullOutcome?, onPull: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

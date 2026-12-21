@@ -69,7 +69,7 @@ final class GalleryImageLoadPhaseTests: XCTestCase {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Meeshy/Features/Main/Views/ConversationMediaGalleryView+Pages.swift")
+            .appendingPathComponent("Meeshy/Features/Main/Views/ConversationMediaGalleryView+PagesVideo.swift")
         let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
         XCTAssertTrue(source.contains("GalleryVideoLoadRule.verdict(enginePlayerPresent: videoManager.player != nil)"),
                       "le lecteur se lit juste après le chargement synchrone")

@@ -1,17 +1,29 @@
 package me.meeshy.app.chat
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.R as UiR
+import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.ui.component.composer.ComposerStickerPick
@@ -64,7 +76,20 @@ class UniversalComposerHostTest {
         }
     }
 
-    @Test fun `#14320 #14334 en commentaire, la porte sticker ouvre la feuille, et le sticker choisi rejoint les pièces en image`() {
+    private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    private fun tab(id: Int) = compose.onNode(hasContentDescription(string(id)) and isTab)
+
+    /** La feuille de stickers a UNE porte, à tout palier : l'onglet Stickers du panneau de (+) (#24429, #24434). */
+    private fun openStickerTile() {
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        tab(UiR.string.composer_drawer_tab_stickers).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).performClick()
+    }
+
+    @Test fun `#14320 #14334 en commentaire, la tuile sticker ouvre la feuille, et le sticker choisi rejoint les pièces en image`() {
         val attached = mutableListOf<String?>()
         val base = spec(ComposerConfiguration.COMMENT)
         var opened = 0
@@ -74,38 +99,88 @@ class UniversalComposerHostTest {
             opened += 1
             androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
         }
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).performClick()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
+        openStickerTile()
         compose.waitUntil(timeoutMillis = 5_000) { attached.isNotEmpty() }
         assertThat(opened).isAtLeast(1)
         assertThat(attached).containsExactly("image/png")
     }
 
-    @Test fun `#14320 sans feuille de stickers fournie, ou sans pièces reçues, aucune porte sticker`() {
+    @Test fun `#24429 un texte long ne retire pas la feuille de stickers, sa tuile l'ouvre toujours`() {
+        var opened = 0
+        val base = spec(ComposerConfiguration.COMMENT, draft = "Un commentaire bien plus long que douze caractères")
+        showWithStickers(base) { _, _ -> opened += 1 }
+        openStickerTile()
+        compose.waitUntil(timeoutMillis = 5_000) { opened > 0 }
+        assertThat(opened).isAtLeast(1)
+    }
+
+    @Test fun `#22970 un hôte qui envoie les stickers reçoit le sticker choisi avec sa recette, rien ne rejoint les pièces`() {
+        val attached = mutableListOf<String?>()
+        val sent = mutableListOf<ComposerStickerPick>()
+        val png = java.io.File.createTempFile("sticker", ".png")
+        val pick = ComposerStickerPick(png, "image/png", MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"), 512, 512)
+        val base = spec(ComposerConfiguration.COMMENT).copy(onAttachFile = { file, _, mime -> attached += mime; file.delete() }, onSendSticker = { sent += it })
+        showWithStickers(base) { onPick, _ -> androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) } }
+        openStickerTile()
+        compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
+        assertThat(sent.single().sticker).isEqualTo(MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"))
+        assertThat(attached).isEmpty()
+        png.delete()
+    }
+
+    @Test fun `#24432 au-dela de la limite, le sticker qui part avec le commentaire ne part pas et sa feuille ne s'ouvre pas`() {
+        val sent = mutableListOf<ComposerStickerPick>()
+        var opened = 0
+        val png = java.io.File.createTempFile("sticker", ".png")
+        val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
+        val base = spec(ComposerConfiguration.COMMENT, draft = "a".repeat(2_012)).copy(onSendSticker = { sent += it }, stickerCarriesDraft = true)
+        showWithStickers(base) { onPick, _ ->
+            opened += 1
+            androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+        }
+        openStickerTile()
+        compose.waitForIdle()
+        assertThat(opened).isEqualTo(0)
+        assertThat(sent).isEmpty()
+        png.delete()
+    }
+
+    @Test fun `#14320 sans feuille de stickers fournie, aucun onglet Stickers dans le panneau`() {
         show(spec(ComposerConfiguration.COMMENT))
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        tab(UiR.string.composer_drawer_tab_meeshy).assertIsDisplayed()
+        tab(UiR.string.composer_drawer_tab_stickers).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
     }
 
     @Test fun `#14320 un hôte qui ne reçoit pas de pièce n'offre pas le sticker`() {
         showWithStickers(spec(ComposerConfiguration.COMMENT, attaches = false)) { _, _ -> }
+        tab(UiR.string.composer_drawer_tab_stickers).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
     }
 
-    @Test fun `en commentaire, le champ dit Commenter, la photothèque, la caméra et le vocal sont là`() {
+    @Test fun `en commentaire, le champ dit Commenter, la caméra et le vocal sont là, la photothèque dans l'appui long de la caméra`() {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithText("Commenter...").assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_photo)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_photo)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertIsDisplayed()
     }
 
-    @Test fun `#14385 en commentaire qui applique les effets, le flou et les effets sont là, ni éphémère ni vue unique`() {
+    @Test fun `#14385 en commentaire qui applique les effets, la baguette offre le flou et les effets en continu, ni éphémère ni vue unique`() {
         val toggled = mutableListOf<Long>()
         show(spec(ComposerConfiguration.COMMENT).served().copy(onToggleEffect = { toggled += it }))
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_blurred)).assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_ephemeral_activate)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_view_once)).assertDoesNotExist()
-        assertThat(toggled).isNotEmpty()
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertIsDisplayed().performClick()
+        compose.onNodeWithText(string(R.string.composer_wand_ephemeral)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.chat_effect_view_once)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.composer_wand_appearance)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.composer_wand_continuous)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.chat_effect_blurred)).assertIsDisplayed().performClick()
+        assertThat(toggled).containsExactly(MessageEffectFlags.BLURRED)
     }
 
     @Test fun `#14387 le lieu en attente se pose en pastille au-dessus de la saisie et se retire`() {
@@ -117,65 +192,76 @@ class UniversalComposerHostTest {
         assertThat(removed).isEqualTo(1)
     }
 
-    @Test fun `en commentaire qui n'applique pas d'effet, ni éphémère, ni flou, ni vue unique, ni effets`() {
+    @Test fun `en commentaire qui n'applique pas d'effet, aucune baguette`() {
         show(spec(ComposerConfiguration.COMMENT).served())
-        compose.onNodeWithContentDescription(string(R.string.chat_ephemeral_activate)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_blurred)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_view_once)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertDoesNotExist()
     }
 
     @Test fun `un hôte qui ne sait pas joindre n'offre ni photothèque, ni caméra, ni vocal`() {
         show(spec(ComposerConfiguration.COMMENT, attaches = false))
         compose.onNode(hasSetTextAction()).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_photo)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_photo)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertDoesNotExist()
     }
 
-    @Test fun `en conversation, toutes les bascules restent`() {
+    @Test fun `en conversation, la baguette offre les trois protections et les deux sous-menus`() {
         show(spec(ComposerConfiguration.CONVERSATION).copy(onToggleEffect = {}))
-        compose.onNodeWithContentDescription(string(R.string.chat_ephemeral_activate)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_blurred)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_view_once)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
+        listOf(
+            R.string.composer_wand_ephemeral,
+            R.string.chat_effect_blurred,
+            R.string.chat_effect_view_once,
+            R.string.composer_wand_appearance,
+            R.string.composer_wand_continuous,
+        ).forEach { compose.onNodeWithText(string(it)).performScrollTo().assertIsDisplayed() }
     }
 
     private fun UniversalComposerSpec.served(picked: MutableList<String> = mutableListOf(), quick: MutableList<String> = mutableListOf()) =
         copy(onPickLanguage = { picked += it }, onQuickEmoji = { quick += it }, foldable = true, languageCode = "es")
 
-    @Test fun `#14384 en commentaire servi, la pastille de langue, les emojis rapides et le chevron sont là, comme pour un message`() {
+    private fun customActionLabels(description: String): List<String> =
+        compose.onNodeWithContentDescription(description).fetchSemanticsNode().config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }
+            .map { it.label }
+
+    @Test fun `#14384 en commentaire servi, la langue prend la place de la photo au focus et (+) sait réduire`() {
         show(spec(ComposerConfiguration.COMMENT).served())
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_fold)).assertIsDisplayed()
-        compose.onNodeWithText("❤️").assertIsDisplayed()
-    }
-
-    @Test fun `#14384 sans choix de langue ni envoi d'emoji servis, ni pastille ni emojis rapides`() {
-        show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
-        compose.onNodeWithText("❤️").assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.composer_fold)).assertDoesNotExist()
-    }
-
-    @Test fun `#14384 un emoji rapide touché part par l'hôte`() {
-        val quick = mutableListOf<String>()
-        show(spec(ComposerConfiguration.COMMENT).served(quick = quick))
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        Thread.sleep(QUICK_EMOJI_ARRIVAL_WAIT_MS)
-        compose.onNodeWithText("❤️").performClick()
-        assertThat(quick).containsExactly("❤️")
+        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        assertThat(customActionLabels(string(R.string.chat_attach_open))).contains(string(R.string.composer_reduce))
     }
 
-    @Test fun `#14384 photothèque, caméra et chevron tiennent l'angle droit de la rangée d'outils, comme la barre de message`() {
+    @Test fun `#14384 sans choix de langue servi ni repli, ni pastille au focus ni réduction`() {
+        show(spec(ComposerConfiguration.COMMENT))
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
+        assertThat(customActionLabels(string(R.string.chat_attach_open))).doesNotContain(string(R.string.composer_reduce))
+    }
+
+    @Test fun `#14384 un emoji de la rangée s'insère dans le commentaire, il ne part pas seul`() {
+        val quick = mutableListOf<String>()
+        val drafts = mutableListOf<String>()
+        show(spec(ComposerConfiguration.COMMENT).served(quick = quick).copy(onDraftChange = { drafts += it }))
+        compose.onNodeWithText("❤️").assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_emoji_door)).performClick()
+        compose.onNodeWithText("❤️").performClick()
+        assertThat(drafts.last()).isEqualTo("❤️")
+        assertThat(quick).isEmpty()
+    }
+
+    @Test fun `#14384 au repos, (+) tient l'angle gauche et la photo ferme le champ`() {
         show(spec(ComposerConfiguration.COMMENT).served())
         val root = compose.onRoot().getBoundsInRoot()
+        val plus = compose.onNodeWithContentDescription(string(R.string.chat_attach_open)).getBoundsInRoot()
         val camera = compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).getBoundsInRoot()
-        val fold = compose.onNodeWithContentDescription(string(R.string.composer_fold)).getBoundsInRoot()
-        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).getBoundsInRoot()
-        assertThat(fold.right.value).isGreaterThan(root.right.value - 64f)
-        assertThat(camera.right.value).isAtMost(fold.left.value)
-        assertThat(pill.right.value).isLessThan(camera.left.value)
+        assertThat(plus.left.value).isLessThan(root.left.value + 64f)
+        assertThat(camera.left.value).isGreaterThan(plus.right.value)
     }
 
     @Test fun `#14661 ouvrir le plateau des pièces le dit à l'hôte, le refermer aussi — la story se fige dessous`() {
@@ -203,7 +289,27 @@ class UniversalComposerHostTest {
         compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
         assertThat(sent).isEqualTo(1)
     }
-}
 
-/** La bande d'emojis rapides ignore un toucher dans la demi-seconde qui suit son arrivée (horloge réelle). */
-private const val QUICK_EMOJI_ARRIVAL_WAIT_MS = 600L
+    /**
+     * #24430 (décisions 1 et 2, iOS #22708) — les commentaires montrent LEUR liste de personnes au-dessus de la barre :
+     * un « @nom » en cours y vide la bande, comme sur iOS, quel que soit l'hôte. Jamais deux bandes empilées.
+     */
+    @Test fun `#24430 en commentaire, un mot qui appelle un emoji pose la rangée de la bande`() {
+        show(spec(ComposerConfiguration.COMMENT, draft = "Joyeux anniversaire"))
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
+    }
+
+    @Test fun `#24430 en commentaire, une mention en cours laisse la liste de l'hôte seule, sans rangée d'emojis`() {
+        show(
+            spec(ComposerConfiguration.COMMENT, draft = "Joyeux anniversaire @al").copy(
+                topSlot = { Text("Alice", modifier = Modifier.testTag(HOST_MENTIONS_TAG)) },
+            ),
+        )
+        compose.onNodeWithTag(HOST_MENTIONS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
+    }
+
+    private companion object {
+        const val HOST_MENTIONS_TAG = "host-mention-suggestions"
+    }
+}

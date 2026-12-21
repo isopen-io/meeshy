@@ -1,5 +1,10 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,22 +13,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,9 +48,19 @@ import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.ShareLinkDateFormat
 import me.meeshy.sdk.model.ShareLinkEditDraft
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyInfoNote
-import me.meeshy.ui.component.chrome.MeeshyCard
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyToggleRow
+import me.meeshy.ui.component.kit.MeeshyToggleRowAccessory
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.component.chrome.MeeshyCard
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -62,148 +75,163 @@ import me.meeshy.ui.theme.MeeshyTheme
 @Composable
 internal fun ShareLinkEditForm(
     draft: ShareLinkEditDraft,
-    isActive: Boolean,
     canSave: Boolean,
     isSaving: Boolean,
     nowMillis: Long,
     onDraftChange: (ShareLinkEditDraft) -> Unit,
     onSave: () -> Unit,
-    onToggleActive: () -> Unit,
-    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var openNote by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
-        Text(
-            text = stringResource(R.string.shareLink_detail_editTitle),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold,
-            color = MeeshyTheme.tokens.textPrimary,
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+        ) {
+            ShareLinkEditFields(draft = draft, nowMillis = nowMillis, onDraftChange = onDraftChange)
+        }
+        MeeshyButton(
+            title = stringResource(R.string.shareLink_detail_save),
+            onClick = onSave,
+            kind = MeeshyButtonKind.Primary,
+            size = MeeshyButtonSize.S50,
+            width = MeeshyButtonWidth.Fill,
+            isPending = isSaving,
+            enabled = canSave,
         )
+    }
+}
 
-        FormGroup {
-            ShareLinkNotedField(
-                value = draft.name,
-                onValueChange = { onDraftChange(draft.copy(name = it)) },
-                label = stringResource(R.string.shareLink_detail_nameField),
-                note = MeeshyInfoNote(
-                    question = stringResource(R.string.share_link_name_question),
-                    text = stringResource(R.string.share_link_name_note),
-                ),
-                openNoteId = openNote,
-                onOpenNoteIdChange = { openNote = it },
-                singleLine = true,
-            )
-            ShareLinkNotedField(
-                value = draft.description,
-                onValueChange = { onDraftChange(draft.copy(description = it)) },
-                label = stringResource(R.string.shareLink_detail_messageField),
-                note = MeeshyInfoNote(
-                    question = stringResource(R.string.share_link_message_question),
-                    text = stringResource(R.string.share_link_message_note),
-                ),
-                openNoteId = openNote,
-                onOpenNoteIdChange = { openNote = it },
-                singleLine = false,
-            )
-        }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShareLinkEditFields(
+    draft: ShareLinkEditDraft,
+    nowMillis: Long,
+    onDraftChange: (ShareLinkEditDraft) -> Unit,
+) {
+    var openNote by rememberSaveable { mutableStateOf<String?>(null) }
+    val reduce = LocalReduceMotion.current
+    FormGroup {
+        ShareLinkNotedField(
+            value = draft.name,
+            onValueChange = { onDraftChange(draft.copy(name = it)) },
+            label = stringResource(R.string.shareLink_detail_nameField),
+            note = MeeshyInfoNote(
+                question = stringResource(R.string.share_link_name_question),
+                text = stringResource(R.string.share_link_name_note),
+            ),
+            openNoteId = openNote,
+            onOpenNoteIdChange = { openNote = it },
+            singleLine = true,
+        )
+        ShareLinkNotedField(
+            value = draft.description,
+            onValueChange = { onDraftChange(draft.copy(description = it)) },
+            label = stringResource(R.string.shareLink_detail_messageField),
+            note = MeeshyInfoNote(
+                question = stringResource(R.string.share_link_message_question),
+                text = stringResource(R.string.share_link_message_note),
+            ),
+            openNoteId = openNote,
+            onOpenNoteIdChange = { openNote = it },
+            singleLine = false,
+        )
+    }
 
-        ShareLinkSectionTitle(stringResource(R.string.shareLink_detail_limits))
-        FormGroup {
-            SwitchRow(
-                label = stringResource(R.string.shareLink_detail_expiration),
-                checked = draft.expiresAt != null,
-                onCheckedChange = { onDraftChange(draft.withExpiryEnabled(it, nowMillis)) },
-            )
-            ExpiryPicker(draft = draft, onDraftChange = onDraftChange)
-            LimitField(
-                label = stringResource(R.string.shareLink_detail_maxUsesField),
-                value = draft.maxUses,
-                onInput = { onDraftChange(draft.withMaxUsesInput(it)) },
-            )
-            LimitField(
-                label = stringResource(R.string.shareLink_detail_maxConcurrentField),
-                value = draft.maxConcurrentUsers,
-                onInput = { onDraftChange(draft.withMaxConcurrentInput(it)) },
-            )
-            if (!draft.isValid) {
-                Text(
-                    text = stringResource(R.string.shareLink_detail_invalidLimits),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MeeshyTheme.tokens.error,
-                )
-            }
-        }
-
-        ShareLinkSectionTitle(stringResource(R.string.share_link_section_access))
-        ShareLinkSectionHint(stringResource(R.string.share_link_section_access_subtitle))
-        FormGroup {
-            SwitchRow(stringResource(R.string.shareLink_detail_requireAccount), draft.requireAccount) {
-                onDraftChange(draft.copy(requireAccount = it))
-            }
-            SwitchRow(stringResource(R.string.shareLink_detail_requireNickname), draft.requireNickname) {
-                onDraftChange(draft.copy(requireNickname = it))
-            }
-            SwitchRow(stringResource(R.string.shareLink_detail_requireEmail), draft.requireEmail) {
-                onDraftChange(draft.copy(requireEmail = it))
-            }
-            SwitchRow(stringResource(R.string.shareLink_detail_requireBirthday), draft.requireBirthday) {
-                onDraftChange(draft.copy(requireBirthday = it))
+    ShareLinkSectionTitle(stringResource(R.string.shareLink_detail_limits))
+    FormGroup {
+        SwitchRow(
+            label = stringResource(R.string.shareLink_detail_expiration),
+            checked = draft.expiresAt != null,
+            onCheckedChange = { onDraftChange(draft.withExpiryEnabled(it, nowMillis)) },
+        )
+        val expiry = isoToEpochMillisOrNull(draft.expiresAt)
+        var lastExpiry by remember { mutableStateOf(expiry) }
+        LaunchedEffect(expiry) { if (expiry != null) lastExpiry = expiry }
+        RevealedBlock(visible = expiry != null, reduce = reduce) {
+            (expiry ?: lastExpiry)?.let { shown ->
+                ExpiryPicker(draft = draft, expiresAt = shown, onDraftChange = onDraftChange)
             }
         }
+        LimitField(
+            label = stringResource(R.string.shareLink_detail_maxUsesField),
+            value = draft.maxUses,
+            onInput = { onDraftChange(draft.withMaxUsesInput(it)) },
+        )
+        LimitField(
+            label = stringResource(R.string.shareLink_detail_maxConcurrentField),
+            value = draft.maxConcurrentUsers,
+            onInput = { onDraftChange(draft.withMaxConcurrentInput(it)) },
+        )
+        RevealedBlock(visible = !draft.isValid, reduce = reduce) {
+            Text(
+                text = stringResource(R.string.shareLink_detail_invalidLimits),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MeeshyTheme.tokens.error,
+            )
+        }
+    }
 
-        ShareLinkSectionTitle(stringResource(R.string.shareLink_detail_allowedLanguages))
-        FormGroup {
-            SwitchRow(stringResource(R.string.shareLink_detail_allLanguages), draft.allowsAllLanguages) { all ->
-                onDraftChange(draft.withAllLanguages(all, Locale.getDefault().language.ifEmpty { "fr" }))
-            }
-            if (!draft.allowsAllLanguages) {
-                val selectedLabel = stringResource(R.string.sharelinks_detail_language_selected)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-                ) {
-                    draft.languageChoices.forEach { code ->
-                        val selected = code in draft.allowedLanguages
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onDraftChange(draft.toggleLanguage(code)) },
-                            label = { Text(LanguageData.autonym(code), maxLines = 1) },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .semantics { if (selected) stateDescription = selectedLabel },
-                        )
-                    }
+    ShareLinkSectionTitle(stringResource(R.string.share_link_section_access))
+    ShareLinkSectionHint(stringResource(R.string.share_link_section_access_subtitle))
+    FormGroup {
+        SwitchRow(stringResource(R.string.shareLink_detail_requireAccount), draft.requireAccount) {
+            onDraftChange(draft.copy(requireAccount = it))
+        }
+        SwitchRow(stringResource(R.string.shareLink_detail_requireNickname), draft.requireNickname) {
+            onDraftChange(draft.copy(requireNickname = it))
+        }
+        SwitchRow(stringResource(R.string.shareLink_detail_requireEmail), draft.requireEmail) {
+            onDraftChange(draft.copy(requireEmail = it))
+        }
+        SwitchRow(stringResource(R.string.shareLink_detail_requireBirthday), draft.requireBirthday) {
+            onDraftChange(draft.copy(requireBirthday = it))
+        }
+    }
+
+    ShareLinkSectionTitle(stringResource(R.string.shareLink_detail_allowedLanguages))
+    FormGroup {
+        SwitchRow(stringResource(R.string.shareLink_detail_allLanguages), draft.allowsAllLanguages) { all ->
+            onDraftChange(draft.withAllLanguages(all, Locale.getDefault().language.ifEmpty { "fr" }))
+        }
+        RevealedBlock(visible = !draft.allowsAllLanguages, reduce = reduce) {
+            val selectedLabel = stringResource(R.string.sharelinks_detail_language_selected)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+            ) {
+                draft.languageChoices.forEach { code ->
+                    val selected = code in draft.allowedLanguages
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onDraftChange(draft.toggleLanguage(code)) },
+                        label = { Text(LanguageData.autonym(code), maxLines = 1) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .semantics { if (selected) stateDescription = selectedLabel },
+                    )
                 }
             }
         }
+    }
 
-        ShareLinkSectionTitle(stringResource(R.string.share_link_section_permissions))
-        ShareLinkSectionHint(stringResource(R.string.share_link_section_permissions_subtitle))
-        FormGroup {
-            SwitchRow(stringResource(R.string.share_link_permission_messages), draft.allowMessages) {
-                onDraftChange(draft.copy(allowMessages = it))
-            }
-            SwitchRow(stringResource(R.string.shareLink_detail_historyRight), draft.allowHistory) {
-                onDraftChange(draft.copy(allowHistory = it))
-            }
-            SwitchRow(stringResource(R.string.share_link_permission_images), draft.allowImages) {
-                onDraftChange(draft.copy(allowImages = it))
-            }
-            SwitchRow(stringResource(R.string.share_link_permission_files), draft.allowFiles) {
-                onDraftChange(draft.copy(allowFiles = it))
-            }
+    ShareLinkSectionTitle(stringResource(R.string.share_link_section_permissions))
+    ShareLinkSectionHint(stringResource(R.string.share_link_section_permissions_subtitle))
+    FormGroup {
+        SwitchRow(stringResource(R.string.share_link_permission_messages), draft.allowMessages) {
+            onDraftChange(draft.copy(allowMessages = it))
         }
-
-        FormActions(
-            isActive = isActive,
-            canSave = canSave,
-            isSaving = isSaving,
-            onSave = onSave,
-            onToggleActive = onToggleActive,
-            onDelete = onDelete,
-        )
+        SwitchRow(stringResource(R.string.shareLink_detail_historyRight), draft.allowHistory) {
+            onDraftChange(draft.copy(allowHistory = it))
+        }
+        SwitchRow(stringResource(R.string.share_link_permission_images), draft.allowImages) {
+            onDraftChange(draft.copy(allowImages = it))
+        }
+        SwitchRow(stringResource(R.string.share_link_permission_files), draft.allowFiles) {
+            onDraftChange(draft.copy(allowFiles = it))
+        }
     }
 }
 
@@ -216,21 +244,12 @@ private fun FormGroup(content: @Composable () -> Unit) {
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MeeshyTheme.tokens.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
+    MeeshyToggleRow(
+        title = label,
+        accessory = MeeshyToggleRowAccessory.Toggle(isOn = checked),
+        tint = MeeshyPalette.Indigo400,
+        onClick = { onCheckedChange(!checked) },
+    )
 }
 
 /** Un champ numérique où VIDE veut dire « illimité » — la valeur que la passerelle reçoit en `null` explicite. */
@@ -261,8 +280,7 @@ private fun LimitField(label: String, value: Int?, onInput: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExpiryPicker(draft: ShareLinkEditDraft, onDraftChange: (ShareLinkEditDraft) -> Unit) {
-    val expiresAt = isoToEpochMillisOrNull(draft.expiresAt) ?: return
+private fun ExpiryPicker(draft: ShareLinkEditDraft, expiresAt: Long, onDraftChange: (ShareLinkEditDraft) -> Unit) {
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) {
         Text("${stringResource(R.string.shareLink_detail_expires)} · ${ShareLinkDateFormat.dayAndTime(expiresAt)}")
@@ -285,58 +303,12 @@ private fun ExpiryPicker(draft: ShareLinkEditDraft, onDraftChange: (ShareLinkEdi
 }
 
 @Composable
-private fun FormActions(
-    isActive: Boolean,
-    canSave: Boolean,
-    isSaving: Boolean,
-    onSave: () -> Unit,
-    onToggleActive: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        Button(
-            onClick = onSave,
-            enabled = canSave,
-            colors = ButtonDefaults.buttonColors(containerColor = MeeshyPalette.Indigo500),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp),
-        ) {
-            if (isSaving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MeeshyTheme.tokens.textPrimary,
-                )
-            } else {
-                Text(stringResource(R.string.shareLink_detail_save), fontWeight = FontWeight.ExtraBold)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = onToggleActive,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(
-                    stringResource(if (isActive) R.string.share_link_detail_disable else R.string.share_link_detail_activate),
-                    color = if (isActive) MeeshyTheme.tokens.warning else MeeshyTheme.tokens.success,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            OutlinedButton(
-                onClick = onDelete,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(
-                    stringResource(R.string.share_link_detail_delete_confirm),
-                    color = MeeshyTheme.tokens.error,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
+private fun RevealedBlock(visible: Boolean, reduce: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+        exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+    ) {
+        content()
     }
 }

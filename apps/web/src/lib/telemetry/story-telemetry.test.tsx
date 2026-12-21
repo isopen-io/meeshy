@@ -67,4 +67,20 @@ describe('useStoryTelemetry', () => {
       ['tap_back', 1],
     ]);
   });
+
+  /* #21966 — les deux gestes que `STORY_ACTIONS` nommait sans émetteur web. */
+  test('l’appui long qui fige émet hold_pause, à la slide courante', () => {
+    act(() => root.render(<Viewer slideIndex={2} slideCount={5} />));
+    probe?.noteHoldPause();
+    expect(v2).toEqual([
+      { type: 'story', action: 'hold_pause', target: { kind: 'story', id: 'b'.repeat(24) }, surface: 'story', slideIndex: 2, slideCount: 5, elapsedMs: 1234 },
+    ]);
+  });
+
+  test('le cube glissé vers l’auteur suivant émet swipe_next_author ; vers le précédent, le retour reste tap_back', () => {
+    act(() => root.render(<Viewer slideIndex={4} slideCount={5} />));
+    probe?.noteAuthorSwipe('next');
+    probe?.noteAuthorSwipe('previous');
+    expect(v2.map((e) => (e as { action: string }).action)).toEqual(['swipe_next_author', 'tap_back']);
+  });
 });

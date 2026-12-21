@@ -246,6 +246,13 @@ internal fun ConversationListUiState.withVisible(raw: List<ApiConversation>): Co
 }
 
 /**
+ * #22174 — the first frame painted from the rows the cache already decoded: no skeleton over them. An empty
+ * memory keeps the cold-start state, and the stream decides.
+ */
+internal fun ConversationListUiState.seededFrom(cached: List<ApiConversation>): ConversationListUiState =
+    if (cached.isEmpty()) this else copy(showSkeleton = false).withVisible(cached)
+
+/**
  * Maps a [CacheResult]'s SWR flags onto the screen state — skeleton only on a
  * cold, error-free empty cache. The visible list is computed separately by
  * [withVisible] so an active filter never triggers the cold-start skeleton.

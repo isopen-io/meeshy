@@ -48,6 +48,8 @@ struct BubbleCallNoticeView: View, Equatable {
     // `BubbleEditedIndicator`, `Equatable` par synthèse, qui passe par
     // `.meeshyAnimation` pour rester sans état.
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    /// #24185 — l'appareil est-il déjà dans l'appel que la bulle annonce ?
+    @Environment(\.activeCallIdentity) private var activeCallIdentity
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
@@ -87,18 +89,17 @@ struct BubbleCallNoticeView: View, Equatable {
             // d'appel sont désormais atteignables (`PrimaryAction.callDetail`).
             // VoiceOver n'a ni double tap ni appui long : les DEUX
             // destinations lui sont offertes explicitement ci-dessous.
-            VStack(alignment: isOutgoing ? .trailing : .leading, spacing: MeeshySpacing.xsPlus) {
+            VStack(alignment: isOutgoing ? .trailing : .leading, spacing: CallNoticeCardLayout.journalGap) {
                 card
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
-                        HapticFeedback.medium()
                         onCallBack?(summary)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(accessibilityLabel)
                     .accessibilityHint(Text(presentation.isLive
-                        ? String(localized: "bubble.call.join.a11y.hint.doubleTap",
-                                 defaultValue: "Touchez deux fois pour rejoindre l'appel", bundle: .main)
+                        ? (presentation.selfPresence == .inTheCall ? LiveCallSelfCopy.backHint : String(localized: "bubble.call.join.a11y.hint.doubleTap",
+                                 defaultValue: "Touchez deux fois pour rejoindre l'appel", bundle: .main))
                         : String(localized: "bubble.call.callback.hint.doubleTap",
                                  defaultValue: "Touchez deux fois pour rappeler", bundle: .main)))
                     .accessibilityAction(named: Text(presentation.isLive
@@ -119,45 +120,63 @@ struct BubbleCallNoticeView: View, Equatable {
             if !isOutgoing { Spacer(minLength: 48) }
         }
         .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.xs)
+        .padding(.vertical, CallNoticeCardLayout.rowVerticalPadding)
         .task(id: notice.summary.callId) {
             guard notice.summary.isLive else { return }
             liveness = await CallNoticeLivenessChecker.shared.liveness(callId: notice.summary.callId)
         }
     }
 
+    /// L'heure ne prend plus de ligne à elle (#24725) : elle suit la ligne de
+    /// détail (durée · taille, ou l'appel en cours), sinon le titre — une carte
+    /// d'appel manqué tient sur une ligne.
     private var card: some View {
-        VStack(alignment: .trailing, spacing: MeeshySpacing.xxs) {
-            HStack(spacing: MeeshySpacing.smPlus) {
-                leadingGlyph
-                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+        HStack(spacing: MeeshySpacing.smPlus) {
+            leadingGlyph
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                line(carriesTime: timeLine == .title) {
                     Text(title)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                         .foregroundStyle(ThemeManager.shared.textPrimary)
                         .lineLimit(1)
-                    if let participants = participantsLine {
-                        Text(participants)
-                            .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                            .foregroundStyle(ThemeManager.shared.textSecondary)
-                            .lineLimit(1)
-                    }
-                    if let liveSubtitle = presentation.liveSubtitle {
-                        liveRow(subtitle: liveSubtitle)
-                    } else {
-                        metricsRow
-                    }
+                }
+                if let participants = participantsLine {
+                    Text(participants)
+                        .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
+                        .foregroundStyle(ThemeManager.shared.textSecondary)
+                        .lineLimit(1)
+                }
+                if let liveSubtitle = presentation.liveSubtitle {
+                    line(carriesTime: true) { liveRow(subtitle: liveSubtitle) }
+                } else if hasMetrics {
+                    line(carriesTime: true) { metricsRow }
                 }
             }
-            Text(notice.timeString)
-                .font(MeeshyFont.relative(MeeshyFont.captionSize - 1, weight: .medium))
-                .foregroundStyle(ThemeManager.shared.textMuted)
-                .accessibilityHidden(true)
         }
         .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
+        .padding(.vertical, CallNoticeCardLayout.cardVerticalPadding)
         .frame(minHeight: 44)
         .background(simpleContour)
         .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+    }
+
+    private var hasMetrics: Bool { durationLabel != nil || summary.dataSpentLabel != nil }
+
+    private var timeLine: CallNoticeCardLayout.TimeLine {
+        CallNoticeCardLayout.timeLine(hasDetailLine: presentation.liveSubtitle != nil || hasMetrics)
+    }
+
+    private func line<Content: View>(carriesTime: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
+            content()
+            if carriesTime {
+                Text(notice.timeString)
+                    .font(MeeshyFont.relative(MeeshyFont.captionSize - 1, weight: .medium))
+                    .foregroundStyle(ThemeManager.shared.textMuted)
+                    .lineLimit(1)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     // MARK: - Metrics row (glyphed duration + data spent)
@@ -263,7 +282,8 @@ struct BubbleCallNoticeView: View, Equatable {
     // MARK: - Derived visuals
 
     private var presentation: CallNoticePresentation {
-        CallNoticePresentation(summary: summary, isOutgoing: isOutgoing, accentHex: accentHex)
+        CallNoticePresentation(summary: summary, isOutgoing: isOutgoing, accentHex: accentHex,
+                               selfPresence: activeCallIdentity.presence(callId: notice.summary.callId))
     }
 
     private var tint: Color { presentation.tint }
@@ -304,6 +324,27 @@ struct BubbleCallNoticeView: View, Equatable {
     }
 }
 
+// MARK: - Card layout
+
+/// Les mesures d'une carte d'appel dans le fil, resserrées par #24725. La
+/// cible de 44 pt reste tenue par une zone de toucher plus grande que le
+/// dessin (`frame(minHeight: 44)` de la carte, débord du lien du journal),
+/// jamais par de l'espace vide.
+enum CallNoticeCardLayout {
+    enum TimeLine: Equatable { case title, detail }
+
+    /// Écart entre la carte et ce qui se déplie dessous (enregistrement, lien
+    /// du journal). Repli : `6` avant #24725.
+    static let journalGap: CGFloat = MeeshySpacing.xxs
+    /// Marge haute et basse de la rangée. Repli : `4` avant #24725.
+    static let rowVerticalPadding: CGFloat = MeeshySpacing.xxs
+    /// Remplissage vertical de la carte. Repli : `8` avant #24725.
+    static let cardVerticalPadding: CGFloat = MeeshySpacing.xsPlus
+
+    /// L'heure suit la ligne de détail quand elle existe, sinon le titre.
+    static func timeLine(hasDetailLine: Bool) -> TimeLine { hasDetailLine ? .detail : .title }
+}
+
 // MARK: - Shared presentation
 
 /// Shared presentation derivations for a call summary (tint, glyphs, title) — single
@@ -317,6 +358,8 @@ struct CallNoticePresentation {
     let isOutgoing: Bool
     /// Conversation accent (hex) — see `BubbleCallNoticeView.accentHex`.
     let accentHex: String
+    /// #24185 — l'appareil est-il déjà dans cet appel ? Seule la bulle du fil le sait.
+    var selfPresence: ActiveCallIdentity.Presence = .notIn
 
     /// Le kind se lit AVANT l'outcome : un message vivant porte un outcome
     /// placeholder ('completed') qui ne doit jamais piloter le rendu.
@@ -379,7 +422,12 @@ struct CallNoticePresentation {
     /// (tap = rejoindre). `nil` pour tout état terminal.
     var liveSubtitle: String? {
         guard isLive else { return nil }
-        return String(localized: "bubble.call.join.hint", defaultValue: "Toucher pour rejoindre", bundle: .main)
+        switch selfPresence {
+        case .inTheCall: return LiveCallSelfCopy.inTheCall
+        case .ringingHere: return String(localized: "call.pill.status.ringing", defaultValue: "Sonnerie…", bundle: .main)
+        case .notIn: return String(localized: "bubble.call.join.hint", defaultValue: "Toucher pour rejoindre", bundle: .main)
+        case .endedHere: return nil
+        }
     }
 }
 
@@ -481,7 +529,6 @@ struct CallSummaryDetailSheet: View {
     private var callBackButton: some View {
         Button {
             onCallBack?(summary)
-            HapticFeedback.medium()
             dismiss()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

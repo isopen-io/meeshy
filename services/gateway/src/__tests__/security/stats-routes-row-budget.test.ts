@@ -194,6 +194,12 @@ function doubleStats() {
   };
 }
 
+const SANS_CONTENUS = {
+  starredMessages: async () => 0,
+  bookmarkedPosts: async () => 0,
+  ownedPacks: async () => 0,
+};
+
 async function appUserStats(prisma: PrismaClient): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma);
@@ -201,7 +207,12 @@ async function appUserStats(prisma: PrismaClient): Promise<FastifyInstance> {
     (req as unknown as Record<string, unknown>).user = { userId: USER_ID };
   });
   const { userStatsRoutes } = await import('../../routes/user-stats');
-  await app.register(userStatsRoutes);
+  // « Mes contenus » (#19398) ne relève pas de CE budget : ses trois comptes
+  // lisent la source de leur liste (favoris parcourus par pages de
+  // `COUNT_PAGE_SIZE`, au plus `COUNT_MAX_PAGES` — `countPagedList.test.ts`),
+  // jamais les messages ENVOYÉS que ce budget borne. Des lecteurs muets les
+  // tiennent hors de l'instrument, qui mesure les statistiques seules.
+  await app.register(userStatsRoutes, { contents: SANS_CONTENUS });
   await app.ready();
   return app;
 }

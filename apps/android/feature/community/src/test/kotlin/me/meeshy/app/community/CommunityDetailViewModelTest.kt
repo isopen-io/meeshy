@@ -30,7 +30,11 @@ import me.meeshy.sdk.model.CommunityJoinRefusal
 import me.meeshy.sdk.model.CommunityLoadFailure
 import me.meeshy.sdk.model.ContentFetchFailure
 import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.PagedResult
+import me.meeshy.sdk.model.Pagination
+import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.session.SessionRepository
 import org.junit.After
 import org.junit.Before
@@ -51,6 +55,7 @@ class CommunityDetailViewModelTest {
     private val cache: CommunityCacheRepository = mockk(relaxed = true)
     private val repository: CommunityRepository = mockk(relaxed = true)
     private val session: SessionRepository = mockk(relaxed = true)
+    private val reports: ReportRepository = mockk()
     private val detail = MutableSharedFlow<CacheResult<ApiCommunity>>(replay = 1)
     private val channels = MutableSharedFlow<CacheResult<List<ApiConversation>>>(replay = 1)
 
@@ -63,7 +68,7 @@ class CommunityDetailViewModelTest {
         every { session.currentUserId } returns "me"
         every { cache.detail("c1", any()) } returns detail
         every { cache.channels("c1", any()) } returns channels
-        return CommunityDetailViewModel(SavedStateHandle(mapOf("communityId" to "c1")), cache, repository, session, InMemoryCommunityAppearanceStore())
+        return CommunityDetailViewModel(SavedStateHandle(mapOf("communityId" to "c1")), cache, repository, session, InMemoryCommunityAppearanceStore(), reports)
     }
 
     @Test
@@ -92,6 +97,83 @@ class CommunityDetailViewModelTest {
         assertThat(row.memberCount).isEqualTo(9)
     }
 
+    private fun channel(id: String) = ApiConversation(id = id, type = "group", title = "Salon $id")
+
+    private suspend fun memberWithChannels(count: Int): CommunityDetailViewModel {
+        val vm = viewModel()
+        detail.emit(CacheResult.Fresh(community(role = "member"), 0))
+        channels.emit(CacheResult.Fresh((1..count).map { channel("g$it") }, 0))
+        return vm
+    }
+
+    @Test
+    fun `a full first page of channels offers more and the next page appends without duplicates`() = runTest {
+        val vm = memberWithChannels(20)
+        assertThat(vm.state.value.hasMoreChannels).isTrue()
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } returns
+            NetworkResult.Success(PagedResult(listOf(channel("g20"), channel("g21")), Pagination(hasMore = false)))
+
+        vm.loadMoreChannels()
+
+        assertThat(vm.state.value.channels.map { it.id }).hasSize(21)
+        assertThat(vm.state.value.channels.last().id).isEqualTo("g21")
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
+        assertThat(vm.state.value.isLoadingMoreChannels).isFalse()
+    }
+
+    @Test
+    fun `a short first page of channels asks for nothing more`() = runTest {
+        val vm = memberWithChannels(3)
+
+        vm.loadMoreChannels()
+
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
+        coVerify(exactly = 0) { repository.getConversationsPaged(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a second touch while a page is in flight sends nothing more`() = runTest {
+        val vm = memberWithChannels(20)
+        val gate = CompletableDeferred<NetworkResult<PagedResult<List<ApiConversation>>>>()
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } coAnswers { gate.await() }
+
+        vm.loadMoreChannels()
+        assertThat(vm.state.value.isLoadingMoreChannels).isTrue()
+        vm.loadMoreChannels()
+        gate.complete(NetworkResult.Success(PagedResult(listOf(channel("g21")), Pagination(hasMore = true))))
+
+        coVerify(exactly = 1) { repository.getConversationsPaged("c1", 20, 20) }
+        assertThat(vm.state.value.hasMoreChannels).isTrue()
+    }
+
+    @Test
+    fun `a failed next page keeps the channels and stops asking until the first page is read again`() = runTest {
+        val vm = memberWithChannels(20)
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK_ERROR", message = "offline"))
+
+        vm.loadMoreChannels()
+
+        assertThat(vm.state.value.channels).hasSize(20)
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
+
+        channels.emit(CacheResult.Fresh((1..20).map { channel("g$it") }, 0))
+        assertThat(vm.state.value.hasMoreChannels).isTrue()
+    }
+
+    @Test
+    fun `a refreshed first page keeps the pages already read`() = runTest {
+        val vm = memberWithChannels(20)
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } returns
+            NetworkResult.Success(PagedResult(listOf(channel("g21")), Pagination(hasMore = false)))
+        vm.loadMoreChannels()
+
+        channels.emit(CacheResult.Fresh((1..20).map { channel("g$it") }, 0))
+
+        assertThat(vm.state.value.channels.map { it.id }).contains("g21")
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
+    }
+
     @Test
     fun `a non member never reads the channels`() = runTest {
         viewModel()
@@ -105,7 +187,7 @@ class CommunityDetailViewModelTest {
         val onError = slot<(Throwable) -> Unit>()
         every { session.currentUserId } returns "me"
         every { cache.detail("c1", capture(onError)) } returns detail
-        val vm = CommunityDetailViewModel(SavedStateHandle(mapOf("communityId" to "c1")), cache, repository, session, InMemoryCommunityAppearanceStore())
+        val vm = CommunityDetailViewModel(SavedStateHandle(mapOf("communityId" to "c1")), cache, repository, session, InMemoryCommunityAppearanceStore(), reports)
 
         onError.captured(RuntimeException("offline"))
         assertThat(vm.state.value.showError).isTrue()
@@ -307,7 +389,7 @@ class CommunityDetailViewModelTest {
         every { session.currentUserId } returns "me"
         every { cache.detail("c1", capture(onError)) } returns detail
         every { cache.channels("c1", any()) } returns channels
-        val vm = CommunityDetailViewModel(SavedStateHandle(mapOf("communityId" to "c1")), cache, repository, session, InMemoryCommunityAppearanceStore())
+        val vm = CommunityDetailViewModel(SavedStateHandle(mapOf("communityId" to "c1")), cache, repository, session, InMemoryCommunityAppearanceStore(), reports)
         return vm to { error -> onError.captured(error) }
     }
 
@@ -393,7 +475,7 @@ class CommunityDetailViewModelTest {
         every { cache.detail("c1", any()) } returns detail
         every { cache.channels("c1", any()) } returns channels
         val handle = SavedStateHandle(mapOf("communityId" to "c1", CommunityDetailViewModel.VIA_ARG to CommunityDetailViewModel.VIA_LINK))
-        return CommunityDetailViewModel(handle, cache, repository, session, InMemoryCommunityAppearanceStore())
+        return CommunityDetailViewModel(handle, cache, repository, session, InMemoryCommunityAppearanceStore(), reports)
     }
 
     @Test
@@ -461,5 +543,72 @@ class CommunityDetailViewModelTest {
         assertThat(vm.state.value.joinRefusal).isEqualTo(CommunityJoinRefusal.LINK_PAUSED)
         assertThat(vm.state.value.linkArrivalPaused).isTrue()
         coVerify { cache.refreshDetail("c1") }
+    }
+
+    @Test
+    fun `signaler la communaute envoie le motif et les details, puis l'accuse (21976)`() = runTest {
+        coEvery { reports.reportCommunity("c1", ReportReason.SPAM, "liens") } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+        detail.emit(CacheResult.Fresh(community(role = "member"), 0))
+
+        vm.report(ReportReason.SPAM, "liens")
+
+        assertThat(vm.effects.first()).isEqualTo(CommunityDetailEffect.Reported)
+        assertThat(vm.state.value.isReporting).isFalse()
+        coVerify(exactly = 1) { reports.reportCommunity("c1", ReportReason.SPAM, "liens") }
+    }
+
+    @Test
+    fun `un 404 au signalement se dit introuvable, sans dire pourquoi (21976)`() = runTest {
+        coEvery { reports.reportCommunity(any(), any(), any()) } returns
+            NetworkResult.Failure(ApiError("Not found", code = "NOT_FOUND", httpStatus = 404))
+        val vm = viewModel()
+        detail.emit(CacheResult.Fresh(community(), 0))
+
+        vm.report(ReportReason.OTHER, null)
+
+        assertThat(vm.effects.first()).isEqualTo(CommunityDetailEffect.ReportUnreachable)
+    }
+
+    @Test
+    fun `tout autre echec, ou l'absence de session, dit que le signalement n'est pas parti (21976)`() = runTest {
+        coEvery { reports.reportCommunity(any(), any(), any()) } returnsMany listOf(
+            NetworkResult.Failure(ApiError("boom", httpStatus = 500)),
+            null,
+        )
+        val vm = viewModel()
+        detail.emit(CacheResult.Fresh(community(), 0))
+
+        vm.report(ReportReason.SPAM, null)
+        assertThat(vm.effects.first()).isEqualTo(CommunityDetailEffect.ReportFailed)
+        vm.report(ReportReason.SPAM, null)
+        assertThat(vm.effects.first()).isEqualTo(CommunityDetailEffect.ReportFailed)
+        assertThat(vm.state.value.isReporting).isFalse()
+    }
+
+    @Test
+    fun `un signalement en cours ne repart pas au second toucher (21976)`() = runTest {
+        val gate = CompletableDeferred<NetworkResult<Unit>?>()
+        coEvery { reports.reportCommunity(any(), any(), any()) } coAnswers { gate.await() }
+        val vm = viewModel()
+        detail.emit(CacheResult.Fresh(community(), 0))
+
+        vm.report(ReportReason.SPAM, null)
+        vm.report(ReportReason.SPAM, null)
+        assertThat(vm.state.value.isReporting).isTrue()
+        gate.complete(NetworkResult.Success(Unit))
+
+        coVerify(exactly = 1) { reports.reportCommunity(any(), any(), any()) }
+    }
+
+    @Test
+    fun `le createur ne signale pas sa propre communaute (21976)`() = runTest {
+        val vm = viewModel()
+        detail.emit(CacheResult.Fresh(community(createdBy = "me"), 0))
+
+        vm.report(ReportReason.SPAM, null)
+
+        assertThat(vm.state.value.isReporting).isFalse()
+        coVerify(exactly = 0) { reports.reportCommunity(any(), any(), any()) }
     }
 }

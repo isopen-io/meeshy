@@ -13,6 +13,10 @@ struct ShareSheetHostActions {
     var onImageDiscussion: (() -> Void)?
     /// « Enregistrer » la pièce désignée, par la loi de sortie de l'hôte.
     var onSave: (() -> Void)?
+    /// « Partager » hors de Meeshy quand ce qui part est un MÉDIA (#25184) :
+    /// l'hôte prépare le fichier — cache d'abord, réseau sinon — et rend ce que
+    /// la feuille système reçoit, ou `nil` quand il n'a pas pu le préparer.
+    var onShareOut: (@MainActor () async -> [Any]?)?
     /// L'extension de partage sans session : « Connectez-vous pour envoyer »
     /// remplace la zone « À qui » et la barre Envoyer (fragment 3).
     var signIn: ShareSignInPrompt?
@@ -49,6 +53,9 @@ struct ShareSheetView: View {
     @State var openNoteID: String?
     /// Le lien d'une story frappé au geste « Partager hors de Meeshy » (#12644).
     @State var outgoingLink: ShareOutgoingLink?
+    /// Le fichier préparé par l'hôte et sa légende, prêts à sortir (#25184).
+    @State var outgoingItems: ShareOutgoingItems?
+    @State var isPreparingShareOut = false
     @State private var toastFired = false
 
     var isDark: Bool { colorScheme == .dark }
@@ -122,6 +129,9 @@ struct ShareSheetView: View {
         }
         .sheet(item: $outgoingLink) { link in
             ShareOutActivityView(activityItems: [link.url]) { outgoingLink = nil }
+        }
+        .sheet(item: $outgoingItems) { outgoing in
+            ShareOutActivityView(activityItems: outgoing.items) { outgoingItems = nil }
         }
     }
 
@@ -263,7 +273,6 @@ struct ShareSheetView: View {
 
     private func toggle(_ recipient: ShareRecipient) {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.toggle(recipient) }
-        HapticFeedback.light()
     }
 
     // MARK: - Déconnecté (fragment 3)

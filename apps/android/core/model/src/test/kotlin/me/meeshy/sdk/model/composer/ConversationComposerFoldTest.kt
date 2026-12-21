@@ -24,13 +24,14 @@ class ConversationComposerFoldTest {
         assertThat(ConversationComposerFold.reopens(userFolded = false, isComposing = true)).isFalse()
     }
 
-    @Test fun `les portes de droite suivent l'ordre d'iOS, le chevron a l'angle`() {
-        assertThat(ComposerToolbarDoors.trailing(offersLibrary = true, offersCamera = true, offersFold = true))
-            .containsExactly(ComposerTrailingDoor.LIBRARY, ComposerTrailingDoor.CAMERA, ComposerTrailingDoor.FOLD).inOrder()
-        assertThat(ComposerToolbarDoors.trailing(offersLibrary = false, offersCamera = true, offersFold = true))
+    @Test fun `la bande de droite n'a que la camera puis le chevron, la phototheque vit dans l'appui long de la camera (#22113)`() {
+        assertThat(ComposerToolbarDoors.trailing(offersCamera = true, offersFold = true))
             .containsExactly(ComposerTrailingDoor.CAMERA, ComposerTrailingDoor.FOLD).inOrder()
-        assertThat(ComposerToolbarDoors.trailing(offersLibrary = true, offersCamera = true, offersFold = false))
-            .containsExactly(ComposerTrailingDoor.LIBRARY, ComposerTrailingDoor.CAMERA).inOrder()
-        assertThat(ComposerToolbarDoors.trailing(offersLibrary = false, offersCamera = false, offersFold = false)).isEmpty()
+        assertThat(ComposerToolbarDoors.trailing(offersCamera = true, offersFold = false))
+            .containsExactly(ComposerTrailingDoor.CAMERA)
+        assertThat(ComposerToolbarDoors.trailing(offersCamera = false, offersFold = true))
+            .containsExactly(ComposerTrailingDoor.FOLD)
+        assertThat(ComposerToolbarDoors.trailing(offersCamera = false, offersFold = false)).isEmpty()
+        assertThat(ComposerTrailingDoor.entries.map { it.name }).containsExactly("CAMERA", "FOLD")
     }
 }

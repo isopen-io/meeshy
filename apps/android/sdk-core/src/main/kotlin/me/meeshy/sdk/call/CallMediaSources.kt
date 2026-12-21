@@ -145,12 +145,13 @@ internal class CallMediaSources(
         val track = localVideoTrack ?: return VideoUpgrade.Failed(CallVideoFallback.NoCamera)
         setVideoEnabled(true)
         if (videoAttached) return VideoUpgrade.AlreadyAttached
-        if (!LocalVideoRoute.attach(peer, track, STREAM_ID)) {
+        val placement = LocalVideoRoute.attach(peer, track, STREAM_ID)
+        if (placement == LocalVideoRoute.Placement.Failed) {
             releaseVideo()
             return VideoUpgrade.Failed(CallVideoFallback.NoCamera)
         }
         videoAttached = true
-        return VideoUpgrade.Attached
+        return if (placement == LocalVideoRoute.Placement.Replaced) VideoUpgrade.Replaced else VideoUpgrade.Attached
     }
 
     /**
@@ -204,14 +205,23 @@ internal class CallMediaSources(
     /**
      * Offreur : les pistes entrent par `addTrack`, qui crée les transceivers de l'offre. À appeler au
      * `createOffer`, jamais avant : poser les transceivers à l'ouverture du pair rendait la réponse du
-     * répondeur recvonly (média à sens unique).
+     * répondeur recvonly (média à sens unique). Sans caméra (appel audio), la PREMIÈRE offre réserve une ligne
+     * vidéo en réception, derrière l'audio, comme iOS (`addOffererTransceiversIfNeeded` §5.1) et le web : la caméra
+     * allumée en plein appel la reprend, sans ajouter de section m= au milieu de l'appel. Un répondeur qui renégocie
+     * ne réserve rien : sa disposition est celle de l'offre qu'il a reçue.
      */
     fun attachForOffer(peer: PeerConnection) {
+        val opening = !audioAttached
         if (!audioAttached) {
             localAudioTrack?.let { peer.addTrack(it, listOf(STREAM_ID)); audioAttached = true }
         }
-        if (!videoAttached) {
-            localVideoTrack?.let { peer.addTrack(it, listOf(STREAM_ID)); videoAttached = true }
+        if (videoAttached) return
+        val camera = localVideoTrack
+        if (camera != null) {
+            peer.addTrack(camera, listOf(STREAM_ID))
+            videoAttached = true
+        } else if (opening) {
+            LocalVideoRoute.reserve(peer, STREAM_ID)
         }
     }
 

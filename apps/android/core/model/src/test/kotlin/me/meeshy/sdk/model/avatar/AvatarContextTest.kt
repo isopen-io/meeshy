@@ -85,7 +85,8 @@ class AvatarContextTest {
     fun `derives de la taille anneau, initiale, pastille et point`() {
         assertThat(AvatarContext.ConversationList.ringSize).isEqualTo(58f)
         assertThat(AvatarContext.ConversationList.initialFont).isWithin(0.001f).of(19.76f)
-        assertThat(AvatarContext.StoryTray.badgeSize).isEqualTo(32f)
+        assertThat(AvatarContext.StoryTray.badgeSize).isWithin(0.001f).of(29.568f)
+        assertThat(AvatarContext.StoryTrayCompact.badgeSize).isWithin(0.001f).of(15.12f)
         assertThat(AvatarContext.ConversationList.badgeSize).isWithin(0.001f).of(21.84f)
         assertThat(AvatarContext.ConversationList.onlineDotSize).isWithin(0.001f).of(13.52f)
     }

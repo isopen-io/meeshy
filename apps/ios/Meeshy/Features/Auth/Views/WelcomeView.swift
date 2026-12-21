@@ -99,7 +99,6 @@ struct WelcomeView: View {
 
     private var createAccountButton: some View {
         Button {
-            HapticFeedback.medium()
             isShowingSignup = true
         } label: {
             // La forme est un FOND, pas un membre de la pile (#6644) : posée
@@ -125,7 +124,6 @@ struct WelcomeView: View {
 
     private var signInButton: some View {
         Button {
-            HapticFeedback.light()
             completeWelcome()
         } label: {
             // Même correction que « Créer un compte ». Et la forme de TOUCHE

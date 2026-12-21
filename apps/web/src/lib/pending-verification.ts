@@ -25,6 +25,8 @@ export type PendingVerification = {
   readonly password?: string;
   readonly accountCreated: boolean;
   readonly pendingSessionToken?: string;
+  /** « Rester connecté », recueilli par l'écran qui a envoyé le code (#24012). */
+  readonly keepsSession?: boolean;
 };
 
 let pending: PendingVerification | null = null;

@@ -21,6 +21,7 @@ public protocol CommunityServiceProviding: Sendable {
     func invite(communityId: String, userIds: [String]) async throws
     func checkIdentifier(_ identifier: String) async throws -> IdentifierAvailability
     func getConversations(communityId: String) async throws -> [APIConversation]
+    func getConversations(communityId: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APIConversation]>
     func addConversation(communityId: String, conversationId: String) async throws -> APIConversation
 }
 
@@ -247,6 +248,17 @@ public final class CommunityService: CommunityServiceProviding, Sendable {
             CommunitiesEndpoint.byIdConversations(id: communityId)
         )
         return response.data
+    }
+
+    /// Une page des conversations de la communauté (#23601) : la passerelle en
+    /// sert 20 par défaut, 100 au plus, et dit par `pagination.hasMore` s'il en
+    /// reste. L'appel sans pagination ne lit que la première page.
+    public func getConversations(communityId: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
+        let queryItems = [
+            URLQueryItem(name: "offset", value: "\(offset)"),
+            URLQueryItem(name: "limit", value: "\(limit)")
+        ]
+        return try await api.request(CommunitiesEndpoint.byIdConversations(id: communityId), queryItems: queryItems)
     }
 
     // MARK: - Add Conversation to Community

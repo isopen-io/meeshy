@@ -29,12 +29,12 @@ describe('openPublicationShare — la feuille d’envoi, avec le lien public en 
     const [request, ...rest] = opened(postOf({ content: 'Bonjour' }));
     expect(rest).toEqual([]);
     expect(request?.intent).toBe('share');
-    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/feeds/post/p1' });
+    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/post/p1' });
     expect(request?.payload).toEqual({
       kind: 'publication',
       postId: 'p1',
       postType: 'POST',
-      url: 'https://meeshy.me/feeds/post/p1',
+      url: 'https://meeshy.me/post/p1',
       preview: { kind: 'publication', text: 'Bonjour' },
     });
   });
@@ -43,6 +43,12 @@ describe('openPublicationShare — la feuille d’envoi, avec le lien public en 
     expect(opened(postOf({ type: 'REEL' }))[0]?.payload).toMatchObject({ postType: 'REEL' });
     expect(opened(postOf({ type: 'STORY' }))[0]?.payload).toMatchObject({ postType: 'STORY' });
     expect(opened(postOf({ type: 'STATUS' }))[0]?.payload).toMatchObject({ postType: 'POST' });
+  });
+
+  test('l’adresse suit la nature du contenu : réel, story, humeur (#22422)', () => {
+    expect(opened(postOf({ type: 'REEL' }))[0]?.payload).toMatchObject({ url: 'https://meeshy.me/reel/p1' });
+    expect(opened(postOf({ type: 'STORY' }))[0]?.moreOptions).toEqual({ url: 'https://meeshy.me/story/p1' });
+    expect(opened(postOf({ type: 'STATUS' }))[0]?.payload).toMatchObject({ url: 'https://meeshy.me/mood/p1' });
   });
 
   test('l’aperçu montre la vignette du premier média, sinon une image, sinon rien', () => {
@@ -60,7 +66,7 @@ describe('openPublicationShare — la feuille d’envoi, avec le lien public en 
       kind: 'publication',
       postId: 'inconnue',
       postType: 'POST',
-      url: 'https://meeshy.me/feeds/post/inconnue',
+      url: 'https://meeshy.me/post/inconnue',
       preview: { kind: 'publication' },
     });
   });

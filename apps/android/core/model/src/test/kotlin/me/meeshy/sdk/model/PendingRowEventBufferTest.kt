@@ -121,6 +121,26 @@ class PendingRowEventBufferTest {
         assertThat(replayed.consumedByMe).isTrue()
     }
 
+    /** #24341 — une réaction en clair arrivée avant sa ligne ne se rejoue pas sur une ligne chiffrée ; la suppression annoncée, elle, la masque. */
+    @Test
+    fun `une reaction en clair gardee n est pas rejouee sur une ligne chiffree de bout en bout`() {
+        val sealed = message { it.copy(content = "[Encrypted]", isEncrypted = true, encryptionMode = "e2ee") }
+
+        val reacted = PendingRowEventReplay.apply(sealed, PendingRowEvents(t0, reactions = listOf(PendingReaction("💔", 1)))).message!!
+        val masked = PendingRowEventReplay.apply(
+            sealed,
+            PendingRowEvents(t0, reactions = listOf(PendingReaction("💔", 1)), tombstone = PendingTombstone("2026-01-01T11:00:00Z")),
+        ).message!!
+
+        val modeless = message { it.copy(content = "[Encrypted]", isEncrypted = true) }
+        val onModeless = PendingRowEventReplay.apply(modeless, PendingRowEvents(t0, reactions = listOf(PendingReaction("💔", 1)))).message!!
+
+        assertThat(reacted.reactionSummary).isNull()
+        assertThat(onModeless.reactionSummary).isNull()
+        assertThat(masked.reactionSummary).isNull()
+        assertThat(masked.deletedAt).isEqualTo("2026-01-01T11:00:00Z")
+    }
+
     @Test
     fun `une mort par expiration retire la ligne`() {
         val replay = PendingRowEventReplay.apply(

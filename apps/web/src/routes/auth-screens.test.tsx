@@ -10,7 +10,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { authColumnIn, strayFromAuthColumn } from '@/test-support/auth-column';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { LoginDoors } from './login';
+import { LoginForm } from './login';
 import SignupScreen from './signup';
 import WelcomeScreen from './welcome';
 
@@ -29,14 +29,12 @@ import WelcomeScreen from './welcome';
  */
 
 describe('LoginScreen — la marque et la version', () => {
-  // La porte du MOT DE PASSE (#6404) : c'est elle qui porte les deux champs
-  // que ce bloc mesure. La porte par défaut (connexion par e-mail) a ses propres
-  // témoins dans `login-doors.test.tsx`.
-  const html = renderToStaticMarkup(<LoginDoors method="password" />);
+  const html = renderToStaticMarkup(<LoginForm />);
 
-  test('rend le GLYPHE des trois traits, jamais l’icône d’application — dans l’en-tête (#16452) et dans la colonne', () => {
-    expect(html.match(/<line/g)).toHaveLength(6);
-    expect(html).toContain('data-auth-home');
+  test('rend le GLYPHE des trois traits, jamais l’icône d’application — UNE fois : le blason sur une ligne fait taire la marque de l’en-tête (#24012)', () => {
+    expect(html.match(/<line/g)).toHaveLength(3);
+    expect(html).toContain('data-auth-brand');
+    expect(html.match(/data-auth-home/g)).toHaveLength(1);
     expect(html).not.toContain('/brand/logo.png');
   });
 
@@ -64,26 +62,20 @@ describe('LoginScreen — la marque et la version', () => {
 });
 
 /**
- * LES DEUX PORTES (#5816, T8 — réordonnées par #6404) — `LoginView.swift:478-503`
- * empilait « Connexion sans mot de passe » AVANT « Mot de passe oublié ? ».
- * La directive porteur 2026-09-13 monte la première d'un cran de plus : elle
- * n'est plus un lien sous le formulaire, elle EST la porte par défaut. Sur la
- * porte du mot de passe, le retour vers elle garde sa place — au-dessus de
- * « Mot de passe oublié ? », comme iOS.
+ * « MOT DE PASSE OUBLIÉ ? » N'EST PLUS AU REPOS (#23997, D-251) — il paraît
+ * après un refus de mot de passe (`login-form.test.tsx`), et l'écran n'a plus
+ * de lien qui change de porte : il n'y a qu'un formulaire.
  */
-describe('LoginScreen — les deux portes', () => {
-  const html = renderToStaticMarkup(<LoginDoors method="password" />);
+describe('LoginScreen — au repos, aucune action secondaire', () => {
+  const html = renderToStaticMarkup(<LoginForm />);
 
-  test('le retour vers le lien (/login) précède « Mot de passe oublié ? » (/forgot-password)', () => {
-    const lienIndex = html.indexOf('Se connecter par e-mail');
-    const forgotPasswordIndex = html.indexOf('href="/forgot-password"');
-    expect(lienIndex).toBeGreaterThan(-1);
-    expect(forgotPasswordIndex).toBeGreaterThan(-1);
-    expect(lienIndex).toBeLessThan(forgotPasswordIndex);
-    expect(html).toContain('Mot de passe oublié ?');
+  test('ni « Mot de passe oublié ? », ni lien de bascule entre deux portes', () => {
+    expect(html).not.toContain('href="/forgot-password"');
+    expect(html).not.toContain('Se connecter par e-mail');
+    expect(html).not.toContain('methode=');
   });
 
-  test('les deux sont des ANCRES — aucun `onClick` qui navigue via history', () => {
+  test('aucun `onClick` qui navigue via history', () => {
     expect(html).not.toContain('history.pushState');
   });
 });
@@ -110,7 +102,7 @@ describe('WelcomeScreen', () => {
   test('les deux portes sont des ANCRES vers /signup et /login', () => {
     expect(html).toContain('href="/signup"');
     expect(html).toContain('href="/login"');
-    expect(html).toContain('Créer un compte');
+    expect(html).toContain('Je veux créer un compte !');
     expect(html).toContain('Se connecter');
   });
 

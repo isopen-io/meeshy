@@ -127,7 +127,11 @@ struct ConversationInfoSheet: View {
                             onConversationUpdated?(updated)
                             dismiss()
                         },
-                        onLeft: { dismiss() }
+                        onLeft: { dismiss() },
+                        onOpenConversation: { id in
+                            dismiss()
+                            NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+                        }
                     )
                 }
             }
@@ -160,8 +164,9 @@ struct ConversationInfoSheet: View {
         }
         .sheet(isPresented: $showSecurityVerification) {
             SecurityVerificationView(
-                conversationName: conversation.name,
-                safetyNumber: nil
+                accentColor: accentColor,
+                peerUserId: otherUserId ?? "",
+                account: AuthManager.shared.currentUser?.id ?? ""
             )
         }
         .sheet(isPresented: $showAllPinnedMessages) {
@@ -262,7 +267,8 @@ struct ConversationInfoSheet: View {
         MeeshyGlassButton(
             systemImage: "xmark",
             label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-            size: .s36
+            size: .s36,
+            tone: .theme
         ) {
             dismiss()
         }
@@ -273,7 +279,7 @@ struct ConversationInfoSheet: View {
     private var settingsButton: some View {
         if canManageMembers && !isDirect {
             NavigationLink(value: "settings") {
-                MeeshyGlassButtonFace(systemImage: "gearshape.fill", size: .s36)
+                MeeshyGlassButtonFace(systemImage: "gearshape.fill", size: .s36, tone: .theme)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -326,7 +332,6 @@ struct ConversationInfoSheet: View {
     private func tabButton(_ tab: InfoTab) -> some View {
         let isSelected = selectedTab == tab
         return Button {
-            HapticFeedback.light()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                 selectedTab = tab
             }

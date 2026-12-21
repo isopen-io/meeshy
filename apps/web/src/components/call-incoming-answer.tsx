@@ -12,10 +12,10 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import type { AcceptOptions } from '@/lib/calls/engine';
 import { browserSelfPreview, callerFirstName, hasLiveVideo, incomingAcceptOptions, incomingConsentKey, startSelfPreview, type IncomingChoice, type SelfPreviewDeps } from '@/lib/calls/incoming-self-preview';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
-import { playToggleRebound } from '@/lib/calls/call-toggle-rebound';
 import { HeldSwap } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { playMeeshyRebound } from '@/components/kit/meeshy-motion';
 import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
@@ -88,7 +88,7 @@ function Toggle({ active, label, glyph, onPress, data }: { readonly active: bool
   useEffect(() => {
     if (shown.current === active) return;
     shown.current = active;
-    playToggleRebound(disc.current, prefersReducedMotion());
+    playMeeshyRebound(disc.current, prefersReducedMotion());
   }, [active]);
   const press = () => {
     impact('light');
@@ -184,3 +184,25 @@ export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDecl
     </div>
   );
 }
+
+/**
+ * Qui m'invite, ou qui appelle le groupe (#18528) : la ligne sous le nom d'un appel ENTRANT. Elle vit avec ses réponses,
+ * chargées avec elles : l'appel vivant n'en paie rien, et la sonnerie se montre entière.
+ */
+export function CallIncomingNote({ call, language }: { readonly call: ActiveCall; readonly language: InterfaceLanguage }) {
+  if (call.callerName === null) return null;
+  if (call.invitedBy !== null) {
+    return (
+      <p className="text-body" style={{ color: NOTE_INK }} data-call-invited-by="">
+        {translateCallControls(language, 'callControls.incomingInvite', { name: call.callerName })}
+      </p>
+    );
+  }
+  return call.isGroup ? (
+    <p className="text-body" style={{ color: NOTE_INK }}>
+      {translate(language, 'call.incoming.group', { caller: call.callerName })}
+    </p>
+  ) : null;
+}
+
+const NOTE_INK = 'var(--color-on-media-3)';

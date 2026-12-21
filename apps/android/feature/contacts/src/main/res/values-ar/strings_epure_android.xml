@@ -2,4 +2,8 @@
 <!-- Épure #18083 : libellés raccourcis ou nés de l'épure, écrits à la main (hors du générateur iOS), traduits, jamais recopiés du français. -->
 <resources>
     <string name="circles_intro">دائرة كل شخص تحدّد ما تشاركه معه.</string>
+    <string name="map_self_status_nobody_spoken">لا أحد يمكنه رؤيتك</string>
+    <string name="contacts_list_seen_minutes">منذ %1$d د</string>
+    <string name="contacts_list_seen_hours">منذ %1$d س</string>
+    <string name="contacts_list_seen_days">منذ %1$d ي</string>
 </resources>

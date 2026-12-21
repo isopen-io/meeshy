@@ -1,4 +1,5 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { readRoomSockets } from './boundedRoomRead';
 
 /**
  * QUI occupe la room d'une conversation — à l'échelle de la GRAPPE, jamais du
@@ -248,7 +249,7 @@ const PREFIXE_ROOM_PERSONNELLE = ROOMS.user('');
  * d'itération qui n'est pas un contrat. Une exclusion composée sur la mauvaise
  * des deux identités est une fuite ; un verdict l'empêche.
  */
-const personalRoomKeyOf = (socket: ConversationRoomSocket): string | null | 'ambiguous' => {
+export const personalRoomKeyOf = (socket: ConversationRoomSocket): string | null | 'ambiguous' => {
   let found: string | null = null;
   for (const room of socket.rooms) {
     if (!room.startsWith(PREFIXE_ROOM_PERSONNELLE)) continue;
@@ -281,44 +282,20 @@ export async function conversationRoomOccupantKeys(input: {
   readonly deadlineMs?: number;
   readonly onDeadline?: () => void;
 }): Promise<ConversationRoomOccupants> {
-  // La lecture est enveloppée de façon à NE JAMAIS REJETER avant d'entrer dans
-  // la course : une promesse abandonnée par `Promise.race` qui rejette plus
-  // tard est un rejet SANS écouteur, ce qui termine le process sous le
-  // `--unhandled-rejections=throw` par défaut de Node 22 (§ Critical Gotchas
-  // du `CLAUDE.md` : « `void p` exige TOUJOURS `p.catch(...)` » — ici c'est la
-  // course qui détache, et la règle est la même).
-  // Le discriminant est une CHAÎNE, pas un booléen : la passerelle compile en
-  // `strict: false`, où le rétrécissement sur un littéral booléen ne tient pas
-  // (`tsc` a refusé la première rédaction, `TS2339` sur `.error`).
-  type ReadOutcome =
-    | { readonly tag: 'read'; readonly sockets: readonly ConversationRoomSocket[] }
-    | { readonly tag: 'failed'; readonly error: unknown };
-  const read: Promise<ReadOutcome> = input.io
-    .in(ROOMS.conversation(input.conversationId))
-    .fetchSockets()
-    .then(
-      (sockets): ReadOutcome => ({ tag: 'read', sockets }),
-      (error): ReadOutcome => ({ tag: 'failed', error }),
-    );
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const outcome = await Promise.race([
-    read,
-    new Promise<'deadline'>((resolve) => {
-      timer = setTimeout(() => resolve('deadline'), input.deadlineMs ?? OCCUPANT_READ_DEADLINE_MS);
-      if (timer.unref) timer.unref();
-    }),
-  ]);
-  if (timer !== undefined) clearTimeout(timer);
-
-  if (outcome === 'deadline') {
-    input.onDeadline?.();
-    return { kind: 'unproven', cause: 'fetch-timeout' };
-  }
-  if (outcome.tag === 'failed') {
-    input.onError(outcome.error);
-    return { kind: 'unproven', cause: 'fetch-failed' };
-  }
+  // LA COURSE BORNÉE VIT DANS `boundedRoomRead` (#23599) — trois modules de
+  // cette famille en avaient besoin, et ses deux propriétés (ne pas rejeter,
+  // ne pas pendre) sont les mêmes pour les trois. Ce qui reste ici est ce qui
+  // DIFFÈRE : l'échéance mesurée pour CE chemin, et la composition du verdict
+  // ci-dessous — fail-closed sur une socket innommable, parce que cette liste
+  // compose une EXCLUSION.
+  const outcome = await readRoomSockets<ConversationRoomSocket>({
+    io: input.io,
+    room: ROOMS.conversation(input.conversationId),
+    deadlineMs: input.deadlineMs ?? OCCUPANT_READ_DEADLINE_MS,
+    onError: input.onError,
+    onDeadline: input.onDeadline,
+  });
+  if (outcome.kind === 'unproven') return outcome;
   const sockets = outcome.sockets;
 
   const keys = new Set<string>();

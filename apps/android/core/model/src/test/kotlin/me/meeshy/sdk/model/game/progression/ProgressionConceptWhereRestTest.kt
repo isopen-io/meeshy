@@ -158,7 +158,15 @@ class ProgressionConceptWhereRestTest {
         assertThat(state(ProgressionConcept.League, game().copy(league = league(placed = false)))?.text?.key)
             .isEqualTo(GameTextKey.StateLeagueUnplaced)
         assertThat(state(ProgressionConcept.League, game().copy(league = league(access = LeagueAccess.Locked)))?.text?.key)
-            .isEqualTo(GameTextKey.LeagueLocked)
+            .isEqualTo(GameTextKey.DoorLeagueLocked)
+    }
+
+    @Test
+    fun `la joute fermee ne dit que son seuil, le niveau reste dans son fait touchable`() {
+        val line = state(ProgressionConcept.League, game().copy(league = league(access = LeagueAccess.Locked)))
+
+        assertThat(line?.text?.args).hasSize(1)
+        assertThat(line?.facts).containsExactly(ConceptFact.LeagueUnlockLevel, ConceptFact.Level).inOrder()
     }
 
     @Test

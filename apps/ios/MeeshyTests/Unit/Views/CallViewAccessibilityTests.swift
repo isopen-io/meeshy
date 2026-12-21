@@ -265,14 +265,18 @@ final class CallViewAccessibilityTests: XCTestCase {
         // G4.2 : le placeholder est devenu `CallRemoteCameraOffPlaceholder` (anneau et
         // halo de parole) ; `remoteCameraOffPlaceholder` ne fait plus que le monter
         // avec le visage `avatarFace(size: 96, …)`.
+        // Chaque déclaration se découpe jusqu'à SA fin, jamais jusqu'à l'autre :
+        // le placeholder et son montage vivent dans deux fichiers de l'unité, et
+        // l'ordre de leur concaténation n'est pas une garantie (#25069).
         guard let mount = source.range(of: "private var remoteCameraOffPlaceholder: some View {"),
+              let mountEnd = source.range(of: "\n    }\n", range: mount.upperBound ..< source.endIndex),
               let range = source.range(of: "struct CallRemoteCameraOffPlaceholder<Avatar: View>: View {"),
-              let end = source.range(of: "private nonisolated struct CallGroupStageHeightKey", range: range.lowerBound ..< source.endIndex) else {
+              let end = source.range(of: "\n}\n", range: range.upperBound ..< source.endIndex) else {
             XCTFail("CallView must define remoteCameraOffPlaceholder")
             return
         }
         XCTAssertTrue(
-            String(source[mount.lowerBound ..< range.lowerBound]).contains("avatarFace(size: 96"),
+            String(source[mount.lowerBound ..< mountEnd.upperBound]).contains("avatarFace(size: 96"),
             "remoteCameraOffPlaceholder must show the peer's avatar in place of a frozen last frame."
         )
         let body = String(source[range.lowerBound ..< end.lowerBound])

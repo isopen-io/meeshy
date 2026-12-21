@@ -15,7 +15,9 @@ import type { FastifyInstance } from 'fastify';
 import type { Post } from '@meeshy/shared/prisma/client';
 import type { MentionService } from '../../services/MentionService';
 import type { ThreadAudience } from '../../services/posts/commentHome';
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { admitCommentMentions } from '../../services/posts/commentMentions';
 
 type CommentedPost = Pick<Post, 'authorId' | 'type' | 'createdAt' | 'expiresAt' | 'visibility' | 'visibilityUserIds' | 'communityId'>;
 
@@ -29,8 +31,11 @@ export async function notifyCommentAdded(params: {
   readonly content: string | undefined;
   readonly parentId: string | undefined;
   readonly audience?: ThreadAudience;
+  /** #23325 — le sticker RANGÉ du commentaire : chaque bannière dit « Sticker ». */
+  readonly sticker?: MessageSticker | null;
 }): Promise<void> {
   const { fastify, mentionService, commenterId, commentId, postId, post, content, parentId } = params;
+  const commentSticker = params.sticker ?? null;
   const audience = params.audience ?? null;
   const mayReceive = async (recipientId: string): Promise<boolean> => audience === null || audience(recipientId);
   const notifService = fastify.notificationService;
@@ -57,12 +62,18 @@ export async function notifyCommentAdded(params: {
     const mentionedUsernames = mentionService.extractMentions(content);
     if (mentionedUsernames.length > 0) {
       const resolvedUsers = await mentionService.resolveUsernames(mentionedUsernames);
-      const named = Array.from(resolvedUsers.values()).map(u => u.id);
+      const named = await admitCommentMentions(fastify.prisma, {
+        postId,
+        commenterId,
+        candidateIds: Array.from(resolvedUsers.values()).map(u => u.id),
+      });
       const admitted = await Promise.all(named.map((id) => mayReceive(id)));
       mentionedUserIds = named.filter((_id, index) => admitted[index]);
 
       if (mentionedUserIds.length > 0) {
-        mentionService.createCommentMentions(commentId, mentionedUserIds)
+        // Écrite AVANT de rendre la main : la réponse de la route ne décrit que
+        // les mentions écrites (#24762).
+        await mentionService.createCommentMentions(commentId, mentionedUserIds)
           .catch(err => enhancedLogger.error('comment mention persistence failed', err));
 
         notifService.createCommentMentionNotificationsBatch({
@@ -71,6 +82,7 @@ export async function notifyCommentAdded(params: {
           commenterId,
           mentionedUserIds,
           commentExcerpt: content || undefined,
+          commentSticker,
           // Discriminant d'entité → surface ouverte au tap côté client.
           postType: post?.type as 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL' | undefined,
           // Un commentaire n'a pas d'audience propre : il hérite de celle du
@@ -105,6 +117,7 @@ export async function notifyCommentAdded(params: {
           commentId,
           parentCommentId: parentId,
           replyPreview: content,
+          commentSticker,
           parentCommentPreview: parentComment.content ?? undefined,
           // Précise « sur votre story/réel/… » + date côté client (du JJ/MM/AAAA HH:MM).
           postType: post?.type as 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL' | undefined,
@@ -124,6 +137,7 @@ export async function notifyCommentAdded(params: {
         postAuthorId: post.authorId,
         commentId,
         commentPreview: content,
+        commentSticker,
         postType: post.type as 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL',
         postCreatedAt: post.createdAt ?? undefined,
         postExpiresAt: post.expiresAt ?? undefined,
@@ -140,6 +154,7 @@ export async function notifyCommentAdded(params: {
       storyAuthorId: post.authorId,
       commenterId,
       commentExcerpt: content || undefined,
+      commentSticker,
       postType: post.type as 'STORY' | 'POST' | 'MOOD' | 'STATUS' | 'REEL',
       postCreatedAt: post.createdAt ?? undefined,
       postExpiresAt: post.expiresAt ?? undefined,

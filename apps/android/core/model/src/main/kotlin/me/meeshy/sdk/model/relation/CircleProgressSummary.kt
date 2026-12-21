@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.relation
 
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.ServedProfileDecorItem
 
 /**
  * Ce que la ligne d'un lien DIT de sa progression — miroir de `CircleProgressSummary` (`CirclesPresentation.swift`, #13938).
@@ -53,12 +54,16 @@ public sealed interface CircleProgressSummary {
     }
 }
 
-/** La personne d'un lien. `GET /relations` ne sert jamais un nom (RG-07) : l'écran la nomme par ses propres caches. */
+/**
+ * La personne d'un lien. `GET /relations` ne sert jamais un nom (RG-07) : l'écran la nomme par ses propres caches,
+ * qui portent aussi le contour d'avatar qu'elle a équipé ([ring], `null` sans contour) — iso `row.person?.ring` (iOS).
+ */
 public data class CirclePerson(
     val id: String,
     val name: String,
     val username: String? = null,
     val avatarUrl: String? = null,
+    val ring: ServedProfileDecorItem? = null,
 )
 
 /** Une section de « Mes cercles » : un niveau et ses lignes, triées par nom. */

@@ -49,6 +49,7 @@ struct NotificationSettingsView: View {
             feedSection
             circleNotifySection
             displaySection
+            SyncPillSettingsSection()
             dndSection
 
             Spacer().frame(height: 40)
@@ -94,6 +95,22 @@ struct NotificationSettingsView: View {
                 MeeshyInfoNoted(note: SettingsInfoNotes.bringOff, openNoteID: $openNoteID, tint: theme.textSecondary) {
                     SettingsSentence(text: String(localized: "settings.notifications.bring.summary", defaultValue: "Un son forcé pour l’urgence extrême, même en silencieux.", bundle: .main))
                 }
+                    .padding(.horizontal, MeeshySpacing.sm)
+                    .padding(.bottom, MeeshySpacing.sm + 2)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                notifToggle(icon: "waveform.and.mic", title: String(localized: "settings.notifications.talkie", defaultValue: "Recevoir le talkie", bundle: .main), color: MeeshyColors.warningHex,
+                            keyPath: \.receivesTalkie)
+                SettingsSentence(text: String(localized: "settings.notifications.talkie.summary", defaultValue: "Coupé, vos Proches ne peuvent plus vous parler.", bundle: .main))
+                    .padding(.horizontal, MeeshySpacing.sm)
+                    .padding(.bottom, MeeshySpacing.sm + 2)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                notifToggle(icon: "play.tv", title: String(localized: "settings.notifications.together", defaultValue: "Recevoir les invitations « ensemble »", bundle: .main), color: MeeshyColors.warningHex,
+                            keyPath: \.receivesTogether)
+                SettingsSentence(text: String(localized: "settings.notifications.together.summary", defaultValue: "Coupé, vos Proches ne peuvent plus vous inviter à regarder ou écouter ensemble.", bundle: .main))
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.bottom, MeeshySpacing.sm + 2)
             }
@@ -253,7 +270,6 @@ struct NotificationSettingsView: View {
             ForEach(DndDay.allCases, id: \.self) { day in
                 let isSelected = prefs.notification.dndDays.contains(day)
                 Button {
-                    HapticFeedback.light()
                     prefs.updateNotification { notif in
                         if isSelected {
                             notif.dndDays.removeAll { $0 == day }

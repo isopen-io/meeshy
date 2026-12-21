@@ -62,7 +62,7 @@ const USER_ID = '507f1f77bcf86cd799439011';
 const mockUser = {
   id: USER_ID, username: 'alice', firstName: 'Alice', lastName: 'Smith', displayName: 'Alice Smith',
   email: 'alice@example.com', phoneNumber: null, avatar: null, bio: '', role: 'USER',
-  systemLanguage: 'fr', regionalLanguage: 'en', customDestinationLanguage: null,
+  systemLanguage: 'fr', regionalLanguage: 'en', customDestinationLanguage: null, city: 'Lyon', cityCircle: 'CLOSE',
 };
 
 function makePrisma() {

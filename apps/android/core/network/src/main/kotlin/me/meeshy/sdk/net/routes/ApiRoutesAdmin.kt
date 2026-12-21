@@ -100,6 +100,8 @@ public object ApiRoutesAdmin {
     public const val POSTS_GESTURES: String = "admin/posts/gestures"
     public const val POSTS_STATS: String = "admin/posts/stats"
     public const val RANKING: String = "admin/ranking"
+    public const val RATE_LIMITS_RESET: String = "admin/rate-limits/reset"
+    public const val RATE_LIMITS_USERS_BY_USER_ID_RESET: String = "admin/rate-limits/users/{userId}/reset"
     public const val REPORTS: String = "admin/reports"
     public const val REPORTS_BY_ID: String = "admin/reports/{id}"
     public const val REPORTS_BY_ID_ASSIGN: String = "admin/reports/{id}/assign"

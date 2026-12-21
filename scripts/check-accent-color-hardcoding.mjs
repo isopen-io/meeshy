@@ -467,7 +467,21 @@ const REFERENCE_LITERAL_COLOR_COUNT = 168;
 // `ConversationHeaderGlassSurface` (1) teinte le verre de l'en-tête par `accentHex`, en remplaçant les trois appels
 // qu'il rassemble. Même convention `accentHex` que l'entrée #6793. Valeur MESURÉE le 2026-12-05 sur un EXPORT de
 // l'arbre fusionné (`git archive HEAD`), dev nu mesurant 408.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 412;
+// 408 -> 407 (2026-12-06, #22444, le panneau d'ajout K56) : la grille de tuiles de l'ancien onglet « Plus » quitte
+// `UniversalComposerBar+Attachments.swift`, et avec elle `Color(hex: tile.kind.colorHex)` — chaque tuile est devenue
+// un onglet, une puce du kit teintée par l'accent servi. Valeur MESURÉE le 2026-12-06 sur un EXPORT de l'arbre
+// fusionné (`git archive HEAD`).
+// 407 -> 408 (2026-12-07, #22693, retour porteur) : une chip de mention se teinte de la couleur de la PERSONNE
+// mentionnée (`ComposerMentionChips.tint(for:)`, la même que son avatar et son nom dans le fil), plus de l'accent de
+// la conversation — `Color(hex: accentColor)` (admis) devient `Color(hex: tint)`. C'est l'exception que CLAUDE.md
+// § Conversation Accent Color prévoit pour l'identité d'une personne (`DynamicColorGenerator.colorForName`).
+// Valeur MESURÉE le 2026-12-07 sur l'arbre du lot, fusionné à la tête de dev.
+// 408 -> 409 (2026-12-16, #24154, aperçu vivant du fond) : `ConversationAppearancePreview` peint le fond UNI que
+// le lecteur vient de choisir dans la gamme (`Color(hex: hex)`, la surface résolue par
+// `ConversationBackgroundResolution`) — le même appel que `ConversationBackgroundView` porte déjà pour le fil.
+// C'est une couleur de DONNÉE (le fond choisi), pas une teinte d'interface : `accentColor` le trahirait. Les
+// bulles témoins de l'aperçu se teintent, elles, par `accentColor` (admis). Valeur MESURÉE le 2026-12-16.
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 405;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';

@@ -54,6 +54,9 @@ function Hote({
   placed = PLACED,
   followTail,
   pins,
+  trap,
+  nearBottom,
+  viewerId,
 }: {
   readonly ready: boolean;
   readonly unreadBoundary: UnreadBoundarySnapshot;
@@ -62,6 +65,9 @@ function Hote({
   readonly placed?: readonly PlacedLike[];
   readonly followTail?: boolean;
   readonly pins?: { count: number };
+  readonly trap?: (element: HTMLElement) => void;
+  readonly nearBottom?: boolean;
+  readonly viewerId?: string;
 }) {
   const scroller = useRef<HTMLElement | null>(null);
   const virtualizer = useRef<Pick<Virtualizer<HTMLElement, Element>, 'scrollToIndex'>>({
@@ -81,11 +87,17 @@ function Hote({
       if (pins !== undefined) pins.count += 1;
     },
     ...(followTail !== undefined ? { followTail } : {}),
+    ...(nearBottom !== undefined ? { nearBottom } : {}),
+    ...(viewerId !== undefined ? { viewerId } : {}),
     ...(anchor !== undefined ? { anchorMessageId: anchor.messageId, onAnchor: (id: string) => anchor.anchored.push(id) } : {}),
   });
 
   if (!ready) return <div data-squelette />;
-  return <main ref={scroller as never} data-fil />;
+  const attach = (element: HTMLElement | null) => {
+    if (element !== null) trap?.(element);
+    scroller.current = element;
+  };
+  return <main ref={attach as never} data-fil />;
 }
 
 describe('useThreadOpenScroll — D-L2 tient quel que soit l’ordre d’arrivée des deux requêtes', () => {
@@ -160,5 +172,157 @@ describe('useThreadOpenScroll — la queue d’un fil ancré ne se suit pas (#74
     await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={jumps} pins={pins} placed={withTail('m-5')} followTail />);
     await nextFrames();
     expect(pins.count).toBe(2);
+  });
+});
+
+/**
+ * LE CLIC D'UNE SOURIS EST UNE INTENTION, COMME LE DOIGT QUI SE POSE (CI de `dev`, run 50281986783). L'ancrage
+ * d'ouverture se ré-écrit pendant vingt images ; il ne se relâchait qu'à `wheel`, `touchstart` et `keydown`. Un clic
+ * sur « Lire la suite » pendant ces images dépliait le message, puis l'ancrage le renvoyait sous l'écran (591 px,
+ * `check-long-message.mjs`, thème clair). Un pointeur posé — souris, stylet, doigt — relâche désormais l'ancrage.
+ */
+describe('useThreadOpenScroll — un pointeur posé relâche l’ancrage en bas', () => {
+  test('après un pointerdown sur le fil, plus aucune écriture de défilement', async () => {
+    const queued: FrameRequestCallback[] = [];
+    const realRequest = globalThis.requestAnimationFrame;
+    const realCancel = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = (callback) => queued.push(callback);
+    globalThis.cancelAnimationFrame = () => {};
+    const frame = () => queued.splice(0).forEach((callback) => callback(0));
+    const writes = { count: 0 };
+    const trap = (element: HTMLElement) =>
+      Object.defineProperty(element, 'scrollTop', {
+        configurable: true,
+        get: () => 0,
+        set: () => {
+          writes.count += 1;
+        },
+      });
+    try {
+      const host = await mounter.mount(<Hote ready unreadBoundary={null} jumps={[]} trap={trap} />);
+      frame();
+      frame();
+      expect(writes.count).toBe(2);
+
+      host.querySelector('[data-fil]')?.dispatchEvent(new Event('pointerdown'));
+      Array.from({ length: 6 }).forEach(frame);
+
+      expect(writes.count).toBe(2);
+    } finally {
+      globalThis.requestAnimationFrame = realRequest;
+      globalThis.cancelAnimationFrame = realCancel;
+    }
+  });
+});
+
+/**
+ * #25129 — UN MESSAGE REÇU N'ARRACHE PAS LE LECTEUR À SON HISTORIQUE. Hors ouverture, la queue ne se suit que si le
+ * lecteur la regardait AVANT qu'elle ne grandisse (`nearBottom`, le verdict du chrome), ou s'il vient d'écrire. Et
+ * l'effet suit la CLÉ DE RANGÉE : l'accusé d'un envoi (id local → id serveur, même `clientMessageId`) n'est pas une
+ * nouvelle queue.
+ */
+describe('useThreadOpenScroll — hors ouverture, la queue se suit près du bas ou après mon envoi (#25129)', () => {
+  const nextFrames = () =>
+    new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  const VIEWER = 'u-moi';
+  const received = (id: string): PlacedLike => ({ message: { id, senderId: 'u-pair' } });
+  const sent = (id: string, clientMessageId: string): PlacedLike => ({ message: { id, senderId: VIEWER, clientMessageId } });
+  const opened = async (pins: { count: number }, writes?: { count: number }) => {
+    const trap =
+      writes === undefined
+        ? undefined
+        : (element: HTMLElement) =>
+            Object.defineProperty(element, 'scrollTop', {
+              configurable: true,
+              get: () => 0,
+              set: () => {
+                writes.count += 1;
+              },
+            });
+    const host = await mounter.mount(<Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom {...(trap ? { trap } : {})} />);
+    await nextFrames();
+    expect(pins.count).toBe(1);
+    return host;
+  };
+
+  test('loin du bas + message reçu : aucune écriture de défilement', async () => {
+    const pins = { count: 0 };
+    const writes = { count: 0 };
+    const host = await opened(pins, writes);
+    host.querySelector('[data-fil]')?.dispatchEvent(new Event('pointerdown'));
+    await nextFrames();
+    const before = writes.count;
+
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom={false} placed={[...PLACED, received('m-4')]} />);
+    await nextFrames();
+
+    expect(pins.count).toBe(1);
+    expect(writes.count).toBe(before);
+  });
+
+  test('près du bas + message reçu : le fil suit', async () => {
+    const pins = { count: 0 };
+    const host = await opened(pins);
+
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom placed={[...PLACED, received('m-4')]} />);
+    await nextFrames();
+
+    expect(pins.count).toBe(2);
+  });
+
+  test('la proximité se lit AVANT la croissance : collé en bas, une rangée plus haute que le seuil est suivie même si le verdict bascule au rendu suivant', async () => {
+    const pins = { count: 0 };
+    const host = await opened(pins);
+    const grown = [...PLACED, received('m-4')];
+
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom placed={grown} />);
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom={false} placed={grown} />);
+    await nextFrames();
+
+    expect(pins.count).toBe(2);
+  });
+
+  test('loin du bas + MON envoi : le fil revient en bas', async () => {
+    const pins = { count: 0 };
+    const host = await opened(pins);
+
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom={false} placed={[...PLACED, sent('local-1', 'cm-1')]} />);
+    await nextFrames();
+
+    expect(pins.count).toBe(2);
+  });
+
+  test('l’ACCUSÉ de mon envoi (id local → id serveur, même clé de rangée) ne relance aucun ancrage', async () => {
+    const pins = { count: 0 };
+    const host = await opened(pins);
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom={false} placed={[...PLACED, sent('local-1', 'cm-1')]} />);
+    await nextFrames();
+    expect(pins.count).toBe(2);
+
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom placed={[...PLACED, sent('m-serveur', 'cm-1')]} />);
+    await nextFrames();
+
+    expect(pins.count).toBe(2);
+  });
+
+  test('loin du bas, la dernière rangée disparaît et la queue redevient un de MES anciens messages : le fil ne bouge pas', async () => {
+    const pins = { count: 0 };
+    const mine = sent('m-0', 'cm-0');
+    const host = await mounter.mount(<Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom placed={[mine, received('m-9')]} />);
+    await nextFrames();
+    expect(pins.count).toBe(1);
+
+    await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom={false} placed={[mine]} />);
+    await nextFrames();
+
+    expect(pins.count).toBe(1);
+  });
+
+  test('l’OUVERTURE ne consulte pas la proximité : un fil s’ancre en bas même si le chrome dit « loin »', async () => {
+    const pins = { count: 0 };
+    await mounter.mount(<Hote ready unreadBoundary={null} jumps={[]} pins={pins} viewerId={VIEWER} nearBottom={false} />);
+    await nextFrames();
+
+    expect(pins.count).toBe(1);
   });
 });

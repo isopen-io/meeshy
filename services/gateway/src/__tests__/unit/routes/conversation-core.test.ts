@@ -154,18 +154,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   updateConversationRequestSchema: { type: 'object' },
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_NEW: 'conversation:new',
-    CONVERSATION_UPDATED: 'conversation:updated',
-    CONVERSATION_CLOSED: 'conversation:closed',
-  },
-  ROOMS: {
-    user: (id: string) => `user:${id}`,
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
-
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import { registerCoreRoutes } from '../../../routes/conversations/core';

@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">الجميع باستثناء</string>
     <string name="audience_picker_only_title">هؤلاء الأشخاص فقط</string>
     <string name="audience_picker_search">بحث…</string>
+    <string name="composer_add_panel_scene_title">إضافة إلى المشهد</string>
     <string name="composer_audience_apply">تطبيق</string>
     <string name="composer_audience_hashtag_remove">إزالة هذا الوسم</string>
     <string name="composer_audience_hashtags">الوسوم</string>
@@ -126,6 +127,7 @@
     <string name="composer_publish_as_storyPostAndReel">نشر القصة والمنشور والريل</string>
     <string name="composer_publish_format_unsupported">لا يمكن نشر هذا التنسيق من هنا بعد</string>
     <string name="composer_rail_background">اختر خلفية</string>
+    <string name="composer_rail_camera">الكاميرا</string>
     <string name="composer_rail_hashtag">إضافة وسم</string>
     <string name="composer_rail_media">إضافة وسائط</string>
     <string name="composer_rail_mention">الإشارة إلى شخص</string>
@@ -166,6 +168,7 @@
     <string name="composer_socle_audience">الجمهور</string>
     <string name="composer_socle_blocked_audience">اختر شخصًا واحدًا على الأقل للنشر</string>
     <string name="composer_socle_publish">نشر</string>
+    <string name="composer_socle_publish_in_progress">جارٍ النشر</string>
     <string name="composer_sound_background_a11y">صوت الخلفية</string>
     <string name="composer_text_frame_cloud">سحابة</string>
     <string name="composer_text_frame_diamond">معيّن</string>
@@ -222,6 +225,7 @@
     <string name="my_stories_upload_title">جارٍ النشر…</string>
     <string name="my_stories_viewers">المشاهدات</string>
     <string name="share_story_text">🔗 قصة %1$s: %2$s</string>
+    <string name="stories_action_bookmark">إضافة إلى المفضلة</string>
     <string name="stories_action_delete">حذف</string>
     <string name="stories_action_mute">كتم</string>
     <string name="stories_action_react">تفاعل</string>
@@ -233,6 +237,7 @@
     <string name="stories_action_share">مشاركة</string>
     <string name="stories_action_sound">الصوت</string>
     <string name="stories_action_translations">الترجمات</string>
+    <string name="stories_action_unbookmark">إزالة من المفضلة</string>
     <string name="stories_action_views">المشاهدات</string>
     <string name="stories_add">إضافة</string>
     <string name="stories_audience_picker_cancel">إلغاء</string>
@@ -342,6 +347,7 @@
     <string name="stories_viewer_close">إغلاق</string>
     <string name="stories_viewer_fullscreen_enter">ملء الشاشة</string>
     <string name="stories_viewer_fullscreen_exit">الخروج من ملء الشاشة</string>
+    <string name="stories_viewer_loading">جارٍ التحميل…</string>
     <string name="stories_viewer_mute">كتم صوت الخلفية</string>
     <string name="stories_viewer_next">القصة التالية</string>
     <string name="stories_viewer_not_found_title">القصة غير موجودة</string>
@@ -518,6 +524,7 @@
     <string name="story_sound_library_trending">الرائجة</string>
     <string name="story_sound_library_untitled">صوت أصلي</string>
     <string name="story_sound_library_use">استخدام</string>
+    <string name="story_sound_sheet_browse">تصفّح…</string>
     <string name="story_sticker_make">إنشاء ملصق</string>
     <string name="story_timeline_transport_zoomReset">إعادة ضبط التكبير</string>
     <string name="story_tool_audio">صوت</string>

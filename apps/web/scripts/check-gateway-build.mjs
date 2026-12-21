@@ -44,6 +44,7 @@ import { extname, join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { checkVisitor } from './lib/check-visitor.mjs';
 import { allFiles } from './lib/files.mjs';
 import { awaitCarriedRows, carriedRowCount, listedRowCount, revealRow } from './lib/reveal-row.mjs';
@@ -817,6 +818,7 @@ async function main() {
     );
     const retry = page.locator('#contenu [role="alert"] button');
     check((await retry.count()) === 1, 'échec à cache vide : un bouton « Réessayer » est offert');
+    await auRepos(page);
     const box = await retry.first().boundingBox();
     check(
       box !== null && Math.round(box.height) >= 44,
@@ -824,20 +826,25 @@ async function main() {
     );
 
     /**
-     * L'EN-TÊTE GARDE SON TITRE QUAND LE RAIL N'EXISTE PAS (#6103, revue).
-     * C'est le SEUL état, atteignable par un navigateur, où le grand rail
-     * QUITTE le DOM — `ConversationRail` ne peint rien sur un corpus vide —
-     * et donc le seul où « pas de rail » pourrait se confondre avec « le rail
-     * est sorti du champ ». La confusion a été MESURÉE en unitaire
-     * (`use-out-of-view.test.tsx`, témoin « la cible qui DISPARAÎT relâche la
-     * bande ») : la forme livrée gardait `pinned = true` après le démontage
-     * de la cible, ce qui efface le titre (`opacity: 0`, `aria-hidden`)
-     * au-dessus d'une bande qui, corpus vide, ne peint rien non plus — un
-     * en-tête VIDE sur l'écran qui doit précisément dire où l'on est.
+     * SANS RAIL, AUCUNE BANDE NE SE POSE SOUS L'EN-TÊTE (#6103, revue ;
+     * relu par #24573). C'est le SEUL état, atteignable par un navigateur, où
+     * le grand rail QUITTE le DOM — `ConversationRail` ne peint rien sur un
+     * corpus vide — et donc le seul où « pas de rail » pourrait se confondre
+     * avec « le rail est sorti du champ ». La confusion a été MESURÉE en
+     * unitaire (`use-out-of-view.test.tsx`, témoin « la cible qui DISPARAÎT
+     * relâche la bande ») : la forme livrée gardait `pinned = true` après le
+     * démontage de la cible.
      *
-     * Ici on garde la CONSÉQUENCE, au niveau du rendu réel : sans rail, ni
-     * bande épinglée ni titre effacé. Le témoin unitaire garde la règle ;
-     * celui-ci garde ce que l'utilisateur voit.
+     * Jusqu'au 2026-12-18 cela effaçait le titre au-dessus d'une bande vide.
+     * Le titre ne cède plus (#24573) : ce qui resterait est la RANGÉE de la
+     * bande (`[data-pinned-band]`), 48 px opaques posés sur le haut du
+     * contenu. Et elle se monte même quand son rail ne rend rien — compter
+     * `[data-rail="pinned"]` seul ne la verrait pas, d'où le troisième
+     * constat.
+     *
+     * Ici on garde la CONSÉQUENCE, au niveau du rendu réel : sans rail, le
+     * titre est lisible et aucune rangée de bande n'existe. Le témoin
+     * unitaire garde la règle ; celui-ci garde ce que l'utilisateur voit.
      */
     const headerOnError = await page.evaluate(() => {
       const h1 = document.querySelector('h1');
@@ -847,13 +854,18 @@ async function main() {
     });
     check(
       headerOnError !== null && headerOnError.opacity === 1 && headerOnError.hidden === null && headerOnError.text.length > 0,
-      "échec à cache vide : le titre de l'en-tête reste lisible — sans rail, rien ne doit épingler de bande à sa place " +
+      "échec à cache vide : le titre de l'en-tête reste lisible " +
         `(obtenu : ${JSON.stringify(headerOnError)})`,
     );
     const pinnedOnError = await page.locator('[data-rail="pinned"]').count();
     check(
       pinnedOnError === 0,
       `échec à cache vide : aucune bande épinglée ne se matérialise sans grand rail (obtenu : ${pinnedOnError})`,
+    );
+    const bandRowOnError = await page.locator('[data-pinned-band]').count();
+    check(
+      bandRowOnError === 0,
+      `échec à cache vide : aucune rangée de bande ne se pose sous l'en-tête sans grand rail (obtenu : ${bandRowOnError})`,
     );
     await context.close();
   }
@@ -939,6 +951,7 @@ async function main() {
     const alerte = await page.locator('[role="alert"]').count();
     check(alerte >= 1, `recherche en échec : une ALERTE est peinte, jamais un écran blanc (obtenu : ${alerte})`);
     const retry = page.locator('[role="alert"] button');
+    await auRepos(page);
     const retryBox = (await retry.count()) === 0 ? null : await retry.first().boundingBox();
     check(
       retryBox !== null && Math.round(retryBox.height) >= 44,

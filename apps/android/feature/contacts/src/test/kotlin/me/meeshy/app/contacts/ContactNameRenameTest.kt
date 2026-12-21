@@ -49,17 +49,16 @@ class ContactNameRenameTest {
     }
 
     @Test
-    fun `un appui long sur un ami propose Renommer, sans ouvrir sa fiche`() {
+    fun `un appui long sur un ami ouvre son apercu, ou vit Renommer, sans ouvrir sa fiche`() {
         var opened = 0
-        var renamed = 0
+        var previewed = 0
         compose.setContent {
-            MeeshyTheme { FriendRow(friend = friend(), moodEmoji = null, onClick = { opened++ }, onRename = { renamed++ }) }
+            MeeshyTheme { FriendRow(friend = friend(), moodEmoji = null, onClick = { opened++ }, onPreview = { previewed++ }) }
         }
 
         compose.onNodeWithText("Alice Cooper").performTouchInput { longClick() }
-        compose.onNodeWithText(text(R.string.contacts_rename_action)).performClick()
 
-        assertThat(renamed).isEqualTo(1)
+        assertThat(previewed).isEqualTo(1)
         assertThat(opened).isEqualTo(0)
     }
 

@@ -15,9 +15,11 @@ import { BookmarksEmpty } from './bookmarks';
 import { CallsEmpty, CallsSearchRow } from './calls-parts';
 import { KeypadStatusView } from './calls-keypad-parts';
 import { CommunitiesEmpty, CommunityConversationsEmpty, CommunityConversationsSection, PrivacyToggle } from './communities-parts';
-import { CommunityMembersLink, MemberRow } from './community-members-parts';
+import { CommunityStats } from './community-detail-parts';
+import { MemberRow } from './community-members-parts';
 import { CommunityPostsEmpty } from './community-posts';
-import { DiscoverEmpty, DiscoverHeader, ReceivedRequestRow } from './discover-parts';
+import { DiscoverEmpty, DiscoverHeader } from './discover-parts';
+import { FriendRequestRow } from './friend-request-row';
 import { FeedEmpty } from './feed';
 import { NotificationCategoryRail, NotificationsEmpty } from './notifications';
 import { LanguagesSection } from './profile-sections';
@@ -254,10 +256,10 @@ describe('/discover', () => {
       receiver: null,
     } as const;
     const withMessage = renderToStaticMarkup(
-      <ReceivedRequestRow language="fr" request={{ ...base, message: 'Salut, c’est Ada' }} now={new Date('2026-11-14T10:00:00.000Z')} onAccept={() => undefined} onReject={() => undefined} />,
+      <FriendRequestRow language="fr" request={{ ...base, message: 'Salut, c’est Ada' }} bucket="received" now={new Date('2026-11-14T10:00:00.000Z')} caption={null} handlers={{ onAccept: () => undefined, onReject: () => undefined, onCancel: () => undefined }} />,
     );
     const without = renderToStaticMarkup(
-      <ReceivedRequestRow language="fr" request={{ ...base, message: null }} now={new Date('2026-11-14T10:00:00.000Z')} onAccept={() => undefined} onReject={() => undefined} />,
+      <FriendRequestRow language="fr" request={{ ...base, message: null }} bucket="received" now={new Date('2026-11-14T10:00:00.000Z')} caption={null} handlers={{ onAccept: () => undefined, onReject: () => undefined, onCancel: () => undefined }} />,
     );
     expect(seen(withMessage)).toContain('Salut, c’est Ada');
     expect(without).not.toContain('data-request-message');
@@ -293,9 +295,11 @@ describe('une communauté', () => {
     expect(seen(html)).toBe('');
   });
 
-  test('le nombre de membres passe dans la rangée Membres', () => {
-    const html = renderToStaticMarkup(<CommunityMembersLink language="fr" communityId="c1" count={1284} />);
-    expect(seen(html).replace(/ | /g, ' ')).toBe('Membres 1 284');
+  test('le nombre de membres passe dans la carte des compteurs, une seule fois', () => {
+    const html = renderToStaticMarkup(
+      <CommunityStats language="fr" community={{ id: 'c1', identifier: 'c1', name: 'C', description: null, avatar: null, banner: null, isPrivate: false, createdBy: null, memberCount: 1284, conversationCount: 2 }} />,
+    );
+    expect(seen(html).replace(/ | /g, ' ')).toBe('1 284 Membres 2 Conversations');
   });
 
   test('un membre garde son rôle pour le lecteur d’écran, plus pour l’œil — la section le porte', () => {

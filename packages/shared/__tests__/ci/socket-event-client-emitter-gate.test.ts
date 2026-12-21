@@ -133,8 +133,8 @@ import { isNamedByGateway } from './socket-payload-shape/gateway-event-names';
  * Les canaux montants qu'aucun client ne cite, par FAMILLE — et chaque famille
  * dit si la passerelle les ÉCOUTE, parce que c'est cela qui décide du coût.
  *
- * **Dix des quinze ont un écouteur VIVANT**, et c'est la mesure qui justifie ce
- * fichier : `socket-event-handler-gate` les voit tous les dix VERTS, par
+ * **Douze des dix-sept ont un écouteur VIVANT**, et c'est la mesure qui justifie ce
+ * fichier : `socket-event-handler-gate` les voit tous les douze VERTS, par
  * construction, puisque c'est exactement ce qu'il demande.
  */
 const SANS_EMETTEUR: readonly {
@@ -194,6 +194,14 @@ const SANS_EMETTEUR: readonly {
       + "lot de cryptographie, l'écart entre ce que le contrat déclare et ce que les clients empruntent "
       + "est à instruire avant tout autre, et ce n'est pas à un cliquet de le trancher.",
     events: ['e2ee:send-signal', 'e2ee:send-verification'],
+  },
+  {
+    raison:
+      "ÉCOUTEUR VIVANT, appelants À VENIR — le canal des points de position chiffrés (#24660). Le "
+      + "relais est livré avant ses clients par construction : un client ne l'emprunte qu'après avoir "
+      + "lu `GET /e2ee/relay-features`, et les lots 3 (SDK), 4 (iOS) et 5 (web, Android) de #24660 "
+      + "l'émettent. L'entrée sort de l'inventaire dans le lot qui pose le premier émetteur.",
+    events: ['e2ee:send-live-location-point'],
   },
   {
     raison:
@@ -322,9 +330,9 @@ describe('every declared client→server channel has a client that names it', ()
   });
 });
 
-describe('the ten served-without-caller channels are what makes this gate distinct', () => {
+describe('the twelve served-without-caller channels are what makes this gate distinct', () => {
   /**
-   * La mesure qui justifie ce fichier : DIX des quinze noms sans émetteur ont
+   * La mesure qui justifie ce fichier : DOUZE des dix-sept noms sans émetteur ont
    * un écouteur VIVANT côté passerelle, donc `socket-event-handler-gate` les
    * voit VERTS — par construction, puisque c'est exactement ce qu'il demande.
    *
@@ -338,6 +346,7 @@ describe('the ten served-without-caller channels are what makes this gate distin
     'admin:agent-subscribe',
     'admin:agent-unsubscribe',
     'authenticate',
+    'e2ee:send-live-location-point',
     'e2ee:send-signal',
     'e2ee:send-verification',
     'message:delete',

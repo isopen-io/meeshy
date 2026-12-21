@@ -11,12 +11,31 @@ export interface Logger {
 }
 
 class MeeshyLogger implements Logger {
+  /**
+   * #24770 — une Error passée en argument rendait « {} ».
+   *
+   * `JSON.stringify(new Error(x))` vaut `{}` : `message` et `stack` ne sont pas
+   * énumérables. Les ~495 appels `logger.error('…', error)` du paquet
+   * écrivaient donc une ligne qui S'EXÉCUTE et ne DIT rien — le pire des deux
+   * mondes, puisque rien ne signale qu'elle est muette.
+   *
+   * La réparation est ici, à la RACINE, et non aux sites d'appel : un lot qui
+   * aurait converti onze appels en `logError` aurait laissé les 484 autres
+   * muets, cassé quatre harnais qui doublent ce module sans `logError`, et
+   * doublé les lignes là où l'appelant journalise déjà. La forme du détail est
+   * celle que `logError` compose, pour que les deux chemins écrivent la même
+   * chose.
+   */
   private formatMessage(level: string, message: string, ...args: any[]): string {
     const timestamp = new Date().toISOString();
-    const formattedArgs = args.length > 0 ? ' ' + args.map(arg => 
-      typeof arg === 'object' ? JSON.stringify(arg) : String(arg)
-    ).join(' ') : '';
-    
+    const formattedArgs = args.length > 0 ? ' ' + args.map(arg => {
+      if (arg instanceof Error) {
+        const causeCode = 'code' in arg && typeof arg.code === 'string' ? ` [code=${arg.code}]` : '';
+        return `${arg.message}${causeCode}${arg.stack ? `\n${arg.stack}` : ''}`;
+      }
+      return typeof arg === 'object' ? JSON.stringify(arg) : String(arg);
+    }).join(' ') : '';
+
     return `[${timestamp}] ${level.toUpperCase()}: ${message}${formattedArgs}`;
   }
 

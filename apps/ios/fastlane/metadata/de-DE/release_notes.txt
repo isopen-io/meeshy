@@ -1,7 +1,8 @@
-Meeshy 1.2.0 – geteilte Inhalte werden zu Karten, und ein unbeantworteter Anruf hinterlässt eine Nachricht.
+Meeshy 1.3.1 – Avatare führen zu Storys und Profilen, und Kommentare lesen sich besser.
 
-• Ein Link zu einem Post, Reel oder einer Story erscheint als Karte: mit einem Tippen senden, im Feed öffnen und mit einem Wisch vom Rand zurück zur Unterhaltung.
-• Niemand geht ran? Hinterlasse direkt nach dem Anruf eine Sprachnachricht.
-• Mehrere Konten: Eine Mitteilung öffnet das richtige Konto, ohne Passwort.
-• Eingefügte oder weitergeleitete Inhalte erkennst du am kleinen Symbol ⇲.
-• Im Spiel: deine „Für dich“-Mission und jede Woche drei Gruppen-Challenges zur Auswahl.
+• Avatare: Tippe auf einen Avatar, um die Story zu sehen, die du noch nicht gesehen hast, sonst sein Profil. Langes Drücken öffnet überall in der App das Foto, die Storys (auch bereits gesehene), das Profil oder „Schreiben“ – ohne anzubieten, was schon auf dem Bildschirm ist. Der Avatar behält seine Dekoration, seine Präsenz, seine Stimmung und deinen Kreis.
+• Profile: Ein Profil öffnet sich sofort aus dem, was die App gespeichert hat, und aktualisiert sich live, wenn die Person ihre Bio, ihr Foto oder ihre Stadt ändert. Ein Link meeshy.me/@benutzername öffnet das Profil direkt in der App.
+• Kommentare: Der Text steht direkt unter dem Autor, Reaktionen und „Antworten“ passen in eine Zeile, und das Übersetzen-Symbol öffnet die Wahl der Sprache des Kommentars.
+• Storys: Die Story-Leiste reiht bereits gesehene Storys ans Ende und zeigt jeden Rahmen vollständig.
+• Unterhaltungen: ein kompakterer Verlauf; beim Scrollen bietet ein Zauberstab neben dem Namen des Autors „Als Bild“, „Antworten“ und „Weiterleiten“.
+• Fehlerbehebungen: Das Anzeigen von Beiträgen im Feed lässt die App nicht mehr abstürzen, und weitere Fehler sind behoben.

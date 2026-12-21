@@ -51,7 +51,7 @@ const UNPUBLISHED_STATUSES = ['pending', 'rejected'];
 
 const ACCOUNT_ID_SHAPE = /^[a-f0-9]{24}$/i;
 
-export type PackPrivacyDb = Pick<PrismaClient, 'userStickerPack' | 'userSticker' | 'stickerPack' | 'stickerPackItem' | 'userPackOwnership' | 'communityAppearancePack' | 'lensPack' | 'lensPackAsset' | 'partnerProfile' | 'lensUsageDaily'>;
+export type PackPrivacyDb = Pick<PrismaClient, 'userStickerPack' | 'userSticker' | 'stickerPack' | 'stickerPackItem' | 'userPackOwnership' | 'communityAppearancePack' | 'lensPack' | 'lensPackAsset' | 'partnerProfile' | 'lensUsageDaily' | 'userStickerCitation'>;
 
 /** Le volume des téléversements, vu par la purge : chemins RELATIFS à sa racine. */
 export interface PackFileStore {
@@ -121,16 +121,25 @@ export const defaultPackFileStore = (): PackFileStore => diskPackFileStore(proce
 
 // ── L'export ──────────────────────────────────────────────────────────────
 
+/**
+ * Tout ce que `/me/stickers` sert déjà au propriétaire, et ce qui le concerne sans lui être servi : son
+ * retrait (`deletedAt`), un retrait de modération (`moderationHiddenAt`), sa dernière citation. Jamais qui a
+ * modéré (#23143, relecture de conformité : art. 15 et 20).
+ */
 const LIBRARY_SELECT = {
-  id: true, name: true, origin: true, mimeType: true, filePath: true, width: true, height: true,
-  sizeBytes: true, animated: true, createdAt: true, lastUsedAt: true,
+  id: true, publicId: true, sourceKey: true, name: true, description: true, semantics: true, origin: true, mimeType: true,
+  filePath: true, width: true, height: true, sizeBytes: true, animated: true, createdAt: true, lastUsedAt: true,
+  lastCitedAt: true, deletedAt: true, moderationHiddenAt: true,
 } as const;
 
 const SUBMISSION_SELECT = {
   slug: true, name: true, description: true, author: true, status: true, reviewNote: true,
-  reviewedAt: true, installCount: true, createdAt: true,
+  reviewedAt: true, installCount: true, createdAt: true, combinations: true,
   items: {
-    select: { key: true, title: true, emoji: true, kind: true, mimeType: true, filePath: true, width: true, height: true, sizeBytes: true, zones: true, position: true },
+    select: {
+      key: true, title: true, emoji: true, kind: true, mimeType: true, filePath: true, width: true, height: true, sizeBytes: true, zones: true, position: true,
+      filmPath: true, filmBytes: true, filmFrames: true, filmLoopFrom: true,
+    },
     orderBy: { position: 'asc' },
   },
 } as const;
@@ -155,6 +164,14 @@ const withFileUrl = <T extends { readonly filePath: string }>(row: T): T & { rea
   ...row,
   fileUrl: streamedFileUrlFromEnv(row.filePath),
 });
+
+/** Le film d'un sticker animé (#22860) est un SECOND fichier du compte : il s'exporte avec son adresse, comme l'image. */
+const withFilmUrl = <T extends { readonly filmPath?: string | null }>(row: T): T & { readonly filmUrl?: string } =>
+  typeof row.filmPath === 'string' ? { ...row, filmUrl: streamedFileUrlFromEnv(row.filmPath) } : row;
+
+/** Les fichiers gardés pour un sticker de pack : son image, et son film s'il en a un. */
+const packItemFiles = (item: { readonly filePath: string; readonly filmPath?: string | null }): readonly string[] =>
+  typeof item.filmPath === 'string' ? [item.filePath, item.filmPath] : [item.filePath];
 
 /**
  * Les choix (domaine, slug, état, dates), la bibliothèque et les propositions
@@ -216,7 +233,7 @@ export async function exportPackData(prisma: PackPrivacyDb, userId: string, page
     choices: { items: choices, total: choicesTotal },
     library: { items: libraryRows.map(withFileUrl), total: libraryTotal },
     submissions: {
-      items: submissionRows.map(({ items, ...pack }) => ({ ...pack, items: items.map(withFileUrl) })),
+      items: submissionRows.map(({ items, ...pack }) => ({ ...pack, items: items.map((item) => withFilmUrl(withFileUrl(item))) })),
       total: submissionsTotal,
     },
     ownerships: { items: ownerships, total: ownershipsTotal },
@@ -252,7 +269,7 @@ async function planPackPurge(prisma: PackPrivacyDb, userId: string, files: PackF
   const [choices, libraryRows, unpublished, published, directoryFiles, ownerships, appearanceUnpublished, appearancePublished, lensUnpublished, lensPublished, partnerProfiles] = await Promise.all([
     prisma.userStickerPack.count({ where: { userId } }),
     prisma.userSticker.findMany({ where: { userId }, select: { filePath: true } }),
-    prisma.stickerPack.findMany({ where: unpublishedOf(userId), select: { id: true, items: { select: { filePath: true } } } }),
+    prisma.stickerPack.findMany({ where: unpublishedOf(userId), select: { id: true, items: { select: { filePath: true, filmPath: true } } } }),
     prisma.stickerPack.count({ where: publishedOf(userId) }),
     ACCOUNT_ID_SHAPE.test(userId) ? files.list(`stickers/${userId}`) : Promise.resolve([]),
     prisma.userPackOwnership.count({ where: { userId } }),
@@ -262,7 +279,7 @@ async function planPackPurge(prisma: PackPrivacyDb, userId: string, files: PackF
     prisma.lensPack.count({ where: publishedOf(userId) }),
     prisma.partnerProfile.count({ where: { userId } }),
   ]);
-  const referenced = [...libraryRows.map((row) => row.filePath), ...unpublished.flatMap((pack) => pack.items.map((item) => item.filePath))];
+  const referenced = [...libraryRows.map((row) => row.filePath), ...unpublished.flatMap((pack) => pack.items.flatMap(packItemFiles))];
   const candidates = [...new Set([...directoryFiles, ...referenced])];
   const present = await Promise.all(candidates.map(async (file) => ((await files.exists(file)) ? file : null)));
   return {
@@ -325,6 +342,10 @@ export async function purgePackData(prisma: PackPrivacyDb, userId: string, optio
     await prisma.lensPackAsset.deleteMany({ where: { packId: { in: lensIds } } });
     await prisma.lensUsageDaily.deleteMany({ where: { lensId: { in: lensIds } } });
   }
+  // Les CITATIONS de ses stickers partent avec eux (#23143) : chez les autres, un message qui en citait un ne
+  // trouve plus rien et retombe sur son texte de remplacement — aucune lecture d'un tiers ne survit au compte.
+  const libraryRowIds = (await prisma.userSticker.findMany({ where: { userId }, select: { id: true } })).map((row) => row.id);
+  if (libraryRowIds.length > 0) await prisma.userStickerCitation.deleteMany({ where: { stickerId: { in: libraryRowIds } } });
   const [submissions, library, choices, published, ownerships, appearanceSubmissions, appearancePublished, lensSubmissions, lensPublished, partnerProfiles] = await Promise.all([
     prisma.stickerPack.deleteMany({ where: { id: { in: packIds }, ...unpublishedOf(userId) } }),
     prisma.userSticker.deleteMany({ where: { userId } }),

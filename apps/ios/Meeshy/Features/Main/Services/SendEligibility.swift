@@ -14,10 +14,12 @@ import MeeshySDK
 nonisolated enum SendEligibility {
 
     /// `true` dès qu'un contenu porteur existe : texte non vide (après trim),
-    /// au moins une pièce jointe, ou un lieu partagé.
-    static func canSend(text: String, attachmentIds: [String], location: SharedPlace?) -> Bool {
+    /// au moins une pièce jointe, un lieu partagé, ou un sticker qui a de quoi
+    /// se dessiner — envoyé par sa seule référence (#23147).
+    static func canSend(text: String, attachmentIds: [String], location: SharedPlace?, sticker: MessageSticker? = nil) -> Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !attachmentIds.isEmpty
             || location != nil
+            || sticker?.ifWireWorthy != nil
     }
 }

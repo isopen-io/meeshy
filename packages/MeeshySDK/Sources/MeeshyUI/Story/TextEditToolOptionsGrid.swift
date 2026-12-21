@@ -248,7 +248,6 @@ extension TextEditToolOptions {
             // « Aucun » s'écrit `nil` — même règle que la rangée et que
             // `StoryTextAttributeCycle`.
             textObject.textEffect = effect == StoryTextEffect.none ? nil : effect.rawValue
-            HapticFeedback.light()
         } label: {
             gridCell(name: TextEditLabels.title(for: effect), selected: isSel) {
                 specimenCanvas
@@ -271,7 +270,6 @@ extension TextEditToolOptions {
         let ink = specimenInk
         return Button {
             textObject.textStyle = style.rawValue
-            HapticFeedback.light()
         } label: {
             gridCell(name: TextEditLabels.title(for: style), selected: isSel) {
                 specimenCanvas
@@ -296,7 +294,6 @@ extension TextEditToolOptions {
         return Button {
             textObject.backgroundStyle = style
             textObject.textBg = nil
-            HapticFeedback.light()
         } label: {
             gridCell(name: StoryTextBackgroundPresets.label(for: style), selected: isSel) {
                 specimenCanvas

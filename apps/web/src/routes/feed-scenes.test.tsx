@@ -137,10 +137,10 @@ describe('le fil monte les scènes et les ouvre en plein écran, EN PLACE (#6902
       kind: 'publication',
       postId: 'post-scene-text',
       postType: 'POST',
-      url: 'https://meeshy.me/feeds/post/post-scene-text',
+      url: 'https://meeshy.me/post/post-scene-text',
       preview: { kind: 'publication' },
     });
-    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/feeds/post/post-scene-text' });
+    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/post/post-scene-text' });
     expect(document.body.querySelector('[data-scene-fullscreen] [data-viewer-action="react"]')).toBeNull();
   });
 });

@@ -3,6 +3,9 @@ import { describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { flush, harness, image, mount, publishButton, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * **ÉTEINDRE ANIMÉ REND LA SCÈNE STATIQUE, LA FRISE SE RANGE PAR « TEMPS »**
@@ -79,7 +82,7 @@ describe('les rails suivent la géographie d’iOS (#8713)', () => {
     click(el.querySelector('[data-story-option="undo"]'));
     expect(trailing(el)).toEqual(['effect:opening', 'effect:visual', 'time', 'undo', 'redo']);
     const leading = [...el.querySelectorAll('[data-story-studio-rail="leading"] [data-story-option], [data-story-studio-rail="leading"] [data-story-animated]')];
-    expect(leading.map((tile) => tile.getAttribute('data-story-option') ?? 'animated')).toEqual(['add-text', 'animated', 'frame']);
+    expect(leading.map((tile) => tile.getAttribute('data-story-option') ?? 'animated')).toEqual(['add', 'add-text', 'animated', 'frame']);
     expect(el.querySelector('[data-story-option="add-page"]')?.closest('[data-story-studio-rail]')).toBeNull();
     expect(el.querySelector('[data-story-studio-rail="trailing"] [data-story-option="add-text"]')).toBeNull();
   });

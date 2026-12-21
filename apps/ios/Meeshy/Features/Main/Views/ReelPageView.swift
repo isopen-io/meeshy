@@ -172,7 +172,6 @@ struct ReelPageView: View {
                     HStack {
                         Spacer()
                         ReelMediaGalleryDots(total: total, currentIndex: currentIndex) {
-                            HapticFeedback.light()
                             showMediaGallery = true
                         }
                     }
@@ -288,14 +287,14 @@ struct ReelPageView: View {
         }
         .audioFullscreenCover($audioFullscreen, accentColor: reel.authorColor)
         .fullScreenCover(item: $reelFullscreenPlace) { item in
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,
                 address: item.place.address,
                 accentColor: reel.authorColor,
                 senderName: reel.author
-            )
+            ).closesForConversationOpening(.place)
         }
         // Site UNIQUE de la composition (`socialMediaGallery`) : la sélection des
         // médias, l'auteur servi à chaque page et la LÉGENDE sont les mêmes que
@@ -430,7 +429,6 @@ struct ReelPageView: View {
     /// Long-press confirmed → hide all chrome for distraction-free viewing.
     private func enterImmersive() {
         guard !chromeHidden else { return }
-        HapticFeedback.medium()
         withAnimation(.easeInOut(duration: 0.25)) { setChromeHidden(true) }
     }
 

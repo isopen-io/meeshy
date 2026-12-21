@@ -28,15 +28,17 @@
  * cache à cru, la diffusion disparaîtra comme elle disparaissait sur les pièces
  * jointes, et c'est ici que ça se verra.
  *
- * ## Ce qu'il fige AUSSI : le repli est OUVERT ici
+ * ## Ce qu'il fige AUSSI : le repli est FERMÉ ici depuis le mode fantôme (#25120)
  *
- * Défauts ⇒ `showReadReceipts: true` ⇒ l'accusé part à toute la conversation.
- * L'inverse du repli RESTRICTIF retenu pour `attachment-status:updated`, et
- * l'écart est délibéré (cf. le tableau de `services/preferences/privacy-cache.ts`) :
- * là-bas la préférence choisit une ADRESSE, ici elle décide si un accusé de
- * lecture EXISTE pour les autres membres du fil. Le jour où l'on voudra unifier
- * les deux postures, ce témoin tombera — c'est ce qu'on lui demande, plutôt que
- * de laisser la divergence se découvrir en production.
+ * Ce témoin figeait un repli OUVERT (défauts ⇒ l'accusé part à toute la
+ * conversation) et annonçait qu'il tomberait « le jour où l'on voudra unifier
+ * les deux postures ». Ce jour est le 2026-12-20 : la directive du mode fantôme
+ * demande de ne laisser AUCUNE trace tant qu'on n'a pas interagi, et un accusé
+ * servi sur la foi d'un incident publierait la lecture d'un fantôme. Les deux
+ * postures sont donc unifiées vers le RESTRICTIF (`services/traces/traceSharing.ts`) :
+ * l'accusé est retenu, le badge de l'acteur part quand même — se cacher n'est
+ * pas s'aveugler soi-même, et une coche en retard se rattrape à la lecture
+ * suivante.
  *
  * @jest-environment node
  */
@@ -143,11 +145,11 @@ describe('broadcastReadStatus — la jumelle de #4530 ne perd PAS son événemen
     clearPrivacyPreferencesCache();
   });
 
-  it('préférences ILLISIBLES ⇒ les deux événements partent quand même', async () => {
+  it('préférences ILLISIBLES ⇒ l\'accusé est RETENU, le badge de l\'acteur part quand même', async () => {
     const emissions = await diffuser(() => Promise.reject(new Error('base indisponible')));
 
     const noms = emissions.map((e) => e.event);
-    expect(noms).toContain(SERVER_EVENTS.READ_STATUS_UPDATED);
+    expect(noms).not.toContain(SERVER_EVENTS.READ_STATUS_UPDATED);
     expect(noms).toContain(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED);
 
     // Le badge de l'acteur — la moitié que le défaut de #4530 faisait
@@ -156,11 +158,10 @@ describe('broadcastReadStatus — la jumelle de #4530 ne perd PAS son événemen
     expect(badge?.rooms).toEqual([ROOMS.user(USER_ID)]);
   });
 
-  it('le repli y est OUVERT — l\'accusé part à la CONVERSATION, pas à la seule room de l\'acteur', async () => {
+  it('le repli est FERMÉ (#25120) — rien ne part vers la conversation sur la foi d\'un incident', async () => {
     const emissions = await diffuser(() => Promise.reject(new Error('base indisponible')));
 
-    const accuse = emissions.find((e) => e.event === SERVER_EVENTS.READ_STATUS_UPDATED);
-    expect(accuse?.rooms).toContain(ROOMS.conversation(CONVERSATION_ID));
+    expect(emissions.some((e) => e.rooms.includes(ROOMS.conversation(CONVERSATION_ID)))).toBe(false);
   });
 
   it('non-régression — un opt-out LU tait bien l\'accusé et garde le badge', async () => {

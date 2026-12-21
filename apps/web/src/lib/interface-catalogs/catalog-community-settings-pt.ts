@@ -33,6 +33,8 @@ const ptCommunitySettings = {
   'community.settings.error.gone': "Esta comunidade já não existe.",
   'community.settings.error.offline': "Sem ligação: nada foi enviado.",
   'community.settings.error.default': "Falhou. Tente novamente.",
+  'community.settings.error.tooMany': "No máximo {limit} pessoas podem entrar de uma só vez numa comunidade.",
+  'community.settings.error.throttled': "Demasiadas adições por agora. Tente mais tarde.",
   'community.settings.delete.label': "Eliminar a comunidade",
   'community.settings.delete.confirm.title': "Eliminar «{name}»?",
   'community.settings.delete.confirm.body': "Os membros saem e ela desaparece. As conversas ficam, fora da comunidade. É definitivo.",

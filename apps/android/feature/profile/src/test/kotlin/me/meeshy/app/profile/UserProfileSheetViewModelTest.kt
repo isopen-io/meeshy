@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -56,7 +58,7 @@ class UserProfileSheetViewModelTest {
         every { loader.open(any(), any(), any()) } returns flowOf(*states)
         val socket = mockk<MessageSocketManager>()
         every { socket.userUpdated } returns updates
-        return UserProfileSheetViewModel(loader, cache, socket, session(me), network)
+        return UserProfileSheetViewModel(loader, cache, socket, session(me), network, work = dispatcher)
     }
 
     @Test
@@ -254,7 +256,7 @@ class UserProfileSheetViewModelTest {
         }
         val socket = mockk<MessageSocketManager>()
         every { socket.userUpdated } returns updates
-        val vm = UserProfileSheetViewModel(loader, cache, socket, session(), InMemoryNetworkMonitor())
+        val vm = UserProfileSheetViewModel(loader, cache, socket, session(), InMemoryNetworkMonitor(), work = dispatcher)
         val fromList = ProfileSheetUser(userId = bob.id, username = "bob", accentColor = "#112233")
         val fromThread = fromList.copy(accentColor = "#445566")
         vm.onEvent(UserProfileSheetEvent.Open(fromList))
@@ -262,5 +264,28 @@ class UserProfileSheetViewModelTest {
         vm.onEvent(UserProfileSheetEvent.Open(fromThread))
         advanceUntilIdle()
         assertThat(vm.state.value.presentedFor(fromThread).content).isEqualTo(ProfileSheetContent.Loaded)
+    }
+
+    @Test
+    fun `la lecture du cache et la synchronisation de la fiche ne tournent jamais sur le fil principal`() = runTest(dispatcher) {
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "profil-travail") }
+        val readOn = mutableListOf<String>()
+        every { loader.open(any(), any(), any()) } returns kotlinx.coroutines.flow.flow {
+            readOn += Thread.currentThread().name.substringBefore(" @")
+            emit(ProfileLoadState(profile = bob))
+        }
+        val socket = mockk<MessageSocketManager>()
+        every { socket.userUpdated } returns updates
+        val vm = UserProfileSheetViewModel(
+            loader, cache, socket, session(), InMemoryNetworkMonitor(),
+            work = worker.asCoroutineDispatcher(),
+        )
+        try {
+            vm.onEvent(UserProfileSheetEvent.Open(ProfileSheetUser(userId = bob.id, username = "bob")))
+            vm.state.first { it.profile != null }
+            assertThat(readOn).containsExactly("profil-travail")
+        } finally {
+            worker.shutdownNow()
+        }
     }
 }

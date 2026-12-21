@@ -31,9 +31,33 @@ const releveProblem = ({ name, releve, budgetView, previousView, socleView }) =>
   if (!sameView(releve.de, previousView)) return `${name} : le relèvement part de ${pair(releve.de)}, le budget de la base est ${pair(previousView)}`;
   if (!sameView(releve.a, budgetView)) return `${name} : le relèvement annonce ${pair(releve.a)}, le budget inscrit est ${pair(budgetView)}`;
   if (socleView === undefined) return `${name} : aucun budget d’avant l’épure connu (verbosity-socle.json) — un relèvement ne se mesure que contre lui`;
-  if (Object.keys(COUNTERS).some((key) => budgetView[key] > socleView[key])) return `${name} : le relèvement à ${pair(budgetView)} dépasse le budget d’avant l’épure (${pair(socleView)})`;
   return null;
 };
+
+/**
+ * LE PLAFOND EST UN INVARIANT D’ÉTAT, PAS UN PRÉDICAT DE TRANSITION (#22433).
+ *
+ * `releveProblem` ne voyait le plafond qu’au MOMENT où un budget montait au-dessus de la base.
+ * Sur une poussée vers `dev`, la base EST la tête : rien ne montait, donc rien n’était interrogé,
+ * et un budget arrivé au-dessus de son plafond — par une PR dont la CI est gelée, par une
+ * résolution de conflit, par un commit direct — n’était plus jamais refusé par personne.
+ * Mesuré : trois vues de `dev` dormaient au-dessus du leur (privacy +15, terms +104, login +1).
+ *
+ * Le plafond se tient donc sur l’ÉTAT, à chaque run, quelle que soit la base, et il est le SEUL
+ * site qui le tient. Une vue postérieure à l’épure n’a pas de plafond connu : elle n’en reçoit pas.
+ */
+const ceilingProblems = ({ budgets, socle }) =>
+  socle === null || socle === undefined
+    ? []
+    : Object.entries(budgets.views).flatMap(([name, budgetView]) => {
+        const socleView = socle.views?.[name];
+        if (socleView === undefined) return [];
+        return Object.entries(COUNTERS).flatMap(([key, label]) =>
+          budgetView[key] > socleView[key]
+            ? [`${name} : le budget de ${label} (${pair(budgetView)}) dépasse le budget d’avant l’épure (${pair(socleView)}) — le plafond ne se franchit pas, relève-le dans verbosity-socle.json si l’avant-épure ne portait pas ce repère`]
+            : [],
+        );
+      });
 
 const raisedProblems = ({ name, budgets, budgetView, previousView, socle }) => {
   const problems = raised(name, budgetView, previousView);
@@ -89,4 +113,5 @@ export const socleProblems = ({ socle, previousSocle }) =>
 export const verbosityProblems = ({ listed, measured, budgets, previous, socle = null }) => [
   ...listed.flatMap((name) => listedProblems({ name, measured, budgets })),
   ...(previous === null ? [] : ratchetProblems({ budgets, previous, socle })),
+  ...ceilingProblems({ budgets, socle }),
 ];

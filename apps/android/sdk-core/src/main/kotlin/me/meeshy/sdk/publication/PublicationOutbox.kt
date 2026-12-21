@@ -20,6 +20,8 @@ import me.meeshy.sdk.model.StuckPublicationRecovery
 import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.CreatePostRequest
+import me.meeshy.sdk.location.PublicationOriginSource
+import me.meeshy.sdk.location.originFor
 import me.meeshy.sdk.outbox.OutboxDependencyKey
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.outbox.OutboxKind
@@ -57,6 +59,8 @@ public class PublicationOutbox @Inject constructor(
     private val storyDraftStore: StoryComposerDraftStore,
     private val progressLedger: MediaUploadProgressLedger,
     private val ownerSource: OutboxOwnerSource,
+    /** La ville d'où part la publication (`originPosition`), jointe à la mise en file ; absente, rien n'est joint. */
+    private val origin: PublicationOriginSource? = null,
 ) {
 
     private val _notices = MutableSharedFlow<PublicationNotice>(extraBufferCapacity = NOTICE_BUFFER)
@@ -79,7 +83,8 @@ public class PublicationOutbox @Inject constructor(
             .onFailure { if (it !is CancellationException) _notices.tryEmit(PublicationNotice.FAILED) }
             .getOrThrow()
 
-    private suspend fun queuePost(request: CreatePostRequest, draft: PostComposerDraftSnapshot?): String {
+    private suspend fun queuePost(original: CreatePostRequest, draft: PostComposerDraftSnapshot?): String {
+        val request = origin.originFor(original.originPosition)?.let { original.copy(originPosition = it) } ?: original
         val cmid = OutboxIds.cmid()
         val uploads = request.mediaIds.orEmpty().filter(OutboxIds::isCmid)
         uploads.filter { outboxRepository.stateOf(it) == OutboxState.EXHAUSTED }

@@ -13,11 +13,15 @@ import MeeshyUI
 ///
 /// ## Ce qui est dessiné, par PRIORITÉ (`RenderSource.resolve`)
 ///
+/// 0. la RÉFÉRENCE (#23147), par `StickerRefView` — un message hérité n'en a
+///    pas et suit les rangs suivants, inchangés ;
 /// 1. le GABARIT, quand `StickerTemplateRenderer` sait le dessiner : un rendu
 ///    vectoriel natif à l'échelle de l'écran, net et animable ;
-/// 2. sinon le PNG que l'expéditeur a joint — le repli d'un gabarit inconnu
+/// 2. sinon, pour un sticker du CATALOGUE (`cat.…`), le PNG joint puis son
+///    film dès qu'il est sur l'appareil ;
+/// 3. sinon le PNG que l'expéditeur a joint — le repli d'un gabarit inconnu
 ///    de ce binaire (publié par une version plus récente) ;
-/// 3. sinon l'emoji, en grand — à la taille d'un emoji libre.
+/// 4. sinon l'emoji, en grand — à la taille d'un emoji libre.
 ///
 /// ## Le mouvement
 ///
@@ -38,6 +42,15 @@ struct BubbleSticker: View, Equatable {
     /// UNIQUE des deux clients (#10705): en bulle
     /// ~200, proportionnelle en Focal / rangée plate (`FocalMetrics.Sticker`).
     static let side: CGFloat = 200
+    /// **Le côté de CE sticker dans le fil** (#22875) : la fusion de deux
+    /// moitiés est le plus grand des stickers, et dans une conversation
+    /// étroite tous rétrécissent du même rapport (`StickerSizeLaw`, la même
+    /// règle que le web). Sans largeur connue, rien ne rétrécit.
+    static func displaySide(fused: Bool, containerWidth: CGFloat?, unit: CGFloat = side) -> CGFloat {
+        let width = containerWidth.map { Double($0) } ?? Double.greatestFiniteMagnitude
+        return CGFloat(StickerSizeLaw.side(gauge: nil, fused: fused, conversationWidth: width, unit: Double(unit)))
+    }
+
     /// La boîte maximale d'un GABARIT — un cartouche (« Depuis le 12 mai »)
     /// est plus large que haut, et ne doit pas être écrasé dans un carré.
     /// Proportionnelle au côté, comme celle de `MessageStickerArtwork`.
@@ -57,11 +70,34 @@ struct BubbleSticker: View, Equatable {
     /// mesurable, et pour qu'aucune seconde surface n'en réécrive une version
     /// qui divergerait au premier ajustement.
     nonisolated enum RenderSource: Equatable {
+        /// **Un sticker par sa RÉFÉRENCE** (#23147) : item de pack, sticker de
+        /// bibliothèque ou média de fournisseur, dessiné par `StickerRefView`.
+        /// Il passe avant tout autre chemin ; un message hérité n'en a pas. Un
+        /// EMOJI par référence garde le glyphe d'hier (`.emoji`, 118 pt, taille
+        /// dynamique) : `MessageSticker.emoji(_:)` pose une référence sur chaque
+        /// sticker emoji envoyé, et sa taille ne change pas.
+        case reference(StickerReference)
+        /// Deux moitiés réunies (#22858) : le film du sticker ENTIER. Tant
+        /// qu'il n'est pas sur l'appareil, les deux moitiés côte à côte.
+        case fusion(templateId: String, halves: BubbleContent.Sticker.Fusion, ownPicture: BubbleContent.Sticker.Picture?)
         /// Un sticker Mee ou Meo dont ce binaire embarque le FILM (#9053).
         case mee(id: String)
         /// Un Instant (#9069) : son film, et le texte saisi redessiné dessus.
         case meeInstant(id: String)
+        /// Un sticker vivant (#23432) : redessiné avec ce qu'il écrit ; une
+        /// horloge y bat à l'heure de l'expéditeur tant qu'elle est à l'écran.
+        case vivant(id: String)
         case template(id: String)
+        /// Un sticker qui peut avoir un FILM : l'image d'abord, puis son film
+        /// quand il est sur l'appareil. Sans image, l'emoji de repli tient la
+        /// place en attendant.
+        ///
+        /// Trois stickers s'y dessinent : un sticker du catalogue Meeshy
+        /// (`cat.<dossier>.<nom>`, #22856) ; un sticker de pack de créateur
+        /// (`pack.<slug>.<clé>`, #22862), dont le film est annoncé par son
+        /// pack ; et le sticker ENTIER d'une fusion de créateur, dont l'image
+        /// vient de la table des combinaisons.
+        case filmed(templateId: String, picture: BubbleContent.Sticker.Picture?)
         case picture(BubbleContent.Sticker.Picture)
         case emoji(String)
 
@@ -69,14 +105,41 @@ struct BubbleSticker: View, Equatable {
             sticker: BubbleContent.Sticker,
             registryKnows: (String) -> Bool
         ) -> RenderSource {
+            if let ref = drawnReference(of: sticker) {
+                return .reference(ref)
+            }
+            if let halves = sticker.fusion, let id = sticker.templateId,
+               StickerCatalogueTemplate(templateId: id) != nil {
+                return .fusion(templateId: id, halves: halves, ownPicture: usablePicture(of: sticker))
+            }
+            // La fusion d'un pack de créateur a une IMAGE, servie avec sa
+            // combinaison : elle se dessine tout de suite, puis laisse la place
+            // à son film si le créateur en a déposé un.
+            if let whole = sticker.fusion?.whole, !whole.fileUrl.isEmpty,
+               let id = sticker.templateId, StickerPackTemplateID.parse(id) != nil {
+                return .filmed(templateId: id, picture: whole)
+            }
             if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) {
                 return .mee(id: mee.id)
             }
             if let instant = MeeInstantCatalog.instant(forTemplateID: sticker.templateId) {
                 return .meeInstant(id: instant.id)
             }
+            if let vivant = StickerVivant.of(templateId: sticker.templateId) {
+                return .vivant(id: vivant.id)
+            }
             if let id = sticker.templateId, !id.isEmpty, registryKnows(id) {
                 return .template(id: id)
+            }
+            if let id = sticker.templateId, StickerCatalogueTemplate(templateId: id) != nil {
+                return .filmed(templateId: id, picture: usablePicture(of: sticker))
+            }
+            // Un sticker de pack de créateur garde son image jointe : sans elle
+            // il suit le chemin ordinaire. Une fusion que ce binaire ne sait
+            // pas montrer n'emprunte pas le film d'un autre sticker.
+            if sticker.fusion == nil, let id = sticker.templateId, StickerPackTemplateID.parse(id) != nil,
+               let picture = usablePicture(of: sticker) {
+                return .filmed(templateId: id, picture: picture)
             }
             // Un sticker EMOJI (sans gabarit) se rend en glyphe natif, jamais
             // par son PNG : le glyphe est net à toute échelle et suit Dynamic
@@ -84,10 +147,23 @@ struct BubbleSticker: View, Equatable {
             if sticker.templateId == nil, let emoji = sticker.emoji, !emoji.isEmpty {
                 return .emoji(emoji)
             }
-            if let picture = sticker.picture, !picture.fileUrl.isEmpty {
+            if let picture = usablePicture(of: sticker) {
                 return .picture(picture)
             }
             return .emoji(fallbackEmoji(for: sticker))
+        }
+
+        /// La référence que `StickerRefView` dessine : toute sauf un emoji, qui garde son glyphe.
+        static func drawnReference(of sticker: BubbleContent.Sticker) -> StickerReference? {
+            guard let ref = sticker.ref else { return nil }
+            if case .emoji = ref { return nil }
+            return ref
+        }
+
+        /// Le PNG joint, s'il a une adresse : une image sans adresse ne se charge pas.
+        static func usablePicture(of sticker: BubbleContent.Sticker) -> BubbleContent.Sticker.Picture? {
+            guard let picture = sticker.picture, !picture.fileUrl.isEmpty else { return nil }
+            return picture
         }
 
         /// L'emoji servi quand ni le gabarit ni le PNG ne peuvent l'être : celui
@@ -138,10 +214,35 @@ struct BubbleSticker: View, Equatable {
     /// « nom du gabarit + valeurs des emplacements, ou l'emoji ». Deux
     /// écritures d'une règle de parole divergent au premier gabarit ajouté.
     static func accessibilityLabel(for sticker: BubbleContent.Sticker) -> String {
+        if let ref = RenderSource.drawnReference(of: sticker) {
+            let drawing = referenceAccessibilityLabel(ref)
+            guard let signature = sticker.fusion?.signature else { return drawing }
+            return "\(drawing), \(signature)"
+        }
         if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) {
             return mee.title
         }
-        return StoryStickerAccessibility.description(for: storyProjection(of: sticker))
+        let drawing = StoryStickerAccessibility.description(for: storyProjection(of: sticker))
+        // Une fusion se dit avec ses deux auteurs : c'est ce qui la distingue
+        // d'un sticker que quelqu'un aurait envoyé seul.
+        guard let signature = sticker.fusion?.signature else { return drawing }
+        return "\(drawing), \(signature)"
+    }
+
+    /// Ce que VoiceOver dit d'un sticker par référence (#23147) : son texte
+    /// alternatif — l'emoji de repli, le titre d'un média de fournisseur — puis
+    /// les textes de ses zones, dans l'ordre de leurs clés. Jamais un vide : la
+    /// feuille ne se tait pas.
+    nonisolated static func referenceAccessibilityLabel(_ ref: StickerReference) -> String {
+        let fallback = StickerRefFallback.of(ref)
+        let slots: [String]
+        if case .pack(let pack) = ref {
+            slots = pack.slots.keys.sorted().compactMap { pack.slots[$0] }
+        } else {
+            slots = []
+        }
+        let parts = ([fallback.alt ?? fallback.title ?? ""] + slots).filter { !$0.isEmpty }
+        return parts.isEmpty ? StorySticker.imageFallbackEmoji : parts.joined(separator: ", ")
     }
 
     /// Le sticker de conversation vu comme un objet de scène — position et
@@ -230,7 +331,12 @@ struct BubbleSticker: View, Equatable {
     @StateObject private var blurController = BubbleBlurRevealController()
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    @Environment(\.bubbleContainerWidth) private var containerWidth
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
+    private var displaySide: CGFloat {
+        Self.displaySide(fused: sticker.fusion != nil, containerWidth: containerWidth)
+    }
 
     /// La règle unique — jamais réécrite ici.
     private var isVeiled: Bool { protection.requiresVeil && !blurController.isRevealed }
@@ -252,6 +358,13 @@ struct BubbleSticker: View, Equatable {
             MessageProtectionChrome(descriptor: protection, isDark: isDark)
                 .equatable()
 
+            // Une fusion est signée de ses deux auteurs, au-dessus d'elle : le
+            // strip de réactions garde le bas pour lui. Sous le voile, la
+            // signature se tait avec le sticker : elle en dit les auteurs.
+            if !isVeiled, let signature = sticker.fusion?.signature {
+                StickerFusionSignature(text: signature)
+            }
+
             HStack(alignment: .bottom, spacing: 6) {
                 // **Le dessin est l'ATOME PARTAGÉ**, pas une copie locale.
                 // Focal, Script et Rivière montent le même
@@ -260,7 +373,7 @@ struct BubbleSticker: View, Equatable {
                 // ne peuvent plus diverger d'une surface à l'autre. Reduce
                 // Motion est honoré DANS l'atome — la bulle n'a plus à le lire.
                 ZStack {
-                    MessageStickerArtwork(sticker: sticker, side: Self.side)
+                    MessageStickerArtwork(sticker: sticker, side: displaySide)
                         // Les effets du message se posent sur le sticker lui-même,
                         // jamais sur la rangée — même doctrine que la bulle.
                         .messageEffects(effects)
@@ -305,7 +418,6 @@ struct BubbleSticker: View, Equatable {
     /// Même geste, même contrat qu'en bulle standard : le toucher est le
     /// CONSENTEMENT, et c'est lui qui appelle le canal de consommation.
     private func revealVeiledSticker() {
-        HapticFeedback.medium()
         blurController.requestReveal(
             request: BubbleBlurRevealLifecycle.RevealRequest(
                 messageId: messageId,

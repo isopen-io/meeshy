@@ -25,6 +25,9 @@ struct StoryCommentsOverlayView: View {
     /// de la liste pour que les commentaires/réactions restent visibles tout en
     /// indiquant que la story n'est plus accessible.
     var isStoryExpired: Bool = false
+    /// L'id de la story — le post auquel s'adresse la transcription d'une
+    /// voix de commentaire (#24200).
+    var storyId: String? = nil
 
     /// Commentaire ciblé par une notification : premier scroll de la liste
     /// dirigé sur lui (repli : parent de thread) au lieu du dernier commentaire.
@@ -118,7 +121,7 @@ struct StoryCommentsOverlayView: View {
             commentsList(topLevel)
                 // Les médias de TOUS les commentaires de la story (racines +
                 // réponses dépliées) se feuillettent ensemble en plein écran.
-                .commentMediaGallery(topLevel: topLevel, replies: storyCommentRepliesMap)
+                .commentMediaGallery(topLevel: topLevel, replies: storyCommentRepliesMap, postId: storyId)
                 .frame(maxHeight: zone.maxHeight)
                 // Bord supérieur RÉEL de la zone défilante, remonté au viewer :
                 // c'est lui qui sépare « geste né dans la liste » (au scroll) de

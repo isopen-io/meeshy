@@ -50,11 +50,13 @@ export const NOTIFICATIONS_PANEL_SETTINGS: readonly string[] = [
 export const PRIVACY_PANEL_SETTINGS: readonly string[] = [
   'showOnlineStatus',
   'notifyContactsOnReturn',
+  'attachCityToPublications',
   'showLastSeen',
   'showReadReceipts',
   'showTypingIndicator',
   'hideProfileFromSearch',
   'acceptCallsFromNonContacts',
+  'hideIPAddress',
   'allowAnalytics',
   'publisher-show-owner',
 ];

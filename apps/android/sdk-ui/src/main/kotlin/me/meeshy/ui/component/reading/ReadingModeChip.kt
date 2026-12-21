@@ -15,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
@@ -69,11 +72,25 @@ public fun ReadingModeChip(
 ) {
     val haptic = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
+    // #21928 — le libellé change dans l'image du toucher : la bascule du fil (toute la liste à recomposer)
+    // part l'image suivante, puis le libellé rend la main au mode servi (retour arrière si le fil refuse).
+    var pending by remember { mutableStateOf<ConversationReadingMode?>(null) }
+    val scope = rememberCoroutineScope()
     val labelColor = if (MeeshyTheme.isDark) Color.White else MeeshyTheme.tokens.textPrimary
-    val title = readingModeTitle(mode)
+    val title = readingModeTitle(pending ?: mode)
     val cycle: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        if (nextInCycle != null) onSelect(nextInCycle) else menuOpen = true
+        if (nextInCycle != null) {
+            pending = nextInCycle
+            scope.launch {
+                withFrameNanos { }
+                onSelect(nextInCycle)
+                withFrameNanos { }
+                pending = null
+            }
+        } else {
+            menuOpen = true
+        }
     }
     val openMenu: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

@@ -6,14 +6,30 @@ import MeeshySDK
 /// façades statiques qui y délèguent — appelants et témoins inchangés.
 enum CommentSheetRules {
 
-    /// Asks the translation of a comment in the reader's request language —
-    /// the one send site for the sheet and the post detail (#13133).
-    static func requestTranslation(postId: String, commentId: String) {
-        let lang = FeedComment.translationRequestLanguage(
+    /// Asks the translation of a comment — in the language picked in its
+    /// translation sheet (#24936), else the reader's request language. The one
+    /// send site for the sheet, the post detail and the story viewer (#13133).
+    static func requestTranslation(postId: String, commentId: String, targetLanguage: String? = nil) {
+        let lang = targetLanguage ?? FeedComment.translationRequestLanguage(
             readerLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
         Task {
             try? await PostService.shared.requestCommentTranslation(
                 postId: postId, commentId: commentId, targetLanguage: lang)
+        }
+    }
+
+    /// The request a comment row's translation sheet sends, or `nil` when the
+    /// host has no publication to send it to.
+    static func translationRequester(postId: String?, commentId: String) -> ((String) -> Void)? {
+        postId.map { postId in { requestTranslation(postId: postId, commentId: commentId, targetLanguage: $0) } }
+    }
+
+    /// Asks the transcription of a comment's voice (#24200) — the one send
+    /// site for every comment host. The text and its translated tracks come
+    /// back through `comment:media-updated`.
+    static func requestVoiceTranscription(postId: String, commentId: String) {
+        Task {
+            try? await PostService.shared.requestCommentVoiceTranscription(postId: postId, commentId: commentId)
         }
     }
 

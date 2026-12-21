@@ -34,15 +34,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   errorResponseSchema: { type: 'object', properties: { success: { type: 'boolean' } } },
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CATEGORY_CREATED: 'category:created',
-    CATEGORY_UPDATED: 'category:updated',
-    CATEGORY_DELETED: 'category:deleted',
-    CATEGORIES_REORDERED: 'categories:reordered',
-  },
-}));
-
 // Mock sub-routes to avoid complex dependency chains
 jest.mock('../../../../routes/me/preferences', () => ({
   userPreferencesRoutes: jest.fn(async () => {}),

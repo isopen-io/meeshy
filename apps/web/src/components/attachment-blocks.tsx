@@ -32,8 +32,8 @@ import {
   KARAOKE_TONE_MS,
   karaokeTone,
   segmentSeekTarget,
-  type KaraokeTone,
 } from '@/lib/view/transcript-karaoke';
+import { KARAOKE_STYLE } from '@/lib/view/karaoke-style';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
 import { transcriptionOffered } from '@/lib/view/audio-on-demand';
@@ -54,6 +54,7 @@ import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
+import { PieceTransfer } from './transfer-badge';
 
 /**
  * LES WIDGETS DE MÉDIA DU FIL (#5805, redécoupé #6221 « la grille de
@@ -97,31 +98,6 @@ const VOICE_TIME_DATA = { 'data-voice-time': '' } as const;
 
 /** [0..1] → pourcentage arrondi au DIXIÈME — `MediaConsumptionProgressBar.swift:23-41`. */
 const consumptionPercentOf = (fraction: number): number => Math.round(fraction * 1000) / 10;
-
-/**
- * LE PASSAGE PRONONCÉ, GRAS ET À L'ENCRE PRIMAIRE (#7911) — miroir de
- * `inlineSegmentColor` (`AudioPlayerView+Transcription.swift:562`) : l'actif
- * ressort en gras et en couleur de marque sur un voile léger, les passés
- * restent pleins, les suivants gardent l'opacité de la transcription.
- *
- * L'encre SUIT LE FOND : `--color-karaoke-ink` vaut indigo-600 en clair,
- * indigo-300 en sombre (`app.css`), et BLANC dans la bulle envoyée, peinte en
- * indigo-500 (`bubble.tsx`) — l'indigo y disparaîtrait sur lui-même. Le voile
- * se dérive de l'encre, jamais d'une seconde couleur.
- */
-const KARAOKE_STYLE: Readonly<Record<KaraokeTone, Readonly<Record<string, string | number>>>> = {
-  idle: { opacity: TRANSCRIPT_TEXT_OPACITY },
-  upcoming: { opacity: TRANSCRIPT_TEXT_OPACITY },
-  past: { opacity: 1 },
-  active: {
-    opacity: 1,
-    fontWeight: 700,
-    color: 'var(--color-karaoke-ink)',
-    backgroundColor: 'color-mix(in srgb, var(--color-karaoke-ink) 14%, transparent)',
-    boxDecorationBreak: 'clone',
-    WebkitBoxDecorationBreak: 'clone',
-  },
-};
 
 function VoiceAttachment({
   attachment: received,
@@ -447,6 +423,8 @@ function VoiceAttachment({
           <AudioRemainingCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} restingFraction={restingFraction} data={VOICE_TIME_DATA} className="flex h-11 items-center" />
         ) : null}
         <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
+        {/* LE TRANSFERT SE LIT SUR LE LECTEUR (#25141) — envoi ou enregistrement de CETTE piste. */}
+        <PieceTransfer attachmentId={attachment.id} placement="inline" />
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
@@ -565,6 +543,7 @@ function FileAttachmentRow({
         {badge}
       </span>
       <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
+      <PieceTransfer attachmentId={attachment.id} placement="inline" />
       {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
     </a>
   );
@@ -657,6 +636,7 @@ export function Attachments({
           languages={languages}
           fallbackLanguage={fallbackLanguage}
           onOpen={setOpenIndex}
+          isMine={isMine}
           {...(displayLanguage !== undefined ? { displayLanguage } : {})}
         />
       ) : null}

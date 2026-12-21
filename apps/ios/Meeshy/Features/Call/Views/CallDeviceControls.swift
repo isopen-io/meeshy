@@ -141,7 +141,6 @@ private struct CallPressLabel<Content: View>: View {
             .environment(\.callButtonIsPressed, isPressed)
             .scaleEffect(CallPressFeedback.scale(isPressed: isPressed, reduceMotion: reduceMotion, glassPressesItself: glassPressesItself))
             .animation(CallPressFeedback.animation(isPressed: isPressed, reduceMotion: reduceMotion), value: isPressed)
-            .modifier(CallPressHaptic(isPressed: isPressed))
             .adaptiveOnChange(of: isPressed) { _, pressed in
                 reportInteraction?(pressed ? .touchBegan : .touchEnded)
             }
@@ -149,21 +148,6 @@ private struct CallPressLabel<Content: View>: View {
                 guard isPressed else { return }
                 reportInteraction?(.touchEnded)
             }
-    }
-}
-
-/// Un léger choc au doigt posé (iOS 17+) ; l'action garde son propre retour
-/// au relâchement.
-private struct CallPressHaptic: ViewModifier {
-    let isPressed: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.sensoryFeedback(.impact(weight: .light), trigger: isPressed) { _, pressed in pressed }
-        } else {
-            content
-        }
     }
 }
 
@@ -330,7 +314,6 @@ final class CallAudioRoutePickerLauncher {
     nonisolated deinit {}
 
     func open() {
-        HapticFeedback.light()
         picker.subviews
             .compactMap { $0 as? UIButton }
             .first?

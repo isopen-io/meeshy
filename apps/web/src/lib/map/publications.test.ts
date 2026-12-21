@@ -21,6 +21,8 @@ import {
   zonePublications,
   viewRadiusKm,
   type MapPublication,
+  originZones,
+  placePublications,
 } from './publications';
 
 /**
@@ -34,6 +36,8 @@ const publication = (id: string, latitude: number, longitude: number, kind: MapP
   point: { latitude, longitude },
   distanceMeters: null,
   post: { id, type: kind, createdAt: '2026-12-01T00:00:00.000Z' },
+  geoSource: 'PLACE',
+  originCity: null,
 });
 
 describe('quand les épingles de publication se montrent', () => {
@@ -159,8 +163,8 @@ describe('le dégradé diffus d’une zone', () => {
     expect(peak).toBe(10);
     const full = densityPaint(cells[0]!, peak)!;
     const half = densityPaint(cells[1]!, peak)!;
-    expect(full).toEqual({ kind: 'typed', shares: { POST: 1, REEL: 0, STORY: 0 }, intensity: 1 });
-    expect(half).toEqual({ kind: 'typed', shares: { POST: 0.5, REEL: 0.5, STORY: 0 }, intensity: 0.4 });
+    expect(full).toEqual({ kind: 'typed', shares: { POST: 1, REEL: 0, STORY: 0, STATUS: 0 }, intensity: 1 });
+    expect(half).toEqual({ kind: 'typed', shares: { POST: 0.5, REEL: 0.5, STORY: 0, STATUS: 0 }, intensity: 0.4 });
     expect(densityHaloBackground(full)).toContain('var(--map-publication-post)');
     expect(densityHaloBackground(half)).toContain('var(--map-publication-reel)');
     expect(densityHaloBackground(full)).toMatch(/^radial-gradient\(closest-side, /);
@@ -180,6 +184,20 @@ describe('la liste des publications du cadre', () => {
     expect(publicationHref(publication('b', 0, 0, 'STORY'))).toBe('/story/b');
     expect(publicationHref(publication('c', 0, 0, 'POST'))).toBe('/post/c');
   });
+
+  test('une humeur s’ouvre à son adresse, et se compte dans la nappe comme un type de plus (#24047)', () => {
+    expect(publicationHref(publication('d', 0, 0, 'STATUS'))).toBe('/mood/d');
+    const cell = { cellLat: 0, cellLng: 0, count: 4, byType: { POST: 1, REEL: 0, STORY: 0, STATUS: 3 } };
+    expect(densityPeak([cell])).toBe(4);
+    expect(densityPaint(cell, 4, new Set(['STATUS'] as const))).toMatchObject({ kind: 'typed', shares: { STATUS: 1 } });
+    expect(zonePins([cell], new Set(['POST'] as const))[0]?.count).toBe(1);
+  });
+
+  test('une cellule d’une passerelle d’avant, sans compte d’humeurs : rien ne s’invente', () => {
+    const cell = { cellLat: 0, cellLng: 0, count: 4, byType: { POST: 1, REEL: 0, STORY: 0 } };
+    expect(densityPeak([cell])).toBe(1);
+    expect(densityPaint(cell, 1, new Set(['STATUS'] as const))).toBeNull();
+  });
 });
 
 describe('la distance d’une ligne', () => {
@@ -187,5 +205,22 @@ describe('la distance d’une ligne', () => {
     expect(formatDistance('en', 114)).toBe('110 m');
     expect(formatDistance('en', 2_340)).toBe('2.3 km');
     expect(formatDistance('en', 23_400)).toBe('23 km');
+  });
+});
+
+describe('le LIEU et la VILLE d’origine (spec 2026-12-06)', () => {
+  const origin = (id: string, latitude: number, longitude: number, city: string | null): MapPublication => ({ ...publication(id, latitude, longitude), geoSource: 'ORIGIN', originCity: city });
+
+  test('les épingles précises ne portent que les publications plantées à leur lieu', () => {
+    const items = [publication('p1', 48.85, 2.35), origin('o1', 48.9, 2.3, 'Courbevoie')];
+    expect(placePublications(items).map((item) => item.id)).toEqual(['p1']);
+  });
+
+  test('les publications d’une même ville se regroupent en UNE zone, libellée par sa ville', () => {
+    const zones = originZones([origin('o1', 48.9, 2.3, null), publication('p1', 48.85, 2.35), origin('o2', 48.9, 2.3, 'Courbevoie'), origin('o3', 45.8, 4.8, 'Lyon')]);
+    expect(zones.map((zone) => [zone.city, zone.publications.map((item) => item.id)])).toEqual([
+      ['Courbevoie', ['o1', 'o2']],
+      ['Lyon', ['o3']],
+    ]);
   });
 });

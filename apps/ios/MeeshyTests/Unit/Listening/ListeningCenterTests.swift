@@ -213,10 +213,13 @@ final class ListeningCenterTests: XCTestCase {
         XCTAssertEqual(band?.glyph, "🎬")
     }
 
-    func test_theBand_isNotLaidOnASmallAvatar() {
-        XCTAssertFalse(AvatarListeningBand.isShown(avatarSize: 32))
-        XCTAssertTrue(AvatarListeningBand.isShown(avatarSize: AvatarContext.conversationHeaderExpanded.size))
-        XCTAssertTrue(AvatarListeningBand.isShown(avatarSize: AvatarContext.profileSheet.size))
+    /// Sous le seuil de la loi des badges d'avatar (40 pt), l'orbite ne se dessine pas : l'écoute reste dite.
+    func test_theOrbit_isNotDrawnOnASmallAvatar() {
+        XCTAssertFalse(AvatarListeningOverlay.paints(userId: "u1", avatarSize: 32))
+        XCTAssertFalse(AvatarBadgeLayout(footprint: 32).drawsOrbit)
+        XCTAssertTrue(AvatarListeningOverlay.mounts(userId: "u1"))
+        XCTAssertTrue(AvatarListeningOverlay.paints(userId: "u1", avatarSize: AvatarContext.conversationHeaderExpanded.size))
+        XCTAssertTrue(AvatarListeningOverlay.paints(userId: "u1", avatarSize: AvatarContext.profileSheet.size))
     }
 
     /// Le SDK parcourt `band(for:).values` depuis une tâche hors du MainActor : la demande remonte le flux et y exécute
@@ -305,8 +308,9 @@ final class ConversationRowListeningWiringTests: XCTestCase {
     func test_header_paintsListening_throughTheSameGate_asTheListAndTheSheet() throws {
         let band = try code("apps/ios/Meeshy/Features/Listening/ListeningBand.swift")
         let header = try XCTUnwrap(band.range(of: "struct HeaderPeerListening").map { String(band[$0.lowerBound...]) })
-        XCTAssertTrue(header.contains("AvatarListeningOverlay.paints(userId: userId, avatarSize: avatarSize)"),
-                      "l'en-tête passe par la porte unique : sous 40 pt, plus de pastille, donc rien ne se pose (#17084)")
+        XCTAssertTrue(header.contains("AvatarListeningOverlay.mounts(userId: userId)"),
+                      "l'en-tête passe par la porte unique : l'écoute se monte pour une personne connue, et sous 40 pt "
+                          + "l'orbite ne se dessine pas mais se dit (#17084, #22622)")
     }
 
     func test_bothHeaderForms_carryTheBand() {
@@ -315,8 +319,8 @@ final class ConversationRowListeningWiringTests: XCTestCase {
     }
 
     func test_bothListForms_carryTheBand() {
-        XCTAssertTrue(AvatarListeningBand.isShown(avatarSize: ConversationRowAvatar.Style.classic.context.size))
-        XCTAssertTrue(AvatarListeningBand.isShown(avatarSize: ConversationRowAvatar.Style.lentille.context.size))
+        XCTAssertTrue(AvatarListeningOverlay.paints(userId: "u1", avatarSize: ConversationRowAvatar.Style.classic.context.size))
+        XCTAssertTrue(AvatarListeningOverlay.paints(userId: "u1", avatarSize: ConversationRowAvatar.Style.lentille.context.size))
     }
 }
 

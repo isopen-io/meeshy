@@ -42,8 +42,11 @@
  *    personne qu'un autre a retirée, et n'en efface plus une qu'un autre a ajoutée.
  */
 import { z } from 'zod';
+import type { LocationKnownItem } from './location-ask.js';
 
 import {
+  SHARED_LOCATION_ARRIVAL_DISTANCE_MAX_METERS,
+  SHARED_LOCATION_ARRIVAL_ETA_MAX_SECONDS,
   SHARED_LOCATION_DURATIONS_MINUTES,
   SHARED_LOCATION_PRECISIONS,
   SHARED_LOCATION_REQUEST_KINDS,
@@ -70,6 +73,17 @@ export const sharedLocationPositionSchema = z
     accuracy: z.number().nonnegative().max(100_000).optional(),
     /** ADDITIF (#19887) : un serveur antérieur refuse la clé, le client renvoie alors sans elle. */
     motion: z.enum(SHARED_LOCATION_MOTIONS).optional(),
+    /**
+     * « Jusqu'à l'arrivée » (#24706) : ce que l'appareil a calculé vers SA destination, qui ne voyage jamais.
+     * ADDITIF : un serveur antérieur refuse la clé (`INVALID`) ; le client ne l'envoie que sur `acceptsArrival`.
+     */
+    arrival: z
+      .object({
+        etaSeconds: z.number().int().nonnegative().max(SHARED_LOCATION_ARRIVAL_ETA_MAX_SECONDS),
+        remainingMeters: z.number().int().nonnegative().max(SHARED_LOCATION_ARRIVAL_DISTANCE_MAX_METERS),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type SharedLocationPosition = z.infer<typeof sharedLocationPositionSchema>;
@@ -176,9 +190,35 @@ export type SharedLocationChangedEventData = {
   readonly startedAt?: string;
   /** Le mouvement (#19887), à la précision exacte seulement. ADDITIF : absent ⇒ rien d'affiché. */
   readonly motion?: SharedLocationMotion;
+  /**
+   * « Jusqu'à l'arrivée » (#24706), à la précision exacte seulement : à un lecteur flouté, une heure qui bouge
+   * à chaque pas dirait le rythme que la maille cache. `arrivesAt` est daté (la minute entamée compte),
+   * `remainingMeters` arrondi à 10 m. ADDITIF : absent ⇒ rien d'affiché.
+   */
+  readonly arrival?: SharedLocationServedArrival;
 };
 
-export type SharedLocationEndedEventData = { readonly userId: string };
+export type SharedLocationServedArrival = { readonly arrivesAt: string; readonly remainingMeters: number };
+
+/**
+ * `reason` (#24976), ADDITIF : `stopped` quand l'émetteur a ARRÊTÉ son partage — l'appareil du
+ * lecteur garde alors son dernier point sur la carte, le temps de son cache local. Absent (retrait,
+ * fantôme, baisse de cercle, blocage) : le lecteur ne garde rien. Un ancien client l'ignore.
+ */
+export type SharedLocationEndReason = 'stopped';
+
+export type SharedLocationEndedEventData = { readonly userId: string; readonly reason?: SharedLocationEndReason };
+
+/**
+ * L'oubli (#24979) : le lecteur efface ce qu'il tient de `userId` daté de `at` ou avant — le
+ * direct, la trace d'un partage arrêté, la réponse « Tu es où ? ». Seul un partage servi APRÈS
+ * le fait revenir. Le rattrapage (`GET /relations/locations?include=forgotten`) rend les oublis
+ * des 7 derniers jours, pour l'appareil hors ligne au moment du geste.
+ */
+export type SharedLocationForgottenEventData = { readonly userId: string; readonly at: string };
+
+/** Ce que l'appareil d'un lecteur garde au plus d'une position connue, et la durée d'un oubli au rattrapage. */
+export const SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS = 7 * 24 * 60 * 60;
 
 /**
  * Le dernier point d'un Sang qui m'a consenti sa position continue (#19202), tel que
@@ -209,6 +249,14 @@ export type SharedLocationSnapshot = {
   readonly items: readonly SharedLocationChangedEventData[];
   readonly blood?: readonly SharedLocationBloodItem[];
   readonly ended?: readonly SharedLocationEndedItem[];
+  /** La dernière position connue que « Tu es où ? » a laissée (#23174), sur `include=known` seulement. */
+  readonly known?: readonly LocationKnownItem[];
+  /**
+   * Les oublis des sept derniers jours (#24979), sur `include=forgotten` seulement : le lecteur
+   * efface la trace et la réponse « Tu es où ? » de `userId` datées de `at` ou avant. Jamais les
+   * partages de `items`, servis par la loi d'aujourd'hui.
+   */
+  readonly forgotten?: readonly SharedLocationForgottenEventData[];
 };
 
 /** `location:share-own-changed` : sans charge — l'appareil relit son partage. */
@@ -251,6 +299,11 @@ export type SharedLocationOwnSnapshot = {
    * serveur antérieur, le client garde « Ouvrir les réglages » seul.
    */
   readonly acceptsManualSource?: boolean;
+  /**
+   * La passerelle accepte-t-elle `position.arrival` (#24706) ? ADDITIF : absent d'un serveur antérieur, le client
+   * partage sans l'heure d'arrivée, comme avant.
+   */
+  readonly acceptsArrival?: boolean;
   /**
    * La passerelle accepte-t-elle `expectedStartedAt` au démarrage (#20249) ? ADDITIF : absent d'un serveur
    * antérieur, le client démarre sans la clé, comme avant.

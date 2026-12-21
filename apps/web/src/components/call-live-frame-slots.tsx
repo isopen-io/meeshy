@@ -19,7 +19,7 @@ import type { FrameStudioLoader } from './use-montage-frames';
  * chose à montrer. L'écran d'appel n'y gagne que trois lignes.
  */
 
-const loadLayer = () => import('./call-live-frame-layer');
+const loadLayer = () => import('./call-screen-relay').then((relay) => relay.loadLiveFrameLayer());
 
 const Status = lazy(() =>
   loadLayer().then((module) => ({

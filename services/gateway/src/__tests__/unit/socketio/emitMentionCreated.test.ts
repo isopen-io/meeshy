@@ -7,17 +7,18 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import { emitMentionCreated } from '../../../socketio/emitMentionCreated';
+import { namedMentionMembers } from '../../helpers/named-mention-members';
 
 /**
- * La porte des destinataires NOMMÉS (#20897) ne retient personne ici : aucune
- * ligne de participation ne remonte, donc aucun lien ni aucune demande en
- * attente ne décide — le régime de la portée `directory`, voulu et gelé par son
- * propre témoin (`emitMentionCreated.recipients.test.ts`). Les attentes de ce
+ * La porte des destinataires NOMMÉS (#20897, #24377) ne retient personne ici :
+ * chaque nommé est un participant vivant (`namedMentionMembers`), sans lien ni
+ * demande en attente. Ses propres témoins sont dans
+ * `emitMentionCreated.recipients.test.ts`. Les attentes de ce
  * fichier portent sur les gardes qui PRÉCÈDENT cette porte, et elles sont
  * inchangées.
  */
 const noParticipants = () => ({
-  participant: { findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => [] as never[]) },
+  participant: { findMany: jest.fn(async (args: { where: unknown; select: unknown }) => namedMentionMembers(args) as never[]) },
   conversationShareLink: { findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => [] as never[]) },
 });
 

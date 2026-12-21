@@ -1,6 +1,5 @@
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
-
-import { DECORATIVE_EFFECTS } from '@/lib/effects';
+import { withTextScaleStep } from '@meeshy/shared/types/message-text-scale';
 
 /**
  * LA LOI DE PROTECTION D'UN MESSAGE À L'ENVOI (#6175) — miroir de la
@@ -28,6 +27,10 @@ export type ComposeProtection = {
    * loi à partir des trois champs ci-dessus (§1.2 point 3 de la
    * spécification #6175 : une seule porte pour chaque fait). */
   readonly effectFlags?: number;
+  /** Le palier de taille du texte (#23153, −2 à +4, la loi `message-text-scale` partagée) — ni un effet, ni une
+   * protection : il décrit CE message, part SEUL s'il le faut, et ne colore pas la barre. Rangé sur les bits 20 à 22
+   * de `effectFlags` par `protectionFieldsOf`, absent ou 0 = la taille du lecteur. */
+  readonly textScaleStep?: number;
 };
 
 /** Aucune protection choisie — identité STABLE pour les appelants qui
@@ -107,7 +110,7 @@ export function protectionFieldsOf(protection: ComposeProtection): ProtectionFie
   // gagne — second verrou derrière `toggledVeil`, miroir
   // `MessageProtectionIntent.init` (SDK iOS).
   const blurred = protection.blurred === true && protection.viewOnce !== true;
-  let flags = protection.effectFlags ?? 0;
+  let flags = withTextScaleStep(protection.effectFlags ?? 0, protection.textScaleStep ?? 0);
   if (blurred) flags |= MESSAGE_EFFECT_FLAGS.BLURRED;
   if (protection.ephemeralSeconds !== undefined) flags |= MESSAGE_EFFECT_FLAGS.EPHEMERAL;
   const afterRead = isAfterReadChoice(protection.ephemeralSeconds);
@@ -144,6 +147,16 @@ export function composerAccentOf(protection: ComposeProtection): ComposerAccentS
 }
 
 /**
+ * UNE COMPOSITION PROTÉGÉE (#24425) — éphémère, vue unique ou flou : ce qui en
+ * part ne se range sur aucun disque. Lue sur l'accent, jamais recomposée : un
+ * effet décoratif ne protège rien.
+ */
+export function isProtectedComposition(protection: ComposeProtection): boolean {
+  const accent = composerAccentOf(protection);
+  return accent !== null && accent !== 'effects';
+}
+
+/**
  * LA BASCULE D'UN VOILE (#7667) — « le message ne peut pas être flou et vue
  * unique » : armer l'un éteint l'autre, désarmer ne touche qu'à lui. Miroir
  * `ComposerProtection.togglingVeil` (iOS).
@@ -170,16 +183,6 @@ export function toggledVeil(veil: 'blurred' | 'viewOnce', state: VeilState): Vei
  * n'est donnée, ou sous 80 % — miroir `UniversalComposerBar+Toolbar.swift:71-79`.
  */
 export type CharacterCounter = { readonly text: string; readonly overflow: boolean };
-
-/** Le NOMBRE d'effets décoratifs actifs — la capsule de la rangée haute
- * l'affiche, jamais un booléen (miroir `effectsToggleButton`,
- * `+Toolbar.swift`, `nonzeroBitCount`). Compte depuis `DECORATIVE_EFFECTS`
- * (`lib/effects.ts`) — le SITE UNIQUE des dix bits décoratifs, aussi lu par
- * `effects-sheet.tsx` (le choix) et par le rendu du fil (`message-blocks.tsx`,
- * revue-correction #6175 défaut majeur 1). */
-export function decorativeEffectCountOf(effectFlags: number): number {
-  return DECORATIVE_EFFECTS.filter((effect) => (effectFlags & effect.flag) !== 0).length;
-}
 
 export function characterCounterOf(input: { readonly text: string; readonly maxLength?: number }): CharacterCounter | null {
   const { text, maxLength } = input;

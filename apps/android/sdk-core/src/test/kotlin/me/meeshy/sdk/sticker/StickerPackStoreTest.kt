@@ -2,6 +2,8 @@ package me.meeshy.sdk.sticker
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.sticker.StickerPackList
 import me.meeshy.sdk.model.sticker.StickerPackSummary
@@ -14,7 +16,11 @@ class StickerPackStoreTest {
         var failMutations: Boolean = false,
         var failList: Boolean = false,
         var shop: List<StickerPackSummary> = emptyList(),
+        var aliases: JsonElement? = null,
     ) : StickerPackApi {
+        override suspend fun aliases(): ApiResponse<JsonElement> =
+            aliases?.let { ApiResponse(success = true, data = it) } ?: throw java.io.IOException("offline")
+
         override suspend fun catalogue(): ApiResponse<StickerPackList> =
             if (failList) throw java.io.IOException("offline") else ApiResponse(success = true, data = StickerPackList(shop))
 
@@ -90,5 +96,33 @@ class StickerPackStoreTest {
         api.failList = true
         store.loadCatalogue()
         assertThat(store.catalogue.value!!.single().author).isEqualTo("Ada")
+    }
+
+    private val table = Json.parseToJsonElement(
+        """{"version":1,"publisher":"meeshy","packs":{"meeshy-fait-main":{"dir":"fait-main","successors":["humour"]}},
+           "items":{"fait-main.combo-fiche-0":"humour/combo-fiche-0","mee.mee-coucou":"mee-emotions/coucou"}}""",
+    )
+
+    @Test
+    fun `un ancien id se résout par la table d'alias servie (#23999)`() = runTest {
+        val store = StickerPackStore(FakeApi(aliases = table))
+        assertThat(store.resolve("mee.mee-coucou")).isNull()
+
+        store.loadAliases()
+
+        assertThat(store.resolve("mee.mee-coucou")).isEqualTo("mee-emotions" to "coucou")
+        assertThat(store.resolve("meeshy-fait-main/combo-fiche-0")).isEqualTo("humour" to "combo-fiche-0")
+        assertThat(store.successorsOf("meeshy-fait-main")).containsExactly("humour")
+    }
+
+    @Test
+    fun `sans réseau la table gardée reste, et sans table un pack n'a que lui-même pour successeur`() = runTest {
+        val api = FakeApi(aliases = table)
+        val store = StickerPackStore(api)
+        assertThat(store.successorsOf("meeshy-fait-main")).containsExactly("meeshy-fait-main")
+        store.loadAliases()
+        api.aliases = null
+        store.loadAliases()
+        assertThat(store.resolve("fait-main.combo-fiche-0")).isEqualTo("humour" to "combo-fiche-0")
     }
 }

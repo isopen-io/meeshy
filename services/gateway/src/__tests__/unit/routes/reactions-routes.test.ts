@@ -99,16 +99,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   errorResponseSchema: {},
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    REACTION_ADDED: 'reaction:added',
-    REACTION_REMOVED: 'reaction:removed',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
-
 // ─── Import SUT after mocks ────────────────────────────────────────────────────
 import reactionRoutes from '../../../routes/reactions';
 import { PARTICIPATION_VIVANTE } from '../../../routes/conversations/utils/access-control';
@@ -395,7 +385,7 @@ describe('reactionRoutes', () => {
       const req = makeRequest({ body: { messageId: MESSAGE_ID, emoji: '👍' } });
       await handler(req, reply);
 
-      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found');
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       expect(reply.statusCode).toBe(404);
     });
 

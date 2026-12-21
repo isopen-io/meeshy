@@ -133,13 +133,21 @@ describe('broadcastMessageMutation', () => {
     expect(emitted.some(
       (e) => reaches(e, 'user:user-B') && e.event === SERVER_EVENTS.CONVERSATION_UPDATED,
     )).toBe(true);
-    // (3) offline replay
+    // (3) offline replay — avec l'ADRESSE que l'émission (1) vient d'employer
+    // (#23892). Elle est assertée ICI, dans le témoin qui vérifie les trois
+    // audiences, parce que c'est le seul endroit où la déclaration et l'adresse
+    // réelle se lisent à dix lignes l'une de l'autre : `['conversation:conv-1',
+    // 'user:user-B']` PORTE la room personnelle, donc `participant-rooms` est
+    // la déclaration juste, et un futur resserrement de (1) ferait tomber ce
+    // témoin-ci avant de faire perdre des messages.
     expect(enqueue).toHaveBeenCalledWith({
       conversationId: 'conv-1',
       actorUserId: 'user-A',
       eventType: 'edited',
       messageId: 'msg-1',
       payload,
+      atRest: undefined,
+      liveAudience: 'participant-rooms',
     });
   });
 

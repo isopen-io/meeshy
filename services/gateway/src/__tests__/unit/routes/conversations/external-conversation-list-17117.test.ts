@@ -40,6 +40,7 @@ jest.mock('../../../../services/MessageReadStatusService', () => ({
 }));
 
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -63,7 +64,7 @@ const matches = (row: Row, where: Where | undefined): boolean =>
   Object.entries(where).every(([key, filter]) => {
     if (key === 'AND') return (Array.isArray(filter) ? filter : [filter]).every((clause) => matches(row, clause as Where));
     if (key === 'OR') return (filter as Where[]).some((clause) => matches(row, clause));
-    if (key === 'NOT') return (Array.isArray(filter) ? filter : [filter]).every((clause) => !matches(row, clause as Where));
+    if (key === 'NOT') return matchesNegation(row, filter, matches);
     if (RELATIONS.has(key)) return true;
     return satisfies(row[key], filter);
   });

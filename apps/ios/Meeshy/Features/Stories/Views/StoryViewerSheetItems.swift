@@ -10,7 +10,15 @@ import MeeshyUI
 struct SharedContentWrapper: Identifiable {
     let id = UUID()
     let subject: ShareSubject
-    var outgoing: ShareableLink? = nil
+    @Indirect var outgoing: ShareableLink? = nil
+    /// La publication que la fiche Meeshy peut ENREGISTRER (#22723) — `nil`
+    /// quand le sujet n'est pas un post ou un réel du fil.
+    @Indirect var savedPost: FeedPost? = nil
+
+    /// « Envoyer » un post ou un réel : la fiche porte aussi de quoi l'enregistrer.
+    static func publication(_ post: FeedPost) -> SharedContentWrapper {
+        SharedContentWrapper(subject: .publication(post), savedPost: post)
+    }
 }
 
 /// **« Partager » une story hors de Meeshy** (#14311) : le lien suivi de

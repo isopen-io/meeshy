@@ -1502,12 +1502,21 @@ class TestUnifiedTTSService:
 
             mock_backend = MagicMock()
             mock_backend.is_initialized = True
-            mock_backend.synthesize = AsyncMock(return_value=str(output_dir / "translated" / "test.wav"))
+            async def backend_writes_its_output(text, language, output_path, **kwargs):
+                Path(output_path).write_bytes(b"RIFF----WAVEfmt ")
+                return output_path
+
+            async def convert_writes_its_output(input_path, target_format):
+                converted = input_path.rsplit(".", 1)[0] + f".{target_format}"
+                os.replace(input_path, converted)
+                return converted
+
+            mock_backend.synthesize = AsyncMock(side_effect=backend_writes_its_output)
             service.model_manager.active_backend = mock_backend
             service.model_manager.active_model = TTSModel.CHATTERBOX  # Set active model
 
             with patch.object(service.synthesizer, '_convert_format', new_callable=AsyncMock) as mock_convert:
-                mock_convert.return_value = str(output_dir / "translated" / "test.mp3")
+                mock_convert.side_effect = convert_writes_its_output
                 with patch.object(service.synthesizer, '_get_duration_ms', new_callable=AsyncMock) as mock_duration:
                     mock_duration.return_value = 2000
 

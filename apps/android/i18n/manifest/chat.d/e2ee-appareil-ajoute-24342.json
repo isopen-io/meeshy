@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "androidName": "chat_security_device_added", "status": "android-only" },
+        { "androidName": "chat_security_device_added_anonymous", "status": "android-only" }
+      ]
+    }
+  }
+}

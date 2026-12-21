@@ -258,12 +258,13 @@ final class ReelSceneRoutingTests: XCTestCase {
     }
 
     /// Le réel part par le MÊME bake qu'une story : la scène 0 du document, son
-    /// de fond compris, sans carte de fin, job clé sur l'id du post, écrit dans Photos.
+    /// de fond compris, carte de fin de l'auteur (#22721), job clé sur l'id du
+    /// post, écrit dans Photos.
     func test_savePost_bakesTheReelSceneWithItsBackgroundSound_likeAStory() async {
         let exporter = ScriptedStoryExporter()
         let photos = StubPhotoSaver()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: photos, toasts: MockFeedbackToast(),
-                                        preferredLanguages: { [] }, intro: { nil })
+                                        preferredLanguages: { [] }, intro: { nil }, authorIntro: { _ in nil })
         let reel = Self.composedReel()
 
         sut.save(post: reel)
@@ -271,7 +272,7 @@ final class ReelSceneRoutingTests: XCTestCase {
         for _ in 0..<200 where sut.progress(for: reel.id) != nil { await Task.yield() }
 
         XCTAssertEqual(exporter.prepareCallCount, 1)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false, "l'œuvre seule, comme une scène de post")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de fin, comme une story (#22721)")
         XCTAssertNil(exporter.lastIntro)
         XCTAssertEqual(exporter.lastSlide?.effects.resolvedBackgroundAudio?.mediaURL,
                        "/api/v1/static/d0bf39b7-cd47-4e70-8f1c-34b2d9b5ee4b.m4a",
@@ -291,7 +292,7 @@ final class ReelSceneRoutingTests: XCTestCase {
         let photos = StubPhotoSaver()
         let joined = JoinedParts()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: photos, toasts: MockFeedbackToast(),
-                                        preferredLanguages: { [] }, intro: { nil },
+                                        preferredLanguages: { [] }, intro: { nil }, authorIntro: { _ in nil },
                                         concatenate: { parts, output in
                                             joined.counts.append(parts.count)
                                             return FileManager.default.createFile(atPath: output.path, contents: Data())
@@ -303,7 +304,7 @@ final class ReelSceneRoutingTests: XCTestCase {
 
         XCTAssertEqual(exporter.prepareCallCount, 2, "chaque scène passe par le moteur")
         XCTAssertEqual(joined.counts, [2], "puis les deux morceaux s'enchaînent en UN fichier")
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "la carte de fin ferme la DERNIÈRE scène")
         XCTAssertEqual(photos.savedVideoURLs.count, 1, "Photos reçoit UNE vidéo, la suite entière")
         XCTAssertGreaterThanOrEqual(exporter.cleanupCallCount, 2, "les morceaux intermédiaires sont jetés")
     }
@@ -314,6 +315,7 @@ final class ReelSceneRoutingTests: XCTestCase {
         let handles = JoinedHandles()
         let sut = StoryPhotoSaveService(exporter: ScriptedStoryExporter(), photoSaver: StubPhotoSaver(),
                                         toasts: MockFeedbackToast(), preferredLanguages: { [] }, intro: { nil },
+                                        authorIntro: { _ in nil },
                                         watermark: { handle in handles.values.append(handle); return nil })
         let reel = Self.composedReel()
         XCTAssertNotEqual(AuthManager.shared.currentUser?.username, "auteur", "auteur et spectateur diffèrent")
@@ -350,17 +352,20 @@ final class ReelSceneRoutingTests: XCTestCase {
         XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
     }
 
-    // MARK: - Un réel ou un post reste NU, sur ses deux sorties (#10536)
+    // MARK: - Un réel ou un post finit sur la carte de son AUTEUR, sur ses deux sorties (#22721)
 
-    /// Le pendant de l'habillage rétabli sur les stories : la feuille de partage
-    /// d'un réel rend l'œuvre SEULE — ni interlude, ni carte, aucune identité
-    /// résolue.
-    func test_renderSceneFile_aReel_staysBare_withoutInterludeNorBrandOutro() async {
+    /// Décision porteur du 2026-12-07 : « le générique de clôture sur tous ».
+    /// La feuille de partage d'un réel emporte la carte de fin de son auteur —
+    /// avatar, pseudo, signature sonore —, sans prélude.
+    func test_renderSceneFile_aReel_endsOnItsAuthorCard_withoutInterlude() async {
         let exporter = ScriptedStoryExporter()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(),
                                         toasts: MockFeedbackToast(), preferredLanguages: { [] },
-                                        intro: { XCTFail("un réel ne porte pas l'interlude du lecteur"); return nil },
-                                        authorIntro: { _ in XCTFail("un réel ne porte pas d'interlude d'auteur"); return nil },
+                                        intro: { XCTFail("un réel d'un autre ne porte pas le visage du lecteur"); return nil },
+                                        authorIntro: { author in
+                                            StoryExportIntroContent(displayName: author.name, username: author.name,
+                                                                    accentColorHex: "6366F1")
+                                        },
                                         watermark: { _ in nil })
 
         let url = await sut.renderSceneFile(of: Self.composedReel())
@@ -368,16 +373,20 @@ final class ReelSceneRoutingTests: XCTestCase {
         XCTAssertNotNil(url)
         XCTAssertEqual(exporter.prepareCallCount, 1)
         XCTAssertNil(exporter.lastIntro)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastOutro?.username, "auteur")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
         if let url { exporter.cleanupExport(at: url) }
     }
 
-    func test_savePost_aReel_resolvesNoIdentity_andStaysBare() async {
+    func test_savePost_aReel_endsOnItsAuthorCard_withoutInterlude() async {
         let exporter = ScriptedStoryExporter()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(),
                                         toasts: MockFeedbackToast(), preferredLanguages: { [] },
-                                        intro: { XCTFail("un réel ne porte pas l'interlude du lecteur"); return nil },
-                                        authorIntro: { _ in XCTFail("un réel ne porte pas d'interlude d'auteur"); return nil },
+                                        intro: { XCTFail("un réel d'un autre ne porte pas le visage du lecteur"); return nil },
+                                        authorIntro: { author in
+                                            StoryExportIntroContent(displayName: author.name, username: author.name,
+                                                                    accentColorHex: "6366F1")
+                                        },
                                         watermark: { _ in nil })
         let reel = Self.composedReel()
 
@@ -386,7 +395,30 @@ final class ReelSceneRoutingTests: XCTestCase {
 
         XCTAssertEqual(exporter.prepareCallCount, 1)
         XCTAssertNil(exporter.lastIntro)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastOutro?.username, "auteur")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
+    }
+
+    /// La tête d'une carte Imager finit, elle aussi, sur la carte de son auteur
+    /// (#22721, « mets aussi le générique dans l'Imager »).
+    func test_renderSceneFile_aReelForTheImagerCard_endsOnItsAuthorCard() async {
+        let exporter = ScriptedStoryExporter()
+        let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(),
+                                        toasts: MockFeedbackToast(), preferredLanguages: { [] },
+                                        intro: { XCTFail("un réel d'un autre ne porte pas le visage du lecteur"); return nil },
+                                        authorIntro: { author in
+                                            StoryExportIntroContent(displayName: author.name, username: author.name,
+                                                                    accentColorHex: "6366F1")
+                                        },
+                                        watermark: { _ in nil })
+
+        let url = await sut.renderSceneFile(of: Self.composedReel())
+
+        XCTAssertNotNil(url)
+        XCTAssertNil(exporter.lastIntro)
+        XCTAssertEqual(exporter.lastOutro?.username, "auteur")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
+        if let url { exporter.cleanupExport(at: url) }
     }
 
     // MARK: - Partager emporte aussi le fichier, rendu à la demande (#9682)
@@ -597,4 +629,69 @@ private final class JoinedParts: @unchecked Sendable {
 /// Les pseudos remis au filigrane, un par rendu.
 private final class JoinedHandles: @unchecked Sendable {
     var values: [String?] = []
+}
+
+// MARK: - « Enregistrer » dans la fiche Meeshy d'un post ou d'un réel (#22723)
+
+@MainActor
+final class MeeshySendSaveTests: XCTestCase {
+
+    private func composedReel() -> FeedPost {
+        var post = FeedPost(id: "post-\(UUID().uuidString)", author: "Grace", authorId: "u-grace",
+                            authorUsername: "grace", type: "REEL", content: "Bonjour")
+        post.storyEffects = StoryEffects(textObjects: [StoryTextObject(text: "Bonjour", duration: 3)])
+        return post
+    }
+
+    func test_publicationWrapper_carriesThePostToSave() {
+        let post = composedReel()
+        XCTAssertEqual(SharedContentWrapper.publication(post).savedPost?.id, post.id)
+    }
+
+    /// La fiche d'un réel composé offre « Enregistrer », et l'enregistrement
+    /// passe par le rendu signé — l'anneau du post s'allume.
+    func test_action_ofAComposedReel_savesItThroughTheSignedRender() async {
+        let exporter = ScriptedStoryExporter()
+        let service = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(), toasts: MockFeedbackToast(),
+                                            preferredLanguages: { [] }, intro: { nil }, authorIntro: { _ in nil },
+                                            watermark: { _ in nil })
+        let post = composedReel()
+
+        let action = MeeshySendSave.action(for: .publication(post), coordinator: MediaSaveCoordinator(exitGate: .open),
+                                           service: service)
+        XCTAssertNotNil(action, "la fiche propose « Enregistrer »")
+        action?()
+        for _ in 0..<200 where service.progress(for: post.id) != nil { await Task.yield() }
+
+        XCTAssertEqual(exporter.prepareCallCount, 1)
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "avec le générique de l'auteur (#22721)")
+    }
+
+    func test_action_ofATextOnlyPost_isAbsent() {
+        let post = FeedPost(author: "grace", type: "POST", content: "Juste du texte")
+        XCTAssertNil(MeeshySendSave.action(for: .publication(post), coordinator: MediaSaveCoordinator(exitGate: .open)),
+                     "rien à enregistrer : la fiche ne propose pas l'action (loi 4)")
+    }
+
+    func test_action_withoutAPublication_isAbsent() {
+        let wrapper = SharedContentWrapper(subject: .story(id: "s1", authorName: "grace", authorId: "u-grace", isPublic: true))
+        XCTAssertNil(MeeshySendSave.action(for: wrapper, coordinator: MediaSaveCoordinator(exitGate: .open)))
+    }
+
+    func test_action_closedExitGate_offersNothing() {
+        XCTAssertNil(MeeshySendSave.action(for: .publication(composedReel()), coordinator: MediaSaveCoordinator()),
+                     "la loi de sortie gagne sur tout")
+    }
+
+    /// La feuille Meeshy de la visionneuse et de « Mes stories » offre aussi
+    /// « Enregistrer » : la story habillée, rangée dans Photos.
+    func test_storySheets_offerSave() throws {
+        let viewer = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerSheets.swift"))
+        XCTAssertTrue(viewer.contains("onSave: saveCurrentStory()"))
+        XCTAssertTrue(viewer.contains("saveService.save(story: story, author: author)"))
+        let mine = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/MyStoriesView.swift"))
+        XCTAssertTrue(mine.contains("onSave: { StoryPhotoSaveService.shared.save(story: story) }"))
+    }
 }

@@ -20,6 +20,7 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { Link } from '@/routes/route-table';
 
+import { CommunityPostsLoading } from '@/routes/community-posts-loading';
 /**
  * **LES PUBLICATIONS D'UNE COMMUNAUTÉ** (#6379) — l'onglet « Publications » du
  * détail, miroir de `postsSection` (`CommunityDetailScreen.swift`), servi par
@@ -86,13 +87,7 @@ export default function CommunityPostsPanel({
       posts.isError || !online || posts.fetchStatus === 'paused' ? (
         <CommunityPostsFailure language={language} online={online} onRetry={() => void posts.refetch()} />
       ) : (
-        <span
-          aria-busy="true"
-          aria-label={translateMembership(language, 'community.posts.loading')}
-          data-community-posts-loading
-          className="block rounded-card"
-          style={{ ...SECTION_CARD_STYLE, height: 160 }}
-        />
+        <CommunityPostsLoading language={language} />
       )
     ) : models.length === 0 && !posts.hasNextPage ? (
       <CommunityPostsEmpty language={language}>{canPublish ? <CommunityPostsCreate language={language} communityId={communityId} /> : null}</CommunityPostsEmpty>

@@ -27,7 +27,7 @@ final class BubbleEmojiReplyRoutingTests: XCTestCase {
     func test_bubbleLayout_quoteCardsShareOneTapRule() throws {
         let layout = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout.swift")
         let emojiReply = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+EmojiReply.swift")
-        let rule = ".onTapGesture { openQuotedTarget(reply) }"
+        let rule = "OpensCard(isEnabled: reply.reference.opensQuotedTarget) { openQuotedTarget(reply) }"
         XCTAssertTrue(emojiReply.contains(rule))
         XCTAssertGreaterThanOrEqual(
             layout.components(separatedBy: rule).count - 1, 2,

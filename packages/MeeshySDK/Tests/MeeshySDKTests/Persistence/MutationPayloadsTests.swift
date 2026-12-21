@@ -127,34 +127,34 @@ final class MutationPayloadsTests: XCTestCase {
 
     // MARK: - UpdateProfilePayload
 
-    func test_updateProfilePayload_encoding_allFields() throws {
+    /// #24933 — le corps voyage en OCTETS, et ce témoin tient la propriété qui
+    /// a motivé le changement : la charge rend ce qu'on lui a confié, SANS
+    /// énumérer de champs. Un payload qui en déclarait trois en perdait neuf.
+    func test_updateProfilePayload_carriesTheBodyBytesVerbatim() throws {
+        let fields = Data(#"{"firstName":"Alice","declaredCity":"Lyon","voicePublic":true}"#.utf8)
         let payload = UpdateProfilePayload(
             clientMutationId: "cmid_00000000-0000-4000-8000-000000000005",
-            displayName: "Alice",
-            bio: "Hello world",
+            fields: fields,
             avatarUrl: "https://cdn.example.com/avatar.jpg"
         )
 
-        let data = try encoder.encode(payload)
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let decoded = try decoder.decode(UpdateProfilePayload.self, from: try encoder.encode(payload))
 
-        XCTAssertEqual(object["displayName"] as? String, "Alice")
-        XCTAssertEqual(object["bio"] as? String, "Hello world")
-        XCTAssertEqual(object["avatarUrl"] as? String, "https://cdn.example.com/avatar.jpg")
+        XCTAssertEqual(decoded.fields, fields, "les octets du corps sortent tels qu'ils sont entrés")
+        XCTAssertEqual(decoded.avatarUrl, "https://cdn.example.com/avatar.jpg")
     }
 
-    func test_updateProfilePayload_roundtrip_withNilFields() throws {
+    func test_updateProfilePayload_roundtrip_withoutAvatar() throws {
         let original = UpdateProfilePayload(
             clientMutationId: ClientMutationId.generate(),
-            displayName: "Bob",
-            bio: nil,
-            avatarUrl: nil
+            fields: Data(#"{"displayName":"Bob"}"#.utf8)
         )
 
         let data = try encoder.encode(original)
         let decoded = try decoder.decode(UpdateProfilePayload.self, from: data)
 
         XCTAssertEqual(decoded, original)
+        XCTAssertNil(decoded.avatarUrl)
     }
 
     // MARK: - clientMutationId format
@@ -179,40 +179,6 @@ final class MutationPayloadsTests: XCTestCase {
         let data = try encoder.encode(original)
         let decoded = try decoder.decode(MarkAsReadPayload.self, from: data)
         XCTAssertEqual(decoded, original)
-    }
-
-    // MARK: - CreateConversationPayload (Phase C)
-
-    func test_createConversationPayload_encoding_directType() throws {
-        let payload = CreateConversationPayload(
-            clientMutationId: "cmid_00000000-0000-4000-8000-000000000010",
-            type: "direct",
-            title: nil,
-            participantIds: ["u-1", "u-2"]
-        )
-        let data = try encoder.encode(payload)
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(object["type"] as? String, "direct")
-        XCTAssertEqual(object["participantIds"] as? [String], ["u-1", "u-2"])
-        // Swift's default synthesized Codable conformance OMITS nil
-        // optionals from the JSON output — so `title` is absent when nil
-        // rather than serialized as `null`. The gateway treats absent and
-        // null identically for an optional field, so this is fine ; we
-        // assert the absence here to lock the wire shape.
-        XCTAssertNil(object["title"], "Expected nil title to be omitted from JSON output")
-    }
-
-    func test_createConversationPayload_encoding_withTitle() throws {
-        let payload = CreateConversationPayload(
-            clientMutationId: "cmid_00000000-0000-4000-8000-000000000013",
-            type: "group",
-            title: "Team chat",
-            participantIds: ["u-1", "u-2", "u-3"]
-        )
-        let data = try encoder.encode(payload)
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(object["title"] as? String, "Team chat")
-        XCTAssertEqual(object["type"] as? String, "group")
     }
 
     // MARK: - UpdateConversationPayload (Phase C)
@@ -630,7 +596,9 @@ final class MutationPayloadsTests: XCTestCase {
             let original = ToggleLikeCommentPayload(
                 clientMutationId: ClientMutationId.generate(),
                 commentId: "comment-\(liked)",
-                liked: liked
+                liked: liked,
+                postId: "post-\(liked)",
+                emoji: "👎"
             )
             let data = try encoder.encode(original)
             let decoded = try decoder.decode(ToggleLikeCommentPayload.self, from: data)

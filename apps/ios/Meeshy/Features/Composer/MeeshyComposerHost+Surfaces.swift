@@ -56,11 +56,9 @@ extension MeeshyComposerHost {
             // désormais par l'appui long.
             onItemTrim: { id, _ in
                 openObjectEditor(id, section: .media(.trim))
-                HapticFeedback.light()
             },
             onItemMenu: { id, kind, point in
                 sceneObjectMenu = ComposerSceneMenuRequest(target: .object(id: id, kind: kind), anchor: point)
-                HapticFeedback.medium()
             },
             onBackgroundTapped: { handleSceneBackgroundTap() },
             onBackgroundLongPressed: { handleSceneCaptureLongPress() },

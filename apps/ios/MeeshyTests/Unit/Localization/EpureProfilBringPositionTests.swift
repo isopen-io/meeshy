@@ -239,7 +239,7 @@ final class LocationMapScreensKitTests: XCTestCase {
 
     func test_shareSheet_titleNotesAndOptions_areK44_K46_andK43() throws {
         let sheet = try slice("Features/SharedLocation/Map/ShareMyLocationSheet.swift",
-                              from: "struct ShareMyLocationSheet: View", to: "enum ShareMyLocationCopy")
+                              from: "struct ShareMyLocationSheet: View", to: "nonisolated struct ShareMyLocationDenial")
         XCTAssertTrue(sheet.contains("MeeshySectionHeader(title: ShareMyLocationCopy.title"), "le titre est un en-tête K44")
         XCTAssertTrue(sheet.contains("MeeshyNote(ShareMyLocationCopy.footnote"), "la note sous le bouton est K46")
         XCTAssertTrue(sheet.contains("MeeshyNote(ShareLocationWording.explain(name: name)"), "la phrase d'échéance est K46")

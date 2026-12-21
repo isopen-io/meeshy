@@ -7,9 +7,9 @@ import kotlinx.serialization.Serializable
  * fills `reporterId`/`reporterName` from the auth context, so the client omits them).
  *
  * Matches the gateway `createReportSchema` (`routes/reports/index.ts`): `reportedType` ∈
- * {message,user,conversation,community,post,story,comment,sound}. Android files five-plus-one of them:
- * `user`, `message`, `post`, `story`, `comment` and `conversation` (see [ReportRequestBuilder]);
- * `community` and `sound` have no report surface yet. `reportedEntityId` the reported entity id, `reportType` a lowercase reason token
+ * {message,user,conversation,community,post,story,comment,sound}. Android files seven of them:
+ * `user`, `message`, `post`, `story`, `comment`, `conversation` and `community` (see [ReportRequestBuilder]);
+ * `sound` has no report surface yet. `reportedEntityId` the reported entity id, `reportType` a lowercase reason token
  * ([ReportReason.wireValue]), and an optional free-text `reason`. Serialised with the SDK Json
  * (`explicitNulls = false`), a `null` [reason] is omitted from the body — matching the gateway's
  * optional field.
@@ -81,6 +81,14 @@ public object ReportRequestBuilder {
     /** Builds a conversation-report body (`'conversation'` cote gateway). Memes gardes que [forUser]. */
     public fun forConversation(conversationId: String, reason: ReportReason, details: String?): CreateReportRequest? =
         build("conversation", conversationId, reason, details)
+
+    /**
+     * Une communauté (`'community'` côté gateway, #21976). La passerelle ne la rend atteignable qu'à qui a pu
+     * l'atteindre (#21973) : publique ⇒ tout lecteur sauf son créateur ; privée ⇒ un membre, ancien membre ou
+     * demandeur. Mêmes gardes que [forUser].
+     */
+    public fun forCommunity(communityId: String, reason: ReportReason, details: String?): CreateReportRequest? =
+        build("community", communityId, reason, details)
 
     private fun build(
         reportedType: String,

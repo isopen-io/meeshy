@@ -3,6 +3,7 @@ package me.meeshy.sdk.net.api
 import kotlinx.serialization.Serializable
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
+import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.TalkieBlockBody
 import me.meeshy.sdk.model.relation.TogetherBlockBody
@@ -12,7 +13,15 @@ import me.meeshy.sdk.model.relation.RelationLinkWire
 import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
+import me.meeshy.sdk.model.relation.LocationAskAck
+import me.meeshy.sdk.model.relation.LocationAskBody
+import me.meeshy.sdk.model.relation.RelationCheckAnswerAck
+import me.meeshy.sdk.model.relation.RelationCheckAnswerBody
+import me.meeshy.sdk.model.relation.RelationCheckAskAck
+import me.meeshy.sdk.model.relation.RelationCheckAskBody
 import me.meeshy.sdk.model.relation.SharedLocationOwnSnapshotWire
+import me.meeshy.sdk.model.relation.SharedLocationRequestAck
+import me.meeshy.sdk.model.relation.SharedLocationRequestBody
 import me.meeshy.sdk.model.relation.SharedLocationSnapshotWire
 import me.meeshy.sdk.net.routes.ApiRoutesRelations
 import retrofit2.http.Body
@@ -89,6 +98,43 @@ interface RelationsApi {
     @GET(ApiRoutesRelations.LOCATIONS_MINE)
     suspend fun ownSharedLocation(): ApiResponse<SharedLocationOwnSnapshotWire>
 
+    /**
+     * « Demander à prolonger » / « Redemander » (#19204, #22646) : `{ kind: 'extend' | 'reask' }`, adressée à l'émetteur
+     * [userId]. Dès Ami ; une par paire et par fenêtre ; rien ne change tant qu'il ne partage pas lui-même.
+     */
+    @POST(ApiRoutesRelations.BY_USER_ID_LOCATION_REQUEST)
+    suspend fun requestLocation(
+        @Path("userId") userId: String,
+        @Body body: SharedLocationRequestBody,
+    ): ApiResponse<SharedLocationRequestAck>
+
+    /**
+     * « Tu es où ? » (#23175, #23317) : demande sa position à [userId], dès Ami, une fois par paire toutes les 30 minutes
+     * (`SHARED_LOCATION_REQUEST_TOO_SOON`). Seul son « Oui » renvoie la sienne.
+     */
+    @POST(ApiRoutesRelations.BY_USER_ID_LOCATION_ASK)
+    suspend fun askLocation(
+        @Path("userId") userId: String,
+        @Body body: LocationAskBody,
+    ): ApiResponse<LocationAskAck>
+
+    /**
+     * « Tu vas bien ? » / « Dispo pour un appel ? » (#25268, #25270) : `{ kind: 'wellbeing' | 'call' }` adressée à [userId].
+     * La loi de la paire décide ; une par paire et par type toutes les 10 minutes (`RELATION_CHECK_TOO_SOON`).
+     */
+    @POST(ApiRoutesRelations.BY_USER_ID_CHECK_ASK)
+    suspend fun askCheck(
+        @Path("userId") userId: String,
+        @Body body: RelationCheckAskBody,
+    ): ApiResponse<RelationCheckAskAck>
+
+    /** Répondre à une demande reçue (#25268) : `{ answer: 'fine' | 'available' | 'not-now' }`, une fois, du seul sollicité. */
+    @POST(ApiRoutesRelations.CHECKS_BY_ASK_ID_ANSWER)
+    suspend fun answerCheck(
+        @Path("askId") askId: String,
+        @Body body: RelationCheckAnswerBody,
+    ): ApiResponse<RelationCheckAnswerAck>
+
     /** Les niveaux, leurs libellés des sept langues et leurs icônes. */
     @GET(ApiRoutesRelations.CONFIG)
     suspend fun config(): ApiResponse<RelationsConfig>
@@ -119,6 +165,10 @@ interface RelationsApi {
         @Path("userId") userId: String,
         @Body body: ListeningCategoryShareBody,
     ): ApiResponse<RelationPersonSettings>
+
+    /** Être prévenu (ou non) des nouveautés de cette personne, hors du cran de son cercle (#23464) ; elle n'en est pas prévenue. */
+    @PUT(ApiRoutesRelations.BY_USER_ID_SETTINGS)
+    suspend fun setNewsNotify(@Path("userId") userId: String, @Body body: NewsNotifyBody): ApiResponse<RelationPersonSettings>
 
     /** Le rituel du Sang : `start` ouvre ou rejoint, `hold` se rejoue tant qu'on tient l'écran, `confirm` scelle. */
     @POST(ApiRoutesRelations.BY_USER_ID_RITUAL)

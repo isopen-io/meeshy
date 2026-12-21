@@ -241,3 +241,91 @@ final class BringStopActionTests: XCTestCase {
         XCTAssertLessThan(awaited.lowerBound, delivered.lowerBound, "l'alarme est attendue AVANT la livraison")
     }
 }
+
+/// #23343 — la sonnerie et l'arrêt d'un Bring partent en deux pushes sans ordre garanti chez APNs, et la NSE traite
+/// chacun dans un processus sans mémoire : l'arrêt reçu le premier grave une pierre tombale dans le groupe d'apps, que
+/// la sonnerie lit avant de poser l'alarme. C'est la jumelle iOS de `BringRingLedger` (Android).
+final class BringAlarmTombstonesTests: XCTestCase {
+
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let request = BringAlarmPlan.Request(
+        bringId: "b1", title: "Alice te fait sonner", stopLabel: "Arrêter",
+        deadline: Date(timeIntervalSince1970: 1_800_000_120)
+    )
+
+    private func suite() -> UserDefaults {
+        let name = "bring-tombstones-\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
+        return UserDefaults(suiteName: name)!
+    }
+
+    func test_aStopReceivedFirst_buriesItsBring_andTheLateRingDoesNotRing() {
+        let stopped = BringAlarmPlan.settle(.silence(bringId: "b1"), tombstones: .empty, now: now)
+        XCTAssertEqual(stopped.action, .silence(bringId: "b1"), "l'arrêt retire toujours l'alarme")
+
+        let late = BringAlarmPlan.settle(.ring(request), tombstones: stopped.tombstones, now: now.addingTimeInterval(0.05))
+        XCTAssertEqual(late.action, .none, "une sonnerie dont l'arrêt est déjà reçu ne pose aucune alarme")
+    }
+
+    func test_aStopBuriesOnlyItsOwnBring() {
+        let stopped = BringAlarmPlan.settle(.silence(bringId: "autre"), tombstones: .empty, now: now)
+        XCTAssertEqual(BringAlarmPlan.settle(.ring(request), tombstones: stopped.tombstones, now: now).action, .ring(request))
+    }
+
+    func test_aRingWithoutTombstone_ringsAndWritesNothing() {
+        let rung = BringAlarmPlan.settle(.ring(request), tombstones: .empty, now: now)
+        XCTAssertEqual(rung.action, .ring(request))
+        XCTAssertEqual(rung.tombstones, .empty)
+    }
+
+    func test_aTombstone_expiresAfterTwoRingWindows() {
+        let buried = BringAlarmPlan.settle(.silence(bringId: "b1"), tombstones: .empty, now: now).tombstones
+        XCTAssertTrue(buried.buries("b1", now: now.addingTimeInterval(2 * BringAlarmPlan.ringWindow - 1)))
+        XCTAssertFalse(buried.buries("b1", now: now.addingTimeInterval(2 * BringAlarmPlan.ringWindow)))
+        let later = buried.burying("b2", now: now.addingTimeInterval(2 * BringAlarmPlan.ringWindow))
+        XCTAssertEqual(later.count, 1, "une pierre expirée est purgée à la gravure suivante")
+    }
+
+    func test_theTombstones_areBounded_droppingTheOldest() {
+        let full = (0..<(BringAlarmTombstones.capacity + 5)).reduce(BringAlarmTombstones.empty) {
+            $0.burying("b\($1)", now: now.addingTimeInterval(Double($1) / 100))
+        }
+        XCTAssertEqual(full.count, BringAlarmTombstones.capacity)
+        XCTAssertFalse(full.buries("b0", now: now.addingTimeInterval(1)), "la plus ancienne cède sa place")
+        XCTAssertTrue(full.buries("b\(BringAlarmTombstones.capacity + 4)", now: now.addingTimeInterval(1)))
+    }
+
+    func test_theStore_crossesProcesses_throughTheAppGroup() {
+        let defaults = suite()
+        let writer = BringAlarmTombstoneStore(defaults: defaults)
+        writer.save(BringAlarmTombstones.empty.burying("b1", now: now))
+
+        let reader = BringAlarmTombstoneStore(defaults: defaults)
+        XCTAssertTrue(reader.load().buries("b1", now: now.addingTimeInterval(1)), "un second processus relit la pierre")
+    }
+
+    func test_anUnreadableStore_buriesNothing_neverThrows() {
+        let defaults = suite()
+        defaults.set("illisible", forKey: BringAlarmTombstoneStore.key)
+        XCTAssertEqual(BringAlarmTombstoneStore(defaults: defaults).load(), .empty)
+        XCTAssertEqual(BringAlarmTombstoneStore(defaults: nil).load(), .empty)
+    }
+
+    func test_theTombstones_holdNoTitle_onlyBringIdsAndInstants() {
+        let defaults = suite()
+        BringAlarmTombstoneStore(defaults: defaults).save(BringAlarmTombstones.empty.burying("b1", now: now))
+        let stored = defaults.dictionary(forKey: BringAlarmTombstoneStore.key)
+        XCTAssertEqual(stored?.keys.sorted(), ["b1"])
+        XCTAssertEqual(stored?["b1"] as? Double, now.timeIntervalSince1970)
+    }
+
+    func test_theExtension_settlesThePushAgainstTheTombstones_beforeRinging() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("MeeshyNotificationExtension/NotificationService.swift")
+        let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        let settled = try XCTUnwrap(source.range(of: "BringAlarmPlan.settle("), "la NSE ne lit pas les pierres tombales")
+        let applied = try XCTUnwrap(source.range(of: ".apply(decision.action"), "la NSE n'applique pas l'action réglée")
+        XCTAssertLessThan(settled.lowerBound, applied.lowerBound)
+    }
+}

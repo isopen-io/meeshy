@@ -609,7 +609,7 @@ describe('MagicLinkService', () => {
             userId: mockUser.id,
             username: mockUser.username,
             role: mockUser.role,
-            sid: mockSession.id
+            sid: mockSession.id, gen: 0
           },
           expect.any(String),
           { expiresIn: '24h' }

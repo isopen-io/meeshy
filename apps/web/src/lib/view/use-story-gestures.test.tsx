@@ -39,13 +39,14 @@ afterEach(async () => {
 
 const noop = () => undefined;
 
-function Stage({ journal }: { readonly journal: string[] }) {
+function Stage({ journal, paused = false }: { readonly journal: string[]; readonly paused?: boolean }) {
   const gestures = useStoryGestures({
-    paused: false,
+    paused,
     pause: () => journal.push('pause'),
     resume: () => journal.push('resume'),
     advance: (direction) => journal.push(direction),
     setChromeHidden: (hidden) => journal.push(hidden ? 'chrome-hidden' : 'chrome-shown'),
+    onHoldPause: () => journal.push('hold-pause'),
     layerOpen: false,
     swipe: { onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onPointerCancel: noop },
     dismissLayer: () => false,
@@ -53,14 +54,15 @@ function Stage({ journal }: { readonly journal: string[] }) {
   return <div data-stage="" {...gestures} />;
 }
 
-async function mount(): Promise<{ stage: HTMLElement; journal: string[] }> {
+async function mount(props: { readonly paused?: boolean } = {}): Promise<{ stage: HTMLElement; journal: string[] }> {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
   const journal: string[] = [];
-  await act(async () => root?.render(<Stage journal={journal} />));
+  await act(async () => root?.render(<Stage journal={journal} {...props} />));
   const stage = container.querySelector<HTMLElement>('[data-stage]');
   if (stage === null) throw new Error('scène absente');
+  stage.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 700 });
   return { stage, journal };
 }
 
@@ -74,8 +76,9 @@ describe('useStoryGestures — l’appui long et le glissé horizontal', () => {
     const { stage, journal } = await mount();
     await act(async () => stage.dispatchEvent(pointer('pointerdown', 200, 300)));
     await wait(HOLD_THRESHOLD_MS + 60);
-    expect(journal).toEqual(['pause', 'chrome-hidden']);
+    expect(journal).toEqual(['pause', 'chrome-hidden', 'hold-pause']);
     await act(async () => stage.dispatchEvent(pointer('pointerup', 200, 300)));
+    expect(journal).toEqual(['pause', 'chrome-hidden', 'hold-pause']);
   });
 
   test('le doigt parti à l’horizontale ne déclenche jamais l’appui long', async () => {
@@ -87,13 +90,54 @@ describe('useStoryGestures — l’appui long et le glissé horizontal', () => {
     await act(async () => stage.dispatchEvent(pointer('pointerup', 120, 302)));
   });
 
-  test('un glissé vertical garde son comportement d’avant', async () => {
+  test('un doigt qui tremble dans la tolérance (24) reste un appui long', async () => {
+    const { stage, journal } = await mount();
+    await act(async () => stage.dispatchEvent(pointer('pointerdown', 200, 300)));
+    await act(async () => stage.dispatchEvent(pointer('pointermove', 202, 320)));
+    await wait(HOLD_THRESHOLD_MS + 60);
+    expect(journal).toEqual(['pause', 'chrome-hidden', 'hold-pause']);
+    await act(async () => stage.dispatchEvent(pointer('pointerup', 202, 320)));
+  });
+
+  /* #21966 : le glissé vertical est un GESTE (haut = plein écran, bas =
+     sortie) — au-delà de la tolérance de l'appui long, il ne fige plus la
+     story sous le doigt qui glisse lentement. */
+  test('un glissé vertical au-delà de la tolérance n’est plus un appui long', async () => {
     const { stage, journal } = await mount();
     await act(async () => stage.dispatchEvent(pointer('pointerdown', 200, 300)));
     await act(async () => stage.dispatchEvent(pointer('pointermove', 202, 340)));
     await wait(HOLD_THRESHOLD_MS + 60);
-    expect(journal).toEqual(['pause', 'chrome-hidden']);
+    expect(journal).toEqual([]);
     await act(async () => stage.dispatchEvent(pointer('pointerup', 202, 340)));
+  });
+});
+
+/* Directive porteur du 2026-12-05 (#21966) : l'appui long est une BASCULE,
+   comme iOS — le relâchement ne relance pas, un second appui long relance. */
+describe('useStoryGestures — la pause d’appui long est une bascule', () => {
+  test('un second appui long, au centre, relance — et ne compte pas une pause', async () => {
+    const { stage, journal } = await mount({ paused: true });
+    await act(async () => stage.dispatchEvent(pointer('pointerdown', 200, 300)));
+    await wait(HOLD_THRESHOLD_MS + 60);
+    expect(journal).toEqual(['resume']);
+    await act(async () => stage.dispatchEvent(pointer('pointerup', 200, 300)));
+    expect(journal).toEqual(['resume']);
+  });
+
+  test('un toucher de bord pendant la pause relance, sans naviguer', async () => {
+    const { stage, journal } = await mount({ paused: true });
+    await act(async () => stage.dispatchEvent(pointer('pointerdown', 380, 300)));
+    await act(async () => stage.dispatchEvent(pointer('pointerup', 380, 300)));
+    expect(journal).toEqual(['resume']);
+  });
+
+  test('un appui TENU sur un bord pendant la pause relance au toucher et ne refige pas 450 ms plus tard', async () => {
+    const { stage, journal } = await mount({ paused: true });
+    await act(async () => stage.dispatchEvent(pointer('pointerdown', 380, 300)));
+    await wait(HOLD_THRESHOLD_MS + 60);
+    expect(journal).toEqual(['resume']);
+    await act(async () => stage.dispatchEvent(pointer('pointerup', 380, 300)));
+    expect(journal).toEqual(['resume']);
   });
 });
 

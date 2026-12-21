@@ -311,11 +311,11 @@ describe('resolveForgotPasswordOutcome — 200 ET 404 rendent la MÊME issue', (
     expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'invalid-email' });
   });
 
-  test('429 ⇒ bandeau « Trop de demandes… »', () => {
+  // 104w — le résolveur rend un KIND pur, jamais une phrase française : le 429
+  // devient `rate-limited` (cohérence avec verify/reset), l'écran traduit.
+  test('429 ⇒ kind `rate-limited`, aucun texte français dans le résolveur', () => {
     const result: ApiResult<ForgotPasswordData> = { ok: false, status: 429, error: 'RATE_LIMIT_EXCEEDED' };
-    const outcome = resolveForgotPasswordOutcome(result);
-    expect(outcome.kind).toBe('failed');
-    if (outcome.kind === 'failed') expect(outcome.message).toContain('Trop de demandes');
+    expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'rate-limited' });
   });
 
   test('status 0 ⇒ hors-ligne', () => {
@@ -323,14 +323,16 @@ describe('resolveForgotPasswordOutcome — 200 ET 404 rendent la MÊME issue', (
     expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'offline' });
   });
 
-  test('500 ⇒ bandeau générique + code, jamais `error` brut', () => {
+  // 104w — `failed` ne transporte que le CODE d'assistance (jamais `error` brut,
+  // jamais une phrase française) : l'écran compose `forgotPassword.error.generic`.
+  test('500 ⇒ kind `failed` portant le code, jamais `error` brut ni de français', () => {
     const result: ApiResult<ForgotPasswordData> = { ok: false, status: 500, error: 'Server error' };
-    const outcome = resolveForgotPasswordOutcome(result);
-    expect(outcome.kind).toBe('failed');
-    if (outcome.kind === 'failed') {
-      expect(outcome.message).not.toBe('Server error');
-      expect(outcome.message).toContain('500');
-    }
+    expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'failed', code: '500' });
+  });
+
+  test('code d’assistance servi quand la passerelle le nomme (prime sur le statut)', () => {
+    const result: ApiResult<ForgotPasswordData> = { ok: false, status: 500, error: 'boom', code: 'INTERNAL' };
+    expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'failed', code: 'INTERNAL' });
   });
 });
 
@@ -433,11 +435,20 @@ describe('resolveVerifyEmailOutcome — code faux ET code expiré rendent le MÊ
     expect(resolveVerifyEmailOutcome(failure({ status: 0, error: 'Failed to fetch' }))).toEqual({ kind: 'offline' });
   });
 
-  test('autre statut ⇒ failed, générique + code, jamais `error` brut', () => {
-    const result = resolveVerifyEmailOutcome(failure({ status: 500, error: 'Server error' }));
-    expect(result.kind).toBe('failed');
-    expect((result as { message: string }).message).not.toBe('Server error');
-    expect((result as { message: string }).message).toContain('500');
+  // 105w : le résolveur rend des KINDS purs — `failed` ne porte plus qu'un `code`
+  // d'assistance, jamais une phrase française (`verifyEmailErrorText` traduit).
+  test('autre statut ⇒ failed, code nu, aucun texte dans le résolveur', () => {
+    expect(resolveVerifyEmailOutcome(failure({ status: 500, error: 'Server error' }))).toEqual({
+      kind: 'failed',
+      code: '500',
+    });
+  });
+
+  test('le code d’assistance nommé par la passerelle prime sur le statut', () => {
+    expect(resolveVerifyEmailOutcome(failure({ status: 503, error: 'boom', code: 'INTERNAL' }))).toEqual({
+      kind: 'failed',
+      code: 'INTERNAL',
+    });
   });
 });
 

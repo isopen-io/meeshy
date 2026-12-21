@@ -28,6 +28,11 @@ final class LiveProfileLoading: ProfileLoading {
         await SearchIndex.shared.indexUsers([user])
     }
 
+    /// Ma fiche gardée suit mon compte (#24912) : toutes les entrées qui me désignent reçoivent mes modifications.
+    nonisolated static func repaintOwnEdits(from me: MeeshyUser) async {
+        await CacheCoordinator.shared.profiles.repaintEverywhere { $0.carryingOwnEdits(from: me) }
+    }
+
     func cachedStats(for userId: String) async -> CacheResult<[UserStats]> {
         await CacheCoordinator.shared.profileStats.load(for: userId)
     }
@@ -47,5 +52,16 @@ final class LiveProfileLoading: ProfileLoading {
             await CacheCoordinator.shared.conversations.touch(for: conversation.id)
         }
         return mapped
+    }
+
+    /// Nos conversations en commun gardées à la dernière ouverture (#24850) : la fiche les peint avant le réseau.
+    func cachedSharedConversations(with userId: String) async -> CacheResult<[MeeshyConversation]> {
+        await CacheCoordinator.shared.profileSharedConversations.load(for: userId)
+    }
+
+    func storeSharedConversations(_ conversations: [MeeshyConversation], with userId: String) async {
+        await bestEffort("liveProfileLoading.sharedConversations.save", category: .cache) {
+            try await CacheCoordinator.shared.profileSharedConversations.save(conversations, for: userId)
+        }
     }
 }

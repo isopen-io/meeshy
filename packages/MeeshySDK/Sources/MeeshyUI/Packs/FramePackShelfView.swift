@@ -55,7 +55,6 @@ public struct PackShopTabBar: View {
                 ForEach(entries) { entry in
                     let selected = entry.page == selection
                     Button {
-                        HapticFeedback.light()
                         selection = entry.page
                     } label: {
                         HStack(spacing: 6) {

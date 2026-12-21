@@ -83,6 +83,7 @@ const shareLink = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: null,
   createdAt: '2026-09-10T09:00:00.000Z',
   conversationTitle: 'Salle sécurité du réseau',
+  conversationId: null,
   inactiveReason: null,
   description: 'Viens',
   policy: POLICY,
@@ -265,13 +266,13 @@ describe('les tuiles de statistiques', () => {
     const text = seen(host);
     expect(text).toContain('Pas encore mesuré');
     expect(text.join(' | ')).not.toContain('Les statistiques de ce lien');
-    expect(host.querySelectorAll('.sr-only')).toHaveLength(3);
+    expect([...host.querySelectorAll('.sr-only')].filter((node) => node.textContent === 'pas encore mesuré')).toHaveLength(3);
   });
 });
 
 describe('la configuration en lecture', () => {
   test('« Demander aux invités », des rangées nominales, « Pseudo » — plus de « Demandé à l’arrivée » ni de « Prénom »', async () => {
-    const host = await mount(<ConfigurationCard language="fr" link={shareLink()} policy={{ ...POLICY, requireEmail: true }} />);
+    const host = await mount(<ConfigurationCard language="fr" policy={{ ...POLICY, requireEmail: true }} />);
     const text = seen(host).join(' | ');
     expect(text).toContain('Demander aux invités');
     expect(text).toContain('Pseudo');
@@ -282,7 +283,7 @@ describe('la configuration en lecture', () => {
   });
 
   test('compte obligatoire : seules les rangées utiles restent, sans « Rien »', async () => {
-    const host = await mount(<ConfigurationCard language="fr" link={shareLink()} policy={{ ...POLICY, requireAccount: true }} />);
+    const host = await mount(<ConfigurationCard language="fr" policy={{ ...POLICY, requireAccount: true }} />);
     const text = seen(host).join(' | ');
     expect(text).toContain('Compte Meeshy');
     expect(text).toContain('Obligatoire');
@@ -290,7 +291,7 @@ describe('la configuration en lecture', () => {
   });
 
   test('la configuration ne redit pas « Modifier » : le billet le porte', () => {
-    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={shareLink()} policy={POLICY} />)).not.toContain('Modifier');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />)).not.toContain('Modifier');
   });
 });
 

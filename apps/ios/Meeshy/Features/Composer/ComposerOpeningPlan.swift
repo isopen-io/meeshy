@@ -45,16 +45,19 @@ nonisolated struct ComposerOpeningPlan: Equatable, Sendable {
     /// format qui a un viseur et une scène qui en sert un. La photothèque suit la
     /// loi d'ouverture de `ComposerScenePicking`. Chacune se coupe dans Réglages.
     static func resolve(origin: ComposerOrigin,
+                        armsCameraOnOpen: Bool = false,
                         compositionIsEmpty: Bool,
                         format: ComposerFormat,
                         sceneServesCapture: Bool,
                         preferences: ComposerOpeningPreferences,
                         systemMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     -> ComposerOpeningPlan {
+        let filme = sceneServesCapture && ComposerSceneCamera.initialMode(for: format) != nil
+        // #23013 — une carte posée par « Composer » : le geste demande la caméra pour le fond.
+        if armsCameraOnOpen { return filme ? ComposerOpeningPlan(armsCamera: true, library: nil) : .nothing }
         guard ComposerScenePicking.opensOnPicker(origin: origin, compositionIsEmpty: compositionIsEmpty) else {
             return .nothing
         }
-        let filme = sceneServesCapture && ComposerSceneCamera.initialMode(for: format) != nil
         let presentation: Library = systemMajorVersion >= 17 ? .halfHeight : .fullScreen
         return ComposerOpeningPlan(armsCamera: preferences.armsCamera && filme,
                                    library: preferences.opensLibrary ? presentation : nil)

@@ -13,7 +13,7 @@ internal data class MessageActionTiers(
  * `MessageActionResolver.primaryActions`). Elle consomme la liste déjà jugée par [MessageActionMenu] : une entrée
  * absente de l'entrée n'est jamais fabriquée ici, et l'ordre relatif est conservé.
  *
- * - Les actions de contenu (répondre, lien, éditer, sélectionner, traduire, copier, imager, enregistrer) sont
+ * - Les actions de contenu (répondre, lien, éditer, sélectionner, traduire, copier, imager, enregistrer, garder au Kernel) sont
  *   principales ; la suppression l'est aussi, à un geste, juste avant « Plus… ».
  * - Au-delà du plafond, ce qui a un jumeau dans « Plus… » y passe d'abord, dans l'ordre fixé par [OVERFLOW_ORDER].
  * - Vue unique, message supprimé ou éphémère échu : aucune entrée de contenu, seulement Supprimer et les infos.
@@ -33,6 +33,7 @@ internal object MessageActionResolver {
         MessageAction.Copy,
         MessageAction.ExportCard,
         MessageAction.SaveMedia,
+        MessageAction.KeepInKernel,
     )
 
     private val DELETIONS: Set<MessageAction> = setOf(MessageAction.DeleteForEveryone, MessageAction.DeleteForMe)

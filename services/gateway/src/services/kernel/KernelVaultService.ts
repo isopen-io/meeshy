@@ -30,12 +30,30 @@ import {
 import { kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
+/**
+ * « Ce champ optionnel n'a pas de valeur », tel que MongoDB le stocke (#22267).
+ * Prisma n'écrit PAS un champ optionnel que `create` ne nomme pas, et
+ * `{ champ: null }` ne trouve que les `null` explicites : un coffre neuf
+ * (`opaqueRecord` absent) n'était donc jamais trouvé par l'écriture
+ * conditionnelle de `finishSetup`, ni un jeton de destruction neuf (`usedAt`).
+ */
+function unset<F extends string>(field: F): { OR: Array<Record<F, null | { isSet: false }>> } {
+  return { OR: [{ [field]: null } as Record<F, null>, { [field]: { isSet: false } } as Record<F, { isSet: false }>] };
+}
+
 export const KERNEL_CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
 export type KernelCategory = (typeof KERNEL_CATEGORIES)[number];
 export type KernelTarget = 'VAULT' | KernelCategory;
 
 export function isKernelCategory(value: unknown): value is KernelCategory {
   return typeof value === 'string' && (KERNEL_CATEGORIES as readonly string[]).includes(value);
+}
+
+const KERNEL_ORIGIN_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** L'origine d'une action (#22450) : un jeton aléatoire du client, jamais un secret ; mal formée ⇒ ignorée. */
+export function kernelOrigin(value: unknown): string | undefined {
+  return typeof value === 'string' && KERNEL_ORIGIN_PATTERN.test(value) ? value : undefined;
 }
 
 export function isKernelTarget(value: unknown): value is KernelTarget {
@@ -115,7 +133,11 @@ export interface KernelSideEffects {
     metadata?: Record<string, unknown>;
     context: KernelAttemptContext | null;
   }): Promise<void>;
-  emitState(userId: string, reason: 'locked' | 'destroyed' | 'code-changed' | 'category-code-changed' | 'created', epoch: number): void;
+  /**
+   * `origin` : le jeton opaque que l'appareil qui agit a joint à sa requête,
+   * rendu tel quel pour qu'il reconnaisse SON écho ; absent ⇒ tout appareil verrouille.
+   */
+  emitState(userId: string, reason: 'locked' | 'destroyed' | 'code-changed' | 'category-code-changed' | 'created', epoch: number, origin?: string): void;
   /** Efface les parts d'un blob ; idempotent (une clé absente ne lève pas). */
   removeBlobs(keys: readonly string[]): Promise<void>;
 }
@@ -162,10 +184,14 @@ export class KernelServiceError extends Error {
 
 // ── Accès aux données (sous-ensemble de PrismaClient, pour les tests) ───────
 
-export type KernelPrisma = Pick<
-  PrismaClient,
-  'kernelVault' | 'kernelCategoryKey' | 'kernelItem' | 'kernelAttemptLedger' | 'kernelDestroyToken' | 'kernelSession'
->;
+type KernelModels = 'kernelVault' | 'kernelCategoryKey' | 'kernelItem' | 'kernelAttemptLedger' | 'kernelDestroyToken' | 'kernelSession';
+type KernelTx = Pick<PrismaClient, KernelModels>;
+export type KernelPrisma = Pick<PrismaClient, KernelModels | '$transaction'>;
+
+/** P2034 : MongoDB a annulé la transaction sur un conflit d'écriture — une autre requête a gagné. */
+function isWriteConflict(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2034';
+}
 
 export interface KernelVaultServiceOptions {
   readonly prisma: KernelPrisma;
@@ -210,6 +236,25 @@ export class KernelVaultService {
     this.effects = options.effects;
     this.destroyAt = options.destroyAt ?? KERNEL_DESTROY_AT;
     this.now = options.now ?? (() => new Date());
+  }
+
+  /**
+   * L'écriture conditionnelle ATOMIQUE du coffre (#22272, revue adversariale).
+   * Hors transaction, `updateMany` de Prisma 6 sur MongoDB lit les `_id` qui
+   * satisfont le filtre, puis écrit sur `{ _id: { $in } }` sans le refiltrer
+   * (décision #9745) : N réservations d'essai simultanées réussissaient toutes,
+   * et seul le dernier essai était compté. Dans une transaction, la seconde
+   * écriture d'un même document est annulée par un conflit d'écriture : elle
+   * compte alors 0, comme si elle avait trouvé la place prise.
+   */
+  private async conditionalWrite(write: (tx: KernelTx) => Promise<{ count: number }>): Promise<number> {
+    try {
+      const { count } = await this.prisma.$transaction((tx) => write(tx));
+      return count;
+    } catch (error) {
+      if (isWriteConflict(error)) return 0;
+      throw error;
+    }
   }
 
   // ── Lecture ────────────────────────────────────────────────────────────────
@@ -291,7 +336,7 @@ export class KernelVaultService {
    */
   async finishSetup(
     userId: string,
-    input: { registrationRecord: string; wrappedMasterKey: string; categories: ReadonlyArray<{ category: string; wrappedKey: string }> }
+    input: { registrationRecord: string; wrappedMasterKey: string; categories: ReadonlyArray<{ category: string; wrappedKey: string }>; origin?: string }
   ): Promise<KernelSessionGrant> {
     const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!vault || vault.state !== 'ACTIVE') throw new KernelServiceError('NO_VAULT');
@@ -303,10 +348,10 @@ export class KernelVaultService {
     }
     const now = this.now();
     // Écriture conditionnelle : deux appareils qui finissent ensemble, un seul gagne.
-    const { count } = await this.prisma.kernelVault.updateMany({
-      where: { id: vault.id, state: 'ACTIVE', opaqueRecord: null },
+    const count = await this.conditionalWrite((tx) => tx.kernelVault.updateMany({
+      where: { id: vault.id, state: 'ACTIVE', AND: [unset('opaqueRecord')] },
       data: { opaqueRecord: input.registrationRecord, wrappedMasterKey: input.wrappedMasterKey, codeChangedAt: now },
-    });
+    }));
     if (count !== 1) throw new KernelServiceError('VAULT_EXISTS');
     await this.prisma.kernelCategoryKey.deleteMany({ where: { vaultId: vault.id } });
     for (const category of KERNEL_CATEGORIES) {
@@ -315,7 +360,7 @@ export class KernelVaultService {
       });
     }
     await this.resetLedger(vault.id);
-    this.effects.emitState(userId, 'created', vault.epoch);
+    this.effects.emitState(userId, 'created', vault.epoch, kernelOrigin(input.origin));
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_CREATED', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel created', context: null,
     });
@@ -351,16 +396,16 @@ export class KernelVaultService {
     const loginId = newToken();
     const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
     // LA réservation, en UNE écriture conditionnelle : ni pause, ni essai vivant.
-    const { count } = await this.prisma.kernelAttemptLedger.updateMany({
+    const count = await this.conditionalWrite((tx) => tx.kernelAttemptLedger.updateMany({
       where: {
         vaultId: vault.id,
         AND: [
-          { OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] },
-          { OR: [{ pendingLoginId: null }, { pendingExpiresAt: null }, { pendingExpiresAt: { lte: now } }] },
+          { OR: [...unset('lockedUntil').OR, { lockedUntil: { lte: now } }] },
+          { OR: [...unset('pendingLoginId').OR, ...unset('pendingExpiresAt').OR, { pendingExpiresAt: { lte: now } }] },
         ],
       },
       data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
-    });
+    }));
     if (count !== 1) {
       const ledger = await this.ledgerFor(vault.id);
       if (ledger.lockedUntil && ledger.lockedUntil > now) {
@@ -608,7 +653,7 @@ export class KernelVaultService {
   async finishCodeChange(
     userId: string,
     sessionToken: string | null,
-    input: { target: KernelTarget; mode?: 'INHERITED' | 'OWN_CODE'; registrationRecord?: string | null; wrappedKey: string }
+    input: { target: KernelTarget; mode?: 'INHERITED' | 'OWN_CODE'; registrationRecord?: string | null; wrappedKey: string; origin?: string }
   ): Promise<void> {
     if (!isKernelTarget(input.target) || !input.wrappedKey) throw new KernelServiceError('INVALID_INPUT');
     const session = await this.requireSession(userId, sessionToken);
@@ -621,7 +666,7 @@ export class KernelVaultService {
       });
       // Les autres appareils reverrouillent.
       await this.prisma.kernelSession.deleteMany({ where: { vaultId: session.vaultId, NOT: { id: session.id } } });
-      this.effects.emitState(userId, 'code-changed', session.epoch);
+      this.effects.emitState(userId, 'code-changed', session.epoch, kernelOrigin(input.origin));
       await this.effects.recordSecurityEvent({ userId, eventType: 'KERNEL_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS', description: 'My Kernel code changed', context: null });
       return;
     }
@@ -637,7 +682,7 @@ export class KernelVaultService {
       where: { id: key.id },
       data: { mode, wrappedKey: input.wrappedKey, opaqueRecord: mode === 'OWN_CODE' ? input.registrationRecord : null },
     });
-    this.effects.emitState(userId, 'category-code-changed', session.epoch);
+    this.effects.emitState(userId, 'category-code-changed', session.epoch, kernelOrigin(input.origin));
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_CATEGORY_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS',
       description: `My Kernel category ${input.target} → ${mode}`, metadata: { category: input.target, mode }, context: null,
@@ -708,7 +753,7 @@ export class KernelVaultService {
     const row = await this.prisma.kernelDestroyToken.findUnique({ where: { tokenHash: hashKernelToken(token) } });
     const now = this.now();
     if (!row || row.userId !== userId || row.usedAt || row.expiresAt <= now) throw new KernelServiceError('INVALID_INPUT', { reason: 'token' });
-    const { count } = await this.prisma.kernelDestroyToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: now } });
+    const count = await this.conditionalWrite((tx) => tx.kernelDestroyToken.updateMany({ where: { id: row.id, AND: [unset('usedAt')] }, data: { usedAt: now } }));
     if (count !== 1) throw new KernelServiceError('INVALID_INPUT', { reason: 'token' });
     await this.destroy(userId, 'EMAIL_LINK', context);
   }

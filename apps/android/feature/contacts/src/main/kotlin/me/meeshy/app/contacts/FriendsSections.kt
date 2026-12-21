@@ -4,6 +4,7 @@ import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.ConnectAction
 import me.meeshy.sdk.model.rail.RailSection
+import me.meeshy.sdk.model.rail.SectionRailState
 
 /**
  * La vue Amis (#21317, #22022) : UNE liste en trois sections, chacune masquée quand elle est vide.
@@ -36,6 +37,20 @@ internal data class FriendsSections(
             RailSection(SUGGESTIONS, suggestions.size, counted = false),
         )
 
+    /**
+     * Mes amis se rangent par lettre (vue Amis v2, C3) quand la section « Amis » est seule à l'écran, hors recherche —
+     * iso `FriendsSections.alphabetizesFriends` (iOS) : sous « Tout » avec d'autres sections, l'ordre servi reste.
+     */
+    fun alphabetizesFriends(rail: SectionRailState<String>, isSearching: Boolean): Boolean {
+        if (isSearching || friends.isEmpty()) return false
+        val visible = listOfNotNull(
+            TO_ANSWER.takeIf { toAnswer.isNotEmpty() && rail.shows(it) },
+            FRIENDS.takeIf { rail.shows(it) },
+            SUGGESTIONS.takeIf { suggestions.isNotEmpty() && rail.shows(it) },
+        )
+        return visible == listOf(FRIENDS)
+    }
+
     companion object {
         /** Les clés des sections, stables : la puce gardée par l'écran les retient. */
         const val TO_ANSWER: String = "to-answer"
@@ -62,8 +77,20 @@ internal data class FriendsSections(
             return FriendsSections(toAnswer = toAnswer, friends = friends, pending = pending, suggestions = suggestions)
         }
 
-        /** Le squelette n'apparaît que si RIEN n'a encore répondu : ni les amis, ni les demandes, ni les suggestions. */
-        fun showsSkeleton(requests: RequestsUiState, discover: DiscoverUiState, friends: List<FriendRequestUser> = emptyList()): Boolean =
-            requests.showSkeleton && discover.isLoading && of(requests, discover, friends).isEmpty
+        /**
+         * Le squelette tient tant que la liste est vide et qu'une de ses trois sources n'a pas encore répondu (#22531) :
+         * « personne à afficher » ne se dit qu'une fois les amis, les demandes et les suggestions réglés, jamais avant.
+         * Une source en erreur est réglée : l'état vide en dit alors autant que le squelette, sans le faire durer.
+         */
+        fun showsSkeleton(
+            requests: RequestsUiState,
+            discover: DiscoverUiState,
+            friends: List<FriendRequestUser> = emptyList(),
+            friendsSettled: Boolean = true,
+        ): Boolean {
+            val suggestionsPending = discover.isLoading || (discover.showEmptyPrompt && discover.errorMessage == null)
+            val requestsPending = requests.showSkeleton && requests.received.loadError == null && requests.sent.loadError == null
+            return of(requests, discover, friends).isEmpty && (requestsPending || suggestionsPending || !friendsSettled)
+        }
     }
 }

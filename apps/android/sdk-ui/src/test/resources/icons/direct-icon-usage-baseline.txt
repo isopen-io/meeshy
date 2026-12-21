@@ -29,7 +29,6 @@ feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPill.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPillControls.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPillModel.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPillPanel.kt
-feature/calls/src/main/kotlin/me/meeshy/app/calls/CallQualityFeedbackSheet.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallRemoteVideoSurfaceView.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallStage.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallTypeBadge.kt
@@ -43,10 +42,7 @@ feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatListRows.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatListSeparators.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatNotices.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatPinnedViews.kt
-feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatScrollControls.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatScrollPills.kt
-feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatSearchBar.kt
-feature/chat/src/main/kotlin/me/meeshy/app/chat/ComposerAttachmentTray.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ComposerContextRows.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ComposerInputRow.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ComposerNotices.kt

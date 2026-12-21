@@ -62,11 +62,14 @@ public nonisolated struct MeeshyGlassRecipe: Equatable, Sendable {
     /// animations », que `meeshyAnimation` applique).
     public static let toneFadeDuration = GlassMeasure.toneFadeDuration
 
-    /// `isNested` : la surface est posée DANS un verre dessiné du kit. Elle ne
-    /// porte alors aucune seconde matière (ni flou, ni fond, ni reflet, ni
-    /// liseré, ni ombre) et garde sa réponse au toucher. Le ton `theme`, renvoi
-    /// des sites existants, n'est pas concerné. `isHovered` : pointeur au-dessus
-    /// (iPad), reflet intermédiaire sans échelle.
+    /// `isNested` : la surface est posée DANS un verre du kit, liquide ou
+    /// dessiné. Elle ne porte alors aucune seconde matière (ni flou, ni fond,
+    /// ni reflet, ni liseré, ni ombre) et garde sa teinte et sa réponse au
+    /// toucher : le verre ne peut pas échantillonner du verre, et deux verres
+    /// superposés rendent une plaque grise (#25335). Sous Liquid Glass, la
+    /// recette passe donc au verre dessiné sans matière. Seul le fond plein de
+    /// « réduire la transparence » garde le ton `theme` des sites existants.
+    /// `isHovered` : pointeur au-dessus (iPad), reflet intermédiaire sans échelle.
     public static func resolve(
         tone: MeeshyGlassTone,
         density: MeeshyGlassDensity,
@@ -104,6 +107,12 @@ public nonisolated extension MeeshyGlassRecipe {
     static func liquidForcesDark(tone: MeeshyGlassTone) -> Bool {
         tone != .theme
     }
+
+    /// Le verre clair du système ne s'offre qu'au ton `theme` : les trois tons de
+    /// la planche portent une encre blanche qui a besoin de leur voile.
+    static func liquidIsClear(tone: MeeshyGlassTone, hostAsksClear: Bool) -> Bool {
+        hostAsksClear && tone == .theme
+    }
 }
 
 // MARK: - Mesures de la planche
@@ -139,7 +148,10 @@ private nonisolated extension MeeshyGlassRecipe {
         isNested: Bool
     ) -> MeeshyGlassRecipe {
         let legacy = LiquidGlassFallbackRecipe.resolve(isDark: isDark, isTinted: isTinted)
-        if isNested, material != .liquid, tone != .theme {
+        if isNested, material != .opaque {
+            return nested(material: .drawn, tintWash: legacy.tintWash)
+        }
+        if isNested, tone != .theme {
             return nested(material: material, tintWash: legacy.tintWash)
         }
         switch material {

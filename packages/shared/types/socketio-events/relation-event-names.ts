@@ -33,4 +33,6 @@ export const RELATION_SERVER_EVENTS = {
   USER_BLOCKED_BY_ME: 'user:blocked-by-me',
   /** J'ai débloqué quelqu'un : à MES appareils seulement, jamais au débloqué (#19366). */
   USER_UNBLOCKED_BY_ME: 'user:unblocked-by-me',
+  /** J'ai changé ce que j'accorde à une personne : à MES appareils seulement, jamais à l'autre (#19397). */
+  RELATION_SETTINGS_CHANGED: 'relation:settings-changed',
 } as const;

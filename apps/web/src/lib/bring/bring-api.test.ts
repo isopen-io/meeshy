@@ -105,6 +105,11 @@ describe('bringSendOutcomeOf — ce que l’écran fait d’un refus', () => {
     expect(bringSendOutcomeOf(failure(500))).toEqual({ kind: 'retry' });
   });
 
+  test('annulé avant de sonner ⇒ rien à dire ; un 404 sans ce code reste « réessayez » (#23953)', () => {
+    expect(bringSendOutcomeOf(failure(404, 'BRING_CANCELLED'))).toEqual({ kind: 'cancelled' });
+    expect(bringSendOutcomeOf(failure(404, 'BRING_NOT_FOUND'))).toEqual({ kind: 'retry' });
+  });
+
   test('hors ligne ⇒ « il faut du réseau »', () => {
     expect(bringSendOutcomeOf(failure(0, 'NETWORK'))).toEqual({ kind: 'offline' });
   });

@@ -48,10 +48,13 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 const mockCheckLimit = jest.fn<() => Promise<boolean>>();
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({ checkLimit: mockCheckLimit, destroy: jest.fn() })),
-  SOCKET_RATE_LIMITS: { MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' } },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: mockCheckLimit },
+  });
+});
 
 import { PostReactionHandler } from '../../../socketio/handlers/PostReactionHandler';
 import { validateSocketEvent } from '../../../middleware/validation';

@@ -61,20 +61,14 @@ jest.mock('../../../middleware/validation', () => ({
 }));
 
 const mockCheckSocketRateLimit = jest.fn<any>().mockResolvedValue(true);
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({
-    checkLimit: jest.fn(),
-    destroy: jest.fn(),
-  })),
-  getSocketRateLimiter: jest.fn().mockReturnValue({
-    checkLimit: jest.fn(),
-    destroy: jest.fn(),
-  }),
-  checkSocketRateLimit: mockCheckSocketRateLimit,
-  SOCKET_RATE_LIMITS: {
-    CALL_JOIN: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:call:join' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn() },
+    module: { checkSocketRateLimit: mockCheckSocketRateLimit },
+  });
+});
 
 jest.mock('../../../utils/logger', () => ({
   logger: {
@@ -362,5 +356,29 @@ describe('CallEventsHandler — call:join acks every failure branch', () => {
 
       expect(mockFinalizeCallSummary).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('CallEventsHandler — call:join remet le marqueur de sonnerie au service (#24453)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidateSocketEvent.mockReturnValue({ success: true });
+    mockCheckSocketRateLimit.mockResolvedValue(true);
+    mockJoinCall.mockRejectedValue(new Error('CALL_NOT_FOUND: gone'));
+  });
+
+  const joinedAs = async (data: Record<string, unknown>) => {
+    const prisma = makePrisma();
+    (prisma.participant.findFirst as any).mockResolvedValue({ id: 'participant-abc' });
+    await setupAndJoin({ prisma, data });
+    return mockJoinCall.mock.calls[0]?.[0] as Record<string, unknown> | undefined;
+  };
+
+  it('une jointure de sonnerie déclarée arrive au service avec `onRing: true`', async () => {
+    expect(await joinedAs({ callId: CALL_ID, onRing: true })).toMatchObject({ callId: CALL_ID, onRing: true });
+  });
+
+  it('un client sans marqueur arrive sans marqueur : sens d’avant (#9223)', async () => {
+    expect((await joinedAs({ callId: CALL_ID }))?.onRing).toBeUndefined();
   });
 });

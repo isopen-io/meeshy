@@ -91,9 +91,6 @@ struct OutboxDispatcher: OutboxDispatching {
         case .reportAttachmentStatus:
             try await dispatchReportAttachmentStatus(record)
 
-        case .createConversation:
-            try await dispatchCreateConversation(record)
-
         case .updateConversation:
             try await dispatchUpdateConversation(record)
 
@@ -118,8 +115,8 @@ struct OutboxDispatcher: OutboxDispatching {
         case .repostPost:
             try await dispatchRepostPost(record)
 
-        case .publishStory, .repostStory:
-            // Story publish/repost remains routed through `StoryOfflineQueue`
+        case .publishStory:
+            // Story publish remains routed through `StoryOfflineQueue`
             // until Tier C merges the two persistence stores. A row landing
             // here is a programming error — surface it loudly instead of
             // silently retrying forever.

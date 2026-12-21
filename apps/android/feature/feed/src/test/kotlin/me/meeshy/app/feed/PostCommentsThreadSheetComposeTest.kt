@@ -85,4 +85,27 @@ class PostCommentsThreadSheetComposeTest {
         compose.waitForIdle()
         assertThat(mounted.last().languageCode).isEqualTo("es")
     }
+
+    /**
+     * #24432 — le sticker d'un commentaire part AVEC le texte en cours (`PostCommentsViewModel.sendSticker`) : le composeur
+     * le sait, et au-delà de la limite sa porte se ferme comme Envoyer. Celui d'une conversation part seul et reste ouvert.
+     */
+    @Test
+    fun `#24432 le composeur du commentaire déclare que son sticker emporte le texte en cours`() {
+        val mounted = mutableListOf<UniversalComposerSpec>()
+        val composer: UniversalComposer = { spec, _ -> mounted += spec }
+        val vm = RecetteCommentThread.loadedViewModel()
+        compose.setContent {
+            MeeshyTheme {
+                CompositionLocalProvider(LocalUniversalComposer provides composer) {
+                    PostCommentsThreadSheet(viewModel = vm, title = "2 commentaires", onDismiss = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val spec = mounted.last()
+        assertThat(spec.onSendSticker).isNotNull()
+        assertThat(spec.stickerCarriesDraft).isTrue()
+    }
 }

@@ -61,9 +61,10 @@ import javax.inject.Inject
 data class SignupUiState(
     val form: SignupForm,
     val isSubmitting: Boolean = false,
-    /** « Valider mon compte maintenant » est en vol : le compte se crée en TENANT sa session. */
-    val isValidating: Boolean = false,
-    /** Ce que la carte montre : la saisie, le code attendu DANS la carte, ou le compte validé. */
+    /**
+     * Ce que la carte montre : la saisie, ou — après « Ce n'est pas moi » seulement — le code attendu DANS la carte
+     * puis le compte validé.
+     */
     val card: SignupCard = SignupCard.Editing,
     /** L'ouverture de la session a été refusée (changement de compte, fenêtre échue) : dit sans perdre la carte. */
     val openRefused: Boolean = false,
@@ -77,6 +78,8 @@ data class SignupUiState(
     val phoneChecked: Boolean = false,
     /** Le mot de passe facultatif est paru (identité définie) et ne se referme plus. */
     val passwordRevealed: Boolean = false,
+    /** L'édition de l'identité est ouverte : repliée au repos derrière la puce `@pseudo` (#23998). */
+    val identityOpen: Boolean = false,
     /** Le nom affiché a été touché : sinon il SUIT l'adresse en direct. */
     val displayNameEdited: Boolean = false,
     /** L'adresse refusée comme DÉJÀ UTILISÉE et son titulaire masqué ; les gestes ne valent que pour elle. */
@@ -96,15 +99,34 @@ data class SignupUiState(
     val phase: SignupPhase get() = SignupPhases.phase(progress, card.stage)
 
     /** Le formulaire ne se modifie plus : un envoi est en vol, ou la carte a déjà créé le compte. */
-    val isLocked: Boolean get() = isSubmitting || isValidating || card !is SignupCard.Editing
+    val isLocked: Boolean get() = isSubmitting || card !is SignupCard.Editing
 
     /** « S'inscrire » puis « Parler aux autres » — loi `SignupPhases`. */
     val primaryAction: SignupPrimaryAction
-        get() = SignupPhases.primaryAction(progress, card.stage, form.canSubmitPhased && !isSubmitting && !isValidating)
+        get() = SignupPhases.primaryAction(progress, card.stage, form.canSubmitPhased && !isSubmitting)
 
     /** Le bouton est actif dès la carte et un formulaire prêt ; aucune attente réseau n'y entre. */
     val canSubmit: Boolean
         get() = card is SignupCard.Editing && primaryAction.let { it is SignupPrimaryAction.SignUp && it.enabled }
+
+    /**
+     * Un champ de l'identité réclame l'attention : l'identité déduite de l'adresse n'est pas recevable, le mot de
+     * passe saisi est trop court, ou la passerelle a refusé le nom, le pseudo ou le mot de passe. L'édition s'ouvre
+     * alors d'elle-même — un refus ne reste jamais caché derrière une puce.
+     */
+    val identityNeedsAttention: Boolean
+        get() {
+            val refusedByGateway = (submitError as? SignupSubmitError.Field)
+                ?.let { it.target == SignupField.DISPLAY_NAME || it.target == SignupField.PASSWORD } == true
+            val undefined = SignupFieldValidation.isEmailValidLocally(form.email.trim()) && !form.isIdentityDefined
+            return refusedByGateway || undefined || !form.isPasswordOptionalValid
+        }
+
+    /** Les deux puces (identité, langue) : dès la carte parue, tant que le compte n'est pas créé. */
+    val showsIdentityChips: Boolean get() = progress.cardShown && card is SignupCard.Editing
+
+    /** La carte de verre : l'édition de l'identité une fois ouverte, ou le code et la validation d'une adresse revendiquée. */
+    val showsIdentityCard: Boolean get() = progress.cardShown && (identityOpen || card !is SignupCard.Editing)
 
     /** Le refus qu'aucun champ ne porte — rendu au-dessus du bouton. */
     val globalError: SignupSubmitError?
@@ -226,8 +248,6 @@ class SignupViewModel @Inject constructor(
     private val effects = Channel<SignupEffect>(Channel.BUFFERED)
     val effect = effects.receiveAsFlow()
 
-    private var accountUserId: String? = null
-
     fun onDisplayNameChange(value: String) {
         editForm { it.copy(displayName = value) }
         _state.update { it.copy(displayNameEdited = true) }
@@ -238,6 +258,13 @@ class SignupViewModel @Inject constructor(
 
     /** Une suggestion de pseudo libre : elle remplace la saisie refusée. */
     fun onUsernameSuggestionPicked(candidate: String) = onUsernameChange(candidate)
+
+    /** La puce `@pseudo` est touchée : l'édition de l'identité s'ouvre, ou se replie s'il n'y a rien à corriger. */
+    fun onIdentityChipTapped() {
+        _state.update {
+            it.copy(identityOpen = SignupPhases.identityEditorAfterTap(it.identityOpen, it.identityNeedsAttention))
+        }
+    }
 
     /** Le champ du numéro est quitté : une saisie implausible dit désormais son refus. */
     fun onPhoneFieldLeft() {
@@ -309,11 +336,14 @@ class SignupViewModel @Inject constructor(
         )
         it.copy(
             isSubmitting = false,
-            isValidating = false,
             submitError = routed,
             emailTaken = EmailTaken.from(routed, it.form.email),
-        )
+        ).disclosingIdentity()
     }
+
+    /** L'édition de l'identité s'ouvre d'elle-même sur un refus à corriger, et ne se referme pas seule. */
+    private fun SignupUiState.disclosingIdentity(): SignupUiState =
+        copy(identityOpen = SignupPhases.identityEditorOpen(identityOpen, identityNeedsAttention))
 
     /**
      * « Ce n'est pas moi » (iOS `claimEmail`) : rejoue la MÊME inscription en REVENDIQUANT l'adresse — la passerelle
@@ -326,7 +356,7 @@ class SignupViewModel @Inject constructor(
      */
     fun claimEmail() {
         val current = _state.value
-        if (current.isSubmitting || current.isValidating || !current.showsEmailTakenActions) return
+        if (current.isSubmitting || !current.showsEmailTakenActions) return
         if (!current.canSubmit) {
             _state.update { it.copy(phoneChecked = true) }
             return
@@ -386,7 +416,6 @@ class SignupViewModel @Inject constructor(
         _state.update {
             it.copy(
                 isSubmitting = false,
-                isValidating = false,
                 card = SignupCard.AwaitingCode(
                     SignupCodeStep(
                         email = outcome.email.trim(),
@@ -411,7 +440,7 @@ class SignupViewModel @Inject constructor(
                 _state.update { it.copy(isSubmitting = false, isRegistered = true) }
             }
             RegisterOutcome.PhoneOwnershipConflict -> _state.update {
-                it.copy(isSubmitting = false, isValidating = false, submitError = SignupErrorRouter.phoneOwnershipConflict)
+                it.copy(isSubmitting = false, submitError = SignupErrorRouter.phoneOwnershipConflict)
             }
             is RegisterOutcome.VerificationRequired -> awaitCode(outcome)
         }
@@ -420,54 +449,6 @@ class SignupViewModel @Inject constructor(
     private suspend fun sessionOpened() {
         pushPermissionDeferral.postpone()
         realtimeCoordinator.onAuthenticatedChanged(true)
-    }
-
-    /**
-     * « Valider mon compte maintenant » (iOS `validateNow`) : crée le compte en TENANT sa session
-     * ([ProvenSessionOpener.hold], délai de grâce) — la racine de l'app ne bascule pas — et fait paraître le
-     * code DANS la carte. Un seul vol à la fois ; un formulaire invalide n'appelle rien.
-     */
-    fun validateNow() {
-        val current = _state.value
-        if (current.isSubmitting || current.isValidating || current.card !is SignupCard.Editing) return
-        if (!current.canSubmit) {
-            _state.update { it.copy(phoneChecked = true) }
-            return
-        }
-        _state.update { it.copy(isValidating = true, submitError = null, emailTaken = null, signInLinkFailure = null) }
-        val request = current.form.toPhasedRegisterRequest(referralCode = referrals.recall())
-        viewModelScope.launch {
-            when (val result = authRepository.registerHoldingSession(request)) {
-                is NetworkResult.Failure -> rejected(result.error)
-                is NetworkResult.Success -> applyHeld(result.data, current.form.email)
-            }
-        }
-    }
-
-    private fun applyHeld(outcome: RegisterOutcome, typedEmail: String) {
-        when (outcome) {
-            is RegisterOutcome.Created -> {
-                referrals.forget()
-                accountUserId = outcome.session.user.id
-                provenSessions.hold(proven(outcome.session))
-                _state.update {
-                    it.copy(
-                        isValidating = false,
-                        card = SignupCard.AwaitingCode(
-                            SignupCodeStep(
-                                email = typedEmail.trim().lowercase(),
-                                pendingSessionToken = outcome.pendingSessionToken,
-                                signedIn = true,
-                            ),
-                        ),
-                    )
-                }
-            }
-            RegisterOutcome.PhoneOwnershipConflict -> _state.update {
-                it.copy(isValidating = false, submitError = SignupErrorRouter.phoneOwnershipConflict)
-            }
-            is RegisterOutcome.VerificationRequired -> awaitCode(outcome)
-        }
     }
 
     private fun proven(session: me.meeshy.sdk.model.AuthSession) =
@@ -482,7 +463,8 @@ class SignupViewModel @Inject constructor(
 
     /**
      * Le lien ouvert AILLEURS ne valide que le compte dont la session est tenue ici — « si et seulement si » :
-     * un compte sans session n'entre que par le code saisi sur cet appareil.
+     * un compte sans session n'entre que par le code saisi sur cet appareil. Depuis #23998 l'écran ne tient plus
+     * de session (seule une adresse revendiquée attend un code, sans session) : ce geste reste donc sans effet.
      */
     fun onLinkOpenedElsewhere() {
         val awaiting = _state.value.card as? SignupCard.AwaitingCode ?: return
@@ -491,8 +473,8 @@ class SignupViewModel @Inject constructor(
     }
 
     /**
-     * Le bouton principal : « Parler aux autres » ouvre la session validée ; « S'inscrire » entre avec le compte déjà
-     * créé par la carte (inscription SANS code, permise pendant le délai de grâce), ou crée le compte.
+     * Le bouton principal : « S'inscrire » crée le compte et ouvre sa session ; après une adresse revendiquée et
+     * prouvée par son code, « Parler aux autres » ouvre la session que la preuve a rendue.
      */
     fun onPrimary() {
         when (_state.value.card) {
@@ -502,23 +484,15 @@ class SignupViewModel @Inject constructor(
     }
 
     /**
-     * Ouvre la session du compte créé. Un compte validé par le code préfère la session que la preuve a rendue (son
-     * utilisateur porte l'adresse prouvée) et referme la session tenue ; sinon la session tenue s'installe. Un refus
-     * d'ouverture est dit sans perdre la carte ; plus aucune session à ouvrir (délai de grâce passé) mène à « Se connecter ».
+     * Ouvre la session que la preuve par code a rendue (son utilisateur porte l'adresse prouvée). Un refus
+     * d'ouverture est dit sans perdre la carte ; aucune session à ouvrir mène à « Se connecter ».
      */
     private fun openAccount() {
         val codeSession = (_state.value.card as? SignupCard.Verified)?.codeSession
         viewModelScope.launch {
-            val viaCode = codeSession?.let(provenSessions::open)
-            val result = if (viaCode is ProvenOpenResult.Opened) {
-                provenSessions.discardHeld()
-                viaCode
-            } else {
-                provenSessions.installHeld() ?: viaCode
-            }
-            when (result) {
+            when (codeSession?.let(provenSessions::open)) {
                 ProvenOpenResult.Opened -> {
-                    accountUserId?.let(celebration::prepare)
+                    codeSession?.userId?.let(celebration::prepare)
                     sessionOpened()
                     _state.update { it.copy(openRefused = false, needsSignIn = false, isRegistered = true) }
                 }
@@ -546,7 +520,7 @@ class SignupViewModel @Inject constructor(
                 submitError = null,
                 progress = progress,
                 passwordRevealed = SignupPhases.passwordRevealed(current.passwordRevealed, form.isIdentityDefined),
-            )
+            ).disclosingIdentity()
         }
     }
 }

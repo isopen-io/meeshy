@@ -18,6 +18,12 @@
         },
         {
           "catalog": "app",
+          "iosKey": "community.posts.offline.title",
+          "androidName": "community_posts_offline_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "community.posts.loading",
           "androidName": "community_posts_loading",
           "status": "adopted"

@@ -49,7 +49,6 @@ struct CallsTab: View {
             titleVisibility: .visible
         ) {
             Button(String(localized: "calls.clearAll.confirm.action", defaultValue: "Effacer", bundle: .main), role: .destructive) {
-                HapticFeedback.medium()
                 Task { await viewModel.clearAll() }
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
@@ -78,7 +77,6 @@ struct CallsTab: View {
         let isSelected = viewModel.filter == filter
         return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
             viewModel.setFilter(filter)
-            HapticFeedback.light()
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -89,7 +87,6 @@ struct CallsTab: View {
         let label = String(localized: "calls.filter.video", defaultValue: "Vidéo", bundle: .main)
         return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
             viewModel.setType(isSelected ? .all : .video)
-            HapticFeedback.light()
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -170,7 +167,6 @@ struct CallsTab: View {
                     .journalListRow()
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
-                            HapticFeedback.medium()
                             Task { await viewModel.hide(callId: record.callId) }
                         } label: {
                             Label(String(localized: "calls.hide", defaultValue: "Effacer", bundle: .main), systemImage: "trash")
@@ -229,6 +225,17 @@ private struct CallJournalRow: View, Equatable {
         lhs.record == rhs.record
     }
 
+    private func avatar(name: String, color: String) -> some View {
+        MeeshyKnownIdentity(record.peer?.userId) { ring in LivePresence { MeeshyAvatar(
+            name: name,
+            context: .userListItem,
+            accentColor: color,
+            avatarURL: record.avatarURL,
+            presenceState: record.peer.flatMap { PresenceManager.shared.knownPresenceState(for: $0.userId) },
+            ring: ring
+        ) } }
+    }
+
     var body: some View {
         let name = record.displayName(fallback: String(localized: "call.unknown", defaultValue: "Inconnu", bundle: .main))
         let color = DynamicColorGenerator.colorForName(name)
@@ -237,13 +244,7 @@ private struct CallJournalRow: View, Equatable {
             HStack(spacing: MeeshySpacing.mdPlus) {
                 Button(action: onTap) {
                     HStack(spacing: MeeshySpacing.mdPlus) {
-                        LivePresence { MeeshyAvatar(
-                            name: name,
-                            context: .userListItem,
-                            accentColor: color,
-                            avatarURL: record.avatarURL,
-                            presenceState: record.peer.flatMap { PresenceManager.shared.knownPresenceState(for: $0.userId) }
-                        ) }
+                        avatar(name: name, color: color)
 
                         VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                             Text(name)
@@ -364,7 +365,6 @@ struct CallRowDialButton: View {
         } else {
             CallStarter.start(userId: userId, displayName: displayName, isVideo: isVideo, conversationId: conversationId)
         }
-        HapticFeedback.medium()
     }
 
     var body: some View {

@@ -293,7 +293,6 @@ struct NearbyDiscoverabilityControl: View {
         Binding(
             get: { choice.isDiscoverable },
             set: { newValue in
-                HapticFeedback.light()
                 choice.setDiscoverable(newValue)
             }
         )
@@ -360,7 +359,6 @@ struct NearbyDiscoverabilityControl: View {
     private var expander: some View {
         if offersDiscoverability {
             Button {
-                HapticFeedback.light()
                 isExpanded.toggle()
             } label: {
                 expanderLabel
@@ -430,7 +428,6 @@ struct NearbyDiscoverabilityControl: View {
     /// `isDark: true`). Le premier plan est donc posé explicitement.
     private var removePlaceButton: some View {
         Button {
-            HapticFeedback.light()
             onRemovePlace()
         } label: {
             Image(systemName: "xmark")
@@ -486,7 +483,6 @@ struct NearbyDiscoverabilityControl: View {
     private func tierChip(_ tier: DiscoverabilityPrecision, proxy: ScrollViewProxy) -> some View {
         let isSelected = choice.tier == tier
         return Button {
-            HapticFeedback.light()
             choice.select(tier)
             proxy.scrollTo(tier, anchor: .center)
         } label: {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MeeshySDK
 
 // MARK: - AppearanceDesignView (#10631, spec §§ 5.1, 8.2)
@@ -7,24 +8,29 @@ import MeeshySDK
 // l'accent effectif, et peint — jamais de singleton Meeshy, jamais de décision
 // « quel fond, quand » (l'orchestration est app-side). Motif : une tuile rendue
 // une fois (cache borné) puis répétée ; illustration et dégradé : `Canvas`.
-// Équatable : un fond ne se redessine que si (modèle, schéma, accent) change.
+// Équatable : un fond ne se redessine que si (modèle, schéma, accent, source de
+// dérive) change. Une tuile DROITE suit la source de dérive qu'on lui donne
+// (`AppearanceTileDrift`, #24363) ; sans source, elle reste fixe.
 
 public struct AppearanceDesignView: View, Equatable {
     public let design: AppearanceDesign
     public let isDark: Bool
     public let accentHex: String
+    /// La course qui fait dériver une tuile droite ; `nil` : le motif reste fixe.
+    public let drift: AppearanceTileDriftSource?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.layoutDirection) private var layoutDirection
 
-    public init(design: AppearanceDesign, isDark: Bool, accentHex: String) {
+    public init(design: AppearanceDesign, isDark: Bool, accentHex: String, drift: AppearanceTileDriftSource? = nil) {
         self.design = design
         self.isDark = isDark
         self.accentHex = accentHex
+        self.drift = drift
     }
 
     nonisolated public static func == (lhs: AppearanceDesignView, rhs: AppearanceDesignView) -> Bool {
-        lhs.design == rhs.design && lhs.isDark == rhs.isDark && lhs.accentHex == rhs.accentHex
+        lhs.design == rhs.design && lhs.isDark == rhs.isDark && lhs.accentHex == rhs.accentHex && lhs.drift === rhs.drift
     }
 
     private var palette: AppearanceDesignPalette { design.palette(isDark ? .dark : .light) }
@@ -46,17 +52,25 @@ public struct AppearanceDesignView: View, Equatable {
     @ViewBuilder private var patternLayer: some View {
         if let tile = design.tile,
            let image = AppearanceTileRenderer.tileImage(design: design, isDark: isDark, accentHex: accentHex, displayScale: displayScale) {
-            GeometryReader { geo in
-                // Une rotation découvre des coins : la couche est agrandie de la diagonale, puis rognée.
-                let spread = tile.rotation == 0 ? 1 : 1.5
-                Image(uiImage: image)
-                    .resizable(resizingMode: .tile)
-                    .frame(width: geo.size.width * spread, height: geo.size.height * spread)
-                    .rotationEffect(.degrees(tile.rotation))
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            if let drift, AppearanceTileDrift.period(of: design) != nil {
+                AppearanceDriftingTileLayer(image: image, source: drift)
+            } else {
+                fixedPattern(tile: tile, image: image)
             }
-            .clipped()
         }
+    }
+
+    private func fixedPattern(tile: AppearanceDesignTile, image: UIImage) -> some View {
+        GeometryReader { geo in
+            // Une rotation découvre des coins : la couche est agrandie de la diagonale, puis rognée.
+            let spread = tile.rotation == 0 ? 1 : 1.5
+            Image(uiImage: image)
+                .resizable(resizingMode: .tile)
+                .frame(width: geo.size.width * spread, height: geo.size.height * spread)
+                .rotationEffect(.degrees(tile.rotation))
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .clipped()
     }
 
     // MARK: Illustration

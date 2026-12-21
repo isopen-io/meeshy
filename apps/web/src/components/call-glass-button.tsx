@@ -3,8 +3,8 @@ import '@/styles/call-button-press.css';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 
 import { callButtonGlassTreatment, type CallButtonTone } from '@/lib/calls/call-button-glass';
-import { playToggleRebound } from '@/lib/calls/call-toggle-rebound';
 import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
+import { playMeeshyRebound } from '@/components/kit/meeshy-motion';
 import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
@@ -70,7 +70,7 @@ export function CallButton({ label, glyph, onPress, tone = 'disc', prominent = f
   useEffect(() => {
     if (shown.current === pressed) return;
     shown.current = pressed;
-    playToggleRebound(disc.current, prefersReducedMotion());
+    playMeeshyRebound(disc.current, prefersReducedMotion());
   }, [pressed]);
   const press = () => {
     impact('light');

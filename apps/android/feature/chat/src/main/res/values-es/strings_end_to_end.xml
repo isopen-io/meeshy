@@ -4,4 +4,5 @@
     <string name="chat_menu_e2ee_signals_notice">Reaccionar, fijar y eliminar para todos: aún no en este dispositivo.</string>
     <string name="chat_menu_e2ee_signals_notice_alone">Cifrada de extremo a extremo: reaccionar, fijar y eliminar para todos, aún no aquí.</string>
     <string name="chat_e2ee_send_not_sent">Mensaje cifrado no enviado: tu texto ha vuelto al campo</string>
+    <string name="chat_e2ee_gesture_not_sent">Acción no enviada: comprueba tu conexión e inténtalo de nuevo</string>
 </resources>

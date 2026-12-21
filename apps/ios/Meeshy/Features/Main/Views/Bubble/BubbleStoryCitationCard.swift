@@ -407,12 +407,7 @@ private struct OpenGesture: ViewModifier {
 
     func body(content: Content) -> some View {
         if let action {
-            content.onTapGesture {
-                HapticFeedback.light()
-                action()
-            }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { action() }
+            content.modifier(OpensCard(onOpen: action))
         } else {
             content
         }

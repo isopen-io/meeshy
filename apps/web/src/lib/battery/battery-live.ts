@@ -24,20 +24,28 @@ import type { SocketClient } from '@/lib/net/socket';
  * - à chaque socket accrochée, `GET /relations/battery` rattrape : ce qui s'est clos pendant la coupure disparaît,
  *   ce qui est arrivé APRÈS la demande reste.
  *
+ * - un niveau reçu EN RÉPONSE à « Tu as la charge ? » (`answered`) n'est pas un épisode : le rattrapage, qui ne sert
+ *   que les épisodes en cours, ne l'efface pas ; il tient jusqu'à un état plus frais de la même personne, ou
+ *   {@link ANSWERED_LEVEL_TTL_MS} après son relevé.
+ *
  * L'annonce (présente seulement quand le canal du lecteur est la pastille) est remise à `announce` : jamais au
  * fil d'une conversation, jamais rangée.
  */
 
 export const BATTERY_STATES_QUERY_KEY = ['relations', 'battery'] as const;
 
-/** Un état servi, et l'horloge LOCALE de sa réception (le rattrapage départage par elle). */
-export type BatteryEntry = BatteryReaderState & { readonly receivedAt: number };
+/** Un état servi, l'horloge LOCALE de sa réception (le rattrapage départage par elle), et s'il vient d'une réponse. */
+export type BatteryEntry = BatteryReaderState & { readonly receivedAt: number; readonly answered?: true };
 
 export type BatteryStates = Readonly<Record<string, BatteryEntry>>;
 
 const TTL_MS = BATTERY_CONFIG.stateTtlSeconds * 1_000;
 
-const alive = (entry: BatteryEntry, now: number): boolean => now - Date.parse(entry.measuredAt) <= TTL_MS;
+/** Le niveau d'une réponse à « Tu as la charge ? » reste sur l'avatar trente minutes après son relevé. */
+export const ANSWERED_LEVEL_TTL_MS = 30 * 60_000;
+
+const alive = (entry: BatteryEntry, now: number): boolean =>
+  now - Date.parse(entry.measuredAt) <= (entry.answered === true ? ANSWERED_LEVEL_TTL_MS : TTL_MS);
 
 const keptOf = (client: QueryClient): BatteryStates => client.getQueryData<BatteryStates>(BATTERY_STATES_QUERY_KEY) ?? {};
 
@@ -61,10 +69,10 @@ const write = (client: QueryClient, next: BatteryStates): void => {
   client.setQueryData<BatteryStates>(BATTERY_STATES_QUERY_KEY, next);
 };
 
-export function receiveBatteryState(client: QueryClient, state: BatteryReaderState, now: number): void {
+export function receiveBatteryState(client: QueryClient, state: BatteryReaderState, now: number, { answered = false }: { readonly answered?: boolean } = {}): void {
   const kept = keptOf(client)[state.userId];
   if (kept !== undefined && Date.parse(state.measuredAt) < Date.parse(kept.measuredAt)) return;
-  write(client, { ...keptOf(client), [state.userId]: { ...state, receivedAt: now } });
+  write(client, { ...keptOf(client), [state.userId]: { ...state, receivedAt: now, ...(answered ? { answered: true as const } : {}) } });
 }
 
 export function clearBatteryState(client: QueryClient, userId: string): void {
@@ -73,11 +81,15 @@ export function clearBatteryState(client: QueryClient, userId: string): void {
   write(client, Object.fromEntries(Object.entries(kept).filter(([id]) => id !== userId)));
 }
 
-/** Le rattrapage : `mark` est l'horloge du DÉPART de la demande ; ce qui est arrivé depuis n'est pas effacé. */
+/**
+ * Le rattrapage : `mark` est l'horloge du DÉPART de la demande ; ce qui est arrivé depuis n'est pas effacé, et le
+ * niveau d'une réponse encore servi non plus — le rattrapage ne dit que les épisodes.
+ */
 export function reconcileBatterySnapshot(client: QueryClient, items: readonly BatteryReaderState[], mark: number, now: number): void {
   const served = new Set(items.map((item) => item.userId));
+  const keptAnswer = (entry: BatteryEntry): boolean => entry.answered === true && alive(entry, now);
   Object.entries(keptOf(client))
-    .filter(([userId, entry]) => !served.has(userId) && entry.receivedAt < mark)
+    .filter(([userId, entry]) => !served.has(userId) && entry.receivedAt < mark && !keptAnswer(entry))
     .forEach(([userId]) => clearBatteryState(client, userId));
   items.forEach((item) => receiveBatteryState(client, item, now));
 }

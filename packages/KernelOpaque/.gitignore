@@ -1,3 +1,5 @@
 rust/target/
 *.xcframework
 *.xcframework.zip
+# #22695 — XCFramework construit sur le poste (apps/ios/scripts/kernel-local.sh). Jamais committé.
+.local/

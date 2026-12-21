@@ -29,10 +29,30 @@ nonisolated enum ComposerPanelHeightLaw {
     /// conversation. Sur un écran court (paysage) ce plafond l'emporte.
     static let composerChromeReserve: CGFloat = 180
 
+    /// L'en-tête de l'écran qui porte la barre (titre de la conversation,
+    /// île) : il reste visible au-dessus du composeur à la grande hauteur.
+    static let hostHeaderAllowance: CGFloat = 72
+
+    /// La réserve de la grande hauteur : la barre MESURÉE au-dessus du panneau
+    /// plus l'en-tête de l'hôte, jamais moins que la réserve fixe. Trois pièces
+    /// jointes, un en-tête de réponse ou un Dynamic Type d'accessibilité
+    /// grandissent la barre : la grande hauteur recule d'autant (#22694).
+    static func chromeReserve(measuredChrome: CGFloat) -> CGFloat {
+        max(composerChromeReserve, measuredChrome + hostHeaderAllowance)
+    }
+
     /// Le plancher de la grille des médias récents : sa largeur, pas l'appareil. Une colonne de largeur iPhone
     /// (Slide Over, Split View étroit, petite fenêtre Stage Manager) garde le plancher d'iPhone.
     static func recentMediaFloor(horizontalSizeClass: UserInterfaceSizeClass?) -> CGFloat {
         horizontalSizeClass == .regular ? 460 : 324
+    }
+
+    /// Le clavier d'un champ DU panneau (question du sondage, recherche d'un
+    /// lieu) : sa hauteur VIVANTE dès qu'il est levé — la dernière connue peut
+    /// être le repli ou un clavier sans suggestions, et la barre passait alors
+    /// sous l'en-tête de l'écran (#22866) ; avant qu'il ne monte, la dernière connue.
+    static func fieldKeyboardHeight(live: CGFloat, lastKnown: CGFloat) -> CGFloat {
+        live > 0 ? live : lastKnown
     }
 
     /// Hauteur libérée par un clavier, lue sur sa trame de FIN.
@@ -46,6 +66,26 @@ nonisolated enum ComposerPanelHeightLaw {
         guard endFrame.minY < windowHeight else { return 0 }
         guard endFrame.maxY >= windowHeight - 1 else { return nil }
         return min(endFrame.height, windowHeight - endFrame.minY)
+    }
+
+    /// La place que le clavier laisse VRAIMENT sous la barre : l'écart entre
+    /// son bas et celui de la fenêtre, sa marge propre ôtée. La trame du
+    /// clavier la dépasse de quelques points (11 pt mesurés sur iPhone 17 Pro) ;
+    /// le panneau qui reprenait la trame reposait le champ plus haut.
+    static func dockedKeyboardHeight(windowHeight: CGFloat, barMaxY: CGFloat, ownBottomPadding: CGFloat) -> CGFloat? {
+        let gap = (windowHeight - barMaxY - ownBottomPadding).rounded()
+        return gap > 0 ? gap : nil
+    }
+
+    /// L'écart mesuré n'est le clavier que s'il en est proche : un hôte qui
+    /// pose la barre lui-même (lecteur de story, feuille) mesure autre chose.
+    static let dockedTolerance: CGFloat = 48
+
+    /// La hauteur que la compacte reprend : l'écart mesuré quand il est le
+    /// clavier, la trame sinon.
+    static func restingKeyboard(docked: CGFloat?, frame: CGFloat) -> CGFloat {
+        guard let docked, abs(docked - frame) <= dockedTolerance else { return frame }
+        return docked
     }
 
     /// Hauteur qui SOULÈVE ce qui est posé sur le clavier (#10544).

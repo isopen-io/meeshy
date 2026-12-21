@@ -3,6 +3,7 @@ import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities'
 import { isProfileImageReference } from '@meeshy/shared/utils/profile-image-reference';
 
 import { uploadProfileImage, type ProfileImageUploadDeps, type ProfileImageUploadOutcome } from '@/lib/profile/image-upload';
+import { communityAdditionRefusalOf, type CommunityAdditionRefusal } from '@/lib/communities/addition-refusal';
 
 import {
   COMMUNITIES_QUERY_PREFIX,
@@ -14,6 +15,7 @@ import {
 } from './communities';
 import type { CommunityActionDeps } from './community-actions';
 import type { ApiResult } from './http';
+import { boundToIdentity } from './identity-bound';
 
 /**
  * **RÉGLER SA COMMUNAUTÉ** (#6377) — miroir `CommunitySettingsViewModel.save`
@@ -71,7 +73,8 @@ export type SettingsChanges =
 
 export type UpdateSettingsOutcome =
   | { readonly status: 'saved' | 'unchanged' | 'refused' | 'gone' | 'offline' | 'error' }
-  | { readonly status: 'invalid'; readonly field: CommunitySettingsField };
+  | { readonly status: 'invalid'; readonly field: CommunitySettingsField }
+  | CommunityAdditionRefusal;
 
 export type DeleteCommunityOutcome = { readonly status: 'deleted' | 'refused' | 'offline' | 'error' };
 
@@ -248,7 +251,7 @@ export async function performUpdateCommunitySettings({
   }
   if (!result.ok) {
     restore(queryClient, snapshot);
-    return refusalOf(result.status);
+    return communityAdditionRefusalOf(result) ?? refusalOf(result.status);
   }
   if (result.data !== null) patchEverywhere(queryClient, community.id, served(result.data));
   if (changes.body.isPrivate !== undefined) void queryClient.invalidateQueries({ queryKey: communityConversationsQueryKey(community.id) });
@@ -293,7 +296,9 @@ export async function performCommunityImageUpload({
   readonly signal?: AbortSignal;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<ProfileImageUploadOutcome> {
-  const outcome = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }) });
+  const bound = { ...deps, transport: boundToIdentity(deps.transport) };
+  const outcome = await uploadProfileImage({ kind, file, deps: bound, ...(signal === undefined ? {} : { signal }) });
+  if (outcome.status === 'uploaded' && !bound.transport.held()) return { status: 'cancelled' };
   if (outcome.status !== 'uploaded' || deps.source === 'fixtures' || isProfileImageReference(outcome.url)) return outcome;
   return { status: 'refused', error: 'Adresse d’image refusée' };
 }

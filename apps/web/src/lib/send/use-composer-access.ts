@@ -10,6 +10,7 @@ import { titleOf } from '@/lib/view/conversation';
 
 import { composerRefills, type ComposerRefill } from './composer-refill';
 import { guestAttachmentKindsFor, type GuestAttachments } from './guest-attachment-policy';
+import { wandRecentsScopeOf } from './wand-recents-store';
 
 export type ComposerAccess = {
   readonly rights?: ParticipantPermissions;
@@ -17,6 +18,9 @@ export type ComposerAccess = {
   readonly refill?: ComposerRefill;
   /** « Laisser un message » (#21180) : le dictaphone du fil s'ouvre pour la messagerie de cet appel. */
   readonly voicemail?: ComposerVoicemail;
+  /** Le lecteur ET la conversation (`u_<id>.<conversation>`) : les dernières combinaisons de la baguette y sont
+   * gardées, sur l'appareil, sous une clé que la déconnexion efface (#24424, § E4). */
+  readonly scope: string;
 };
 
 export type ComposerVoicemail = { readonly callId: string; readonly consume: () => void };
@@ -44,12 +48,13 @@ export function useComposerAccess(params: {
   const voicemailCallId = useStore(voicemailIntentStore, (state) => voicemailTakeOf(state.intent, conversationId, Date.now()));
   return useMemo(
     () => ({
+      scope: wandRecentsScopeOf({ viewerId, conversationId }),
       ...(rights === undefined ? {} : { rights }),
       ...(kinds === null ? {} : { guestAttachments: { kinds, title } }),
       ...(refill === null ? {} : { refill: { text: refill.text, attachments: refill.attachments, place: refill.place, consume: () => composerRefills.setState({ refill: null }) } }),
       ...(voicemailCallId === null ? {} : { voicemail: { callId: voicemailCallId, consume: forgetVoicemailIntent } }),
     }),
     // `kinds` se compare par sa VALEUR (`kindsKey`) : la session restaurée en rend un tableau neuf.
-    [rights, kindsKey, title, refill, voicemailCallId],
+    [conversationId, viewerId, rights, kindsKey, title, refill, voicemailCallId],
   );
 }

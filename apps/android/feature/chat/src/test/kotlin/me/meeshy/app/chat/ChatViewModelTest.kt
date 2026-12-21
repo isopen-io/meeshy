@@ -3187,9 +3187,9 @@ class ChatViewModelTest {
         assertThat(h.vm.state.value.imageViewer).isEqualTo(
             ConversationGallery(
                 pages = listOf(
-                    GalleryPage("https://cdn/1.jpg"),
-                    GalleryPage("https://cdn/2.jpg"),
-                    GalleryPage("https://cdn/3.jpg"),
+                    GalleryPage("https://cdn/1.jpg", messageId = "m1", attachmentId = "m1-a0"),
+                    GalleryPage("https://cdn/2.jpg", messageId = "m1", attachmentId = "m1-a1"),
+                    GalleryPage("https://cdn/3.jpg", messageId = "m2", attachmentId = "m2-a0"),
                 ),
                 startIndex = 2,
             ),
@@ -3917,17 +3917,12 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun a_percent_encoded_draft_nav_argument_is_decoded() = runTest(dispatcher) {
-        val h = harness(syncedConversation(), currentUser = me, initialDraftArg = "Call%20me%20back")
+    fun the_draft_nav_argument_already_decoded_by_navigation_is_seeded_verbatim() = runTest(dispatcher) {
+        listOf("Call%20me%20back", "50%41", "a+b", "100% ready!", "&x=1", "On y va 🎉", "مرحبا بك", "שלום עולם").forEach { draft ->
+            val h = harness(syncedConversation(), currentUser = me, initialDraftArg = draft)
 
-        assertThat(h.vm.composerText.value.text).isEqualTo("Call me back")
-    }
-
-    @Test
-    fun a_malformed_percent_sequence_falls_back_to_the_raw_draft_text_instead_of_crashing() = runTest(dispatcher) {
-        val h = harness(syncedConversation(), currentUser = me, initialDraftArg = "100% ready!")
-
-        assertThat(h.vm.composerText.value.text).isEqualTo("100% ready!")
+            assertThat(h.vm.composerText.value.text).isEqualTo(draft)
+        }
     }
 
     @Test

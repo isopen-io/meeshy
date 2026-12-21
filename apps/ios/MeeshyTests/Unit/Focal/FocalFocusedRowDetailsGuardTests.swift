@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Meeshy
 
 /// Focal (2026-08-21) — le message EN FOCUS porte ses détails en PERMANENCE :
@@ -31,6 +32,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// ne doit ni rougir ni verdir parce que du code a changé de fichier.
     private func normalizedRowUnit() throws -> String {
         try normalized("Meeshy/Features/Focal/Row/FocalRow.swift") + " "
+            + normalized("Meeshy/Features/Focal/Row/FocalRow+Reactions.swift") + " "
             + normalized("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
     }
 
@@ -75,7 +77,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
             row.components(separatedBy: ".opacity(input.isFocused ? 0 : 1)").count - 1, 3,
             "en-tête, ligne basse (drapeaux + réactions) ET colonne méta s'effacent en focus — la bande du bas les remplace"
         )
-        XCTAssertTrue(row.contains("BubbleDeliveryCheck(status: status, isOffline: false, tint: metaTint, readTint: readTint)"), "la coche d'état de réception dans la chip de date")
+        XCTAssertTrue(row.contains("BubbleDeliveryCheck(status: status, isOffline: !NetworkMonitor.shared.isOnline, tint: metaTint, readTint: readTint)"), "la coche d'état de réception dans la chip de date")
     }
 
     /// Hors focus, une TÊTE DE GROUPE doit dater son message par le bas comme
@@ -167,7 +169,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         // Ordre (directive 2026-08-22) : traduction → drapeaux → (+) → réactions.
         let strip = try XCTUnwrap(row.range(of: "private var focusStrip: some View {"))
         let tail = row[strip.lowerBound...]
-        let iTranslate = try XCTUnwrap(tail.range(of: "\"character.bubble\"")).lowerBound
+        let iTranslate = try XCTUnwrap(tail.range(of: "\"translate\"")).lowerBound
         let iFlags = try XCTUnwrap(tail.range(of: "FocalRow.focusFlagCodes(")).lowerBound
         let iPlus = try XCTUnwrap(tail.range(of: "\"face.smiling\"")).lowerBound
         let iReactions = try XCTUnwrap(tail.range(of: "focusReactionChip(reaction)")).lowerBound
@@ -227,13 +229,14 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// vide ouvrirait les détails de lecture d'un message qu'on ne voit pas.
     func test_theReveal_alsoCutsTheTouch_notJustTheOpacity() throws {
         let reveal = try normalized("Meeshy/Features/Focal/Chrome/FocalTimestampRevealState.swift")
-        XCTAssertTrue(reveal.contains(".allowsHitTesting(reveal.isRevealed)"), "invisible ⇒ intouchable")
+        XCTAssertTrue(reveal.contains(".opacity(isShown ? 1 : 0) .allowsHitTesting(isShown)"), "invisible ⇒ intouchable")
+        XCTAssertFalse(FocalRevealedDetail<EmptyView>.isShown(revealed: false, held: false), "au repos, ni vu ni touché")
         XCTAssertTrue(reveal.contains("struct FocalRevealedDetail"), "un seul enrobage, deux consommateurs")
     }
 
     func test_theGuardAbove_wouldCatchARevealThatOnlyFadesOut() {
-        let opacityOnly = "content().opacity(reveal.isRevealed ? 1 : 0)"
-        XCTAssertFalse(opacityOnly.contains(".allowsHitTesting(reveal.isRevealed)"))
+        let opacityOnly = "content().opacity(isShown ? 1 : 0)"
+        XCTAssertFalse(opacityOnly.contains(".opacity(isShown ? 1 : 0) .allowsHitTesting(isShown)"))
     }
 
     /// **Directive 2026-08-24 — plus de CADRE en mode focal.** Le fond garde
@@ -519,7 +522,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// et rien quand il n'y en a pas.
     func test_theBottomLine_carriesFlagsAndReactions_theMetaHavingLeftForTheColumn() throws {
         let row = try normalizedRowUnit()
-        let line = try XCTUnwrap(row.range(of: "private var flagAndReactionsRow: some View {"))
+        let line = try XCTUnwrap(row.range(of: "var flagAndReactionsRow: some View {"))
         let body = String(row[line.lowerBound...].prefix(1800))
         let iFlags = try XCTUnwrap(body.range(of: "plainLanguageFlags(")).lowerBound
         let iReactions = try XCTUnwrap(body.range(of: "BubbleReactionsOverlay(")).lowerBound

@@ -18,6 +18,7 @@ import {
   type RowFooter,
 } from '@/lib/notifications/row-presentation';
 import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
+import { openBatteryAskNotification } from '@/lib/notifications/in-app-banner';
 import { notificationTarget, type NotificationTarget } from '@/lib/notifications/target';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
@@ -128,7 +129,7 @@ export function TargetLink({ target, onClick, ...rest }: SurfaceProps & { readon
          ouvre sa carte, la personne portée de même en `search`. */
       return <Link to={target.route} search={target.search} {...surface} />;
     case 'userProfile':
-      return <Link to="userProfile" params={target.params} {...surface} />;
+      return <Link to="userProfile" params={target.params} {...(target.search === undefined ? {} : { search: target.search })} {...surface} />;
     case 'community':
       /* « Ajouté à la communauté Y » (#18052) — le détail de la communauté. */
       return <Link to="community" params={target.params} {...surface} />;
@@ -358,6 +359,8 @@ function NotificationRowView({
     onClick: () => {
       /* « Tout va bien ? » (#18738) : la toucher, c'est répondre « Je vais bien ». */
       void answerWellnessCheck(notification);
+      /* « Tu as la charge ? » (spec 2026-12-06) : la toucher ouvre la modale Oui / Non. */
+      openBatteryAskNotification(notification);
       onOpen(id);
     },
     draggable: false,

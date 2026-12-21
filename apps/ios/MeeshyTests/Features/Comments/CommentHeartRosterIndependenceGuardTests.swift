@@ -86,3 +86,105 @@ final class CommentHeartRosterIndependenceGuardTests: XCTestCase {
         )
     }
 }
+
+// MARK: - #24722 — le repli REST sert les quatre réactions
+//
+// Cette garde vit DANS ce fichier, et non dans le sien, pour une raison
+// mesurable : un fichier de test NEUF doit être inscrit dans le
+// `project.pbxproj` COMMITTÉ (`apps/ios/scripts/check_test_registration.sh`,
+// #6839), ce que seul `xcodegen generate` produit — indisponible depuis un
+// conteneur Linux. Un fichier neuf poussé d'ici serait donc soit un pbxproj
+// édité à la main (interdit), soit une suite JAMAIS JOUÉE qui ne rougit nulle
+// part. L'hôte est la garde de source voisine, de la même famille.
+
+/// **LE REPLI REST D'UNE RÉACTION DE COMMENTAIRE NE FILTRE PAS SUR L'EMOJI** (#24722).
+///
+/// `CommentHeartTransport.deliver` portait `guard emoji == StoryViewerView.heartEmoji
+/// else { return false }` devant son repli REST. Ce n'était pas une règle produit :
+/// c'était le constat que `likeComment` / `unlikeComment` du SDK n'avaient aucun
+/// moyen de NOMMER l'emoji. Les deux le portent désormais, et le garde est parti.
+///
+/// Ce qu'il coûtait, et pourquoi une garde plutôt qu'un simple correctif :
+/// socket coupée, une réaction 🤣 👍 👎 rendait `deliver == false`, donc l'optimiste
+/// était annulé sous le doigt — pendant qu'un ❤️, lui, aboutissait. Le remettre ne
+/// casserait AUCUNE compilation et ne ferait rougir aucun témoin de valeur : le
+/// chemin n'a pas de couture (`SocialSocketManager.shared`, `PostService.shared`),
+/// donc rien ne l'exerce. D'où une garde de SOURCE.
+///
+/// Ce que la garde NE prouve pas, et il faut le dire : que l'emoji arrive bien sur
+/// le fil. C'est le travail des témoins du SDK
+/// (`PostServiceTests.testLikeCommentCarriesTheNonHeartEmoji`,
+/// `…testUnlikeCommentCarriesTheEmojiItRemoves`), et ils s'écrivent sur une réaction
+/// AUTRE que le cœur — sur un cœur, le défaut `'❤️'` de `LikeSchema` rend le même
+/// verdict avec ou sans corps (leçon 261).
+///
+/// Inventaire VIDE : il n'existe aucune réaction de commentaire que le repli ait
+/// une raison légitime de refuser par son emoji. Quand elle tombe, la réparation
+/// est de faire porter l'emoji au transport, jamais d'ajouter une exemption.
+final class CommentReactionFallbackEmojiGuardTests: XCTestCase {
+
+    /// Les deux polarités : refuser un non-cœur, ou n'admettre que le cœur.
+    /// La garde est FICHIER-scopée — comparer un emoji au cœur est parfaitement
+    /// légitime ailleurs (choisir un glyphe, classer une pile).
+    private static let forbiddenForms = [
+        "emoji == StoryViewerView.heartEmoji",
+        "emoji != StoryViewerView.heartEmoji",
+        "emoji == MeeshyQuickReactions.heart",
+        "emoji != MeeshyQuickReactions.heart",
+    ]
+
+    private static var repoRoot: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()   // Comments
+            .deletingLastPathComponent()   // Features
+            .deletingLastPathComponent()   // MeeshyTests
+            .deletingLastPathComponent()   // apps/ios
+            .deletingLastPathComponent()   // apps
+            .deletingLastPathComponent()   // repo root
+    }
+
+    private static var transportFile: URL {
+        repoRoot.appendingPathComponent("apps/ios/Meeshy/Features/Main/Views/CommentHeartTransport.swift")
+    }
+
+    func test_theRestFallbackDoesNotGateOnTheEmoji() throws {
+        let text = try AppSourceGuard.text(at: Self.transportFile)
+        /* Une garde négative dont le balayage rend `[]` reste VERTE : elle prouve
+           d'abord qu'elle lit le vrai fichier, et que ce fichier EST le transport. */
+        let lines = AppSourceGuard.strippedLines(text)
+        XCTAssertGreaterThan(lines.count, 10, "la garde doit lire le vrai transport")
+        XCTAssertTrue(
+            lines.contains { $0.contains("unlikeComment(") } && lines.contains { $0.contains("likeComment(") },
+            "le fichier lu doit bien porter le repli REST que cette garde garde"
+        )
+
+        let found = lines
+            .filter { line in Self.forbiddenForms.contains { line.contains($0) } }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+
+        XCTAssertEqual(found, [], "le repli REST sert les QUATRE réactions — il ne se referme pas sur le cœur (#24722)")
+    }
+
+    /// La garde reconnaît ce qu'elle refuse — et surtout, elle NE le reconnaît pas
+    /// dans une prose qui le raconte. Le doc-comment du transport CITE la forme
+    /// interdite pour expliquer son retrait : sans dépouillement des commentaires,
+    /// cette garde se déclencherait sur sa propre explication.
+    func test_theGuardRecognisesWhatItForbidsAndIgnoresProseAboutIt() {
+        let offending = AppSourceGuard.strippedLines(
+            "guard emoji == StoryViewerView.heartEmoji else { return false }"
+        )
+        XCTAssertTrue(
+            offending.contains { line in Self.forbiddenForms.contains { line.contains($0) } },
+            "la garde doit voir le garde qu'elle interdit"
+        )
+
+        let innocent = AppSourceGuard.strippedLines(
+            "// #24722 — le garde `emoji == StoryViewerView.heartEmoji` qui vivait ici est parti\n"
+            + "try await PostService.shared.likeComment(postId: postId, commentId: commentId, emoji: emoji)\n"
+        )
+        XCTAssertFalse(
+            innocent.contains { line in Self.forbiddenForms.contains { line.contains($0) } },
+            "une prose qui RACONTE l'ancien garde n'est pas un garde — le stripper doit l'avoir retirée"
+        )
+    }
+}

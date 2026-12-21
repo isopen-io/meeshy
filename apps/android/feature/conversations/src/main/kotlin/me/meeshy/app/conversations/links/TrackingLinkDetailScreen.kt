@@ -14,17 +14,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.links.displayName
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -48,11 +45,9 @@ fun TrackingLinkDetailScreen(
     val accent = linkAccent(ACCENT_HEX)
     val actions = rememberLinkActions()
     val haptics = rememberMeeshyHaptics()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var qrBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var showsQr by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -95,7 +90,7 @@ fun TrackingLinkDetailScreen(
                 accent = accent,
                 onCopy = { actions.copy(link.shortUrl); copied = true },
                 onShare = { actions.share(link.shortUrl) },
-                onQr = { scope.launch { qrBitmap = QrLinkShare.render(link.shortUrl) } },
+                onQr = { showsQr = true },
                 onDelete = { confirmDelete = true },
             )
         }
@@ -129,15 +124,14 @@ fun TrackingLinkDetailScreen(
         )
     }
 
-    qrBitmap?.let { bitmap ->
-        QrDialog(
-            bitmap = bitmap,
-            onShare = {
-                scope.launch {
-                    QrLinkShare.share(context, bitmap, "meeshy-qr-${link?.token.orEmpty()}", context.getString(R.string.links_tracking_detail_qr))
-                }
-            },
-            onDismiss = { qrBitmap = null },
+    if (showsQr && link != null) {
+        LinkQrCover(
+            payload = link.shortUrl,
+            caption = link.shortUrl,
+            label = stringResource(R.string.links_tracking_detail_qr),
+            fileName = "meeshy-qr-${link.token}",
+            accent = accent,
+            onDismiss = { showsQr = false },
         )
     }
 }

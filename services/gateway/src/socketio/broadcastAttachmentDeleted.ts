@@ -97,6 +97,11 @@ export async function broadcastAttachmentDeleted(params: AttachmentDeletedParams
         messageId,
         eventType: 'attachment-deleted',
         payload,
+        // #23892 — l'émission ci-dessus adresse
+        // `conversationAudienceRooms(id, audience)` : room du fil PLUS room
+        // personnelle de chaque participant vivant. Un pair connecté qui a fermé
+        // le fil est servi en direct.
+        liveAudience: 'participant-rooms',
         dedupKey: attachmentId,
       }),
     ).catch((error: unknown) => onError?.(error));

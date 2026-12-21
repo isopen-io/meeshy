@@ -1505,14 +1505,17 @@ describe('MessageProcessor — branch gap coverage', () => {
     expect(mockExtractMentionsWithParticipants).toHaveBeenCalled();
   });
 
-  // Line 1143 — getConversationParticipants catch when partFindMany throws
-  it('getConversationParticipants returns empty array when partFindMany throws', async () => {
+  // CE TÉMOIN ATTESTAIT LE LAUNDERING, et #23587 l'a fermé. Il exigeait
+  // `extractMentionsWithParticipants(contenu, [])` quand la lecture des
+  // mentionnables TOMBE — c'est-à-dire l'extraction en mode AGNOSTIQUE, celle
+  // qui, sur `@Alice Dupont`, nomme le membre dont le username est `alice`. Une
+  // lecture illisible n'établit plus rien : on n'extrait pas, on s'abstient, et
+  // l'envoi réussit quand même.
+  it('n’extrait aucune mention quand la lecture des mentionnables tombe, et l’envoi réussit', async () => {
     partFindMany.mockRejectedValue(new Error('db fail'));
-    mockExtractMentionsWithParticipants.mockReturnValue([]);
     const processor = makeProcessor();
     await expect(processor.saveMessage({ ...baseData, content: '@alice' })).resolves.toBeDefined();
-    // extractMentionsWithParticipants called with empty participants from catch
-    expect(mockExtractMentionsWithParticipants).toHaveBeenCalledWith(expect.any(String), []);
+    expect(mockExtractMentionsWithParticipants).not.toHaveBeenCalled();
   });
 });
 

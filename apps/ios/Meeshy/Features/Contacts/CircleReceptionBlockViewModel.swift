@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 import MeeshyUI
@@ -54,6 +55,7 @@ final class CircleReceptionBlockViewModel: ObservableObject {
     private let service: BringProviding
     private let locks: BloodLockProviding
     private let afterGrant: @MainActor () async -> String?
+    private var settingsSubscription: AnyCancellable?
 
     nonisolated deinit {}
 
@@ -62,13 +64,16 @@ final class CircleReceptionBlockViewModel: ObservableObject {
         personSwitch: CirclePersonSwitch,
         service: BringProviding,
         afterGrant: @escaping @MainActor () async -> String? = { nil },
-        locks: BloodLockProviding? = nil
+        locks: BloodLockProviding? = nil,
+        settingsChanges: AnyPublisher<RelationSettingsChangedEvent, Never> = RelationEvents.settingsChanged
     ) {
         self.userId = userId
         self.personSwitch = personSwitch
         self.service = service
         self.afterGrant = afterGrant
         self.locks = locks ?? BloodLockHolder.center()
+        settingsSubscription = settingsChanges
+            .relay(through: OrderedEventLane()) { [weak self] event in await self?.receive(settingsChanged: event) }
     }
 
     convenience init(userId: String, setting: RelationReceptionSetting, service: BringProviding) {
@@ -80,6 +85,13 @@ final class CircleReceptionBlockViewModel: ObservableObject {
         isOn = personSwitch.isOn(in: served)
         isServed = personSwitch.isServed(in: served)
         locks.record(served.bloodLock, for: userId)
+    }
+
+    /// `relation:settings-changed` (#22123) : un autre de MES appareils a changé ce que j'accorde à CETTE personne —
+    /// la fiche relit la route, seule source. Pendant une écriture d'ici, la réponse de l'écriture fait foi.
+    func receive(settingsChanged event: RelationSettingsChangedEvent) async {
+        guard event.concerns(userId: userId, scope: .person), !isSaving else { return }
+        await load()
     }
 
     /// Instantané -> local -> réseau -> retour arrière.

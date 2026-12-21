@@ -47,7 +47,7 @@ import {
   socketCallAnalyticsSchema,
   socketCallQualityFeedbackSchema
 } from '../validation/call-schemas';
-import { checkSocketRateLimit, SOCKET_RATE_LIMITS, getSocketRateLimiter } from '../utils/socket-rate-limiter';
+import { checkSocketRateLimit, SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
 import { logger } from '../utils/logger';
 import type { CallError, CallScreenCaptureEvent, CallAnalyticsEvent, CallQualityFeedbackEvent } from '@meeshy/shared/types/video-call';
 import { screenCaptureKindOf } from '@meeshy/shared/types/call-capture';
@@ -64,15 +64,25 @@ import { screenshotEndRelay, type ScreenshotEndRelay } from './call-screenshot-e
 export type CallClientReportDeps = {
   readonly prisma: PrismaClient;
   readonly callService: CallService;
-  readonly rateLimiter: ReturnType<typeof getSocketRateLimiter>;
+  /**
+   * La CLASSE, pas un port (#22161), et c'est la forme FORTE : son type est
+   * NOMINAL (quatre membres privés), donc seule la vraie instance l'habite —
+   * aucun littéral, même complet. Un `Pick<…,'spend'>` serait structurel et
+   * accepterait un limiteur MUET sans cast. Mesuré ; détail en tête de
+   * `checkSocketRateLimit`.
+   */
+  readonly rateLimiter: SocketRateLimiter;
   readonly resolveActiveCallParticipant: (
     userId: string,
     callId: string
   ) => Promise<{ participantId: string; userId: string } | null>;
   readonly resolveActiveCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
   readonly resolveEverCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
-  /** #16665 — chaque DÉBUT de capture d'écran s'écrit au journal de l'appel. */
-  readonly captureJournal: Pick<CallCaptureJournal, 'screenCaptureStarted'>;
+  /**
+   * #16665 — chaque DÉBUT de capture d'écran s'écrit au journal de l'appel ;
+   * #24124 — la FIN d'un enregistrement aussi, sur sa seule transition.
+   */
+  readonly captureJournal: Pick<CallCaptureJournal, 'screenCaptureStarted' | 'mediaChanged'>;
   /** #16665 — la fin synthétique d'une capture ponctuelle, pour les clients d'avant. */
   readonly screenshotEnd?: ScreenshotEndRelay;
 };
@@ -262,6 +272,11 @@ export function registerCallClientReportEvents(
           .screenCaptureStarted({ callId: data.callId, participantId: screenCaptureReporter.participantId, userId: screenCaptureReporter.userId, kind })
           .catch((persistError: unknown) => logger.error('call:screen-capture journal write failed', { callId: data.callId, error: persistError }));
       }
+      if (!data.isCapturing && kind === 'recording') {
+        await deps.captureJournal
+          .mediaChanged({ callId: data.callId, participantId: screenCaptureReporter.participantId, userId: screenCaptureReporter.userId, kind: 'recording-stopped' })
+          .catch((persistError: unknown) => logger.error('call:screen-capture stop journal write failed', { callId: data.callId, error: persistError }));
+      }
 
       logger.info('📞 Socket: call:screen-capture-detected relayed', {
         callId: data.callId,
@@ -323,6 +338,7 @@ export function registerCallClientReportEvents(
         durationSeconds: data.durationSeconds,
         setupTimeMs: data.setupTimeMs,
         negotiationTimeMs: data.negotiationTimeMs ?? -1,
+        firstMediaTimeMs: data.firstMediaTimeMs ?? -1,
         reconnectionCount: data.reconnectionCount,
         networkTransitions: data.networkTransitions,
         averageRtt: data.averageRtt,

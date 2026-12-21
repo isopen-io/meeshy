@@ -66,7 +66,7 @@ final class ConversationSendCoordinator: ConversationSendCoordinatorProviding {
             isEncrypted: false,
             clientMessageId: tempId,
             location: outgoing.location,
-            sticker: nil,
+            sticker: outgoing.sticker,
             origin: outgoing.declaredOrigin?.rawValue
         ) {
             await recordSendAttempt(tempId, transport: .socketFirst, startedAt: startedAt, outcome: .success)

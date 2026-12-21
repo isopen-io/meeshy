@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - La pièce qu'un geste vise dans un message (milestone « Chaque pièce d'un message se vise seule »)
 
@@ -137,6 +138,8 @@ enum MessagePieceMenu {
         /// Le verdict `canReact` de la loi : sans lui, ni bande d'emojis ni
         /// réaction sur la pièce affichée.
         var canReact: Bool = true
+        /// Le Kernel est disponible (`MessageMenuContext.offersKernel`).
+        var offersKernel: Bool = false
     }
 
     /// **La bande de réactions de l'aperçu d'une pièce** suit le même verdict
@@ -160,13 +163,98 @@ enum MessagePieceMenu {
     ///   passerelle ne recopie que la pièce choisie (`forwardedAttachmentIds`,
     ///   #9914) — jamais une pièce protégée, ni quand la loi refuse le transfert.
     static func actions(_ ctx: Context) -> [PrimaryAction] {
-        var out: [PrimaryAction] = []
-        if !ctx.isProtected && ctx.canReply { out.append(.replyToPiece) }
-        if !ctx.isProtected && ctx.canForward && ctx.exits.offers(.forward) { out.append(.forwardPiece) }
-        if !ctx.isProtected && ctx.exits.offers(.save) { out.append(.saveMedia) }
+        let saves = ctx.exits.offers(.save)
+        let offers = MediaPieceActionLaw.Offers(
+            reply: ctx.canReply, forward: ctx.canForward && ctx.exits.offers(.forward),
+            save: saves, keepInKernel: saves && ctx.offersKernel)
+        var out = MediaPieceActionLaw.actions(offers, isProtected: ctx.isProtected).compactMap(\.pieceMenuAction)
         if ctx.canDelete { out.append(.deletePiece) }
         out.append(.wholeMessage)
         return out
+    }
+}
+
+// MARK: - Les actions d'UN média, sur toutes les surfaces (#25188)
+
+/// **Un acte sur un média, quelle que soit la surface qui l'offre** — le menu
+/// d'une pièce de la bulle, le rail du plein écran (image, vidéo, vocal), donc
+/// aussi la galerie ouverte depuis l'onglet Médias. Chaque cas se nomme par le
+/// verbe du vocabulaire unique des messages : « Créer avec ce média » et
+/// « Post it » ouvraient le même atelier sous deux noms.
+enum MediaPieceAction: CaseIterable, Hashable {
+    case react, reply, forward, imager, save, keepInKernel, postIt
+
+    /// `nil` pour Réagir : il ouvre la bande d'émojis, que le menu du message
+    /// porte au-dessus de sa liste et non comme une entrée.
+    var verb: MessageActionVerb? {
+        switch self {
+        case .react: return nil
+        case .reply: return .reply
+        case .forward: return .forward
+        case .imager: return .imager
+        case .save: return .saveMedia
+        case .keepInKernel: return .keepInKernel
+        case .postIt: return .postIt
+        }
+    }
+
+    var label: String {
+        verb?.label ?? String(localized: "media.react.title", defaultValue: "Réagir", bundle: .main)
+    }
+
+    var symbol: String { verb?.symbol ?? FullscreenChromeSymbol.react }
+
+    /// L'entrée du menu d'une pièce de la bulle, quand il porte cet acte.
+    var pieceMenuAction: PrimaryAction? {
+        switch self {
+        case .reply: return .replyToPiece
+        case .forward: return .forwardPiece
+        case .save: return .saveMedia
+        case .keepInKernel: return .keepInKernel
+        case .react, .imager, .postIt: return nil
+        }
+    }
+
+    init?(pieceMenuAction: PrimaryAction) {
+        guard let action = Self.allCases.first(where: { $0.pieceMenuAction == pieceMenuAction }) else { return nil }
+        self = action
+    }
+}
+
+/// **La loi des actions d'un média** : ce qui s'offre, dans quel ordre. Chaque
+/// surface résout ses verdicts (loi de sortie, porteur connu, rappel câblé) ;
+/// la loi les ORDONNE et retire tout d'une pièce protégée. Une action fermée
+/// est absente, jamais grisée.
+enum MediaPieceActionLaw {
+
+    struct Offers: Equatable {
+        var react = false
+        var reply = false
+        var forward = false
+        var imager = false
+        var save = false
+        var keepInKernel = false
+        var postIt = false
+
+        func offers(_ action: MediaPieceAction) -> Bool {
+            switch action {
+            case .react: return react
+            case .reply: return reply
+            case .forward: return forward
+            case .imager: return imager
+            case .save: return save
+            case .keepInKernel: return keepInKernel
+            case .postIt: return postIt
+            }
+        }
+    }
+
+    /// Réagir et Répondre d'abord (on parle du média sans le quitter), puis ce
+    /// qui l'EMPORTE — Transférer, Imager, Enregistrer, Kernel —, et « Post it »,
+    /// qui ouvre l'atelier, en dernier : l'ordre du menu du message.
+    static func actions(_ offers: Offers, isProtected: Bool) -> [MediaPieceAction] {
+        guard !isProtected else { return [] }
+        return MediaPieceAction.allCases.filter(offers.offers)
     }
 }
 
@@ -176,6 +264,7 @@ extension MessagePieceMenu.Context {
     init(isProtected: Bool, menu: MessageMenuContext) {
         self.init(
             isProtected: isProtected, exits: menu.exits, canDelete: menu.canDeleteOnServer,
-            canForward: menu.canForward, canReply: menu.canReply, canReact: menu.canReact)
+            canForward: menu.canForward, canReply: menu.canReply, canReact: menu.canReact,
+            offersKernel: menu.offersKernel)
     }
 }

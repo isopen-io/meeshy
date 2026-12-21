@@ -70,7 +70,7 @@ final class ComposerCaptureSessionTests: XCTestCase {
     func test_laBarreEtLAperçu_sontMontesParLesVuesPartagees() {
         XCTAssertEqual(sitesAppelant("ComposerSceneCameraBar("), ["ComposerCaptureViews.swift"])
         // + la caméra avant du moment photo du jeu (#9382), qui n'est pas un viseur du composer.
-        XCTAssertEqual(Set(sitesAppelant("CameraPreviewLayer(session:")), ["ComposerCaptureViews.swift", "GamePhotoFlowView.swift"])
+        XCTAssertEqual(Set(sitesAppelant("CameraPreviewLayer(session:")), ["ComposerCapturePreview.swift", "GamePhotoFlowView.swift"])
     }
 
     /// #9351 — les deux portes montent LE montage du composer ; seul l'objet de

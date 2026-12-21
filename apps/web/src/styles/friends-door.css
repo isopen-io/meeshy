@@ -1,0 +1,42 @@
+/* LA PASTILLE DE NIVEAU DU BOUTON AMIS (#22738) — l'icône du cercle qui m'attend, au coin opposé du chiffre. Quand
+   elle change (un tour toutes les trois secondes), la nouvelle icône ENTRE : opacité et échelle seulement, jamais la
+   géométrie. Sous « réduire les animations », l'icône change sans entrée. */
+@layer components {
+  .friends-door-level {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    display: grid;
+    place-items: center;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    border-radius: var(--ios-radius-full);
+    background-color: var(--color-ios-surface);
+    box-shadow: 0 0 0 1px var(--color-ios-hairline);
+    font-size: 0.6875rem;
+    line-height: 1;
+    pointer-events: none;
+    transform: translate(calc(-50% + 16px), calc(-50% + 14px));
+  }
+
+  .friends-door-level__icon {
+    animation: friendsDoorLevelIn 240ms ease-out both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .friends-door-level__icon {
+      animation: none;
+    }
+  }
+}
+
+@keyframes friendsDoorLevelIn {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

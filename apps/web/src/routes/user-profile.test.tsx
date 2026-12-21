@@ -16,6 +16,9 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { UserProfileView, visitorSignInHref } from './user-profile';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **LE PROFIL PUBLIC, MONTÉ** (#7083) — ce que les témoins de port et de pièce

@@ -26,6 +26,7 @@ const cached: AppPreferences = {
   hideProfileFromSearch: false,
   acceptCallsFromNonContacts: false,
   notifyContactsOnReturn: true,
+  attachCityToPublications: true,
   contactActivityEnabled: true,
   bringEnabled: true,
   bloodProximityEnabled: true,

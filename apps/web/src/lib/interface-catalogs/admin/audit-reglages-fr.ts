@@ -189,6 +189,8 @@ const f = {
   'admin.audit.action.TRIGGER_SERVER_OPERATION.explain': 'Une sauvegarde ou une purge des images Docker a été demandée depuis l’écran Opérations ; le détail garde l’opération, l’environnement et le motif.',
   'admin.audit.action.SERVER_OPERATION_REFUSED': 'Opération serveur refusée',
   'admin.audit.action.SERVER_OPERATION_REFUSED.explain': 'Une sauvegarde ou un nettoyage de Docker a été demandé puis refusé ; le détail garde l’opération, l’environnement et le motif du refus.',
+  'admin.audit.action.RESET_RATE_LIMITS': 'Limites de débit remises à zéro',
+  'admin.audit.action.RESET_RATE_LIMITS.explain': 'Les compteurs de débit d’un compte, ou de toute l’application, ont été remis à zéro ; le détail garde la portée, le motif et le nombre de compteurs tombés par famille.',
   'admin.audit.action.GAME_SEASON_UPDATE': 'Saison du Jeu modifiée',
   'admin.audit.action.GAME_SEASON_UPDATE.explain': 'Une administratrice ou un administrateur a programmé, décalé, mis en pause ou réglé une saison à venir du Jeu.',
   'admin.audit.action.GAME_SEASON_PROPOSAL_REQUEST': 'Proposition de saison demandée à l’IA',

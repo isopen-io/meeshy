@@ -64,10 +64,10 @@ const storedUser = (over: Record<string, unknown> = {}) => ({
   preferences: null, city: null, cityCircle: null, profileAccentColor: null, ...over,
 });
 
-async function patch(payload: Record<string, unknown>, after: Record<string, unknown> = {}) {
+async function patch(payload: Record<string, unknown>, after: Record<string, unknown> = {}, before: Record<string, unknown> = {}) {
   const prisma = {
     user: {
-      findUnique: jest.fn<any>().mockResolvedValue(storedUser()),
+      findUnique: jest.fn<any>().mockResolvedValue(storedUser(before)),
       update: jest.fn<any>().mockResolvedValue(storedUser(after)),
     },
     userVoiceModel: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
@@ -106,7 +106,7 @@ describe('PATCH /users/me — la couleur d’accent', () => {
   });
 
   it('`null` rend l’accent calculé : écrit `null`, servi `null`', async () => {
-    const { res, prisma } = await patch({ profileAccentColor: null }, { profileAccentColor: null });
+    const { res, prisma } = await patch({ profileAccentColor: null }, { profileAccentColor: null }, { profileAccentColor: '#FF6B6B' });
     expect(res.statusCode).toBe(200);
     expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({ profileAccentColor: null });
     expect(res.json().data.user.profileAccentColor).toBeNull();
@@ -128,7 +128,7 @@ describe('PATCH /users/me — la couleur d’accent', () => {
   });
 
   it('`null` part aussi à mes appareils : ils reviennent à l’accent calculé', async () => {
-    const { emit } = await patch({ profileAccentColor: null }, { profileAccentColor: null });
+    const { emit } = await patch({ profileAccentColor: null }, { profileAccentColor: null }, { profileAccentColor: '#FF6B6B' });
     expect(emit).toHaveBeenCalledWith(SERVER_EVENTS.PROFILE_UPDATED, expect.objectContaining({
       profile: expect.objectContaining({ profileAccentColor: null }),
     }));

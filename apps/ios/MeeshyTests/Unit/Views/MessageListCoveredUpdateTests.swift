@@ -47,6 +47,7 @@ final class MessageListCoveredUpdateTests: XCTestCase {
             scrollToMessageId: scrollToMessageId,
             scrollToMessageTrigger: scrollToMessageTrigger,
             flushSeenTrigger: flushSeenTrigger,
+            contentNudge: nil,
             isSearchingQuotedMessage: isSearchingQuotedMessage,
             isHeaderExpanded: false,
             overlaidMessageId: nil,

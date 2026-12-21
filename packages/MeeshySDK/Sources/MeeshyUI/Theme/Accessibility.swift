@@ -349,12 +349,13 @@ public enum MeeshyA11yID {
     public static let loginSubmit = "login.submit"
 
     // Conversation / composer
+    /// L'envoi visible : le verbe « Envoyer (n) » du panneau d'ajout ouvert
+    /// (la barre n'a plus de bouton d'envoi, la touche Retour envoie).
     public static let composerSend = "composer.send"
-    public static let composerQuickEmoji = "composer.quickEmoji"
     /// La pastille du cadre à mots, qui prend la place du bouton d'envoi quand
     /// il n'y a que du texte (#5326).
     public static let composerTextSticker = "composer.textSticker"
-    /// La feuille des dix cadres, ouverte par un appui long sur la pastille.
+    /// Les cadres à mots, en tête de la feuille de l'appui long sur le sticker de la barre (#24574).
     public static let composerTextStickerSheet = "composer.textSticker.sheet"
     public static let composerTextField = "composer.textField"
     public static let conversationMessageList = "conversation.messageList"

@@ -2,6 +2,7 @@ import { parseConversationNotice, type ConversationNotice } from '@meeshy/shared
 import { conversationPreviewString } from '@meeshy/shared/utils/conversation-preview-strings';
 import { parseJoinNotice } from '@meeshy/shared/utils/join-notice';
 import { arrivalsNoticeText, parseArrivalsNotice, type ArrivalsNoticeMetadata } from '@meeshy/shared/utils/arrivals-notice';
+import { callActionNoticeText, parseCallActionNotice, type CallActionNoticeMetadata } from '@meeshy/shared/utils/call-action-notice';
 import { captureNoticeText, parseCaptureNotice, type CaptureNoticeMetadata } from '@meeshy/shared/utils/capture-notice';
 import { editedByThirdParty } from '@meeshy/shared/utils/message-edit-attribution';
 import { quotableNoticeKind } from '@meeshy/shared/utils/quotable-notice';
@@ -86,6 +87,8 @@ export type SystemRow =
   | { readonly kind: 'arrivals'; readonly notice: ArrivalsNoticeMetadata }
   /** La capture d'un contenu qui disparaît (#9617) — l'heure d'ENVOI se dit dans le fuseau du lecteur. */
   | { readonly kind: 'capture'; readonly notice: CaptureNoticeMetadata }
+  /** Ce qui s'est fait pendant un appel (#24124) — capture, enregistrement, partage d'écran. */
+  | { readonly kind: 'callAction'; readonly notice: CallActionNoticeMetadata }
   | { readonly kind: 'notice'; readonly text: string };
 
 /**
@@ -140,6 +143,9 @@ export function systemRowOf(message: Pick<Message, 'messageType' | 'messageSourc
   const capture = parseCaptureNotice(metadata);
   if (capture !== null) return { kind: 'capture', notice: capture };
 
+  const callAction = parseCallActionNotice(metadata);
+  if (callAction !== null) return { kind: 'callAction', notice: callAction };
+
   if (message.content !== '') return { kind: 'notice', text: message.content };
   return null;
 }
@@ -163,6 +169,8 @@ export function systemRowText(row: SystemRow, language: string = currentInterfac
       return arrivalsNoticeText(row.notice, language);
     case 'capture':
       return captureNoticeText(row.notice, { language, timeZone });
+    case 'callAction':
+      return callActionNoticeText(row.notice, language);
   }
 }
 

@@ -52,7 +52,7 @@ function makeDeps(frozenIds: readonly string[] = [M1, M2]) {
       measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 0, complete: true }),
       getConversationReadStatuses,
     },
-    privacyPreferencesService: { shouldShowReadReceipts },
+    privacyPreferencesService: { shouldShowReadReceipts, readersWithholdingTrace: async () => new Set<string>() },
   };
   return { io, deps, entryFindMany, shouldShowReadReceipts };
 }

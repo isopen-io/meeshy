@@ -53,7 +53,6 @@ enum StuckPublicationRetry {
         queue: any OfflineQueuePillProviding = OfflineQueue.shared,
         toasts: FeedbackToastManager = .shared
     ) {
-        HapticFeedback.light()
         toasts.show(String(localized: "sync.pill.retry.started",
                            defaultValue: "Nouvelle tentative…",
                            bundle: .main))

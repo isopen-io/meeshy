@@ -25,6 +25,20 @@ final class LocationPlaceNamer: ObservableObject {
         names[Self.key(precision: .city, latitude: fix.latitude, longitude: fix.longitude)]
     }
 
+    /// Le nom d'un point à une maille donnée (#22641 : la zone de publications touchée, à la maille de sa cellule).
+    func name(at point: UnifiedMapPoint, precision: SharedLocationPrecision) -> String? {
+        names[Self.key(precision: precision, latitude: point.latitude, longitude: point.longitude)]
+    }
+
+    /// Le nom déjà trouvé pour ce point pendant la session, sans rien demander (#25302).
+    static func knownName(at point: UnifiedMapPoint, precision: SharedLocationPrecision) -> String? {
+        known[key(precision: precision, latitude: point.latitude, longitude: point.longitude)]
+    }
+
+    func resolve(at point: UnifiedMapPoint, precision: SharedLocationPrecision) async {
+        await resolve(precision: precision, latitude: point.latitude, longitude: point.longitude)
+    }
+
     func resolve(_ pins: [SharedLocationPin]) async {
         for pin in pins {
             await resolve(precision: pin.precision, latitude: pin.latitude, longitude: pin.longitude)

@@ -315,14 +315,13 @@ export async function translationRoutes(fastify: FastifyInstance, _options: Reco
       }
 
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       logError(logger, '[Translation] Request validation error:', error);
 
       if (error instanceof z.ZodError) {
         return sendError(reply, 400, 'Invalid request data', { message: 'VALIDATION_ERROR' });
       }
 
-      return sendInternalError(reply, errorMessage);
+      return sendInternalError(reply, 'Error processing translation request');
     }
   });
 

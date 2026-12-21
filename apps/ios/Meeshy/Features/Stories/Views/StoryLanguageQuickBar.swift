@@ -123,7 +123,6 @@ struct StoryLanguageQuickBar: View {
     private func chip(_ language: TranslationLanguage) -> some View {
         let isActive = StoryLanguageQuickBar.isActive(language.id, active: activeLanguageCode)
         return Button {
-            HapticFeedback.light()
             onSelect(language.id)
         } label: {
             Text(language.flag)
@@ -149,7 +148,6 @@ struct StoryLanguageQuickBar: View {
     /// (blanc 15 %) + glyphe 14pt gras.
     private var plusChip: some View {
         Button {
-            HapticFeedback.light()
             onOpenFullPicker()
         } label: {
             ZStack {

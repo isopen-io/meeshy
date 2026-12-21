@@ -19,6 +19,8 @@ import type {
   InactivityAlertNotificationMetadata,
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
+  LocationAskNotificationMetadata,
+  RelationCheckNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 export type {
@@ -30,6 +32,8 @@ export type {
   InactivityAlertNotificationMetadata,
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
+  LocationAskNotificationMetadata,
+  RelationCheckNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 
@@ -86,6 +90,8 @@ export enum NotificationTypeEnum {
   RELATION_ACQUAINTANCE = 'relation_acquaintance',
   /** La batterie d'un Proche ou d'un Sang l'empêchera bientôt de répondre (#14147) : le palier est dans les métadonnées. */
   DEVICE_BATTERY = 'device_battery',
+  /** « Tu as la charge ? » — un Sang demande, Oui / Non envoie mon niveau une fois. */
+  DEVICE_BATTERY_ASK = 'device_battery_ask',
   /** Le téléphone d'un Proche ou d'un Sang est injoignable, ou répond de nouveau (#18737). */
   DEVICE_UNREACHABLE = 'device_unreachable',
   /** « Tout va bien ? » — à soi, quand son téléphone est resté inactif au-delà du délai choisi (#18738). */
@@ -96,6 +102,18 @@ export enum NotificationTypeEnum {
   LOCATION_SHARE_STARTED = 'location_share_started',
   /** Un destinataire me demande de prolonger ou de refaire mon partage de position (#19204). */
   LOCATION_SHARE_REQUESTED = 'location_share_requested',
+  /** « Tu es où ? » (#23174) : un ami demande ma position ; Oui l'envoie une fois, Non n'envoie rien. */
+  LOCATION_ASK = 'location_ask',
+  /** La réponse à « Tu es où ? », au demandeur : jamais une coordonnée dans la notification. */
+  LOCATION_ASK_ANSWERED = 'location_ask_answered',
+  /** « Tu vas bien ? » (#25268) : un ami demande ; « Je vais bien » répond d'un geste. */
+  WELLBEING_ASK = 'wellbeing_ask',
+  /** « Je vais bien », au demandeur — ou à celui qui a sonné un Bring que son destinataire vient d'arrêter (#25268). */
+  WELLBEING_ANSWERED = 'wellbeing_answered',
+  /** « Dispo pour un appel ? » (#25268) : Oui, Appeler ou Pas maintenant. */
+  CALL_ASK = 'call_ask',
+  /** La réponse à « Dispo pour un appel ? », au demandeur (#25268). */
+  CALL_ASK_ANSWERED = 'call_ask_answered',
   /** Un Sang s'approche (#20540) : son nom et une distance arrondie, jamais une coordonnée ; le toucher ouvre sa carte. */
   BLOOD_PROXIMITY = 'blood_proximity',
 
@@ -750,6 +768,8 @@ export type NotificationMetadata =
   | InactivityAlertNotificationMetadata
   | LocationShareStartedNotificationMetadata
   | LocationShareRequestedNotificationMetadata
+  | LocationAskNotificationMetadata
+  | RelationCheckNotificationMetadata
   | BloodProximityNotificationMetadata
   | ContentRemovedNotificationMetadata
   | GameDuoNotificationMetadata

@@ -113,7 +113,7 @@ final class NumericAccessibilityValueGuardTests: XCTestCase {
             // `FeedCommentsSheet.swift` pour leur propre fichier, puis (#13133) pour
             // le « j'aime » partagé du post et de la story : la liste SUIT l'hôte.
             "Features/Main/Views/CommentRowParts.swift",
-            "Features/Main/Views/PostDetailView.swift",
+            "Features/Main/Views/PostDetailView+Actions.swift",
             // #7625 — la barre de lecture d'un réel (sa valeur en pourcentage)
             // a quitté `ReelsPlayerView.swift` pour `ReelPageChrome.swift`.
             "Features/Main/Views/ReelPageChrome.swift",
@@ -272,6 +272,7 @@ final class NumericAccessibilityValueGuardTests: XCTestCase {
         let hosts = [
             // #8276 — la minuterie de l'écran d'appel a suivi le découpage.
             "Features/Call/Views/CallView+Connected.swift",
+            "Features/Call/Views/CallView+AudioStage.swift",
             // #17341 — la capsule de l'en-tête a sa vue : la liste suit l'hôte.
             "Features/Call/Views/CallView+Header+Capsule.swift",
             "Features/Call/Views/FloatingCallPillView.swift",

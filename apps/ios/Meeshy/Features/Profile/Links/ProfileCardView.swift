@@ -74,7 +74,7 @@ struct ProfileCardView: View {
 
     private var topBar: some View {
         HStack(spacing: MeeshySpacing.md) {
-            MeeshyGlassButton(systemImage: "xmark", label: ProfileLinksCopy.close, size: .s44, action: { dismiss() })
+            MeeshyGlassButton(systemImage: "xmark", label: ProfileLinksCopy.close, size: .s44, tone: .theme, action: { dismiss() })
             Text(ProfileLinksCopy.cardTitle)
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .heavy, design: .rounded))
                 .foregroundStyle(theme.textPrimary)
@@ -238,7 +238,6 @@ struct ProfileCardView: View {
         let renderer = ImageRenderer(content: storyScene)
         renderer.scale = 3
         guard let image = renderer.uiImage else { return }
-        HapticFeedback.light()
         onStory(image)
         dismiss()
     }

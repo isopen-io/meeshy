@@ -16,6 +16,7 @@
  * elles, les nuls explicites qu'écrit le code de production.
  */
 import { randomBytes } from 'crypto';
+import { matchesNegation } from '../../../__tests__/helpers/mongo-where';
 
 type Row = Record<string, unknown> & { id: string };
 type Where = Record<string, unknown>;
@@ -61,7 +62,7 @@ const matches = (row: Row, where: Where = {}, semantics: Semantics = 'prisma'): 
   Object.entries(where).every(([field, condition]) => {
     if (field === 'OR') return (condition as Where[]).some((branch) => matches(row, branch, semantics));
     if (field === 'AND') return (condition as Where[]).every((branch) => matches(row, branch, semantics));
-    if (field === 'NOT') return !([] as Where[]).concat(condition as Where[]).some((branch) => matches(row, branch, semantics));
+    if (field === 'NOT') return matchesNegation(row, condition, (line, clause) => matches(line, clause as Where, semantics));
     return matchesCondition(row[field], condition, semantics);
   });
 

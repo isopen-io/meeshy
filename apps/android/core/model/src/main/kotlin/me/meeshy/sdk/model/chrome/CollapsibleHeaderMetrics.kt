@@ -18,11 +18,17 @@ object CollapsibleHeaderMetrics {
     const val ROUND_CHROME_DIAMETER = 40f
     const val ACTION_TARGET = 48f
     const val TITLE_ACTIONS_GAP = 8f
-    const val INLINE_ACCESSORY_REVEAL_START = 78f
-    const val INLINE_ACCESSORY_REVEAL_END = 148f
-    const val INLINE_ACCESSORY_HEIGHT = 48f
-    const val ACCESSORY_COLLAPSED_HEIGHT = 60f
-    const val ACCESSORY_TRAILING_CLEARANCE = 2 * ACTION_TARGET + ROUND_CHROME_EDGE_GUTTER
+
+    /**
+     * La bande epinglee (le rail de stories reduit) se revele entre ces deux decalages, dans SA rangee sous la barre :
+     * le titre et les actions ne lui cedent rien (directive du 2026-12-18, #24573).
+     */
+    const val PINNED_BAND_REVEAL_START = 78f
+    const val PINNED_BAND_REVEAL_END = 148f
+    const val PINNED_BAND_HEIGHT = 48f
+
+    /** Le chrome epingle une fois la liste defilee : la barre repliee, puis la rangee de la bande. */
+    const val PINNED_CHROME_HEIGHT = COLLAPSED_HEIGHT + PINNED_BAND_HEIGHT
     const val CENTER_REVEAL_START = 0.6f
     const val CENTER_REVEAL_HEIGHT_FACTOR = 1.3f
     const val SUBTITLE_SWITCH = 0.7f
@@ -74,14 +80,12 @@ object CollapsibleHeaderMetrics {
         return ((scrolled - start) / (end - start)).coerceIn(0f, 1f)
     }
 
-    fun inlineAccessoryReveal(scrollOffsetDp: Float): Float =
-        pinnedAccessoryReveal(scrollOffsetDp, INLINE_ACCESSORY_REVEAL_START, INLINE_ACCESSORY_REVEAL_END)
+    fun pinnedBandReveal(scrollOffsetDp: Float): Float =
+        pinnedAccessoryReveal(scrollOffsetDp, PINNED_BAND_REVEAL_START, PINNED_BAND_REVEAL_END)
 
-    fun effectiveCollapsedHeight(hasCenterReveal: Boolean, hasTitleAccessory: Boolean, inlineReveal: Float): Float = when {
-        hasCenterReveal -> COLLAPSED_HEIGHT * CENTER_REVEAL_HEIGHT_FACTOR
-        !hasTitleAccessory -> COLLAPSED_HEIGHT
-        else -> lerp(COLLAPSED_HEIGHT, ACCESSORY_COLLAPSED_HEIGHT, inlineReveal)
-    }
+    /** La barre repliee ne grandit plus pour loger la bande : seul un slot central revele la rehausse. */
+    fun effectiveCollapsedHeight(hasCenterReveal: Boolean): Float =
+        if (hasCenterReveal) COLLAPSED_HEIGHT * CENTER_REVEAL_HEIGHT_FACTOR else COLLAPSED_HEIGHT
 
     fun headerHeight(progress: Float, collapsedHeight: Float): Float = lerp(EXPANDED_HEIGHT, collapsedHeight, progress)
 }

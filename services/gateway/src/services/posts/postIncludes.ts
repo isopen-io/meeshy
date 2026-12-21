@@ -190,6 +190,7 @@ export const commentsPreviewInclude = Prisma.validator<Prisma.Post$commentsArgs>
     originalLanguage: true,
     translations: true,
     likeCount: true,
+    reactionSummary: true,
     replyCount: true,
     createdAt: true,
     // #6578 — `postId` est REQUIS par le service de la citation : la re-lecture
@@ -384,9 +385,16 @@ export const postScalarSelect = Prisma.validator<Prisma.PostSelect>()({
   metadata: true,
   geoPoint: true,
   geoPrecision: true,
+  // Lieu nommé ou ville d'origine — voir `location/postOriginPosition.ts`.
+  geoSource: true,
+  originCity: true,
+  originCountryCode: true,
   communityId: true,
   repostOfId: true,
   originalRepostOfId: true,
+  // Lu pour poser `copiesEphemeralSource` (`copyMarker.ts`), jamais servi :
+  // `withMentions` retire l'identifiant et ne garde que le booléen.
+  snapshotAuthorId: true,
   isQuote: true,
   storyEffects: true,
   allowSoundExtraction: true,

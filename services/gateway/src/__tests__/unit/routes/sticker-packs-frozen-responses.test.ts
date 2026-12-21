@@ -20,6 +20,15 @@
  * comparaison — tout le reste reste figé à l'octet — et sa présence est
  * vérifiée à part.
  *
+ * Le registre OFFICIEL des packs de stickers (#23143, #23144) ne réécrit
+ * aucune de ces réponses : ses versions passent par deux routes NOUVELLES
+ * (`/:slug/revisions/:rev`, `/installed/revisions`). Le même échange, rejoué
+ * avec un registre officiel qui sert des versions — dont une qui porte le slug
+ * d'un intégré —, rend le même fichier figé. Les versions PUBLIÉES des packs
+ * de tiers (#23143), lues en base après le registre officiel, non plus : un
+ * pack de tiers qui a publié deux versions sert la même boutique, le même
+ * détail, les mêmes installés.
+ *
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
@@ -32,10 +41,20 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }), error: jest.fn() },
 }));
 
-import { stickerPacksRoutes } from '../../../routes/sticker-packs';
+import { stickerPacksRoutes, type StickerPacksRoutesOptions } from '../../../routes/sticker-packs';
+import { buildPackIndex } from '../../../services/packs/PackIndex';
 import { StickerPacks } from '../../../services/stickers/StickerPacks';
+import {
+  communityStickerPackRevisions,
+  layeredStickerPackRevisions,
+  officialStickerPackRevisions,
+  readStickerPackRevisionFile,
+  type CommunityStickerPackRevisionsDb,
+} from '../../../services/stickers/StickerPackRevisions';
 import { schemaValidationErrorResponse } from '../../../utils/schema-validation-error';
 import { memoryPrisma } from './sticker-packs.harness';
+import { revisionTable, sha256Hex, type RevisionRow } from '../services/packs/sticker-pack-publication.fakes';
+import { shelve, stickerManifestBytes, stickerRegistryEntry, type MemoryStore } from '../services/packs/sticker-pack-revisions.fixtures';
 
 const FIXTURE = join(__dirname, '__fixtures__', 'sticker-packs-frozen-responses.json');
 
@@ -44,7 +63,50 @@ const BOB = '68b0000000000000000000b2';
 
 type Who = { readonly userId: string; readonly anonymous?: boolean };
 
-async function buildApp() {
+type OfficialRegistry = Pick<StickerPacksRoutesOptions, 'index' | 'revisions'>;
+
+/** Un registre officiel qui sert des versions : un pack neuf, et un pack qui porte le slug d'un intégré. */
+function officialRegistry(): OfficialRegistry {
+  const store: MemoryStore = new Map();
+  const coucou = shelve(store, stickerManifestBytes({ pack: 'coucou', rev: 2 }));
+  const mee = shelve(store, stickerManifestBytes({ pack: 'mee', rev: 1, name: 'Mee' }));
+  const index = buildPackIndex({
+    registries: [[stickerRegistryEntry('mee', 1, mee, { origin: 'builtin', removable: false }), stickerRegistryEntry('coucou', 2, coucou, { order: 1 })]],
+    retained: [],
+    stickerManifest: (ref) => readStickerPackRevisionFile(store.get(ref.src) ?? null, ref),
+  });
+  return { index, revisions: officialStickerPackRevisions({ shelf: index, read: async (ref) => store.get(ref.src) ?? null }) };
+}
+
+/** Une version publiée du pack de tiers `chats-de-paris`, telle que la base la garde. */
+const publishedRevision = (rev: number, packId: string): RevisionRow => {
+  const bytes = stickerManifestBytes({ pack: 'chats-de-paris', rev, name: 'Chats de Paris' });
+  return {
+    id: `68d00000000000000000000${rev}`,
+    slug: 'chats-de-paris',
+    rev,
+    packId,
+    submitterId: ALICE,
+    manifestJson: bytes.toString('utf8'),
+    sha256: sha256Hex(bytes),
+    bytes: bytes.length,
+    publishedAt: new Date('2026-12-11T08:00:00.000Z'),
+  };
+};
+
+/** Le registre officiel, PUIS la base : `chats-de-paris`, pack de tiers installé par Alice, a publié deux versions. */
+function officialThenCommunity(): OfficialRegistry {
+  const official = officialRegistry();
+  const table = revisionTable([publishedRevision(1, '68b0000000000000000000e1'), publishedRevision(2, '68b0000000000000000000f1')]);
+  const shelf = official.index;
+  if (shelf === undefined || official.revisions === undefined) throw new Error('registre officiel absent');
+  return {
+    index: shelf,
+    revisions: layeredStickerPackRevisions({ shelf, official: official.revisions, community: communityStickerPackRevisions({ prisma: table as unknown as CommunityStickerPackRevisionsDb }) }),
+  };
+}
+
+async function buildApp(official: OfficialRegistry = {}) {
   const db = memoryPrisma();
   const at = new Date('2026-10-01T08:00:00.000Z');
   db.profiles.push({ id: '68e0000000000000000000a1', userId: ALICE, slug: 'studio-minou', displayName: 'Studio Minou', nameKey: 'studiominou', verifiedAt: null, verifiedBy: null, createdAt: at });
@@ -99,7 +161,7 @@ async function buildApp() {
       : { type: 'user', isAuthenticated: true, isAnonymous: false, userId: who.userId, registeredUser: { id: who.userId, role: 'USER' } };
   });
   const files = { write: async () => undefined, remove: async () => undefined };
-  await app.register(stickerPacksRoutes, { packs: new StickerPacks({ prisma: db.prisma, files, now: () => new Date('2026-10-04T08:00:00.000Z') }) });
+  await app.register(stickerPacksRoutes, { packs: new StickerPacks({ prisma: db.prisma, files, now: () => new Date('2026-10-04T08:00:00.000Z') }), ...official });
   await app.ready();
   return { app, as: (next: Who) => void (who = next) };
 }
@@ -137,8 +199,8 @@ const withoutPublisher = (body: string): string => {
   }
 };
 
-async function served() {
-  const { app, as } = await buildApp();
+async function served(official: OfficialRegistry = {}) {
+  const { app, as } = await buildApp(official);
   const out: Record<string, { status: number; contentType: unknown; cacheControl: unknown; body: string }> = {};
   for (const exchange of EXCHANGES) {
     as(exchange.who);
@@ -164,6 +226,33 @@ describe('/sticker-packs — les réponses servies, figées à l’octet', () =>
     expect(shop.data.find((pack) => pack.slug === 'mee')?.publisher).toEqual({ slug: 'meeshy', name: 'Meeshy', verified: true, official: true });
     expect(shop.data.find((pack) => pack.slug === 'chats-de-paris')?.publisher).toEqual({ slug: 'studio-minou', name: 'Studio Minou', verified: false, official: false });
     expect(actual['GET /:slug — tiers publié, vu par un autre'].body).not.toContain(ALICE);
+  });
+
+  it('reste figé quand le registre OFFICIEL des stickers sert des versions : elles passent par leurs routes à elles (#23143)', async () => {
+    const actual = await served(officialRegistry());
+    const frozen = JSON.parse(readFileSync(FIXTURE, 'utf8')) as typeof actual;
+    expect(Object.keys(actual)).toEqual(Object.keys(frozen));
+    for (const name of Object.keys(frozen)) expect({ name, ...actual[name], body: withoutPublisher(actual[name].body) }).toEqual({ name, ...frozen[name] });
+
+    const { app, as } = await buildApp(officialRegistry());
+    as({ userId: ALICE });
+    const pairs = await app.inject({ method: 'GET', url: '/installed/revisions' });
+    expect(pairs.json()).toEqual({ success: true, data: { revisions: [{ slug: 'mee', rev: 1 }, { slug: 'coucou', rev: 2 }] } });
+    await app.close();
+  });
+
+  it('reste figé quand la base sert les versions PUBLIÉES d’un pack de tiers, lues après le registre officiel (#23143)', async () => {
+    const actual = await served(officialThenCommunity());
+    const frozen = JSON.parse(readFileSync(FIXTURE, 'utf8')) as typeof actual;
+    expect(Object.keys(actual)).toEqual(Object.keys(frozen));
+    for (const name of Object.keys(frozen)) expect({ name, ...actual[name], body: withoutPublisher(actual[name].body) }).toEqual({ name, ...frozen[name] });
+
+    const { app, as } = await buildApp(officialThenCommunity());
+    as({ userId: ALICE });
+    const pairs = await app.inject({ method: 'GET', url: '/installed/revisions' });
+    expect(pairs.json()).toEqual({ success: true, data: { revisions: [{ slug: 'mee', rev: 1 }, { slug: 'coucou', rev: 2 }, { slug: 'chats-de-paris', rev: 2 }] } });
+    expect((await app.inject({ method: 'GET', url: '/chats-de-paris/revisions/1' })).statusCode).toBe(200);
+    await app.close();
   });
 
   it('ne sert jamais une clé glory-frame.* à la boutique des stickers', async () => {

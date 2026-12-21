@@ -1,3 +1,5 @@
+import { forgetGeometry } from '@/lib/media/pending-geometry';
+
 /**
  * LE CYCLE DE VIE DE L'URL D'APERÇU D'UNE PIÈCE JOINTE EN ATTENTE (défaut 7,
  * revue #5668) — UNE SEULE `createObjectURL` par `PendingAttachment.localId`,
@@ -21,8 +23,56 @@
  * SERVEUR une fois l'upload confirmé, PUIS révoquer le blob local) est une
  * issue compagnon : il touche `perform-send.ts` et repose la question du
  * clignotement que D-28 a déjà tranchée — ce fichier ne la retranche pas.
+ *
+ * LE RELAIS (#25136, cette issue compagnon) : la tuile qui affiche le `blob:`
+ * le GARDE (`leasePreviewUrl`) tant que l'URL serveur n'est pas peinte, puis le
+ * RETIRE (`retirePreviewUrl`). Un retrait révoque aussitôt si personne ne
+ * l'affiche, sinon au dernier bail lâché. Le `blob:` n'est donc jamais révoqué
+ * sous un élément qui le montre, et jamais AVANT l'arrivée de l'URL servie : le
+ * relais ne se déclenche qu'à l'écho, quand aucun réessai n'a plus besoin du
+ * fichier (le réessai relit `File`, pas l'URL).
  */
 const cache = new Map<string, string>();
+
+const leases = new Map<string, number>();
+
+const retired = new Set<string>();
+
+const dropCached = (url: string): boolean => {
+  const entry = [...cache.entries()].find(([, value]) => value === url);
+  if (entry === undefined) return false;
+  URL.revokeObjectURL(url);
+  cache.delete(entry[0]);
+  forgetGeometry(entry[0]);
+  return true;
+};
+
+/** Un élément montre `url` : elle ne sera pas révoquée avant qu'il la lâche. Rend le lâcher (idempotent). */
+export function leasePreviewUrl(url: string): () => void {
+  leases.set(url, (leases.get(url) ?? 0) + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const left = (leases.get(url) ?? 1) - 1;
+    if (left > 0) {
+      leases.set(url, left);
+      return;
+    }
+    leases.delete(url);
+    if (retired.delete(url)) dropCached(url);
+  };
+}
+
+/** L'URL serveur est peinte : `url` ne sert plus. Révoquée tout de suite, ou au dernier bail lâché. */
+export function retirePreviewUrl(url: string): void {
+  if (!cache.size || ![...cache.values()].includes(url)) return;
+  if ((leases.get(url) ?? 0) > 0) {
+    retired.add(url);
+    return;
+  }
+  dropCached(url);
+}
 
 /** Rend l'URL EXISTANTE pour ce `localId`, ou en crée une nouvelle — jamais
  * deux fois la même pièce. */
@@ -41,6 +91,7 @@ export function releasePreviewUrl(localId: string): void {
   if (url === undefined) return;
   URL.revokeObjectURL(url);
   cache.delete(localId);
+  forgetGeometry(localId);
 }
 
 /** TÉMOIN SEUL — combien d'URL le magasin retient encore. */
@@ -52,4 +103,6 @@ export function previewUrlCacheSizeForTests(): number {
  * (`send/attachments.ts`) : la carte vit pour la durée du PROCESSUS. */
 export function resetPreviewUrlCacheForTests(): void {
   cache.clear();
+  leases.clear();
+  retired.clear();
 }

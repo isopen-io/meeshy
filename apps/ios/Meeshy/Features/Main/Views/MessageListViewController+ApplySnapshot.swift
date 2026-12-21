@@ -28,14 +28,16 @@ extension MessageListViewController {
         let rosterFingerprint = typingRosterFingerprint()
         let startFingerprint = (conversationViewModel?.currentConversationName ?? "")
             + "|" + (prep.oldestLocalId ?? "")
-        var itemsToReconfigure = reconfigureCandidates(
+        var itemsToReconfigure = MessageListSnapshotPrep.reconfigureCandidates(
             scope: reconfigure,
             items: items,
             previousItems: previousItems,
-            showTyping: showTyping,
-            rosterFingerprint: rosterFingerprint,
-            startFingerprint: startFingerprint
+            records: store.messages,
+            baseline: lastReconfigureBaseline,
+            typingRosterChanged: showTyping && rosterFingerprint != lastTypingRosterFingerprint,
+            conversationStartChanged: startFingerprint != lastConversationStartFingerprint
         )
+        itemsToReconfigure = stickerFusions.rows(addedTo: itemsToReconfigure, previousItems: previousItems)
         // §4.7ter : aucun reconfigure global pendant le geste, tous modes ; la BASE du diff n'avance pas pendant le report, le flush (`flushDeferredReconfigureAtSettle`) retrouve tout le delta.
         let isDeferringReconfigure = !itemsToReconfigure.isEmpty && (collectionView.isDragging || collectionView.isDecelerating)
         if isDeferringReconfigure {
@@ -56,65 +58,34 @@ extension MessageListViewController {
             itemsToReconfigure = []
         } else {
             lastReconfigureBaseline = MessageListSnapshotPrep.baseline(of: store.messages)
+            stickerFusions.settle()
             lastTypingRosterFingerprint = rosterFingerprint
             lastConversationStartFingerprint = startFingerprint
         }
         reconfigureVisibleItems(itemsToReconfigure, in: &snapshot)
-        arrivalMotion.arm(previous: previousSnapshotCount == 0 ? [] : previousItems, newestFirst: messageItems, store: store)
+        arrivalMotion.arm(previous: previousSnapshotCount == 0 ? [] : previousItems, newestFirst: messageItems, store: store,
+                          landing: MessageSendLanding.Site(senderId: currentUserId, list: collectionView, usesFlatRow: readingMode.usesFlatRow))
         let shouldAutoScroll = noteArrival(messageItems: messageItems, previousItems: previousItems, showTyping: showTyping)
         PerfSignpost.signposter.endInterval("snapshot.build", _buildState)
         // ROULEAU: aucune animation d'insertion ni de suppression; seule l'entrée du dernier arrivé se joue sur SA cellule (#11223).
         noteDeletionCompensation(removing: previousItems.subtracting(Set(items)))
-        let _applyState = PerfSignpost.signposter.beginInterval("snapshot.apply", id: PerfSignpost.signposter.makeSignpostID())
+        let probe = SnapshotApplyProbe(conversationId: store.conversationId, messageCount: messageItems.count)
         applyToDataSource(snapshot) { [weak self] in
-            PerfSignpost.signposter.endInterval("snapshot.apply", _applyState)
+            probe.end()
             self?.finishSnapshotApply(shouldAutoScroll: shouldAutoScroll)
         }
     }
 
     /// Mémoïsation par empreinte (#4944) : la préparation ne dépend que de la composition de la fenêtre, jamais d'un événement de contenu.
     func snapshotPrep() -> MessageListSnapshotPrep {
-        let fingerprint = MessageListSnapshotPrep.Fingerprint(records: store.messages)
+        let (combinations, openings, revisions) = (stickerFusions.combinations, stickerFusions.openings(viewerId: currentUserId), stickerFusions.revisions)
+        let fingerprint = MessageListSnapshotPrep.Fingerprint(records: store.messages, combinations: combinations, openings: openings, revisions: revisions)
         if let memo = lastSnapshotPrep, memo.fingerprint == fingerprint { return memo }
-        let prep = MessageListSnapshotPrep(records: store.messages, calendar: .current)
+        let prep = MessageListSnapshotPrep(records: store.messages, calendar: .current, combinations: combinations, openings: openings, revisions: revisions)
+        stickerFusions.note(from: lastSnapshotPrep?.fusions ?? [:], to: prep.fusions, citedBy: store.messages)
         lastSnapshotPrep = prep
         snapshotPrepBuildsForTesting += 1
         return prep
-    }
-
-    func reconfigureCandidates(
-        scope: SnapshotReconfigureScope,
-        items: [MessageListItem],
-        previousItems: Set<MessageListItem>,
-        showTyping: Bool,
-        rosterFingerprint: String,
-        startFingerprint: String
-    ) -> [MessageListItem] {
-        switch scope {
-        case .allItems:
-            return items.filter { previousItems.contains($0) }
-        case .items(let targetLocalIds):
-            return targetLocalIds.compactMap { localId in
-                let item = MessageListItem.message(localId: localId)
-                return previousItems.contains(item) ? item : nil
-            }
-        case .changedRecords:
-            // La version se lit sur les records VIVANTS du store, jamais sur la préparation mémoïsée (#4944).
-            var changed = MessageListSnapshotPrep.changedItems(
-                records: store.messages,
-                baseline: lastReconfigureBaseline,
-                presentIn: previousItems
-            )
-            if showTyping, previousItems.contains(.typingIndicator),
-               rosterFingerprint != lastTypingRosterFingerprint {
-                changed.append(.typingIndicator)
-            }
-            if items.last == .conversationStart, previousItems.contains(.conversationStart),
-               startFingerprint != lastConversationStartFingerprint {
-                changed.append(.conversationStart)
-            }
-            return changed
-        }
     }
 
     /// Jamais de reconfigure HORS ÉCRAN: la hauteur retomberait à l'estimée et le contentSize s'effondrerait; la prochaine réalisation relit le record frais.
@@ -145,19 +116,21 @@ extension MessageListViewController {
             && previousSnapshotCount > 0
             && newestItem != previousNewestItem
             && newestItem.map { !previousItems.contains($0) } ?? false
-        let typingJustAppeared = showTyping && !previouslyShowedTyping
-        let isGestureOrMomentumActive = collectionView.isDragging
-            || collectionView.isDecelerating
-            || collectionView.isTracking
-        // Jamais de `scrollToBottom` pendant un geste ni un momentum : il tuerait la décélération.
-        let shouldAutoScroll = (hasGenuinelyNewMessages || typingJustAppeared)
-            && isCurrentlyNearBottom
-            && !isGestureOrMomentumActive
-        let newestIsOwnMessage: Bool = {
-            guard case .message(let localId) = newestItem,
-                  let record = store.message(for: localId) else { return false }
-            return record.senderId == currentUserId
+        let newestRecord: MessageRecord? = {
+            guard case .message(let localId) = newestItem else { return nil }
+            return store.message(for: localId)
         }()
+        let newestIsOwnMessage = newestRecord?.senderId == currentUserId
+        let shouldAutoScroll = MessageSendLanding.followsThread(
+            arrived: hasGenuinelyNewMessages,
+            typingAppeared: showTyping && !previouslyShowedTyping,
+            isLocalSend: newestRecord.map {
+                MessageSendLanding.isLocalSend(senderId: $0.senderId, viewerId: currentUserId, state: $0.state)
+            } ?? false,
+            isNearBottom: isCurrentlyNearBottom,
+            isFingerDown: collectionView.isTracking,
+            isCoasting: collectionView.isDragging || collectionView.isDecelerating
+        )
         if hasGenuinelyNewMessages && !isCurrentlyNearBottom && !newestIsOwnMessage {
             pendingUnreadCount += delta
             onNewMessagesBadge?(pendingUnreadCount)

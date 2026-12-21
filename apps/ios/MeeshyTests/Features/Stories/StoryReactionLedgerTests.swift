@@ -89,4 +89,31 @@ final class StoryReactionLedgerTests: XCTestCase {
         XCTAssertTrue(queue.enqueueCalls.isEmpty)
         XCTAssertEqual(sut.count, 1)
     }
+
+    // MARK: - #22630 — ce que le lecteur observe de la story servie
+
+    func test_servedReactions_myLikeRecognisedAlone_isAChange() {
+        let unliked = StoryItem(id: "story-0", reactionCount: 4, currentUserReactions: [])
+        let liked = StoryItem(id: "story-0", reactionCount: 4, currentUserReactions: ["❤️"])
+
+        XCTAssertNotEqual(StoryServedReactions(unliked), StoryServedReactions(liked),
+                          "un j'aime reconnu à compteur égal doit rallumer le cœur")
+    }
+
+    func test_servedReactions_reseedTheLedger_withTheServedCountAndMyLike() {
+        let (sut, _, _) = makeSUT()
+        let served = StoryServedReactions(StoryItem(id: "story-0", reactionCount: 7, currentUserReactions: ["❤️"]))
+
+        sut.begin(count: served.count, userReactions: served.userReactions)
+
+        XCTAssertEqual(sut.count, 7)
+        XCTAssertTrue(sut.hasReacted)
+    }
+
+    func test_servedReactions_noStory_isEmpty() {
+        let none = StoryServedReactions(nil)
+
+        XCTAssertEqual(none.count, 0)
+        XCTAssertEqual(none.userReactions, [])
+    }
 }

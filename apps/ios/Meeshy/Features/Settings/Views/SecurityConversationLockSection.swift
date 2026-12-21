@@ -55,7 +55,6 @@ struct SecurityConversationLockSection: View {
 
     private var setupButton: some View {
         Button {
-            HapticFeedback.medium()
             onSetup()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
@@ -76,7 +75,6 @@ struct SecurityConversationLockSection: View {
 
     private var changeButton: some View {
         Button {
-            HapticFeedback.light()
             onChange()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
@@ -94,7 +92,6 @@ struct SecurityConversationLockSection: View {
 
     private func unlockAllButton(lockedCount: Int) -> some View {
         Button {
-            HapticFeedback.medium()
             onUnlockAll()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
@@ -112,7 +109,6 @@ struct SecurityConversationLockSection: View {
 
     private var removeButton: some View {
         Button {
-            HapticFeedback.medium()
             onRemove()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {

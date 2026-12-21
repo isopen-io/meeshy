@@ -38,7 +38,13 @@ import { sweepPreferenceWriteSites, formatSite } from './preference-writer-sweep
  * | `conversationPreferencesSync.detachConversationsFromCategory` | `USER_PREFERENCES_UPDATED`, une par conversation détachée — ajouté au cycle 129 |
  * | `services/packs/PackCatalog.settle` (bascule conditionnelle, contact d'`updatedAt`, création) | `PACK_INSTALLATION_UPDATED` après chaque écriture — #10148 (LP0), témoin `packs-engine.test.ts` |
  * | `services/packs/LensPacks.restore` (remise à zéro des installations d'une lens rétablie, #12321) | `PACK_INSTALLATION_UPDATED` (`installed: false`) à chaque compte remis à zéro — témoin `lens-packs.test.ts` |
- * | `services/stickers/StickerLibrary` (création, remontée ×2, retrait) | `STICKER_LIBRARY_UPDATED` après chaque écriture — #16515, témoins `StickerLibrary.announce.test.ts` (l'écrivain annonce) et `sticker-library-broadcast.test.ts` (la route le câble) |
+ * | `services/stickers/StickerLibrary` (création, remontée, retrait LOGIQUE, retour d'un sticker retiré) | `STICKER_LIBRARY_UPDATED` après chaque écriture — #16515, témoins `StickerLibrary.announce.test.ts` (l'écrivain annonce) et `sticker-library-broadcast.test.ts` (les deux routes le câblent, `/me/stickers` et `/stickers`) |
+ *
+ * `StickerLibrary` écrit aussi par COMMANDES BRUTES (#23143), que ce balayage ne voit pas : l'identifiant
+ * opaque et la clé de source posés une fois (`setStickerFieldIfUnset`, rien ne change dans la grille),
+ * l'effacement d'une ligne déjà retirée et jamais citée (`eraseUnread`, qui suit l'annonce `removed`), et la
+ * marque de citation (`markStickerCited`, appelée par `UserStickerCitations`, que la définition servie ne
+ * porte pas). Aucune ne change ce qu'un appareil du propriétaire affiche : aucune diffusion.
  * | `routes/me/preferences/categories.ts` (create · update · delete · reorder) | `CATEGORY_CREATED` · `CATEGORY_UPDATED` · `CATEGORY_DELETED` · `CATEGORIES_REORDERED` — un verbe, une diffusion ; entré dans ce cliquet par #16515, qui a élargi l'énumération des tables |
  *
  * Les trois écrivains de `user-deletions.ts` n'y figurent PAS : ils passent par
@@ -65,9 +71,9 @@ const FROZEN_WRITE_SITES = [
   'services/packs/PackPrivacy.ts|userSticker|deleteMany',
   // « Mes stickers » (#7938) : l'écrivain UNIQUE, qui diffuse depuis #16515.
   'services/stickers/StickerLibrary.ts|userSticker|create',
-  'services/stickers/StickerLibrary.ts|userSticker|delete',
-  'services/stickers/StickerLibrary.ts|userSticker|update',
-  'services/stickers/StickerLibrary.ts|userSticker|update',
+  'services/stickers/StickerLibrary.ts|userSticker|updateMany',
+  'services/stickers/StickerLibrary.ts|userSticker|updateMany',
+  'services/stickers/StickerLibrary.ts|userSticker|updateMany',
   // Les dossiers de conversation : quatre verbes, quatre diffusions.
   'routes/me/preferences/categories.ts|userConversationCategory|create',
   'routes/me/preferences/categories.ts|userConversationCategory|delete',
@@ -115,9 +121,9 @@ describe('préférences par utilisateur — inventaire des écrivains', () => {
     expect(sites.filter((site) => site.model === 'userSticker').map(formatSite).sort()).toEqual([
       'services/packs/PackPrivacy.ts|userSticker|deleteMany',
       'services/stickers/StickerLibrary.ts|userSticker|create',
-      'services/stickers/StickerLibrary.ts|userSticker|delete',
-      'services/stickers/StickerLibrary.ts|userSticker|update',
-      'services/stickers/StickerLibrary.ts|userSticker|update',
+      'services/stickers/StickerLibrary.ts|userSticker|updateMany',
+      'services/stickers/StickerLibrary.ts|userSticker|updateMany',
+      'services/stickers/StickerLibrary.ts|userSticker|updateMany',
     ]);
     expect(sites.filter((site) => site.model === 'userStickerPack' && site.file.includes('stickers/'))).toEqual([]);
   });

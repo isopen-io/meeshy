@@ -34,7 +34,6 @@ struct MessageReactionsDetailView: View {
                     onReact: { emoji in
                         EmojiUsageTracker.recordUsage(emoji: emoji)
                         onReact(emoji)
-                        HapticFeedback.light()
                     },
                     onExpandFullPicker: { showFullEmojiPicker = true }
                 )
@@ -119,7 +118,6 @@ struct MessageReactionsDetailView: View {
     private func reactionFilterCapsule(label: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { action() }
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Text(label)
@@ -153,13 +151,14 @@ struct MessageReactionsDetailView: View {
 
     private func reactionUserRow(_ item: ReactionUserItem) -> some View {
         HStack(spacing: MeeshySpacing.smPlus) {
-            LivePresence { MeeshyAvatar(
+            MeeshyKnownIdentity(item.userId) { ring in LivePresence { MeeshyAvatar(
                 name: item.username,
                 context: .userListItem,
                 accentColor: contactColor,
                 avatarURL: item.avatar,
-                presenceState: PresenceManager.shared.presenceState(for: item.userId)
-            ) }
+                presenceState: PresenceManager.shared.presenceState(for: item.userId),
+                ring: ring
+            ) } }
             // Avatar duplicates the username text below — hide it so the
             // combined row reads once (name, emoji, when) instead of twice.
             .accessibilityHidden(true)

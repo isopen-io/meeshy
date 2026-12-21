@@ -34,7 +34,7 @@ data class TrackingLinksUiState(
 data class TrackingCreateSheet(
     val form: CreateTrackingLinkForm = CreateTrackingLinkForm(),
     val isCreating: Boolean = false,
-    val error: String? = null,
+    val failed: Boolean = false,
 )
 
 sealed interface LinkEvent {
@@ -105,14 +105,14 @@ class TrackingLinksViewModel @Inject constructor(
     fun dismissCreate() = _state.update { it.copy(createSheet = null) }
 
     fun editForm(transform: (CreateTrackingLinkForm) -> CreateTrackingLinkForm) = _state.update { current ->
-        current.copy(createSheet = current.createSheet?.let { it.copy(form = transform(it.form), error = null) })
+        current.copy(createSheet = current.createSheet?.let { it.copy(form = transform(it.form), failed = false) })
     }
 
     fun create() {
         val sheet = _state.value.createSheet ?: return
         val request = sheet.form.request() ?: return
         if (sheet.isCreating) return
-        _state.update { it.copy(createSheet = sheet.copy(isCreating = true, error = null)) }
+        _state.update { it.copy(createSheet = sheet.copy(isCreating = true, failed = false)) }
         viewModelScope.launch {
             when (val result = repository.createLink(request)) {
                 is NetworkResult.Success -> {
@@ -123,7 +123,7 @@ class TrackingLinksViewModel @Inject constructor(
                     repository.fetchStats().getOrNull()?.let { fresh -> _state.update { it.copy(stats = fresh) } }
                 }
                 is NetworkResult.Failure -> _state.update { current ->
-                    current.copy(createSheet = current.createSheet?.copy(isCreating = false, error = result.error.message))
+                    current.copy(createSheet = current.createSheet?.copy(isCreating = false, failed = true))
                 }
             }
         }

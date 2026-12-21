@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_more_actions">Weitere Aktionen</string>
+    <string name="share_link_uses_decrease">Weniger Nutzungen</string>
+    <string name="share_link_uses_increase">Mehr Nutzungen</string>
+    <string name="my_share_links_toggle_active">Link aktivieren</string>
+</resources>

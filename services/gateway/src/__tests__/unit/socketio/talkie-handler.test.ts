@@ -23,6 +23,7 @@ jest.mock('../../../services/CacheStore', () => ({
 
 const limiterClients: unknown[] = [];
 jest.mock('../../../utils/rate-limiter.js', () => ({
+  ...jest.requireActual<typeof import('../../../utils/rate-limiter.js')>('../../../utils/rate-limiter.js'),
   createCustomRateLimiter: (_config: unknown, client: unknown) => {
     limiterClients.push(client);
     return { consume: async () => ({ limit: 30, remaining: 29, reset: 0 }) };

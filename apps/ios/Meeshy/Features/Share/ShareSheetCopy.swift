@@ -31,6 +31,7 @@ enum ShareSheetCopy {
     static func pieceOf(_ index: Int, _ count: Int) -> String {
         String(format: String(localized: "share.sheet.content.piece-of", defaultValue: "Pièce %1$d sur %2$d", bundle: .meeshyShare), index, count)
     }
+    static var savedToPhotos: String { String(localized: "media.save.done.photos", defaultValue: "Enregistré dans Photos", bundle: .meeshyShare) }
     static var wholeMessage: String { String(localized: "share.sheet.content.whole-message", defaultValue: "Tout le message", bundle: .meeshyShare) }
     static func removeLast(_ count: Int) -> String {
         String(format: String(localized: "share.sheet.content.remove-last", defaultValue: "Retirer les %d derniers", bundle: .meeshyShare), count)

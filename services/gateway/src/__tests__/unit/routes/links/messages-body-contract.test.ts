@@ -78,11 +78,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   errorResponseSchema: { type: 'object', properties: {} },
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: { LINK_MESSAGE_NEW: 'link:message-new' },
-  ROOMS: { conversation: (id: string) => `conversation:${id}` },
-}));
-
 // `routes/links/types` n'est PAS simulé : le schéma réel est le sujet du test.
 
 // ─── Import after mocks ───────────────────────────────────────────────────────

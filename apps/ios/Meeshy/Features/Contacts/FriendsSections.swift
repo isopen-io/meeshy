@@ -12,6 +12,8 @@ import MeeshyUI
 /// La règle est pure : elle croise les listes chargées avec l'état VIVANT des relations (`FriendshipCache`),
 /// que les événements `friend-request:*` tiennent à jour. Une demande retirée, refusée ou acceptée ailleurs
 /// quitte donc sa section sans relecture réseau.
+///
+/// Les demandes se rangent par `PeopleOrder.requests` : l'ordre ne dépend pas de celui des pages.
 nonisolated struct FriendsSections: Equatable {
     let toAnswer: [FriendRequest]
     let friends: [FriendRequestUser]
@@ -47,20 +49,25 @@ nonisolated struct FriendsSections: Equatable {
     /// - Parameters:
     ///   - isHydrated: tant que l'état des relations n'est pas connu, les listes chargées font foi.
     ///   - status: l'état vivant de la relation avec une personne.
+    ///   - pendingReceived: la demande reçue d'une personne qui attend ma réponse, telle que l'état vivant la tient
+    ///     (`FriendshipCache.pendingReceivedRequestId`) : une montée de cercle venant d'un ami y est, alors que son
+    ///     état dit `.friend`.
     static func resolve(
         received: [FriendRequest],
         friends: [FriendRequestUser] = [],
         sent: [FriendRequest],
         suggestions: [FriendSuggestion],
         isHydrated: Bool,
-        status: (String) -> FriendshipStatus
+        status: (String) -> FriendshipStatus,
+        pendingReceived: (String) -> String? = { _ in nil }
     ) -> FriendsSections {
-        let toAnswer = received.filter { request in
+        let toAnswer = PeopleOrder.requests(received).filter { request in
             guard isHydrated else { return true }
             if case .pendingReceived = status(request.senderId) { return true }
-            return false
+            // D1 (#22468) : le chiffre du bouton Amis compte la montée de cercle d'un ami ; « À répondre » la montre.
+            return pendingReceived(request.senderId) == request.id
         }
-        let pending = sent.filter { request in
+        let pending = PeopleOrder.requests(sent).filter { request in
             guard isHydrated else { return true }
             if case .pendingSent = status(request.receiverId) { return true }
             return false
@@ -84,6 +91,12 @@ nonisolated struct FriendsSections: Equatable {
         let friends = MeeshySectionRailItem<FriendsSection>.section(.friends)
         if MeeshySectionRail(filled: filled, requested: friends).selection == friends { return friends }
         return isLoaded ? .all : nil
+    }
+
+    /// Les amis se rangent par lettre, sous leurs en-têtes de lettre (C3), quand la section Amis est seule à l'écran
+    /// — sa puce est active, ou c'est la seule section —, hors recherche. Sous « Tout », l'ordre servi reste.
+    static func alphabetizesFriends(visible: [FriendsSection], isSearching: Bool) -> Bool {
+        !isSearching && visible == [.friends]
     }
 
     /// Une demande vient d'arriver (le compte vivant dépasse ce qui est affiché) : la liste se relit.

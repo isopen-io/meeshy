@@ -625,11 +625,19 @@ ensure_project_is_current() {
     fi
 
     log "Régénération du projet depuis project.yml (comme la CI)..."
-    if ! xcodegen generate --quiet; then
+    # #22695 — un projet en recette locale du Kernel (scripts/kernel-local.sh on)
+    # garde son client OPAQUE à la régénération.
+    local kernel_local="${MEESHY_KERNEL_LOCAL:-}"
+    [ -z "$kernel_local" ] && [ -d ../../packages/KernelOpaque/.local/KernelOpaqueFFI.xcframework ] && kernel_local=true
+    if ! MEESHY_KERNEL_LOCAL="$kernel_local" xcodegen generate --quiet; then
         err "xcodegen generate a échoué — projet laissé en l'état"
         return 1
     fi
-    ok "Projet régénéré — committer les références ajoutées à $PROJECT (fichiers neufs, pas du churn)"
+    if [ "$kernel_local" = true ]; then
+        ok "Projet régénéré en recette locale du Kernel — NE PAS committer $PROJECT : \`bash scripts/kernel-local.sh off\` d'abord"
+    else
+        ok "Projet régénéré — committer les références ajoutées à $PROJECT (fichiers neufs, pas du churn)"
+    fi
 }
 
 do_device_deploy() {
@@ -1192,7 +1200,27 @@ trap cleanup SIGINT SIGTERM
 # SWIFT_VERSION / SWIFT_OPTIMIZATION_LEVEL via CLI (it would force settings on
 # SwiftPM packages like GRDB/Starscream that are not Swift 6 ready and break
 # them; Xcode Cloud doesn't do this either).
+# #22695 — un client OPAQUE construit sur le poste (scripts/kernel-local.sh on) n'a
+# ni somme de contrôle ni build reproductible : il n'entre JAMAIS dans une archive.
+# Trois signes suffisent, chacun seul : le dossier local, la variable, ou un
+# pbxproj régénéré en mode local (condition KERNEL_LOCAL — jamais le seul nom du
+# paquet, que la release publiée référencera un jour). Hors de ces voies, la
+# compilation elle-même refuse (#error dans KernelOpaqueProvider.swift).
+# Témoin : scripts/check_kernel_local_refusal.sh.
+refuse_local_kernel_client() {
+    local signe=""
+    [ -e ../../packages/KernelOpaque/.local ] && signe="packages/KernelOpaque/.local existe"
+    [ -z "$signe" ] && [ -n "${MEESHY_KERNEL_LOCAL:-}" ] && signe="MEESHY_KERNEL_LOCAL est posé"
+    [ -z "$signe" ] && grep -qw 'KERNEL_LOCAL' "$PROJECT/project.pbxproj" 2>/dev/null \
+        && signe="$PROJECT porte la condition KERNEL_LOCAL (mode local)"
+    [ -z "$signe" ] && return 0
+    err "Client OPAQUE local détecté ($signe) : aucune archive ne l'embarque."
+    err "Jouer \`bash scripts/kernel-local.sh off\` (et retirer MEESHY_KERNEL_LOCAL) avant d'archiver."
+    exit 1
+}
+
 do_release_check() {
+    refuse_local_kernel_client
     log "Release check — mirror Xcode Cloud archive optimizer (no signing)"
 
     local check_derived="$DERIVED_DATA/ReleaseCheck"
@@ -1346,6 +1374,7 @@ do_release() {
 #        --appstore : submit to App Store
 #        --skip-tests : skip the unit-test pre-flight run.
 do_release_andp() {
+    refuse_local_kernel_client
     local target="${RELEASE_TARGET:-testflight}"
     local target_label="TestFlight"
     [ "$target" = "appstore" ] && target_label="App Store"
@@ -1537,6 +1566,7 @@ verify_embedded_signatures() {
 
 # ─── Archive + IPA ───────────────────────────────────────────────────────────
 do_archive() {
+    refuse_local_kernel_client
     ensure_project_is_current || exit 1
 
     local archive_config="${CONFIGURATION:-Release}"
@@ -1618,6 +1648,7 @@ EOXML
 #   B1: CODE_SIGN_IDENTITY → "Apple Distribution"
 #   B2: aps-environment   → "production"
 do_distribute() {
+    refuse_local_kernel_client
     ensure_project_is_current || exit 1
 
     local dist_config="Release"

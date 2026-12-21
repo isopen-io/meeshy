@@ -73,6 +73,20 @@ final class ProfileBringViewModelTests: XCTestCase {
         XCTAssertNil(sut.notice)
     }
 
+    func test_send_cancelledBeforeRinging_saysNothing_andKeepsTheButton() async {
+        let service = MockBringService()
+        service.availabilityResult = .success(available(1))
+        service.sendOutcome = .cancelled
+        let (sut, _) = makeSUT(service: service)
+        await sut.load()
+
+        await sut.send(name: "Bob")
+
+        XCTAssertNil(sut.notice)
+        XCTAssertTrue(sut.isOffered)
+        XCTAssertNil(sut.ringing)
+    }
+
     func test_send_quota_saysSo_andExhaustsTheCounter() async {
         let service = MockBringService()
         service.availabilityResult = .success(available(1))

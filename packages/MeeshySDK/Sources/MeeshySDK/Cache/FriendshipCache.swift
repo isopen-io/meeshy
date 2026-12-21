@@ -104,6 +104,12 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
         state.read { $0.friendIds.contains(userId) }
     }
 
+    /// La demande reçue de cette personne qui attend ma réponse : une demande d'amitié, ou une montée de cercle
+    /// venant d'un ami (que `status(for:)` dit `.friend`). C'est ce que `pendingReceivedCount` compte.
+    public func pendingReceivedRequestId(from senderId: String) -> String? {
+        state.read { $0.receivedPending[senderId] }
+    }
+
     // MARK: - Hydrate (call once after login)
 
     /// cache-08 — tuple de seed hors-ligne (stores GRDB persistés) servi

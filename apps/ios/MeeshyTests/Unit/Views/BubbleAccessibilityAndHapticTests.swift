@@ -316,8 +316,9 @@ final class MessageRowOfferLawTests: XCTestCase {
         let rows = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift")
         XCTAssertTrue(rows.contains("onSwipeReply: offer.canReply ?"), "sans verdict, le glissé vers « Répondre » ne s'arme pas")
         XCTAssertTrue(rows.contains("onSwipeForward: offer.canForward ?"), "sans verdict, le glissé vers « Transférer » ne s'arme pas")
-        XCTAssertTrue(rows.contains("repondre: offer.canReply ? callbacks.swipeReply : nil"), "le double toucher suit le même verdict")
-        XCTAssertTrue(rows.contains("transferer: offer.canForward ? callbacks.swipeForward : nil"))
+        let doubleTap = try AppSourceGuard.unit("Meeshy/Features/Main/Views/NativeMessageEditMenu.swift")
+        XCTAssertTrue(doubleTap.contains("repondre: offer.canReply ? callbacks.swipeReply : nil"), "le double toucher suit le même verdict")
+        XCTAssertTrue(doubleTap.contains("transferer: offer.canForward ? callbacks.swipeForward : nil"))
     }
 
     /// La barre de réaction rapide ne porte que ses emojis (#21691) : sa
@@ -326,8 +327,9 @@ final class MessageRowOfferLawTests: XCTestCase {
     /// le glissé, le double toucher et le menu d'appui long (témoin ci-dessus).
     func test_quickReactionBar_carriesNoActionDoor_theRowDoorsReadTheOffer() throws {
         let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+MessageRow.swift"))
-        XCTAssertFalse(row.contains("QuickReactionActionsRow"), "la barre ne redouble pas les portes du message")
-        XCTAssertTrue(row.contains("return quickReactionEmojiStrip(messageId: messageId, emojis: topReactions)"))
+        let bar = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationLayers/ConversationQuickReactionLayer.swift"))
+        XCTAssertFalse(row.contains("QuickReactionActionsRow") || bar.contains("QuickReactionActionsRow"), "la barre ne redouble pas les portes du message")
+        XCTAssertTrue(bar.contains("EmojiReactionPicker("), "la barre ne porte que ses emojis")
         XCTAssertTrue(row.contains("guard MessageRowOffer.of(msg, authority: menuAuthority).canReply else { return }"),
                       "« Répondre » lit toujours le verdict de la loi")
         XCTAssertFalse(row.contains("viewModel.messages[$0].isForwardable"), "aucune porte ne relit la seule loi de sortie")

@@ -84,6 +84,60 @@
         },
         {
           "catalog": "app",
+          "iosKey": "call.capture.journal.recordingStopped",
+          "androidName": "call_capture_journal_recording_stopped",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.journal.screenShareStarted",
+          "androidName": "call_capture_journal_screen_share_started",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.journal.screenShareStopped",
+          "androidName": "call_capture_journal_screen_share_stopped",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.journal.audioOff",
+          "androidName": "call_capture_journal_audio_off",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.journal.audioOn",
+          "androidName": "call_capture_journal_audio_on",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.journal.videoOff",
+          "androidName": "call_capture_journal_video_off",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.journal.videoOn",
+          "androidName": "call_capture_journal_video_on",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.reduced.stopShare",
+          "androidName": "call_reduced_stop_share",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.reduced.sharing.a11y",
+          "androidName": "call_reduced_sharing_a11y",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "call.a11y.ended",
           "androidName": "call_ended",
           "status": "adopted"
@@ -119,12 +173,16 @@
           "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.feedback.issue.audio_quality",
           "androidName": "call_feedback_issue_audio_quality",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.feedback.issue.dropped",
           "androidName": "call_feedback_issue_dropped",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "catalog": "app",
@@ -134,17 +192,27 @@
         },
         {
           "catalog": "app",
-          "iosKey": "contact-card.label.other",
+          "iosKey": "call.feedback.issue.other",
           "androidName": "call_feedback_issue_other",
           "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.feedback.issue.sync",
           "androidName": "call_feedback_issue_sync",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.feedback.issue.video_quality",
           "androidName": "call_feedback_issue_video_quality",
-          "status": "android-only"
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.feedback.issues.title",
+          "androidName": "call_feedback_issues_title",
+          "status": "adopted"
         },
         {
           "catalog": "app",
@@ -159,13 +227,21 @@
           "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.feedback.star",
           "androidName": "call_feedback_star",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "catalog": "app",
           "iosKey": "call.feedback.title.anonymous",
           "androidName": "call_feedback_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.feedback.title",
+          "androidName": "call_feedback_title_named",
           "status": "adopted"
         },
         {
@@ -236,8 +312,14 @@
         },
         {
           "catalog": "app",
-          "iosKey": "call.capture.alert",
-          "androidName": "call_peer_screen_capturing",
+          "iosKey": "call.capture.alert.screenshot",
+          "androidName": "call_capture_alert_screenshot",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.alert.recording",
+          "androidName": "call_capture_alert_recording",
           "status": "adopted"
         },
         {
@@ -345,6 +427,32 @@
           "iosKey": "call.waiting.incoming",
           "androidName": "call_waiting_subtitle",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.bubble.size.small",
+          "androidName": "call_vignette_size_small",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.bubble.size.medium",
+          "androidName": "call_vignette_size_medium",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.bubble.size.large",
+          "androidName": "call_vignette_size_large",
+          "status": "adopted"
+        },
+        {
+          "androidName": "call_vignette_size_grow",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_vignette_size_shrink",
+          "status": "android-only"
         }
       ]
     }

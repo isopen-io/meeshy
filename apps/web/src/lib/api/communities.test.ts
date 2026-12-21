@@ -102,10 +102,16 @@ describe('une communauté décodée est une PROJECTION', () => {
       title: 'Général',
       type: 'community',
       avatar: null,
+      description: null,
       memberCount: 8,
       lastMessageAt: '2026-09-12T10:00:00.000Z',
     });
     expect(JSON.stringify(conversation)).not.toContain('isOnline');
+  });
+
+  test('la description d’une conversation est servie à sa lettre ; vide, elle est absente', () => {
+    expect(decodeCommunityConversation(wireConversation({ description: 'Les sorties du jeudi &amp; du samedi' }))?.description).toBe('Les sorties du jeudi & du samedi');
+    expect(decodeCommunityConversation(wireConversation({ description: '  ' }))?.description).toBeNull();
   });
 
   test('le compte de membres d’une conversation retombe sur `_count.participants`', () => {

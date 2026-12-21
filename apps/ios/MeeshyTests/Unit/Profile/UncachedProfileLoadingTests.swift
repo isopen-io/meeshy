@@ -72,23 +72,42 @@ final class LiveProfileLoadingTests: XCTestCase {
             return XCTFail("la première lecture ne doit pas rendre le profil frais à la seconde, reçu \(second)")
         }
     }
+
+    /// #24850 — nos conversations en commun survivent à la fermeture de la fiche : la prochaine ouverture les peint
+    /// depuis le magasin chiffré, avant le réseau.
+    func test_storeSharedConversations_isReadBackByTheNextOpening() async {
+        let userId = "u-carla-\(UUID().uuidString)"
+        let conversations = [MeeshyConversation(id: "c-1", identifier: "c-1", type: .direct),
+                             MeeshyConversation(id: "c-2", identifier: "c-2", type: .group)]
+
+        await LiveProfileLoading().storeSharedConversations(conversations, with: userId)
+        let read = await LiveProfileLoading().cachedSharedConversations(with: userId)
+
+        await CacheCoordinator.shared.profileSharedConversations.invalidate(for: userId)
+        guard case .fresh(let cached, _) = read else { return XCTFail("attendu .fresh, reçu \(read)") }
+        XCTAssertEqual(cached.map(\.id), ["c-1", "c-2"])
+    }
+
+    func test_cachedSharedConversations_neverStored_isEmpty() async {
+        let read = await LiveProfileLoading().cachedSharedConversations(with: "u-inconnu-\(UUID().uuidString)")
+
+        guard case .empty = read else { return XCTFail("attendu .empty, reçu \(read)") }
+    }
 }
 
-/// « Faire connaissance » (#19456) : le verdict « écrire part en demande » se lit du lien servi, et la demande part par
-/// le chemin unique du partage, vers la PERSONNE (la directe se crée à l'envoi).
+/// « Faire connaissance » (#19456) : le verdict « écrire part en demande » se lit du lien servi. L'envoi vit dans
+/// `ProfileQuickComposerModel` (#21921, #21940).
 @MainActor
 final class LiveProfileAcquaintanceTests: XCTestCase {
 
-    private func makeSUT(link: Result<RelationLink, Error>,
-                         outcome: ShareDeliveryOutcome = .sent(conversationId: "c-1")) -> (LiveProfileAcquaintance, AcquaintanceDispatcherSpy) {
+    private func makeSUT(link: Result<RelationLink, Error>) -> LiveProfileAcquaintance {
         let relations = MockRelationsService()
         relations.linkResult = link
-        let spy = AcquaintanceDispatcherSpy(outcome: outcome)
-        return (LiveProfileAcquaintance(relations: relations, dispatcher: { spy }), spy)
+        return LiveProfileAcquaintance(relations: relations)
     }
 
     func test_writesARequest_publicLink_isARequest() async {
-        let (sut, _) = makeSUT(link: .success(RelationLink(userId: "u-rui", effectiveLevel: .public, grantedByMe: .public)))
+        let sut = makeSUT(link: .success(RelationLink(userId: "u-rui", effectiveLevel: .public, grantedByMe: .public)))
 
         let verdict = await sut.writesARequest(to: "U-RUI")
 
@@ -96,7 +115,7 @@ final class LiveProfileAcquaintanceTests: XCTestCase {
     }
 
     func test_writesARequest_fromAcquaintance_isNotARequest() async {
-        let (sut, _) = makeSUT(link: .success(RelationLink(userId: "u-rui", effectiveLevel: .acquaintance,
+        let sut = makeSUT(link: .success(RelationLink(userId: "u-rui", effectiveLevel: .acquaintance,
                                                             grantedByMe: .acquaintance)))
 
         let verdict = await sut.writesARequest(to: "u-rui")
@@ -106,7 +125,7 @@ final class LiveProfileAcquaintanceTests: XCTestCase {
 
     /// #16623 — entre deux comptes de l'équipe, le niveau servi aux outils de cercle juge aussi l'écriture.
     func test_writesARequest_aServedBloodToolLevelWithoutALink_isNotARequest() async {
-        let (sut, _) = makeSUT(link: .success(RelationLink(userId: "u-rui", effectiveLevel: .public, grantedByMe: .public,
+        let sut = makeSUT(link: .success(RelationLink(userId: "u-rui", effectiveLevel: .public, grantedByMe: .public,
                                                             accessLevel: .blood)))
 
         let verdict = await sut.writesARequest(to: "u-rui")
@@ -115,8 +134,8 @@ final class LiveProfileAcquaintanceTests: XCTestCase {
     }
 
     func test_writesARequest_unreadOrSomeoneElse_isUnknown() async {
-        let (failing, _) = makeSUT(link: .failure(NSError(domain: "test", code: 500)))
-        let (other, _) = makeSUT(link: .success(RelationLink(userId: "u-leo", effectiveLevel: .public, grantedByMe: .public)))
+        let failing = makeSUT(link: .failure(NSError(domain: "test", code: 500)))
+        let other = makeSUT(link: .success(RelationLink(userId: "u-leo", effectiveLevel: .public, grantedByMe: .public)))
 
         let unread = await failing.writesARequest(to: "u-rui")
         let mismatched = await other.writesARequest(to: "u-rui")
@@ -124,53 +143,4 @@ final class LiveProfileAcquaintanceTests: XCTestCase {
         XCTAssertNil(unread, "sans lien lu, la fiche ne pose rien")
         XCTAssertNil(mismatched, "le lien d'un autre ne juge pas cette fiche")
     }
-
-    func test_sendMessageRequest_goesToThePersonAsText() async throws {
-        let (sut, spy) = makeSUT(link: .failure(NSError(domain: "test", code: 404)))
-
-        let delivered = await sut.sendMessageRequest(to: "u-rui", text: "Bonjour Rui")
-
-        XCTAssertTrue(delivered)
-        let sent = try XCTUnwrap(spy.delivered.first)
-        XCTAssertEqual(sent.recipient.userId, "u-rui")
-        XCTAssertNil(sent.recipient.conversationId, "la directe se crée à l'envoi, jamais avant")
-        XCTAssertEqual(sent.request.subject.composedText(caption: sent.request.caption), "Bonjour Rui")
-    }
-
-    func test_sendMessageRequest_queuedCounts_refusedDoesNot() async {
-        let (queued, _) = makeSUT(link: .failure(NSError(domain: "test", code: 404)), outcome: .queued(conversationId: "c-1"))
-        let (refused, _) = makeSUT(link: .failure(NSError(domain: "test", code: 404)), outcome: .failed(reason: "chiffrée"))
-
-        let inQueue = await queued.sendMessageRequest(to: "u-rui", text: "Bonjour")
-        let notSent = await refused.sendMessageRequest(to: "u-rui", text: "Bonjour")
-
-        XCTAssertTrue(inQueue, "mise en file hors ligne, la demande partira au retour du réseau")
-        XCTAssertFalse(notSent, "un refus défait l'envoi optimiste")
-    }
-}
-
-@MainActor
-private final class AcquaintanceDispatcherSpy: ShareDispatching {
-    nonisolated deinit {}
-
-    let outcome: ShareDeliveryOutcome
-    let createsGroups = false
-    private(set) var delivered: [(recipient: ShareRecipient, request: ShareSendRequest)] = []
-
-    init(outcome: ShareDeliveryOutcome) {
-        self.outcome = outcome
-    }
-
-    func deliver(_ request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
-        delivered.append((recipient, request))
-        return outcome
-    }
-
-    func createGroup(with people: [ShareRecipient]) async -> ShareRecipient? { nil }
-
-    func publish(attachment: MessageAttachment, to target: PublicationTarget) async -> Bool { false }
-
-    func resolvedLink(for card: ShareCard) async -> URL? { nil }
-
-    func republish(card: ShareCard, to target: PublicationTarget) async -> ShareRepublishOutcome { .published }
 }

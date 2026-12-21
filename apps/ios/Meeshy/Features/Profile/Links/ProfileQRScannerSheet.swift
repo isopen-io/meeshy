@@ -19,7 +19,7 @@ struct ProfileQRScannerSheet: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.lg) {
             HStack(spacing: MeeshySpacing.md) {
-                MeeshyGlassButton(systemImage: "xmark", label: ProfileLinksCopy.close, size: .s44, action: { dismiss() })
+                MeeshyGlassButton(systemImage: "xmark", label: ProfileLinksCopy.close, size: .s44, tone: .theme, action: { dismiss() })
                 Text(ProfileLinksCopy.scan)
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold, design: .rounded))
                     .foregroundStyle(theme.textPrimary)

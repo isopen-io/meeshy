@@ -5,6 +5,9 @@ import type { Attachment } from '@/lib/api/types';
 import type { FileDeliveryHost } from '@/lib/media/file-delivery-host';
 
 import { saveContactFile } from './save-contact-file';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * « TÉLÉCHARGER LA CARTE » (#9263) — la pièce se télécharge avec la session,

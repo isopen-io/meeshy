@@ -1,5 +1,6 @@
 import { awaitCondition, FACT_CEILING_MS } from './await-fact.mjs';
 import { contrastOf } from './contrast.mjs';
+import { rememberReadingMode } from './reading-mode-choice.mjs';
 
 /**
  * 8 — LES MÉDIAS DU FIL (#5805) — UNE IMAGE S'AFFICHE, UN VOCAL SE JOUE, DANS
@@ -125,6 +126,8 @@ export async function requireRowSettled(page, id, expect) {
 export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_THRESHOLD, skin, scheme }) {
   const mediaContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setScheme(mediaContext, scheme);
+  /* La peau Bulles est une PRÉMISSE, mémorisée avant le premier rendu (#24154, `reading-mode-choice.mjs`). */
+  if (skin === 'bulles') await rememberReadingMode(mediaContext, 'c-medias', 'bubbles');
   const mediaPage = await mediaContext.newPage();
   await mediaPage.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   await mediaPage.waitForSelector('[data-message]');
@@ -180,15 +183,6 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
    * export) pour que `check-media-grid.mjs` la réutilise (#6169).
    */
   await requireRowSettled(mediaPage, MEDIA_IMAGE_ATTACHMENT_ID.split('-a')[0], expect);
-
-  if (skin === 'bulles') {
-    await mediaPage.getByRole('button', { name: /Mode de lecture/ }).click();
-    await mediaPage.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await mediaPage.waitForTimeout(300);
-    // Changer de peau reconstruit CHAQUE rangée (une hauteur différente par
-    // peau) — la même course peut donc rejouer ici.
-    await requireRowSettled(mediaPage, MEDIA_IMAGE_ATTACHMENT_ID.split('-a')[0], expect);
-  }
 
   const attachmentOf = (id) => mediaPage.locator(`[data-attachment="${id}"]`);
   const rowOf = (id) => mediaPage.locator(`[data-message="${id}"]`);

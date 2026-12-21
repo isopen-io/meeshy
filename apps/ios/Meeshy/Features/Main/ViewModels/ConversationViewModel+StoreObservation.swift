@@ -110,6 +110,7 @@ extension ConversationViewModel {
                     }
                 }
             }
+        if !messageStore.messages.isEmpty { messageStore.messagesDidChange.send() } // fenêtre préparée au toucher (#24171) : le sujet ne rejoue rien
     }
 
     /// Re-clé les métadonnées audio LOCALES quand l'écho serveur donne son id définitif à une bulle

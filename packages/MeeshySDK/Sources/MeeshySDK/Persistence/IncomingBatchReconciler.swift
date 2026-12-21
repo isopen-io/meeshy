@@ -11,12 +11,16 @@ enum IncomingBatchReconciler {
     static func reconcile(_ messages: [MessagePersistenceActor.IncomingMessageData], in db: Database) throws -> Set<String> {
         var changedConvIds: Set<String> = []
         for msg in messages {
+            // #24189 — la ligne se cherche sous son localId de pending_ids, puis sous
+            // l'id serveur lui-même : une ligne déjà écrite par un autre chemin (ou plus
+            // haut dans ce lot) se met à jour, au lieu d'une insertion en conflit qui
+            // emportait toute la transaction.
             let existingLocalId = try PendingIdRecord
                 .filter(Column("serverId") == msg.id)
                 .fetchOne(db)?.localId
 
-            if let localId = existingLocalId,
-               var existing = try MessageRecord.fetchOne(db, key: localId) {
+            if var existing = try existingLocalId.flatMap({ try MessageRecord.fetchOne(db, key: $0) })
+                ?? MessageRecord.fetchOne(db, key: msg.id) {
                 let newState = max(existing.state, msg.computedState)
                 // Le littéral servi d'un message chiffré ne remplace jamais le
                 // texte de la ligne : le clair de l'expéditeur, ou le littéral (#12916).

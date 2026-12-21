@@ -19,7 +19,12 @@ const callRow = {
   status: 'active',
   startedAt: new Date('2026-09-23T11:55:00Z'),
   metadata: { type: 'video' },
-  participants: [{ id: 'cp-a' }, { id: 'cp-b' }, { id: 'cp-c' }],
+  answeredAt: new Date('2026-09-23T11:55:10Z'),
+  participants: [
+    { id: 'cp-a', role: 'initiator', answeredAt: new Date('2026-09-23T11:55:10Z') },
+    { id: 'cp-b', role: 'participant', answeredAt: new Date('2026-09-23T11:55:10Z') },
+    { id: 'cp-c', role: 'participant', answeredAt: new Date('2026-09-23T11:56:00Z') },
+  ],
 };
 
 const makePrisma = () => ({
@@ -91,6 +96,53 @@ describe('resolveActiveCall', () => {
 
   it('un appel sans type déclaré est vocal', () => {
     expect(resolveActiveCall({ ...callRow, metadata: null })?.kind).toBe('audio');
+  });
+});
+
+/**
+ * #24185 — l'appelé rejoint la room dès la SONNERIE : sa ligne existe avant qu'il
+ * décroche. La pastille ne compte que ceux qui ont PRIS PART — l'initiateur, et
+ * chaque ligne marquée `answeredAt` (#18242 B1).
+ */
+describe('le compte d’un appel qui sonne encore (#24185)', () => {
+  const ringing = {
+    ...callRow,
+    status: 'ringing',
+    answeredAt: null,
+    participants: [
+      { id: 'cp-a', role: 'initiator', answeredAt: null },
+      { id: 'cp-b', role: 'participant', answeredAt: null },
+    ],
+  };
+
+  it('pendant la sonnerie, seul l’appelant compte', () => {
+    expect(resolveActiveCall(ringing)?.participantCount).toBe(1);
+  });
+
+  it('au décroché, l’appelé compte', () => {
+    const answered = {
+      ...ringing,
+      status: 'active',
+      answeredAt: new Date('2026-09-23T11:55:10Z'),
+      participants: [
+        { id: 'cp-a', role: 'initiator', answeredAt: new Date('2026-09-23T11:55:10Z') },
+        { id: 'cp-b', role: 'participant', answeredAt: new Date('2026-09-23T11:55:10Z') },
+      ],
+    };
+    expect(resolveActiveCall(answered)?.participantCount).toBe(2);
+  });
+
+  it('dans un groupe décroché, un invité qui sonne encore ne compte pas', () => {
+    const group = { ...callRow, participants: [...callRow.participants, { id: 'cp-d', role: 'participant', answeredAt: null }] };
+    expect(resolveActiveCall(group)?.participantCount).toBe(3);
+  });
+
+  it('un appel décroché dont aucune marque n’a été écrite compte toutes ses lignes vivantes', () => {
+    const lostMarks = {
+      ...callRow,
+      participants: callRow.participants.map((line) => ({ ...line, answeredAt: null })),
+    };
+    expect(resolveActiveCall(lostMarks)?.participantCount).toBe(3);
   });
 });
 

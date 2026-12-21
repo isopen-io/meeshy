@@ -50,6 +50,39 @@ class FeedbackToastCenterTest {
         assertThat(center.current.value).isNull()
     }
 
+    @Test fun `un refus reessaye dans les 2 secondes revient, car toucher l action est une nouvelle demande`() {
+        val clock = Clock()
+        val center = center(clock)
+        var retries = 0
+        fun refuse() {
+            center.show("Pas de connexion", FeedbackToastKind.ERROR, onTap = { retries++; refuse() })
+        }
+        refuse()
+        val first = center.current.value!!
+        clock.now += 400
+
+        center.tap(first.id)
+
+        assertThat(retries).isEqualTo(1)
+        val second = center.current.value
+        assertThat(second?.message).isEqualTo("Pas de connexion")
+        assertThat(second?.id).isNotEqualTo(first.id)
+        assertThat(second?.isTappable).isTrue()
+    }
+
+    @Test fun `toucher un toast sans action ne leve pas la deduplication`() {
+        val clock = Clock()
+        val center = center(clock)
+        center.show("ok")
+        val first = center.current.value!!
+        center.tap(first.id)
+        clock.now += 400
+
+        center.show("ok")
+
+        assertThat(center.current.value).isNull()
+    }
+
     @Test fun `la fermeture d un toast remplace ne ferme pas son successeur`() {
         val center = center()
         center.show("a")

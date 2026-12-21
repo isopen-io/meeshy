@@ -12,7 +12,7 @@ import { z } from 'zod';
 /**
  * Types de message
  */
-export const messageTypeEnum = z.enum(['text', 'image', 'file', 'audio', 'video', 'location', 'system']);
+export const messageTypeEnum = z.enum(['text', 'image', 'file', 'audio', 'video', 'location', 'system', 'sticker']);
 
 /**
  * Source du message

@@ -492,9 +492,10 @@ struct ConversationPreviewView: View {
     private func headerGlassButtonLabel(icon: String, targetSize: CGFloat) -> some View {
         Image(systemName: icon)
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(headerContentColor)
             .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
-            .meeshyGlass(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.medium), isInteractive: true)
+            .meeshyGlass(in: Circle(), tone: bannerURL == nil ? .theme : .deep,
+                         tint: Color(hex: accentColor).opacity(MeeshyOpacity.medium), isInteractive: true)
             .frame(width: targetSize, height: ConversationPreviewRenderer.headerTargetSize)
             .contentShape(Rectangle())
     }
@@ -546,7 +547,6 @@ struct ThemedCommunityCard: View, Equatable {
     /// part au toucher, sans les 150 ms d'attente d'avant.
     var body: some View {
         Button {
-            HapticFeedback.light()
             action?()
         } label: {
             card
@@ -626,7 +626,6 @@ struct ThemedFilterChip: View {
 
     var body: some View {
         Button(action: {
-            HapticFeedback.light()
             action()
         }) {
             Text(title)

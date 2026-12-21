@@ -394,10 +394,11 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
         return MediaFormat.duration(seconds)
     }
 
+    /// Le poids de la pièce tel que toute surface le lit — bulle, galerie,
+    /// visionneuses, citation : `MediaFormat.bytes`, décimal et dans la langue
+    /// de l'app (#25186). Un formateur local rendait « 4.8 MB » à côté de « 5,1 Mo ».
     public var fileSizeFormatted: String {
-        let kb = Double(fileSize) / 1024
-        if kb < 1024 { return String(format: "%.1f KB", kb) }
-        return String(format: "%.1f MB", kb / 1024)
+        MediaFormat.bytes(Int64(fileSize))
     }
 
     /// La même pièce, lue depuis un autre fichier de l'appareil. La vignette
