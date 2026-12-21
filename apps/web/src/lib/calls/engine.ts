@@ -423,6 +423,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const dropLink = (userId: string): void => {
     session.links.get(userId)?.close();
     session.links.delete(userId);
+    session.heldRemote.delete(userId);
+    session.heldJoined.delete(userId);
   };
 
   const dropPeer = (userId: string): void => {
@@ -754,8 +756,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const onJoined = (payload: unknown): void => {
     const joined = decodeParticipantJoined(payload);
     const call = read();
-    if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended' || call.phase.kind === 'incoming') return;
+    if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended') return;
     if (joined.person.userId === deps.viewerId()) return;
+    if (call.phase.kind === 'incoming') {
+      if (call.isGroup) session.heldJoined.set(joined.person.userId, payload);
+      return;
+    }
     if (joined.iceServers !== null && joined.iceServers.length > 0) session.iceServers = joined.iceServers;
     const existing = session.links.get(joined.person.userId);
     const sameRow = joined.participantId !== null && session.currentRows.get(joined.person.userId) === joined.participantId;
@@ -980,6 +986,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     mediaSettings,
     remember,
     ringing: preview.ringing,
+    joined: onJoined,
   });
   const { incoming, accept, decline, answerWaiting, declineWaiting } = ring;
 
