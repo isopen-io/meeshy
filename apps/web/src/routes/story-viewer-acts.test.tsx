@@ -13,6 +13,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { Router } from './route-table';
+import Shell from '@/components/shell';
+import { clearDepartureNotice } from '@/lib/view/departure-notice';
 
 /**
  * La route ENTIÈRE montée sur fixtures (patron `story-languages.test.tsx`) :
@@ -116,7 +118,39 @@ describe('/story/st-mienne — ma story se manie comme sur iOS', () => {
   });
 });
 
+describe('/story/st-mienne — supprimer laisse une confirmation lisible après la fermeture (#21855)', () => {
+  test('la story supprimée, le lecteur se ferme et « Story supprimée » se lit sur l’écran d’arrivée', async () => {
+    navigate('/story/st-mienne', true);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mounted = { container, root };
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={appQueryClient}>
+          <Router wrap={(children) => <Shell>{children}</Shell>} skeleton={null} />
+        </QueryClientProvider>,
+      );
+    });
+    const host = container;
+    await waitFor(host, '[data-story-scene]');
+    await openMenu(host);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="delete"]')?.click());
+    const confirm = await waitFor(document.body as HTMLDivElement, '[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
+    await act(async () => (confirm as HTMLButtonElement).click());
+    const notice = await waitFor(host, '[data-departure-announce]:not(.sr-only)');
+    expect(window.location.pathname.startsWith('/story/')).toBe(false);
+    expect(host.querySelector('[data-story-scene]')).toBeNull();
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent).toBe('Story supprimée');
+    clearDepartureNotice();
+    await tick();
+    await tick();
+  });
+});
+
 describe('/story/:id — le chargement à cache vide', () => {
+
   test('montre l’anneau indéterminé du kit, jamais un disque qui pulse', async () => {
     navigate('/story/st-amie-1', true);
     const container = document.createElement('div');
