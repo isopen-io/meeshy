@@ -19,6 +19,7 @@ import { useCountdown } from '@/lib/view/use-countdown';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 
+import { AuthBusyRing } from './auth-busy-ring';
 import { AuthRefusal, AuthSubmitButton } from './auth-chrome';
 import { EmailCodeForm, withStrongEmail } from './email-code-form';
 import { EmailSentNotice } from './email-sent-notice';
@@ -256,6 +257,7 @@ export function MagicLinkPanel({
                   {formatCountdown(remaining, locale)}
                 </p>
               )}
+              {banner !== null ? <AuthRefusal className="text-caption">{banner}</AuthRefusal> : null}
               {codeVerified ? (
                 <p role="status" className="text-title font-semibold" {...layerMotion(false, { ...INFORM_FADE, color: 'var(--ios-success)' } as CSSProperties)}>
                   {translate(language, 'verifyEmail.verified')}
@@ -279,11 +281,12 @@ export function MagicLinkPanel({
             type="button"
             disabled={(!expired && remaining > 0) || submitting || !online}
             aria-label={translate(language, 'magicLink.resend.label')}
+            aria-busy={submitting}
             onClick={send}
             className="btn-press-fade inline-flex items-center gap-2 font-semibold text-title"
             style={{ minHeight: 44, color: expired ? 'var(--ios-indigo-400)' : 'var(--color-ios-ink-2)' }}
           >
-            <GlyphSvg glyph={AUTH_GLYPHS.arrowClockwise} size={18} />
+            {submitting ? <AuthBusyRing /> : <GlyphSvg glyph={AUTH_GLYPHS.arrowClockwise} size={18} />}
             {translate(language, 'magicLink.resend')}
           </button>
 

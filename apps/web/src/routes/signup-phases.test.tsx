@@ -627,9 +627,7 @@ describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
       await Promise.resolve();
     });
     expect(primaryButton(el).getAttribute('aria-busy')).toBe('true');
-    const wheel = primaryButton(el).querySelector('svg[data-auth-busy]');
-    expect(wheel?.getAttribute('class')).toContain('animate-spin');
-    expect(wheel?.getAttribute('class')).toContain('motion-reduce:animate-none');
+    expect(primaryButton(el).querySelector('[data-auth-busy] .kit-progress-ring')).not.toBeNull();
     expect(primaryButton(el).querySelector('.animate-pulse')).toBeNull();
   });
 });

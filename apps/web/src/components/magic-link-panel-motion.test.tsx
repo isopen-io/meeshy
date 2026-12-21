@@ -110,3 +110,28 @@ describe('MagicLinkPanel — l’attente montée par l’hôte, et ce qui y para
     expect(host.querySelector('h2')?.textContent).toContain(translate('fr', 'magicLink.title'));
   });
 });
+
+describe('MagicLinkPanel — « Renvoyer » montre son résultat (#25365)', () => {
+  const expired = { deadline: { startedAt: 1000 - 601_000, expiresInSeconds: 600 }, pendingSessionToken: null };
+  const resend = (host: ParentNode) =>
+    [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === translate('fr', 'magicLink.resend')) ?? null;
+
+  test('un renvoi refusé se dit sur l’écran d’attente', async () => {
+    const host = await mounter.mount(
+      <MagicLinkPanel deps={depsAnswering({ ok: false, status: 500, error: 'boom' })} initialEmail="reader@example.com" sent={expired} />,
+    );
+    await mounter.click(resend(host));
+    await mounter.settle();
+    const alerts = [...host.querySelectorAll('[role="alert"]')].map((node) => node.textContent);
+    expect(alerts.some((text) => text !== translate('fr', 'magicLink.linkExpired') && (text ?? '').length > 0)).toBe(true);
+  });
+
+  test('pendant le renvoi, le bouton est occupé et tourne une roue', async () => {
+    const pending: MagicLinkPanelDeps = { request: (() => new Promise(() => undefined)) as MagicLinkPanelDeps['request'], clock: { subscribe: () => () => undefined }, now: () => 1000 };
+    const host = await mounter.mount(<MagicLinkPanel deps={pending} initialEmail="reader@example.com" sent={expired} />);
+    await mounter.click(resend(host));
+    const button = [...host.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === translate('fr', 'magicLink.resend.label'));
+    expect(button?.getAttribute('aria-busy')).toBe('true');
+    expect(button?.querySelector('[data-auth-busy], [role="progressbar"]')).not.toBeNull();
+  });
+});
