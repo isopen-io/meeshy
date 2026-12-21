@@ -122,7 +122,7 @@ describe('les gestes se branchent sur les actions du crochet', () => {
   });
 
   test('hors ligne : la frappe se tait', () => {
-    expect(fiche('meesh', withGame(), { online: false })).toMatch(/data-game-mint-action=""[^>]*disabled/);
+    expect(fiche('meesh', withGame(), { online: false })).toMatch(/aria-disabled="true"[^>]*data-game-mint-action=""/);
   });
 
   test('les missions et le coffre, la Flamme à protéger : chacun dans sa fiche', () => {

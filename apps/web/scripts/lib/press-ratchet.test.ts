@@ -93,7 +93,7 @@ const sourcesOfTree = () =>
  * La passe Découvrir, recherche, cloche (#21983) : le ✕ de la bannière s'enfonce à l'appui : 713 et 11 sur l'arbre
  * fusionné avec dev (e26b0922df).
  */
-const PLAFOND = { mute: 713, durations: 11 } as const;
+const PLAFOND = { mute: 695, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
