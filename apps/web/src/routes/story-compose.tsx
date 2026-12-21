@@ -834,6 +834,7 @@ function StoryStudio({
   const boltRebound = useRiseRebound(animated);
   const objectLayer = useLayerPresence(objectMenu);
   useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
+  useArrivalRebound(stageRef, page.id, soundSrc ? ['sound'] : [], () => '[data-story-studio-sound-toggle]');
   useCapsuleArrival(!isStudioDraftEmpty(draft) || publishing);
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
@@ -942,7 +943,7 @@ function StoryStudio({
             {animatedToggle}
           </div>
         ) : (
-          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} hidden={!chrome.leadingRail} {...(retouching ? {} : { add: { open: addOpen && !publishing, onToggle: () => setAddOpen((open) => !open), onCamera: cameraToAdd } })}>
+          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} soundPosed={page.sound !== null} hidden={!chrome.leadingRail} {...(retouching ? {} : { add: { open: addOpen && !publishing, onToggle: () => setAddOpen((open) => !open), onCamera: cameraToAdd } })}>
             {/* L'ÉCLAIR puis le CADRE, après les portes (#8713). */}
             {retouching ? null : animatedToggle}
             {page.background !== null ? (

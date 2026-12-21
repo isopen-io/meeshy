@@ -2,7 +2,7 @@ import { act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
-import { VIEWER_ID, flush, harness, mount, onePageSnapshot, publishButton, registerStudioBench, typeText } from '@/test-support/story-studio-bench';
+import { VIEWER_ID, flush, harness, mount, onePageSnapshot, publishButton, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
 isolateInterfaceLanguage();
@@ -106,5 +106,21 @@ describe('la capsule Publier ne rebondit qu’à un geste', () => {
     click(document.querySelector('[data-reel-offer-choice="post"]'));
     await flush(() => capsuleRebounds(el));
     expect(capsuleRebounds(el)).toBe(true);
+  });
+});
+
+describe('poser un son se voit', () => {
+  const soundDoorBadge = (el: ParentNode) => el.querySelector('input[data-door="sound"]')?.closest('label')?.querySelector('.kit-btn__badge') ?? null;
+
+  test('le bouton couper/rétablir paraît en rebondissant, et la porte Son porte la marque d’un son posé', async () => {
+    const el = mount(harness({}).deps);
+    expect(soundDoorBadge(el)).toBeNull();
+    selectFile(el, 'sound', new File([new Uint8Array([1, 2, 3])], 'son.m4a', { type: 'audio/mp4' }));
+    await flush(() => el.querySelector('[data-story-studio-sound-toggle]') !== null);
+    await flush(() => el.querySelector('[data-story-studio-sound-toggle]')?.classList.contains('studio-rebound') === true);
+    expect(el.querySelector('[data-story-studio-sound-toggle]')?.classList.contains('studio-rebound')).toBe(true);
+    expect(soundDoorBadge(el)).not.toBeNull();
+    expect(soundDoorBadge(el)?.getAttribute('aria-hidden')).toBe('true');
+    expect(soundDoorBadge(el)?.textContent).toBe('');
   });
 });
