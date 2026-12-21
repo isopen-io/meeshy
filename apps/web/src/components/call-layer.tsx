@@ -1,4 +1,4 @@
-import { lazy, useRef, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
@@ -8,7 +8,7 @@ import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { useCallPresentation } from '@/lib/calls/use-call-presentation';
 import { callStore } from '@/lib/calls/call-store';
-import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { isInterfaceCatalogLoaded, loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
 
@@ -29,7 +29,44 @@ const loadOverlay = () =>
     await module.readyForFirstRender(callStore.getState().call);
     return { default: module.CallOverlay };
   });
-const CallOverlay = lazy(loadOverlay);
+let CallOverlay = lazy(loadOverlay);
+
+/**
+ * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499) — `lazy()` garde le rejet de son `import()` jusqu'au rechargement, et
+ * l'écran sort d'un chunk : sans lui, le moteur vit (sonnerie, micro d'un appel sortant) sans qu'un seul bouton se
+ * peigne. La coquille tient donc UN contrôle, sans glyphe ni catalogue d'appel (et sans le module d'actions, lu au
+ * toucher : c'est lui qui a posé l'appel, il est déjà là) : Refuser tant que ça sonne, Raccrocher sinon. Montée par la
+ * seule frontière d'`OptionalChunk` qui a vu l'échec, elle renouvelle aussi le chargeur : le prochain appel retente
+ * l'`import()` au lieu de relire le rejet.
+ */
+export function CallOverlayRescue() {
+  useEffect(() => {
+    CallOverlay = lazy(loadOverlay);
+  }, []);
+  const call = useStore(callStore, (state) => state.call);
+  const waiting = useStore(callStore, (state) => state.waiting);
+  if (call === null && waiting === null) return null;
+  const language = currentInterfaceLanguage();
+  const known = isInterfaceCatalogLoaded(language);
+  const ringing = call === null || call.phase.kind === 'incoming';
+  const label = ringing ? (known ? translate(language, 'call.decline') : 'Decline') : known ? translate(language, 'call.hangup') : 'Hang up';
+  const press = () => void import('@/lib/calls/call-actions').then(({ callActions }) => (call === null ? callActions.declineWaiting() : callActions.hangup()));
+  return (
+    <>
+      <style>{'.call-button-press:active{scale:.88}'}</style>
+      <button
+        type="button"
+        className="call-button-press"
+        data-call-rescue=""
+        aria-label={label}
+        onClick={press}
+        style={{ position: 'fixed', left: '50%', bottom: 'max(24px, env(safe-area-inset-bottom))', transform: 'translateX(-50%)', minWidth: 120, minHeight: 56, padding: '0 24px', border: 0, borderRadius: 28, background: '#ef4444', color: '#fff', font: '600 17px system-ui', pointerEvents: 'auto' }}
+      >
+        {label}
+      </button>
+    </>
+  );
+}
 /* #8046 — la bulle et l'image dans l'image sont des FRÈRES de l'écran, pas
    ses enfants : un chunk chargé par un autre chunk à la demande ne peut
    pas en partager les modules sans l'importer statiquement (budgets.json ›
@@ -171,7 +208,7 @@ function StagedLayers({
   return (
     <>
       {active ? (
-        <OptionalChunk>
+        <OptionalChunk failed={<CallOverlayRescue />}>
           <CallOverlay />
         </OptionalChunk>
       ) : null}
