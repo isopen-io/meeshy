@@ -21,7 +21,11 @@ import me.meeshy.sdk.model.sync.OutboxUiIcon
 import me.meeshy.sdk.model.sync.OutboxUiItem
 import me.meeshy.sdk.model.sync.OutboxUiKind
 import me.meeshy.sdk.model.sync.OutboxUiStatus
+import me.meeshy.sdk.model.syncpill.GameActPillAnnouncements
 import me.meeshy.sdk.outbox.OfflineQueuePillProviding
+import me.meeshy.sdk.syncpill.InMemorySyncPillPreferencesStore
+import me.meeshy.sdk.syncpill.SyncPillGameAnnouncement
+import me.meeshy.sdk.syncpill.SyncPillGameAnnouncements
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -36,6 +40,9 @@ class SyncPillViewModelTest {
         val stopped = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 8)
         val sent = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
         val open = MutableStateFlow<String?>(null)
+        val types = MutableStateFlow(mapOf("c1" to "direct", "c2" to "direct", "g1" to "group", "k1" to "community"))
+        val prefs = InMemorySyncPillPreferencesStore()
+        val game = SyncPillGameAnnouncements()
         val retried = mutableListOf<String>()
         var retryResult = true
 
@@ -52,6 +59,7 @@ class SyncPillViewModelTest {
             override val sent: Flow<Pair<String, String>> = this@Fakes.sent
             override val selfId: String? = "me"
             override val openConversationId: Flow<String?> = open
+            override val conversationTypes: Flow<Map<String, String>> = types
         }
         val store = ConnectionStatusStore(online, socket, MutableStateFlow(0))
         val batteryItems = MutableSharedFlow<SyncPillBatteryItem>(extraBufferCapacity = 8)
@@ -113,6 +121,8 @@ class SyncPillViewModelTest {
             sleepSource = f.sleep,
             unwellSource = f.unwell,
             callAvailabilitySource = f.callAvailability,
+            preferencesStore = f.prefs,
+            gameSource = f.game,
         ) { testScheduler.currentTime }
         backgroundScope.launch { vm.uiState.collect { } }
         runCurrent()
@@ -447,5 +457,54 @@ class SyncPillViewModelTest {
         vm.onEvent(SyncPillUiEvent.Retry("o2"))
         runCurrent()
         assertThat(results.last()).isEqualTo(SyncPillEffect.RetryResult(started = false))
+    }
+
+    @Test
+    fun `25340 la frappe d'un groupe ou d'une communaute se tait par defaut et s'annonce si on l'active`() = runTest {
+        val f = Fakes()
+        val vm = viewModel(f)
+        f.started.emit(TypingEvent("g1", "u1", "ana"))
+        f.started.emit(TypingEvent("k1", "u2", "bob"))
+        f.started.emit(TypingEvent("x9", "u3", "cyd"))
+        runCurrent()
+        assertThat(vm.uiState.value.rows).isEmpty()
+
+        f.prefs.update { it.copy(typingInGroups = true) }
+        runCurrent()
+        assertThat(vm.uiState.value.rows.map { it.literalLabel }).containsExactly("@ana", "@cyd")
+
+        f.prefs.update { it.copy(typingInGroups = false, typingInCommunities = true, typingInDirect = false) }
+        runCurrent()
+        assertThat(vm.uiState.value.rows.map { it.literalLabel }).containsExactly("@bob")
+    }
+
+    @Test
+    fun `25340 couper la connexion et les envois tait leurs rangees, jamais un echec`() = runTest {
+        val f = Fakes()
+        val vm = viewModel(f)
+        f.prefs.update { it.copy(showsConnection = false, showsOutbox = false) }
+        f.online.value = false
+        f.items.value = listOf(message("a"), message("b", OutboxUiStatus.EXHAUSTED))
+        runCurrent()
+
+        assertThat(vm.uiState.value.rows.map { it.id }).containsExactly("op:b")
+    }
+
+    @Test
+    fun `25340 l'acte du Jeu se dit dans la pastille, le temps de se lire, et se coupe par son reglage`() = runTest {
+        val f = Fakes()
+        val vm = viewModel(f)
+        f.game.announce(SyncPillGameAnnouncement("act-1", "Acte II · 3 sur 5"))
+        runCurrent()
+        assertThat(vm.uiState.value.rows.map { it.literalLabel }).containsExactly("Acte II · 3 sur 5")
+
+        advanceTimeBy(GameActPillAnnouncements.VISIBLE_MS + 1)
+        runCurrent()
+        assertThat(vm.uiState.value.rows).isEmpty()
+
+        f.prefs.update { it.copy(showsGame = false) }
+        f.game.announce(SyncPillGameAnnouncement("act-2", "Acte II · 4 sur 5"))
+        runCurrent()
+        assertThat(vm.uiState.value.rows).isEmpty()
     }
 }

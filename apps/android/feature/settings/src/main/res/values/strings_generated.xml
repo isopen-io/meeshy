@@ -316,6 +316,14 @@
     <string name="settings_storage">Storage</string>
     <string name="settings_switch_account_message">Move between your accounts without signing out.</string>
     <string name="settings_switch_account_title">Switch account</string>
+    <string name="settings_sync_pill_close_ones">Updates from my close ones</string>
+    <string name="settings_sync_pill_connection">Connection and offline</string>
+    <string name="settings_sync_pill_game">Game act</string>
+    <string name="settings_sync_pill_outbox">Sending in progress</string>
+    <string name="settings_sync_pill_title">Sync pill</string>
+    <string name="settings_sync_pill_typing_communities">Typing in communities and channels</string>
+    <string name="settings_sync_pill_typing_direct">Typing in my private chats</string>
+    <string name="settings_sync_pill_typing_groups">Typing in groups</string>
     <string name="settings_terms_of_service">Terms of Service</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_dark">Dark</string>
