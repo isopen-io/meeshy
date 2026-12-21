@@ -100,43 +100,49 @@ final class ElasticPressTests: XCTestCase {
         XCTAssertLessThanOrEqual(ElasticPressLaw.pressArmDelay, 0.15, "un appui tenu se voit vite")
     }
 
-    func test_recognizer_aStillFinger_pressesAfterTheArmDelay() async {
+    func test_recognizer_aStillFinger_pressesAfterTheArmDelay() {
         let recognizer = ElasticPressRecognizer()
         var reported: [Bool] = []
-        recognizer.onPressChange = { reported.append($0) }
+        let pressed = expectation(description: "la carte s'enfonce")
+        recognizer.onPressChange = { value in
+            reported.append(value)
+            if value { pressed.fulfill() }
+        }
 
         recognizer.press(at: CGPoint(x: 20, y: 20))
         XCTAssertEqual(reported, [], "rien avant le délai d'armement")
-        try? await Task.sleep(for: .milliseconds(Int(ElasticPressLaw.pressArmDelay * 1000) + 120))
+        wait(for: [pressed], timeout: 5)
 
         XCTAssertEqual(reported, [true])
         recognizer.lift()
         XCTAssertEqual(reported, [true, false])
     }
 
-    func test_recognizer_aFingerThatTravels_releasesAndGivesUp() async {
+    func test_recognizer_aFingerThatTravels_releasesAndGivesUp() {
         let recognizer = ElasticPressRecognizer()
         var reported: [Bool] = []
         recognizer.onPressChange = { reported.append($0) }
 
         recognizer.press(at: CGPoint(x: 20, y: 20))
-        try? await Task.sleep(for: .milliseconds(Int(ElasticPressLaw.pressArmDelay * 1000) + 120))
+        recognizer.armPress()
         recognizer.move(to: CGPoint(x: 22, y: 24))
         XCTAssertEqual(reported, [true], "un doigt qui tremble garde l'appui")
         recognizer.move(to: CGPoint(x: 20, y: 60))
-
         XCTAssertEqual(reported, [true, false], "le défilement relâche l'appui")
-        XCTAssertEqual(recognizer.state, .failed, "le reconnaisseur se désiste, la liste garde le geste")
+
+        recognizer.move(to: CGPoint(x: 20, y: 20))
+        recognizer.armPress()
+        XCTAssertEqual(reported, [true, false], "désisté, il ne réarme pas sous la liste qui défile")
     }
 
-    func test_recognizer_aScrollThatStartsBeforeTheArmDelay_neverPresses() async {
+    func test_recognizer_aScrollThatStartsBeforeTheArmDelay_neverPresses() {
         let recognizer = ElasticPressRecognizer()
         var reported: [Bool] = []
         recognizer.onPressChange = { reported.append($0) }
 
         recognizer.press(at: CGPoint(x: 20, y: 20))
         recognizer.move(to: CGPoint(x: 20, y: 80))
-        try? await Task.sleep(for: .milliseconds(Int(ElasticPressLaw.pressArmDelay * 1000) + 120))
+        recognizer.armPress()
 
         XCTAssertEqual(reported, [], "la carte ne s'enfonce pas sous une liste qui part")
     }
