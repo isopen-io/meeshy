@@ -8,6 +8,9 @@ import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.CallMediaJournalLedger
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
+import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
+import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
+import me.meeshy.sdk.model.call.CallPeerReconnectionLedger
 import me.meeshy.sdk.model.call.CallQualityAlertPayload
 import me.meeshy.sdk.model.call.CallRecordingSocketEvent
 import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
@@ -42,7 +45,12 @@ data class PeerIndicators(
     val videoEnabled: Boolean = true,
     /** The peer shares their screen (`call:media-toggled` screen) — iOS `isRemoteSharing`, #13332. */
     val screenSharing: Boolean = false,
-)
+    /** #25359 — who lost their network and comes back (`call:peer-reconnecting`), by user id; empty on an older gateway. */
+    val peerReconnection: CallPeerReconnectionLedger = CallPeerReconnectionLedger(),
+) {
+    /** At least one participant is reconnecting — the duo's peer, or someone in the group. */
+    val isPeerReconnecting: Boolean get() = peerReconnection.isAnyReconnecting
+}
 
 /**
  * Owns the peer-facing slice of a call: the [PeerIndicators] the screen shows
@@ -65,6 +73,7 @@ class CallPeerIndicatorsController @Inject constructor(
     private val screenshotSignals: CallScreenshotSignals = CallScreenshotSignals.None,
     private val recordingMoments: CallRecordingMoments = CallRecordingMoments.None,
     private val myScreenShare: CallMyScreenShareSignals = CallMyScreenShareSignals.None,
+    private val peerReconnection: CallPeerReconnectionSignals = CallPeerReconnectionSignals.None,
 ) {
     /** The latest snapshot — republished by the host after every change. */
     var indicators: PeerIndicators = PeerIndicators()
@@ -105,6 +114,8 @@ class CallPeerIndicatorsController @Inject constructor(
         host.scope.launch { signals.qualityAlerts.collect(::onQualityAlert) }
         host.scope.launch { signals.screenCaptureAlerts.collect(::onScreenCaptureAlert) }
         host.scope.launch { signals.participantLeft.collect(::onParticipantLeft) }
+        host.scope.launch { peerReconnection.reconnecting.collect(::onPeerReconnecting) }
+        host.scope.launch { peerReconnection.reconnected.collect(::onPeerReconnected) }
         host.scope.launch { signals.mediaToggles.collect(::onMediaToggle) }
         host.scope.launch { recordingMoments.events.collect(::onRecordingMoment) }
         host.scope.launch { myScreenShare.sharing.collect { noteMyMedia(CallMediaChannel.SCREEN, it) } }
@@ -171,7 +182,35 @@ class CallPeerIndicatorsController @Inject constructor(
         val leaver = left.userId?.takeIf { it.isNotBlank() } ?: left.participantId?.takeIf { it.isNotBlank() } ?: return
         val before = indicators.screenCapture
         indicators = indicators.copy(screenCapture = before.participantLeft(leaver))
-        if (indicators.screenCapture != before) host.publish()
+        val reconnection = indicators.peerReconnection
+        indicators = indicators.copy(peerReconnection = reconnection.participantLeft(left.userId))
+        if (indicators.screenCapture != before || indicators.peerReconnection != reconnection) host.publish()
+    }
+
+    /**
+     * #25359 — a participant lost their network and comes back: marked by USER id (the relayed `participantId` is
+     * `CallParticipant.participantId`, not the row id of `call:participant-left`). Gated on the active call's id. No
+     * timer: the mark lifts at `call:peer-reconnected`, at their departure, or when the call ends — the grace is the
+     * server's, which ends the call or sends the peer away.
+     */
+    private fun onPeerReconnecting(peer: CallPeerReconnectingPayload) {
+        val host = host ?: return
+        if (host.callId.isBlank() || peer.callId != host.callId) return
+        updateReconnection(host) { it.reconnecting(peer.userId) }
+    }
+
+    private fun onPeerReconnected(peer: CallPeerReconnectedPayload) {
+        val host = host ?: return
+        if (host.callId.isBlank() || peer.callId != host.callId) return
+        updateReconnection(host) { it.reconnected(peer.userId) }
+    }
+
+    private fun updateReconnection(host: CallSessionHost, step: (CallPeerReconnectionLedger) -> CallPeerReconnectionLedger) {
+        val before = indicators.peerReconnection
+        val after = step(before)
+        if (after == before) return
+        indicators = indicators.copy(peerReconnection = after)
+        host.publish()
     }
 
     /** #16665 — the bounds of the consented call recording enter the live journal. */

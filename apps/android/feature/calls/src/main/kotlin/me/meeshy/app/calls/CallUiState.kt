@@ -142,6 +142,15 @@ data class CallUiState(
      */
     val isPeerQualityDegraded: Boolean = false,
     /**
+     * #25359 — `true` while another participant lost their network and comes back (`call:peer-reconnecting`, relayed by
+     * the gateway since #24471): the one who stayed reads « X se reconnecte… » instead of waiting in silence. Distinct
+     * from [CallStatus.RECONNECTING], which is MY link. Lifts at `call:peer-reconnected`, at their departure or at the
+     * end of the call — never on a local timer. Media phases only.
+     */
+    val isPeerReconnecting: Boolean = false,
+    /** #25359 — who comes back: their roster name, the call's peer name when unknown. */
+    val peerReconnectingName: String = "",
+    /**
      * `true` while the remote peer is actively screen-capturing this call
      * (`call:screen-capture-alert`) — drives the privacy warning banner (iOS
      * `isRemoteScreenCapturing` parity). Never leaks past the call's media phases.
@@ -294,6 +303,7 @@ object CallPresenter {
         peerScreenSharing: Boolean = false,
         videoNotice: CallVideoNotice = CallVideoNotice.None,
         liveCaptures: List<CallLiveCapture> = emptyList(),
+        peerReconnecting: Boolean = false,
     ): CallUiState {
         val status = statusOf(state)
         val onMediaPhase = status == CallStatus.CONNECTED || status == CallStatus.RECONNECTING
@@ -313,6 +323,7 @@ object CallPresenter {
             // Same suppression rule as the quality indicator: a stale peer
             // alert/caption never leaks onto a ringing or ended screen.
             isPeerQualityDegraded = onMediaPhase && peerQualityDegraded,
+            isPeerReconnecting = onMediaPhase && peerReconnecting,
             isPeerScreenCapturing = onMediaPhase && peerScreenCapturing,
             captionText = caption.takeIf { onMediaPhase },
             isPeerMuted = onMediaPhase && !peerAudioEnabled,

@@ -204,11 +204,12 @@ fun CallVignette(
             isReconnecting = state.status == CallStatus.RECONNECTING,
             isSignalingDegraded = signalingDegraded,
             isPeerMuted = state.isPeerMuted,
+            isPeerReconnecting = state.isPeerReconnecting,
         ),
     )
     val title = CallReducedCaption.title(names.givenName, names.groupName, displayName = state.peerName)
     val ongoing = stringResource(R.string.call_pill_ongoing, title ?: state.peerName)
-    val abnormalSpeech = frame.abnormal?.let { callStateIconSpeech(it, state.reconnectAttempt) }
+    val abnormalSpeech = frame.abnormal?.let { callStateIconSpeech(it, state.reconnectAttempt, state.peerReconnectingName) }
     val sharingSpeech = stringResource(R.string.call_reduced_sharing_a11y).takeIf { frame.showsShareBadge }
     val spoken = listOfNotNull(ongoing, abnormalSpeech, sharingSpeech).joinToString(", ")
     val reopenLabel = stringResource(R.string.call_pill_reopen)
@@ -257,6 +258,7 @@ fun CallVignette(
             CallStateIconBadge(
                 icon = icon,
                 reconnectAttempt = state.reconnectAttempt,
+                peerName = state.peerReconnectingName,
                 tint = if (icon == CallStateIcon.PEER_MUTED) Color.White else callStateIconTint(icon),
                 background = Color.Black.copy(alpha = BADGE_SCRIM_ALPHA),
                 size = BADGE_SIZE,
