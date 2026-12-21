@@ -116,7 +116,7 @@ export function GameFactChips({ concept, chips, marker }: { readonly concept: Pr
         <li key={chip.label} data-chip={chip.fact} className="max-w-full whitespace-nowrap">
           <GameTouch
             detail={chip.detail ?? factDetail(concept, chip.fact, chip.label, chip.value)}
-            className="flex min-h-[44px] max-w-full items-baseline gap-1 rounded-chip px-2.5 py-1"
+            className="flex min-h-[44px] max-w-full items-center gap-1 rounded-chip px-2.5 py-1"
             style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)' }}
           >
             <span className="text-check font-semibold" style={{ color: GAME_INK_2 }}>

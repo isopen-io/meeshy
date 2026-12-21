@@ -127,3 +127,13 @@ describe('le solde d’une dépense roule', () => {
     expect(chip()?.textContent).toContain('50 Meeshes');
   });
 });
+
+describe('une pastille de fait tient son texte au milieu de sa hauteur (#25400)', () => {
+  test('la cible de 44 px centre le libellé et la valeur, au lieu de les coller en haut', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<GameSpendLine concept="flame" held={5} cost={3} format={meeshCount} missing={forAFreeze} />);
+    const chips = [...host.querySelectorAll('[data-chip] > *')].map((chip) => chip.className.split(/\s+/));
+    expect(chips.length).toBe(2);
+    for (const classes of chips) expect({ tall: classes.includes('min-h-[44px]'), centered: classes.includes('items-center'), top: classes.includes('items-baseline') }).toEqual({ tall: true, centered: true, top: false });
+  });
+});
