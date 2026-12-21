@@ -90,7 +90,7 @@ describe('l’instantané « in_progress » d’un appel connecté (#25370)', ()
     expect(reasons(h)).not.toContain('in_progress');
   });
 
-  test('rien pendant une reconnexion (stats gelées), l’instantané dû part au retour', async () => {
+  test('rien pendant une reconnexion (stats gelées) : la fenêtre est SAUTÉE, pas rattrapée au retour (iOS « sauter la fenêtre, pas la task »)', async () => {
     const h = await connected();
     const link = h.links[0] as FakeLink;
     await ticking(h, 50);
@@ -99,6 +99,21 @@ describe('l’instantané « in_progress » d’un appel connecté (#25370)', ()
     await ticking(h, 20);
     expect(analytics(h)).toHaveLength(0);
     h.linkState(link, 'connected');
+    await ticking(h, 2);
+    expect(analytics(h)).toHaveLength(0);
+    await ticking(h, 48);
+    expect(reasons(h)).toEqual(['in_progress']);
+    expect(analytics(h)[0]).toMatchObject({ durationSeconds: 120 });
+  });
+
+  test('un relevé sans statistiques ne retient pas l’instantané : la minute part quand même (iOS l’émet sans regarder les stats)', async () => {
+    let stats: QualityTick | null = tick;
+    const h = harness({ quality: () => stats });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, JOINED);
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    await ticking(h, 58);
+    stats = null;
     await ticking(h, 2);
     expect(reasons(h)).toEqual(['in_progress']);
   });

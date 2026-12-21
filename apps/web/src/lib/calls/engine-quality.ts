@@ -36,17 +36,19 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
   let snapshots = { callId: '', count: 0 };
 
   /**
-   * Un onglet fermé ou tué ne passe jamais par `finish` (#25370) : toutes les 60 s d'un appel CONNECTÉ, le rapport
-   * part avec `endReason: 'in_progress'` (iOS `startAnalyticsSnapshots`, Android `CallAnalyticsController`) — jamais
-   * en reconnexion, où les stats sont gelées. Le rapport final part toujours à `finish`.
+   * Un onglet fermé ou tué ne passe jamais par `finish` (#25370) : chaque minute révolue d'un appel CONNECTÉ, le
+   * rapport part avec `endReason: 'in_progress'` (iOS `startAnalyticsSnapshots`, Android `CallAnalyticsController`).
+   * Une minute qui tombe en reconnexion, où les stats sont gelées, est SAUTÉE et jamais rattrapée au retour, comme iOS
+   * (« sauter la fenêtre, pas la task »). Le rapport final part toujours à `finish`.
    */
   const snapshot = (callId: string): void => {
     const connectedAt = ctx.session().telemetry.connectedAt;
     const call = read();
-    if (connectedAt === null || call?.phase.kind !== 'connected') return;
+    if (connectedAt === null || call === null) return;
     const due = Math.floor((deps.now() - connectedAt) / ANALYTICS_SNAPSHOT_MS);
     if (due <= (snapshots.callId === callId ? snapshots.count : 0)) return;
     snapshots = { callId, count: due };
+    if (call.phase.kind !== 'connected') return;
     deps.reports.final(ctx.session().telemetry, { callId, now: deps.now(), isVideo: call.media === 'video', endReason: 'in_progress', platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
   };
 
@@ -56,7 +58,8 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
     const callId = read()?.callId ?? null;
     if (loop === null || callId === null) return;
     const tick = await loop.tick();
-    if (tick === null || ctx.session().loop !== loop || read()?.callId !== callId) return;
+    if (ctx.session().loop !== loop || read()?.callId !== callId) return;
+    if (tick === null) return snapshot(callId);
     const session = ctx.session();
     const { total, stage, codec, media = {}, profile, audioBitrate } = tick;
     session.telemetry = withMedia(withCodec(withSample(session.telemetry, total), codec), media, total.jitter);
