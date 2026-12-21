@@ -32,7 +32,7 @@ export function voicemailOfferOf(
 }
 
 export function endedScreenMs(input: { readonly voicemail: boolean; readonly retryable: boolean; readonly retryMs: number; readonly plainMs: number }): number {
-  if (input.voicemail) return Math.max(VOICEMAIL_OFFER_MS, input.retryMs);
+  if (input.voicemail) return input.retryable ? Math.max(VOICEMAIL_OFFER_MS, input.retryMs) : VOICEMAIL_OFFER_MS;
   return input.retryable ? input.retryMs : input.plainMs;
 }
 
