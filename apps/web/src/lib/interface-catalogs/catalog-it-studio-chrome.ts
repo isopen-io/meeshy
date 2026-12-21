@@ -92,7 +92,7 @@ const itStudioChrome = {
   'story.studio.camera.openSettings': 'Impostazioni',
   'story.studio.camera.recording': 'Registrazione in corso',
   'story.studio.scene.empty.title': 'Questa è la tua scena',
-  'story.studio.scene.empty.invite': 'Aggiungi un testo, un disegno, un’immagine o un video: rendila tua.',
+  'story.studio.scene.empty.invite': 'Aggiungi un testo, un’immagine o un video: rendila tua.',
   'story.studio.camera.locked': 'Registrazione bloccata',
   'story.studio.camera.dropSegment': 'Rimuovi l’ultimo segmento',
   'story.studio.camera.validate': 'Poni nella scena',

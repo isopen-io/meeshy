@@ -92,7 +92,7 @@ const arStudioChrome = {
   'story.studio.camera.openSettings': 'الإعدادات',
   'story.studio.camera.recording': 'جارٍ التسجيل',
   'story.studio.scene.empty.title': 'هذا مشهدك',
-  'story.studio.scene.empty.invite': 'أضِف نصًا أو رسمًا أو صورة أو فيديو، واجعله على طريقتك.',
+  'story.studio.scene.empty.invite': 'أضِف نصًا أو صورة أو فيديو، واجعله على طريقتك.',
   'story.studio.camera.locked': 'تم تثبيت التسجيل',
   'story.studio.camera.dropSegment': 'إزالة المقطع الأخير',
   'story.studio.camera.validate': 'وضعه في المشهد',

@@ -92,7 +92,7 @@ const ptStudioChrome = {
   'story.studio.camera.openSettings': 'Ajustes',
   'story.studio.camera.recording': 'Gravando',
   'story.studio.scene.empty.title': 'Esta é a sua cena',
-  'story.studio.scene.empty.invite': 'Coloque um texto, um desenho, uma imagem ou um vídeo — e deixe do seu jeito.',
+  'story.studio.scene.empty.invite': 'Coloque um texto, uma imagem ou um vídeo — e deixe do seu jeito.',
   'story.studio.camera.locked': 'Gravação travada',
   'story.studio.camera.dropSegment': 'Remover o último segmento',
   'story.studio.camera.validate': 'Pôr na cena',

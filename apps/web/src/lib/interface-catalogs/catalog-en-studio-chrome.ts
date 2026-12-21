@@ -92,7 +92,7 @@ const enStudioChrome = {
   'story.studio.camera.openSettings': 'Settings',
   'story.studio.camera.recording': 'Recording',
   'story.studio.scene.empty.title': 'This is your scene',
-  'story.studio.scene.empty.invite': 'Drop in text, a drawing, a photo or a video — and make it yours.',
+  'story.studio.scene.empty.invite': 'Drop in text, a photo or a video — and make it yours.',
   'story.studio.camera.locked': 'Recording locked',
   'story.studio.camera.dropSegment': 'Remove the last segment',
   'story.studio.camera.validate': 'Place in the scene',

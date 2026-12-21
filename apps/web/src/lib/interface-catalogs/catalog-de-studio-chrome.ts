@@ -92,7 +92,7 @@ const deStudioChrome = {
   'story.studio.camera.openSettings': 'Einstellungen',
   'story.studio.camera.recording': 'Aufnahme läuft',
   'story.studio.scene.empty.title': 'Das ist deine Szene',
-  'story.studio.scene.empty.invite': 'Füge Text, eine Zeichnung, ein Bild oder ein Video hinzu – und mach sie zu deiner.',
+  'story.studio.scene.empty.invite': 'Füge Text, ein Bild oder ein Video hinzu – und mach sie zu deiner.',
   'story.studio.camera.locked': 'Aufnahme gesperrt',
   'story.studio.camera.dropSegment': 'Letztes Segment entfernen',
   'story.studio.camera.validate': 'In die Szene setzen',

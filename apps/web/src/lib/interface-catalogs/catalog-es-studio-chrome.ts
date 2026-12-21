@@ -92,7 +92,7 @@ const esStudioChrome = {
   'story.studio.camera.openSettings': 'Ajustes',
   'story.studio.camera.recording': 'Grabando',
   'story.studio.scene.empty.title': 'Esta es tu escena',
-  'story.studio.scene.empty.invite': 'Añade texto, un dibujo, una imagen o un vídeo, y hazla tuya.',
+  'story.studio.scene.empty.invite': 'Añade texto, una imagen o un vídeo, y hazla tuya.',
   'story.studio.camera.locked': 'Grabación bloqueada',
   'story.studio.camera.dropSegment': 'Quitar el último segmento',
   'story.studio.camera.validate': 'Colocar en la escena',
