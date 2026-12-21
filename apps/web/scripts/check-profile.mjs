@@ -464,10 +464,12 @@ try {
         await page.click('[data-entity-image-retouch] [data-story-retouch-done]');
         // #25216 — toute issue de l'envoi pose une notice ; seule « enregistrée » porte ses octets.
         // Attendre la notice de CET envoi, puis la lire : une issue refusée se dit, au lieu d'un délai muet.
+        // Une notice VIDE n'est pas une issue : elle se vide en partant, avant de dire « enregistrée » ou le refus.
         const settled = await page
           .waitForFunction((previous) => {
             const el = document.querySelector('[data-profile-notice]');
-            return el !== null && (el.hasAttribute('data-uploaded-bytes') || (el.textContent?.trim() ?? '') !== previous);
+            const text = el?.textContent?.trim() ?? '';
+            return el !== null && (el.hasAttribute('data-uploaded-bytes') || (text !== '' && text !== previous));
           }, before, { timeout: 20_000 })
           .then(() => true, () => false);
         const notice = settled ? await page.$eval('[data-profile-notice]', (el) => ({ text: el.textContent?.trim() ?? '', bytes: el.getAttribute('data-uploaded-bytes') })) : null;
