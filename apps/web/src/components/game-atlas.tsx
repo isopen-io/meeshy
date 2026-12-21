@@ -48,6 +48,9 @@ export function GameAtlas({ atlas, visibility, online, savingVisibility, error, 
         <h2 id="game-atlas-title" className="sr-only">
           {gameText('game.atlas.title')}
         </h2>
+        <p data-game-atlas-count="" className="text-body font-bold tabular-nums" style={{ color: GAME_INK }}>
+          {gameText('game.atlas.count', { stamped: formatCount(atlas.stamped), total: formatCount(atlas.total) })}
+        </p>
         <ConceptGauge
           gaugeKey="atlas"
           progress={percent / 100}

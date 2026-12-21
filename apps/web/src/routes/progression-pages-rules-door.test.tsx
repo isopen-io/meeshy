@@ -124,3 +124,12 @@ describe('le compte d’une page dédiée se lit comme un élément du chrome, c
     });
   }
 });
+
+describe('un seul en-tête : l’Atlas et la Vitrine disent leur compte dans la carte, pas en haut de page (comme iOS)', () => {
+  for (const [name, Screen] of [['l’Atlas', AtlasScreen], ['la Vitrine', VitrineScreen]] as const) {
+    test(`${name} : aucun compte en en-tête`, async () => {
+      const host = await open(Screen);
+      expect(host.querySelector('[data-progression-count]')).toBeNull();
+    });
+  }
+});
