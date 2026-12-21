@@ -135,6 +135,7 @@ export function NotificationRowMenu({
                   type="button"
                   role="menuitem"
                   data-notification-action={item.id}
+                  data-menu-item
                   tabIndex={index === activeIndex ? 0 : -1}
                   onClick={(event) => {
                     event.preventDefault();
