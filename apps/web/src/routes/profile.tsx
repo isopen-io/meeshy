@@ -55,6 +55,7 @@ import {
   ProfileHeaderBar,
   ProfileHero,
   ProfileHeroSkeleton,
+  PROFILE_TOP_RESERVE,
   ProfileLoadError,
   ProfileOfflineNotice,
   ProfileSectionsSkeleton,
@@ -312,7 +313,7 @@ export default function ProfileScreen() {
         saveBlocked={profile !== undefined && draft !== null && Object.keys(draftIssues(profile, draft)).length > 0}
       />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
-        <div className="mx-auto grid max-w-xl gap-6 pb-24 pt-2">
+        <div className="mx-auto grid max-w-xl gap-6 pb-24" style={{ paddingTop: PROFILE_TOP_RESERVE }}>
           {online ? null : <ProfileOfflineNotice language={language} />}
           {identity === null ? (
             <ProfileHeroSkeleton />
