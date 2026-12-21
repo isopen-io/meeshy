@@ -41,9 +41,6 @@ const f = {
   'admin.conversation.stat.members': 'Active members',
   'admin.conversation.stat.messages': 'Messages',
   'admin.conversation.stat.shareLinks': 'Share links',
-  'admin.conversation.stat.agent': 'Agent',
-  'admin.conversation.stat.agent.on': 'On',
-  'admin.conversation.stat.agent.off': 'Off',
   'admin.conversation.badge.agent': 'Agent active',
 
   'admin.conversation.meta.type': 'Type',

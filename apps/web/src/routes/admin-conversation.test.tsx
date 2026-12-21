@@ -85,7 +85,6 @@ async function openSection(host: ParentNode, section: string) {
 }
 const panel = (section: string) => document.querySelector(`[data-admin-conversation-panel="${section}"]`);
 const meta = (_host: ParentNode, anchor: string) => document.querySelector(`[data-admin-meta="${anchor}"]`);
-const stat = (host: ParentNode, id: string) => host.querySelector(`[data-admin-stat="${id}"]`)?.textContent ?? '';
 const roleCell = (_host: ParentNode, row: number) => document.querySelector(`[data-admin-row="${OBJECT_ID(100 + row)}"] td:nth-child(2)`)?.textContent ?? '';
 const gesture = (_host: ParentNode, name: string, row: string) => document.querySelector<HTMLElement>(`[data-admin-row="${OBJECT_ID(100 + Number(row))}"] [data-admin-action="${name}"]`);
 const writes = (calls: () => readonly HttpRequest[]) => calls().filter((call) => call.method !== 'GET');
@@ -116,22 +115,14 @@ describe('l’identité et les chiffres', () => {
     expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Conversation privée');
   });
 
-  test('quatre chiffres formatés : membres, messages, liens de partage, agent en mots', async () => {
-    const { deps } = setup(fiche({ memberCount: 12408, messageCount: 1204, shareLinkCount: 2, agentEnabled: true }), members(MEMBERS));
+  test('aucun bandeau de chiffres : chaque chiffre n’est dit qu’une fois, par sa carte', async () => {
+    const { deps } = setup(fiche({ memberCount: 12408, messageCount: null, shareLinkCount: 2, agentEnabled: true }), members(MEMBERS));
     const host = await open(deps);
 
-    expect(stat(host, 'members')).toMatch(/12\s?408/);
-    expect(stat(host, 'messages')).toMatch(/1\s?204/);
-    expect(stat(host, 'shareLinks')).toContain('2');
-    expect(stat(host, 'agent')).toContain('Actif');
-  });
-
-  test('sans statistiques de messages, « — » et non un zéro qui dirait un fil vide', async () => {
-    const { deps } = setup(fiche({ messageCount: null, agentEnabled: false }), members(MEMBERS));
-    const host = await open(deps);
-
-    expect(stat(host, 'messages')).toContain('—');
-    expect(stat(host, 'agent')).toContain('Inactif');
+    expect(host.querySelector('[data-admin-stat]')).toBeNull();
+    expect(host.querySelector('[data-admin-summary="members"]')?.textContent).toMatch(/12\s?408/);
+    expect(host.querySelector('[data-admin-summary="reading"]')?.textContent).toContain('—');
+    expect(host.querySelector('[data-admin-summary="links"]')?.textContent).toContain('2');
   });
 });
 
@@ -154,10 +145,13 @@ describe('la mise en page de la fiche', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-summary="members"]')?.textContent).toMatch(/12\s?408/);
-    expect(host.querySelector('[data-admin-summary="settings"]')?.textContent).toContain('Groupe');
-    expect(host.querySelector('[data-admin-summary="settings"]')?.textContent).toContain('Active');
+    const settings = host.querySelector('[data-admin-summary="settings"]')?.textContent ?? '';
+    expect(settings).not.toContain('Groupe');
+    expect(settings).not.toContain('Active');
+    expect(settings).not.toContain('Chiffrée');
     expect(host.querySelector('[data-admin-summary="reading"]')?.textContent).toMatch(/1\s?204/);
-    expect(host.querySelector('[data-admin-summary="community"]')?.textContent).toContain('Lycée Njanda');
+    expect(host.querySelector('[data-admin-summary="community"]')?.textContent).not.toContain('Lycée Njanda');
+    expect(host.querySelector('[data-admin-summary="community"]')?.textContent).toContain('lycee-njanda');
     expect(host.querySelector('[data-admin-summary="links"]')?.textContent).toContain('Aucun lien de partage');
   });
 
