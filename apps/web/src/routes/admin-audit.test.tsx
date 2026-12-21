@@ -11,7 +11,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient, persistableQuery } from '@/lib/api/query-client';
 import { createRouter, navigate } from '@/lib/router';
 import { typeInto } from '@/test-support/act-mount';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectListHeaderBare } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 
 import { AdminAuditPanel } from './admin-audit';
@@ -118,6 +118,12 @@ const openDetail = async (host: ParentNode, id: string) => {
 };
 
 describe('la liste — nommée, jamais par identifiant', () => {
+  test('l’en-tête de liste se réduit à son titre, comme les autres listes (#25402)', async () => {
+    const { deps } = scripted(() => page(ROWS));
+    const host = await open(deps);
+    expectListHeaderBare(host);
+  });
+
   test('chaque entrée dit QUI (nommé), QUOI (libellé), À QUI (puce nommée), POURQUOI (extrait) et QUAND', async () => {
     const { deps } = scripted(() => page(ROWS));
     const host = await open(deps);
@@ -318,7 +324,7 @@ describe('tri, filtres et pagination — dans l’adresse, dans la liste blanche
     expect(listPaths(paths)[0]).toContain(`userId=${OBJECT_ID(3)}`);
     expect(host.querySelector('[data-admin-audit-scope="subject"]')?.textContent).toContain('Actions concernant Jean Martin');
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-audit-scope] [data-admin-list-reset]'));
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-audit-scope] [data-admin-audit-scope-remove]'));
 
     expect(window.location.search).toBe('');
     expect(listPaths(paths).at(-1)).not.toContain('userId');
@@ -330,6 +336,23 @@ describe('tri, filtres et pagination — dans l’adresse, dans la liste blanche
 
     expect(listPaths(paths)[0]).toContain(`adminId=${OBJECT_ID(2)}`);
     expect(host.querySelector('[data-admin-audit-scope="admin"]')?.textContent).toContain('Actions de Awa Diop');
+  });
+
+  test('chaque restriction a son « Retirer », qui ne retire qu’elle (#25402)', async () => {
+    const { deps, paths } = scripted(() => page([ROLE_CHANGE]));
+    const host = await open(deps, `/admin/audit?family=bans&admin=${OBJECT_ID(2)}&subject=${OBJECT_ID(3)}`);
+    const remove = host.querySelector<HTMLElement>('[data-admin-audit-scope="admin"] [data-admin-audit-scope-remove]');
+    expect(remove?.textContent).toBe('Retirer');
+    expect(host.querySelectorAll('[data-admin-audit-scope] [data-admin-list-reset]')).toHaveLength(0);
+
+    await mounter.click(remove);
+
+    const search = new URLSearchParams(window.location.search);
+    expect(search.get('admin')).toBeNull();
+    expect(search.get('subject')).toBe(OBJECT_ID(3));
+    expect(search.get('family')).toBe('bans');
+    expect(listPaths(paths).at(-1)).toContain(`userId=${OBJECT_ID(3)}`);
+    expect(listPaths(paths).at(-1)).not.toContain('adminId');
   });
 
   test('un filtre par identifiant dont la personne n’est pas dans la page se dit sans nom, jamais avec l’identifiant', async () => {
@@ -573,6 +596,21 @@ describe('la feuille de détail — tout ce qu’il faut pour comprendre un gest
     expect(sheet.querySelectorAll('[data-admin-action="copy-technical-id"]')).toHaveLength(2);
   });
 
+  test('l’entrée s’ouvre dans la feuille large du kit, et l’adresse la porte (#25402)', async () => {
+    const { deps } = scripted(() => page(ROWS));
+    const host = await open(deps);
+    const sheet = await openDetail(host, OBJECT_ID(1));
+
+    expect(sheet.closest('[data-admin-detail="audit-entry"]')).not.toBeNull();
+    expect(new URLSearchParams(window.location.search).get('open')).toBe(OBJECT_ID(1));
+  });
+
+  test('une adresse qui porte l’entrée la rouvre (#25402)', async () => {
+    const { deps } = scripted(() => page(ROWS));
+    const host = await open(deps, `/admin/audit?open=${OBJECT_ID(1)}`);
+    expect(host.querySelector(`[data-admin-audit-detail="${OBJECT_ID(1)}"]`)).not.toBeNull();
+  });
+
   test('fermer la feuille la retire ; la liste reste', async () => {
     const { deps } = scripted(() => page(ROWS));
     const host = await open(deps);
@@ -666,12 +704,12 @@ describe('qui voit le journal — canViewAuditLogs, et rien d’autre', () => {
 });
 
 describe('l’en-tête', () => {
-  test('le titre est « Journal d’audit », la phrase dit ce qu’on y lit, le fil d’Ariane situe la section', async () => {
+  test('le titre est « Journal d’audit », sans phrase sous l’en-tête, le fil d’Ariane situe la section', async () => {
     const { deps } = scripted(() => page(ROWS));
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Journal d’audit');
-    expect(host.querySelector('[data-admin-page-header] p')?.textContent).toContain('Chaque geste d’administration et chaque lecture du privé laissent une trace.');
+    expect(host.querySelector('[data-admin-page-subtitle]')).toBeNull();
     expect(host.querySelector('[data-admin-page-header] nav')?.textContent).toContain('Modération');
   });
 });

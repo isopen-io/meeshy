@@ -184,7 +184,6 @@ export default function AdminAnonymousScreen() {
           <AdminPageHeader
             language={language}
             title={title}
-            subtitle={translateAdmin(language, 'admin.nav.anonymous.hint')}
             place={{ section: 'anonymous' }}
           />
           <AdminAnonymousPanel language={language} />

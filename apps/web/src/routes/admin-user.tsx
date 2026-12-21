@@ -4,10 +4,11 @@ import { useId, useState, type ReactNode } from 'react';
 import { AuthAmbient } from '@/components/auth-chrome';
 import { AdminBadge, AdminInterpretedBadge, AdminRoleBadge } from '@/components/admin/badges';
 import { AdminFiche, AdminIdentityHeader } from '@/components/admin/fiche';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminLink } from '@/components/admin/entity-chip';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminErrorState, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
+import { AdminOfflineNotice } from '@/components/admin/states';
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminSummaryCard, AdminSummaryGrid } from '@/components/admin/summary-card';
 import { accountStateOf } from '@/lib/admin/interpret/enums';
@@ -28,7 +29,6 @@ import type { AdminDeps } from '@/lib/api/admin';
 import { adminUserBansQueryOptions } from '@/lib/api/admin-user-bans';
 import { adminUserDetailQueryOptions, type AdminUserDetail } from '@/lib/api/admin-user-detail';
 import { adminUserStatsQueryOptions } from '@/lib/api/admin-user-member';
-import { ApiError } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useParams } from '@/lib/router';
@@ -37,11 +37,9 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { AdminMemberContactSection } from './admin-member-contact';
 import { AdminMemberIdentitySection } from './admin-member-identity';
 import { AdminMemberImagesSection } from './admin-member-images';
-import { AdminMemberLifecycle } from './admin-member-lifecycle';
 import { AdminMemberMeta } from './admin-member-meta';
 import { AdminMemberQuickActions } from './admin-member-quick-actions';
 import { AdminMemberQuickEdit } from './admin-member-quick-edit';
-import { AdminMemberRoleSection } from './admin-member-role';
 import { AdminMemberSecuritySection } from './admin-member-security';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminUserBanSheet } from './admin-user-ban-sheet';
@@ -92,12 +90,6 @@ import { AdminUserPreferencesTab } from './admin-user-preferences';
  * `check-admin-souverain` : elles ne se renomment pas.
  */
 
-/** Un refus se dit comme un refus (403), un membre introuvable comme tel (404) : jamais les deux comme « une panne ». */
-function FicheState({ language, onRetry, denied, notFound }: { readonly language: AdminLanguage; readonly onRetry: () => void; readonly denied: boolean; readonly notFound: boolean }) {
-  if (denied) return <AdminDeniedInline language={language} />;
-  return <AdminErrorState language={language} message={translateAdmin(language, notFound ? 'admin.people.notFound' : 'admin.user.unavailable')} onRetry={onRetry} />;
-}
-
 export function AdminUserFiche({
   userId,
   language,
@@ -125,12 +117,19 @@ export function AdminUserFiche({
   const chiffres = useQuery(adminUserStatsQueryOptions(deps, userId));
   const bans = useQuery(adminUserBansQueryOptions(deps, userId));
 
-  if (fiche.isPending) return <AdminSkeleton rows={6} />;
-
   const membre = fiche.data;
   if (membre === undefined) {
-    const status = fiche.error instanceof ApiError ? fiche.error.status : 0;
-    return <FicheState language={language} denied={status === 403} notFound={status === 404} onRetry={() => void fiche.refetch()} />;
+    return (
+      <AdminFicheState
+        language={language}
+        section="users"
+        status={adminFicheStatusOf(fiche)}
+        notFound={translateAdmin(language, 'admin.people.notFound')}
+        rows={6}
+        failure={translateAdmin(language, 'admin.user.unavailable')}
+        onRetry={() => void fiche.refetch()}
+      />
+    );
   }
 
   const moment = now();
@@ -168,21 +167,9 @@ export function AdminUserFiche({
             language={language}
             sessions={chiffres.data?.activeSessions ?? null}
             onAnnounce={annonceur.announce}
-            onOpenPassword={() => setMotDePasse(true)}
             onOpenSessions={() => sections.open('security')}
             deps={deps}
             now={now}
-          />
-        );
-      case 'role':
-        return (
-          <AdminMemberRoleSection
-            key={`role-${membre.id}`}
-            membre={membre}
-            language={language}
-            onAnnounce={annonceur.announce}
-            onOpenBan={() => setBannissement(true)}
-            deps={deps}
           />
         );
       /* Ce que ce membre a créé, et où il parle — en LECTURE. Les routes sont servies jusqu'à AUDIT,
@@ -262,7 +249,6 @@ export function AdminUserFiche({
           deps={deps}
           now={now}
           leading={<AdminMemberQuickActions membre={membre} language={language} onAnnounce={annonceur.announce} deps={deps} embedded />}
-          trailing={<AdminMemberLifecycle membre={membre} language={language} onAnnounce={annonceur.announce} deps={deps} embedded />}
         />
         <section aria-labelledby={dossierTitle} className="@container grid gap-3" data-admin-member-cards>
           <h2 id={dossierTitle} className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>

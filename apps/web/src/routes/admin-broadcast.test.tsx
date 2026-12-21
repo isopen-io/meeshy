@@ -996,6 +996,7 @@ describe('les états', () => {
 
     expect(host.querySelector('[data-admin-broadcast-loading]')).not.toBeNull();
     expect(host.querySelector('[data-admin-broadcast-loading]')?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Diffusion');
   });
 
   test('une diffusion qui n’existe plus se dit, avec le chemin du retour', async () => {

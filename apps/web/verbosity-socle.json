@@ -341,8 +341,8 @@
       "firstScreen": 21
     },
     "stories-mine": {
-      "total": 8,
-      "firstScreen": 8
+      "total": 10,
+      "firstScreen": 10
     },
     "story-post": {
       "total": 14,
@@ -705,6 +705,18 @@
       },
       "motif": "Vue née après l'épure : son plafond est sa mesure, avatar de la fiche compris — L'avatar de la fiche porte la batterie servie (« 18 »), un chiffre lu comme un mot — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
       "issue": 25388
+    },
+    "stories-mine": {
+      "de": {
+        "total": 8,
+        "firstScreen": 8
+      },
+      "a": {
+        "total": 10,
+        "firstScreen": 10
+      },
+      "motif": "L'avant-épure ne portait pas les compteurs de réactions et de commentaires de chaque story, que MyStoryActionBar.swift:63 d'iOS affiche à côté des vues : deux repères repris d'iOS, pas un retour du bavardage (décision porteur du 2026-12-21)",
+      "issue": 21852
     }
   }
 }

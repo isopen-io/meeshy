@@ -59,15 +59,17 @@ const REMOVED = [
   "admin.moderation.fiche.notFoundHint",
   "admin.posts.notFound.hint",
   "admin.community.notFound.hint",
+  "admin.audit.subtitle",
+  "admin.broadcast.list.subtitle",
+  "admin.shareLink.subtitle",
+  "admin.tracking.subtitle",
 ] as const;
 
 const SHORTENED_FR: Readonly<Record<string, string>> = {
-  "admin.audit.subtitle": "Chaque geste d’administration et chaque lecture du privé laissent une trace.",
   "admin.conversation.subtitle": "Le contenu des messages ne se lit que sous motif écrit, depuis la fiche.",
   "admin.conversation.reading.hint": "Lecture sous motif écrit, consignée à votre nom.",
   "admin.conversation.card.links.hint": "{count} lien(s) de partage",
   "admin.agentPanel.subtitle": "Les conversations où l’agent intervient.",
-  "admin.broadcast.list.subtitle": "À tous les comptes ou à une partie d’entre eux.",
   "admin.broadcast.notice.noRecipients": "Aucun compte ne correspond à cette audience : recréez la diffusion avec un autre ciblage.",
   "admin.broadcast.notice.noEmailRecipients": "Aucun compte de cette audience n’a d’e-mail vérifié : seule la publication dans l’application est possible.",
   "admin.broadcast.notice.inAppFailedNoMessage": "Publication dans l’application échouée : rien n’a été livré.",
@@ -81,8 +83,6 @@ const SHORTENED_FR: Readonly<Record<string, string>> = {
   "admin.scale.links.intro": "Une visite compte une fois par visiteur, par lien et par fenêtre, jamais celle du créateur.",
   "admin.gameSeasons.subtitle": "Programmer, décaler ou mettre en pause une saison à venir ; une saison ouverte ou passée ne se réécrit pas.",
   "admin.gameSeasons.copy.hint": "Sept langues, trois textes chacune.",
-  "admin.shareLink.subtitle": "Liens qui ouvrent une conversation à des invités.",
-  "admin.tracking.subtitle": "Liens suivis et clics qu’ils rapportent.",
 };
 
 const ADDED = [
@@ -112,6 +112,7 @@ const ADDED = [
   "admin.gameSeasons.copy.question",
   "admin.gameSeasons.copy.detail",
   "admin.gameSeasons.export.question",
+  "admin.conversation.list.readQuestion",
 ] as const;
 
 describe('les textes qui répètent ou qui n’apprennent rien sont supprimés de TOUTES les langues', () => {

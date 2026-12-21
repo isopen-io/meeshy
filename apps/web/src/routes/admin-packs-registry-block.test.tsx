@@ -61,10 +61,10 @@ const gateway = (answer: (request: HttpRequest) => ApiResult<unknown>) => {
   return { calls, deps: { source: 'gateway' as const, transport } };
 };
 
-const mount = (deps: ReturnType<typeof gateway>['deps'], auditHref: string | null = null) =>
+const mount = (deps: ReturnType<typeof gateway>['deps'], auditHref: string | null = null, onAnnounce: (message: string, tone?: string) => void = () => undefined) =>
   mounter.mount(
     <QueryClientProvider client={new QueryClient()}>
-      <AdminPacksRegistryPanel language="fr" deps={deps} auditHref={auditHref} />
+      <AdminPacksRegistryPanel language="fr" deps={deps} auditHref={auditHref} onAnnounce={onAnnounce} />
     </QueryClientProvider>,
   );
 
@@ -147,5 +147,47 @@ describe('AdminPacksRegistryPanel', () => {
     await until(() => calls.some((call) => call.method === 'PUT'));
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({ expectedRevision: 0, order: 10, price: 40, availability: null, targeting: null });
     await until(() => host.querySelector('[data-packs-registry-editor]') === null);
+  });
+});
+
+describe('chaque geste du registre se dit (#25402)', () => {
+  const heard = () => {
+    const said: string[] = [];
+    return { said, onAnnounce: (message: string) => said.push(message) };
+  };
+
+  test('retirer puis publier : la pastille dit le geste abouti', async () => {
+    const { deps } = gateway((request) =>
+      request.method === 'PUT'
+        ? { ok: true, data: row('aurore', { revision: 1, override: { hidden: true }, effective: editable({ hidden: true }) }) }
+        : { ok: true, data: [row('aurore')] },
+    );
+    const { said, onAnnounce } = heard();
+    const host = await mount(deps, null, onAnnounce);
+    await until(() => host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]') !== null);
+    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-toggle="wallpaper:aurore"]'));
+    await until(() => said.length === 1);
+    expect(said).toEqual(['Pack retiré']);
+  });
+
+  test('revenir au dépôt et modifier se disent aussi', async () => {
+    const { deps } = gateway((request) =>
+      request.method === 'DELETE' ? { ok: true, data: { domain: 'wallpaper', slug: 'aurore' } } : { ok: true, data: [row('aurore', { revision: 4, override: { hidden: true } })] },
+    );
+    const { said, onAnnounce } = heard();
+    const host = await mount(deps, null, onAnnounce);
+    await until(() => host.querySelector('[data-packs-registry-reset="wallpaper:aurore"]') !== null);
+    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-reset="wallpaper:aurore"]'));
+    await until(() => said.length === 1);
+    expect(said).toEqual(['Pack remis au dépôt']);
+  });
+
+  test('un registre illisible rend l’état d’erreur du kit et son « Réessayer »', async () => {
+    const { calls, deps } = gateway(() => ({ ok: false, status: 500, error: 'panne' }));
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-admin-error]') !== null);
+    expect(host.querySelector('[data-admin-error]')?.textContent).toContain('Le registre n’a pas pu être lu.');
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-retry]'));
+    await until(() => calls.length === 2);
   });
 });

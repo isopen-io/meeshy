@@ -22,6 +22,7 @@ import {
   type SeasonProposal,
 } from '@/lib/api/admin-game-seasons';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { appEventFaultText, seasonFailureText } from '@/routes/admin-game-seasons-errors';
 import { SeasonFields } from '@/routes/admin-game-seasons-fields';
 
@@ -110,23 +111,26 @@ function ReviewedSummary({ language, proposal }: { readonly language: AdminLangu
   );
 }
 
+type Announce = (message: string, tone?: AnnouncementTone) => void;
+
 function PendingReview({
   language,
   deps,
   proposal,
   list,
+  onAnnounce,
 }: {
   readonly language: AdminLanguage;
   readonly deps: AdminDeps;
   readonly proposal: SeasonProposal;
   readonly list: AdminSeasonList | undefined;
+  readonly onAnnounce: Announce;
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<SeasonDraft>(() => draftOfProposal(proposal));
   const [shown, setShown] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
-  const [done, setDone] = useState('');
   const issues = shown && list !== undefined ? validateDraft(draft, list.now) : NO_ISSUES;
 
   const refresh = async (): Promise<void> => {
@@ -156,7 +160,7 @@ function PendingReview({
         setError(seasonFailureText(language, result));
         return;
       }
-      setDone(translateAdmin(language, 'admin.gameSeasons.proposal.approved', { number: String(result.data.season.number), revision: String(result.data.revision) }));
+      onAnnounce(translateAdmin(language, 'admin.gameSeasons.proposal.approved', { number: String(result.data.season.number), revision: String(result.data.revision) }));
       await refresh();
     },
   });
@@ -169,18 +173,10 @@ function PendingReview({
         setError(seasonFailureText(language, result));
         return;
       }
-      setDone(translateAdmin(language, 'admin.gameSeasons.proposal.rejected'));
+      onAnnounce(translateAdmin(language, 'admin.gameSeasons.proposal.rejected'));
       await refresh();
     },
   });
-
-  if (done !== '') {
-    return (
-      <p role="status" data-gameseasons-proposal-done className="text-body font-medium">
-        {done}
-      </p>
-    );
-  }
 
   const busy = approve.isPending || reject.isPending;
   return (
@@ -207,9 +203,10 @@ function PendingReview({
         secondary={[
           {
             id: 'reject',
-            label: translateAdmin(language, reject.isPending ? 'admin.gameSeasons.proposal.rejecting' : 'admin.gameSeasons.proposal.reject'),
+            label: translateAdmin(language, 'admin.gameSeasons.proposal.reject'),
             tone: 'danger',
-            disabled: busy,
+            busy: reject.isPending,
+            disabled: approve.isPending,
             onClick: () => reject.mutate(),
             data: { 'data-gameseasons-reject': proposal.id },
           },
@@ -226,7 +223,19 @@ function PendingReview({
   );
 }
 
-function ProposalCard({ language, deps, proposal, list }: { readonly language: AdminLanguage; readonly deps: AdminDeps; readonly proposal: SeasonProposal; readonly list: AdminSeasonList | undefined }) {
+function ProposalCard({
+  language,
+  deps,
+  proposal,
+  list,
+  onAnnounce,
+}: {
+  readonly language: AdminLanguage;
+  readonly deps: AdminDeps;
+  readonly proposal: SeasonProposal;
+  readonly list: AdminSeasonList | undefined;
+  readonly onAnnounce: Announce;
+}) {
   const tone = proposal.status === 'pending' ? 'warning' : proposal.status === 'approved' ? 'success' : 'neutral';
   return (
     <article data-gameseasons-proposal={proposal.id} data-gameseasons-proposal-status={proposal.status} className="grid gap-3 rounded-card p-4" style={{ border: '1px solid var(--color-edge)' }}>
@@ -246,7 +255,7 @@ function ProposalCard({ language, deps, proposal, list }: { readonly language: A
         </p>
       )}
       {proposal.status === 'pending' ? (
-        <PendingReview language={language} deps={deps} proposal={proposal} list={list} />
+        <PendingReview language={language} deps={deps} proposal={proposal} list={list} onAnnounce={onAnnounce} />
       ) : (
         <>
           <AppEventPreview language={language} event={proposal.appEvent} faults={proposal.appEventFaults} />
@@ -257,7 +266,17 @@ function ProposalCard({ language, deps, proposal, list }: { readonly language: A
   );
 }
 
-export function ProposalsSection({ language, deps, list }: { readonly language: AdminLanguage; readonly deps: AdminDeps; readonly list: AdminSeasonList | undefined }) {
+export function ProposalsSection({
+  language,
+  deps,
+  list,
+  onAnnounce,
+}: {
+  readonly language: AdminLanguage;
+  readonly deps: AdminDeps;
+  readonly list: AdminSeasonList | undefined;
+  readonly onAnnounce: Announce;
+}) {
   const [filter, setFilter] = useState<ProposalStatusFilter>('pending');
   const query = useQuery({
     queryKey: adminSeasonProposalsQueryKey(filter),
@@ -285,7 +304,7 @@ export function ProposalsSection({ language, deps, list }: { readonly language: 
         ) : (
           <div className="grid gap-4">
             {query.data.map((proposal) => (
-              <ProposalCard key={proposal.id} language={language} deps={deps} proposal={proposal} list={list} />
+              <ProposalCard key={proposal.id} language={language} deps={deps} proposal={proposal} list={list} onAnnounce={onAnnounce} />
             ))}
           </div>
         )

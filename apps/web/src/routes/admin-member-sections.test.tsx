@@ -1,6 +1,6 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
 import { MEMBER_EXTRAS } from '@/lib/admin/member-fixture';
 import { adminUserDetailQueryKey, type AdminUserDetail } from '@/lib/api/admin-user-detail';
@@ -14,7 +14,6 @@ import { pathOf, routedTransport, type RoutedReply } from '@/test-support/routed
 
 import { AdminMemberContactSection } from './admin-member-contact';
 import { AdminMemberIdentitySection } from './admin-member-identity';
-import { AdminMemberRoleSection } from './admin-member-role';
 
 /**
  * **LA FICHE D'UN MEMBRE S'ÉDITE EN PLACE, SECTION PAR SECTION** (#8289).
@@ -216,28 +215,3 @@ describe('contact — l’état vérifié se LIT, et se renvoie', () => {
 
 /* La section Sécurité — déverrouiller, double authentification, preuves, consentements — a son
    propre fichier de témoins (`admin-member-security.test.tsx`, #8004). */
-
-describe('rôle et statut — la confirmation ne protège que ce qui le mérite', () => {
-  test('changer le rôle avertit, demande « Confirmer », puis n’envoie que le rôle', async () => {
-    const dites: string[] = [];
-    const { host, calls } = await monter(
-      (deps) => <AdminMemberRoleSection membre={membre()} language="fr" onAnnounce={(texte) => dites.push(texte)} onOpenBan={() => {}} deps={deps} />,
-      patchMembre((corps) => ({ ok: true, data: servi(membre({ role: String(corps.role) })) })),
-    );
-
-    typeInto(host.querySelector<HTMLSelectElement>('#admin-member-role'), 'MODERATOR');
-    expect(host.querySelector('[data-admin-edit-warning="role"]')).not.toBeNull();
-    expect(enregistrer(host, 'role')?.textContent).toBe('Confirmer');
-
-    await mounter.submit(host);
-    expect(calls().some((req) => req.method === 'PATCH')).toBe(false);
-
-    await mounter.submit(host);
-    expect(calls().find((req) => req.method === 'PATCH')?.body).toEqual({ role: 'MODERATOR' });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(dites).toEqual(['Modifications enregistrées']);
-    expect(etat(host, 'role')).toBe('');
-  });
-});

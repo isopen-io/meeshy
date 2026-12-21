@@ -435,6 +435,21 @@ describe('AdminFormActions — un geste à la fois, jamais hors ligne', () => {
     expect((host.querySelector('[data-admin-form-cancel]') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  test('un secondaire en vol se dit occupé, anneau compris, comme le principal (#25402)', async () => {
+    const host = await mount(
+      <AdminFormActions
+        language="fr"
+        primary={{ label: 'Approuver', disabled: true, data: { 'data-admin-test-save': '' } }}
+        secondary={[{ id: 'reject', label: 'Refuser', tone: 'danger', busy: true, onClick: () => undefined, data: { 'data-admin-test-reject': '' } }]}
+      />,
+    );
+    const reject = host.querySelector('[data-admin-test-reject]') as HTMLButtonElement;
+    expect(reject.getAttribute('aria-busy')).toBe('true');
+    expect(reject.querySelector('[data-admin-button-progress]')).not.toBeNull();
+    expect(reject.textContent).toBe('Refuser');
+    expect(reject.className).not.toContain('opacity-45');
+  });
+
   test('hors ligne : les gestes sont désactivés, Annuler reste offert', async () => {
     await withOffline(async () => {
       const host = await mount(

@@ -137,13 +137,14 @@ nonisolated public struct AudioKindPresentation: Equatable, Sendable {
     }
 
     /// Ce qui entoure la piste, par forme.
-    /// - `showsPlaybackRing` : l'anneau de LECTURE autour du bouton et son pourcentage sous l'anneau. Le spectre n'a pas
-    ///   d'axe de temps (son abscisse est la fréquence) : il les garde, seul marqueur d'avancement et chemin vers
-    ///   le plein écran. La capsule les perd : son remplissage dit déjà l'avancement. L'anneau et le pourcentage
-    ///   d'un TRANSFERT restent dans toutes les formes.
+    /// - `showsPlaybackRing` : l'anneau de LECTURE autour du bouton et son pourcentage sous l'anneau. Une seule façon
+    ///   de jouer un audio (#21831) : toutes les formes le portent, le fichier son compris — sa capsule est la piste
+    ///   qu'on frotte, pas un second indicateur. L'anneau et le pourcentage d'un TRANSFERT restent dans toutes les formes.
     /// - `showsCenterCounter` : le compteur contouré au centre de l'onde, sur l'onde seule.
-    /// - `showsRemainingClock` : l'horloge « −m:ss » à côté de la piste, là où il n'y a pas de compteur central.
-    /// - `titleOpensFullscreen` : le titre est le bouton du plein écran, là où le pourcentage n'est plus.
+    /// - `showsRemainingClock` : l'horloge « −m:ss » à côté de la piste, là où il n'y a pas de compteur central ;
+    ///   obligatoire sur un fichier son.
+    /// - `titleOpensFullscreen` : le titre PEUT être la porte du plein écran ; il l'est tant que le pourcentage se tait
+    ///   (`AudioProgressRingRecipe.fullscreenDoor`), une seule porte visible à la fois.
     public struct Ornaments: Equatable, Sendable {
         public let showsPlaybackRing: Bool
         public let showsCenterCounter: Bool
@@ -159,7 +160,7 @@ nonisolated public struct AudioKindPresentation: Equatable, Sendable {
                 return Ornaments(showsPlaybackRing: true, showsCenterCounter: false,
                                  showsRemainingClock: true, titleOpensFullscreen: false)
             case .progressCapsule:
-                return Ornaments(showsPlaybackRing: false, showsCenterCounter: false,
+                return Ornaments(showsPlaybackRing: true, showsCenterCounter: false,
                                  showsRemainingClock: true, titleOpensFullscreen: true)
             }
         }

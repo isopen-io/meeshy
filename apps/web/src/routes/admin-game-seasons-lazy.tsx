@@ -1,6 +1,7 @@
 import { AdminGameSeasonsPanel } from '@/routes/admin-game-seasons-parts';
 import { apiDeps } from '@/lib/api/deps';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
  * **LE CALENDRIER DES SAISONS, BLOC DE « BARÈME DE POINTS »** (#10232, #10233) — aucune route neuve : le budget du
@@ -8,7 +9,7 @@ import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
  * quand le lecteur porte `canManageGame` (BIGBOSS et ADMIN), et le panneau (la loi des saisons, le cache du calendrier,
  * l'éditeur, les propositions, l'export) vit dans CE module, que l'écran charge par `lazy(import())`.
  */
-export default function AdminGameSeasonsBlock({ language }: { readonly language: AdminLanguage }) {
+export default function AdminGameSeasonsBlock({ language, onAnnounce }: { readonly language: AdminLanguage; readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void }) {
   return (
     <section aria-labelledby="gameseasons-block-title" className="grid gap-4" data-admin-game-seasons-block>
       <div className="grid gap-1">
@@ -19,7 +20,7 @@ export default function AdminGameSeasonsBlock({ language }: { readonly language:
           {translateAdmin(language, 'admin.gameSeasons.subtitle')}
         </p>
       </div>
-      <AdminGameSeasonsPanel language={language} deps={apiDeps} />
+      <AdminGameSeasonsPanel language={language} deps={apiDeps} onAnnounce={onAnnounce} />
     </section>
   );
 }

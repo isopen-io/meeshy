@@ -4,12 +4,12 @@ import { useStore } from 'zustand';
 
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminFiche, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
+import { AdminOfflineNotice } from '@/components/admin/states';
 import { AdminSummaryCard, AdminSummaryGrid } from '@/components/admin/summary-card';
 import { sectionOfEntity } from '@/lib/admin/admin-routes';
-import { AdminLink } from '@/components/admin/entity-chip';
 import { formatCount } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf, formatDuration } from '@/lib/admin/interpret/time';
 import { REPORT_ACTIONS, reportActionLinks, reportPersonName, reportReporterOf, reportTurnaround, reportedTargetOf } from '@/lib/admin/report-model';
@@ -125,37 +125,17 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
     extraInvalidate: [adminReportKey(reportId)],
   });
 
-  const listTarget = { kind: 'section', section: 'reports' } as const;
-
   if (report === undefined) {
-    if (query.isPending) {
-      return (
-        <div aria-busy="true" aria-label={translateAdmin(language, 'admin.moderation.fiche.loading')} data-admin-report-loading>
-          <AdminSkeleton rows={4} />
-        </div>
-      );
-    }
-    const status = query.error instanceof ApiError ? query.error.status : 0;
-    if (status === 403) return <AdminDeniedInline language={language} />;
-    if (status === 404) {
-      return (
-        <AdminEmptyState
-          glyph="flag"
-          title={translateAdmin(language, 'admin.moderation.fiche.notFound')}
-          action={
-            <AdminLink
-              target={listTarget}
-              anchor="back-to-list"
-              className="inline-flex items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.moderation.fiche.back')}
-            </AdminLink>
-          }
-        />
-      );
-    }
-    return <AdminErrorState language={language} onRetry={() => void query.refetch()} />;
+    return (
+      <AdminFicheState
+        language={language}
+        section="reports"
+        status={adminFicheStatusOf(query)}
+        notFound={translateAdmin(language, 'admin.moderation.fiche.notFound')}
+        loading={{ anchor: 'report-loading', label: translateAdmin(language, 'admin.moderation.fiche.loading') }}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const clock = now();
