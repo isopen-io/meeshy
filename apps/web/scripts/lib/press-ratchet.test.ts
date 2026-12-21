@@ -95,7 +95,7 @@ const sourcesOfTree = () =>
  * L'entrée iso iOS (#25365) : onze gestes des portes d'accès s'enfoncent à l'appui, deux retours doublés partent :
  * 702 et 11 sur l'arbre fusionné avec dev. Sa relecture fait répondre au doigt la ligne du menu ⋯ d'un compte : 701 et 11.
  */
-const PLAFOND = { mute: 701, durations: 11 } as const;
+const PLAFOND = { mute: 698, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

@@ -103,15 +103,7 @@ export function DeviceAccountList({
               className={`btn-press flex min-w-0 flex-1 items-center gap-3 rounded-[14px] px-4 py-3 text-start focus-visible:outline-2${forgetsByMenu ? ' pe-11' : ''}`}
               style={{ minHeight: 60, outlineColor: 'var(--color-ios-brand)', ...(forgetsByMenu ? {} : card) }}
             >
-              <Avatar initials={initialsOf(name)} color="var(--color-ios-brand)" size={44} {...(account.user.avatar ? { src: account.user.avatar } : {})} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-                  {name}
-                </span>
-                <span className="truncate text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-                  {`@${account.user.username}`}
-                </span>
-              </span>
+              <DeviceAccountFace account={account} />
               {status === null ? null : (
                 <span className="flex shrink-0 items-center gap-1 text-caption font-semibold" style={{ color: 'var(--color-ios-brand)' }}>
                   {isActive ? <Glyph name="check" size={14} /> : null}
@@ -142,6 +134,23 @@ export function DeviceAccountList({
         );
       })}
     </ul>
+  );
+}
+
+export function DeviceAccountFace({ account }: { readonly account: DeviceAccount }) {
+  const name = account.user.displayName?.trim() || account.user.username;
+  return (
+    <>
+      <Avatar initials={initialsOf(name)} color="var(--color-ios-brand)" size={44} {...(account.user.avatar ? { src: account.user.avatar } : {})} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+          {name}
+        </span>
+        <span className="truncate text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+          {`@${account.user.username}`}
+        </span>
+      </span>
+    </>
   );
 }
 

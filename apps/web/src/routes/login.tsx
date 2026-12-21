@@ -20,11 +20,9 @@ import { resolveMagicLinkRequest } from '@/lib/view/magic-link';
 import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { useShortViewport } from '@/lib/view/short-viewport';
 import { Glyph } from '@/components/glyph';
-import { Avatar } from '@/components/avatar';
-import { initialsOf } from '@/lib/view/conversation';
 import { Link, href, navigate } from '@/routes/route-table';
 import { PasswordInput } from '@/components/password-input';
-import { DeviceAccountList } from '@/components/device-account-list';
+import { DeviceAccountFace, DeviceAccountList } from '@/components/device-account-list';
 import type { AccountSwitcher, AccountVault, DeviceAccount } from '@/lib/api/accounts';
 import { accountSwitcher, accountVault } from '@/lib/api/device-accounts';
 import { translate } from '@/lib/i18n-catalog';
@@ -603,7 +601,6 @@ export function LoginForm({
 }
 
 function SelectedAccountRow({ language, account, onBack }: { readonly language: InterfaceLanguage; readonly account: DeviceAccount; readonly onBack: () => void }) {
-  const name = account.user.displayName?.trim() || account.user.username;
   return (
     <div data-login-selected-account className="flex items-center gap-3">
       <button
@@ -615,15 +612,7 @@ function SelectedAccountRow({ language, account, onBack }: { readonly language: 
       >
         <Glyph name="caretLeft" size={18} className="rtl:-scale-x-100" />
       </button>
-      <Avatar initials={initialsOf(name)} color="var(--color-ios-brand)" size={44} {...(account.user.avatar ? { src: account.user.avatar } : {})} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-          {name}
-        </span>
-        <span className="truncate text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {`@${account.user.username}`}
-        </span>
-      </span>
+      <DeviceAccountFace account={account} />
       <input type="text" autoComplete="username" hidden readOnly value={account.user.username} />
     </div>
   );
