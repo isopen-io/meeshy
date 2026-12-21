@@ -102,4 +102,37 @@ struct QuotedAudioPlaybackTests {
         #expect(old.quotedAudioTracks == nil)
         #expect(old.offersQuotedAudioPlayback(now: Self.now))
     }
+
+    // MARK: - La nature de l'audio cité (#21694)
+
+    private static func piece(kind: String) -> String {
+        #"{"id":"a1","mimeType":"audio/mp4","duration":12000,"fileUrl":"https://cdn.meeshy.me/a1.m4a","audioKind":"\#(kind)"}"#
+    }
+
+    @Test("un talkie et un fichier son cités portent leur nature : la citation prend leur forme")
+    func quotedAudioKind_travelsWithTheQuote() throws {
+        let talkie = try Self.reference(Self.quoted(attachment: Self.piece(kind: "talkie")))
+        #expect(talkie.quotedAudioKind == .talkie)
+        let file = try Self.reference(Self.quoted(attachment: Self.piece(kind: "file")))
+        #expect(file.quotedAudioKind == .file)
+        let voice = try Self.reference(Self.quoted(attachment: Self.voice))
+        #expect(voice.quotedAudioKind == nil)
+    }
+
+    @Test("un audio cité protégé ne dit pas sa nature")
+    func quotedAudioKind_protected_isNil() throws {
+        let ref = try Self.reference(Self.quoted(attachment: Self.piece(kind: "talkie"), message: #""isViewOnce":true,"#))
+        #expect(ref.quotedAudioKind == nil)
+        #expect(ref.quotedAudioKindWire == nil)
+    }
+
+    @Test("la nature survit au cache ; une nature inconnue se lit nil sans emporter la citation")
+    func quotedAudioKind_roundTripsAndToleratesUnknown() throws {
+        let ref = try Self.reference(Self.quoted(attachment: Self.piece(kind: "file")))
+        let decoded = try JSONDecoder().decode(ReplyReference.self, from: JSONEncoder().encode(ref))
+        #expect(decoded.quotedAudioKind == .file)
+        let future = ##"{"messageId":"m9","authorName":"Bob","authorColor":"#31B6BA","previewText":"","isMe":false,"attachmentType":"audio","isStoryReply":false,"quotedAudioKindWire":"podcast"}"##
+        let unknown = try JSONDecoder().decode(ReplyReference.self, from: Data(future.utf8))
+        #expect(unknown.quotedAudioKind == nil)
+    }
 }

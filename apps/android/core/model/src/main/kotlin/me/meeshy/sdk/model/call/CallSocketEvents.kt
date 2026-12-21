@@ -177,6 +177,30 @@ data class CallParticipantLeftPayload(
 )
 
 /**
+ * `call:peer-reconnecting` (#24471) — the gateway tells those who STAYED in the call that another participant lost
+ * their network and is trying to come back. The identity is stamped by the server from the sender's authenticated
+ * socket: [userId] is the account, [participantId] is `CallParticipant.participantId` — NOT the row id that
+ * `call:participant-left` carries, so the two never match on that field. Find the peer by [userId], always. A frame
+ * without a user id names nobody and is inert (see [CallSignalMapper.peerReconnecting]). [attempt] is the sender's try
+ * counter, diagnostic only.
+ */
+@Serializable
+data class CallPeerReconnectingPayload(
+    val callId: String,
+    val participantId: String? = null,
+    val userId: String? = null,
+    val attempt: Int = 0,
+)
+
+/** `call:peer-reconnected` (#24471) — the end of [CallPeerReconnectingPayload], same server stamp: match by [userId]. */
+@Serializable
+data class CallPeerReconnectedPayload(
+    val callId: String,
+    val participantId: String? = null,
+    val userId: String? = null,
+)
+
+/**
  * `call:quality-alert` — the gateway flags the REMOTE peer's sustained bad
  * network (two consecutive reports past threshold). [metric] ∈
  * rtt|packetLoss|bitrate|jitter; drives a transient "your contact's connection

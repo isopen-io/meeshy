@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 /// Le sens d'une voix du talkie : la mienne qui part, ou celle d'un pair qui arrive.
 nonisolated enum TalkieVoiceDirection: Sendable, Equatable {
