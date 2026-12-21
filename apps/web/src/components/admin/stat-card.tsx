@@ -8,8 +8,9 @@ import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { AdminSparkline } from './charts/sparkline';
 import { AdminGlyph } from './admin-glyph';
 import { AdminLink } from './entity-chip';
+import { AdminRetryButton } from './states';
 import { AdminNoted } from './admin-glyph';
-import { BRAND, EDGE, INK, INK2, INK3, SURFACE, TONE_COLOR } from './tone';
+import { EDGE, INK, INK2, INK3, SURFACE, TONE_COLOR } from './tone';
 
 export type AdminDelta = {
   /** `(courant − précédent) / précédent` : 0,12 = +12 %. */
@@ -103,16 +104,7 @@ export function AdminStatCard({
               {translateAdmin(language, 'admin.kit.error')}
             </span>
             {onRetry === undefined ? null : (
-              <button
-                type="button"
-                data-admin-retry
-                onClick={onRetry}
-                className={`inline-flex w-fit items-center gap-1 rounded-chip px-3 text-caption font-medium ${FOCUS}`}
-                style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-              >
-                <AdminGlyph name="arrowClockwise" size={14} />
-                {translateAdmin(language, 'admin.kit.retry')}
-              </button>
+              <AdminRetryButton language={language} onRetry={onRetry} />
             )}
           </>
         )}

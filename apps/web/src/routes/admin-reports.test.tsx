@@ -12,6 +12,7 @@ import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
 import { AdminReportsPanel } from './admin-reports';
+import { translateAdmin } from '@/lib/i18n-admin-catalog';
 
 /**
  * **LA LISTE DES SIGNALEMENTS** (#8876, #6726) — nommée, filtrée dans l'adresse,
@@ -74,17 +75,17 @@ const ROWS = [
   }),
 ];
 
-function Screen({ deps }: { readonly deps: AdminDeps }) {
+function Screen({ deps, lens }: { readonly deps: AdminDeps; readonly lens?: boolean }) {
   return (
     <AdminSectionScreen section="reports" language="fr" title="Signalements">
-      {() => <AdminReportsPanel language="fr" deps={deps} now={() => NOW} />}
+      {() => <AdminReportsPanel language="fr" deps={deps} now={() => NOW} {...(lens === true ? { lens: <p data-lens-probe>lens</p> } : {})} />}
     </AdminSectionScreen>
   );
 }
 
-async function open(deps: AdminDeps, url = '/admin/reports', identity = BIGBOSS) {
+async function open(deps: AdminDeps, url = '/admin/reports', identity = BIGBOSS, lens = false) {
   const { Router } = createRouter(
-    { adminReports: { pattern: '/admin/reports', screen: async () => ({ default: () => <Screen deps={deps} /> }) } },
+    { adminReports: { pattern: '/admin/reports', screen: async () => ({ default: () => <Screen deps={deps} lens={lens} /> }) } },
     () => <p>absent</p>,
   );
   navigate(url, true);
@@ -98,6 +99,35 @@ async function open(deps: AdminDeps, url = '/admin/reports', identity = BIGBOSS)
 
 const rowIds = (host: ParentNode) => [...host.querySelectorAll('[data-admin-row]')].map((row) => row.getAttribute('data-admin-row'));
 const listPaths = (paths: readonly string[]) => paths.filter((path) => !path.startsWith(adminEndpoints.reportsStats));
+
+describe('deux files, deux onglets dans l’adresse (#25402)', () => {
+  test('sans la modération des lens, aucun onglet : la liste seule', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps);
+    expect(host.querySelector('[role="tablist"]')).toBeNull();
+    expect(rowIds(host).length).toBeGreaterThan(0);
+  });
+
+  test('avec elle, « Signalements » | « Lens » en tête ; l’onglet Lens remplace la liste et s’écrit dans l’adresse', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps, '/admin/reports', BIGBOSS, true);
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual([translateAdmin('fr', 'admin.moderation.tab.reports'), translateAdmin('fr', 'admin.moderation.tab.lens')]);
+    expect(host.querySelector('[data-lens-probe]')).toBeNull();
+
+    await mounter.click(tabs[1] ?? null);
+    await mounter.settle();
+    expect(window.location.search).toContain('tab=lens');
+    expect(host.querySelector('[data-lens-probe]')).not.toBeNull();
+    expect(rowIds(host)).toEqual([]);
+  });
+
+  test('l’adresse ?tab=lens ouvre la file des lens', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps, '/admin/reports?tab=lens', BIGBOSS, true);
+    expect(host.querySelector('[data-lens-probe]')).not.toBeNull();
+  });
+});
 
 describe('la liste — nommée, jamais par identifiant', () => {
   test('chaque signalement dit qui est visé, pourquoi, où il en est, qui a signalé et qui le traite', async () => {
@@ -158,41 +188,48 @@ describe('la liste — nommée, jamais par identifiant', () => {
   });
 });
 
-describe('le bandeau de la file', () => {
-  test('les cinq statuts posent le filtre : chaque carte est un lien vers la liste filtrée', async () => {
+describe('l’état de la file : des puces de statut au-dessus de la liste, les statistiques dans leur feuille', () => {
+  const chip = (host: ParentNode, status: string) => host.querySelector<HTMLButtonElement>(`[data-admin-report-status-chip="${status}"]`);
+  const openStats = async (host: ParentNode) => {
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-page-header] [data-admin-reports-stats-open]'));
+    return document.querySelector('[data-admin-detail="reports-stats"]');
+  };
+
+  test('« Tous » et les cinq statuts sont des puces comptées ; aucune carte ne redit le total cinq fois', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
 
-    const hrefOf = (id: string) => host.querySelector(`[data-admin-stat="${id}"] a`)?.getAttribute('href');
-    expect(hrefOf('pending')).toBe('/admin/reports?status=pending');
-    expect(hrefOf('under_review')).toBe('/admin/reports?status=under_review');
-    expect(hrefOf('resolved')).toBe('/admin/reports?status=resolved');
-    expect(hrefOf('rejected')).toBe('/admin/reports?status=rejected');
-    expect(hrefOf('dismissed')).toBe('/admin/reports?status=dismissed');
-    expect(host.querySelector('[data-admin-stat="pending"]')?.textContent).toContain('12');
-    expect(host.querySelector('[data-admin-stat="pending"]')?.textContent).toContain('sur 50 signalements');
+    const chips = [...host.querySelectorAll('[data-admin-report-status-chip]')].map((button) => button.getAttribute('data-admin-report-status-chip'));
+    expect(chips).toEqual(['', 'pending', 'under_review', 'resolved', 'rejected', 'dismissed']);
+    expect(chip(host, '')?.getAttribute('aria-pressed')).toBe('true');
+    expect(chip(host, 'pending')?.textContent).toContain('12');
+    expect(host.querySelector('[data-admin-stat]')).toBeNull();
+    expect(host.textContent).not.toContain('sur 50 signalements');
+    expect(host.querySelector('[data-admin-filter="status"]')).toBeNull();
   });
 
-  test('cliquer « En attente » filtre la liste ET relit la passerelle avec ce statut', async () => {
+  test('toucher « En attente » filtre la liste, relit la passerelle, et la puce dit qu’elle est posée', async () => {
     const { deps, paths } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-stat="pending"] a'));
+    await mounter.click(chip(host, 'pending'));
 
     expect(window.location.search).toBe('?status=pending');
     expect(listPaths(paths).at(-1)).toContain('status=pending');
-    expect(host.querySelector<HTMLSelectElement>('[data-admin-filter="status"]')?.value).toBe('pending');
+    expect(chip(host, 'pending')?.getAttribute('aria-pressed')).toBe('true');
+    expect(chip(host, '')?.getAttribute('aria-pressed')).toBe('false');
   });
 
-  test('le délai moyen est dit hors dossiers classés sans suite, en durée lisible', async () => {
+  test('le délai moyen est dit hors dossiers classés sans suite, dans la feuille « Statistiques »', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
 
-    const average = host.querySelector('[data-admin-stat="average"]')?.textContent ?? '';
+    expect(host.querySelector('[data-admin-stat="average"]')).toBeNull();
+    const sheet = await openStats(host);
+    const average = sheet?.querySelector('[data-admin-stat="average"]')?.textContent ?? '';
     expect(average).toContain('Délai moyen de résolution');
     expect(average).toMatch(/1\s+j\s+12\s+h/);
     expect(average).toContain('Hors dossiers classés sans suite');
-    expect(host.querySelector('[data-admin-stat="average"] a')).toBeNull();
   });
 
   test('sans dossier résolu ni rejeté, pas de durée inventée', async () => {
@@ -202,34 +239,38 @@ describe('le bandeau de la file', () => {
     });
     const host = await open(deps);
 
-    const average = host.querySelector('[data-admin-stat="average"]')?.textContent ?? '';
+    const average = (await openStats(host))?.querySelector('[data-admin-stat="average"]')?.textContent ?? '';
     expect(average).toContain('—');
     expect(average).toContain('Aucun dossier résolu ou rejeté');
   });
 
-  test('deux répartitions nommées : motifs et genres de contenu', async () => {
+  test('deux répartitions nommées, dans la feuille : motifs et genres de contenu', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-chart="reasons"]')?.textContent).toContain('Harcèlement');
-    expect(host.querySelector('[data-admin-chart="kinds"]')?.textContent).toContain('Message');
-    expect(host.querySelector('[data-admin-chart="reasons"]')?.textContent).toContain('Le plus fréquent : Harcèlement (20).');
+    expect(host.querySelector('[data-admin-chart="reasons"]')).toBeNull();
+    const sheet = await openStats(host);
+    expect(sheet?.querySelector('[data-admin-chart="reasons"]')?.textContent).toContain('Harcèlement');
+    expect(sheet?.querySelector('[data-admin-chart="kinds"]')?.textContent).toContain('Message');
+    expect(sheet?.querySelector('[data-admin-chart="reasons"]')?.textContent).toContain('Le plus fréquent : Harcèlement (20).');
   });
 
-  test('l’échec des statistiques n’enlève pas la liste ; « Réessayer » relit', async () => {
+  test('l’échec des statistiques n’enlève ni la liste ni les puces ; « Réessayer » relit', async () => {
     let calls = 0;
     const { deps } = scripted({
       list: () => page(ROWS),
-      stats: () => (++calls === 1 ? { ok: false, status: 500, error: 'boom' } : resultatServi(servedStats())),
+      stats: () => (++calls <= 2 ? { ok: false, status: 500, error: 'boom' } : resultatServi(servedStats())),
     });
     const host = await open(deps);
 
     expect(rowIds(host)).toHaveLength(ROWS.length);
-    expect(host.querySelector('[data-admin-stat="pending"][data-admin-stat-state="error"]')).not.toBeNull();
+    expect(chip(host, 'pending')?.textContent).not.toContain('12');
+    const sheet = await openStats(host);
+    expect(sheet?.querySelector('[data-admin-stat="average"][data-admin-stat-state="error"]')).not.toBeNull();
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-stat="pending"] [data-admin-retry]'));
+    await mounter.click(sheet?.querySelector<HTMLElement>('[data-admin-stat="average"] [data-admin-retry]') ?? null);
 
-    expect(host.querySelector('[data-admin-stat="pending"]')?.textContent).toContain('12');
+    expect(chip(host, 'pending')?.textContent).toContain('12');
   });
 });
 
@@ -260,7 +301,8 @@ describe('filtres, tri et pagination — dans l’adresse, jamais au-delà de la
     const { deps, paths } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
 
-    typeInto(host.querySelector<HTMLSelectElement>('[data-admin-filter="reportType"]'), 'harassment');
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-filters-more]'));
+    typeInto(document.querySelector<HTMLSelectElement>('[data-admin-filters-sheet] [data-admin-filter="reportType"]'), 'harassment');
     await mounter.settle();
 
     expect(window.location.search).toBe('?reportType=harassment');
@@ -272,7 +314,9 @@ describe('filtres, tri et pagination — dans l’adresse, jamais au-delà de la
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-search]')).toBeNull();
-    expect(host.querySelectorAll('[data-admin-filter]')).toHaveLength(5);
+    expect(host.querySelectorAll('[data-admin-filter]')).toHaveLength(0);
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-filters-more]'));
+    expect(document.querySelectorAll('[data-admin-filters-sheet] [data-admin-filter]')).toHaveLength(4);
   });
 
   test('trier par « Reçu » inverse l’ordre ; trier par « Résolu » passe la clé resolvedAt', async () => {
@@ -296,11 +340,12 @@ describe('filtres, tri et pagination — dans l’adresse, jamais au-delà de la
     expect(window.location.search).toContain('offset=20');
   });
 
-  test('le compteur dit le total servi', async () => {
+  test('le total servi n’est dit qu’une fois, par le pied de liste', async () => {
     const { deps } = scripted({ list: () => page(ROWS, 57, true) });
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('57 signalement(s)');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
   });
 
   test('« tous les signalements de CET élément » : le filtre par identifiant part, se dit, et se retire', async () => {

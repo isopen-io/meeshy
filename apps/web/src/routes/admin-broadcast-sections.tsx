@@ -8,8 +8,9 @@ import { AdminInfoAlone } from '@/components/admin/admin-glyph';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { AdminTabPanel, AdminTabs, useAdminTab } from '@/components/admin/tabs';
 import { EDGE, INK, INK2 } from '@/components/admin/tone';
-import { ProgressBar } from '@/components/progress-bar';
+import { MeeshyMeter } from '@/components/kit/meeshy-meter';
 import { audienceSentence, breakdownBars } from '@/lib/admin/broadcast-audience';
+import { progressPercent } from '@/lib/view/progression';
 import { deliveryProgress, inAppStateOf, recipientsToReach, type InAppState } from '@/lib/admin/broadcast-gestures';
 import { IN_APP_STATE_KEYS, untranslatedNames } from '@/lib/admin/broadcast-summaries';
 import { interpretBroadcastStatus } from '@/lib/admin/interpret/enums';
@@ -220,8 +221,9 @@ export function EmailSection({ language, broadcast, now }: { readonly language: 
       {started ? (
         <>
           <div className="grid gap-2">
-            <ProgressBar
-              progress={deliveryProgress(broadcast)}
+            <MeeshyMeter
+              value={progressPercent(deliveryProgress(broadcast))}
+              total={100}
               label={translateAdmin(language, 'admin.broadcast.email.progress', {
                 done: formatCount(done, language),
                 total: formatCount(broadcast.totalRecipients, language),

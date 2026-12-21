@@ -11,7 +11,6 @@ const f = {
   'admin.conversation.subtitle': 'Message content can only be read with a written reason, from the sheet.',
   'admin.conversation.search': 'Search by title or identifier',
   'admin.conversation.list.caption': 'List of conversations',
-  'admin.conversation.list.count': '{count} conversation(s)',
   'admin.conversation.list.empty': 'No conversation',
   'admin.conversation.list.filteredEmpty': 'No conversation matches these filters',
   'admin.conversation.list.onCommunity': 'Conversations of a single community: remove the filter to see every conversation again.',
@@ -41,9 +40,6 @@ const f = {
   'admin.conversation.stat.members': 'Active members',
   'admin.conversation.stat.messages': 'Messages',
   'admin.conversation.stat.shareLinks': 'Share links',
-  'admin.conversation.stat.agent': 'Agent',
-  'admin.conversation.stat.agent.on': 'On',
-  'admin.conversation.stat.agent.off': 'Off',
   'admin.conversation.badge.agent': 'Agent active',
 
   'admin.conversation.meta.type': 'Type',
@@ -88,7 +84,6 @@ const f = {
   'admin.conversation.members.state.active': 'Active',
   'admin.conversation.members.state.left': 'Left the conversation',
   'admin.conversation.members.roleOf': 'Role of {name}',
-  'admin.conversation.members.remove': 'Remove',
   'admin.conversation.members.removeOf': 'Remove {name} from the conversation',
   'admin.conversation.members.creatorProtected': 'Protected: the creator can be neither demoted nor removed',
   'admin.conversation.members.creatorRefused': 'The conversation creator is protected: they can be neither demoted nor removed.',
@@ -231,7 +226,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Topics',
   'admin.agentPanel.card.topics.hint': 'The themes the agent can start, their patterns and their instructions.',
   'admin.agentPanel.card.reset': 'Resets',
-  'admin.agentPanel.card.reset.hint': 'Erase what the agent learned from a conversation, a member or the whole platform.',
 
   'admin.agentPanel.activity.search': 'Search for a conversation',
   'admin.agentPanel.activity.empty': 'No recent reply from the agent',

@@ -105,7 +105,7 @@ export function useAgentGesture(language: AdminLanguage): AgentGesture {
     clear: () => setError(null),
     run,
     announce: announcer.announce,
-    announcement: <AdminAnnouncement text={announcer.text} />,
+    announcement: <AdminAnnouncement text={announcer.text} tone={announcer.tone} />,
   };
 }
 

@@ -94,6 +94,15 @@ describe('AdminEntityList — lignes, liens, en-têtes', () => {
     expectNoRawIdentifiers(host);
   });
 
+  test('ouvrir une fiche répond au toucher : le lien s’enfonce, la rangée et la carte s’éclairent (#25402)', async () => {
+    const host = await ouvrir();
+    const lien = host.querySelector('[data-admin-row] a');
+    expect(lien?.className.split(' ')).toContain('btn-press-fade');
+    const pressed = 'active:bg-[color-mix(in_srgb,var(--color-ios-ink-3)_8%,transparent)]';
+    expect(host.querySelector('[data-admin-row]')?.className.split(' ')).toContain(pressed);
+    expect(host.querySelector('[data-admin-card]')?.className.split(' ').some((name) => name.startsWith('active:bg-'))).toBe(true);
+  });
+
   test('seule la colonne primaire porte un lien ; les autres cellules sont du contenu', async () => {
     const host = await ouvrir();
     const premiere = host.querySelector('[data-admin-row]');
@@ -232,6 +241,16 @@ describe('AdminEntityList — les états dessinés', () => {
     await click(host.querySelector('[data-admin-retry]'));
     await mounter.settle();
     expect(rows(host)).toHaveLength(2);
+  });
+
+  test('pendant la relecture, « Réessayer » a un effet visible : l’erreur cède au squelette', async () => {
+    let appels = 0;
+    const host = await ouvrir({ handler: () => (++appels === 1 ? { ok: false, status: 500, error: 'boom' } : new Promise(() => undefined)) });
+    expect(host.querySelector<HTMLButtonElement>('[data-admin-retry]')?.className.split(' ')).toContain('btn-press');
+    await click(host.querySelector('[data-admin-retry]'));
+    await mounter.settle();
+    expect(host.querySelector('[data-admin-error]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-skeleton]')).not.toBeNull();
   });
 
   test('un refus 403 se dit comme un refus, pas comme une panne', async () => {

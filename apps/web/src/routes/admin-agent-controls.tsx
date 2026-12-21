@@ -318,7 +318,7 @@ export function AgentConversationControl({
           onAnnounce={onAnnounce ?? announcer.announce}
         />
       </div>
-      {onAnnounce === undefined ? <AdminAnnouncement text={announcer.text} /> : null}
+      {onAnnounce === undefined ? <AdminAnnouncement text={announcer.text} tone={announcer.tone} /> : null}
     </AdminFicheSection>
   );
 }

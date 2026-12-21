@@ -11,6 +11,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { createPublicationKeyring, type PublicationKeyring } from '@/lib/stories/publication-mutation-key';
 import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
+import { useRiseRebound } from '@/routes/studio-rebound';
 
 /**
  * **LA PUBLICATION EN ATTENTE, VISIBLE ET ANNULABLE** (#10316) — hors ligne,
@@ -92,6 +93,7 @@ const BAND = `${STUDIO_PLATE} studio-plaque-rise flex items-center gap-3 rounded
  * kit, posé dans la rangée du socle à côté de la capsule qui porte l'état —
  * jamais une plaque qui ne contiendrait que lui. */
 export function StudioPendingCancel({ lang, pending }: { readonly lang: InterfaceLanguage; readonly pending: Pick<StudioPendingSend, 'awaitingNetwork' | 'sending' | 'cancel'> }) {
+  const rebound = useRiseRebound(pending.awaitingNetwork || pending.sending);
   if (!pending.awaitingNetwork && !pending.sending) return null;
   return (
     <MeeshyGlassButton
@@ -101,9 +103,19 @@ export function StudioPendingCancel({ lang, pending }: { readonly lang: Interfac
       size={44}
       tone="theme"
       kind="destructive"
-      className="btn-press shrink-0"
+      className={`btn-press shrink-0 ${rebound}`}
       data={{ 'data-studio-cancel-send': '', 'data-studio-pending': pending.sending ? 'sending' : 'awaiting' }}
     />
+  );
+}
+
+/** L'état d'une publication armée ou en vol, pour le lecteur d'écran : la
+ * capsule Publier le peint, elle n'est pas une région vivante. */
+export function StudioPendingStatus({ pending, label }: { readonly pending: Pick<StudioPendingSend, 'awaitingNetwork' | 'sending'>; readonly label: string }) {
+  return (
+    <p className="sr-only" role="status" data-studio-pending-status>
+      {pending.awaitingNetwork || pending.sending ? label : ''}
+    </p>
   );
 }
 
