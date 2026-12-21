@@ -100,7 +100,7 @@ const sourcesOfTree = () =>
  * 10 sur l’arbre fusionné avec dev.
  * Fusion de dev dans la passe du studio (#25401) : 642 et 10 remesurés sur l’arbre fusionné.
  */
-const PLAFOND = { mute: 642, durations: 10 } as const;
+const PLAFOND = { mute: 634, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
