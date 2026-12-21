@@ -9,8 +9,11 @@ import {
   SEARCH_BAR_TOP_ZONE,
   initialSearchBarScroll,
   nextSearchBarScroll,
+  SEARCH_REST_SHARE,
+  searchBarExpanded,
   searchBarHidden,
   searchCommunitiesShown,
+  searchPlateShare,
   useSearchBarScrolledAway,
   type SearchBarScrollState,
 } from './search-bar-reveal';
@@ -69,6 +72,35 @@ describe('searchBarHidden — la recherche en cours tient la barre', () => {
     expect(searchBarHidden({ scrolledAway: false, focused: false, query: '' })).toBe(false);
     expect(searchBarHidden({ scrolledAway: true, focused: true, query: '' })).toBe(false);
     expect(searchBarHidden({ scrolledAway: true, focused: false, query: 'a' })).toBe(false);
+  });
+});
+
+describe('searchBarExpanded — au repos la barre est compacte, elle ne grandit qu’au focus (#25393)', () => {
+  test('au repos, champ vide : compacte', () => {
+    expect(searchBarExpanded({ focused: false, query: '' })).toBe(false);
+  });
+
+  test('au focus : agrandie', () => {
+    expect(searchBarExpanded({ focused: true, query: '' })).toBe(true);
+  });
+
+  test('une requête qui filtre la liste la tient agrandie, même sans focus', () => {
+    expect(searchBarExpanded({ focused: false, query: 'ami' })).toBe(true);
+  });
+});
+
+describe('searchPlateShare — la plaque au repos occupe AU PLUS la moitié de la largeur (#25393)', () => {
+  test('au repos, au plus la moitié', () => {
+    expect(SEARCH_REST_SHARE).toBeLessThanOrEqual(0.5);
+    expect(searchPlateShare(false)).toBe(SEARCH_REST_SHARE);
+  });
+
+  test('agrandie, toute la largeur', () => {
+    expect(searchPlateShare(true)).toBe(1);
+  });
+
+  test('le rapport repos / agrandie est d’au plus un demi', () => {
+    expect(searchPlateShare(false) / searchPlateShare(true)).toBeLessThanOrEqual(0.5);
   });
 });
 
