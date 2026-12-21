@@ -54,7 +54,6 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.message.meeshyComposerGlass
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMotion
-import me.meeshy.ui.theme.MeeshyMotionRecipe
 import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -92,10 +91,7 @@ public fun ComposerHoldCapsule(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val anchor = remember { ComposerHoldCapsuleLaw.onScreen(ComposerHoldCapsuleLaw.anchor(hold), rtl) }
     val stretch = remember { Animatable(if (reduceMotion) 1f else STRETCH_FROM) }
-    LaunchedEffect(Unit) {
-        val morph = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Morph, reduce = false)
-        stretch.animateTo(1f, MeeshyMotion.springFor(requireNotNull(morph.response), requireNotNull(morph.damping)))
-    }
+    LaunchedEffect(Unit) { stretch.animateTo(1f, MeeshyMotion.spec(MeeshyMotionToken.Morph)) }
     Box(
         modifier = modifier
             .fillMaxSize()
