@@ -15,7 +15,6 @@ const f = {
   'admin.posts.tab.REEL': 'Reels',
   'admin.posts.tab.STATUS': 'Estados',
   'admin.posts.search': 'Buscar no texto',
-  'admin.posts.count': 'Resultados: {count}',
   'admin.posts.filter.visibility': 'Visibilidade',
   'admin.posts.filter.deleted': 'Remoção',
   'admin.posts.filter.deleted.no': 'Não removidas',

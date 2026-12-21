@@ -224,6 +224,13 @@ describe('chaque geste du registre se dit (#25402)', () => {
     expect(said).toEqual(['Pack remis au dépôt']);
   });
 
+  test('un registre vide se dit dans l’état vide du kit (#25446)', async () => {
+    const { deps } = gateway(() => ({ ok: true, data: [] }));
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-admin-empty]') !== null);
+    expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Aucun pack au registre.');
+  });
+
   test('un registre illisible rend l’état d’erreur du kit et son « Réessayer »', async () => {
     const { calls, deps } = gateway(() => ({ ok: false, status: 500, error: 'panne' }));
     const host = await mount(deps);
