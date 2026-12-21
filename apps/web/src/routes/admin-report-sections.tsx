@@ -199,9 +199,8 @@ export function HandlingSection({ language, report }: { readonly language: Admin
 }
 
 /**
- * L'action à consigner avec « Résoudre » — choisie AVANT le geste, donc offerte
- * sur la carte « Traitement » elle-même (la décision ne se cache pas dans une
- * modale) tant que le dossier est ouvert.
+ * L'action à consigner avec « Résoudre » — choisie dans la feuille de
+ * confirmation de « Résoudre », au plus près du geste qu'elle qualifie (#25402).
  */
 export function ReportActionChoice({
   language,

@@ -74,6 +74,8 @@ const f = {
   'admin.kit.refused.permission': 'No tienes derecho a realizar esta acción.',
   'admin.kit.refused.invalid': 'La acción fue rechazada: la información no es válida.',
   'admin.kit.close': 'Cerrar',
+  'admin.kit.more': 'Más acciones',
+  'admin.kit.copiedShort': 'Copiado',
   'admin.kit.summary.open': 'Abrir',
   'admin.kit.summary.openNamed': 'Abrir {title}',
   'admin.kit.sort.label': 'Ordenar por',

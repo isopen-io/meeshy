@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 
+import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
 import { AdminGlyph, type AdminGlyphName } from '@/components/admin/admin-glyph';
 import { interpretReportAction } from '@/lib/admin/interpret/enums';
 import { reportGestures, type ReportGesture } from '@/lib/admin/report-model';
@@ -21,6 +23,8 @@ import {
 } from '@/lib/api/admin-reports';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
+
+import { ReportActionChoice } from './admin-report-sections';
 
 /**
  * **LES SIX GESTES D'UN SIGNALEMENT** (#8876, #6726) — prendre en charge,
@@ -48,42 +52,6 @@ type Sheet = 'resolve' | 'reject' | 'dismiss' | 'reopen' | 'delete';
  */
 const QUEUE_KEYS = [ADMIN_REPORTS_LISTS_KEY, ADMIN_REPORTS_STATS_KEY, ADMIN_REPORTS_SIBLINGS_KEY, ['admin', 'dash']] as const;
 
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-
-function GestureButton({
-  anchor,
-  label,
-  glyph,
-  variant,
-  disabled,
-  onClick,
-}: {
-  readonly anchor: ReportGesture;
-  readonly label: string;
-  readonly glyph: AdminGlyphName;
-  readonly variant: 'primary' | 'secondary' | 'danger';
-  readonly disabled: boolean;
-  readonly onClick: () => void;
-}) {
-  const primary = variant === 'primary';
-  const style = primary
-    ? { backgroundColor: 'var(--color-ios-brand)', border: '1px solid transparent' }
-    : { backgroundColor: 'var(--color-ios-surface)', color: variant === 'danger' ? 'var(--color-danger)' : 'var(--color-ios-ink)', border: '1px solid var(--color-edge)' };
-  return (
-    <button
-      type="button"
-      data-admin-action={anchor}
-      disabled={disabled}
-      onClick={onClick}
-      className={`inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${primary ? 'text-ios-on-brand' : ''} ${FOCUS}`}
-      style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...style }}
-    >
-      <AdminGlyph name={glyph} size={16} />
-      {label}
-    </button>
-  );
-}
-
 const GLYPH: Readonly<Record<ReportGesture, AdminGlyphName>> = {
   assign: 'userMinus',
   resolve: 'checkCircle',
@@ -91,15 +59,6 @@ const GLYPH: Readonly<Record<ReportGesture, AdminGlyphName>> = {
   dismiss: 'prohibit',
   reopen: 'arrowClockwise',
   delete: 'trash',
-};
-
-const VARIANT: Readonly<Record<ReportGesture, 'primary' | 'secondary' | 'danger'>> = {
-  assign: 'primary',
-  resolve: 'primary',
-  reject: 'secondary',
-  dismiss: 'secondary',
-  reopen: 'primary',
-  delete: 'danger',
 };
 
 /** Le changement immédiat que le geste annonce sur la fiche en cache — relu depuis le serveur juste après. */
@@ -118,6 +77,7 @@ export function ReportGestures({
   deps,
   viewerId,
   actionChoice,
+  onActionChoice,
   online,
   announce,
   onDeleted,
@@ -127,6 +87,7 @@ export function ReportGestures({
   readonly deps: AdminDeps;
   readonly viewerId: string | null;
   readonly actionChoice: string;
+  readonly onActionChoice: (action: string) => void;
   readonly online: boolean;
   readonly announce: (message: string, tone?: AnnouncementTone) => void;
   readonly onDeleted: () => void;
@@ -215,7 +176,9 @@ export function ReportGestures({
                 ...withNotes(notes),
               });
             }}
-          />
+          >
+            <ReportActionChoice language={language} actionChoice={actionChoice} onActionChoice={onActionChoice} />
+          </AdminConfirmSheet>
         );
       case 'reject':
         return (
@@ -275,22 +238,30 @@ export function ReportGestures({
     }
   };
 
-  const offered = reportGestures(report, viewerId);
+  const offered = reportGestures(report, viewerId, { withActBar: true });
+  const nominal = offered.find((gesture) => gesture === 'assign') ?? offered.find((gesture) => gesture === 'resolve') ?? null;
   const press = (gesture: ReportGesture) => (gesture === 'assign' ? assign() : open(gesture));
+  const label = (gesture: ReportGesture) => translateAdmin(language, `admin.moderation.gesture.${gesture}`);
+  const rare: readonly AdminOverflowItem[] = offered
+    .filter((gesture) => gesture !== nominal)
+    .map((gesture) => ({
+      id: gesture,
+      label: label(gesture),
+      glyph: GLYPH[gesture],
+      ...(gesture === 'delete' ? { tone: 'danger' as const } : {}),
+      data: { 'data-admin-action': gesture },
+      onSelect: () => press(gesture),
+    }));
 
   return (
     <>
-      {offered.map((gesture) => (
-        <GestureButton
-          key={gesture}
-          anchor={gesture}
-          label={translateAdmin(language, `admin.moderation.gesture.${gesture}`)}
-          glyph={GLYPH[gesture]}
-          variant={VARIANT[gesture]}
-          disabled={!online || running}
-          onClick={() => press(gesture)}
-        />
-      ))}
+      {nominal === null ? null : (
+        <AdminButton tone="primary" busy={running} disabled={!online} data={{ 'data-admin-action': nominal }} onClick={() => press(nominal)}>
+          <AdminGlyph name={GLYPH[nominal]} size={16} />
+          {label(nominal)}
+        </AdminButton>
+      )}
+      <AdminOverflowMenu language={language} label={t('admin.kit.more')} items={rare} disabled={!online || running} />
       {sheet === null ? null : sheetFor(sheet)}
     </>
   );

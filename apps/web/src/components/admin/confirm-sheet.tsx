@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { Sheet } from '@/components/sheet';
 import { useAdminMotive } from '@/lib/admin/use-admin-motive';
@@ -65,6 +65,7 @@ export function AdminConfirmSheet({
   error,
   onConfirm,
   onCancel,
+  children,
 }: {
   readonly language: AdminLanguage;
   readonly title: string;
@@ -86,6 +87,7 @@ export function AdminConfirmSheet({
   readonly error?: string | null;
   readonly onConfirm: (motive: string | null) => void;
   readonly onCancel: () => void;
+  readonly children?: ReactNode;
 }) {
   const rank = useAdminMotive(language);
   const isNote = requested?.kind === 'note';
@@ -148,6 +150,8 @@ export function AdminConfirmSheet({
             ) : null}
           </div>
         </div>
+
+        {children}
 
         {motive === undefined ? null : (
           <label htmlFor={motiveId} className="grid gap-1">

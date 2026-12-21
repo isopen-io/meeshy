@@ -49,7 +49,6 @@ import {
   ActionsSection,
   HandlingSection,
   ReasonSection,
-  ReportActionChoice,
   ReportMeta,
   ReportedSection,
   SiblingsSection,
@@ -156,7 +155,6 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
   const reporterName = reportPersonName(reportReporterOf(report, language), language);
   const received = adminMomentOf(report.createdAt, clock, language);
   const turnaround = reportTurnaround(report, clock);
-  const open = report.status === 'pending' || report.status === 'under_review';
   const actionChoice = choice ?? (isAction(report.actionTaken) ? report.actionTaken : 'none');
   const onEntity = siblings.data?.total;
   const actionLinks = reportActionLinks(report, language).filter((link) => link.target.kind === 'entity' && reach.opens(sectionOfEntity(link.target.entity))).length;
@@ -243,6 +241,7 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
                   deps={deps}
                   viewerId={viewerId}
                   actionChoice={actionChoice}
+                  onActionChoice={setChoice}
                   online={online}
                   announce={announcer.announce}
                   onDeleted={() => navigate(href(reach.space === 'adm' ? 'admReports' : 'adminReports'))}
@@ -273,9 +272,7 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
                   state={cardState(section)}
                   {...(section === 'siblings' ? { onRetry: () => void siblings.refetch() } : {})}
                   onOpen={() => sections.open(section)}
-                >
-                  {section === 'handling' && open ? <ReportActionChoice language={language} actionChoice={actionChoice} onActionChoice={setChoice} /> : null}
-                </AdminSummaryCard>
+                />
               );
             })}
           </AdminSummaryGrid>

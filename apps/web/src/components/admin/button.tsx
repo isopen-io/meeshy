@@ -48,6 +48,7 @@ export function AdminButton({
   busy = false,
   wrap = false,
   label,
+  popup,
   onClick,
   data,
   children,
@@ -64,6 +65,7 @@ export function AdminButton({
   readonly wrap?: boolean;
   /** Le nom accessible quand le texte visible ne le dit pas assez. */
   readonly label?: string;
+  readonly popup?: 'dialog';
   readonly onClick?: () => void;
   readonly data?: Readonly<Record<`data-${string}`, string>>;
   readonly children: ReactNode;
@@ -77,6 +79,7 @@ export function AdminButton({
       disabled={inactive}
       aria-busy={busy}
       {...(label === undefined ? {} : { 'aria-label': label })}
+      {...(popup === undefined ? {} : { 'aria-haspopup': popup })}
       {...(onClick === undefined ? {} : { onClick })}
       className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold', busy ? 'cursor-progress' : 'disabled:cursor-not-allowed', disabled && !busy ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
       style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? { whiteSpace: 'normal' } : {}) }}

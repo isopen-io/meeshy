@@ -267,10 +267,10 @@ describe('la fiche en cartes — chaque bloc se résume, et s’ouvre en modale'
     expectNoRawIdentifiers(host);
   });
 
-  test('l’action à consigner se choisit SUR la carte « Traitement » tant que le dossier est ouvert', async () => {
+  test('l’action à consigner ne se choisit plus sur la carte « Traitement » : elle vit dans la feuille de « Résoudre »', async () => {
     const host = await open(scripted(served()).deps);
 
-    expect(host.querySelector('[data-admin-summary="handling"] [data-admin-action-choice]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-summary="handling"] [data-admin-action-choice]')).toBeNull();
   });
 
   test('un dossier résolu : la carte dit le modérateur, l’action et l’étape de clôture', async () => {
