@@ -502,6 +502,25 @@ describe('VerifyEmailFlow — ne dit rien deux fois (épure #17666)', () => {
   });
 });
 
+describe('VerifyEmailFlow — sans adresse, en session (#25453)', () => {
+  const sessionAvant = sessionStore.getState().session;
+
+  beforeAll(() => {
+    act(() => sessionStore.getState().establish({ user: { id: 'u-ada', username: 'ada', displayName: 'Ada' }, token: 'jwt', sessionToken: 'sess', expiresIn: 3_600 }));
+  });
+
+  afterAll(() => {
+    act(() => sessionStore.setState({ session: sessionAvant }));
+  });
+
+  test('le chevron rend la liste, aucune connexion par e-mail n’est offerte', () => {
+    const { clock, now } = fakeClock();
+    const el = mount(null, { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
+    expect(el.querySelector('a[data-verify-enter-address]')).toBeNull();
+    expect(el.querySelector('a[data-auth-back]')).not.toBeNull();
+  });
+});
+
 describe('VerifyEmailFlow — une sortie, et des boutons qui répondent au doigt (#25365)', () => {
   test('sans adresse : aucun « Retour à la connexion » ne double le chevron de l’en-tête', () => {
     const { clock, now } = fakeClock();
@@ -518,18 +537,6 @@ describe('VerifyEmailFlow — une sortie, et des boutons qui répondent au doigt
     expect(action?.getAttribute('href')).toBe('/auth/magic-link');
     expect(action?.className).toContain('w-full');
     expect(action?.hasAttribute('data-auth-back')).toBe(false);
-  });
-
-  test('sans adresse, en session : le chevron rend la liste, aucune connexion par e-mail n’est offerte (#25453)', () => {
-    const { clock, now } = fakeClock();
-    act(() => sessionStore.getState().establish({ user: { id: 'u-ada', username: 'ada', displayName: 'Ada' }, token: 'jwt', sessionToken: 'sess', expiresIn: 3_600 }));
-    try {
-      const el = mount(null, { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
-      expect(el.querySelector('a[data-verify-enter-address]')).toBeNull();
-      expect(el.querySelector('a[data-auth-back]')).not.toBeNull();
-    } finally {
-      act(() => sessionStore.getState().clearSession());
-    }
   });
 
   test('« Renvoyer le code » s’estompe sous le doigt', () => {
