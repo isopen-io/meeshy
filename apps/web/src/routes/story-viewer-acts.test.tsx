@@ -363,18 +363,45 @@ describe('/story/:id — un contenu refusé n’a qu’une sortie', () => {
   });
 });
 
-describe('/story/st-amie-2 — « Réagir » suit la réaction réelle du lecteur', () => {
-  test('une story servie avec une réaction 😂 du lecteur rend « Réagir » enfoncé', async () => {
+describe('/story/st-amie-2 — « Réagir » n’est enfoncé que si son tap le relâche (#21853)', () => {
+  const withMine = async (mine: readonly string[], run: () => Promise<void>): Promise<void> => {
     const served = STORY_FEED.find((story) => story.id === 'st-amie-2');
     const before = served?.currentUserReactions;
-    Reflect.set(served ?? {}, 'currentUserReactions', ['😂']);
+    const count = served?.reactionCount;
+    Reflect.set(served ?? {}, 'currentUserReactions', [...mine]);
+    Reflect.set(served ?? {}, 'reactionCount', mine.length);
     try {
+      await run();
+    } finally {
+      Reflect.set(served ?? {}, 'currentUserReactions', before);
+      Reflect.set(served ?? {}, 'reactionCount', count);
+    }
+  };
+  const shownCount = (react: Element): string => react.querySelector('[data-viewer-count]')?.textContent ?? '';
+
+  test('une réaction 😂 du lecteur garde le cœur relâché : son tap AJOUTE ❤️, qui l’enfonce et compte', async () => {
+    await withMine(['😂'], async () => {
+      const host = await mountAt('/story/st-amie-2');
+      const react = await waitFor(host, '[data-story-action="react"]');
+      expect(react.getAttribute('aria-pressed')).toBe('false');
+      expect(shownCount(react)).toBe('1');
+      await act(async () => (react as HTMLButtonElement).click());
+      await tick();
+      const after = host.querySelector('[data-story-action="react"]');
+      expect(after?.getAttribute('aria-pressed')).toBe('true');
+      expect(shownCount(after as Element)).toBe('2');
+    });
+  });
+
+  test('un ❤️ du lecteur enfonce le cœur : son tap le retire, et le compte descend', async () => {
+    await withMine(['❤️'], async () => {
       const host = await mountAt('/story/st-amie-2');
       const react = await waitFor(host, '[data-story-action="react"]');
       expect(react.getAttribute('aria-pressed')).toBe('true');
-    } finally {
-      Reflect.set(served ?? {}, 'currentUserReactions', before);
-    }
+      await act(async () => (react as HTMLButtonElement).click());
+      await tick();
+      expect(host.querySelector('[data-story-action="react"]')?.getAttribute('aria-pressed')).toBe('false');
+    });
   });
 });
 
