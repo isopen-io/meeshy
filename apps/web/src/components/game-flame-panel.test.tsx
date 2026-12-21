@@ -8,7 +8,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { GameFlamePanel } from './game-flame-panel';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/me/progression' });
@@ -76,7 +76,7 @@ describe('les gels', () => {
 
   test('trésor vide : le bouton se tait et dit combien il manque', () => {
     const html = renderToStaticMarkup(<GameFlamePanel {...props({ balance: 0 })} />);
-    expect(html).toMatch(/data-game-freeze-buy=""[^>]*disabled/);
+    expect(html).toMatch(/aria-disabled="true"[^>]*data-game-freeze-buy=""/);
     expect(text(html)).toContain('Tu as Aucune Meesh');
     expect(text(html)).toContain('Il manque 1 Meesh');
   });
@@ -90,13 +90,12 @@ describe('les gels', () => {
 
   test('hors ligne : le bouton se tait', () => {
     const html = renderToStaticMarkup(<GameFlamePanel {...props({}, { online: false })} />);
-    expect(html).toMatch(/data-game-freeze-buy=""[^>]*disabled/);
+    expect(html).toMatch(/aria-disabled="true"[^>]*data-game-freeze-buy=""/);
   });
 
   test('en cours d’achat : occupé', () => {
     const html = renderToStaticMarkup(<GameFlamePanel {...props({}, { buyingFreeze: true })} />);
-    expect(html).toMatch(/data-game-freeze-buy=""[^>]*disabled/);
-    expect(html).toContain('aria-busy="true"');
+    expect(html).toMatch(/aria-busy="true"[^>]*data-game-freeze-buy=""/);
   });
 
   test('l’échec se lit', () => {
@@ -237,7 +236,7 @@ describe('la Flamme en veille (#20509)', () => {
   });
 
   test('hors ligne, l’annonce attend ; en vol, elle dit qu’elle travaille', () => {
-    expect(renderToStaticMarkup(<GameFlamePanel {...props({}, { online: false })} />)).toMatch(/data-game-flame-pause="" disabled=""/);
+    expect(renderToStaticMarkup(<GameFlamePanel {...props({}, { online: false })} />)).toMatch(/aria-disabled="true"[^>]*data-game-flame-pause=""/);
     expect(renderToStaticMarkup(<GameFlamePanel {...props({}, { pausing: true })} />)).toContain('aria-busy="true"');
   });
 
@@ -316,5 +315,23 @@ describe('l’objectif de Flamme (#20521)', () => {
     const html = renderToStaticMarkup(<GameFlamePanel {...props(firstDay, { errors: { goal: 'Cet objectif ne se propose pas aujourd’hui.' } })} />);
     expect(html).toContain('role="alert"');
     expect(text(html)).toContain('Cet objectif ne se propose pas aujourd’hui.');
+  });
+});
+
+describe('les gestes de la Flamme sont des boutons de verre du kit (#25400)', () => {
+  test('acheter un gel, annoncer une pause, rallumer : un bouton de verre du kit à la teinte chaude', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<GameFlamePanel {...props()} />) + renderToStaticMarkup(<GameFlamePanel {...props({ ...out, balance: 5 })} />);
+    for (const marker of ['data-game-freeze-buy', 'data-game-flame-pause', 'data-game-relight']) {
+      const button = host.querySelector(`[${marker}]`);
+      expect({ marker, kit: button?.getAttribute('data-kit-button'), kind: button?.getAttribute('data-kind') }).toEqual({ marker, kit: '', kind: 'glass' });
+    }
+  });
+
+  test('un gel de plus : le compteur des gels rebondit', async () => {
+    const host = await mount(<GameFlamePanel {...props({ freezes: 0 })} />);
+    expect(host.querySelector('[data-game-freezes][data-game-pop]')).toBeNull();
+    await rerender(host, <GameFlamePanel {...props({ freezes: 1 })} />);
+    expect(host.querySelector('[data-game-freezes][data-game-pop]')).not.toBeNull();
   });
 });

@@ -12,6 +12,8 @@ import { freezeDetail } from '@/lib/view/game-detail';
 
 import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_ON_WARM, GAME_WARM, GameCard } from './game-surface';
 import { GameSpendLine, GameTouch } from './game-touch';
+import { gamePopAttributes, useGameRise } from './game-pop';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * LA FLAMME : GELS ET RALLUMAGE (#9383) — ce qu'on fait de ses Meeshes pour la
@@ -68,21 +70,8 @@ export type GameFlamePanelProps = {
 
 const PAUSE_DAYS: readonly number[] = Array.from({ length: FLAME_PAUSE_MAX_DAYS - FLAME_PAUSE_MIN_DAYS + 1 }, (_, index) => FLAME_PAUSE_MIN_DAYS + index);
 
-function ActionButton({ marker, busy, disabled, onClick, children }: { readonly marker: string; readonly busy: boolean; readonly disabled: boolean; readonly onClick: () => void; readonly children: React.ReactNode }) {
-  const attributes = { [marker]: '' };
-  return (
-    <button
-      type="button"
-      {...attributes}
-      disabled={disabled || busy}
-      aria-busy={busy}
-      onClick={onClick}
-      className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-      style={{ minHeight: 44, backgroundColor: GAME_WARM, color: GAME_ON_WARM }}
-    >
-      {children}
-    </button>
-  );
+function ActionButton({ marker, busy, disabled, onClick, title }: { readonly marker: `data-${string}`; readonly busy: boolean; readonly disabled: boolean; readonly onClick: () => void; readonly title: string }) {
+  return <MeeshyButton kind="glass" tint={GAME_WARM} title={title} isPending={busy} disabled={disabled} onPress={onClick} data={{ [marker]: '' }} />;
 }
 
 function PauseChooser({ online, pausing, onPause, error }: { readonly online: boolean; readonly pausing: boolean; readonly onPause: (days: number) => void; readonly error: string | undefined }) {
@@ -108,9 +97,7 @@ function PauseChooser({ online, pausing, onPause, error }: { readonly online: bo
           </button>
         ))}
       </div>
-      <ActionButton marker="data-game-flame-pause" busy={pausing} disabled={!online} onClick={() => onPause(days)}>
-        {flamePauseAction(days)}
-      </ActionButton>
+      <ActionButton marker="data-game-flame-pause" busy={pausing} disabled={!online} onClick={() => onPause(days)} title={flamePauseAction(days)} />
       <Alert message={error} />
     </>
   );
@@ -213,6 +200,7 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
   const pause = readFlamePause(flame.pause);
   const nextPauseFrom = readNextPauseFrom(flame.nextPauseFrom);
   const burning = flame.status === 'lit' || flame.status === 'at-risk' || flame.status === 'covered';
+  const freezePop = useGameRise(flame.freezes);
 
   return (
     <GameCard id="game-flame-panel" labelledBy="game-flame-panel-title">
@@ -228,7 +216,9 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
 
       {/* Les gels se touchent : ce qu'est un gel, ce qu'il coûte (#9563). */}
       <GameTouch detail={freezeDetail(flame)} className="flex items-center self-start rounded-chip text-body font-semibold" style={{ minHeight: 44, color: GAME_INK }}>
-        {gameText('game.flame_panel.freezes', { held: formatCount(flame.freezes), max: formatCount(flame.maxFreezes) })}
+        <span key={freezePop} data-game-freezes="" {...gamePopAttributes(freezePop)}>
+          {gameText('game.flame_panel.freezes', { held: formatCount(flame.freezes), max: formatCount(flame.maxFreezes) })}
+        </span>
       </GameTouch>
       {full ? (
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
@@ -237,9 +227,7 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
       ) : (
         <>
           <GameSpendLine concept="flame" held={held} cost={flame.freezePrice} format={meeshCount} missing={{ fact: 'spend_missing', line: (missing) => gameText('game.spend.missing.freeze', { missing }) }} />
-          <ActionButton marker="data-game-freeze-buy" busy={buyingFreeze} disabled={!online || !freeze.affordable} onClick={onBuyFreeze}>
-            {gameText('game.flame_panel.freeze_buy', { price: meeshCount(flame.freezePrice) })}
-          </ActionButton>
+          <ActionButton marker="data-game-freeze-buy" busy={buyingFreeze} disabled={!online || !freeze.affordable} onClick={onBuyFreeze} title={gameText('game.flame_panel.freeze_buy', { price: meeshCount(flame.freezePrice) })} />
         </>
       )}
       <Alert message={errors?.freeze} />
@@ -267,9 +255,7 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
             {gameText('game.flame_panel.relight_intro')}
           </p>
           <GameSpendLine concept="flame" held={held} cost={flame.relightPrice} format={meeshCount} missing={{ fact: 'spend_missing', line: (missing) => gameText('game.spend.missing.relight', { missing }) }} />
-          <ActionButton marker="data-game-relight" busy={relighting} disabled={!online || cannotPayRelight} onClick={onRelight}>
-            {gameText('game.flame_panel.relight', { price: meeshCount(flame.relightPrice) })}
-          </ActionButton>
+          <ActionButton marker="data-game-relight" busy={relighting} disabled={!online || cannotPayRelight} onClick={onRelight} title={gameText('game.flame_panel.relight', { price: meeshCount(flame.relightPrice) })} />
           <Alert message={errors?.relight} />
         </>
       ) : null}

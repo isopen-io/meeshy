@@ -17,3 +17,14 @@ export function useGamePop(reached: boolean): number {
 
 export const gamePopAttributes = (count: number): Readonly<Record<'data-game-pop', string>> | Record<string, never> =>
   count === 0 ? {} : { 'data-game-pop': String(count) };
+
+/** Le même rebond quand un compteur MONTE (un gel de plus) ; une baisse ne rebondit pas. */
+export function useGameRise(value: number): number {
+  const was = useRef(value);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (value > was.current) setCount((current) => current + 1);
+    was.current = value;
+  }, [value]);
+  return count;
+}
