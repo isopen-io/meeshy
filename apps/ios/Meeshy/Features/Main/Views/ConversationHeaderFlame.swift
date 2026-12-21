@@ -755,7 +755,7 @@ struct ConversationActAdvancePill: View {
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .meeshyGlass(in: Capsule())
+                        .meeshyGlass(in: Capsule(), tone: .theme)
                         .fixedSize()
                         .accessibilityIdentifier("conversation.act.advance")
                         .meeshyTransition(.opacity.combined(with: .scale(scale: 0.9)))

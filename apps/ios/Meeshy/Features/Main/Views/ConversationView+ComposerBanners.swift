@@ -117,7 +117,7 @@ extension ConversationView {
             MeeshyGlassButton(
                 systemImage: "xmark",
                 label: String(localized: "conversation.view.composer.cancel_reply", defaultValue: "Annuler la réponse", bundle: .main),
-                size: .s32
+                size: .s32, tone: .theme
             ) {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     ReplyContextCleaner(conversationId: viewModel.conversationId)
@@ -173,7 +173,7 @@ extension ConversationView {
             MeeshyGlassButton(
                 systemImage: "xmark",
                 label: String(localized: "conversation.view.composer.cancel_edit", defaultValue: "Annuler la modification", bundle: .main),
-                size: .s32
+                size: .s32, tone: .theme
             ) {
                 cancelEdit()
             }
@@ -496,7 +496,7 @@ extension ConversationView {
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.md + 2)
         .padding(.horizontal, MeeshySpacing.lg)
-        .background { Color.clear.meeshyGlass(in: Rectangle()).ignoresSafeArea(edges: .bottom) }
+        .background { Color.clear.meeshyGlass(in: Rectangle(), tone: .theme).ignoresSafeArea(edges: .bottom) }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("conversation.composer.minorGlobal")
     }
@@ -513,7 +513,7 @@ extension ConversationView {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.md + 2)
-        .background { Color.clear.meeshyGlass(in: Rectangle()).ignoresSafeArea(edges: .bottom) }
+        .background { Color.clear.meeshyGlass(in: Rectangle(), tone: .theme).ignoresSafeArea(edges: .bottom) }
     }
 
     // MARK: - Blocked Conversation Composer Zone
@@ -548,6 +548,6 @@ extension ConversationView {
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.lg)
         .padding(.horizontal, MeeshySpacing.xxl)
-        .background { Color.clear.meeshyGlass(in: Rectangle()).ignoresSafeArea(edges: .bottom) }
+        .background { Color.clear.meeshyGlass(in: Rectangle(), tone: .theme).ignoresSafeArea(edges: .bottom) }
     }
 }

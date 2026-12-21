@@ -31,7 +31,7 @@ struct MessageDaySeparator: View, Equatable {
                     Capsule()
                         .strokeBorder(Color(hex: accentHex).opacity(isDark ? MeeshyOpacity.medium : MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline)
                 )
-                .meeshyGlass(in: Capsule())
+                .meeshyGlass(in: Capsule(), tone: .theme)
                 .accessibilityLabel(label)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)

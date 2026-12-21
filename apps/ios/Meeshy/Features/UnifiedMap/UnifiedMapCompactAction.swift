@@ -54,7 +54,7 @@ private struct UnifiedMapCompactActionStyle: ButtonStyle {
 
     @ViewBuilder
     private func disc(isPressed: Bool) -> some View {
-        let face = MeeshyGlassButtonFace(systemImage: systemImage, size: UnifiedMapSizing.actionDisc, glyphTint: tint,
+        let face = MeeshyGlassButtonFace(systemImage: systemImage, size: UnifiedMapSizing.actionDisc, tone: .theme, glyphTint: tint,
                                          isPressed: isPressed)
         if let badge, !badge.isEmpty {
             face.glassBadge { MeeshyBadge(.label(badge), kind: .accent, size: .s18) }

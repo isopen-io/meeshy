@@ -184,7 +184,7 @@ extension ConversationView {
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tint: Color(hex: accentColor).opacity(MeeshyOpacity.light))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme, tint: Color(hex: accentColor).opacity(MeeshyOpacity.light))
         .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 4, y: 2)
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.top, MeeshySpacing.xs)
@@ -210,7 +210,7 @@ extension ConversationView {
         .foregroundColor(theme.textSecondary)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.xsPlus)
-        .meeshyGlass(in: Capsule())
+        .meeshyGlass(in: Capsule(), tone: .theme)
         .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 3, y: 1)
         .padding(.top, MeeshySpacing.xsPlus)
     }

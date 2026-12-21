@@ -94,7 +94,7 @@ struct UnifiedMapZoneSheet: View {
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapPublicationCopy.zoneClose,
-                              size: UnifiedMapSizing.chromeButton, action: onClose)
+                              size: UnifiedMapSizing.chromeButton, tone: .theme, action: onClose)
         }
     }
 

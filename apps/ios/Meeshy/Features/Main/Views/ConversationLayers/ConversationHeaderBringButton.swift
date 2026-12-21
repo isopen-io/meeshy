@@ -86,7 +86,7 @@ struct ConversationHeaderBringButton: View {
                 .foregroundStyle(ringing ? Color.white : MeeshyColors.error)
         }
         .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-        .meeshyGlass(in: Circle(), tint: MeeshyColors.error.opacity(0.4), isInteractive: true)
+        .meeshyGlass(in: Circle(), tone: .theme, tint: MeeshyColors.error.opacity(0.4), isInteractive: true)
         .opacity(state == .exhausted ? 0.55 : 1)
         .overlay(alignment: .topTrailing) { lastBadge }
     }

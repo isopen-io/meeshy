@@ -47,7 +47,7 @@ struct ComposerMinimizedButton: View {
     /// sémantique de l'enregistrement. Une FACE, jamais un `MeeshyGlassButton`
     /// imbriqué dans le bouton qui porte aussi la légende.
     private var voiceDisc: some View {
-        MeeshyGlassButtonFace(systemImage: "mic.fill", size: .s44, tint: MeeshyColors.error)
+        MeeshyGlassButtonFace(systemImage: "mic.fill", size: .s44, tone: .theme, tint: MeeshyColors.error)
     }
 
     private var writeDisc: some View {
