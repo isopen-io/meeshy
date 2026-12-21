@@ -434,6 +434,11 @@ final class MessageMenuContextMakeTests: XCTestCase {
         XCTAssertFalse(ctx.canForward)
         XCTAssertFalse(ctx.sendsInMeeshy, "aucun destinataire Meeshy n'est offert en E2EE")
         XCTAssertEqual(actionItems(ctx).contains(.forward), ctx.exits.offers(.share), "« Envoyer » n'est que la sortie hors de Meeshy")
+        XCTAssertEqual(
+            MessagePieceMenu.actions(MessagePieceMenu.Context(isProtected: false, menu: ctx)).contains(.forwardPiece),
+            ctx.exits.offers(.share),
+            "la pièce ne s'envoie que hors de Meeshy"
+        )
     }
 
     func test_make_aPlainMessage_forwards() {
