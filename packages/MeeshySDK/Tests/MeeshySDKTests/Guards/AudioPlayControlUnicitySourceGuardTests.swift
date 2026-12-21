@@ -18,6 +18,7 @@ final class AudioPlayControlUnicitySourceGuardTests: XCTestCase {
         "packages/MeeshySDK/Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift": "l'atome du kit lui-même",
         "packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyWavePlayerRecipe.swift": "K35, lecteur de voix du profil (planche du profil)",
         "packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyWaveTransportRecipe.swift": "transport de K35 (planche du profil)",
+        "packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMediaTransferRecipe.swift": "visage du contrôle de transfert du kit : télécharger, progression, lecture, réessayer (#25407)",
         // La vidéo : son propre lot.
         "packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+Controls.swift": "vidéo",
         "packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+InlineRenderer.swift": "vidéo",
@@ -55,7 +56,6 @@ final class AudioPlayControlUnicitySourceGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/ReelRepostEmbedCell.swift": converge,
         "apps/ios/Meeshy/Features/Main/Components/StatusBubbleOverlay.swift": converge,
         "apps/ios/Meeshy/Features/Together/TogetherPlayerCard.swift": converge,
-        "packages/MeeshySDK/Sources/MeeshyUI/Conversation/ConversationScrollControlsView.swift": converge,
         "packages/MeeshySDK/Sources/MeeshyUI/Story/Controls/SoundLibraryPicker.swift": converge,
     ]
 
