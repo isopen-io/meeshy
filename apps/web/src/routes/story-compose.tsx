@@ -113,7 +113,7 @@ import { useStudioObjects } from '@/routes/use-studio-objects';
 import { ALL_DOORS, uploadKey, useStudioUploads } from '@/routes/use-studio-uploads';
 import { useStudioTimeline } from '@/routes/use-studio-timeline';
 import { useStudioQuickCapture } from '@/routes/use-studio-quick-capture';
-import { StudioPendingBand, useStudioPendingSend } from '@/routes/story-compose-pending';
+import { StudioPendingBand, StudioPendingCancel, useStudioPendingSend } from '@/routes/story-compose-pending';
 import { useStudioOutbox } from '@/routes/use-studio-outbox';
 import { studioChrome, studioOpenTool } from '@/lib/stories/studio-focus';
 import type { StudioBackgroundEdit } from '@/lib/stories/studio-background-tools';
@@ -795,6 +795,7 @@ function StoryStudio({
   /** La carte du socle — hors retouche, un média en montée ou en échec, le
    * son, et le message du pied ; plus rien de ce qu'on touche (lot 6). */
   const showsSocleCard = !retouching && (studioAssetsShown(page) || studioFooterSpeaks({ placeRefusal, kindRefusal, publishFailure }));
+  const pendingGestures = { ...pending, cancel: () => (pending.cancel(), outbox.disarm()) };
   /** UN OUTIL OUVERT (Cadre, édition d'un objet) PREND TOUTE LA PLACE (#8654,
    * jumelle de #8652) — en-tête, rails et leurs (+), socle cèdent en fondu ;
    * restent ses réglages et son (X). La capture rapide, elle, n'existe que sur
@@ -1079,7 +1080,7 @@ function StoryStudio({
             <StudioFooterMessage lang={lang} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
           </StudioSocleCard>
         ) : null}
-        <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { discard: discardUnsent }} volatile={outbox.volatile} />
+        <StudioPendingBand lang={lang} online={online} pending={pendingGestures} unsent={outbox.unsent === null ? null : { discard: discardUnsent }} volatile={outbox.volatile} />
         {retouching ? (
           <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
         ) : addOpen && !publishing ? (
@@ -1098,6 +1099,7 @@ function StoryStudio({
           <div data-story-socle-row className={`flex items-center gap-2.5 pb-3 ${chrome.socleRow ? '' : 'hidden'}`}>
             <AudienceChip lang={lang} value={audienceValue} source={audienceSource} open={audienceOpen} onOpen={openAudience} disabled={publishing} />
             <span aria-hidden="true" className="flex-1" />
+            <StudioPendingCancel lang={lang} pending={pendingGestures} />
             {kind === 'POST' ? (
               <StudioPostTextButton lang={lang} written={draft.postText.trim() !== ''} onOpen={() => setPostTextOpen(true)} disabled={publishing} />
             ) : null}

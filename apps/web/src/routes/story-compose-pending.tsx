@@ -1,5 +1,8 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
 
+import { GlyphSvg } from '@/components/glyph';
+import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { appQueryClient } from '@/lib/api/query-client';
 import { refreshFeedAction } from '@/lib/api/query';
@@ -85,9 +88,28 @@ export function useStudioPendingSend(params: {
 
 const BAND = `${STUDIO_PLATE} studio-plaque-rise flex items-center gap-3 rounded-2xl px-4 py-1 text-caption`;
 
+/** Le retrait d'une publication armée ou en vol (#25401) : un bouton rond du
+ * kit, posé dans la rangée du socle à côté de la capsule qui porte l'état —
+ * jamais une plaque qui ne contiendrait que lui. */
+export function StudioPendingCancel({ lang, pending }: { readonly lang: InterfaceLanguage; readonly pending: Pick<StudioPendingSend, 'awaitingNetwork' | 'sending' | 'cancel'> }) {
+  if (!pending.awaitingNetwork && !pending.sending) return null;
+  return (
+    <MeeshyGlassButton
+      label={translate(lang, 'story.studio.pending.cancel')}
+      glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.x} size={18} />}
+      onPress={pending.cancel}
+      size={44}
+      tone="theme"
+      kind="destructive"
+      className="btn-press shrink-0"
+      data={{ 'data-studio-cancel-send': '', 'data-studio-pending': pending.sending ? 'sending' : 'awaiting' }}
+    />
+  );
+}
+
 /** Le bandeau du SOCLE, juste au-dessus de la rangée Publier (#25401) : hors
  * ligne sans rien d'armé, il le dit ; une publication armée ou en vol n'y
- * garde que son retrait, la capsule portant l'état ; une publication NON
+ * paraît pas, son retrait est dans la rangée ; une publication NON
  * ENVOYÉE d'une session précédente (#13416), et son abandon — la reprise
  * est Publier, réarmé sur son choix ; un appareil
  * qui ne garde pas les médias (navigation privée, quota), dit tant qu'il y en
@@ -106,21 +128,13 @@ export function StudioPendingBand(props: {
     return (
       <MeeshyGlass tone="theme" role="status" data-studio-unsent className={BAND} style={{ color: 'var(--color-ios-ink)' }}>
         <p className="min-w-0 flex-1">{translate(props.lang, 'story.studio.unsent')}</p>
-        <button type="button" data-studio-unsent-discard onClick={unsent.discard} className="btn-press min-h-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
+        <button type="button" data-studio-unsent-discard onClick={unsent.discard} className="btn-press min-h-11 min-w-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
           {translate(props.lang, 'story.studio.unsent.discard')}
         </button>
       </MeeshyGlass>
     );
   }
-  if (cancellable) {
-    return (
-      <MeeshyGlass tone="theme" data-studio-pending={sending ? 'sending' : 'awaiting'} className={`${BAND} justify-end`}>
-        <button type="button" data-studio-cancel-send onClick={cancel} className="btn-press min-h-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
-          {translate(props.lang, 'story.studio.pending.cancel')}
-        </button>
-      </MeeshyGlass>
-    );
-  }
+  if (cancellable) return null;
   const volatile = props.volatile === true && props.online;
   if (props.online && !volatile) return null;
   return (
