@@ -241,7 +241,9 @@ internal fun ChatComposer(
     val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
     // La caméra garde un chemin VISIBLE (G5, loi 1) : la puce « Caméra » de la Galerie du panneau, quand l'icône photo du
     // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, offersCamera) {
+    val panelOffersCamera = offersCamera &&
+        ComposerVoiceBandLaw.photoDoor(voice.isRecording) == ComposerVoiceBandLaw.PhotoDoor.CAMERA
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, panelOffersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
@@ -250,7 +252,7 @@ internal fun ChatComposer(
             showPoll = onPollRequest != null,
             showSticker = offersStickers,
             configuration = configuration,
-            showCamera = offersCamera,
+            showCamera = panelOffersCamera,
         )
     }
     // Chaque tuile de l'échelle est la porte d'un onglet du panneau d'ajout (#24434) : l'offre s'en DÉRIVE.
@@ -760,12 +762,11 @@ internal fun ChatComposer(
                             onFieldChange = { typed ->
                                 val resolved = returnKey.resolve(fieldValue, typed)
                                 val newValue = resolved.value
-                                if (newValue.text != fieldValue.text) {
-                                    if (dock.state.isPanelOpen) dock.fieldFocused()
-                                    awaitingHostEmpty = false
-                                }
+                                val textChanged = newValue.text != fieldValue.text
+                                if (textChanged && dock.state.isPanelOpen) dock.fieldFocused()
+                                if (textChanged) awaitingHostEmpty = false
                                 fieldValue = newValue
-                                onDraftChange(newValue.text)
+                                if (textChanged) onDraftChange(newValue.text)
                                 if (resolved.sends) sendFromLine()
                             },
                             fieldModifier = returnKey.hardwareKeys { sendFromLine() },
