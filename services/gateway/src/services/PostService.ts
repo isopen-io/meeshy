@@ -655,6 +655,7 @@ export class PostService {
       post: bare,
       viewerId: viewerUserId,
       now,
+      separationCleared: visible !== null,
     });
     if (!visible && accessed.referenceAccess !== 'granted') return null;
 

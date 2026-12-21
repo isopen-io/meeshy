@@ -108,14 +108,17 @@ private struct MeeshyGlassModifier<S: Shape>: ViewModifier {
     #endif
     @State private var isHovered = false
 
-    /// Dessous iOS 26, le contenu reçoit `meeshyGlassIsNested` (une surface du
-    /// kit posée dedans ne porte pas de seconde matière) et un appui remis à
+    /// Sous Liquid Glass comme dessous, le contenu reçoit `meeshyGlassIsNested`
+    /// (une surface du kit posée dedans ne porte pas de seconde matière : deux
+    /// verres superposés rendent une plaque grise, #25335) et un appui remis à
     /// faux (l'appui de l'hôte ne descend pas dans ses voisins). Seuls
     /// `scaleEffect` et la recette du fond s'animent, jamais la mise en page.
     func body(content: Content) -> some View {
         let recipe = self.recipe
         if #available(iOS 26.0, *), recipe.material == .liquid {
             content
+                .environment(\.meeshyGlassIsPressed, false)
+                .environment(\.meeshyGlassIsNested, true)
                 .glassEffect(makeMeeshyGlass(tint: liquidTint, interactive: isInteractive,
                                              clear: MeeshyGlassRecipe.liquidIsClear(tone: resolvedTone, hostAsksClear: isClear)),
                              in: shape)

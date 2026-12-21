@@ -95,12 +95,24 @@ private struct AdaptiveGlassModifier<S: Shape>: ViewModifier {
     let interactive: Bool
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.meeshyGlassIsNested) private var isNested
 
+    /// Le voile de teinte du verre dessiné (`translucentFallback`), sans matière.
+    static var nestedTintWash: Double { 0.22 }
+
+    /// Posé DANS un verre, aucun second verre : la teinte seule (#25335). Le
+    /// contenu reçoit `meeshyGlassIsNested`, comme sous le verre du kit.
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
+        if isNested {
+            content.background(shape.fill((tint ?? .clear).opacity(Self.nestedTintWash)))
+        } else if #available(iOS 26.0, *) {
+            content
+                .environment(\.meeshyGlassIsNested, true)
+                .glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
         } else {
-            content.background(regularFallback)
+            content
+                .environment(\.meeshyGlassIsNested, true)
+                .background(regularFallback)
         }
     }
 
@@ -144,11 +156,18 @@ private struct AdaptiveGlassProminentModifier<S: Shape>: ViewModifier {
     let tint: Color
     let interactive: Bool
 
+    @Environment(\.meeshyGlassIsNested) private var isNested
+
+    /// Posé DANS un verre, le fond plein de l'emphase remplace le second verre (#25335).
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
+        if !isNested, #available(iOS 26.0, *) {
+            content
+                .environment(\.meeshyGlassIsNested, true)
+                .glassEffect(makeMeeshyGlass(tint: tint, interactive: interactive), in: shape)
         } else {
-            content.background(prominentFallback)
+            content
+                .environment(\.meeshyGlassIsNested, true)
+                .background(prominentFallback)
         }
     }
 
