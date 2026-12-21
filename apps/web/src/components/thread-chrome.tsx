@@ -162,7 +162,7 @@ export function ScrollToBottomButton({
         style={placement}
       >
         <ThreadScrollVoice voice={listening} language={language} />
-        <button type="button" {...returning} className="grid min-h-11 min-w-11 place-items-center rounded-chip">
+        <button type="button" {...returning} className="grid min-h-11 min-w-11 place-items-center rounded-chip active:opacity-80">
           {body}
         </button>
       </MeeshyGlass>
