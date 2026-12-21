@@ -55,38 +55,30 @@ struct MessageCardExportTray: View {
             tabBar
             panel
                 .frame(minHeight: 96, alignment: .top)
-                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: tab)
+                .meeshyMotion(.rise, value: tab)
         }
         .padding(.vertical, MeeshySpacing.md)
         .fixedSize(horizontal: false, vertical: true)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
     // MARK: - Onglets
 
+    /// Dix onglets au plus : une rangée de puces d'onglets du kit, qui défile
+    /// et dont la pastille glisse d'un onglet à l'autre (#25399).
     private var tabBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.xs) {
-                ForEach(tabs) { item in
-                    let selected = item == tab
-                    Button {
-                        onTab(item)
-                    } label: {
-                        Label(item.label, systemImage: item.systemImage)
-                            .labelStyle(.titleAndIcon)
-                            .font(.subheadline.weight(selected ? .semibold : .regular))
-                            .padding(.horizontal, MeeshySpacing.md)
-                            .frame(minHeight: 36)
-                            .background(Capsule().fill(selected ? Color.primary.opacity(0.12) : Color.clear))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
-                    .accessibilityAddTraits(selected ? [.isSelected] : [])
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.md)
-        }
+        MeeshyChipRow(
+            tabs.map { MeeshyChip(id: $0, title: $0.label, systemImage: $0.systemImage) },
+            selection: [tab],
+            label: MessageCardExportText.text("export.card.tabs.label", "Réglages de la carte"),
+            mode: .single,
+            layout: .scroll,
+            semantics: .tabs,
+            surface: .theme,
+            inset: MeeshySpacing.md,
+            onChange: { _, tapped in onTab(tapped) }
+        )
+        .glidingSelection()
     }
 
     // MARK: - Panneaux

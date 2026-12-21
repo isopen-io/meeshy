@@ -98,32 +98,28 @@ struct MessageCardExportGallery: View {
 
     private var filters: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker(MessageCardExportText.text("export.card.tab.palette", "Fond"), selection: $tone) {
-                ForEach([MessageCardTone?.none, .dark, .light], id: \.self) { value in
-                    Text(MessageCardExportText.toneLabel(value)).tag(value)
-                }
-            }
-            .pickerStyle(.segmented)
+            MeeshySegmented(
+                MessageCardExportText.text("export.card.tab.palette", "Fond"),
+                selection: $tone,
+                options: [MessageCardTone?.none, .dark, .light].map { value in
+                    MeeshySegmentedOption(id: value, title: MessageCardExportText.toneLabel(value))
+                },
+                tone: .theme
+            )
             .padding(.horizontal, 16)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(suggestions, id: \.self) { word in
-                        Button {
-                            query = "\(query.trimmingCharacters(in: .whitespaces)) \(word)".trimmingCharacters(in: .whitespaces)
-                        } label: {
-                            Text(word)
-                                .font(.footnote.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 32)
-                                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                        }
-                        .buttonStyle(MessageCardPressStyle())
-                        .foregroundStyle(.primary)
-                    }
+            MeeshyChipRow(
+                suggestions.map { MeeshyChip(id: $0, title: $0, kind: .action) },
+                selection: [],
+                label: MessageCardExportText.text("export.card.gallery.suggestions", "Suggestions"),
+                mode: .actions,
+                surface: .theme,
+                inset: 16,
+                onChange: { _, _ in },
+                onAction: { word in
+                    query = "\(query.trimmingCharacters(in: .whitespaces)) \(word)".trimmingCharacters(in: .whitespaces)
                 }
-                .padding(.horizontal, 16)
-            }
+            )
         }
     }
 }

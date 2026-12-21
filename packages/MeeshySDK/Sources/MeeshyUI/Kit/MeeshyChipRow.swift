@@ -86,7 +86,7 @@ public struct MeeshyChipRow<ID: Hashable & Sendable, ChipLabel: View>: View {
     /// basculer sur place (choix simple seulement, aucun mouvement sous
     /// « Réduire les animations »). Seule la rangée d'onglets du panneau
     /// d'ajout la demande ; par défaut, aucune rangée ne glisse.
-    func glidingSelection(_ glides: Bool = true) -> MeeshyChipRow {
+    public func glidingSelection(_ glides: Bool = true) -> MeeshyChipRow {
         var copy = self
         copy.glidesSelection = glides
         return copy
