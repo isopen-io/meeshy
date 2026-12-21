@@ -1492,6 +1492,14 @@ jobs:
           cd apps/web
           node scripts/check-list-actions.mjs
 
+      # #21773 — le menu de l'aperçu tenu se voit : au cran compact la poignée et
+      # trois actions, étendu toutes, dans l'écran, à 390×844 et 1280×900.
+      - name: Gate menu de l'aperçu de conversation (dans l'écran)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-conversation-peek.mjs
+
       # #8694 — une section repliée porte le compte de non-lus qu'elle cache,
       # à jour sans la déplier (le câblage, que les témoins `bun test` ne voient pas).
       - name: Gate section repliée (compte de non-lus)
