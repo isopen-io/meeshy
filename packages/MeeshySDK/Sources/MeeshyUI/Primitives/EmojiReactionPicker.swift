@@ -103,6 +103,9 @@ public struct EmojiReactionPicker: View {
     /// passe a `true` dans `onAppear` ce qui declenche, tuile par tuile et
     /// avec un decalage croissant, la montee de chaque emoji.
     @State private var hasEntered = false
+    /// La largeur du défilement, mesurée par `onGeometryChange` : un `GeometryReader` à fermeture dans le masque
+    /// serait atteignable depuis un candidat de `ViewThatFits`, qu'iOS 26 appelle sur le rendu asynchrone.
+    @State private var stripViewportWidth: CGFloat = 0
 
     public init(
         quickEmojis: [String] = ["❤️", "😂", "😮", "🔥", "😢", "👏"],
@@ -266,14 +269,15 @@ public struct EmojiReactionPicker: View {
                         .padding(.vertical, 6 * scale)
                         .padding(.horizontal, fade)
                 }
-                .mask(GeometryReader(content: { proxy in
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripViewportWidth = $0 }
+                .mask(
                     LinearGradient(
-                        stops: ReactionStripEdgeFade.stops(viewportWidth: proxy.size.width, fadeWidth: fade)
+                        stops: ReactionStripEdgeFade.stops(viewportWidth: stripViewportWidth, fadeWidth: fade)
                             .map { Gradient.Stop(color: .black.opacity($0.opacity), location: $0.location) },
                         startPoint: .leading,
                         endPoint: .trailing
                     )
-                }))
+                )
 
                 HStack(spacing: 6 * scale) {
                     expandButton

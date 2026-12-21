@@ -16,7 +16,7 @@ struct ShareSheetHostActions {
     /// « Partager » hors de Meeshy quand ce qui part est un MÉDIA (#25184) :
     /// l'hôte prépare le fichier — cache d'abord, réseau sinon — et rend ce que
     /// la feuille système reçoit, ou `nil` quand il n'a pas pu le préparer.
-    var onShareOut: (() async -> [Any]?)?
+    var onShareOut: (@MainActor () async -> [Any]?)?
     /// L'extension de partage sans session : « Connectez-vous pour envoyer »
     /// remplace la zone « À qui » et la barre Envoyer (fragment 3).
     var signIn: ShareSignInPrompt?

@@ -55,7 +55,7 @@ extension ConversationView {
     /// « Partager » depuis l'écran de partage (#25184) : quand ce qui part est
     /// UN message porteur d'un média qui peut sortir, la feuille système reçoit
     /// le fichier et sa légende ; sinon l'écran garde son partage de texte.
-    private func shareOutMedia(of message: Message, piece pieceId: String?) -> (() async -> [Any]?)? {
+    private func shareOutMedia(of message: Message, piece pieceId: String?) -> (@MainActor () async -> [Any]?)? {
         guard composerState.forwardAdditionalMessages.isEmpty,
               let payload = MessageExitTransport.shareOutPayload(
                   for: message, caption: pieceId == nil ? MessageExitTransport.displayedText(message, in: viewModel) : "",

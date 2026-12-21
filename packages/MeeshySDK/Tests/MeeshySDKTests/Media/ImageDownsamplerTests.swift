@@ -41,6 +41,21 @@ final class ImageDownsamplerTests: XCTestCase {
         XCTAssertEqual(options[kCGImageSourceCreateThumbnailWithTransform] as? Bool, false)
     }
 
+    /// La seconde exception déclarée (#25159) : la vignette scellée du Kernel
+    /// prend la vignette EMBARQUÉE d'une photo quand elle existe, plutôt que de
+    /// décoder l'image entière. Sans l'exception, la règle reste « depuis l'image ».
+    func test_options_allowingTheEmbeddedThumbnail_takesItWhenPresent() {
+        let embedded = ImageDownsampler.options(maxPixelSize: 256, decodeImmediately: true,
+                                                allowsEmbeddedThumbnail: true) as NSDictionary
+        let computed = ImageDownsampler.options(maxPixelSize: 256, decodeImmediately: true) as NSDictionary
+
+        XCTAssertEqual(embedded[kCGImageSourceCreateThumbnailFromImageIfAbsent] as? Bool, true)
+        XCTAssertNil(embedded[kCGImageSourceCreateThumbnailFromImageAlways])
+        XCTAssertEqual(embedded[kCGImageSourceCreateThumbnailWithTransform] as? Bool, true)
+        XCTAssertEqual(computed[kCGImageSourceCreateThumbnailFromImageAlways] as? Bool, true)
+        XCTAssertNil(computed[kCGImageSourceCreateThumbnailFromImageIfAbsent])
+    }
+
     /// Une photo prise téléphone tourné (EXIF 6) sort DEBOUT, bornée sur son
     /// plus grand côté.
     func test_thumbnail_appliesTheExifOrientation_andBoundsTheLongestSide() throws {
