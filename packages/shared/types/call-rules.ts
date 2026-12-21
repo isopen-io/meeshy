@@ -82,5 +82,19 @@ export const CALL_PUSH_TTL_MS = 45_000;
  */
 export const CALL_MAX_PARTICIPANTS = 5;
 
+/**
+ * Un second appel entrant pendant un appel vivant se PROPOSE 15 s, puis il est refusé tout seul
+ * (`call:end` `rejected`) : l'appelant ne sonne pas dans le vide. Reprise de `CallWaitingBannerView.swift`
+ * (`autoDismissSeconds`). Un troisième appel remplace le second — jamais une file.
+ */
+export const CALL_WAITING_AUTO_DECLINE_MS = 15_000;
+
+/**
+ * « Raccrocher et répondre » : le temps de laisser l'appel raccroché se défaire avant de décrocher
+ * l'autre (`QualityThresholds.endAndAnswerPendingHandoffSeconds`). Au bout, l'appel en attente est
+ * REVALIDÉ : raccroché entre-temps, rien n'est décroché.
+ */
+export const CALL_WAITING_HANDOFF_MS = 500;
+
 /** Borne haute que le plafond ne franchit pas tant qu'il n'y a pas de SFU. */
 export const CALL_MESH_CEILING = 8;

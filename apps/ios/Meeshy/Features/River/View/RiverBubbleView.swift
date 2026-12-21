@@ -201,7 +201,7 @@ struct RiverBubbleView: View, Equatable {
             LongPressGesture(minimumDuration: MessagePressClaim.rowMinimumDuration, maximumDistance: 6).onEnded { _ in
                 guard let onLongPress, !MessagePressClaim.isClaimed() else { return }
                 HapticFeedback.medium()
-                if MessageLongPressRoute.keyboardYields(betaEnabled: MessageGestureBetaFlag.isOn) { MessageMenuKeyboard.dismiss() }
+                MessageMenuKeyboard.dismiss()
                 onLongPress(content.bubble.messageId)
             },
             including: onLongPress == nil ? .subviews : .all
@@ -609,17 +609,15 @@ struct RiverBubbleView: View, Equatable {
             RiverQuotedMediaFace(media: media, tint: laneColor, audioTint: metaTint, isArmed: onQuotedMediaTap != nil)
                 .equatable()
                 .contentShape(Rectangle())
-                .onTapGesture { openQuotedMedia(media.reference) }
-                .accessibilityAddTraits(.isButton)
+                .modifier(CardFrankTap(onOpen: { openQuotedMedia(media.reference) }))
                 .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: media.reference))
-                .accessibilityAction { openQuotedMedia(media.reference) }
                 .padding(.leading, MeeshySpacing.sm)
                 .padding(.top, MeeshySpacing.xs)
             Spacer(minLength: 0)
         }
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
-        .onTapGesture { followQuote() }
+        .modifier(OpensCard(onOpen: followQuote))
         .accessibilityAction(named: Text(String(localized: "bubble.reply.go_to_quoted", defaultValue: "Aller au message cité", bundle: .main))) { followQuote() }
     }
 

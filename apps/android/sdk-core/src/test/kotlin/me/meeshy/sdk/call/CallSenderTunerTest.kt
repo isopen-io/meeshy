@@ -11,6 +11,7 @@ import org.webrtc.RtpParameters
 import org.webrtc.RtpSender
 import org.webrtc.rtpEncoding
 import org.webrtc.rtpParameters
+import timber.log.Timber
 
 class CallSenderTunerTest {
 
@@ -18,6 +19,22 @@ class CallSenderTunerTest {
         rtpParameters(null, List(encodings) { rtpEncoding(null, null, null) })
 
     private class Sender(val sender: RtpSender, val written: io.mockk.CapturingSlot<RtpParameters>)
+
+    private fun journal(block: () -> Unit): List<String> {
+        val lines = mutableListOf<String>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                lines += message
+            }
+        }
+        Timber.plant(tree)
+        try {
+            block()
+        } finally {
+            Timber.uproot(tree)
+        }
+        return lines
+    }
 
     private fun senderWith(params: RtpParameters): Sender {
         val written = slot<RtpParameters>()
@@ -76,5 +93,36 @@ class CallSenderTunerTest {
         assertThat(CallSenderTuner.applyAudio(target.sender, 24_000)).isFalse()
         assertThat(CallSenderTuner.applyVideo(target.sender, CallDataProfile.WIFI.budget.video)).isFalse()
         assertThat(target.written.isCaptured).isFalse()
+    }
+
+    @Test
+    fun `the journal says which audio range and video ceiling reached the sender`() {
+        val lines = journal {
+            CallSenderTuner.applyAudio(senderWith(parameters(encodings = 1)).sender, 24_000)
+            CallSenderTuner.applyVideo(senderWith(parameters(encodings = 1)).sender, CallDataProfile.CELLULAR.budget.video)
+        }
+
+        assertThat(lines).contains("Call sender: audio bitrate applied (max=24000 bps, min=16000 bps, priority=high)")
+        assertThat(lines).contains("Call sender: video encoding applied (max=600000 bps, fps=24, priority=high)")
+    }
+
+    @Test
+    fun `the journal says a setting waits for the description that gives the sender its encodings`() {
+        val lines = journal {
+            CallSenderTuner.applyAudio(senderWith(parameters(encodings = 0)).sender, 24_000)
+        }
+
+        assertThat(lines).containsExactly("Call sender: audio bitrate deferred, no encoding before the local description")
+    }
+
+    @Test
+    fun `the journal says when libwebrtc refuses the parameters`() {
+        val refusing = mockk<RtpSender>()
+        every { refusing.parameters } returns parameters(encodings = 1)
+        every { refusing.setParameters(any()) } returns false
+
+        val lines = journal { assertThat(CallSenderTuner.applyAudio(refusing, 24_000)).isFalse() }
+
+        assertThat(lines).containsExactly("Call sender: audio bitrate refused by the sender")
     }
 }

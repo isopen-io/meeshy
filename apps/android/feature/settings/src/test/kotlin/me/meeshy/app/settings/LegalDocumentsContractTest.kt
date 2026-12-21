@@ -64,6 +64,23 @@ class LegalDocumentsContractTest {
     }
 
     @Test
+    fun `the terms say what the Blood circle opens, in every written language`() {
+        val expected = mapOf(
+            null to listOf("Ghost mode holds back none", "delivery receipts", "read receipts", "story views", "presence in the conversation", "typing indicator", "media you have viewed", "whatever your age", "from Blood to Close", "report them"),
+            "fr" to listOf("Le mode fantôme ne retient aucune", "accusés de remise", "accusés de lecture", "vues de stories", "présence dans la conversation", "indicateur de frappe", "médias que vous avez consultés", "quel que soit votre âge", "de Sang à Proche", "signalez-le"),
+            "es" to listOf("El modo fantasma no retiene ninguno", "confirmaciones de entrega", "confirmaciones de lectura", "vistas de historias", "presencia en la conversación", "indicador de escritura", "contenido multimedia que has visto", "sea cual sea tu edad", "de Sangre a Cercano", "denúncialo"),
+            "pt" to listOf("O modo fantasma não retém nenhum", "confirmações de entrega", "confirmações de leitura", "visualizações de stories", "presença na conversa", "indicador de digitação", "mídias que viu", "seja qual for a sua idade", "de Sangue para Próximo", "denuncie-a"),
+        )
+        assertThat(expected.keys).containsExactlyElementsIn(listOf<String?>(null) + writtenLocales)
+        expected.forEach { (locale, phrases) ->
+            val entries = Tree.entriesOf(locale, legal)
+            assertWithMessage("values-$locale titre").that(entries.getValue("legal_tos_blood_circle_title").text).isNotEmpty()
+            val body = entries.getValue("legal_tos_blood_circle_body").text
+            phrases.forEach { phrase -> assertWithMessage("values-$locale $phrase").that(body).contains(phrase) }
+        }
+    }
+
+    @Test
     fun `german italian and arabic have no legal file and fall back to english`() {
         Tree.exemptedLegalLocales.forEach { locale ->
             assertWithMessage("values-$locale/$legal").that(Tree.files(locale).map { it.name }).doesNotContain(legal)

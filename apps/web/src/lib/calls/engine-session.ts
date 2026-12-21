@@ -42,6 +42,8 @@ export type Session = {
   mutedWhileRinging: boolean;
   /** Le flux distant d'un lien RETENU pendant la sonnerie (#24457) : rien ne s'entend avant le décroché, il paraît alors. */
   heldRemote: Map<string, MediaStream>;
+  /** Une REPRISE (« Reprendre l'appel ») : la liaison a la grâce du serveur pour se rétablir (#24459, iOS `isResumingCall`). */
+  resuming: boolean;
 };
 
 export const emptySession = (): Session => ({
@@ -67,6 +69,7 @@ export const emptySession = (): Session => ({
   captions: null,
   mutedWhileRinging: false,
   heldRemote: new Map(),
+  resuming: false,
 });
 
 export function baseCall(request: StartCallRequest, direction: ActiveCall['direction'], phase: ActiveCall['phase']): ActiveCall {

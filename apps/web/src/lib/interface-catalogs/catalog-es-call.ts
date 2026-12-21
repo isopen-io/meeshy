@@ -48,6 +48,7 @@ const esCall = {
   'settings.privacy.calls_non_contacts': 'Llamadas de no contactos',
   'settings.privacy.calls_non_contacts.info': 'Desactivado, solo tus amigos pueden hacerte sonar. Los demás ven que solo aceptas llamadas de tus contactos.',
   'call.ended.relayRequired': 'No se puede llamar ocultando tu dirección IP: no hay ningún relé disponible',
+  'call.ended.timeout': 'La llamada expiró',
   'settings.privacy.hide_ip': 'Ocultar mi dirección IP',
   'settings.privacy.hide_ip.info': 'Tus llamadas pasan por un relé de Meeshy: tu interlocutor no ve tu dirección IP. La conexión puede ser un poco más lenta. Este ajuste se aplica a este dispositivo.',
   'settings.privacy.hide_ip.question': '¿Qué hace «Ocultar mi dirección IP»?',
@@ -79,7 +80,12 @@ const esCall = {
   'call.preview.soundOn': 'Activar el sonido',
   'call.preview.soundOff': 'Silenciar',
   'call.preview.seenBy': '{name} te ve antes de contestar',
-  'call.preview.heardBy': '{name} puede oírte antes de contestar',
+  'call.preview.heardBy': '{name} te oye antes de contestar',
+  'call.preview.heardAndSeenBy': '{name} te oye y te ve antes de contestar',
+  'call.preview.mic.a11y': 'Micrófono antes de contestar',
+  'call.preview.camera.a11y': 'Cámara antes de contestar',
+  'call.preview.mic.hint': 'Decide si {name} te oye antes de contestar',
+  'call.preview.camera.hint': 'Decide si {name} te ve antes de contestar',
 } as const;
 
 export default esCall;

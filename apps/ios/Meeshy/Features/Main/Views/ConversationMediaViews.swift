@@ -578,7 +578,7 @@ struct AudioMediaView: View, Equatable {
                 onQuotedMediaTap: onQuotedMediaTap
             )
             .contentShape(Rectangle())
-            .onTapGesture { openQuotedTarget(ref) }
+            .modifier(OpensCard(isEnabled: ref.opensQuotedTarget) { openQuotedTarget(ref) })
             .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(ref) }
         }
     }

@@ -48,6 +48,7 @@ const deCall = {
   'settings.privacy.calls_non_contacts': 'Anrufe von Nicht-Kontakten',
   'settings.privacy.calls_non_contacts.info': 'Deaktiviert können nur deine Freunde dich anrufen. Andere sehen, dass du nur Anrufe von deinen Kontakten annimmst.',
   'call.ended.relayRequired': 'Anruf nicht möglich, solange deine IP-Adresse verborgen ist: kein Relay verfügbar',
+  'call.ended.timeout': 'Zeitüberschreitung beim Anruf',
   'settings.privacy.hide_ip': 'Meine IP-Adresse verbergen',
   'settings.privacy.hide_ip.info': 'Deine Anrufe laufen über ein Meeshy-Relais: Dein Gegenüber sieht deine IP-Adresse nicht. Die Verbindung kann etwas langsamer sein. Diese Einstellung gilt für dieses Gerät.',
   'settings.privacy.hide_ip.question': 'Was bewirkt „Meine IP-Adresse verbergen“?',
@@ -79,7 +80,12 @@ const deCall = {
   'call.preview.soundOn': 'Ton einschalten',
   'call.preview.soundOff': 'Ton ausschalten',
   'call.preview.seenBy': '{name} sieht Sie vor dem Annehmen',
-  'call.preview.heardBy': '{name} kann Sie vor dem Annehmen hören',
+  'call.preview.heardBy': '{name} hört Sie vor dem Annehmen',
+  'call.preview.heardAndSeenBy': '{name} hört und sieht Sie vor dem Annehmen',
+  'call.preview.mic.a11y': 'Mikrofon vor dem Annehmen',
+  'call.preview.camera.a11y': 'Kamera vor dem Annehmen',
+  'call.preview.mic.hint': 'Legt fest, ob {name} Sie vor dem Annehmen hört',
+  'call.preview.camera.hint': 'Legt fest, ob {name} Sie vor dem Annehmen sieht',
 } as const;
 
 export default deCall;
