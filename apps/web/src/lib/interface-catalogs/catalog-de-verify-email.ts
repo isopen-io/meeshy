@@ -6,7 +6,6 @@
  * (#8034, contrat #8033).
  */
 const deVerifyEmail = {
-  'verifyEmail.backToLogin': 'Zurück zur Anmeldung',
   'verifyEmail.verified': 'E-Mail bestätigt!',
   'verifyEmail.code.label': 'Bestätigungscode',
   'verifyEmail.submit': 'Bestätigen',
