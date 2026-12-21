@@ -8,7 +8,9 @@ import MeeshySDK
 final class ProfileInCommonVoicePlayer: ObservableObject {
     let player = AudioPlaybackManager(registerWithCoordinator: true)
 
-    nonisolated deinit {}
+    // #25296 — un `deinit` vide n'a besoin d'aucune isolation particulière ; `nonisolated` exigeait que
+    // `objectWillChange` (synthétisé par ObservableObject, invisible ici) soit `Sendable`, ce qu'il n'est pas.
+    deinit {}
 }
 
 /// Un vocal en commun sur le lecteur d'onde (K35) : un seul son à la fois, partagé par toutes les rangées.
