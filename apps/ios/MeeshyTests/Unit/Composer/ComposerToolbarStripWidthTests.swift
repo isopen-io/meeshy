@@ -18,9 +18,10 @@ final class ComposerGlassDoorsTests: XCTestCase {
                 .appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift"),
             encoding: .utf8))
         let line = try source("UniversalComposerBar+OneLine.swift")
+        let side = try source("ComposerFieldSideDoors.swift")
         XCTAssertFalse(toolbar.contains("case .library:"), "La bande ne rend plus de porte photothèque.")
-        XCTAssertTrue(line.contains("ComposerCameraDoorButton("), "La caméra est une porte à deux gestes, au bout du champ.")
-        XCTAssertTrue(line.contains("onLongPress: onPhotoLibrary"), "L'appui long sur la caméra ouvre la photothèque.")
+        XCTAssertTrue(side.contains("ComposerCameraDoorButton("), "La caméra est une porte à deux gestes, à côté du champ (#25386).")
+        XCTAssertTrue(side.contains("onLongPress: onLibrary") && line.contains("onLibrary: onPhotoLibrary"), "L'appui long sur la caméra ouvre la photothèque.")
         XCTAssertTrue(toolbar.contains("\"composer.a11y.openFullLibrary\""), "VoiceOver a l'action « Ouvrir la photothèque ».")
         XCTAssertTrue(toolbar.contains(".accessibilityAction(named:"), "L'appui long existe en action nommée.")
     }

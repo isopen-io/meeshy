@@ -29,10 +29,13 @@ nonisolated enum ComposerRestLaw {
     /// Ce que la rangée pose de chaque côté du champ : (+), le sticker, leurs écarts et la marge de la rangée.
     static let sideControls: CGFloat = ComposerBarMetrics.controlSide + MeeshyControlSize.tapTarget + 2 * ComposerBarMetrics.rowSpacing + 2 * MeeshySpacing.sm
 
+    /// Un bouton rond posé à côté du champ — caméra, micro — et son écart.
+    static let besideDoor: CGFloat = MeeshyControlSize.tapTarget + ComposerBarMetrics.rowSpacing
+
     /// La largeur de la rangée : toute la place hors repos, ou tant qu'elle n'est pas mesurée.
-    static func plateWidth(available: CGFloat, atRest: Bool) -> CGFloat {
+    static func plateWidth(available: CGFloat, atRest: Bool, besideDoors: Int = 0) -> CGFloat {
         guard atRest, available > 0 else { return .infinity }
-        return min(available, available * fieldShare + sideControls)
+        return min(available, available * fieldShare + sideControls + CGFloat(besideDoors) * besideDoor)
     }
 }
 
@@ -40,6 +43,7 @@ nonisolated enum ComposerRestLaw {
 /// paraît et la rangée prend toute la largeur, d'un seul mouvement `.morph` (`ComposerRestLaw`).
 struct ComposerRestPlate<S: Shape>: ViewModifier {
     let atRest: Bool
+    var besideDoors = 0
     let shape: S
     let tint: Color?
 
@@ -47,7 +51,7 @@ struct ComposerRestPlate<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: ComposerRestLaw.plateWidth(available: available, atRest: atRest))
+            .frame(maxWidth: ComposerRestLaw.plateWidth(available: available, atRest: atRest, besideDoors: besideDoors))
             .background {
                 shape.fill(Color.clear)
                     .meeshyGlass(in: shape, tone: .theme, tint: tint)
