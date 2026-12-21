@@ -36,20 +36,17 @@ type Reply = { readonly ok: boolean };
 function coldJourney(replies: ReadonlyArray<'hold' | 'fail' | 'serve'>) {
   const { deps } = harness();
   let reads = 0;
-  const base = deps.api.transport;
-  const request = (async (req: HttpRequest) => {
+  const transport = deps.api.transport;
+  const served = transport.request;
+  transport.request = (async (req: HttpRequest) => {
     const reply = replies[Math.min(reads, replies.length - 1)];
     reads += 1;
     if (reply === 'hold') return new Promise<Reply>(() => undefined);
     if (reply === 'fail') return { ok: false, status: 0, error: 'network' };
-    return base.request(req);
-  }) as typeof base.request;
+    return served(req);
+  }) as typeof transport.request;
   return {
-    deps: {
-      ...deps,
-      queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-      api: { ...deps.api, transport: { ...base, request } },
-    },
+    deps: { ...deps, queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
     reads: () => reads,
   };
 }

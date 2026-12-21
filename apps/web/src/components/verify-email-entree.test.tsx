@@ -161,7 +161,7 @@ describe('six chiffres valent un « Vérifier »', () => {
     expect(stub.calls.length).toBe(1);
     await typeCode(el, '12345');
     await typeCode(el, '123457');
-    expect(stub.calls.map((c) => c.code)).toEqual(['123456', '123457']);
+    expect(stub.calls.map((c) => ('code' in c ? c.code : null))).toEqual(['123456', '123457']);
   });
 
   test('hors ligne, six chiffres ne partent pas', async () => {
