@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { catalogPlaceholders } from './i18n-catalog';
 import { loadInviteCatalog, translateInvite, type InviteCatalog } from './i18n-invite-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from './inline-interface-language-bootstrap.js';
+import { translateInvitePlural } from './i18n-invite-plural';
 import type { InterfaceLanguage } from './interface-language';
 
 /**
@@ -98,5 +99,13 @@ describe('translateInvite', () => {
   test('interpole les paramètres', async () => {
     await loadInviteCatalog('fr');
     expect(translateInvite('fr', 'invite.inviter.named', { name: 'Priya' })).toBe('Priya t’invite');
+  });
+});
+
+describe('translateInvitePlural', () => {
+  test('une catégorie que la langue ne porte pas retombe sur `.other`', async () => {
+    await loadInviteCatalog('fr');
+    expect(new Intl.PluralRules('fr').select(1_000_000)).toBe('many');
+    expect(translateInvitePlural('fr', 'linkDetail.expiry.days', 1_000_000)).toBe(`Expire dans ${new Intl.NumberFormat('fr').format(1_000_000)} jours`);
   });
 });

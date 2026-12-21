@@ -14,7 +14,8 @@ import { SECTION_BRAND_INK, SECTION_CARD_STYLE } from '@/components/grouped-sect
 import type { RecentArrival, ShareLinkStats } from '@/lib/api/link-stats';
 import type { MyShareLink, ShareLinkInactiveReason, ShareLinkPolicy } from '@/lib/api/links';
 import { translate } from '@/lib/i18n-catalog';
-import { translateInvite, translateInvitePlural, type InviteCatalogKey } from '@/lib/i18n-invite-catalog';
+import { translateInvite, type InviteCatalogKey } from '@/lib/i18n-invite-catalog';
+import { translateInvitePlural } from '@/lib/i18n-invite-plural';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayUrlOf, flagOf, languageSharesOf } from '@/lib/links/invitation-view';

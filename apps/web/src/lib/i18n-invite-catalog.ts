@@ -93,27 +93,3 @@ export function translateInvite(
   return text.replace(PLACEHOLDER, (whole, name: string) => params[name] ?? whole);
 }
 
-const pluralRules = new Map<InterfaceLanguage, Intl.PluralRules>();
-
-const pluralCategory = (language: InterfaceLanguage, count: number): Intl.LDMLPluralRule => {
-  const known = pluralRules.get(language);
-  if (known !== undefined) return known.select(count);
-  const created = new Intl.PluralRules(language);
-  pluralRules.set(language, created);
-  return created.select(count);
-};
-
-/**
- * Une phrase qui s'accorde au nombre : la forme de la catégorie CLDR du nombre
- * dans la langue (`Intl.PluralRules`), sinon `.other`. `{count}` reçoit le
- * nombre formaté dans la langue.
- */
-export function translateInvitePlural(language: InterfaceLanguage, base: InvitePluralBase, count: number): string {
-  const catalog = loaded.get(language);
-  if (catalog === undefined) {
-    throw new Error(`Catalogue des invitations « ${language} » lu avant d'être chargé (loadInviteCatalog).`);
-  }
-  const forms = catalog as Readonly<Record<string, string | undefined>>;
-  const text = forms[`${base}.${pluralCategory(language, count)}`] ?? catalog[`${base}.other`];
-  return text.replace(PLACEHOLDER, (whole, name: string) => (name === 'count' ? new Intl.NumberFormat(language).format(count) : whole));
-}
