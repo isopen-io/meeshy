@@ -48,6 +48,9 @@ struct ReelsPlayerView: View {
     var quoteHost: QuoteComposerHost? = nil
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     // `internal` (et non `private`) : `emptyState` vit dans
     // `ReelsPlayerView+EmptyState.swift`, et une propriété stockée `private`
@@ -109,7 +112,7 @@ struct ReelsPlayerView: View {
             // La vitrine (#9904) : le passage au réel suivant, par la même liaison que le pager — comme le pouce.
             VitrineRendu.shared.lecteurDeReelsAffiche { [viewModel] in
                 guard let rang = viewModel.currentIndex, viewModel.reels.indices.contains(rang + 1) else { return }
-                withAnimation(.easeInOut(duration: 0.45)) { viewModel.currentId = viewModel.reels[rang + 1].id }
+                meeshyWithMotion(.travel, reduceMotion: false) { viewModel.currentId = viewModel.reels[rang + 1].id }
             }
             #endif
             elect(trigger: "seed") { $0.settled(viewModel.currentId) }
@@ -405,7 +408,7 @@ struct ReelsPlayerView: View {
                             ) > 70 {
                                 onClose()
                             }
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { edgeDrag = 0 }
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { edgeDrag = 0 }
                         }
                 )
 
