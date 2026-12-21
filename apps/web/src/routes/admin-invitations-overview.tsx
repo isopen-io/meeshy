@@ -42,7 +42,7 @@ export function InvitationsOverview({ language, deps }: { readonly language: Adm
   const cardState = stats.data !== undefined ? 'ready' : stats.isPending ? 'loading' : 'error';
   const retryStats = () => void stats.refetch();
   const value = stats.data;
-  const card = (anchor: string, label: string, text: string, extra: { readonly caption?: string; readonly status?: 'pending' | 'accepted' | 'rejected' } = {}) => (
+  const card = (anchor: string, label: string, text: string, extra: { readonly caption?: string } = {}) => (
     <AdminStatCard
       key={anchor}
       language={language}
@@ -52,7 +52,6 @@ export function InvitationsOverview({ language, deps }: { readonly language: Adm
       state={cardState}
       onRetry={retryStats}
       {...(extra.caption === undefined ? {} : { caption: extra.caption })}
-      {...(extra.status === undefined ? {} : { target: { kind: 'section' as const, section: 'invitations' as const, search: { status: extra.status } } })}
     />
   );
 
@@ -67,13 +66,11 @@ export function InvitationsOverview({ language, deps }: { readonly language: Adm
   return (
     <div className="grid gap-4" data-admin-invitations-overview>
       <AdminStatGrid columns={3}>
-        {card('total', translateAdmin(language, 'admin.invitation.stat.total'), formatCount(value?.total, language))}
         {card('pending', translateAdmin(language, 'admin.invitation.stat.pending'), formatCount(value?.pending, language), {
           caption: translateAdmin(language, 'admin.invitation.stat.pending.caption'),
-          status: 'pending',
         })}
-        {card('accepted', translateAdmin(language, 'admin.invitation.stat.accepted'), formatCount(value?.accepted, language), { status: 'accepted' })}
-        {card('rejected', translateAdmin(language, 'admin.invitation.stat.rejected'), formatCount(value?.rejected, language), { status: 'rejected' })}
+        {card('accepted', translateAdmin(language, 'admin.invitation.stat.accepted'), formatCount(value?.accepted, language))}
+        {card('rejected', translateAdmin(language, 'admin.invitation.stat.rejected'), formatCount(value?.rejected, language))}
         {card('recent', translateAdmin(language, 'admin.invitation.stat.recent'), formatCount(value?.recent, language))}
         {card('rate', translateAdmin(language, 'admin.invitation.stat.rate'), formatPercent(value?.acceptanceRate, 'hundred', language), {
           caption: translateAdmin(language, 'admin.invitation.stat.rate.caption'),

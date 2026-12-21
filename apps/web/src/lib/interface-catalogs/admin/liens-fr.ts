@@ -22,7 +22,6 @@ const f = {
   'admin.invitation.col.updated': 'Mise à jour',
   'admin.invitation.message.yes': 'Avec un message',
   'admin.invitation.message.no': 'Sans message',
-  'admin.invitation.stat.total': 'Demandes au total',
   'admin.invitation.stat.pending': 'En attente',
   'admin.invitation.stat.pending.caption': 'attendent une réponse',
   'admin.invitation.stat.accepted': 'Acceptées',
