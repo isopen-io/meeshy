@@ -239,9 +239,7 @@ export function GameLeague(props: GameLeagueProps) {
             <p className="text-caption" style={{ color: GAME_ERROR }}>
               {week.message}
             </p>
-            <button type="button" onClick={onRetryWeek} className="rounded-chip px-4 text-body font-bold" style={{ minHeight: 44, color: GAME_BRAND }}>
-              {gameText('game.retry')}
-            </button>
+            <MeeshyButton kind="glass" tint={GAME_BRAND} title={gameText('game.retry')} onPress={onRetryWeek} />
           </div>
         ) : null}
         <p className="text-caption" style={{ color: GAME_INK_2 }}>

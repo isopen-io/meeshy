@@ -16,6 +16,7 @@ import { LeagueGem } from './game/league-gem';
 import { GameSeasonOpened, GameSeasonPaused, GameSeasonUpcoming } from './game-season';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
 import { ConceptGauge } from './game-gauge';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * UNE SAISON PASSÉE OU FUTURE, UNE SEMAINE PASSÉE, QUAND UN LIEN LES OUVRE
@@ -136,9 +137,7 @@ export function GameArchiveRetry({ id, message, onRetry }: { readonly id: string
         <p className="text-caption" style={{ color: GAME_ERROR }}>
           {message}
         </p>
-        <button type="button" data-game-archive-retry="" onClick={onRetry} className="rounded-chip px-4 text-body font-bold" style={{ minHeight: 44, color: GAME_BRAND }}>
-          {gameText('game.retry')}
-        </button>
+        <MeeshyButton kind="glass" tint={GAME_BRAND} title={gameText('game.retry')} onPress={onRetry} data={{ 'data-game-archive-retry': '' }} />
       </div>
     </GameCard>
   );

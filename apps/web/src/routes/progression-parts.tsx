@@ -17,6 +17,7 @@ import { GameRarityLine } from '@/components/game-rarity';
 import { GameTouch } from '@/components/game-touch';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { medalOfAxis } from '@/lib/game/medal';
 import { rarityRim, visibleRarity, type AchievementRarityMap } from '@/lib/game/rarity';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -347,14 +348,7 @@ export function ProgressionError({ message, online, onRetry }: { message: string
       <p className="text-caption" style={{ color: INK_2 }}>
         {online ? message : gameText('game.progression.offline_hint')}
       </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: BRAND, minHeight: 44 }}
-      >
-        {gameText('game.retry')}
-      </button>
+      <MeeshyButton kind="primary" title={gameText('game.retry')} onPress={onRetry} />
     </div>
   );
 }

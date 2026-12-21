@@ -8,6 +8,9 @@ import { leagueFriendsFixture, leagueWeekFixture } from '@/lib/api/game-v2-queri
 import { buttonNamed, createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { ProgressionError } from '@/routes/progression-parts';
+
+import { GameArchiveRetry } from './game-archive';
 import { GameFriendsLeague } from './game-friends-league';
 import { GameLeague, type GameLeagueProps } from './game-league';
 
@@ -249,5 +252,30 @@ describe('la ligue entre amis', () => {
   test('seul dans la ligue : on invite à ajouter des amis', () => {
     const solo = { ...leagueFriendsFixture(), entries: leagueFriendsFixture().entries.filter((entry) => entry.isMe) };
     expect(text(renderToStaticMarkup(<GameFriendsLeague state={{ status: 'ready', data: solo }} names={names} now={NOW} onRetry={() => undefined} />))).toContain('Ajoute des amis');
+  });
+});
+
+describe('« Réessayer » est un bouton du kit, partout dans le Jeu (#25400)', () => {
+  const host = (html: string): HTMLElement => {
+    const node = document.createElement('div');
+    node.innerHTML = html;
+    return node;
+  };
+
+  test('le classement, la ligue entre amis et les archives : un bouton de verre du kit', () => {
+    const shown = host(
+      renderToStaticMarkup(<GameLeague {...props({ week: { status: 'error', message: 'panne' } })} />) +
+        renderToStaticMarkup(<GameFriendsLeague state={{ status: 'error', message: 'panne' }} names={new Map()} now={NOW} onRetry={() => undefined} />) +
+        renderToStaticMarkup(<GameArchiveRetry id="archive" message="panne" onRetry={() => undefined} />),
+    );
+    const retries = [...shown.querySelectorAll('[role="alert"] button')];
+    expect(retries).toHaveLength(3);
+    for (const retry of retries) expect({ kit: retry.getAttribute('data-kit-button'), kind: retry.getAttribute('data-kind') }).toEqual({ kit: '', kind: 'glass' });
+    expect(shown.querySelector('[data-game-archive-retry]')?.getAttribute('data-kind')).toBe('glass');
+  });
+
+  test('l’erreur de Progression : le bouton principal du kit', () => {
+    const shown = host(renderToStaticMarkup(<ProgressionError message="panne" online onRetry={() => undefined} />));
+    expect(shown.querySelector('button')?.getAttribute('data-kind')).toBe('primary');
   });
 });

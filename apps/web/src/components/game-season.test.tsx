@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { GameSeasonBlock } from '@meeshy/shared/types/game';
@@ -247,7 +246,7 @@ describe('réclamer et prendre le Sceau répondent au geste (#25400)', () => {
 
   test('pendant l’envoi, le bouton montre déjà la halte suivante, au repos et suspendu', async () => {
     const before = season();
-    const host = await mount(<GameSeason {...props({ claimingStep: 4, season: { ...before, claimedSteps: [...before.claimedSteps, 4], nextReward: { ...(before.nextReward ?? { step: 5 }), step: 5 } } })} />);
+    const host = await mount(<GameSeason {...props({ claimingStep: 4, season: { ...before, claimedSteps: [...before.claimedSteps, 4], nextReward: { step: 5, reward: { kind: 'points', amount: 100 } } } })} />);
     const button = host.querySelector('[data-game-season-claim]');
     expect(button?.textContent).toContain('Réclamer la halte 5');
     expect(button?.getAttribute('aria-busy')).toBeNull();

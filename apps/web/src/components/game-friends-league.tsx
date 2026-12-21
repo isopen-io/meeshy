@@ -4,6 +4,7 @@ import { formatCount, gameText, pointsLabel } from '@/lib/view/game-copy';
 import { remainingLabel, weekLabel } from '@/lib/view/game-copy-v2';
 
 import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * LA LIGUE ENTRE AMIS (#9385) — le même classement de la semaine, restreint aux
@@ -82,9 +83,7 @@ export function GameFriendsLeague({
           <p className="text-caption" style={{ color: GAME_ERROR }}>
             {state.message}
           </p>
-          <button type="button" onClick={onRetry} className="rounded-chip px-4 text-body font-bold" style={{ minHeight: 44, color: GAME_BRAND }}>
-            {gameText('game.retry')}
-          </button>
+          <MeeshyButton kind="glass" tint={GAME_BRAND} title={gameText('game.retry')} onPress={onRetry} />
         </div>
       ) : null}
     </GameCard>
