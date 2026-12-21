@@ -160,11 +160,38 @@ describe('les autres états', () => {
 
   test('hors ligne : les gestes sont suspendus et l’écran le dit', async () => {
     const host = await mount(<GameDuo {...props({ duo: duo(NONE), online: false })} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-duo-invite]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-duo-invite]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-duo-invite]')?.getAttribute('data-kind')).toBe('glass');
     expect(host.textContent).toContain('Hors ligne');
   });
 
   test('un refus de la passerelle se lit', () => {
     expect(text(renderToStaticMarkup(<GameDuo {...props({ error: 'L’alliance se fait entre amis acceptés.' })} />))).toContain('entre amis acceptés');
+  });
+});
+
+const glidingGauges = (html: string): readonly { readonly glides: boolean; readonly jumps: boolean }[] => {
+  const host = document.createElement('div');
+  host.innerHTML = html;
+  return [...host.querySelectorAll('[role="progressbar"]')].map((bar) => ({
+    glides: bar.querySelector('[data-game-gauge-fill]') !== null,
+    jumps: /width:\s*\d/.test(bar.innerHTML),
+  }));
+};
+
+describe('le Duo : chaque jauge glisse depuis sa valeur d’avant, jamais un saut de largeur (#25400)', () => {
+  test('toutes les jauges sont la jauge du jeu, translatée', () => {
+    const gauges = glidingGauges(renderToStaticMarkup(<GameDuo {...props()} />));
+    expect(gauges.length).toBeGreaterThan(0);
+    for (const gauge of gauges) expect(gauge).toEqual({ glides: true, jumps: false });
+  });
+});
+
+describe('quitter le duo est le bouton texte destructif du kit (#25400)', () => {
+  test('rouge, du kit, et en attente pendant l’envoi', async () => {
+    const host = await mount(<GameDuo {...props({ busy: true })} />);
+    const abandon = host.querySelector('[data-game-duo-abandon]');
+    expect({ kit: abandon?.getAttribute('data-kit-button'), kind: abandon?.getAttribute('data-kind'), busy: abandon?.getAttribute('aria-busy') }).toEqual({ kit: '', kind: 'text', busy: 'true' });
+    expect((abandon as HTMLElement | null)?.style.getPropertyValue('--kit-button-ink')).toBe('var(--color-error)');
   });
 });

@@ -145,17 +145,19 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     expect(host.querySelector('[data-admin-user]')?.getAttribute('data-admin-user')).toBe(ID);
     expect(host.querySelector('[data-admin-fiche="user"]')).not.toBeNull();
     const identity = host.querySelector('[data-admin-identity]');
-    expect(identity?.querySelector('h2')?.textContent).toBe('Amina Diallo');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Amina Diallo');
+    expect(identity?.querySelector('h2')).toBeNull();
     expect(textOf(identity)).toContain('@amina');
     expect(identity?.querySelector('[data-presence]')?.getAttribute('data-presence')).toBe('online');
   });
 
-  test('rôle, état, preuve d’e-mail et double authentification se disent en mots', async () => {
+  test('rôle, état et double authentification se disent en mots ; la preuve d’e-mail n’est dite que par la carte Contact', async () => {
     const { host } = await open();
     const identity = textOf(host.querySelector('[data-admin-identity]'));
     expect(identity).toContain('Modérateur');
     expect(identity).toContain('Actif');
-    expect(identity).toContain('E-mail vérifié');
+    expect(identity).not.toContain('E-mail vérifié');
+    expect(textOf(host.querySelector('[data-admin-summary="contact"]'))).toContain('Vérifié');
     expect(identity).toContain('Double authentification');
     expect(identity).not.toContain('MODERATOR');
   });
@@ -184,6 +186,8 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     const link = host.querySelector<HTMLAnchorElement>('[data-admin-link="member-journal"]');
     if (auditOpens()) {
       expect(link?.getAttribute('href')).toBe(`/admin/audit?subject=${ID}`);
+      expect(link?.closest('[data-admin-identity]')).not.toBeNull();
+      expect(link?.closest('[data-admin-page-header]')).toBeNull();
     } else {
       expect(link).toBeNull();
       expect(textOf(host)).not.toContain('Journal de ce membre');
@@ -191,29 +195,40 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
   });
 });
 
-describe('le bandeau de chiffres — quinze, dont un que la passerelle retient', () => {
-  test('quinze cartes, formatées ; les signalements déposés se disent « Non communiqué », jamais 0', async () => {
+describe('les chiffres du membre — dits une fois, par leur carte', () => {
+  const card = (host: ParentNode, id: string) => textOf(host.querySelector(`[data-admin-summary="${id}"]`));
+
+  test('aucun bandeau ne redit les cartes ; ses chiffres propres passent dans les cartes, formatés', async () => {
     const { host } = await open();
-    const cards = [...host.querySelectorAll('[data-admin-stat-strip] [data-admin-stat]')];
-    expect(cards).toHaveLength(15);
-    expect(textOf(host.querySelector('[data-admin-stat="messagesSent"]'))).toContain('1 204');
-    expect(textOf(host.querySelector('[data-admin-stat="reportsFiled"]'))).toContain('Non communiqué');
-    expect(textOf(host.querySelector('[data-admin-stat="reportsReceived"]'))).toContain('2');
+    expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
+    expect(card(host, 'conversations')).toContain('1 204');
+    expect(card(host, 'conversations')).toContain('300');
+    expect(card(host, 'publications')).toContain('9');
+    expect(card(host, 'publications')).toContain('40');
+    expect(card(host, 'reports')).toContain('Non communiqué');
   });
 
-  test('les demandes envoyées EN ATTENTE mènent aux demandes en attente de ce membre, quand la section est ouverte', async () => {
+  test('la carte Médias ne redit pas les publications, ni la carte Rôle le rôle et l’état de l’en-tête', async () => {
     const { host } = await open();
-    const link = host.querySelector('[data-admin-stat="pendingFriendRequestsOut"] a');
+    expect(card(host, 'media')).not.toContain('Publications');
+    expect(card(host, 'role')).not.toContain('Modérateur');
+    expect(card(host, 'role')).not.toContain('Actif');
+  });
+
+  test('les demandes envoyées EN ATTENTE mènent, depuis la modale des contacts, aux demandes de ce membre', async () => {
+    const { host } = await open({ url: '/probe?open=contacts' });
+    const link = document.querySelector('[data-admin-link="member-pending-out"]');
     const opens = visibleAdminSections(BIGBOSS.permissions, 'BIGBOSS').some((section) => section.id === 'invitations');
     if (opens) expect(link?.getAttribute('href')).toBe(`/admin/invitations?senderId=${ID}&status=pending`);
     else expect(link).toBeNull();
+    expect(host.querySelector('[data-admin-stat="pendingFriendRequestsOut"]')).toBeNull();
   });
 
-  test('un échec des chiffres se dit, avec « Réessayer », sans masquer le reste de la fiche', async () => {
+  test('un échec des chiffres se dit sur les cartes, sans masquer le reste de la fiche', async () => {
     const { host } = await open({ replies: [at('', { ok: true, data: DETAIL }), at('/stats', { ok: false, status: 500, error: 'boom' }), at('/bans', { ok: true, data: [] })] });
     expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
-    expect(host.querySelector('[data-admin-notice="warning"] [data-admin-retry]')).not.toBeNull();
     expect(host.querySelector('[data-admin-identity]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-summary="conversations"]')).not.toBeNull();
   });
 });
 
@@ -395,7 +410,7 @@ describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () =>
     expect(textOf(host.querySelector('[data-admin-summary="conversations"]'))).toContain('1 204');
     expect(textOf(host.querySelector('[data-admin-summary="contacts"]'))).toContain('22');
     expect(textOf(host.querySelector('[data-admin-summary="reports"]'))).toContain('Non communiqué');
-    expect(textOf(host.querySelector('[data-admin-summary="role"]'))).toContain('Modérateur');
+    expect(textOf(host.querySelector('[data-admin-summary="role"]'))).not.toContain('Modérateur');
     expect(textOf(host.querySelector('[data-admin-summary="access"]'))).toContain('Activée');
     expect(textOf(host.querySelector('[data-admin-summary="contact"]'))).toContain('Vérifié');
     const detailReads = calls().filter((call) => /\/(conversations|media|activity|sessions|security-events|voice-profile|preferences|reports|reported-messages|communities)/.test(pathOf(call)));

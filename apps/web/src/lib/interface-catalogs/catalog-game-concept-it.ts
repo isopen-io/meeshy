@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const it = {
   'game.progression.title': 'La mia Leggenda',
-  'game.concept.why_label': 'A cosa serve',
   'game.concept.how_label': 'Come funziona',
   'game.fiche.what': 'Che cos’è?',
   'game.fiche.where': 'A che punto sono',
@@ -113,7 +112,8 @@ const it = {
   'game.concept.chip.chest.claimed': 'Offerta aperta',
   'game.concept.chip.can_mint': 'Puoi coniare',
   'game.concept.chip.mint_covered': 'Basta per coniare una Meesh',
-  'game.concept.chip.week': 'Settimana {week}',
+  'game.concept.chip.week': 'Settimana {week} / {total}',
+  'game.concept.section.act': 'Tocca a te',
   'game.concept.chip.no_elan': 'Nessuno slancio attivo',
   'game.concept.chip.factor': 'Scintille ×{factor}',
   'game.concept.chip.seen_by': 'Vista da: {who}',
@@ -263,7 +263,6 @@ const it = {
   'game.notebook.legacy_quarantine': 'Una vecchia Cronaca di questo dispositivo non appartiene a nessun account noto: non viene mostrata a nessuno.',
   'game.notebook.legacy_delete': 'Elimina la vecchia Cronaca',
   'game.notebook.device_only': 'Le tue foto vivono su questo dispositivo.',
-  'game.notebook.device_q': 'Dove vivono le mie foto?',
   'game.notebook.intro': 'La Cronaca conserva in foto i momenti in cui i tuoi antenati si manifestano.',
   'game.succes.intro': 'Un’impresa premia una prima volta o un’azione eccezionale.',
   'game.defis.intro': 'Ogni sfida è un gradino da raggiungere in una famiglia di gesti.',
@@ -274,7 +273,6 @@ const it = {
   'game.constellation.next.other': '{count} frammenti di stella fino alla prossima stella',
   'game.constellation.how': 'Dieci frammenti accendono una stella e offrono un ornamento del profilo, senza vantaggi di gioco.',
   'game.constellation.visibility': 'Il tuo cielo e i suoi ornamenti si mostrano secondo l’impostazione dei tuoi trofei.',
-  'game.concept.what_label': 'Che cos’è',
   'game.fiche.use': 'Come usarlo',
   'game.concept.fact.held': 'La tua luce',
   'game.concept.fact.convertible': 'Scintille',

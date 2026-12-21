@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { translateAdmin } from '@/lib/i18n-admin-catalog';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { openOverflow } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { routedTransport, pathOf, type RoutedReply } from '@/test-support/routed-transport';
 import { servedPagination } from '@/test-support/served-pagination';
@@ -112,6 +113,10 @@ const soumettre = async (selector: string) => {
   await mounter.settle();
 };
 const ouvrir = (carte: string) => mounter.click($(`[data-admin-summary="${carte}"] [data-admin-summary-open]`));
+const ouvrirRemises = async () => {
+  const actions = await openOverflow(document, '[data-admin-page-header]');
+  await mounter.click(actions.find((button) => button.getAttribute('data-admin-action') === 'agent-reset') ?? null);
+};
 
 describe('la vue d’ensemble', () => {
   test('mots publiés et confiance moyenne sont des cartes ; aucune modale ne lit avant d’être ouverte', async () => {
@@ -211,16 +216,25 @@ describe('le modèle et la configuration globale', () => {
 });
 
 describe('les remises à zéro', () => {
+  test('elles ne sont pas une carte de la grille : elles vivent derrière le ⋯ de l’en-tête, en geste destructif (#25402)', async () => {
+    await monter(ADMIN);
+    expect($('[data-admin-summary="reset"]')).toBeNull();
+    const actions = await openOverflow(document, '[data-admin-page-header]');
+    const item = actions.find((button) => button.getAttribute('data-admin-action') === 'agent-reset');
+    expect(item?.textContent).toContain(translateAdmin('fr', 'admin.agentPanel.card.reset'));
+    expect(item?.style.color).toBe('var(--color-danger)');
+  });
+
   test('« Tout remettre à zéro » n’est pas peint pour un administrateur', async () => {
     await monter(ADMIN);
-    await ouvrir('reset');
+    await ouvrirRemises();
     expect($('[data-admin-detail="agent-reset"]')).not.toBeNull();
     expect($('[data-agent-reset-all]')).toBeNull();
   });
 
   test('le souverain confirme une feuille qui dit TOUT ce qui est effacé ; le DELETE porte `{}`', async () => {
     const { calls } = await monter(BIGBOSS);
-    await ouvrir('reset');
+    await ouvrirRemises();
     await mounter.click($('[data-agent-reset-all]'));
     expect($('[data-admin-confirm]')?.textContent).toContain(translateAdmin('fr', 'admin.agentPanel.reset.allBody'));
     expect(ecritures(calls)).toEqual([]);

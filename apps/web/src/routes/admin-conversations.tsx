@@ -201,7 +201,6 @@ export function AdminConversationsPanel({ language, deps = apiDeps, now = defaul
     },
   ];
 
-  const total = list.query.data?.total;
   const scopedCommunity = list.state.ids.communityId;
   const communityName = list.query.data?.rows.find((row) => row.community?.id === scopedCommunity)?.community?.name;
 
@@ -249,7 +248,6 @@ export function AdminConversationsPanel({ language, deps = apiDeps, now = defaul
             search={{ label: translateAdmin(language, 'admin.conversation.search'), value: list.draft, onChange: list.setDraft }}
             filters={filters}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.conversation.list.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.conversation.list.empty') }}

@@ -254,8 +254,9 @@ final class ComposerIconTintTests: XCTestCase {
         XCTAssertTrue(languageMenu.contains(".foregroundColor(tint)\n        }\n        .accessibilityLabel(String(localized: \"a11y.composer.language\""),
                       "La pastille de langue lit la loi.")
         let line = try read("UniversalComposerBar+OneLine.swift")
-        let recording = try read("UniversalComposerBar+Recording.swift")
-        XCTAssertTrue(recording.contains("ComposerMicHoldDoor(tint: iconTint"), "Le micro du champ lit la loi.")
+        let side = try read("ComposerFieldSideDoors.swift")
+        XCTAssertTrue(side.contains("ComposerMicHoldDoor(tint: tint") && line.contains("ComposerFieldSideDoors(placement: linePlacement, recording: effectiveIsRecording, tint: iconTint"),
+                      "Le micro, à côté du champ, lit la loi.")
         XCTAssertTrue(line.contains("count: wand.combo.count, accent: servedAccent, tint: iconTint"), "La baguette armée lit la loi.")
     }
 }

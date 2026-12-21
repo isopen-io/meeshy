@@ -215,7 +215,7 @@ export function AdminBroadcastPanel({ language, broadcastId, deps = apiDeps, now
         header={
           <AdminIdentityHeader
             language={language}
-            title={title}
+            name={title}
             secondary={secondary}
             glyph="megaphone"
             badges={<AdminInterpretedBadge value={status} />}
@@ -274,7 +274,7 @@ export function AdminBroadcastPanel({ language, broadcastId, deps = apiDeps, now
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

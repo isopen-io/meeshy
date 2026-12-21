@@ -12,6 +12,7 @@ import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { LoginForm } from '@/routes/login';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal } from '@/test-support/global-patch';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -186,14 +187,14 @@ describe('/login — oublier un compte se voit', () => {
 
 describe('/login — le bandeau hors ligne est un statut qui glisse', () => {
   test('role="status" et mouvement', () => {
-    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+    const rendre = stubGlobal(window.navigator, 'onLine', false);
     try {
       const el = mount();
       const banner = el.querySelector<HTMLElement>('[data-login-offline]');
       expect(banner?.getAttribute('role')).toBe('status');
       expect(banner?.hasAttribute('data-layer-motion')).toBe(true);
     } finally {
-      Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+      rendre();
     }
   });
 });

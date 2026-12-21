@@ -42,8 +42,18 @@
  * mesurait le MÊME chevauchement que `/u/` et `/me` — la pastille globale
  * posée par-dessus, aux deux schémas — pour la même raison : sa carte dit un
  * sur-ensemble strict de ce que la pastille dirait seule.
+ *
+ * **`storyCompose` l'a rejointe avec la passe UI du studio (#25401)**, sur une
+ * mesure qui n'est PAS un chevauchement et le dit : `check-story-studio.mjs`,
+ * état `hors-ligne`, relève la pastille à `[150, 72, 90, 27]` et le bandeau
+ * `[data-studio-offline]` à `[8, 724, 374, 50]` (390 × 844, clair et sombre ;
+ * `[115, 72, 90, 27]` contre `[8, 453, 304, 50]` à 320 × 568). Les deux ne se
+ * recouvrent pas : ils disent DEUX FOIS « Hors ligne » sur le même écran, en
+ * haut et au socle — D-11 vise ce cas aussi. Le bandeau, posé à côté de
+ * Publier, dit un sur-ensemble strict (« la publication partira au retour du
+ * réseau ») : c'est lui qui reste.
  */
-const ROUTES_WITH_OWN_OFFLINE_CARD: ReadonlySet<string> = new Set(['profile', 'userProfile', 'storiesMine']);
+const ROUTES_WITH_OWN_OFFLINE_CARD: ReadonlySet<string> = new Set(['profile', 'userProfile', 'storiesMine', 'storyCompose']);
 
 /** `false` ⇒ la pastille se tait sur l'état `offline` de cette route : l'écran
  * porte déjà cette voix, en plus riche. */

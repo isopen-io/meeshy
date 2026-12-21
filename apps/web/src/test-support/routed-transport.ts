@@ -1,6 +1,6 @@
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 
-export type RoutedReply = (req: HttpRequest) => ApiResult<unknown> | undefined;
+export type RoutedReply = (req: HttpRequest) => ApiResult<unknown> | Promise<ApiResult<unknown>> | undefined;
 
 /**
  * UN TRANSPORT QUI RÉPOND PAR CHEMIN, et garde chaque appel (#7999).

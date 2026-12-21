@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, type CSSProperties, type RefObjec
 
 import { LAYER_MOTION_CURVE, LAYER_MOTION_MS } from './layer-presence';
 
-export { LAYER_MOTION_MS, layerMotion, useLayerPresence, type LayerPresence } from './layer-presence';
+export { LAYER_MOTION_MS, layerMotion, useLayerLeave, useLayerPresence, type LayerLeave, type LayerPresence } from './layer-presence';
 
 /**
  * **LA SORTIE D'UNE MODALE EST JOUÉE PAR UN FANTÔME ; LE VRAI DIALOGUE SE FERME TOUT DE SUITE** (#18362).

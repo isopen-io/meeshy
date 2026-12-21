@@ -83,6 +83,28 @@ describe('AdminListToolbar — ne dessine que ce que la passerelle sert', () => 
   });
 });
 
+describe('AdminListToolbar — les filtres rares derrière « Filtres » (#25402)', () => {
+  const rare = (value: string) => ({ id: 'period', label: 'Période', value, options: [{ value: '', label: 'Toutes' }, { value: '7d', label: '7 jours' }], onChange: () => undefined });
+  const status = { id: 'status', label: 'Statut', value: '', options: [{ value: '', label: 'Tous' }], onChange: () => undefined };
+
+  test('au repos, seuls les filtres courants sont posés ; un bouton « Filtres » ouvre les autres', async () => {
+    const host = await mount(<AdminListToolbar language="fr" filters={[status]} secondary={[rare('')]} onReset={() => undefined} />);
+    expect(host.querySelector('[data-admin-filter="status"]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-filter="period"]')).toBeNull();
+    const more = host.querySelector<HTMLButtonElement>('[data-admin-filters-more]');
+    expect(more?.textContent).toBe('Filtres');
+    expect(more?.getAttribute('aria-haspopup')).toBe('dialog');
+    await mounter.click(more);
+    expect(document.querySelector('[data-admin-filters-sheet] [data-admin-filter="period"]')).not.toBeNull();
+  });
+
+  test('un filtre rare posé se compte sur le bouton, et fait apparaître « Réinitialiser » dans la barre', async () => {
+    const host = await mount(<AdminListToolbar language="fr" filters={[status]} secondary={[rare('7d')]} onReset={() => undefined} />);
+    expect(host.querySelector('[data-admin-filters-more]')?.textContent).toBe('Filtres · 1');
+    expect(host.querySelector('[data-admin-toolbar] > [data-admin-list-reset]')).not.toBeNull();
+  });
+});
+
 describe('AdminListToolbar — un tri n’est pas un filtre posé', () => {
   const sort = {
     id: 'sort',
@@ -162,6 +184,13 @@ describe('AdminSortControl — le tri des cartes', () => {
   });
 });
 
+describe('AdminPager — le total se lit formaté', () => {
+  test('les grands nombres portent le séparateur de milliers de la langue', async () => {
+    const host = await mount(<AdminPager language="fr" offset={1000} limit={20} count={20} total={12408} hasMore pageSizes={[20]} onPage={() => undefined} />);
+    expect((host.querySelector('[data-admin-list-range]')?.textContent ?? '').replace(/[\u202f\u00a0]/g, ' ')).toBe('1 001–1 020 sur 12 408');
+  });
+});
+
 describe('AdminPager — tient dans 375 px', () => {
   test('le groupe de contrôles passe à la ligne, et chaque contrôle fait 44 px', async () => {
     const host = await mount(
@@ -188,6 +217,7 @@ describe('AdminFilterChips', () => {
     expect(attente?.querySelector('svg')).not.toBeNull();
     expect(attente?.textContent).toContain('12');
     expect(attente?.style.minHeight).toBe('44px');
+    expect(attente?.className.split(' ')).toContain('btn-press');
   });
 
   test('toucher une puce la choisit', async () => {

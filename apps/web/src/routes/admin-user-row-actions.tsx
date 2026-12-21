@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { AdminButton } from '@/components/admin/button';
-import { INK3 } from '@/components/admin/tone';
 import { personLabel } from '@/lib/admin/interpret/labels';
 import { useAdminMotive } from '@/lib/admin/use-admin-motive';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
@@ -15,6 +14,7 @@ import type { AdminUserRow, AdminUsersPage } from '@/lib/api/admin-users';
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { useOnline } from '@/lib/net/online';
 
 import { refusalOf } from './admin-member-parts';
@@ -69,7 +69,7 @@ export function AdminUserRowActions({
 }: {
   readonly row: AdminUserRow;
   readonly language: AdminLanguage;
-  readonly onAnnounce: (texte: string) => void;
+  readonly onAnnounce: (texte: string, tone?: AnnouncementTone) => void;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
 }) {
@@ -82,13 +82,7 @@ export function AdminUserRowActions({
   if (!reach.can('canManageUsers')) return null;
   const offered = rowGesturesOf(row, now());
   const visible = GESTURES.filter((gesture) => offered.includes(gesture.id));
-  if (visible.length === 0) {
-    return (
-      <span className="text-caption" style={{ color: INK3 }}>
-        {translateAdmin(language, 'admin.people.row.none')}
-      </span>
-    );
-  }
+  if (visible.length === 0) return null;
 
   const reason = motive.fallback === undefined ? {} : { reason: motive.fallback };
   const call = (id: RowGesture['id']): Promise<ApiResult<AdminUserDetail>> => {
@@ -108,7 +102,7 @@ export function AdminUserRowActions({
     setRunning(null);
     if (!result.ok) {
       for (const [key, data] of snapshots) client.setQueryData(key, data);
-      onAnnounce(refusalOf(result, language));
+      onAnnounce(refusalOf(result, language), 'error');
       return;
     }
     client.setQueryData(adminUserDetailQueryKey(row.id), result.data);

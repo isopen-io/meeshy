@@ -8,6 +8,7 @@ const f = {
   'admin.gesture.restore': 'Volver a publicar',
   'admin.gesture.audience': 'Audiencia',
   'admin.gesture.audience.placeholder': 'Cambiar la audiencia…',
+  'admin.gesture.audience.item': 'Mostrar a: {audience}',
   'admin.gesture.takeOffline.title': '¿Retirar esta publicación?',
   'admin.gesture.takeOffline.body': 'Desaparece del feed, de los perfiles y de los enlaces. Su autor aún la ve, sin poder reabrirla. «Volver a publicar» la devuelve tal como estaba.',
   'admin.gesture.restore.title': '¿Volver a publicar esta publicación?',

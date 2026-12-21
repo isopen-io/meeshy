@@ -13,6 +13,10 @@
  * `render/verbosity/`. Le relevé part dans `render/verbosity-measure.json`, que
  * `check-verbosity.mjs` confronte aux budgets.
  *
+ * Un jeton fait seulement de pictogrammes (le badge d'humeur d'un avatar) n'est
+ * pas un mot, ni un texte écrit DANS un dessin SVG (le niveau de batterie posé
+ * sur l'avatar) : #25440, `lib/visible-words.mjs`.
+ *
  * Un texte `sr-only` (la note d'un (i) replié) n'est pas compté : il n'est pas
  * VU. Le contenu d'un volet `<details>` FERMÉ ne l'est pas non plus (#21170) :
  * Chromium le range sous `content-visibility: hidden`, mais `getBoundingClientRect`
@@ -32,6 +36,7 @@ import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { waitForValueSettled } from './lib/settle-value.mjs';
 import { budgetsFromMeasure } from './lib/verbosity-budgets.mjs';
+import { DRAWN_TEXT, PICTOGRAM_TOKEN } from './lib/visible-words.mjs';
 
 const ROOT = new URL('../', import.meta.url).pathname;
 const DIST = `${ROOT}dist/`;
@@ -42,7 +47,8 @@ const { viewport, views } = JSON.parse(readFileSync(`${ROOT}verbosity-views.json
 
 mkdirSync(OUTPUT, { recursive: true });
 
-const countVisibleWords = (screenHeight) => {
+const countVisibleWords = ({ screenHeight, pictogram, drawn }) => {
+  const pictogramToken = new RegExp(pictogram.source, pictogram.flags);
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   const figures = new Set();
@@ -53,6 +59,7 @@ const countVisibleWords = (screenHeight) => {
     const element = node.parentElement;
     if (text === '' || element === null) continue;
     if (element.closest('[data-player-banner]') !== null) continue;
+    if (element.closest(drawn) !== null) continue;
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (box.width < 2 || box.height < 2 || style.visibility === 'hidden' || style.opacity === '0') continue;
@@ -66,9 +73,10 @@ const countVisibleWords = (screenHeight) => {
       if (whole.top < screenHeight && whole.bottom > 0) firstScreen += 1;
       continue;
     }
-    total += text.split(/\s+/).length;
+    const words = [...node.textContent.matchAll(/\S+/g)].filter((word) => !pictogramToken.test(word[0]));
+    total += words.length;
     if (box.top >= screenHeight || box.bottom <= 0) continue;
-    for (const word of node.textContent.matchAll(/\S+/g)) {
+    for (const word of words) {
       range.setStart(node, word.index);
       range.setEnd(node, word.index + word[0].length);
       const rect = range.getBoundingClientRect();
@@ -89,7 +97,7 @@ const measureView = async ({ name, path }) => {
     await page.goto(`${served.base}${path}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => document.body.innerText.trim().split(/\s+/).length > 12, null, { timeout: 8000 }).catch(() => {});
     await page.evaluate(() => document.fonts.ready);
-    const counted = await waitForValueSettled(page, countVisibleWords, viewport.height, { stepMs: 250, attempts: 40, pret: (value) => value.total > 0 });
+    const counted = await waitForValueSettled(page, countVisibleWords, { screenHeight: viewport.height, pictogram: { source: PICTOGRAM_TOKEN.source, flags: PICTOGRAM_TOKEN.flags }, drawn: DRAWN_TEXT }, { stepMs: 250, attempts: 40, pret: (value) => value.total > 0 });
     if (counted !== undefined) await page.screenshot({ path: `${OUTPUT}${name}.png` });
     await page.close();
     if (counted !== undefined) return { counted };

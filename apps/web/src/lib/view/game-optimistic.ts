@@ -236,6 +236,18 @@ export function withChestReward(
     credited === undefined
       ? undefined
       : sparksOf({ engagementScore: score, sparksSincePrestige: credited.cycle, sparksEarnedLifetime: credited.lifetime, sparksDebt: credited.debt });
+  const claimed = onGame(view, (current) => ({
+    ...current,
+    chest: { ...current.chest, status: 'claimed', reward },
+    // Le total collecté, tel que la passerelle le sert après l'ouverture (#10011) — le client ne le calcule pas.
+    ...(starFragments === undefined ? {} : { starFragments: { collected: starFragments.collected } }),
+    ...creditedFields(current, sparks, score),
+  }));
+  return sparks === undefined ? claimed : withMintCounters(claimed, sparks.pocket);
+}
+
+/** Le niveau, le Vent arrière et le prix suivant relus sur une poche créditée (coffre, étape de saison). */
+function creditedFields(game: GameBlock, sparks: SparksFacts | undefined, score: number): Pick<GameBlock, 'level' | 'boosts'> & Partial<Pick<GameBlock, 'mint'>> {
   const levelCap = levelCapForRank(game.glory.rank);
   const steps = stepFactsOf(game.level, game.glory);
   const level = levelOnTheWire({
@@ -247,32 +259,40 @@ export function withChestReward(
     ...(sparks === undefined ? {} : { sparks, levelMaxLifetime: game.level.levelMaxLifetime ?? null }),
     ...pastCyclesOf(game.level),
   });
-  const claimed = onGame(view, (current) => ({
-    ...current,
-    chest: { ...current.chest, status: 'claimed', reward },
-    // Le total collecté, tel que la passerelle le sert après l'ouverture (#10011) — le client ne le calcule pas.
-    ...(starFragments === undefined ? {} : { starFragments: { collected: starFragments.collected } }),
+  return {
     level,
-    // Le coffre fait MONTER le niveau : l'écart au record se relit exactement, par la loi du bloc (#10896).
-    boosts: { ...current.boosts, tailwind: (sparks === undefined ? tailwindFactor : sparksTailwindFactor)({ level: shownLevel(level), levelRecord: recordOf(level) }) },
+    // Le gain fait MONTER le niveau : l'écart au record se relit exactement, par la loi du bloc (#10896).
+    boosts: { ...game.boosts, tailwind: (sparks === undefined ? tailwindFactor : sparksTailwindFactor)({ level: shownLevel(level), levelRecord: recordOf(level) }) },
     ...(sparks === undefined
       ? {}
       : {
           mint: mintOnTheWire(
             previewSparksMint({
               sparks: sparks.pocket,
-              mintedLifetime: Math.max(0, current.mint.number - 1),
-              held: current.treasury.held,
-              glory: current.glory.glory,
-              mythic: current.glory.rank === 'mythe',
+              mintedLifetime: Math.max(0, game.mint.number - 1),
+              held: game.treasury.held,
+              glory: game.glory.glory,
+              mythic: game.glory.rank === 'mythe',
               levelCap,
               steps,
               debt: sparks.debt,
             }),
           ),
         }),
-  }));
-  return sparks === undefined ? claimed : withMintCounters(claimed, sparks.pocket);
+  };
+}
+
+/**
+ * Des étincelles gagnées hors coffre (une étape de saison, #25400) : la même loi du gain, sur la poche servie. Un ancien
+ * serveur sans Étincelles garde son bloc jusqu'à la relecture.
+ */
+export function withSparksCredit(view: EngagementWithGame, points: number): EngagementWithGame {
+  const game = view.game;
+  const served = game === undefined ? undefined : servedSparksOf(game.level);
+  if (game === undefined || served === undefined || points <= 0) return view;
+  const credited = sparksAfterCredit(served, points);
+  const sparks = sparksOf({ engagementScore: credited.pocket, sparksSincePrestige: credited.cycle, sparksEarnedLifetime: credited.lifetime, sparksDebt: credited.debt });
+  return withMintCounters(onGame(view, (current) => ({ ...current, ...creditedFields(current, sparks, sparks.pocket) })), sparks.pocket);
 }
 
 /** Une Flamme rallumée n'a plus de rallumage par l'effort à dire (#20471). */

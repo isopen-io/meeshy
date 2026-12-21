@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const ar = {
   'game.progression.title': 'أسطورتي',
-  'game.concept.why_label': 'ما فائدته',
   'game.concept.how_label': 'كيف يعمل',
   'game.fiche.what': 'ما هو؟',
   'game.fiche.where': 'أين وصلتُ',
@@ -113,7 +112,8 @@ const ar = {
   'game.concept.chip.chest.claimed': 'العطيّة مفتوحة',
   'game.concept.chip.can_mint': 'السكّ ممكن',
   'game.concept.chip.mint_covered': 'يكفي لسكّ Meesh',
-  'game.concept.chip.week': 'الأسبوع {week}',
+  'game.concept.chip.week': 'الأسبوع \u2066{week}\u2069 / \u2066{total}\u2069',
+  'game.concept.section.act': 'دورك الآن',
   'game.concept.chip.no_elan': 'لا زخم الآن',
   'game.concept.chip.factor': 'الشرارات ⁦×{factor}⁩',
   'game.concept.chip.seen_by': 'يراها: {who}',
@@ -263,7 +263,6 @@ const ar = {
   'game.notebook.legacy_quarantine': 'سيرة قديمة على هذا الجهاز لا تنتمي إلى أي حساب معروف: لا تُعرض على أحد.',
   'game.notebook.legacy_delete': 'احذف السيرة القديمة',
   'game.notebook.device_only': 'صورك موجودة على هذا الجهاز.',
-  'game.notebook.device_q': 'أين توجد صوري؟',
   'game.notebook.intro': 'تحفظ السيرة بالصور اللحظات التي يتجلّى فيها أجدادك.',
   'game.succes.intro': 'تكافئ المأثرة مرةً أولى أو فعلًا استثنائيًا.',
   'game.defis.intro': 'كل تحدٍّ درجة تبلغها داخل عائلة من الإجراءات.',
@@ -274,7 +273,6 @@ const ar = {
   'game.constellation.next.other': '{count} شظايا نجم حتى النجمة التالية',
   'game.constellation.how': 'عشر شظايا تُضيء نجمة وتهديك زينة للملف الشخصي، دون أي أفضلية في اللعب.',
   'game.constellation.visibility': 'تظهر سماؤك وزيناتها حسب إعداد كؤوسك.',
-  'game.concept.what_label': 'ما هو',
   'game.fiche.use': 'كيف أستعمله',
   'game.concept.fact.held': 'نورك',
   'game.concept.fact.convertible': 'الشرارات',

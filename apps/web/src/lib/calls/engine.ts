@@ -479,6 +479,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       iceServers: iceServersOrFallback(session.iceServers),
       localStream: stream,
       ...(held ? { holdAnswer: true } : {}),
+      ...(call.isGroup ? { cadence: 'mesh' as const } : {}),
       send: (signal: OutgoingSignal) => {
         if (token !== generation) return;
         const payload = { callId, signal: { ...signal, from: deps.viewerId(), to: userId } };

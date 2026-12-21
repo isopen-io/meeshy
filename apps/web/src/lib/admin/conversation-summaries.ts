@@ -4,15 +4,13 @@ import type { AgentLiveState } from '@/lib/api/admin-agent';
 import type { AdminConversationFiche } from '@/lib/api/admin-conversation-fiche';
 import { translateAdmin, type AdminLanguage, type AdminPlainCatalogKey } from '@/lib/i18n-admin-catalog';
 
-import { conversationStateOf } from './conversation-model';
-import { interpretConversationType, interpretEncryption } from './interpret/enums';
 import { formatCount } from './interpret/numbers';
 import { adminMomentOf } from './interpret/time';
 
 /**
  * **LA FICHE D'UNE CONVERSATION, EN CARTES** (spec 2026-10-04 § 3, lot « Échanges
- * et contenus ») — l'en-tête d'identité, le geste « Configurer » et le bandeau
- * de chiffres restent visibles ; chaque bloc détaillé devient une carte résumée
+ * et contenus ») — l'en-tête d'identité et le geste « Configurer » restent
+ * visibles ; chaque bloc détaillé devient une carte résumée
  * qui ouvre sa section d'hier dans une modale (`?open=<id>`).
  *
  * Les valeurs viennent de lectures DÉJÀ faites : la fiche, et l'état vivant de
@@ -66,11 +64,7 @@ export function conversationSummaryOf(
     case 'settings': {
       const last = adminMomentOf(fiche.lastMessageAt, now, language);
       return {
-        values: [
-          v('admin.conversation.meta.type', interpretConversationType(fiche.type, language).label),
-          v('admin.conversation.meta.state', conversationStateOf(fiche, language).label),
-          v('admin.conversation.meta.encryption', interpretEncryption(fiche.settings.encryptionMode ?? 'none', language).label),
-        ],
+        values: [],
         sentence: last === null ? t('admin.conversation.meta.noMessage') : translateAdmin(language, 'admin.conversation.card.lastMessage', { when: last.relative }),
       };
     }
@@ -92,7 +86,7 @@ export function conversationSummaryOf(
       };
     case 'community':
       return {
-        values: fiche.community === null ? [] : [v('admin.conversation.meta.community', fiche.community.name)],
+        values: [],
         /* La carte n'est posée que pour une conversation de communauté : son adresse publique en sous-titre. */
         sentence: fiche.community?.identifier ?? null,
       };

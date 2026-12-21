@@ -6,7 +6,7 @@ import type { GameSeasonArchive } from '@meeshy/shared/types/game-archive';
 import type { LeagueMoment } from '@meeshy/shared/utils/game/league';
 import { DEFAULT_SEASON_SCHEDULE, type SeasonSchedule } from '@meeshy/shared/utils/game/season-schedule';
 
-import { GameSeasonArchiveView, needsSeasonArchive, seasonHeaderCount, seasonShown, type ArchiveRead } from '@/components/game-archive';
+import { GameSeasonArchiveView, needsSeasonArchive, seasonShown, type ArchiveRead } from '@/components/game-archive';
 import { GameSeason } from '@/components/game-season';
 import { GAME_BRAND, GAME_CARD, GAME_INK_2 } from '@/components/game-surface';
 import { apiDeps } from '@/lib/api/deps';
@@ -106,24 +106,12 @@ function SaisonScreenBody({ progress, focus, moment }: { readonly progress: Enga
 }
 
 /**
- * LA PAGE SAISON D'UN LIEN (#10132) — l'en-tête montre la saison du LIEN : « Saison n · terminée », « · à venir » ou
- * « · en cours » (#10131), comme iOS ; le compteur d'étapes de la saison en cours seulement quand c'est elle. Il lit
- * la même copie que le corps (même clé, aucune lecture de plus : l'observateur de l'en-tête ne lit jamais lui-même).
+ * LA PAGE SAISON D'UN LIEN (#10132) — un seul en-tête (#25400) : la carte dit le numéro, l'état et les étapes de la
+ * saison ; l'en-tête ne porte que le titre, comme iOS.
  */
 export function ProgressionSaisonPage({ focus, moment }: { readonly focus: number | null; readonly moment?: LeagueMoment | undefined }) {
-  const archive = useQuery({ ...seasonArchiveQuery({ number: focus ?? 0, enabled: false, deps: apiDeps }) });
-  const schedule = useSeasonSchedule();
   return (
-    <ProgressionPage
-      regle={{ kind: 'concept', key: 'season' }}
-      titre={gameText('game.season.title')}
-      teinte={GAME_BRAND}
-      compte={(p) => {
-        const game = p.game;
-        const shown = seasonShown(focus, game, { data: archive.data, error: null }, moment ?? localMoment(), schedule);
-        return seasonHeaderCount(shown, game?.season);
-      }}
-    >
+    <ProgressionPage regle={{ kind: 'concept', key: 'season' }} titre={gameText('game.season.title')} teinte={GAME_BRAND} compte={() => null}>
       {(progress) => <SaisonScreenBody progress={progress} focus={focus} moment={moment} />}
     </ProgressionPage>
   );

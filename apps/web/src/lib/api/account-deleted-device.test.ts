@@ -24,7 +24,9 @@ isolateSessionStore();
 const ADA: SessionUser = { id: 'u-ada', username: 'ada', displayName: 'Ada' };
 const BOB: SessionUser = { id: 'u-bob', username: 'bob', displayName: 'Bob' };
 
-/** Un `IDBFactory` réduit : des bases nommées, la suppression, et l'ouverture d'une base absente qui abandonne sa création. */
+/** Un `IDBFactory` réduit : des bases nommées, la suppression, et l'ouverture d'une base absente, qui ne crée jamais rien.
+ * Comme un vrai `IDBOpenDBRequest`, il porte sa base dès `onupgradeneeded` : la file d'envoi y lit
+ * `objectStoreNames`, et l'erreur qu'elle levait sinon fuyait hors du fichier, imputée au témoin suivant (#21901). */
 function memoryIndexedDb(names: readonly string[]) {
   const bases = new Set(names);
   const later = (run: () => void) => setTimeout(run, 0);
@@ -54,12 +56,11 @@ function memoryIndexedDb(names: readonly string[]) {
           return;
         }
         let aborted = false;
+        request.result = { objectStoreNames: { contains: () => false }, createObjectStore: () => undefined, close: () => undefined };
         request.transaction = { abort: () => void (aborted = true) };
         request.onupgradeneeded?.({ oldVersion: 0 });
-        if (aborted) {
-          request.error = new DOMException('abort', 'AbortError');
-          request.onerror?.();
-        }
+        request.error = aborted ? new DOMException('abort', 'AbortError') : new DOMException('cette base en mémoire ne crée aucune base', 'UnknownError');
+        request.onerror?.();
       });
       return request;
     },

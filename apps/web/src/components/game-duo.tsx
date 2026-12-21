@@ -5,7 +5,9 @@ import { DUO_MIN_LEVEL } from '@meeshy/shared/utils/game/duo';
 
 import { formatCount, gameText, missionTitle, pointsLabel } from '@/lib/view/game-copy';
 
-import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM, GameCard } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { ConceptGauge } from './game-gauge';
+import { MeeshyButton } from './kit/meeshy-button';
 import { GameRequirementLine } from './game-touch';
 
 /**
@@ -34,37 +36,8 @@ export type GameDuoProps = {
   readonly onAbandon: (duoId: string) => void;
 };
 
-function Bar({ value, target, tint }: { readonly value: number; readonly target: number; readonly tint: string }) {
-  const percent = Math.min(100, Math.round((Math.min(value, target) / Math.max(1, target)) * 100));
-  return (
-    <div role="presentation" className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--game-track)' }}>
-      <div className="h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: tint }} />
-    </div>
-  );
-}
-
-function Action({ marker, onClick, disabled, busy, tint, children }: { readonly marker: string; readonly onClick: () => void; readonly disabled: boolean; readonly busy: boolean; readonly tint: string; readonly children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      {...{ [marker]: '' }}
-      disabled={disabled || busy}
-      aria-busy={busy}
-      onClick={onClick}
-      className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-      style={{ minHeight: 44, backgroundColor: tint, color: GAME_ON_WARM }}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Quiet({ marker, onClick, disabled, children }: { readonly marker: string; readonly onClick: () => void; readonly disabled: boolean; readonly children: React.ReactNode }) {
-  return (
-    <button type="button" {...{ [marker]: '' }} disabled={disabled} onClick={onClick} className="rounded-chip px-4 text-body font-semibold disabled:opacity-60" style={{ minHeight: 44, color: GAME_ERROR }}>
-      {children}
-    </button>
-  );
+function Action({ marker, onClick, disabled, busy, tint, children }: { readonly marker: `data-${string}`; readonly onClick: () => void; readonly disabled: boolean; readonly busy: boolean; readonly tint: string; readonly children: string }) {
+  return <MeeshyButton kind="glass" tint={tint} title={children} isPending={busy} disabled={disabled} onPress={onClick} data={{ [marker]: '' }} />;
 }
 
 const SEARCH_FROM = 6;
@@ -143,9 +116,15 @@ export function GameDuo(props: GameDuoProps) {
             </Action>
           ) : null}
           {duoId === null ? null : (
-            <Quiet marker="data-game-duo-abandon" disabled={!online || busy} onClick={() => onAbandon(duoId)}>
-              {duo.role === 'invitee' ? gameText('game.duo.decline') : gameText('game.duo.cancel')}
-            </Quiet>
+            <MeeshyButton
+              kind="text"
+              isDestructive
+              title={duo.role === 'invitee' ? gameText('game.duo.decline') : gameText('game.duo.cancel')}
+              isPending={busy}
+              disabled={!online || busy}
+              onPress={() => onAbandon(duoId)}
+              data={{ 'data-game-duo-abandon': '' }}
+            />
           )}
         </>
       );
@@ -166,13 +145,13 @@ export function GameDuo(props: GameDuoProps) {
                 <p className="text-caption" style={{ color: GAME_INK_2 }}>
                   {gameText('game.duo.progress.me', { done: formatCount(Math.min(progress.mine, mission.partTarget)), target: formatCount(mission.partTarget) })}
                 </p>
-                <Bar value={progress.mine} target={mission.partTarget} tint={GAME_BRAND} />
+                <ConceptGauge gaugeKey={`duo-${duoId}-mine`} progress={Math.min(progress.mine, mission.partTarget) / Math.max(1, mission.partTarget)} label={gameText('game.duo.progress.me', { done: formatCount(Math.min(progress.mine, mission.partTarget)), target: formatCount(mission.partTarget) })} tint={GAME_BRAND} />
               </div>
               <div className="flex flex-col gap-1">
                 <p className="text-caption" style={{ color: GAME_INK_2 }}>
                   {gameText('game.duo.progress.partner', { name: partner, done: formatCount(Math.min(progress.partner, mission.partTarget)), target: formatCount(mission.partTarget) })}
                 </p>
-                <Bar value={progress.partner} target={mission.partTarget} tint={GAME_GOOD} />
+                <ConceptGauge gaugeKey={`duo-${duoId}-partner`} progress={Math.min(progress.partner, mission.partTarget) / Math.max(1, mission.partTarget)} label={gameText('game.duo.progress.partner', { name: partner, done: formatCount(Math.min(progress.partner, mission.partTarget)), target: formatCount(mission.partTarget) })} tint={GAME_GOOD} />
               </div>
               <p className="text-caption" style={{ color: GAME_INK_2 }}>
                 {gameText('game.duo.progress.common', { done: formatCount(progress.common), target: formatCount(mission.commonTarget) })}
@@ -188,9 +167,15 @@ export function GameDuo(props: GameDuoProps) {
             {duo.status === 'completed' ? gameText('game.duo.completed') : gameText('game.duo.reward.hint')}
           </p>
           {duo.status === 'active' && duoId !== null ? (
-            <Quiet marker="data-game-duo-abandon" disabled={!online || busy} onClick={() => onAbandon(duoId)}>
-              {gameText('game.duo.abandon')}
-            </Quiet>
+            <MeeshyButton
+              kind="text"
+              isDestructive
+              title={gameText('game.duo.abandon')}
+              isPending={busy}
+              disabled={!online || busy}
+              onPress={() => onAbandon(duoId)}
+              data={{ 'data-game-duo-abandon': '' }}
+            />
           ) : null}
         </>
       );

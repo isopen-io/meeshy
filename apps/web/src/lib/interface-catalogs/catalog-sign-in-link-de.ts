@@ -11,6 +11,7 @@ const de = {
   'signInLink.confirm.acceptClaim': 'Adresse zuordnen und anmelden',
   'verifyEmail.bar.title': 'E-Mail-Bestätigung',
   'verifyEmail.noAddress': 'Dieser Link enthält keine zu bestätigende E-Mail-Adresse. Öffne ihn aus der E-Mail, die Meeshy dir geschickt hat.',
+  'verifyEmail.noAddress.enterAddress': 'Meine E-Mail-Adresse eingeben',
   'verifyEmail.continue': 'Weiter',
   'verifyEmail.subtitle': 'Gib den 6-stelligen Code ein, der an {email} gesendet wurde',
   'verifyEmail.subtitle.created': 'Wir haben dein Konto erstellt und einen Code und einen Link an {email} gesendet. Gib den Code ein oder öffne den Link.',

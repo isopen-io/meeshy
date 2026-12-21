@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { MeeshyGlassScope } from './kit/meeshy-glass-tone';
+
 /**
  * LA SURFACE DES PIÈCES DU JEU (#9383) — les jetons et la carte que
  * `game-hero`, `game-missions`, `game-mint-preview` et `game-flame-panel`
@@ -48,7 +50,9 @@ export function GameCard({
             }
       }
     >
-      {children}
+      <MeeshyGlassScope tone="theme" nested={false}>
+        {children}
+      </MeeshyGlassScope>
     </section>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { studioMenuFrame } from '@/lib/stories/studio-scene-menu';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { layerMotion } from '@/lib/view/dialog-exit';
+import { STUDIO_MENU_GLASS } from '@/routes/story-compose-chrome';
 
 export type StudioObjectAction = {
   readonly id: string;
@@ -37,6 +39,7 @@ export function StudioObjectMenu({
   point,
   actions,
   onClose,
+  leaving = false,
 }: {
   readonly label: string;
   /** Un en-tête lisible (« Fond de la scène ») — absent pour un objet. */
@@ -44,6 +47,8 @@ export function StudioObjectMenu({
   readonly point: { readonly x: number; readonly y: number };
   readonly actions: readonly StudioObjectAction[];
   readonly onClose: () => void;
+  /** Le menu SORT (`useLayerPresence` de l'hôte) : il se fond, inerte. */
+  readonly leaving?: boolean;
 }) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   useBackDismiss(onClose, { escape: true });
@@ -82,8 +87,9 @@ export function StudioObjectMenu({
       role="menu"
       aria-label={label}
       data-story-object-menu
-      className="glass-prominent fixed z-50 flex flex-col overflow-y-auto rounded-[20px] py-1.5 shadow-lg"
-      style={{ left: frame.x, top: frame.y, width: frame.width, maxHeight: frame.height }}
+      {...STUDIO_MENU_GLASS.attributes}
+      {...layerMotion(leaving, { left: frame.x, top: frame.y, width: frame.width, maxHeight: frame.height })}
+      className={`${STUDIO_MENU_GLASS.className} fixed z-50 flex flex-col overflow-y-auto rounded-[20px] py-1.5 shadow-lg`}
       onKeyDown={(event) => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
         event.preventDefault();

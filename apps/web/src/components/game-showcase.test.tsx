@@ -174,3 +174,16 @@ describe('l’étagère', () => {
     expect(html).toContain('aria-hidden="true"');
   });
 });
+
+describe('ranger les coupes répond au geste (#25400)', () => {
+  test('monter et descendre portent un chevron, jamais une flèche de texte, et rebondissent au toucher', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<GameShowcase {...props()} />);
+    for (const marker of ['data-game-trophy-up', 'data-game-trophy-down']) {
+      const button = host.querySelector(`[${marker}]`);
+      expect({ marker, arrow: /[↑↓]/.test(button?.textContent ?? '') }).toEqual({ marker, arrow: false });
+      expect({ marker, glyph: button?.querySelector('svg') !== null }).toEqual({ marker, glyph: true });
+      expect({ marker, press: button?.className.includes('game-press') }).toEqual({ marker, press: true });
+    }
+  });
+});
