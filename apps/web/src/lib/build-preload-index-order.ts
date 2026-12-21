@@ -21,3 +21,68 @@ const ascending = (list: string): string =>
 
 export const sortedPreloadIndexLists = (code: string): string =>
   code.replace(MAP_DEPS_CALL, (_call, list: string) => `__vite__mapDeps([${ascending(list)}])`);
+
+/**
+ * LA TABLE SE RANGE PAR CO-OCCURRENCE (#21663). La table des noms (`m.f=[…]`) suit l'ordre de découverte de Vite :
+ * deux fichiers que les mêmes routes préchargent y sont loin l'un de l'autre, et leurs indices aussi. Les listes
+ * sont relues de la plus longue à la plus courte ; chaque nom prend pour clé la suite des rangs des listes qui le
+ * citent, et la table se range sur cette clé (puis sur le nom). Les fichiers que les mêmes routes préchargent
+ * deviennent des indices voisins, et chaque liste une suite que gzip reconnaît d'une route à l'autre. Mesuré sur
+ * l'entrée : voir `budgets.json › first_paint`. Chaque appel précharge exactement les mêmes fichiers ; seuls la
+ * place des noms et les indices qui les désignent changent.
+ */
+const TABLE = /(m\.f=\[)((?:"[^"]*",)*"[^"]*")(\])/;
+const QUOTED = /"([^"]*)"/g;
+
+const listOf = (list: string): readonly number[] => (list === '' ? [] : list.split(',').map(Number));
+
+const byRanks = (left: readonly number[], right: readonly number[]): number => {
+  const shared = Math.min(left.length, right.length);
+  const differing = Array.from({ length: shared }, (_, at) => (left[at] ?? 0) - (right[at] ?? 0)).find((delta) => delta !== 0);
+  return differing ?? left.length - right.length;
+};
+
+export const preloadTableByCoOccurrence = (code: string): string => {
+  const table = TABLE.exec(code);
+  if (table === null) return code;
+  const calls = [...code.matchAll(MAP_DEPS_CALL)];
+  if (calls.length !== code.split('__vite__mapDeps(').length - 1) {
+    throw new Error('preloadTableByCoOccurrence : un appel de __vite__mapDeps ne porte pas une liste littérale');
+  }
+  const names = [...(table[2] ?? '').matchAll(QUOTED)].map((match) => match[1] ?? '');
+  const lists = calls.map((call) => listOf(call[1] ?? ''));
+  const rankOf = new Map(
+    lists
+      .map((list, at) => ({ list, at }))
+      .sort((left, right) => right.list.length - left.list.length || left.at - right.at)
+      .map(({ at }, rank) => [at, rank] as const),
+  );
+  const ranksOf = names.map((_, index) =>
+    lists
+      .flatMap((list, at) => (list.includes(index) ? [rankOf.get(at) ?? 0] : []))
+      .sort((left, right) => left - right),
+  );
+  const order = names
+    .map((_, index) => index)
+    .sort((left, right) => {
+      const leftRanks = ranksOf[left] ?? [];
+      const rightRanks = ranksOf[right] ?? [];
+      const leftUnlisted = leftRanks.length === 0;
+      if (leftUnlisted !== (rightRanks.length === 0)) return leftUnlisted ? 1 : -1;
+      const byList = byRanks(leftRanks, rightRanks);
+      if (byList !== 0) return byList;
+      const leftName = names[left] ?? '';
+      const rightName = names[right] ?? '';
+      return leftName < rightName ? -1 : leftName > rightName ? 1 : 0;
+    });
+  const newIndexOf = new Map(order.map((old, index) => [old, index] as const));
+  const renumbered = code.replace(
+    MAP_DEPS_CALL,
+    (_call, list: string) =>
+      `__vite__mapDeps([${listOf(list)
+        .map((index) => newIndexOf.get(index) ?? index)
+        .sort((left, right) => left - right)
+        .join(',')}])`,
+  );
+  return renumbered.replace(TABLE, (_whole, open: string, _names: string, close: string) => `${open}${order.map((index) => `"${names[index]}"`).join(',')}${close}`);
+};

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { sortedPreloadIndexLists } from './build-preload-index-order';
+import { preloadTableByCoOccurrence, sortedPreloadIndexLists } from './build-preload-index-order';
 
 describe('sortedPreloadIndexLists — une liste de préchargement est un ensemble, rangé dans l’ordre de la table (#25546)', () => {
   test('range chaque liste d’indices en ordre croissant', () => {
@@ -30,5 +30,52 @@ describe('sortedPreloadIndexLists — une liste de préchargement est un ensembl
   test('laisse intact un code sans liste, et une liste vide', () => {
     expect(sortedPreloadIndexLists('export const x=1;')).toBe('export const x=1;');
     expect(sortedPreloadIndexLists('__vite__mapDeps([])')).toBe('__vite__mapDeps([])');
+  });
+});
+
+const chunkOf = (table: readonly string[], lists: readonly (readonly number[])[]): string =>
+  `const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=[${table.map((name) => `"${name}"`).join(',')}])))=>i.map(i=>d[i]);` +
+  lists.map((list, at) => `r${at}(()=>import("./s${at}.js"),__vite__mapDeps([${list.join(',')}]));`).join('');
+
+const tableOf = (code: string): readonly string[] => [...(/m\.f=\[([^\]]*)\]/.exec(code)?.[1] ?? '').matchAll(/"([^"]*)"/g)].map((match) => match[1] ?? '');
+
+const resolvedLists = (code: string): readonly (readonly string[])[] => {
+  const table = tableOf(code);
+  return [...code.matchAll(/__vite__mapDeps\(\[([\d,]*)\]\)/g)].map((match) =>
+    (match[1] === '' ? [] : (match[1] ?? '').split(',').map(Number)).map((index) => table[index] ?? '?').sort(),
+  );
+};
+
+describe('preloadTableByCoOccurrence — la table range ensemble les noms que les mêmes routes préchargent (#21663)', () => {
+  const table = ['assets/a.js', 'assets/b.js', 'assets/c.js', 'assets/d.js', 'assets/e.js'];
+  const lists = [[4, 0, 2], [0, 4], [3, 1]];
+
+  test('chaque appel précharge exactement les mêmes fichiers qu’avant', () => {
+    const code = chunkOf(table, lists);
+    expect(resolvedLists(preloadTableByCoOccurrence(code))).toEqual(resolvedLists(code));
+  });
+
+  test('la table garde les mêmes noms, chacun une fois', () => {
+    expect([...tableOf(preloadTableByCoOccurrence(chunkOf(table, lists)))].sort()).toEqual(table);
+  });
+
+  test('les noms préchargés par les mêmes routes deviennent des indices voisins, et chaque liste reste croissante', () => {
+    const code = preloadTableByCoOccurrence(chunkOf(table, lists));
+    const indexLists = [...code.matchAll(/__vite__mapDeps\(\[([\d,]*)\]\)/g)].map((match) => match[1]);
+    expect(indexLists).toEqual(['0,1,2', '1,2', '3,4']);
+    expect(tableOf(code)).toEqual(['assets/c.js', 'assets/a.js', 'assets/e.js', 'assets/b.js', 'assets/d.js']);
+  });
+
+  test('un nom qu’aucune liste ne cite passe en fin de table', () => {
+    expect(tableOf(preloadTableByCoOccurrence(chunkOf(['assets/z.js', 'assets/y.js'], [[1]])))).toEqual(['assets/y.js', 'assets/z.js']);
+  });
+
+  test('laisse intact un code sans table', () => {
+    expect(preloadTableByCoOccurrence('export const x=1;')).toBe('export const x=1;');
+  });
+
+  test('refuse un appel qu’il ne sait pas relire, plutôt que de désaccorder la table et les indices', () => {
+    const code = `${chunkOf(table, lists)}q(__vite__mapDeps(dyn));`;
+    expect(() => preloadTableByCoOccurrence(code)).toThrow();
   });
 });
