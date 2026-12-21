@@ -772,6 +772,29 @@ describe('lien retenu pendant la sonnerie (#24457)', () => {
     expect(fake.pc.signalingState).toBe('have-remote-offer');
   });
 
+  test('masqué sans relais, l\u2019offre reçue pendant la sonnerie ne dit rien : aucun échec, aucune négociation', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ holdAnswer: true, transport: 'relay', iceServers: [{ urls: 'stun:stun.example.test' }], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    expect(missing).toBe(0);
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.calls).not.toContain('setRemote:offer');
+    expect(fake.calls.some((call) => call.startsWith('setLocal:'))).toBe(false);
+  });
+
+  test('masqué sans relais, le décroché dit l\u2019échec une fois, sans réponse ni candidat', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ holdAnswer: true, transport: 'relay', iceServers: [{ urls: 'stun:stun.example.test' }], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    await peer.answer();
+    await peer.answer();
+    expect(missing).toBe(1);
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.calls.some((call) => call.startsWith('setLocal:'))).toBe(false);
+  });
+
   test('un candidat reçu pendant la retenue est appliqué, pas perdu', async () => {
     const { peer, fake } = link({ holdAnswer: true });
     await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
