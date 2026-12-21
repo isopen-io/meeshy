@@ -8,7 +8,6 @@ const f = {
   'admin.broadcast.list.count': '{count} broadcasts',
   'admin.broadcast.list.countOne': '1 broadcast',
   'admin.broadcast.list.empty': 'No broadcasts',
-  'admin.broadcast.list.emptyAction': 'Write a broadcast',
   'admin.broadcast.list.filteredEmpty': 'No broadcast for these filters',
   'admin.broadcast.filter.status': 'Status',
   'admin.broadcast.col.name': 'Name',

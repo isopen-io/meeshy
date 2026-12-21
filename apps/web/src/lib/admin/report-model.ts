@@ -198,14 +198,18 @@ export type ReportGesture = 'assign' | 'resolve' | 'reject' | 'dismiss' | 'reope
  * modérateur ; un dossier clos se rouvre (il ne se résout pas une seconde fois) ;
  * un statut que l'on ne connaît pas n'offre que la suppression (fail-closed).
  */
-export function reportGestures(report: Pick<AdminReport, 'status' | 'moderatorId'>, viewerId: string | null): readonly ReportGesture[] {
+export function reportGestures(
+  report: Pick<AdminReport, 'status' | 'moderatorId'>,
+  viewerId: string | null,
+  options: { readonly withActBar?: boolean } = {},
+): readonly ReportGesture[] {
   const open = isOpenStatus(report.status);
   const mine = viewerId !== null && report.moderatorId === viewerId;
   const gestures: readonly (ReportGesture | null)[] = [
     open && !mine ? 'assign' : null,
     open ? 'resolve' : null,
     open ? 'reject' : null,
-    open ? 'dismiss' : null,
+    open && options.withActBar !== true ? 'dismiss' : null,
     isClosedStatus(report.status) ? 'reopen' : null,
     'delete',
   ];

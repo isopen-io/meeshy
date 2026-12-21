@@ -50,6 +50,15 @@ const showTable = async (host: Element, id: string): Promise<readonly (readonly 
   return [...(chart(host, id)?.querySelectorAll('tbody tr') ?? [])].map((row) => [...row.children].map((cell) => cell.textContent ?? ''));
 };
 
+describe('l’en-tête est celui des autres sections (#25402)', () => {
+  test('le fil d’Ariane situe la page : son groupe, puis « Langues et traductions »', async () => {
+    const host = await openPanel('/probe', statsGateway().deps);
+    const crumbs = [...host.querySelectorAll('[data-admin-page-header] nav[aria-label] li')].map((item) => item.textContent?.trim());
+    expect(crumbs).toHaveLength(2);
+    expect(crumbs.at(-1)).toBe('Langues et traductions');
+  });
+});
+
 describe('Langues et traductions — les langues écrites', () => {
   test('rend les totaux servis, la langue la plus écrite NOMMÉE, et ce que chaque total signifie', async () => {
     const host = await openPanel('/probe', statsGateway().deps);

@@ -47,7 +47,7 @@ export function AdminSettingsPanel({ language, reach, deps = apiDeps }: Settings
       <AccessBlock language={language} reach={reach} />
       {reach.can('canManageNotifications') ? <DashboardBlock language={language} deps={deps} online={online} announce={announcer.announce} /> : null}
       <SpaceBlock language={language} announce={announcer.announce} />
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

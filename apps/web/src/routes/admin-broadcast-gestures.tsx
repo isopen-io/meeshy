@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
+import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
 import { AdminGlyph, type AdminGlyphName } from '@/components/admin/admin-glyph';
 import { audienceSentence } from '@/lib/admin/broadcast-audience';
 import { formOfBroadcast } from '@/lib/admin/broadcast-form';
@@ -45,8 +47,6 @@ import { BroadcastComposerSheet } from './admin-broadcast-compose';
  */
 type Sheet = BroadcastGesture;
 
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-
 const GLYPH: Readonly<Record<BroadcastGesture, AdminGlyphName>> = {
   edit: 'pencilSimple',
   prepare: 'translate',
@@ -54,6 +54,8 @@ const GLYPH: Readonly<Record<BroadcastGesture, AdminGlyphName>> = {
   publishInApp: 'megaphone',
   delete: 'trash',
 };
+
+const NOMINAL_ORDER: readonly BroadcastGesture[] = ['send', 'prepare', 'publishInApp', 'edit'];
 
 const VARIANT: Readonly<Record<BroadcastGesture, 'primary' | 'secondary' | 'danger'>> = {
   edit: 'secondary',
@@ -65,38 +67,6 @@ const VARIANT: Readonly<Record<BroadcastGesture, 'primary' | 'secondary' | 'dang
 
 /** Ce que chaque geste invalide en plus de la fiche : la liste et le tableau de bord du hub (`['admin', 'dash']`, préfixe du lot « tableau de bord »). */
 const QUEUE_KEYS = [ADMIN_BROADCASTS_LISTS_KEY, ['admin', 'dash']] as const;
-
-function GestureButton({
-  anchor,
-  label,
-  variant,
-  disabled,
-  onClick,
-}: {
-  readonly anchor: BroadcastGesture;
-  readonly label: string;
-  readonly variant: 'primary' | 'secondary' | 'danger';
-  readonly disabled: boolean;
-  readonly onClick: () => void;
-}) {
-  const primary = variant === 'primary';
-  const style = primary
-    ? { backgroundColor: 'var(--color-ios-brand)', border: '1px solid transparent' }
-    : { backgroundColor: 'var(--color-ios-surface)', color: variant === 'danger' ? 'var(--color-danger)' : 'var(--color-ios-ink)', border: '1px solid var(--color-edge)' };
-  return (
-    <button
-      type="button"
-      data-admin-action={anchor}
-      disabled={disabled}
-      onClick={onClick}
-      className={`inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${primary ? 'text-ios-on-brand' : ''} ${FOCUS}`}
-      style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...style }}
-    >
-      <AdminGlyph name={GLYPH[anchor]} size={16} />
-      {label}
-    </button>
-  );
-}
 
 /** Une fiche en cache, reconnue structurellement : l'effet optimiste ne touche jamais autre chose qu'une fiche déjà lue. */
 const isBroadcast = (value: unknown): value is AdminBroadcast =>
@@ -307,19 +277,28 @@ export function BroadcastGestures({
   };
 
   const offered = broadcastGestures(broadcast);
+  const nominal = NOMINAL_ORDER.find((gesture) => offered.includes(gesture)) ?? null;
+  const rare: readonly AdminOverflowItem[] = offered
+    .filter((gesture) => gesture !== nominal)
+    .map((gesture) => ({
+      id: gesture,
+      label: label(gesture),
+      glyph: GLYPH[gesture],
+      ...(gesture === 'delete' ? { tone: 'danger' as const } : {}),
+      disabled: !online || blocked(gesture),
+      data: { 'data-admin-action': gesture },
+      onSelect: () => open(gesture),
+    }));
 
   return (
     <>
-      {offered.map((gesture) => (
-        <GestureButton
-          key={gesture}
-          anchor={gesture}
-          label={label(gesture)}
-          variant={VARIANT[gesture]}
-          disabled={!online || running || blocked(gesture)}
-          onClick={() => open(gesture)}
-        />
-      ))}
+      {nominal === null ? null : (
+        <AdminButton tone={VARIANT[nominal]} busy={running} disabled={!online || blocked(nominal)} data={{ 'data-admin-action': nominal }} onClick={() => open(nominal)}>
+          <AdminGlyph name={GLYPH[nominal]} size={16} />
+          {label(nominal)}
+        </AdminButton>
+      )}
+      <AdminOverflowMenu language={language} label={t('admin.kit.more')} items={rare} disabled={!online || running} />
       {sheet === null ? null : sheetFor(sheet)}
     </>
   );

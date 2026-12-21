@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminBadge } from '@/components/admin/badges';
+import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminMomentText, AdminNotProvided } from '@/components/admin/meta';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import type { AdminColumn } from '@/components/admin/responsive-rows';
 import { interpretLoginMethod, interpretSessionEnd, interpretSessionPlatform } from '@/lib/admin/interpret/enums';
 import { adminDate, adminMomentOf } from '@/lib/admin/interpret/time';
@@ -63,12 +65,14 @@ export function AdminUserSessionsList({
   deps,
   now,
   onAnnounce,
+  heading,
 }: {
   readonly userId: string;
   readonly language: AdminLanguage;
   readonly deps: AdminDeps;
   readonly now: Date;
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
+  readonly heading?: ReactNode;
 }) {
   const reach = useAdminReach();
   const online = useOnline();
@@ -193,26 +197,19 @@ export function AdminUserSessionsList({
             /* Une session EXPIRÉE ne se révoque pas : elle ne donne déjà plus accès. */
             cell: (session: AdminSession) =>
               sessionStateOf(session, now) === 'valid' ? (
-                <button
-                  type="button"
-                  data-admin-action="revoke-session"
+                <AdminButton
+                  tone="danger"
+                  busy={running && target?.id === session.id}
                   disabled={!online || running}
+                  data={{ 'data-admin-action': 'revoke-session' }}
                   onClick={() => {
                     action.reset();
                     setTarget(session);
                   }}
-                  className="inline-flex items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
-                  style={{
-                    minHeight: 44,
-                    backgroundColor: 'var(--color-ios-surface)',
-                    color: 'var(--color-danger)',
-                    border: '1px solid var(--color-edge)',
-                    outlineColor: 'var(--color-ios-brand)',
-                  }}
                 >
                   <AdminGlyph name="prohibit" size={16} />
                   {translateAdmin(language, 'admin.security.revoke')}
-                </button>
+                </AdminButton>
               ) : null,
           },
         ]
@@ -221,28 +218,30 @@ export function AdminUserSessionsList({
 
   return (
     <>
-      {canRevoke && anyOpen ? (
-        <button
-          type="button"
-          data-admin-action="revoke-all-sessions"
-          disabled={!online || running}
-          onClick={() => {
-            closeAll.reset();
-            setClosingAll(true);
-          }}
-          className="mb-3 inline-flex items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
-          style={{
-            minHeight: 44,
-            backgroundColor: 'var(--color-ios-surface)',
-            color: 'var(--color-danger)',
-            border: '1px solid var(--color-edge)',
-            outlineColor: 'var(--color-ios-brand)',
-          }}
-        >
-          <AdminGlyph name="prohibit" size={16} />
-          {translateAdmin(language, 'admin.security.revokeAll')}
-        </button>
-      ) : null}
+      <div className="flex items-start justify-between gap-3">
+        {heading}
+        {canRevoke && anyOpen ? (
+          <AdminOverflowMenu
+            language={language}
+            label={translateAdmin(language, 'admin.kit.more')}
+            anchor="sessions"
+            disabled={!online || running}
+            items={[
+              {
+                id: 'revoke-all',
+                label: translateAdmin(language, 'admin.security.revokeAll'),
+                tone: 'danger',
+                glyph: 'prohibit',
+                data: { 'data-admin-action': 'revoke-all-sessions' },
+                onSelect: () => {
+                  closeAll.reset();
+                  setClosingAll(true);
+                },
+              },
+            ]}
+          />
+        ) : null}
+      </div>
       <DossierList
         language={language}
         query={sessions}

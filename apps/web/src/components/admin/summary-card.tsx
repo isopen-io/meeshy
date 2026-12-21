@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
 import { AdminGlyph, type AdminGlyphName } from './admin-glyph';
-import { AdminDeniedInline } from './states';
+import { AdminDeniedInline, AdminRetryButton } from './states';
 import { BRAND, EDGE, INK, INK2, INK3, SURFACE } from './tone';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
@@ -93,16 +93,7 @@ export function AdminSummaryCard({
             {translateAdmin(language, 'admin.kit.error')}
           </p>
           {onRetry === undefined ? null : (
-            <button
-              type="button"
-              data-admin-retry
-              onClick={onRetry}
-              className={`inline-flex w-fit items-center gap-1 rounded-chip px-3 text-caption font-medium ${FOCUS}`}
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
-              <AdminGlyph name="arrowClockwise" size={14} />
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
+            <AdminRetryButton language={language} onRetry={onRetry} />
           )}
         </div>
       ) : shown.length === 0 ? null : (
