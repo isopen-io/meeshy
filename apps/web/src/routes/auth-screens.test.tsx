@@ -88,9 +88,9 @@ describe('LoginScreen — au repos, aucune action secondaire', () => {
 describe('WelcomeScreen', () => {
   const html = renderToStaticMarkup(<WelcomeScreen />);
 
-  test('rend le GLYPHE des trois traits, jamais l’icône d’application — dans l’en-tête (#16452) et dans la colonne', () => {
-    expect(html.match(/<line/g)).toHaveLength(6);
-    expect(html).toContain('data-auth-home');
+  test('rend le GLYPHE des trois traits, jamais l’icône d’application — UNE fois, dans la colonne : la rangée ne répète pas la marque', () => {
+    expect(html.match(/<line/g)).toHaveLength(3);
+    expect(html).not.toContain('data-auth-home');
     expect(html).not.toContain('/brand/logo.png');
   });
 

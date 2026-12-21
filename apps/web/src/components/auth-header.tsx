@@ -32,7 +32,10 @@ type RouteTarget = ComponentProps<typeof Link>['to'];
  *    « Accueil de Meeshy », contient le texte lu) ; les deux boutiques juste
  *    après. Le même sur toutes les pages d'accès. Sur un téléphone court, ou
  *    quand l'écran le demande (`blazon="none"`), il cède : la marque revient
- *    alors, petite, dans la rangée — elle ne se dit jamais deux fois.
+ *    alors, petite, dans la rangée — elle ne se dit jamais deux fois. `bare` :
+ *    l'accueil, dont le corps porte la marque — ni blason, ni petite marque.
+ *    Sans `back` (l'accueil de la coque, que l'on ne quitte que par ses deux
+ *    portes), aucun retour : un espaceur de 44 px garde la langue à sa place.
  *
  * Le titre, quand l'écran en a un, ouvre le CONTENU sous le blason.
  */
@@ -44,7 +47,7 @@ export function AuthHeader({
   blazon = 'stores',
   brandHeading = false,
 }: {
-  readonly back: RouteTarget;
+  readonly back?: RouteTarget;
   /** Ce que le retour TRANSMET à l'écran qu'il rouvre — l'invitation,
    * l'adresse déjà tapée (#8216). */
   readonly backSearch?: Readonly<Record<string, string | undefined>>;
@@ -52,7 +55,7 @@ export function AuthHeader({
   readonly languageChoice?: boolean;
   /** `stores` : la marque puis les boutiques. `brand` : la marque seule, qui
    * ne cède pas au téléphone court (un écran d'arrêt, le second facteur). `none` : rien sous la rangée. */
-  readonly blazon?: 'stores' | 'brand' | 'none';
+  readonly blazon?: 'stores' | 'brand' | 'none' | 'bare';
   /** La marque EST le titre de premier niveau (la connexion, qui se nomme
    * au second) ; ailleurs la page porte le sien. */
   readonly brandHeading?: boolean;
@@ -60,21 +63,26 @@ export function AuthHeader({
   const language = useInterfaceLanguage();
   const shortViewport = useShortViewport();
   const showsBlazon = blazon === 'brand' || (blazon === 'stores' && !shortViewport);
+  const showsRowBrand = blazon !== 'bare' && !showsBlazon;
   return (
     <>
       <header data-auth-header className="flex w-full shrink-0 items-center gap-1 px-2 pt-1">
-        <Link
-          to={back}
-          {...(backSearch === undefined ? {} : { search: backSearch })}
-          replace
-          data-auth-back
-          aria-label={translate(language, 'common.back')}
-          className="grid shrink-0 place-items-center rounded-chip"
-          style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
-        >
-          <Glyph name="caretLeft" size={22} className="rtl:-scale-x-100" />
-        </Link>
-        {showsBlazon ? null : (
+        {back === undefined ? (
+          <span aria-hidden="true" className="shrink-0" style={{ minHeight: 44, minWidth: 44 }} />
+        ) : (
+          <Link
+            to={back}
+            {...(backSearch === undefined ? {} : { search: backSearch })}
+            replace
+            data-auth-back
+            aria-label={translate(language, 'common.back')}
+            className="grid shrink-0 place-items-center rounded-chip"
+            style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
+          >
+            <Glyph name="caretLeft" size={22} className="rtl:-scale-x-100" />
+          </Link>
+        )}
+        {showsRowBrand ? (
           <Link
             to="home"
             data-auth-home
@@ -87,7 +95,7 @@ export function AuthHeader({
               Meeshy
             </span>
           </Link>
-        )}
+        ) : null}
         <span className="flex-1" />
         {languageChoice ? <InterfaceLanguageSelect language={language} /> : null}
       </header>
