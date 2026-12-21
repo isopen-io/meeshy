@@ -188,7 +188,7 @@ export function StudioTimelinePanel({
   const dragHandlers = { onPointerMove: moveDrag, onPointerUp: endDrag, onPointerCancel: cancelDrag };
 
   return (
-    <section data-story-timeline aria-label={translate(lang, 'story.studio.timeline')} className={`${STUDIO_PLATE} glass flex flex-col gap-1.5 rounded-[20px] px-3 py-2.5`}>
+    <MeeshyGlass as="section" tone="theme" data-story-timeline aria-label={translate(lang, 'story.studio.timeline')} className={`${STUDIO_PLATE} flex flex-col gap-1.5 rounded-[20px] px-3 py-2.5`}>
       <div className="flex items-center gap-2">
         <span className="grid size-11 shrink-0 place-items-center">
           <MeeshyGlassButton
@@ -315,6 +315,6 @@ export function StudioTimelinePanel({
           style={{ left: `${LABEL_COLUMN}px`, backgroundColor: HEAD_COLOR }}
         />
       </div>
-    </section>
+    </MeeshyGlass>
   );
 }

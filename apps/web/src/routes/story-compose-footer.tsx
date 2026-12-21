@@ -1,4 +1,7 @@
 import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
+import type { ReactNode } from 'react';
+
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { PublicationRefusal } from '@/lib/stories/publication-kind';
@@ -127,6 +130,16 @@ export function studioFooterSpeaks(params: {
   readonly publishFailure: StudioPublishFailureNotice | null;
 }): boolean {
   return params.placeRefusal !== null || params.kindRefusal !== null || params.publishFailure !== null;
+}
+
+export function StudioSocleCard({ shown, children }: { readonly shown: boolean; readonly children: ReactNode }) {
+  return shown ? (
+    <MeeshyGlass tone="theme" data-story-studio-socle-card="" className="flex flex-col gap-1 rounded-2xl px-2.5 py-2">
+      {children}
+    </MeeshyGlass>
+  ) : (
+    <div className="sr-only">{children}</div>
+  );
 }
 
 /** LE MESSAGE du pied (aide, refus, échec) a sa PROPRE ligne, pleine largeur :

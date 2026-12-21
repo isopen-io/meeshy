@@ -90,7 +90,7 @@ import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
 import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
-import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, StudioSocleCard, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
 import { StudioAddPanel } from '@/routes/story-compose-add';
 import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
@@ -1067,10 +1067,7 @@ function StoryStudio({
         {/* La carte se MONTRE quand elle a une ligne visible ; sinon elle reste
             pour le lecteur d'écran et le clavier (l'état « Prêt », « Retirer »). */}
         {!retouching ? (
-          <div
-            {...(showsSocleCard && chrome.socleCard ? { 'data-story-studio-socle-card': '' } : {})}
-            className={showsSocleCard && chrome.socleCard ? 'glass flex flex-col gap-1 rounded-2xl px-2.5 py-2' : 'sr-only'}
-          >
+          <StudioSocleCard shown={showsSocleCard && chrome.socleCard}>
             <StudioPageAssets
               lang={lang}
               page={page}
@@ -1080,7 +1077,7 @@ function StoryStudio({
               locked={publishing}
             />
             <StudioFooterMessage lang={lang} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
-          </div>
+          </StudioSocleCard>
         ) : null}
         <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { retry: () => void publish(outbox.unsent!.choice, outbox.unsent!.promoted), discard: discardUnsent }} volatile={outbox.volatile} />
         {retouching ? (
