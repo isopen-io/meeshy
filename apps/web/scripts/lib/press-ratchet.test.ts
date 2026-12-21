@@ -92,11 +92,14 @@ const sourcesOfTree = () =>
  * Puis l'inscription épurée (#23998) retire la carte « Votre compte » et son bouton « Valider mon compte maintenant » : 714 et 11.
  * La passe Découvrir, recherche, cloche (#21983) : le ✕ de la bannière s'enfonce à l'appui : 713 et 11 sur l'arbre
  * fusionné avec dev (e26b0922df).
- * La console d'administration (#25402) passe ses gestes sur AdminButton et AdminCopyButton.
- * L'entrée iso iOS (#25365) : onze gestes des portes d'accès s'enfoncent à l'appui, deux retours doublés partent.
- * Sa relecture fait répondre au doigt la ligne du menu ⋯ d'un compte. Remesuré sur l'arbre fusionné : 687 et 11.
+ * L'entrée iso iOS (#25365) : onze gestes des portes d'accès s'enfoncent à l'appui, deux retours doublés partent :
+ * 702 et 11 sur l'arbre fusionné avec dev. Sa relecture fait répondre au doigt la ligne du menu ⋯ d'un compte : 701 et 11.
+ * Le studio de story (#25401) : ses disques passent au kit et ses gestes s'enfoncent à l'appui (`btn-press`) : 674 et
+ * 10 sur l’arbre fusionné avec dev (le volet du flash ne déclare plus de durée littérale).
+ * La console d'administration (#25402) passe ses gestes sur AdminButton, AdminCopyButton et AdminRetryButton : 644 et
+ * 10 sur l’arbre fusionné avec dev.
  */
-const PLAFOND = { mute: 687, durations: 11 } as const;
+const PLAFOND = { mute: 644, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

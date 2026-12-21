@@ -28,6 +28,7 @@ import {
 } from '@/lib/stories/studio-scene-columns';
 import { pageTransitionsOf, withPageTransitions } from '@/lib/stories/studio-scene-edit';
 import { studioBackgroundMenuActions, type StudioBackgroundMenuAction } from '@/lib/stories/studio-scene-menu';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import { FrameMark, RedoMark, UndoMark } from '@/routes/story-compose-chrome';
 import type { StudioObjectAction } from '@/routes/story-compose-object-menu';
 import { TimeMark } from '@/routes/story-compose-parts';
@@ -143,6 +144,7 @@ export function useStudioSceneColumns({
   const [touched, setTouched] = useState<string | null>(null);
   const [openEffect, setOpenEffect] = useState<StudioSceneEffect | null>(null);
   const [menuAt, setMenuAt] = useState<Point | null>(null);
+  const menuLayer = useLayerPresence(menuAt);
   const rehearse = useStudioRehearsal(stageRef);
 
   const toolOpen = timeline.open;
@@ -335,14 +337,15 @@ export function useStudioSceneColumns({
   }));
 
   const backgroundMenu =
-    menuAt === null || page.background === null ? null : (
+    menuLayer.value === null || page.background === null ? null : (
       <Suspense fallback={null}>
         <StudioObjectMenu
           label={translate(lang, 'story.studio.background.menu.title')}
           title={translate(lang, 'story.studio.background.menu.title')}
-          point={menuAt}
+          point={menuLayer.value}
           actions={backgroundActions}
           onClose={() => setMenuAt(null)}
+          leaving={menuLayer.leaving}
         />
       </Suspense>
     );

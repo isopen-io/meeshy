@@ -125,6 +125,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     expect(pageDelete(el)).not.toBeNull();
 
     act(() => pageDelete(el)!.click());
+    act(() => document.querySelector<HTMLButtonElement>('dialog[data-confirm-dialog="studio-page-delete"] [data-confirm="confirm"]')!.click());
     await flush(() => pageRail(el) === null);
     expect(pageTiles(el)).toHaveLength(0);
     await flush(() => bench.uploadAborts() === 1);

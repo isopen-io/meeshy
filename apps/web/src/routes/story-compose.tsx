@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CAPTURED_VIDEO_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import { STORY_LIMITS, storyTextLength } from '@meeshy/shared/utils/story-limits';
-import { playPattern } from '@/lib/view/haptics';
+import { playPattern, success, warning } from '@/lib/view/haptics';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import { useStore } from 'zustand';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -89,12 +90,13 @@ import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
 import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
-import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, StudioSocleCard, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
 import { StudioAddPanel } from '@/routes/story-compose-add';
 import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
 import { StudioAddSceneButton } from '@/routes/story-compose-scene-rails';
+import { cueStudioPublish, useArrivalRebound, useCapsuleArrival, useRiseRebound } from '@/routes/studio-rebound';
 import { withBackgroundForward, withOverlayAsBackground } from '@/lib/stories/studio-scene-edit';
 import { useStudioReelAutoSwitch } from '@/routes/use-studio-reel-auto-switch';
 import { useStudioSceneColumns } from '@/routes/use-studio-scene-columns';
@@ -111,7 +113,7 @@ import { useStudioObjects } from '@/routes/use-studio-objects';
 import { ALL_DOORS, uploadKey, useStudioUploads } from '@/routes/use-studio-uploads';
 import { useStudioTimeline } from '@/routes/use-studio-timeline';
 import { useStudioQuickCapture } from '@/routes/use-studio-quick-capture';
-import { StudioPendingBand, useStudioPendingSend } from '@/routes/story-compose-pending';
+import { StudioPendingBand, StudioPendingCancel, useStudioPendingSend } from '@/routes/story-compose-pending';
 import { useStudioOutbox } from '@/routes/use-studio-outbox';
 import { studioChrome, studioOpenTool } from '@/lib/stories/studio-focus';
 import type { StudioBackgroundEdit } from '@/lib/stories/studio-background-tools';
@@ -381,7 +383,7 @@ function StoryStudio({
   /** Chaque aperçu local créé — révoqués au DÉPART du studio seulement : un
    * média retiré peut revenir par Annuler, son `blob:` doit vivre jusque-là. */
   const blobsRef = useRef(new Set<string>());
-  const outbox = useStudioOutbox({ outbox: deps.outbox ?? null, viewerId, draft, setDraft, language, blobs: blobsRef, purged: purgedRef, keyring: pending.keyring, onResume: (intent) => (setChoice(intent.choice), pending.arm()) });
+  const outbox = useStudioOutbox({ outbox: deps.outbox ?? null, viewerId, draft, setDraft, language, blobs: blobsRef, purged: purgedRef, keyring: pending.keyring, onResume: (intent) => (setChoice(intent.choice), pending.arm()), onUnsent: (intent) => (reelAuto.authorChose(), reelOffer.restore(intent)) });
   /** SUPPRIMER une publication non envoyée — le geste EXPLICITE qui efface brouillon et médias de l'appareil. */
   const discardUnsent = () => {
     latestDraft.current.pages.forEach((p) => (ALL_DOORS.forEach((door) => forgetUpload(p.id, door)), revokePageMedia(p)));
@@ -638,7 +640,7 @@ function StoryStudio({
     if (outcome.kind !== 'published') {
       setPublishProgress(null);
       setPublishing(false);
-      if (outcome.kind === 'failed') (outbox.fail(), setPublishFailure({ failure: outcome.failure, published: outcome.published, total: outcome.total }));
+      if (outcome.kind === 'failed') (outbox.fail(), warning(), setPublishFailure({ failure: outcome.failure, published: outcome.published, total: outcome.total }));
       return;
     }
 
@@ -646,6 +648,7 @@ function StoryStudio({
     // Publier le temps de l'invalidation, et un second geste publiait la même
     // story deux fois.
 
+    success();
     purgedRef.current = true;
     if (viewerId !== null) deps.drafts.clear(viewerId);
     current.pages.forEach(revokePageMedia);
@@ -791,7 +794,8 @@ function StoryStudio({
   };
   /** La carte du socle — hors retouche, un média en montée ou en échec, le
    * son, et le message du pied ; plus rien de ce qu'on touche (lot 6). */
-  const showsSocleCard = !retouching && (studioAssetsShown(page) || studioFooterSpeaks({ kind, placeRefusal, kindRefusal, publishFailure }));
+  const showsSocleCard = !retouching && (studioAssetsShown(page) || studioFooterSpeaks({ placeRefusal, kindRefusal, publishFailure }));
+  const pendingGestures = { ...pending, cancel: () => (pending.cancel(), outbox.disarm()) };
   /** UN OUTIL OUVERT (Cadre, édition d'un objet) PREND TOUTE LA PLACE (#8654,
    * jumelle de #8652) — en-tête, rails et leurs (+), socle cèdent en fondu ;
    * restent ses réglages et son (X). La capture rapide, elle, n'existe que sur
@@ -826,7 +830,11 @@ function StoryStudio({
     ...(cameraEngine !== undefined ? { engine: cameraEngine } : {}),
   });
   const cameraToAdd = () => ((cameraAdds.current = true), quick.retake());
-  const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} disabled={publishing} />;
+  const boltRebound = useRiseRebound(animated);
+  const objectLayer = useLayerPresence(objectMenu);
+  useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
+  useCapsuleArrival(!isStudioDraftEmpty(draft) || publishing);
+  const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
     setEditingId(null);
@@ -882,9 +890,6 @@ function StoryStudio({
     track.kind === 'overlay' ? translate(lang, 'story.studio.timeline.overlay') : (page.texts.find((layer) => layer.id === track.id)?.text.trim() ?? '');
   const menuItems: readonly StudioMenuItem[] = [
     ...(previewDocument !== null ? [{ id: 'preview', label: translate(lang, 'story.studio.preview'), onSelect: () => setPreviewOpen(true) }] : []),
-    ...(draft.pages.length > 1
-      ? [{ id: 'remove-page', label: translate(lang, 'story.studio.page.remove.current'), onSelect: () => deletePage(page.id) }]
-      : []),
   ];
 
   return (
@@ -911,7 +916,7 @@ function StoryStudio({
         )
       }
       rail={
-        draft.pages.length > 1 && (!retouching || retouch.series !== undefined) ? (
+        !retouching || retouch.series !== undefined ? (
           <Suspense fallback={<span className="min-w-0 flex-1" />}>
             <StudioPageRail
               lang={lang}
@@ -929,8 +934,6 @@ function StoryStudio({
           ni ⋯ ni Publier ne se posent sur le dessin. La carte reste 9:16 et se
           centre dans ce qui reste ; les deux rails flottent sur ses bords. */}
       <div data-story-studio-plateau className="relative z-10 min-h-0 flex-1">
-        <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { retry: () => void publish(outbox.unsent!.choice, outbox.unsent!.promoted), discard: discardUnsent }} volatile={outbox.volatile} />
-
         {/* Frise ouverte, les portes cèdent : seul l'ÉCLAIR reste, là où il a
             ouvert le mode — le geste qui l'éteint demeure à sa place. */}
         {timelineOpen ? (
@@ -1058,17 +1061,14 @@ function StoryStudio({
               onEnter={(head) => moveSelectedEdge(head, timingEnteringAt)}
               onExit={(head) => moveSelectedEdge(head, timingExitingAt)}
               onTiming={(id, timing) => edit((current) => withTrackTiming(current, id, timing))}
-              onClose={toggleAnimated}
+              onClose={toggleTime}
             />
           </Suspense>
         ) : null}
         {/* La carte se MONTRE quand elle a une ligne visible ; sinon elle reste
             pour le lecteur d'écran et le clavier (l'état « Prêt », « Retirer »). */}
         {!retouching ? (
-          <div
-            {...(showsSocleCard && chrome.socleCard ? { 'data-story-studio-socle-card': '' } : {})}
-            className={showsSocleCard && chrome.socleCard ? 'glass flex flex-col gap-1 rounded-2xl px-2.5 py-2' : 'sr-only'}
-          >
+          <StudioSocleCard shown={showsSocleCard && chrome.socleCard}>
             <StudioPageAssets
               lang={lang}
               page={page}
@@ -1077,9 +1077,10 @@ function StoryStudio({
               onSoundPlane={(plane) => edit((current) => withSoundPlane(current, plane))}
               locked={publishing}
             />
-            <StudioFooterMessage lang={lang} kind={kind} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
-          </div>
+            <StudioFooterMessage lang={lang} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
+          </StudioSocleCard>
         ) : null}
+        <StudioPendingBand lang={lang} online={online} pending={pendingGestures} unsent={outbox.unsent === null ? null : { discard: discardUnsent }} volatile={outbox.volatile} />
         {retouching ? (
           <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
         ) : addOpen && !publishing ? (
@@ -1098,6 +1099,7 @@ function StoryStudio({
           <div data-story-socle-row className={`flex items-center gap-2.5 pb-3 ${chrome.socleRow ? '' : 'hidden'}`}>
             <AudienceChip lang={lang} value={audienceValue} source={audienceSource} open={audienceOpen} onOpen={openAudience} disabled={publishing} />
             <span aria-hidden="true" className="flex-1" />
+            <StudioPendingCancel lang={lang} pending={pendingGestures} />
             {kind === 'POST' ? (
               <StudioPostTextButton lang={lang} written={draft.postText.trim() !== ''} onOpen={() => setPostTextOpen(true)} disabled={publishing} />
             ) : null}
@@ -1115,11 +1117,11 @@ function StoryStudio({
                 const refusal = studioPublishRefusal(draft, candidate);
                 return refusal === null ? null : publicationRefusalText(lang, refusal);
               }}
-              audienceLabelOf={(candidate) => translate(lang, audienceLabelKey(audienceOf(candidate)))}
+              {...(audienceSource === 'default' ? { audienceLabelOf: (candidate: PublicationKind) => translate(lang, audienceLabelKey(audienceOf(candidate))) } : {})}
               layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
               checkedKinds={publishedKinds(armed)}
               toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
-              onPrimary={requestPublish}
+              onPrimary={() => (cueStudioPublish(), requestPublish())}
               onChoose={(chosen) => {
                 reelAuto.authorChose();
                 reelOffer.choose(chosen);
@@ -1148,13 +1150,14 @@ function StoryStudio({
           />
         </Suspense>
       ) : null}
-      {objectMenu !== null ? (
+      {objectLayer.value !== null ? (
         <Suspense fallback={null}>
           <StudioObjectMenu
-            label={translate(lang, 'story.studio.object.menu', { name: objectName(objectMenu.id) })}
-            point={objectMenu.point}
-            actions={objectActions(objectMenu.id)}
+            label={translate(lang, 'story.studio.object.menu', { name: objectName(objectLayer.value.id) })}
+            point={objectLayer.value.point}
+            actions={objectActions(objectLayer.value.id)}
             onClose={() => setObjectMenu(null)}
+            leaving={objectLayer.leaving}
           />
         </Suspense>
       ) : null}

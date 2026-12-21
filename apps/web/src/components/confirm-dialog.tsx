@@ -60,7 +60,7 @@ export function ConfirmDialog({
   /** La prise des témoins et des gates (`data-confirm-dialog`). */
   readonly name: string;
   readonly title: string;
-  readonly body: string;
+  readonly body?: string;
   readonly cancelLabel: string;
   readonly confirmLabel: string;
   readonly tone: ConfirmTone;
@@ -101,7 +101,7 @@ export function ConfirmDialog({
       ref={ref}
       data-confirm-dialog={name}
       aria-labelledby={titleId}
-      aria-describedby={bodyId}
+      aria-describedby={body === undefined ? undefined : bodyId}
       onClose={onCancel}
       className="m-auto w-[min(26rem,calc(100%-2rem))] rounded-card p-0 backdrop:bg-veil"
       style={{ ...DIALOG_MOTION_STYLE, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: 0 }}
@@ -110,9 +110,11 @@ export function ConfirmDialog({
         <h2 id={titleId} className="text-thread font-extrabold">
           {title}
         </h2>
-        <p id={bodyId} className="text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {body}
-        </p>
+        {body === undefined ? null : (
+          <p id={bodyId} className="text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
+            {body}
+          </p>
+        )}
         {/* `flex-wrap` + `flex-auto`, JAMAIS `grid-cols-2` (revue-correction
             #6149, régression relevée par `check-settings.mjs` à 320 px) : un
             libellé d'UN SEUL MOT (« Déconnexion ») ne peut se couper nulle

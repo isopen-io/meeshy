@@ -67,6 +67,26 @@ describe('la tuile Temps range la frise d’une scène qui RESTE animée', () =>
   });
 });
 
+describe('fermer la frise ne détruit pas l’animation', () => {
+  test('Échap range la frise : la scène reste animée, la tuile Temps reste, et la durée part à la publication', async () => {
+    const bench = harness({});
+    const el = mount(bench.deps);
+    typeText(el, 'Bonjour');
+    click(el.querySelector('[data-story-option="edit:exit"]'));
+    click(el.querySelector('[data-story-animated]'));
+    await flush(() => el.querySelector('[data-story-timeline]') !== null);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await flush(() => el.querySelector('[data-story-timeline]') === null);
+    expect(el.querySelector('[data-story-animated]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('[data-story-option="time"]')).not.toBeNull();
+    click(publishButton(el));
+    await flush(() => bench.posts.length === 1);
+    expect(sceneOf(bench.posts[0]).timelineDuration).toBeGreaterThan(0);
+  });
+});
+
 describe('les rails suivent la géographie d’iOS (#8713)', () => {
   test('à droite, les effets du fond en haut puis Temps, annuler, rétablir en bas ; à gauche, les portes, puis l’éclair, puis le Cadre ; le (+) de scène en barre haute', async () => {
     const el = mount(harness({}).deps);
