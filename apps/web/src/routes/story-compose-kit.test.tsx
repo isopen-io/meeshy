@@ -1,7 +1,8 @@
 import { act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
-import { addDoor, flush, harness, image, mount, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { addDoor, flush, harness, image, mount, publishButton, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
 isolateInterfaceLanguage();
@@ -76,5 +77,72 @@ describe('les boutons ronds du studio sont le verre du kit', () => {
     expect(toggle.getAttribute('data-glass-tone')).toBe('deep');
     expect(classes(toggle)).toContain('btn-press');
     expect(toggle.getAttribute('style') ?? '').not.toContain('rgba(');
+  });
+});
+
+const recordCues = (): HapticCue[] => {
+  const cues: HapticCue[] = [];
+  installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+  return cues;
+};
+
+describe('publier se confirme par le mouvement et le toucher', () => {
+  test('la capsule Publier entre en rebondissant au premier objet', () => {
+    const el = mount(harness({}).deps);
+    expect(el.querySelector('[data-publish-split]')).toBeNull();
+    typeText(el, 'Bonjour');
+    expect(el.querySelector('[data-publish-split]')?.closest('.studio-rebound')).not.toBeNull();
+  });
+
+  test('l’appui armé rebondit et cogne, le succès vibre en succès', async () => {
+    const cues = recordCues();
+    const bench = harness({});
+    const el = mount(bench.deps);
+    typeText(el, 'Bonjour');
+    click(el.querySelector('[data-story-option="edit:exit"]'));
+    const split = el.querySelector('[data-publish-split]')!;
+    click(publishButton(el));
+    await flush(() => bench.posts.length === 1 && cues.includes('success'));
+    expect(cues).toContain('medium');
+    expect(cues).toContain('success');
+    expect(cues).not.toContain('warning');
+    await flush(() => split.classList.contains('studio-rebound'));
+    expect(split.classList.contains('studio-rebound')).toBe(true);
+    installHapticsDriver(null);
+  });
+
+  test('un échec vibre en avertissement', async () => {
+    const cues = recordCues();
+    const bench = harness({ postsStatus: () => 500 });
+    const el = mount(bench.deps);
+    typeText(el, 'Bonjour');
+    click(el.querySelector('[data-story-option="edit:exit"]'));
+    click(publishButton(el));
+    await flush(() => cues.includes('warning'));
+    expect(cues).toContain('warning');
+    expect(cues).not.toContain('success');
+    installHapticsDriver(null);
+  });
+});
+
+describe('un objet posé sur la scène entre en rebondissant', () => {
+  test('le nouvel objet, et lui seul, reçoit le rebond', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Bonjour');
+    click(el.querySelector('[data-story-option="edit:exit"]'));
+    await flush(() => el.querySelector('[data-scene-object-id]') !== null);
+    const first = el.querySelector('[data-scene-object-id]')!;
+    await flush(() => first.classList.contains('studio-rebound'));
+    expect(first.classList.contains('studio-rebound')).toBe(true);
+    first.dispatchEvent(new Event('animationend'));
+    expect(first.classList.contains('studio-rebound')).toBe(false);
+    click(el.querySelector('[data-story-option="add-text"]'));
+    typeText(el, 'Second');
+    await flush(() => el.querySelectorAll('[data-scene-object-id]').length === 2);
+    const objects = [...el.querySelectorAll('[data-scene-object-id]')];
+    const second = objects.find((node) => node !== first)!;
+    await flush(() => second.classList.contains('studio-rebound'));
+    expect(second.classList.contains('studio-rebound')).toBe(true);
+    expect(first.classList.contains('studio-rebound')).toBe(false);
   });
 });

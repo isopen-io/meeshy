@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CAPTURED_VIDEO_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import { STORY_LIMITS, storyTextLength } from '@meeshy/shared/utils/story-limits';
-import { playPattern } from '@/lib/view/haptics';
+import { playPattern, success, warning } from '@/lib/view/haptics';
 import { useStore } from 'zustand';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -95,7 +95,7 @@ import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, 
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
 import { StudioAddSceneButton } from '@/routes/story-compose-scene-rails';
-import { useRiseRebound } from '@/routes/studio-rebound';
+import { cueStudioPublish, useArrivalRebound, useRiseRebound } from '@/routes/studio-rebound';
 import { withBackgroundForward, withOverlayAsBackground } from '@/lib/stories/studio-scene-edit';
 import { useStudioReelAutoSwitch } from '@/routes/use-studio-reel-auto-switch';
 import { useStudioSceneColumns } from '@/routes/use-studio-scene-columns';
@@ -639,7 +639,7 @@ function StoryStudio({
     if (outcome.kind !== 'published') {
       setPublishProgress(null);
       setPublishing(false);
-      if (outcome.kind === 'failed') (outbox.fail(), setPublishFailure({ failure: outcome.failure, published: outcome.published, total: outcome.total }));
+      if (outcome.kind === 'failed') (outbox.fail(), warning(), setPublishFailure({ failure: outcome.failure, published: outcome.published, total: outcome.total }));
       return;
     }
 
@@ -647,6 +647,7 @@ function StoryStudio({
     // Publier le temps de l'invalidation, et un second geste publiait la même
     // story deux fois.
 
+    success();
     purgedRef.current = true;
     if (viewerId !== null) deps.drafts.clear(viewerId);
     current.pages.forEach(revokePageMedia);
@@ -828,6 +829,7 @@ function StoryStudio({
   });
   const cameraToAdd = () => ((cameraAdds.current = true), quick.retake());
   const boltRebound = useRiseRebound(animated);
+  useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
@@ -1106,6 +1108,7 @@ function StoryStudio({
             {/* PAS de capsule tant qu'il n'y a rien à publier (lot 6) : ni
                 bouton grisé, ni phrase ; elle paraît dès le premier objet. */}
             {!isStudioDraftEmpty(draft) || publishing ? (
+            <span className="studio-rebound flex shrink-0">
             <PublishSplitButton
               language={lang}
               kind={kind}
@@ -1121,12 +1124,13 @@ function StoryStudio({
               layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
               checkedKinds={publishedKinds(armed)}
               toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
-              onPrimary={requestPublish}
+              onPrimary={() => (cueStudioPublish(), requestPublish())}
               onChoose={(chosen) => {
                 reelAuto.authorChose();
                 reelOffer.choose(chosen);
               }}
             />
+            </span>
             ) : null}
           </div>
         )}
