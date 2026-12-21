@@ -209,7 +209,9 @@ struct MeeshyGlassToneTests {
 
     @Test("hors imbrication, le Liquid Glass reste au système et le ton theme garde sa recette (#25335)")
     func recipe_notNested_keepsLiquidAndTheme() {
-        #expect(Self.recipe(tone: .deep, material: .liquid) == MeeshyGlassRecipe.systemOwned)
+        let liquid = Self.recipe(tone: .deep, material: .liquid)
+        #expect(liquid.material == .liquid)
+        #expect(!liquid.blursBackdrop && liquid.fillOpacity == 0 && liquid.rimLit == 0 && liquid.shadowOpacity == 0)
         #expect(Self.recipe(tone: .theme).blursBackdrop)
     }
 
