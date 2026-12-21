@@ -8,10 +8,10 @@ import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { FriendsCard, LanguagesCard } from './onboarding-cards';
+import { FriendsCard, GlobalCard, LanguagesCard } from './onboarding-cards';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/onboarding' });
@@ -87,5 +87,90 @@ describe('premiers pas, les notes de résultat glissent (#25365)', () => {
     const alert = root.querySelector<HTMLElement>('.onb-error[role="alert"]');
     expect(alert?.hasAttribute('data-layer-motion')).toBe(true);
     expect(alert?.style.getPropertyValue('--layer-shift')).toBe('0 -6px');
+  });
+});
+
+describe('premiers pas, « Continuer » ne compte que les demandes accusées', () => {
+  test('une demande encore en vol puis refusée : « Continuer » remet à plus tard', async () => {
+    const pending = deferred();
+    const outcomes: string[] = [];
+    const root = await mount(
+      <FriendsCard
+        host={host}
+        suggestions={[aicha]}
+        alreadySent={[]}
+        reward={5}
+        add={() => pending.promise}
+        onSent={() => undefined}
+        onDone={() => outcomes.push('done')}
+        onLater={() => outcomes.push('later')}
+      />,
+    );
+    await click(addButton(root));
+    expect(addButton(root)?.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('[data-onb-action="friends.later"]')).not.toBeNull();
+    await click(root.querySelector<HTMLElement>('[data-onb-action="friends.continue"]'));
+    await pending.settle('failed');
+    expect(outcomes).toEqual(['later']);
+  });
+
+  test('accusée : le compteur monte et « Continuer » valide l’étape', async () => {
+    const pending = deferred();
+    const outcomes: string[] = [];
+    const root = await mount(
+      <FriendsCard
+        host={host}
+        suggestions={[aicha]}
+        alreadySent={[]}
+        reward={5}
+        add={() => pending.promise}
+        onSent={() => undefined}
+        onDone={() => outcomes.push('done')}
+        onLater={() => outcomes.push('later')}
+      />,
+    );
+    await click(addButton(root));
+    expect(root.querySelector('.onb-friends-count')?.textContent).toContain('0');
+    await pending.settle('done');
+    expect(root.querySelector('.onb-friends-count')?.textContent).toContain('1');
+    await click(root.querySelector<HTMLElement>('[data-onb-action="friends.continue"]'));
+    expect(outcomes).toEqual(['done']);
+  });
+});
+
+describe('premiers pas, le salut hors ligne ne le dit qu’une fois', () => {
+  const card = (online: boolean, send: (content: string) => Promise<'sent' | 'failed' | 'offline'>) => (
+    <GlobalCard
+      host={{ ...host, online }}
+      available
+      alreadySent={false}
+      reward={5}
+      name="Maya"
+      languagesLabel="français"
+      pick={() => 0}
+      send={send}
+      onReward={() => undefined}
+      onDone={() => undefined}
+      onLater={() => undefined}
+    />
+  );
+
+  test('coupé pendant l’envoi : une seule note, et rien ne reste au retour du réseau', async () => {
+    const send = async () => 'offline' as const;
+    const root = await mount(card(true, send));
+    await click(root.querySelector<HTMLElement>('[data-onb-action="global.send"]'));
+    await rerender(root, card(false, send));
+    expect(root.querySelectorAll('.onb-note').length).toBe(1);
+    expect(root.querySelector('.onb-error')).toBeNull();
+    await rerender(root, card(true, send));
+    expect(root.querySelector('.onb-note')).toBeNull();
+    expect(root.querySelector('.onb-error')).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>('[data-onb-action="global.send"]')?.disabled).toBe(false);
+  });
+
+  test('un vrai échec se dit dans l’alerte', async () => {
+    const root = await mount(card(true, async () => 'failed'));
+    await click(root.querySelector<HTMLElement>('[data-onb-action="global.send"]'));
+    expect(root.querySelector('.onb-error[role="alert"]')?.textContent?.length).toBeGreaterThan(0);
   });
 });

@@ -24,6 +24,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { fetchEngagementProgress, loadEngagementProgress } from '@/lib/api/engagement';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
+import { translate } from '@/lib/i18n-catalog';
 import { translateOnboarding } from '@/lib/i18n-onboarding-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -52,6 +53,7 @@ import { journeyProgressStore, type JourneyProgressStore } from '@/lib/onboardin
 import type { EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
 import { storyReturn } from '@/lib/onboarding/story-return';
 import { useSearch } from '@/lib/router';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { outboxStore } from '@/lib/send/outbox-store';
 
 import {
@@ -532,7 +534,9 @@ export function OnboardingJourney({
   }, [step, deps.queryClient]);
 
   if (context === null || state === undefined || step === null) {
-    return <OnboardingSkeleton lang={lang} failed={query.isError} onLater={() => deps.navigate(href('list'), true)} />;
+    return (
+      <OnboardingSkeleton lang={lang} failed={query.isError} onRetry={() => void refetch()} onLater={() => deps.navigate(href('list'), true)} />
+    );
   }
 
   const sessionPoints = pointsOf(progress);
@@ -709,7 +713,18 @@ function SkipAllButton({ label, onSkip }: { readonly label: string; readonly onS
   );
 }
 
-function OnboardingSkeleton({ lang, failed, onLater }: { readonly lang: InterfaceLanguage; readonly failed: boolean; readonly onLater: () => void }) {
+function OnboardingSkeleton({
+  lang,
+  failed,
+  onRetry,
+  onLater,
+}: {
+  readonly lang: InterfaceLanguage;
+  readonly failed: boolean;
+  readonly onRetry: () => void;
+  readonly onLater: () => void;
+}) {
+  const pulse = failed ? '' : ' auth-wait-pulse';
   return (
     <main data-onboarding className="onb" aria-busy={!failed} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <div className="onb-backdrop" aria-hidden="true" />
@@ -717,14 +732,21 @@ function OnboardingSkeleton({ lang, failed, onLater }: { readonly lang: Interfac
         <div className="onb-card-frame">
           <div className="onb-card-scroll">
             <div className="onb-card glass glass-card onb-card-skeleton">
-              <span className="onb-skeleton-disc" />
-              <span className="onb-skeleton-line" />
-              <span className="onb-skeleton-line onb-skeleton-line-short" />
-              {failed ? <p className="onb-note">{translateOnboarding(lang, 'onboarding.offline')}</p> : null}
+              <span className={`onb-skeleton-disc${pulse}`} />
+              <span className={`onb-skeleton-line${pulse}`} />
+              <span className={`onb-skeleton-line onb-skeleton-line-short${pulse}`} />
+              {failed ? (
+                <p role="alert" className="onb-note" {...layerMotion(false, INFORM_FADE)}>
+                  {translateOnboarding(lang, 'onboarding.offline')}
+                </p>
+              ) : null}
             </div>
           </div>
           {failed ? (
             <div className="onb-actions">
+              <button type="button" className="onb-primary" onClick={onRetry}>
+                {translate(lang, 'common.retry')}
+              </button>
               <button type="button" className="onb-secondary" onClick={onLater}>
                 {translateOnboarding(lang, 'onboarding.later')}
               </button>
