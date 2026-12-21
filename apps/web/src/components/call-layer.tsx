@@ -41,12 +41,19 @@ export function retryableView(load: () => Promise<{ readonly default: ComponentT
   return view;
 }
 
-const callOverlay = retryableView(() =>
-  Promise.all([import('./call-overlay'), loadCallControlsCatalog()]).then(async ([module]) => {
+/** Dès l'intention d'appel, le chunk des icônes d'état part avec celui de l'écran, pas derrière lui (#25500) : même module que `call-screen.tsx` › `stateIconRow`, le navigateur ne le charge qu'une fois. Un échec se tait. */
+const prefetchStateIcons = (): void => {
+  const call = callStore.getState().call;
+  if (call !== null && call.phase.kind !== 'incoming' && call.phase.kind !== 'ended') void import('./call-state-icon-row').then(() => undefined, () => undefined);
+};
+
+const callOverlay = retryableView(() => {
+  prefetchStateIcons();
+  return Promise.all([import('./call-overlay'), loadCallControlsCatalog()]).then(async ([module]) => {
     await module.readyForFirstRender(callStore.getState().call);
     return { default: module.CallOverlay };
-  }),
-);
+  });
+});
 
 /**
  * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499) — l'écran sort d'un chunk, le moteur d'un autre : si le premier ne vient

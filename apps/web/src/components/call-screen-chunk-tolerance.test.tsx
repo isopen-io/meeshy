@@ -11,7 +11,7 @@ import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { preloadedView } from '@/lib/calls/preloaded-view';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { readyForFirstRender } from './call-overlay';
+import { readyForFirstRender, STATE_ICONS_BUDGET_MS } from './call-overlay';
 import { CallScreen, isLivePhase } from './call-screen';
 import { OptionalChunk } from './optional-chunk';
 
@@ -79,6 +79,30 @@ describe("l'écran d'appel et ses chunks", () => {
     await readyForFirstRender(base);
     const outgoing = renderToStaticMarkup(<CallScreen call={base} />);
     expect(outgoing).toContain('data-call-pill="mic-muted"');
+  });
+
+  test('un appel sortant ne dépend plus du chunk des icônes : la préparation du premier rendu est bornée', async () => {
+    const started = performance.now();
+    await readyForFirstRender({ ...base, phase: { kind: 'outgoing' } } as ActiveCall, 20);
+    expect(performance.now() - started).toBeLessThan(STATE_ICONS_BUDGET_MS + 100);
+    expect(STATE_ICONS_BUDGET_MS).toBeLessThanOrEqual(150);
+  });
+
+  test('chunk déjà là : aucune attente de plafond, la préparation se résout aussitôt', async () => {
+    await readyForFirstRender(base);
+    const started = performance.now();
+    await readyForFirstRender(base, 5_000);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  test('la sonnerie ne paie aucun délai', async () => {
+    const started = performance.now();
+    await readyForFirstRender({ ...base, phase: { kind: 'incoming' } } as ActiveCall, 5_000);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  test('la couche lance le chunk des icônes en parallèle de l’overlay', () => {
+    expect(readFileSync(join(SRC, 'components', 'call-layer.tsx'), 'utf8')).toContain("import('./call-state-icon-row')");
   });
 
   test('une vue chargée à part dont l’import est rejeté ne retire que cette vue : le reste de l’écran reste', async () => {
