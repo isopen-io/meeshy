@@ -603,8 +603,7 @@ const PENDING_CLIENT_ENTRIES = {
   'relations.byUserIdLocationKnown': { issue: 23176, reason: 'DELETE /relations/:userId/location/known — retirer sa dernière position connue, appelant web avec #23176' },
   // « Tu vas bien ? » et « Dispo pour un appel ? » (#25268) : le serveur et iOS sont livrés, le menu ⋯ de la
   // plaque web et ses réponses arrivent avec #25271.
-  'relations.byUserIdCheckAsk': { issue: 25271, reason: 'POST /relations/:userId/check/ask — « Tu vas bien ? » / « Dispo pour un appel ? » depuis le ⋯ de la plaque de la carte' },
-  'relations.checksByAskIdAnswer': { issue: 25271, reason: 'POST /relations/checks/:askId/answer — la réponse d\'un geste à ces deux demandes' },
+  'relations.checksByAskIdAnswer': { issue: 25271, reason: 'POST /relations/checks/:askId/answer — la réponse d\'un geste à « Tu vas bien ? » / « Dispo pour un appel ? » : le web n\'a pas encore d\'action de notification pour ces demandes' },
   'relations.summary': { issue: 19375, reason: 'GET /relations/summary — le compte de chaque cercle et des demandes en attente, rangée « Mes cercles »' },
   // Le profil de la planche (#18857, PR serveur #19316) : le serveur sert avant le tour client web.
   'contactExchange.byTokenAccept': { issue: 19205, reason: 'POST /contact-exchange/:token/accept — accepter un partage sans contact (web)' },
