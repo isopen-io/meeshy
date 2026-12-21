@@ -156,18 +156,20 @@ struct MessageArrivalAnimator {
 
     /// Le fil est renversé (`scaleY: -1`) : un décalage NÉGATIF dans son repère
     /// place la cellule plus BAS à l'écran, d'où elle monte. Un envoi penche vers
-    /// son bord d'arrivée ; une réception monte droit (#25179).
+    /// son bord d'arrivée et naît d'un fondu ; une réception monte droit, pleine,
+    /// depuis le bas de la fenêtre (#25179, #25455).
     private static func flight(_ launch: MessageSendLanding.Launch) -> CAAnimation {
         let start = CATransform3DConcat(
             CATransform3DMakeScale(launch.scale, launch.scale, 1),
             CATransform3DMakeTranslation(launch.dx, -launch.drop, 0)
         )
-        let reveal = CAKeyframeAnimation(keyPath: "opacity")
-        reveal.values = [0.0, 1.0, 1.0]
-        reveal.keyTimes = [0, NSNumber(value: MessageSendLanding.fadeShare), 1]
         let lift = CABasicAnimation(keyPath: "transform")
         lift.fromValue = NSValue(caTransform3D: start)
         lift.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        guard launch.fades else { return timed([lift]) }
+        let reveal = CAKeyframeAnimation(keyPath: "opacity")
+        reveal.values = [0.0, 1.0, 1.0]
+        reveal.keyTimes = [0, NSNumber(value: MessageSendLanding.fadeShare), 1]
         return timed([reveal, lift])
     }
 
