@@ -33,6 +33,7 @@ const CLOCK_GLYPH = (
 
 export type MeeshyButtonProps = {
   readonly title: string;
+  readonly accessibilityLabel?: string | undefined;
   readonly onPress?: (() => void) | undefined;
   readonly glyph?: ReactNode;
   readonly trailing?: ReactNode;
@@ -73,6 +74,7 @@ const describedBy = (ids: readonly (string | null)[]): string | undefined => {
 
 export function MeeshyButton({
   title,
+  accessibilityLabel,
   onPress,
   glyph,
   trailing,
@@ -177,7 +179,7 @@ export function MeeshyButton({
       {...(holdState === undefined ? {} : { 'data-hold-state': holdState })}
       aria-busy={isPending ? 'true' : undefined}
       aria-disabled={disabled ? 'true' : undefined}
-      aria-label={isNamedByLabel ? title : undefined}
+      aria-label={accessibilityLabel ?? (isNamedByLabel ? title : undefined)}
       aria-describedby={describedBy([reasonId, busyId, deferredId])}
       aria-keyshortcuts={shortcut}
       aria-pressed={isHold ? heldNow : undefined}

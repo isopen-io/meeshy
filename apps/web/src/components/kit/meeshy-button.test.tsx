@@ -113,6 +113,12 @@ describe('MeeshyButton — la teinte', () => {
 });
 
 describe('MeeshyButton — le composant', () => {
+  test('un nom accessible plus complet que le titre visible se donne sans réécrire le bouton', () => {
+    const named = mount(<MeeshyButton title="Changer" accessibilityLabel="Changer l’acte Écrire pour 1 Meesh" />);
+    expect(button(named).getAttribute('aria-label')).toBe('Changer l’acte Écrire pour 1 Meesh');
+    expect(button(mount(<MeeshyButton title="Changer" />)).getAttribute('aria-label')).toBeNull();
+  });
+
   test('un toucher part une fois, avec un tic léger', () => {
     const played = recordHaptics();
     const calls: string[] = [];

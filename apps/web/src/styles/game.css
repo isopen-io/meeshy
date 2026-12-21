@@ -355,6 +355,16 @@
     animation: gamePop var(--game-spring-duration) var(--game-spring) both;
   }
 
+  /* LE REBOND QUI CONFIRME UN GESTE (#25400) : coffre ouvert, étape réclamée, Sceau pris, gel acheté. */
+  [data-game-pop] {
+    animation: gamePop var(--game-spring-duration) var(--game-spring) both;
+  }
+
+  /* La mission qui en remplace une autre entre d'un fondu glissé. */
+  [data-game-mission-arrival] {
+    animation: gameEnter var(--motion-rise-duration, 360ms) var(--motion-rise, ease-out) both;
+  }
+
   /* L'ENTRÉE EN SCÈNE d'une carte, une seule fois par visite (`data-game-enter`
      n'est posé qu'au premier rendu) : elle monte de quelques points, l'une
      après l'autre. */

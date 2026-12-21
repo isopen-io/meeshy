@@ -17,8 +17,10 @@ import { difficultyName, formatCount, fullDreamLine, gameText, meeshCount, missi
 import { chestRewardLines, starFragmentsLabel } from '@/lib/view/game-chest-copy';
 import { chestDetail, missionDetail } from '@/lib/view/game-detail';
 
-import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM, GAME_WARM, GameCard, GameChip } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_WARM, GameCard, GameChip } from './game-surface';
 import { GameFactChips, GameRequirementLine, GameSpendLine, GameTouch } from './game-touch';
+import { gamePopAttributes, useGamePop } from './game-pop';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * LES MISSIONS DU JOUR ET LE COFFRE (#9383) — trois missions, leur avancement,
@@ -70,6 +72,20 @@ export type MissionPhotoRef = { readonly id: string; readonly templateKey: strin
 const clock = (minute: number): string =>
   `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
+type ArrivalMemo = { readonly key: string; readonly ids: ReadonlySet<string>; readonly arrived: ReadonlySet<string> };
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** La mission qui en remplace une autre (changement d'acte) : celle qu'on ne voyait pas au rendu d'avant. */
+function arrivalsOf(memo: { current: ArrivalMemo | null }, ids: readonly string[]): ReadonlySet<string> {
+  const key = ids.join(' ');
+  const previous = memo.current;
+  if (previous !== null && previous.key === key) return previous.arrived;
+  const arrived = previous === null ? NONE : new Set(ids.filter((id) => !previous.ids.has(id)));
+  memo.current = { key, ids: new Set(ids), arrived };
+  return arrived;
+}
+
 function MissionRow({
   mission,
   clock: timer,
@@ -78,7 +94,9 @@ function MissionRow({
   online,
   affordable,
   onReroll,
+  arrived,
 }: {
+  readonly arrived: boolean;
   readonly mission: GameMission;
   /** Où en est le jour de la mission (#9539) ; `null` quand le jour servi est illisible : pas de minuteur. */
   readonly clock: DailyMissionClock | null;
@@ -95,6 +113,7 @@ function MissionRow({
   return (
     <li
       data-game-mission={mission.id}
+      {...(arrived ? { 'data-game-mission-arrival': '' } : {})}
       {...(timer === null ? {} : { 'data-game-mission-phase': timer.phase })}
       aria-busy={pending}
       className="flex flex-col gap-1.5 rounded-card px-3 py-3"
@@ -131,17 +150,17 @@ function MissionRow({
           ) : null}
         </p>
         {canReroll && !done && (timer?.actionable ?? true) ? (
-          <button
-            type="button"
-            data-game-reroll=""
-            disabled={!online || pending || !affordable}
-            aria-label={gameText('game.mission.reroll.a11y', { title, price: meeshCount(MISSION_REROLL_PRICE) })}
-            onClick={() => onReroll(mission.id)}
-            className="rounded-chip px-3 text-check font-semibold disabled:opacity-50"
-            style={{ minHeight: 44, color: GAME_BRAND, backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)' }}
-          >
-            {gameText('game.mission.reroll', { price: meeshCount(MISSION_REROLL_PRICE) })}
-          </button>
+          <MeeshyButton
+            kind="glass"
+            size={36}
+            tint={GAME_BRAND}
+            title={gameText('game.mission.reroll', { price: meeshCount(MISSION_REROLL_PRICE) })}
+            accessibilityLabel={gameText('game.mission.reroll.a11y', { title, price: meeshCount(MISSION_REROLL_PRICE) })}
+            isPending={pending}
+            disabled={!online || !affordable}
+            onPress={() => onReroll(mission.id)}
+            data={{ 'data-game-reroll': '' }}
+          />
         ) : null}
       </div>
     </li>
@@ -306,12 +325,15 @@ function ChestCard({
 
   const state = opening || chest.status === 'claimed' ? (chest.reward === null ? 'opening' : 'claimed') : chest.status;
   const open = state === 'opening' || state === 'claimed';
+  const pop = useGamePop(open);
   return (
     <div data-game-chest-state={state} className="flex flex-col items-center gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-warning) 8%, transparent)' }}>
       <div ref={ref} className="flex flex-col items-center gap-2">
         {chest.reward === null ? null : <Rewards reward={chest.reward} />}
         <GameTouch detail={chestDetail(chest)} named className="grid place-items-center rounded-card">
-          <Chest state={open ? 'open' : 'closed'} size={90} />
+          <span key={pop} data-game-chest-disk="" className="grid place-items-center" {...gamePopAttributes(pop)}>
+            <Chest state={open ? 'open' : 'closed'} size={90} />
+          </span>
         </GameTouch>
       </div>
       <h3 className="text-body font-bold" style={{ color: GAME_INK }}>
@@ -329,22 +351,17 @@ function ChestCard({
           />
         </>
       ) : null}
-      {state === 'opening' ? (
-        <p role="status" className="text-caption" style={{ color: GAME_INK_2 }}>
-          {gameText('game.chest.opening')}
-        </p>
-      ) : null}
-      {state === 'ready' ? (
-        <button
-          type="button"
-          data-game-chest-open=""
+      {state === 'ready' || state === 'opening' ? (
+        <MeeshyButton
+          kind="glass"
+          tint={GAME_WARM}
+          title={gameText('game.chest.open')}
+          isPending={state === 'opening'}
+          pendingLabel={gameText('game.chest.opening')}
           disabled={!online}
-          onClick={onClaim}
-          className="rounded-chip px-4 text-body font-bold disabled:opacity-50"
-          style={{ minHeight: 44, backgroundColor: GAME_WARM, color: GAME_ON_WARM }}
-        >
-          {gameText('game.chest.open')}
-        </button>
+          onPress={onClaim}
+          data={{ 'data-game-chest-open': '' }}
+        />
       ) : null}
       {state === 'claimed' ? (
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
@@ -378,6 +395,7 @@ function lastWindowEnd(missions: GameMissionsBlock): number {
 export function GameMissions(props: GameMissionsProps) {
   const { missions, chest, starFragments, held, level, prismHour, online, pendingRerollId, chestOpening, onReroll, onClaim, errors, onPhotoMission, personalOutsideAt } = props;
   const now = useClockNow(props.now, missions.items.length > 0 ? lastWindowEnd(missions) : 0);
+  const arrivalMemo = useRef<ArrivalMemo | null>(null);
 
   /* Sous le niveau 5, le premier Rêve (#17370) se joue comme les autres ; seul un serveur antérieur le tait. */
   if (!missions.unlocked && missions.items.length === 0) {
@@ -400,6 +418,7 @@ export function GameMissions(props: GameMissionsProps) {
   const rerollable = rows.some(({ mission, clock: timer }) => mission.completedAt === null && (timer?.actionable ?? true));
   const rerollShown = missions.unlocked && rerollable && (missions.rerollAvailable || !reroll.affordable);
   const done = { count: missions.items.filter((mission) => mission.completedAt !== null).length, total: missions.items.length };
+  const arrivals = arrivalsOf(arrivalMemo, missions.items.map((mission) => mission.id));
 
   return (
     <GameCard id="game-missions" labelledBy="game-missions-title">
@@ -425,6 +444,7 @@ export function GameMissions(props: GameMissionsProps) {
         {rows.map(({ mission, clock: timer }) => (
           <MissionRow
             key={mission.id}
+            arrived={arrivals.has(mission.id)}
             mission={mission}
             clock={timer}
             canReroll={missions.rerollAvailable}
@@ -438,10 +458,7 @@ export function GameMissions(props: GameMissionsProps) {
       </ul>
       {/* Le prix d'un changement, avant le geste (#9705) : une ligne pour la liste, pas une par mission. */}
       {rerollShown ? (
-        <div data-game-spend-reroll="" className="flex flex-col gap-1">
-          <p className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
-            {gameText('game.mission.reroll', { price: meeshCount(MISSION_REROLL_PRICE) })}
-          </p>
+        <div data-game-spend-reroll="" role="group" aria-label={gameText('game.mission.reroll', { price: meeshCount(MISSION_REROLL_PRICE) })} className="flex flex-col gap-1">
           <GameSpendLine concept="missions" held={held} cost={MISSION_REROLL_PRICE} format={meeshCount} missing={{ fact: 'spend_missing', line: (missing) => gameText('game.spend.missing.reroll', { missing }) }} />
         </div>
       ) : null}

@@ -201,7 +201,7 @@ describe('un seul en-tête : ce qu’il dit, aucune carte du sommaire ne le redi
       const page = summary(progress);
       const header = page.querySelector('[data-progression-header-group]');
       const told = header === null ? [] : identities(header);
-      if (progress.game !== undefined) expect(told).toEqual(expect.arrayContaining(['rank', 'meesh_held']));
+      if (progress.game !== undefined) expect(['rank', 'meesh_held'].filter((id) => told.includes(id))).toEqual(['rank', 'meesh_held']);
       const cards = identities(page.querySelector('[data-progression-concepts]') as Element);
       expect({ name, repeated: told.filter((id) => cards.includes(id)) }).toEqual({ name, repeated: [] });
     });
