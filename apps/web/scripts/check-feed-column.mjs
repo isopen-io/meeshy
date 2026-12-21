@@ -325,6 +325,22 @@ for (const scheme of ['light', 'dark']) {
       `${g} : « Retour » n'est pas ancré à la colonne (${JSON.stringify([retour, colonne])})`,
     );
     check(retour !== null && retour.atteint && retour.width >= TAP_FLOOR, `${g} : « Retour » n'est pas atteignable à 44 px`);
+    /* #21863 : le « ⋯ » de la barre a le disque du retour — même cible, même disque peint, même verre. */
+    const paire = await page.evaluate(() => {
+      const of = (selector) => {
+        const button = document.querySelector(selector);
+        const disc = button?.firstElementChild;
+        if (button === null || button === undefined || disc === null || disc === undefined) return null;
+        const b = button.getBoundingClientRect();
+        const d = disc.getBoundingClientRect();
+        return { cible: [Math.round(b.width), Math.round(b.height)], disque: [Math.round(d.width), Math.round(d.height)], verre: getComputedStyle(disc).backdropFilter, classe: disc.className };
+      };
+      return { retour: of('[data-reels-back]'), menu: of('[data-viewer-top-bar] [data-feed-post-menu]') };
+    });
+    check(
+      paire.retour !== null && paire.menu !== null && JSON.stringify(paire.retour) === JSON.stringify(paire.menu),
+      `${g} : le « ⋯ » des Réels n'a pas le disque du retour — ${JSON.stringify(paire)}`,
+    );
     check(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `${g} : la page des Réels défile horizontalement`,

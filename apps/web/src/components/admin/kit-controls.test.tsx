@@ -74,6 +74,7 @@ describe('AdminListToolbar — ne dessine que ce que la passerelle sert', () => 
 
     const recherche = await mount(<AdminListToolbar language="fr" search={{ label: 'r', value: 'awa', onChange: () => undefined }} onReset={() => undefined} />);
     expect(recherche.querySelector('[data-admin-list-reset]')?.textContent).toContain('Réinitialiser');
+    expect(recherche.querySelector<HTMLElement>('[data-admin-list-reset]')?.className.split(' ')).toContain('btn-press');
   });
 
   test('le compteur de fin de barre, et tout passe à la ligne (375 px sans défilement horizontal)', async () => {
