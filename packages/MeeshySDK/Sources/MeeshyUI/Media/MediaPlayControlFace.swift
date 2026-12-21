@@ -1,7 +1,7 @@
 import Foundation
 import MeeshySDK
 
-/// **Ce que le bouton d'un média monte à l'instant** (directive porteur du 2026-12-21, #21831, règle 9 de #21517).
+/// **Ce que le bouton d'un média monte à l'instant** (#21831, règle 9 de #21517).
 /// Un seul contrôle à la fois, au même endroit : à télécharger (la taille s'écrit sous le bouton), l'anneau du
 /// transfert, le contrôle de lecture, puis « réessayer » après un échec. Le contrôle qui ne sert plus est déchargé,
 /// jamais caché par l'opacité. La taille et la progression d'un téléchargement ne s'écrivent nulle part ailleurs.

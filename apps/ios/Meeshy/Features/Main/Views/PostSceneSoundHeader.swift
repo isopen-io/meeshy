@@ -93,9 +93,6 @@ struct PostSceneSoundHeader: View {
                 Spacer(minLength: 4)
                 // L'arrêt de la SCÈNE entière garde son
                 // propre bouton : couper le son n'arrête pas l'image.
-                // Le bouton rond du verre du kit, petit à l'œil (32 pt) et
-                // large au doigt (cible de 44 pt) : ni anneau ni pourcentage,
-                // ce n'est pas une lecture d'audio (#21831).
                 MeeshyGlassButton(
                     systemImage: isPaused ? "play.fill" : "pause.fill",
                     label: isPaused

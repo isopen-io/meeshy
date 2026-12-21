@@ -43,8 +43,7 @@ struct ConversationPendingAttachmentTile: View {
             onRemove: onRemove
         ) {
             if isAudio {
-                PendingAudioPlayControl(attachmentId: attachment.id, tint: attachment.thumbnailColor, player: player,
-                                        onToggle: onToggleAudio)
+                PendingAudioPlayControl(attachmentId: attachment.id, player: player, onToggle: onToggleAudio)
             }
         }
         // Appui long → aperçu plein cadre (image agrandie, vidéo en lecture),
@@ -117,7 +116,6 @@ struct PendingAudioTile: View {
 /// l'écrire sous l'anneau, et toucher la tuile ouvre déjà l'éditeur.
 struct PendingAudioPlayControl: View {
     let attachmentId: String
-    let tint: String
     @ObservedObject var player: AudioPlaybackManager
     let onToggle: () -> Void
 
@@ -130,7 +128,7 @@ struct PendingAudioPlayControl: View {
             availability: .ready,
             isCompact: true,
             isDark: true,
-            accent: Color(hex: tint),
+            accent: .white,
             isPlaying: isPlayingThis,
             isLoading: false,
             fileSize: 0,

@@ -202,8 +202,7 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
         let code = AppSourceGuard.stripComments(
             try source("Meeshy/Features/Main/Views/PostDetailView+RepostEmbed.swift")
         )
-        XCTAssertTrue(code.contains("onFullscreen: {"), "le lecteur de la republication porte sa porte vers le plein écran")
-        XCTAssertTrue(code.contains("audioFullscreen = .fromFeed("), "même plein écran que l'audio d'un post")
-        XCTAssertTrue(code.contains("FeedMedia(id: repostAudio.id,"), "même id que la file : une seule session")
+        XCTAssertTrue(code.contains("onFullscreen: { audioFullscreen = .fromRepostAudio(repost, attachmentId: repostAudio.id,"),
+                      "le lecteur de la republication ouvre le plein écran, avec le même id que sa file")
     }
 }

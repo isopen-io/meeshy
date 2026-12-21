@@ -248,24 +248,7 @@ extension PostDetailView {
                             attachment: repostAudio,
                             context: .feedPost,
                             accentColor: repost.authorColor,
-                            transcription: nil,
-                            onFullscreen: {
-                                // Même id que la file : le plein écran est la même session (#21831).
-                                audioFullscreen = .fromFeed(
-                                    media: FeedMedia(id: repostAudio.id, type: .audio, url: audioUrl,
-                                                     thumbnailColor: repost.authorColor),
-                                    author: ProfileSheetUser(
-                                        userId: repost.authorId.isEmpty ? nil : repost.authorId,
-                                        username: repost.authorUsername ?? repost.author,
-                                        displayName: repost.author,
-                                        avatarURL: repost.authorAvatarURL,
-                                        accentColor: repost.authorColor),
-                                    originalLanguage: repost.originalLanguage,
-                                    caption: repost.content,
-                                    createdAt: repost.timestamp,
-                                    conversationId: repost.id
-                                )
-                            },
+                            onFullscreen: { audioFullscreen = .fromRepostAudio(repost, attachmentId: repostAudio.id, audioUrl: audioUrl) },
                             availability: availability,
                             onDownload: onDownload,
                             externalPlayer: external,

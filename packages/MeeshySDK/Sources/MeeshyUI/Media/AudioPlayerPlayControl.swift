@@ -29,7 +29,7 @@ import MeeshySDK
 /// **L'atome public du kit** (#21831) : UNE seule façon de jouer un audio sur
 /// Meeshy. Tout point de lecture de l'app le monte, à l'identique ; aucun
 /// bouton de lecture audio ne se redessine localement. Il porte aussi l'état
-/// du fichier (règle 9, directive du 2026-12-21) : à télécharger avec sa
+/// du fichier (règle 9 de #21517) : à télécharger avec sa
 /// taille, l'anneau du transfert, la lecture, « réessayer » — un seul monté
 /// à la fois (`MediaPlayControlFace`). En plein écran (`inFullscreen`), le
 /// pourcentage est une valeur affichée, jamais un bouton.
