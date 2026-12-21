@@ -205,12 +205,6 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         percentIsInteractive(inFullscreen: inFullscreen) && hasFullscreen
     }
 
-    /// En plein écran, la piste (capsule, cadran) dit déjà la position au lecteur
-    /// d'écran : le pourcentage du contrôle s'y tait pour n'être pas lu deux fois.
-    public static func percentIsSpoken(inFullscreen: Bool) -> Bool {
-        !inFullscreen
-    }
-
     /// **Une seule porte visible vers le plein écran à la fois** (#21831) : le
     /// pourcentage dès qu'il s'écrit ; tant qu'il se tait (au repos, #21889), le
     /// titre quand la forme en a un qui ouvre. Rien en plein écran ni sans hôte.

@@ -239,7 +239,6 @@ struct AudioProgressPercentBadge: View, Equatable {
                 .allowsHitTesting(false)
                 .accessibilityLabel(String(localized: "media.audio.playback", defaultValue: "Lecture", bundle: .module))
                 .accessibilityValue(AudioWaveformChipLaw.percentText(percent, locale: locale))
-                .accessibilityHidden(!AudioProgressRingRecipe.percentIsSpoken(inFullscreen: inFullscreen))
         }
     }
 

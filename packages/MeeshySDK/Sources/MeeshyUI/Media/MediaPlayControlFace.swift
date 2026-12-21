@@ -15,7 +15,7 @@ public nonisolated enum MediaPlayControlFace: Equatable, Sendable {
     case retry
 
     /// Le contrôle monté, sans la valeur qui bouge : la bascule ne s'anime qu'entre deux contrôles.
-    public enum Kind: Equatable, Sendable { case download, transfer, loading, play, retry }
+    public nonisolated enum Kind: Equatable, Hashable, Sendable { case download, transfer, loading, play, retry }
 
     public static func of(availability: AudioAvailability, isLoading: Bool, isPlaying: Bool,
                           hasFailed: Bool) -> MediaPlayControlFace {

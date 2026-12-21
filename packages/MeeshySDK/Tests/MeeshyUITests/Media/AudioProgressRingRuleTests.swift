@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshySDK
 @testable import MeeshyUI
 
 /// **L'avancement d'un son est un anneau autour de lecture / arrêt** (#21526,
@@ -274,11 +275,6 @@ final class AudioProgressRingRuleTests: XCTestCase {
         XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: false, hasFullscreen: false))
         XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true, hasFullscreen: true))
         XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true, hasFullscreen: false))
-    }
-
-    func test_percentIsSpoken_inFullscreen_isLeftToTheTrack() {
-        XCTAssertTrue(AudioProgressRingRecipe.percentIsSpoken(inFullscreen: false))
-        XCTAssertFalse(AudioProgressRingRecipe.percentIsSpoken(inFullscreen: true))
     }
 
     // MARK: - La porte du plein écran

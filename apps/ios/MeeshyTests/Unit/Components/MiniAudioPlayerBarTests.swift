@@ -347,7 +347,9 @@ final class MiniAudioPlayerBarTests: XCTestCase {
         let code = try barSource()
 
         XCTAssertFalse(code.contains("ProgressView("), "La barre linéaire redisait l'anneau : elle est partie.")
-        XCTAssertTrue(code.contains("MeeshyProgressRing("), "L'anneau est celui du kit (K09), pas un arc local.")
+        XCTAssertTrue(code.contains("AudioPlayerPlayControl("),
+                      "L'anneau est celui du kit (K09), porté par l'atome de lecture, pas un arc local (#21831).")
+        XCTAssertFalse(code.contains("MeeshyProgressRing("), "Aucun second anneau assemblé à côté de l'atome.")
         XCTAssertFalse(code.contains(".trim(from:"), "Aucun arc redessiné à la main.")
         XCTAssertTrue(code.contains("MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress,"))
     }
