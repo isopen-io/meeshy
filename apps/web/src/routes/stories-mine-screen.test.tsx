@@ -135,6 +135,7 @@ describe('StoriesMineView — la carte ouvre ce qu’iOS ouvre', () => {
     await menuOf(host, 'st-mienne');
     const keys = [...host.querySelectorAll('li[data-my-story="st-mienne"] [data-viewer-menu-item]')].map((el) => el.getAttribute('data-viewer-menu-item'));
     expect(keys.filter((key) => key !== 'save')).toEqual(['share', 'edit', 'delete']);
+    expect(host.querySelector('li[data-my-story="st-mienne"] [data-viewer-menu-item="share"]')?.textContent).toContain('Envoyer');
   });
 });
 
