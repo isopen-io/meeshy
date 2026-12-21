@@ -16,9 +16,7 @@ import retrofit2.http.Path
  * - `GET /calls/active` — crash recovery: the user's own active call across
  *   all conversations, for an app relaunch that lost its call session.
  *
- * `activeCall()` has no Android caller yet (#4889) — the "Resume call" banner
- * this probe feeds exists on iOS as an open, tracked feature (#3586) and
- * hasn't landed on Android. Premature, not dead: keep the declaration.
+ * `activeCall()` is read once, at the first connected socket, by the launch resume (#24466).
  */
 interface ActiveCallApi {
     @GET("conversations/{conversationId}/active-call")

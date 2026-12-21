@@ -298,7 +298,7 @@ struct RecentMediaStrip: View {
                             .padding(.vertical, MeeshySpacing.xsPlus)
                     }
                     .buttonStyle(.plain)
-                    .meeshyGlass(in: Capsule(), isInteractive: true)
+                    .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
                     .disabled(session.selection.isEmpty || session.isBusy)
                     .accessibilityLabel(String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main))
                 }

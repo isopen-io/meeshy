@@ -54,6 +54,6 @@ struct ConversationHeaderGlassSurface<S: Shape>: ViewModifier {
     let accentHex: String
 
     func body(content: Content) -> some View {
-        content.meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)
+        content.meeshyGlass(in: shape, tone: .theme, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)
     }
 }

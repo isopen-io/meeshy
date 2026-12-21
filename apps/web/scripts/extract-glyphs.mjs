@@ -1485,3 +1485,12 @@ emit({
   constant: 'UNIFIED_MAP_GLYPHS',
   role: 'LE JEU de la carte unifiee (#22651) : les boutons flottants, charge avec la carte, jamais dans le socle.',
 });
+
+const GLOBAL_SEARCH = ['pencil-simple', 'play-circle', 'camera'];
+
+emit({
+  ids: GLOBAL_SEARCH,
+  output: join(HERE, '../src/components/glyphs-global-search.ts'),
+  constant: 'GLOBAL_SEARCH_GLYPHS',
+  role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
+});

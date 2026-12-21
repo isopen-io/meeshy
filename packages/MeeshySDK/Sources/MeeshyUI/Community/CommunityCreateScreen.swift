@@ -55,7 +55,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
             MeeshyGlassButton(
                 systemImage: "chevron.backward",
                 label: String(localized: "common.back", bundle: .module),
-                size: .s36
+                size: .s36,
+                tone: .theme
             ) {
                 if let onDismiss {
                     onDismiss()

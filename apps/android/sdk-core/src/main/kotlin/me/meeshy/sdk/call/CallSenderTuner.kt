@@ -13,7 +13,7 @@ import timber.log.Timber
  * L'actionneur des émetteurs d'un appel, miroir de iOS `WebRTCSenderEncoding` : ce que le profil de données et
  * l'échelle de qualité décident arrive sur les `RtpParameters` de CHAQUE encodage. La vidéo (débit, cadence,
  * réduction de résolution, priorité du réseau, ce que l'encodeur sacrifie d'abord) par [applyVideo] ;
- * l'audio par [applyAudio] : plafond de débit, plancher de l'encodeur, priorité HAUTE (DSCP EF pour la voix). Chaque
+ * l'audio par [applyAudio] : plafond de débit, plancher de l'encodeur, priorité HAUTE. Chaque
  * écriture repart de paramètres frais ; sans encodage (émetteur pas encore négocié), rien n'est écrit et `false` est rendu.
  *
  * Chaque écriture se JOURNALISE (#24291, iOS « audio bitrate range applied via RtpEncodingParameters ») : chez
@@ -51,7 +51,6 @@ internal object CallSenderTuner {
         return true
     }
 
-    /** Une seule lecture des paramètres frais, puis l'écriture ; sans encodage on attend, refusée on le dit. */
     private inline fun write(
         sender: RtpSender,
         setting: String,

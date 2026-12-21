@@ -34,6 +34,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -311,6 +312,15 @@ class ChatComposerParityTest {
         compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
         compose.onNodeWithText("👍").performClick()
         assertThat(drafts.last()).isEqualTo("👍")
+    }
+
+    @Test
+    fun `selecting inside the draft is not typing, the host hears only what changes the text`() {
+        val drafts = mutableListOf<String>()
+        compose.setContent { Composer(draft = "Bonjour à tous", onDraftChange = { drafts += it }) }
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetSelection) { it(0, 7, true) }
+        compose.waitForIdle()
+        assertThat(drafts).isEmpty()
     }
 
     @Test
