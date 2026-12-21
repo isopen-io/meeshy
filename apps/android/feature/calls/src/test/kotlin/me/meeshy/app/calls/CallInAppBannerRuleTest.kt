@@ -85,6 +85,18 @@ class CallInAppBannerRuleTest {
         ).inOrder()
     }
 
+    @Test fun `a roomy row keeps the card margin around its controls`() {
+        assertThat(CallInAppBannerRule.controlsInsetDp(rowWidthDp = 400f, controls = 6, targetDp = 48f, marginDp = 12f)).isEqualTo(12f)
+    }
+
+    @Test fun `a narrow row gives up just enough margin for six controls to keep their 48 dp`() {
+        assertThat(CallInAppBannerRule.controlsInsetDp(rowWidthDp = 304f, controls = 6, targetDp = 48f, marginDp = 12f)).isEqualTo(8f)
+    }
+
+    @Test fun `a row too narrow for every target gives up the whole margin, never a negative one`() {
+        assertThat(CallInAppBannerRule.controlsInsetDp(rowWidthDp = 260f, controls = 6, targetDp = 48f, marginDp = 12f)).isEqualTo(0f)
+    }
+
     @Test fun `answering a video call as offered asks the camera, without video or on audio it does not`() {
         assertThat(CallInAppBannerRule.asksCamera(IncomingPreAnswer(), isVideo = true)).isTrue()
         assertThat(CallInAppBannerRule.asksCamera(IncomingPreAnswer(cameraOn = false), isVideo = true)).isFalse()

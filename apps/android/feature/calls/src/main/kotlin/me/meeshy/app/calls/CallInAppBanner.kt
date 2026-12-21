@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -185,8 +187,9 @@ private fun CallInAppBannerCard(
             },
         shape = RoundedCornerShape(MeeshyRadius.xl),
     ) {
+        // La marge latérale est posée par chaque rangée : celle des contrôles la rogne en fenêtre étroite.
         Column(
-            modifier = Modifier.padding(start = MeeshySpacing.md, end = MeeshySpacing.md, top = MeeshySpacing.md),
+            modifier = Modifier.padding(top = MeeshySpacing.md),
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -218,7 +221,7 @@ private fun BannerHeader(
 ) {
     val tokens = MeeshyTheme.tokens
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.md),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -269,7 +272,10 @@ private fun BannerSoundButton(isAudible: Boolean, onToggle: () -> Unit) {
     )
 }
 
-/** La rangée des contrôles, de gauche à droite comme iOS, chacun dans une part égale de la largeur. */
+/**
+ * La rangée des contrôles, de gauche à droite comme iOS, chacun dans une part égale de la largeur. Sa marge cède en
+ * fenêtre étroite ([CallInAppBannerRule.controlsInsetDp]) : six contrôles gardent chacun leurs 48 dp.
+ */
 @Composable
 private fun BannerControls(
     isVideo: Boolean,
@@ -278,10 +284,19 @@ private fun BannerControls(
     actions: CallInAppBannerActions,
     onOpenFilters: () -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        CallInAppBannerRule.shown(isVideo, canReply = actions.onMessage != null).forEach { control ->
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                BannerControl(control, isVideo, choice, selectedFilter, actions, onOpenFilters)
+    val controls = CallInAppBannerRule.shown(isVideo, canReply = actions.onMessage != null)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val inset = CallInAppBannerRule.controlsInsetDp(
+            rowWidthDp = maxWidth.value,
+            controls = controls.size,
+            targetDp = CALL_BANNER_TARGET.value,
+            marginDp = MeeshySpacing.md.value,
+        ).dp
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = inset), verticalAlignment = Alignment.CenterVertically) {
+            controls.forEach { control ->
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    BannerControl(control, isVideo, choice, selectedFilter, actions, onOpenFilters)
+                }
             }
         }
     }
@@ -333,14 +348,15 @@ private fun BannerControl(
         )
         CallBannerControl.Answer -> AnswerDisc(answersInVideo = CallInAppBannerRule.asksCamera(choice, isVideo), onClick = actions.onAnswer)
         CallBannerControl.Filter -> {
-            val name = stringResource(presetName(selectedFilter))
-            val label = stringResource(R.string.call_banner_filter)
+            // Le look en cours se dit comme un état (iOS `accessibilityValue(presetName)`), le nom du contrôle reste.
+            val look = stringResource(presetName(selectedFilter))
             CallPillButton(
                 icon = if (isVideo) MeeshyIcons.PhotoFilter else MeeshyIcons.Waveform,
                 kind = if (CallInAppBannerRule.filterIsLit(selectedFilter)) CallPillKind.Active else CallPillKind.Normal,
-                label = if (CallInAppBannerRule.filterIsLit(selectedFilter)) "$label, $name" else label,
+                label = stringResource(R.string.call_banner_filter),
                 diameter = CALL_BANNER_TARGET,
                 onClick = onOpenFilters,
+                modifier = Modifier.semantics { stateDescription = look },
             )
         }
     }
@@ -406,7 +422,11 @@ private fun BannerFilterTray(
     onApply: (VideoFilterPreset) -> Unit,
     onClose: () -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+    ) {
         CallPillButton(
             icon = MeeshyIcons.Close,
             kind = CallPillKind.Normal,

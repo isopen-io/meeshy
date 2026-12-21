@@ -65,6 +65,14 @@ object CallInAppBannerRule {
     /** L'avatar de l'appelant cède sa place à sa vidéo dès qu'elle joue derrière la sonnerie, jamais avant (P17.1). */
     fun showsAvatar(previewPlaysVideo: Boolean): Boolean = IncomingCallChoices.showsCallerDisc(previewPlaysVideo)
 
+    /**
+     * La marge latérale de la rangée des contrôles : celle de la carte ([marginDp]), rognée juste assez pour que chacun
+     * des [controls] garde sa cible ([targetDp]) quand la fenêtre est étroite. Six contrôles en vidéo (le filtre compris)
+     * ne tiennent pas leurs 48 dp dans une fenêtre de 320 dp avec la marge entière ; jamais une marge négative.
+     */
+    fun controlsInsetDp(rowWidthDp: Float, controls: Int, targetDp: Float, marginDp: Float): Float =
+        ((rowWidthDp - controls * targetDp) / 2f).coerceIn(0f, marginDp)
+
     /** La suite prévue du geste : sa course plus ce que la vitesse parcourrait encore pendant l'horizon. */
     fun predicted(translationDp: Float, velocityDpPerSecond: Float): Float =
         translationDp + velocityDpPerSecond * FLICK_HORIZON_SECONDS

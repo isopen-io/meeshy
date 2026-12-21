@@ -51,10 +51,11 @@ fun IncomingCallBanner(
     val effects = hiltViewModel<CallEffectsViewModel>().effects
     val filterConfig by effects.config.collectAsStateWithLifecycle()
     // L'aperçu de l'appelant : sa vidéo n'existe que si lui l'a consentie (CallPreviewConsentStore), sinon l'avatar reste.
+    // Petite surface posée sur l'écran en cours, qui peut jouer sa propre vidéo : elle passe au-dessus (`overlay`).
     val preview by viewModel.previewUi.collectAsStateWithLifecycle()
     val previewTrack = preview.video
     val callerPreview: (@Composable () -> Unit)? = previewTrack?.let { track ->
-        @Composable { VideoRenderer(track = track, eglContext = viewModel.eglBaseContext, modifier = Modifier.fillMaxSize()) }
+        @Composable { VideoRenderer(track = track, eglContext = viewModel.eglBaseContext, modifier = Modifier.fillMaxSize(), overlay = true) }
     }
 
     val answer: (then: (CallBannerReduction) -> Unit) -> Unit = { then ->
