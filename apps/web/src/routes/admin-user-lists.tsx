@@ -1,11 +1,12 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { CONVERSATION_TYPES } from '@/lib/admin/conversation-list';
 import { AdminBadge } from '@/components/admin/badges';
 import { AdminListToolbar } from '@/components/admin/list-toolbar';
 import { AdminMomentText } from '@/components/admin/meta';
-import { AdminSkeleton } from '@/components/admin/states';
+import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
+import { AdminButton } from '@/components/admin/button';
 import { interpretConversationState, interpretConversationType, interpretParticipantRole } from '@/lib/admin/interpret/enums';
 import { conversationLabel, personLabel } from '@/lib/admin/interpret/labels';
 import { formatBytes, formatCount } from '@/lib/admin/interpret/numbers';
@@ -107,17 +108,14 @@ function Pagination({
   readonly taille: number;
   readonly onOffset: (valeur: number) => void;
 }) {
-  const bouton = 'rounded-chip px-4 text-body font-semibold disabled:opacity-40';
-  const fond = { minHeight: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 16%, transparent)', color: INK };
-
   return (
     <div className="flex justify-between gap-2 pt-2">
-      <button type="button" disabled={offset === 0} onClick={() => onOffset(Math.max(0, offset - taille))} className={bouton} style={fond}>
+      <AdminButton disabled={offset === 0} data={{ 'data-admin-page-previous': '' }} onClick={() => onOffset(Math.max(0, offset - taille))}>
         {translateAdmin(language, 'admin.users.previous')}
-      </button>
-      <button type="button" disabled={!hasMore} onClick={() => onOffset(offset + taille)} className={bouton} style={fond}>
+      </AdminButton>
+      <AdminButton disabled={!hasMore} data={{ 'data-admin-page-next': '' }} onClick={() => onOffset(offset + taille)}>
         {translateAdmin(language, 'admin.users.next')}
-      </button>
+      </AdminButton>
     </div>
   );
 }
@@ -132,11 +130,17 @@ function Pagination({
  * n'a pas répondu. Les confondre ferait chercher une panne là où il n'y a qu'un
  * tunnel. Mêmes clés que la section Agent, qui portait déjà cette distinction.
  */
-function Absence({ language, online }: { readonly language: AdminLanguage; readonly online: boolean }) {
+function Absence({ language, online, retrying, onRetry }: { readonly language: AdminLanguage; readonly online: boolean; readonly retrying: boolean; readonly onRetry: () => void }) {
   return (
-    <p className="text-caption" style={{ color: INK2 }} data-admin-absence>
-      {translateAdmin(language, online ? 'admin.convList.unavailable' : 'admin.offline')}
-    </p>
+    <div data-admin-absence="">
+      {online ? (
+        <AdminErrorState language={language} message={translateAdmin(language, 'admin.convList.unavailable')} retrying={retrying} onRetry={onRetry} />
+      ) : (
+        <p className="text-caption" style={{ color: INK2 }}>
+          {translateAdmin(language, 'admin.offline')}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -162,6 +166,7 @@ export function AdminUserMediaSection({
       return resultat.data;
     },
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   return (
@@ -169,14 +174,12 @@ export function AdminUserMediaSection({
       {page.isPending ? (
         <AdminSkeleton rows={3} />
       ) : page.data === undefined ? (
-        <Absence language={language} online={online} />
+        <Absence language={language} online={online} retrying={page.isFetching} onRetry={() => void page.refetch()} />
       ) : page.data.medias.length === 0 ? (
-        <p className="text-caption" style={{ color: INK2 }}>
-          {translateAdmin(language, 'admin.media.empty')}
-        </p>
+        <AdminEmptyState title={translateAdmin(language, 'admin.media.empty')} />
       ) : (
         <>
-          <ul className="grid gap-2">
+          <ul className="grid gap-2" aria-busy={page.isPlaceholderData} style={{ opacity: page.isPlaceholderData ? 0.6 : 1 }}>
             {page.data.medias.map((media) => (
               <MediaRow key={media.id} media={media} language={language} />
             ))}
@@ -299,6 +302,7 @@ export function AdminUserConversationsSection({
       return resultat.data;
     },
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   const prisme = usePrismeDuMembreComplet({
@@ -368,14 +372,12 @@ export function AdminUserConversationsSection({
         {page.isPending ? (
           <AdminSkeleton rows={3} />
         ) : page.data === undefined ? (
-          <Absence language={language} online={online} />
+          <Absence language={language} online={online} retrying={page.isFetching} onRetry={() => void page.refetch()} />
         ) : page.data.conversations.length === 0 ? (
-          <p className="text-caption" style={{ color: INK2 }}>
-            {translateAdmin(language, 'admin.conv.empty')}
-          </p>
+          <AdminEmptyState title={translateAdmin(language, 'admin.conv.empty')} />
         ) : (
           <>
-            <ul className="grid gap-2">
+            <ul className="grid gap-2" aria-busy={page.isPlaceholderData} style={{ opacity: page.isPlaceholderData ? 0.6 : 1 }}>
               {page.data.conversations.map((conversation) => (
                 <ConversationRow
                   key={conversation.id}
