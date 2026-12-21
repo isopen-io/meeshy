@@ -1,8 +1,10 @@
 import { act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
+import { memoryDeviceRecords } from '@/lib/send/send-queue';
 import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
-import { VIEWER_ID, flush, harness, mount, onePageSnapshot, publishButton, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
+import { createStudioOutbox } from '@/lib/stories/studio-outbox';
+import { VIEWER_ID, flush, harness, mount, onePageSnapshot, publishButton, registerStudioBench, selectFile, typeText, unmountAll } from '@/test-support/story-studio-bench';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
 isolateInterfaceLanguage();
@@ -173,5 +175,32 @@ describe('un outil qui s’ouvre ne déplace pas la scène', () => {
     expect(card()).not.toBeNull();
     expect(card()?.getAttribute('data-studio-chrome')).toBe('hidden');
     expect(card()?.closest('.sr-only')).toBeNull();
+  });
+});
+
+describe('une publication restaurée repart sans rebond ni secousse', () => {
+  const goOnline = () => {
+    Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+    window.dispatchEvent(new Event('online'));
+  };
+
+  test('armée hors ligne puis la page rouverte : ni l’ouverture ni le départ au retour du réseau ne font rebondir Publier', async () => {
+    const stores = { drafts: createStudioDraftStore(null), outbox: createStudioOutbox(memoryDeviceRecords()) };
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+    const first = mount(harness(stores).deps, 'POST');
+    typeText(first, 'Écrit dans le métro');
+    click(publishButton(first));
+    await flush();
+    unmountAll();
+
+    const after = harness(stores);
+    const el = mount(after.deps, 'POST');
+    await flush(() => el.querySelector('[data-studio-pending]') !== null);
+    await flush();
+    expect(capsuleRebounds(el)).toBe(false);
+
+    act(() => goOnline());
+    await flush(() => after.posts.length === 1);
+    expect(capsuleRebounds(el)).toBe(false);
   });
 });
