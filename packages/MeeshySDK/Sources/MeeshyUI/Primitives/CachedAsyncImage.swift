@@ -2,6 +2,13 @@ import SwiftUI
 import MeeshySDK
 
 public struct CachedAsyncImage<Placeholder: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// L'arrivée des pixels : la recette `reveal` du kit, échange sec sous
+    /// « Réduire les animations » (#25399).
+    private var revealAnimation: Animation? {
+        MeeshyMotion.animation(named: .reveal, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))
+    }
     public let urlString: String?
     /// Optional rendered size (in SwiftUI points) used for downsampling.
     /// When provided the image is decoded at `max(width, height) × screenScale`
@@ -211,7 +218,7 @@ public struct CachedAsyncImage<Placeholder: View>: View {
         let loaded = await CachedImageFetch.load(resolved, targetSize: targetSize, using: imageLoader)
         if !Task.isCancelled {
             if let loaded, self.urlString == currentUrlString {
-                withAnimation(.easeIn(duration: 0.15)) { self.image = loaded }
+                withAnimation(revealAnimation) { self.image = loaded }
             } else if loaded == nil {
                 hasFailed = true
             }
@@ -291,6 +298,13 @@ extension CachedAsyncImage where Placeholder == Color {
 }
 
 public struct CachedAvatarImage: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// L'arrivée des pixels : la recette `reveal` du kit, échange sec sous
+    /// « Réduire les animations » (#25399).
+    private var revealAnimation: Animation? {
+        MeeshyMotion.animation(named: .reveal, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))
+    }
     public let urlString: String?
     public let thumbHash: String?
     public let name: String
@@ -375,11 +389,18 @@ public struct CachedAvatarImage: View {
         // quelqu'un d'autre — un portrait arrivé en retard se jette (#24678).
         guard let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel),
               !Task.isCancelled, servedURL == currentUrlString else { return }
-        withAnimation(.easeIn(duration: 0.15)) { self.image = loaded }
+        withAnimation(revealAnimation) { self.image = loaded }
     }
 }
 
 public struct CachedBannerImage: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// L'arrivée des pixels : la recette `reveal` du kit, échange sec sous
+    /// « Réduire les animations » (#25399).
+    private var revealAnimation: Animation? {
+        MeeshyMotion.animation(named: .reveal, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))
+    }
     public let urlString: String?
     public let thumbHash: String?
     public let fallbackColor: String
@@ -449,7 +470,7 @@ public struct CachedBannerImage: View {
         let maxPixel = DecodeBudget.maxPixelWidth(for: .fullBleed(height: height))
         guard let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel),
               !Task.isCancelled else { return }
-        withAnimation(.easeIn(duration: 0.15)) {
+        withAnimation(revealAnimation) {
             self.image = loaded
         }
     }
@@ -471,6 +492,13 @@ struct CachedBannerFrame: ViewModifier {
 }
 
 public struct ProgressiveCachedImage<Placeholder: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// L'arrivée des pixels : la recette `reveal` du kit, échange sec sous
+    /// « Réduire les animations » (#25399).
+    private var revealAnimation: Animation? {
+        MeeshyMotion.animation(named: .reveal, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))
+    }
     public let thumbHash: String?
     public let thumbnailUrl: String?
     public let fullUrl: String?
@@ -607,8 +635,8 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
                 Color.clear
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: fullImage != nil)
-        .animation(.easeInOut(duration: 0.15), value: thumbnailImage != nil)
+        .animation(revealAnimation, value: fullImage != nil)
+        .animation(revealAnimation, value: thumbnailImage != nil)
         .task(id: ProgressiveImageLoadID(url: thumbnailUrl, reloadToken: reloadToken)) {
             guard fullImage == nil else { return }
             await loadThumbnail()
@@ -690,7 +718,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
             return
         }
         if fullImage == nil {
-            withAnimation(.easeIn(duration: 0.15)) { thumbnailImage = loaded }
+            withAnimation(revealAnimation) { thumbnailImage = loaded }
         }
     }
 
@@ -730,7 +758,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
             onFullImageFailure?()
             return
         }
-        withAnimation(.easeIn(duration: 0.25)) { fullImage = loaded }
+        withAnimation(revealAnimation) { fullImage = loaded }
         onFullImageLoaded?()
     }
 }

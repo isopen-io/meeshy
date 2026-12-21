@@ -327,7 +327,8 @@ final class ImagineWorkshopTests: XCTestCase {
         var keys = ["message.menu.export", "export.card.title", "message.action.create",
                     "export.card.tab.format", "export.card.tab.frame", "export.card.tab.media", "export.card.part.media",
                     "export.card.option.times", "export.card.option.handles", "export.card.output.label",
-                    "export.card.motion.running", "export.announce.galleryMotion", "export.announce.sharedMotion",
+                    "export.card.tabs.label", "export.card.backdrop.loading", "export.card.gallery.suggestions",
+                    "export.announce.galleryMotion", "export.announce.sharedMotion",
                     "export.announce.motionFailed", "export.card.names.above", "export.card.names.after",
                     "export.card.media.failed.one", "export.card.media.failed.other", "export.card.media.retry",
                     "export.card.media.transcript", "export.card.media.timer", "export.card.media.transcriptFont",
@@ -611,5 +612,56 @@ final class ImagineWorkshopTests: XCTestCase {
             }
         }
         XCTAssertEqual(Self.value(strings["export.card.link.double"], "fr"), "Double filet")
+    }
+
+    // MARK: - L'avancement se lit sur le bouton qui l'a lancé (#25399)
+
+    func test_progress_animationLanceeParEnregistrer_seLitSurEnregistrerSeulement() {
+        XCTAssertEqual(MessageCardExportSheet.progress(on: .gallery, running: 0.4, launchedTo: .gallery), 0.4)
+        XCTAssertNil(MessageCardExportSheet.progress(on: .share, running: 0.4, launchedTo: .gallery))
+    }
+
+    func test_progress_animationLanceeParPartager_seLitSurPartagerSeulement() {
+        XCTAssertEqual(MessageCardExportSheet.progress(on: .share, running: 0.7, launchedTo: .share), 0.7)
+        XCTAssertNil(MessageCardExportSheet.progress(on: .gallery, running: 0.7, launchedTo: .share))
+    }
+
+    func test_progress_aucuneAnimation_aucunBoutonNePorteDAvancement() {
+        XCTAssertNil(MessageCardExportSheet.progress(on: .gallery, running: nil, launchedTo: .gallery))
+        XCTAssertNil(MessageCardExportSheet.progress(on: .share, running: nil, launchedTo: nil))
+    }
+
+    func test_progress_horsBornes_estBorneEntreZeroEtUn() {
+        XCTAssertEqual(MessageCardExportSheet.progress(on: .gallery, running: 1.3, launchedTo: .gallery), 1)
+        XCTAssertEqual(MessageCardExportSheet.progress(on: .gallery, running: -0.2, launchedTo: .gallery), 0)
+    }
+
+    func test_actions_neMontentPlusDeLigneDeProgressionSeparee() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let output = try String(contentsOf: root.appendingPathComponent(
+            "Meeshy/Features/Export/MessageCardExportSheet+Output.swift"), encoding: .utf8)
+        XCTAssertFalse(output.contains("ProgressView(value:"), "la progression vit SUR le bouton")
+        XCTAssertFalse(output.contains(".opacity(canSave"), "l'état désactivé vient de la recette du bouton")
+        XCTAssertTrue(output.contains("MeeshyButtonPair"))
+        XCTAssertTrue(output.contains("MeeshySegmented("), "le choix Image, GIF ou Vidéo passe par le kit")
+    }
+
+    // MARK: - La vignette du fond ne monte qu'un état à la fois (#25399)
+
+    func test_backdropThumb_changementDeFond_leChargementPasseAvantLAncienPoster() {
+        XCTAssertEqual(MessageCardBackdropThumbFace.resolve(hasPoster: true, loading: true), .loading)
+    }
+
+    func test_backdropThumb_premierFondEnChargement_montreLeChargement() {
+        XCTAssertEqual(MessageCardBackdropThumbFace.resolve(hasPoster: false, loading: true), .loading)
+    }
+
+    func test_backdropThumb_fondCharge_montreSonPoster() {
+        XCTAssertEqual(MessageCardBackdropThumbFace.resolve(hasPoster: true, loading: false), .poster)
+    }
+
+    func test_backdropThumb_aucunFond_inviteAChoisir() {
+        XCTAssertEqual(MessageCardBackdropThumbFace.resolve(hasPoster: false, loading: false), .choose)
     }
 }
