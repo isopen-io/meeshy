@@ -48,6 +48,7 @@ const enCall = {
   'settings.privacy.calls_non_contacts': 'Calls from non-contacts',
   'settings.privacy.calls_non_contacts.info': 'When off, only your friends can make you ring. Others see that you only accept calls from your contacts.',
   'call.ended.relayRequired': 'Can’t call while hiding your IP address: no relay available',
+  'call.ended.timeout': 'Call timed out',
   'settings.privacy.hide_ip': 'Hide my IP address',
   'settings.privacy.hide_ip.info': 'Your calls go through a Meeshy relay: the other person does not see your IP address. The connection may be a little slower. This setting applies to this device.',
   'settings.privacy.hide_ip.question': 'What does “Hide my IP address” do?',

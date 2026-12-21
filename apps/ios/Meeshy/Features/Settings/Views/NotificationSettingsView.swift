@@ -49,6 +49,7 @@ struct NotificationSettingsView: View {
             feedSection
             circleNotifySection
             displaySection
+            SyncPillSettingsSection()
             dndSection
 
             Spacer().frame(height: 40)
