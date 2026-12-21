@@ -6,6 +6,7 @@ import { DIRECT, harness } from '@/test-support/call-engine-harness';
 import { canRetry } from './call-view';
 import { resetCallTransportForTests } from './call-transport';
 import { ENDED_RETRY_SCREEN_MS, ENDED_SCREEN_MS } from './engine';
+import { voicemailOfferOf } from './voicemail-offer';
 
 /**
  * L'ÉCRAN DE FIN COMME iOS ET ANDROID (#25523) — iOS `CallRetryPolicy` : « Réessayer » seulement
@@ -17,9 +18,9 @@ afterEach(() => resetCallTransportForTests());
 
 const MISSED = { callId: 'call-1' };
 
-const callerThenMissed = async () => {
+const callerThenMissed = async (isGroup = false) => {
   const h = harness();
-  await h.engine.start(DIRECT);
+  await h.engine.start({ ...DIRECT, isGroup });
   h.engine.handle(SERVER_EVENTS.CALL_MISSED, MISSED);
   return h;
 };
@@ -30,12 +31,24 @@ describe('l’écran de fin', () => {
     expect(ENDED_RETRY_SCREEN_MS).toBe(12_000);
   });
 
-  test('un appel manqué : pas de « Réessayer », fermé à 1,5 s (hors fenêtre de messagerie)', async () => {
+  test('un appel 1:1 manqué : pas de « Réessayer », l’écran tient les 10 s de « Laisser un message » (iOS `CallEndedHold`)', async () => {
     const h = await callerThenMissed();
     const ended = h.call();
     expect(ended?.phase).toMatchObject({ kind: 'ended', reason: 'missed' });
     expect(ended !== null && canRetry(ended)).toBe(false);
+    expect(ended !== null && voicemailOfferOf(ended) !== null).toBe(true);
     h.advance(9_999);
+    expect(h.call()?.phase.kind).toBe('ended');
+    h.advance(1);
+    expect(h.call()).toBeNull();
+  });
+
+  test('un appel de groupe manqué : ni « Réessayer » ni messagerie, fermé à 1,5 s', async () => {
+    const h = await callerThenMissed(true);
+    const ended = h.call();
+    expect(ended?.phase).toMatchObject({ kind: 'ended', reason: 'missed' });
+    expect(ended !== null && (canRetry(ended) || voicemailOfferOf(ended) !== null)).toBe(false);
+    h.advance(1_499);
     expect(h.call()?.phase.kind).toBe('ended');
     h.advance(1);
     expect(h.call()).toBeNull();
