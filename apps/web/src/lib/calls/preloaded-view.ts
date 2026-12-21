@@ -45,7 +45,10 @@ export function preloadedView<P extends object>(load: () => Promise<ComponentTyp
     if (cell.view !== null) return createElement(cell.view, props);
     const failure = cell.failure;
     if (failure !== null) {
-      cell.failure = null;
+      /* L'échec se rend jusqu'à la frontière : React rejoue un rendu qui lève, et ce rejeu relancerait le chargement, le suspendrait, le verrait échouer, sans fin. Il ne s'oublie qu'après le rendu en cours (#24632). */
+      queueMicrotask(() => {
+        if (cell.failure === failure) cell.failure = null;
+      });
       throw failure.error;
     }
     cell.waiting ??= loadView().then(
