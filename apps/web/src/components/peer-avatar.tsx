@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
-import { useAvatarCircle } from '@/lib/relations/avatar-circle';
+import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { usePresenceOfUser } from '@/lib/view/use-presence';
 
 import { Avatar } from './avatar';
@@ -24,18 +24,30 @@ import { Avatar } from './avatar';
  * hôtes passent la personne, jamais le dessin. Un `ring` déjà résolu par
  * l'hôte prime. Sans contour, l'avatar d'avant, à l'octet.
  *
- * **SON CERCLE** (spec 2026-12-06 § 3) — le niveau servi de mon lien avec la
- * personne, lu dans le cache de « Mes cercles » : la pastille en bas à gauche.
- * Un `circle` déjà posé par l'hôte prime.
+ * **CE QU'ELLE PORTE** (#25388, demande porteur du 2026-12-21) — son cercle,
+ * sa batterie (ou son téléphone injoignable) et son humeur, tels que la
+ * passerelle les a servis à ce lecteur (`usePersonAvatarSignals`, des
+ * observateurs du cache : aucune requête par avatar). Ce que l'hôte pose
+ * lui-même prime.
+ *
+ * `personKey` (par défaut `presenceKey`) dit à qui sont ces signaux quand
+ * l'hôte retient la présence : le rail de stories peint l'humeur sur son
+ * anneau (`withMood={false}`) et retire le point qu'elle masque, mais la
+ * personne garde son cercle et sa batterie.
  *
  * Un RELAIS au sens de `check-avatar-src` : il répand ce que l'hôte lui donne,
- * la photo comprise, et ne choisit que la présence, le contour et le cercle.
+ * la photo comprise, et ne choisit que la présence, le contour et ce que la
+ * personne porte.
  */
-export function PeerAvatar({ presenceKey, ...props }: ComponentProps<typeof RingedAvatar> & { readonly presenceKey: string | undefined }) {
+export function PeerAvatar({
+  presenceKey,
+  personKey = presenceKey,
+  withMood = true,
+  ...props
+}: ComponentProps<typeof RingedAvatar> & { readonly presenceKey: string | undefined; readonly personKey?: string | undefined; readonly withMood?: boolean }) {
   const presence = usePresenceOfUser(presenceKey);
-  const circle = useAvatarCircle(presenceKey);
-  const shown = props.circle ?? circle;
-  return <RingedAvatar {...props} presence={presence} {...(shown === undefined ? {} : { circle: shown })} />;
+  const signals = usePersonAvatarSignals(personKey, { mood: withMood });
+  return <RingedAvatar {...signals} {...props} presence={presence} />;
 }
 
 /**
