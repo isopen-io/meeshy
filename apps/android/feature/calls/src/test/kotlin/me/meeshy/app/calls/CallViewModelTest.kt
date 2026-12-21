@@ -1075,9 +1075,7 @@ class CallViewModelTest {
     fun `exhausting every attempt ends the call as connectionLost on the wire too`() = runTest {
         val vm = reconnecting()
 
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
+        repeat(8) { reconnectBudgetFlow.emit(Unit) }
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
         assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.ConnectionLost)
@@ -1089,12 +1087,10 @@ class CallViewModelTest {
     fun `the terminal escalation reports connectionLost analytics`() = runTest {
         reconnecting()
 
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
+        repeat(8) { reconnectBudgetFlow.emit(Unit) }
 
         assertThat(analyticsFields()["endReason"]).isEqualTo("connectionLost")
-        assertThat(analyticsFields()["reconnectionCount"]).isEqualTo(3)
+        assertThat(analyticsFields()["reconnectionCount"]).isEqualTo(8)
     }
 
     @Test

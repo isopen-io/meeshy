@@ -197,6 +197,58 @@ class CallNegotiatorTest {
     }
 
     @Test
+    fun `a callee that detected the outage re-offers with the next epoch`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = false, scope = cs)
+        h.incoming.emit(h.remote("offer", 0))
+
+        h.negotiator.restartIce(cs)
+
+        coVerify(exactly = 1) { h.engine.restartIce() }
+        coVerify(exactly = 1) { h.signals.emitOfferAcked("c1", "v=0 local-offer", any(), any(), 1) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `a callee still waiting for the first offer does not re-offer`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = false, scope = cs)
+
+        h.negotiator.restartIce(cs)
+
+        coVerify(exactly = 0) { h.signals.emitOfferAcked(any(), any(), any(), any(), any()) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `a callee restart colliding with the caller's is rolled back by the polite side`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "a", peer = "b", isCaller = false, scope = cs)
+        h.incoming.emit(h.remote("offer", 0))
+        h.negotiator.restartIce(cs)
+
+        h.incoming.emit(h.remote("offer", 2))
+
+        coVerify(exactly = 1) { h.engine.setLocalDescription(match { it.type == SessionDescription.Type.ROLLBACK }) }
+        coVerify(exactly = 1) { h.signals.emitAnswerAcked("c1", "v=0 local-answer", any(), any(), any()) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `a callee restart colliding with the caller's is ignored by the impolite side`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "b", peer = "a", isCaller = false, scope = cs)
+        h.incoming.emit(h.remote("offer", 0))
+        h.negotiator.restartIce(cs)
+
+        h.incoming.emit(h.remote("offer", 2))
+
+        coVerify(exactly = 0) { h.engine.setLocalDescription(match { it.type == SessionDescription.Type.ROLLBACK }) }
+        coVerify(exactly = 1) { h.signals.emitAnswerAcked(any(), any(), any(), any(), any()) }
+        cs.cancel()
+    }
+
+    @Test
     fun `an answer superseded by a newer epoch is not resent`() = runTest {
         val cs = callScope()
         val h = Harness(self = "me", peer = "peer", isCaller = false, scope = cs)

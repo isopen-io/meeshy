@@ -103,7 +103,7 @@ class CallWatchdogsController @Inject constructor(
      * tears it down on any other phase. Without this watchdog nothing ever fired
      * [CallEvent.ReconnectFailed]: a stall that never recovered left the user on
      * « Reconnexion… » forever (iOS parity: the `.reconnecting` watchdog, 10 s ×
-     * 3 attempts ≈ 30 s bounded before `connectionLost`).
+     * 8 attempts bounded before `connectionLost`).
      */
     private fun syncReconnectBudget(state: CallState) {
         val host = host ?: return

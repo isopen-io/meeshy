@@ -171,6 +171,15 @@ class CallStateMachineTest {
     }
 
     @Test
+    fun `the default budget is the iOS eight attempts`() {
+        assertThat(CallStateMachine.DEFAULT_MAX_RECONNECT_ATTEMPTS).isEqualTo(8)
+        assertThat(CallStateMachine.reduce(CallState.Reconnecting(attempt = 7), CallEvent.ReconnectFailed))
+            .isEqualTo(CallState.Reconnecting(attempt = 8))
+        assertThat(CallStateMachine.reduce(CallState.Reconnecting(attempt = 8), CallEvent.ReconnectFailed))
+            .isEqualTo(CallState.Ended(CallEndReason.ConnectionLost))
+    }
+
+    @Test
     fun `exhausting the reconnect budget ends connection-lost`() {
         assertThat(reduce(CallState.Reconnecting(attempt = 3), CallEvent.ReconnectFailed, max = 3))
             .isEqualTo(CallState.Ended(CallEndReason.ConnectionLost))
