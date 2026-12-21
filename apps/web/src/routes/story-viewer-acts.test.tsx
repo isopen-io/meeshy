@@ -139,13 +139,15 @@ describe('/story/st-mienne — supprimer laisse une confirmation lisible après 
     const confirm = await waitFor(document.body as HTMLDivElement, '[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
     await act(async () => (confirm as HTMLButtonElement).click());
     const notice = await waitFor(host, '[data-departure-announce]:not(.sr-only)');
+    for (let attempt = 0; attempt < 80 && host.querySelector('[data-story-scene]') !== null; attempt += 1) await tick();
     expect(window.location.pathname.startsWith('/story/')).toBe(false);
     expect(host.querySelector('[data-story-scene]')).toBeNull();
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.textContent).toBe('Story supprimée');
     clearDepartureNotice();
-    await tick();
-    await tick();
+    act(() => root.unmount());
+    mounted = { container, root: createRoot(document.createElement('div')) };
+    for (let settled = 0; settled < 25; settled += 1) await tick();
   });
 });
 
