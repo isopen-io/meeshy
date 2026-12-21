@@ -90,8 +90,10 @@ const sourcesOfTree = () =>
  * porte du Feed comme le « Réessayer » d'une bannière s'enfoncent à l'appui : 716 et 11.
  * Puis le rail et les fiches de la carte (#22652) remplacent la liste et la fiche d'avant, dont le rappel muet : 715 et 11.
  * Puis l'inscription épurée (#23998) retire la carte « Votre compte » et son bouton « Valider mon compte maintenant » : 714 et 11.
+ * La passe Découvrir, recherche, cloche (#21983) : le ✕ de la bannière s'enfonce à l'appui : 713 et 11 sur l'arbre
+ * fusionné avec dev (e26b0922df).
  */
-const PLAFOND = { mute: 714, durations: 11 } as const;
+const PLAFOND = { mute: 713, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

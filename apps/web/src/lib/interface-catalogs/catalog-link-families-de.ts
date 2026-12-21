@@ -88,7 +88,6 @@ const de = {
   'linkFamilies.tracking.create.preview': 'Dein Link: {url}',
   'linkFamilies.tracking.create.button': 'Link erstellen',
   'linkFamilies.affiliate.title': 'Empfehlungen',
-  'linkFamilies.affiliate.stats.links': 'Links',
   'linkFamilies.affiliate.stats.signups': 'Angemeldet',
   'linkFamilies.affiliate.stats.pending': 'Ausstehend',
   'linkFamilies.affiliate.section.referrals': 'Meine Empfohlenen',

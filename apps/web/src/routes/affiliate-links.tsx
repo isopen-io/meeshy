@@ -320,12 +320,6 @@ export default function AffiliateLinksScreen() {
               tint={AFFILIATE_TINT}
               items={[
                 {
-                  stat: 'links',
-                  glyph: <LinksGlyph name="link" size={18} />,
-                  value: served?.totalTokens ?? null,
-                  label: translateLinkFamilies(language, 'linkFamilies.affiliate.stats.links'),
-                },
-                {
                   stat: 'signups',
                   glyph: <LinksGlyph name="userCheck" size={18} />,
                   value: served?.totalReferrals ?? null,

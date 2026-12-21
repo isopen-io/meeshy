@@ -102,7 +102,7 @@ export const FriendRequestRow = memo(function FriendRequestRow({
   const ref = useRef<HTMLLIElement>(null);
   useExitMotion(ref);
   return (
-    <li ref={ref} data-request={request.id} data-request-bucket={bucket} className="flex items-center gap-3 px-5 py-2.5" style={{ minHeight: PERSON_ROW_HEIGHT }}>
+    <li ref={ref} data-request={request.id} data-row={request.id} data-request-bucket={bucket} className="flex items-center gap-3 px-5 py-2.5" style={{ minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={person} name={name} />
       <PersonText person={person} name={name}>
         {note === null ? null : (

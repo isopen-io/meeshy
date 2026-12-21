@@ -88,7 +88,6 @@ const pt = {
   'linkFamilies.tracking.create.preview': 'Seu link: {url}',
   'linkFamilies.tracking.create.button': 'Criar o link',
   'linkFamilies.affiliate.title': 'Indicações',
-  'linkFamilies.affiliate.stats.links': 'Links',
   'linkFamilies.affiliate.stats.signups': 'Cadastrados',
   'linkFamilies.affiliate.stats.pending': 'Pendentes',
   'linkFamilies.affiliate.section.referrals': 'Meus indicados',
