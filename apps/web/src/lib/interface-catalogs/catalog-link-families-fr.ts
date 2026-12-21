@@ -96,7 +96,6 @@ const fr = {
   'linkFamilies.tracking.create.preview': 'Votre lien : {url}',
   'linkFamilies.tracking.create.button': 'Créer le lien',
   'linkFamilies.affiliate.title': 'Parrainage',
-  'linkFamilies.affiliate.stats.links': 'Liens',
   'linkFamilies.affiliate.stats.signups': 'Inscrits',
   'linkFamilies.affiliate.stats.pending': 'En attente',
   'linkFamilies.affiliate.section.referrals': 'Mes filleuls',

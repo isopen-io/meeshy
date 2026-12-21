@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { PullIndicator } from '@/components/pull-indicator';
+import { RevalidatingPill } from '@/components/revalidating-pill';
 import { blockedUsersQueryOptions, flattenBlockedUsers } from '@/lib/api/blocks';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
@@ -58,6 +59,7 @@ import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { ExitPresence } from '@/lib/view/exit-presence';
 import { useFocusSuccessor } from '@/lib/view/focus-successor';
+import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
@@ -69,6 +71,8 @@ import { peekProfile } from '@/lib/view/profile-peek';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useSettled } from '@/lib/view/use-settled';
 import {
+  BlockedList,
+  ExitBlock,
   BlockedPersonRow,
   DISCOVER_TOP_RESERVE,
   DiscoverEmpty,
@@ -324,6 +328,7 @@ export default function DiscoverScreen() {
   const confirmUnblock = useCallback(() => {
     if (unblockTarget === null) return;
     setUnblockTarget(null);
+    impact('medium');
     void performUnblock({ person: unblockTarget, deps }).then((o) => report(o, 'discover.announce.unblocked', 'discover.announce.unblockFailed'));
   }, [unblockTarget, deps, report]);
 
@@ -362,7 +367,12 @@ export default function DiscoverScreen() {
     setInvite({ status: 'sending', sentTo: '' });
     void performEmailInvitation({ email: address, deps }).then((status) => {
       setInvite({ status, sentTo: address });
-      if (status === 'sent') setEmail('');
+      if (status !== 'sent') {
+        warning();
+        return;
+      }
+      success();
+      setEmail('');
     });
   }, [invite.status, email, deps]);
 
@@ -387,6 +397,7 @@ export default function DiscoverScreen() {
   const onDismiss = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
+      impact('light');
       void performDismissSuggestion({ userId: person.id, deps }).then((o) => report(o, 'discover.announce.dismissed', 'discover.announce.dismissFailed'));
     },
     [admitTap, deps, report],
@@ -440,7 +451,7 @@ export default function DiscoverScreen() {
     />
   );
 
-  const listBody = (list: ListQuery, count: number, empty: ReactNode, rows: ReactNode) =>
+  const listBody = (list: ListQuery, count: number, rows: ReactNode) =>
     list.data === undefined ? (
       coldStateOf(list) === 'error' ? (
         <DiscoverError language={language} online={online} retrying={list.isFetching} onRetry={() => void list.refetch()} />
@@ -449,30 +460,36 @@ export default function DiscoverScreen() {
       ) : (
         <DiscoverSkeleton />
       )
-    ) : count === 0 ? (
-      empty
     ) : (
       <>
-        {online ? null : <DiscoverOfflineNotice language={language} cold={false} />}
+        {online || count === 0 ? null : <DiscoverOfflineNotice language={language} cold={false} />}
         {rows}
       </>
     );
 
   const searching = query.length >= MIN_QUERY_LENGTH;
-  const searchBody = !searching ? null : results.data === undefined ? (
-    <p role={results.isError ? 'alert' : 'status'} data-discover-search-state={results.isError ? 'error' : 'searching'} className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-      {translate(language, results.isError ? 'discover.search.error' : 'discover.search.searching')}
+  const searchBody = !searching ? null : results.data === undefined && results.isError ? (
+    <p role="alert" data-discover-search-state="error" className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+      {translate(language, 'discover.search.error')}
     </p>
+  ) : results.data === undefined ? (
+    <div role="status" data-discover-search-state="searching">
+      <span className="sr-only">{translate(language, 'discover.search.searching')}</span>
+      <DiscoverSkeleton />
+    </div>
   ) : results.data.length === 0 && !results.isPlaceholderData ? (
     <p role="status" data-discover-search-state="empty" className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
       {translate(language, 'discover.search.empty', { query })}
     </p>
   ) : (
-    <ul data-discover-results data-discover-rise aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
-      {results.data.map((person) => (
-        <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
-      ))}
-    </ul>
+    <div className="relative">
+      <RevalidatingPill shown={results.isPlaceholderData && results.isFetching} label={translate(language, 'discover.search.searching')} />
+      <ul data-discover-results data-discover-rise aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
+        {results.data.map((person) => (
+          <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
+        ))}
+      </ul>
+    </div>
   );
 
   /* UNE ANCIENNE ADRESSE VISAIT UNE SECTION (`?onglet=requests`,
@@ -504,12 +521,21 @@ export default function DiscoverScreen() {
   const blockedFocus = useFocusSuccessor(nextLanding);
 
   const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length + friends.length;
+  const rowOrder = useMemo(
+    () =>
+      view === 'blocked'
+        ? blockedRows.map((person) => ({ id: person.id }))
+        : [...receivedRows.map((request) => ({ id: request.id })), ...suggestionRows.map((row) => ({ id: row.person.id })), ...pendingRows.map((request) => ({ id: request.id }))],
+    [view, blockedRows, receivedRows, suggestionRows, pendingRows],
+  );
+  useListReorderFlip(frame, rowOrder);
+  const filledSections: readonly FriendsChip[] = [
+    ...(receivedRows.length > 0 ? (['received'] as const) : []),
+    ...(friends.length > 0 || pendingRows.length > 0 ? (['friends'] as const) : []),
+    ...(suggestionRows.length > 0 ? (['suggestions'] as const) : []),
+  ];
   const rail = sectionRailOf<FriendsChip>({
-    filled: [
-      ...(receivedRows.length > 0 ? (['received'] as const) : []),
-      ...(friends.length > 0 || pendingRows.length > 0 ? (['friends'] as const) : []),
-      ...(suggestionRows.length > 0 ? (['suggestions'] as const) : []),
-    ],
+    filled: filledSections,
     requested: requestedChip,
     searching,
   });
@@ -539,10 +565,12 @@ export default function DiscoverScreen() {
         />
       </div>
     );
+  const sectionEmptied = (key: string): boolean => !filledSections.some((section) => section === key);
+  const friendsEmpty = <DiscoverEmpty data="friends" glyph={<DiscoverGlyph name="userCheck" size={44} />} title={translate(language, 'friends.empty.title')} />;
   const sections = (
-    <>
+    <ExitPresence scope="friends-sections" mayExit={sectionEmptied} fallback={friendsEmpty}>
       {receivedRows.length === 0 || !shows('received') ? null : (
-        <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
+        <FriendsSection key="received" name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
           <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col">
             <ExitPresence scope="received">
               {receivedRows.map((request) => (
@@ -554,6 +582,7 @@ export default function DiscoverScreen() {
         </FriendsSection>
       )}
       {(friends.length === 0 && pendingRows.length === 0) || !shows('friends') || !friendsCatalogReady ? null : (
+        <ExitBlock key="friends">
         <DiscoverFriendsSection
           language={language}
           friends={friends}
@@ -583,9 +612,10 @@ export default function DiscoverScreen() {
                 }
           }
         />
+        </ExitBlock>
       )}
       {suggestionRows.length === 0 || !shows('suggestions') ? null : (
-        <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
+        <FriendsSection key="suggestions" name="suggestions" title={translate(language, 'friends.section.suggestions')}>
           <ul ref={suggestionFocus} data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
             <ExitPresence scope="suggestions">
             {suggestionRows.map((row) => (
@@ -607,7 +637,7 @@ export default function DiscoverScreen() {
           </ul>
         </FriendsSection>
       )}
-    </>
+    </ExitPresence>
   );
 
   const panels: Readonly<Record<FriendsView, () => ReactNode>> = {
@@ -622,16 +652,7 @@ export default function DiscoverScreen() {
         ) : null}
         {searching
           ? null
-          : listBody(
-              received,
-              sectionCount,
-              <DiscoverEmpty
-                data="friends"
-                glyph={<DiscoverGlyph name="userCheck" size={44} />}
-                title={translate(language, 'friends.empty.title')}
-              />,
-              sections,
-            )}
+          : listBody(received, sectionCount, sections)}
         {showsAllOnlyContent(rail) ? (
           <InviteCard language={language} email={email} sentTo={invite.sentTo} status={invite.status} onEmailChange={setEmail} onSubmit={submitInvite} />
         ) : null}
@@ -659,19 +680,21 @@ export default function DiscoverScreen() {
         {listBody(
           blocked,
           blockedRows.length,
-          <DiscoverEmpty
-            data="blocked"
-            glyph={<DiscoverGlyph name="handPalm" size={44} />}
-            title={translate(language, 'discover.blocked.empty.title')}
-          />,
-          <ul ref={blockedFocus} data-blocked-list data-discover-rise className="flex flex-col">
-            <ExitPresence scope="blocked">
-              {blockedRows.map((person) => (
-                <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
-              ))}
-            </ExitPresence>
-            {listFooter(blockedTail, blockedRows.length)}
-          </ul>,
+          <ExitPresence
+            scope="blocked-list"
+            fallback={<DiscoverEmpty data="blocked" glyph={<DiscoverGlyph name="handPalm" size={44} />} title={translate(language, 'discover.blocked.empty.title')} />}
+          >
+            {blockedRows.length === 0 ? null : (
+              <BlockedList key="list" listRef={blockedFocus}>
+                <ExitPresence scope="blocked">
+                  {blockedRows.map((person) => (
+                    <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
+                  ))}
+                </ExitPresence>
+                {listFooter(blockedTail, blockedRows.length)}
+              </BlockedList>
+            )}
+          </ExitPresence>,
         )}
       </section>
     ),
