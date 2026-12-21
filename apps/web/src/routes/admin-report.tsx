@@ -235,17 +235,19 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
                   optimistic={{ key: adminReportKey(reportId), apply: (before, act) => (before === null || before === undefined ? before : { ...(before as AdminReport), status: closedStatusOf(act) }) }}
                   extraInvalidate={[adminReportKey(reportId)]}
                 />
-                <ReportGestures
-                  language={language}
-                  report={report}
-                  deps={deps}
-                  viewerId={viewerId}
-                  actionChoice={actionChoice}
-                  onActionChoice={setChoice}
-                  online={online}
-                  announce={announcer.announce}
-                  onDeleted={() => navigate(href(reach.space === 'adm' ? 'admReports' : 'adminReports'))}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <ReportGestures
+                    language={language}
+                    report={report}
+                    deps={deps}
+                    viewerId={viewerId}
+                    actionChoice={actionChoice}
+                    onActionChoice={setChoice}
+                    online={online}
+                    announce={announcer.announce}
+                    onDeleted={() => navigate(href(reach.space === 'adm' ? 'admReports' : 'adminReports'))}
+                  />
+                </div>
               </div>
             }
           />

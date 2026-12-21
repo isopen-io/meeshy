@@ -120,13 +120,15 @@ export function AdminResponsiveRows<Row>({
               <dl className="grid gap-2">
                 {cardColumns
                   .filter((column) => column.primary !== true)
-                  .map((column) => (
+                  .map((column) => ({ column, cell: column.cell(row) }))
+                  .filter(({ cell }) => cell !== null)
+                  .map(({ column, cell }) => (
                     <div key={column.id} className={column.stacked === true ? 'grid gap-1' : 'flex items-baseline justify-between gap-3'}>
                       <dt className="shrink-0 text-caption" style={{ color: INK2 }}>
                         {column.header}
                       </dt>
                       <dd className={`min-w-0 break-words text-body${column.stacked === true ? '' : ' text-end'}`} style={{ color: INK }}>
-                        {column.cell(row)}
+                        {cell}
                       </dd>
                     </div>
                   ))}

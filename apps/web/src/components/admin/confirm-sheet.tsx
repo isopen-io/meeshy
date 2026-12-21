@@ -11,7 +11,6 @@ import { AdminFormError, motiveState } from './form';
 import { BRAND, EDGE, INK, INK2, SURFACE } from './tone';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-/** Les gestes d'une confirmation sont de GROS boutons (#10562) : 52 px, au-delà du plancher de 44. */
 
 /**
  * **TOUT GESTE DESTRUCTIF OU SENSIBLE PASSE PAR ICI** (#8876) — une feuille

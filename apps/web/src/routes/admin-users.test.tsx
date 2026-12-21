@@ -369,6 +369,9 @@ describe('AdminUsersPanel — les gestes sur la ligne (#11410)', () => {
     expect(gesturesOf(host, ALICE)).toEqual([]);
     expect(textOf(rowOf(host, ALICE))).not.toContain('Rien à faire');
     expect(rowOf(host, ALICE)?.querySelector('[data-admin-row-actions]') ?? null).toBeNull();
+    const terms = (id: string) => [...(host.querySelector(`[data-admin-card="${id}"]`)?.querySelectorAll('dt') ?? [])].map((term) => textOf(term));
+    expect(terms(ALICE)).not.toContain('Gestes');
+    expect(terms(BOB)).toContain('Gestes');
     expect(gesturesOf(host, BOB)).toEqual(['activate', 'verify-email']);
     expect(gesturesOf(host, CLEO)).toEqual(['unlock', 'verify-email']);
     expect(actionOf(host, CLEO, 'unlock')?.getAttribute('aria-label')).toBe('Déverrouiller — @cleo');

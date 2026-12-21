@@ -26,7 +26,7 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminUserCreateSheet } from './admin-user-create-sheet';
-import { AdminUserRowActions } from './admin-user-row-actions';
+import { AdminUserRowActions, rowGesturesOf } from './admin-user-row-actions';
 import { href, navigate } from './route-table';
 
 /**
@@ -235,7 +235,8 @@ export function AdminUsersPanel({
             id: 'actions',
             header: translateAdmin(language, 'admin.people.col.actions'),
             priority: 1 as const,
-            cell: (row: AdminUserRow) => <AdminUserRowActions row={row} language={language} onAnnounce={announcer.announce} deps={deps} now={now} />,
+            cell: (row: AdminUserRow) =>
+              rowGesturesOf(row, now()).length === 0 ? null : <AdminUserRowActions row={row} language={language} onAnnounce={announcer.announce} deps={deps} now={now} />,
           },
         ]
       : []),
