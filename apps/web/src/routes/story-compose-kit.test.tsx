@@ -88,11 +88,27 @@ const recordCues = (): HapticCue[] => {
 };
 
 describe('publier se confirme par le mouvement et le toucher', () => {
-  test('la capsule Publier entre en rebondissant au premier objet', () => {
+  test('la capsule Publier entre en rebondissant au premier objet', async () => {
     const el = mount(harness({}).deps);
     expect(el.querySelector('[data-publish-split]')).toBeNull();
     typeText(el, 'Bonjour');
+    await flush(() => el.querySelector('[data-publish-split]')?.closest('.studio-rebound') != null);
     expect(el.querySelector('[data-publish-split]')?.closest('.studio-rebound')).not.toBeNull();
+  });
+
+  test('la capsule ne rebondit plus quand la rangée revient après un outil', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Bonjour');
+    click(el.querySelector('[data-story-option="edit:exit"]'));
+    const split = () => el.querySelector('[data-publish-split]');
+    await flush(() => split()?.closest('.studio-rebound') != null);
+    split()?.closest('.studio-rebound')?.dispatchEvent(new Event('animationend'));
+    click(el.querySelector('[data-story-option="add-text"]'));
+    typeText(el, 'Second');
+    click(el.querySelector('[data-story-option="edit:exit"]'));
+    await flush(() => el.querySelectorAll('[data-scene-object-id]').length === 2);
+    expect(split()).not.toBeNull();
+    expect(split()?.closest('.studio-rebound')).toBeNull();
   });
 
   test('l’appui armé rebondit et cogne, le succès vibre en succès', async () => {

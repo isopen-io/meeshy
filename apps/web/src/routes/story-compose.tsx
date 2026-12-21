@@ -96,7 +96,7 @@ import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, 
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
 import { StudioAddSceneButton } from '@/routes/story-compose-scene-rails';
-import { cueStudioPublish, useArrivalRebound, useRiseRebound } from '@/routes/studio-rebound';
+import { cueStudioPublish, useArrivalRebound, useCapsuleArrival, useRiseRebound } from '@/routes/studio-rebound';
 import { withBackgroundForward, withOverlayAsBackground } from '@/lib/stories/studio-scene-edit';
 import { useStudioReelAutoSwitch } from '@/routes/use-studio-reel-auto-switch';
 import { useStudioSceneColumns } from '@/routes/use-studio-scene-columns';
@@ -832,6 +832,7 @@ function StoryStudio({
   const boltRebound = useRiseRebound(animated);
   const objectLayer = useLayerPresence(objectMenu);
   useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
+  useCapsuleArrival(!isStudioDraftEmpty(draft) || publishing);
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
@@ -1106,7 +1107,6 @@ function StoryStudio({
             {/* PAS de capsule tant qu'il n'y a rien à publier (lot 6) : ni
                 bouton grisé, ni phrase ; elle paraît dès le premier objet. */}
             {!isStudioDraftEmpty(draft) || publishing ? (
-            <span className="studio-rebound flex shrink-0">
             <PublishSplitButton
               language={lang}
               kind={kind}
@@ -1128,7 +1128,6 @@ function StoryStudio({
                 reelOffer.choose(chosen);
               }}
             />
-            </span>
             ) : null}
           </div>
         )}

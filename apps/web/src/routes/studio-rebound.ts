@@ -54,3 +54,10 @@ export function useArrivalRebound(root: RefObject<HTMLElement | null>, scope: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, key]);
 }
+
+export function useCapsuleArrival(offered: boolean): void {
+  useEffect(() => {
+    if (!offered || typeof document === 'undefined') return;
+    playStudioRebound(() => document.querySelector('[data-publish-split]'));
+  }, [offered]);
+}
