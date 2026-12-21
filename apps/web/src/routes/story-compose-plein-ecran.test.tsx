@@ -418,6 +418,7 @@ describe('lot 6 — la scène se touche sans s’entourer', () => {
     const actions = [...document.querySelectorAll('[data-story-object-menu] [data-story-object-action]')].map((a) => a.getAttribute('data-story-object-action'));
     expect(actions).toEqual(['duplicate', 'edit', 'remove']);
     click(document.querySelector('[data-story-object-action="duplicate"]'));
+    await flush(() => document.querySelector('[data-story-object-menu]') === null);
     expect(document.querySelector('[data-story-object-menu]')).toBeNull();
     await flush(() => el.querySelectorAll('[data-scene-text]').length === 2);
     expect(el.querySelectorAll('[data-scene-text]')).toHaveLength(2);

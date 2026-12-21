@@ -182,3 +182,34 @@ describe('la frise répond au toucher', () => {
     expect(classes(enter)).toContain('btn-press');
   });
 });
+
+describe('les menus du studio se meuvent comme celui de Publier', () => {
+  test('⋯ entre et sort en mouvement, dans le verre du kit', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Bonjour');
+    click(el.querySelector('[data-story-studio-more]'));
+    const menu = el.querySelector('[data-story-studio-more] ~ [role="menu"]')!;
+    expect(menu.hasAttribute('data-layer-motion')).toBe(true);
+    expect(menu.getAttribute('data-glass-tone')).toBe('theme');
+    click(el.querySelector('[data-story-studio-more]'));
+    expect(el.querySelector('[role="menu"][data-leaving]')).not.toBeNull();
+    await flush(() => el.querySelector('[data-story-studio-more] ~ [role="menu"]') === null);
+  });
+
+  test('le menu d’un objet entre et sort en mouvement, dans le verre du kit', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Un');
+    await flush(() => el.querySelector('[data-scene-object-id="text-1"]') !== null);
+    const layer = el.querySelector<HTMLElement>('[data-story-stage-gestures]')!;
+    const painted = el.querySelector<HTMLElement>('[data-scene-object-id="text-1"]')!;
+    painted.getBoundingClientRect = () => ({ left: 10, top: 10, width: 100, height: 40, right: 110, bottom: 50, x: 10, y: 10, toJSON: () => ({}) }) as DOMRect;
+    act(() => layer.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 30 })));
+    await flush(() => document.querySelector('[data-story-object-menu]') !== null);
+    const menu = document.querySelector('[data-story-object-menu]')!;
+    expect(menu.hasAttribute('data-layer-motion')).toBe(true);
+    expect(menu.getAttribute('data-glass-tone')).toBe('theme');
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.querySelector('[data-story-object-menu][data-leaving]')).not.toBeNull();
+    await flush(() => document.querySelector('[data-story-object-menu]') === null);
+  });
+});

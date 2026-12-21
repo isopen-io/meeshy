@@ -3,9 +3,10 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
-import type { MeeshyGlassTone } from '@/components/kit/meeshy-glass-recipe';
+import { meeshyGlassRecipe, type MeeshyGlassTone } from '@/components/kit/meeshy-glass-recipe';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 import { useRiseRebound } from '@/routes/studio-rebound';
 
@@ -141,6 +142,9 @@ export function StudioRoundFace({
   return <MeeshyGlassButtonFace size={44} tone={tone} kind={active ? 'active' : 'normal'} disabled={disabled} glyphTint={glyphTint} glyph={glyph} />;
 }
 
+/** Le verre DENSE du kit, celui des menus du studio (⋯, appui long d'un objet). */
+export const STUDIO_MENU_GLASS = meeshyGlassRecipe({ tone: 'theme', density: 'dense' });
+
 export type StudioMenuItem = { readonly id: string; readonly label: string; readonly onSelect: () => void };
 
 /**
@@ -161,6 +165,7 @@ export function StudioMoreMenu({
   const { open, setOpen, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown, closeAndFocusButton } = useRovingMenu({
     itemCount: items.length,
   });
+  const layer = useLayerPresence(open ? true : null);
   if (items.length === 0) return null;
   const label = translate(lang, 'story.studio.more');
   return (
@@ -180,13 +185,15 @@ export function StudioMoreMenu({
       >
         <StudioRoundFace glyph={<DotsMark size={20} />} active={open} disabled={disabled} />
       </button>
-      {open ? (
+      {layer.value !== null ? (
         <div
           ref={menuRef}
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="glass-prominent absolute end-0 top-full z-30 mt-2 flex min-w-48 flex-col overflow-hidden rounded-2xl py-1 shadow-lg"
+          {...STUDIO_MENU_GLASS.attributes}
+          {...layerMotion(layer.leaving)}
+          className={`${STUDIO_MENU_GLASS.className} absolute end-0 top-full z-30 mt-2 flex min-w-48 flex-col overflow-hidden rounded-2xl py-1 shadow-lg`}
         >
           {items.map((item, index) => (
             <button

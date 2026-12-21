@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CAPTURED_VIDEO_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import { STORY_LIMITS, storyTextLength } from '@meeshy/shared/utils/story-limits';
 import { playPattern, success, warning } from '@/lib/view/haptics';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import { useStore } from 'zustand';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -829,6 +830,7 @@ function StoryStudio({
   });
   const cameraToAdd = () => ((cameraAdds.current = true), quick.retake());
   const boltRebound = useRiseRebound(animated);
+  const objectLayer = useLayerPresence(objectMenu);
   useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
@@ -1150,13 +1152,14 @@ function StoryStudio({
           />
         </Suspense>
       ) : null}
-      {objectMenu !== null ? (
+      {objectLayer.value !== null ? (
         <Suspense fallback={null}>
           <StudioObjectMenu
-            label={translate(lang, 'story.studio.object.menu', { name: objectName(objectMenu.id) })}
-            point={objectMenu.point}
-            actions={objectActions(objectMenu.id)}
+            label={translate(lang, 'story.studio.object.menu', { name: objectName(objectLayer.value.id) })}
+            point={objectLayer.value.point}
+            actions={objectActions(objectLayer.value.id)}
             onClose={() => setObjectMenu(null)}
+            leaving={objectLayer.leaving}
           />
         </Suspense>
       ) : null}
