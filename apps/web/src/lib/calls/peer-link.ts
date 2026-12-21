@@ -22,13 +22,18 @@
  * - **connexion comme iOS** (`P2PWebRTCClient.swift`) : max-bundle, RTCP
  *   multiplexé, pool ICE de 4 (`peerConfiguration`).
  *
- * La reprise ICE : `disconnected` attend 3 s avant de relancer, `failed`
- * relance tout de suite, puis 2 → 16 s entre deux tentatives, 5 au plus.
+ * La reprise ICE a DEUX cadences (#25361), choisies par `cadence` : le DUO
+ * (`duo`, défaut) suit iOS `CallReliabilityPolicy` — `disconnected` attend
+ * 3,5 s, `failed` relance tout de suite, puis 2 → 4 s entre deux tentatives,
+ * 8 au plus ; le MAILLAGE d'un appel de groupe (`mesh`) suit iOS
+ * `WebRTCGroupPeerLink` et Android `GroupPeerLinkRestart` — 3 s, puis 2, 4, 8,
+ * 16 s, 5 au plus. Dans les deux, la première reprise est immédiate.
  * Une offre de reprise est VEILLÉE (#19776) : sans lien reconnecté 5 s plus
  * tard, elle repart — même si aucun état ne bouge, ce qui arrive quand la
  * signalisation l'a perdue (socket morte après un changement de réseau) ;
  * une offre restée en `have-local-offer` est annulée avant d'être refaite.
- * Les reprises épuisées, un relais TURN est imposé pour une dernière.
+ * Les reprises épuisées, un relais TURN est imposé pour une dernière, dans les
+ * deux cadences (#19776, propre au web : iOS et Android rendent le lien perdu).
  */
 
 import { browserIceTransport, type IceTransport } from './call-address-privacy';
@@ -81,6 +86,8 @@ export type PeerLinkDeps = {
    * qui parle à l'appelant.
    */
   readonly holdAnswer?: boolean;
+  /** La cadence des reprises : `mesh` pour un lien d'appel de groupe (bornes du maillage d'iOS et d'Android), `duo` par défaut. */
+  readonly cadence?: LinkCadence;
   /** Le réglage de la description ENVOYÉE (#8697, `call-opus-sdp.ts`) ; la description locale reste celle du navigateur. */
   readonly shapeSdp?: (sdp: string) => string;
   /** Les codecs que l'appareil encode en matériel (#19777) ; la sonde de la page par défaut, jamais attendue. */
@@ -108,13 +115,21 @@ export type PeerLink = {
   readonly close: () => void;
 };
 
-/** iOS `QualityThresholds.disconnectDebounceSeconds` : une coupure plus courte ne se dit pas (#24232). */
-export const ICE_DISCONNECT_GRACE_MS = 3_500;
-/** Huit reprises, comme iOS (`QualityThresholds.maxReconnectAttempts`) ; la neuvième est la dernière chance par le relais. */
-export const ICE_RESTART_MAX_ATTEMPTS = 8;
+export type LinkCadence = 'duo' | 'mesh';
+
+/** Les bornes d'une reprise : grâce avant de dire la coupure, reprises avant la dernière chance, recul `base · 2^(n-2)` plafonné. */
+export type RestartBounds = { readonly graceMs: number; readonly maxAttempts: number; readonly backoffBaseMs: number; readonly backoffMaxMs: number };
+
+export const RESTART_BOUNDS: Readonly<Record<LinkCadence, RestartBounds>> = {
+  /** iOS `QualityThresholds` : `disconnectDebounceSeconds` 3,5 s (#24232), `maxReconnectAttempts` 8, recul de 2 à 4 s. */
+  duo: { graceMs: 3_500, maxAttempts: 8, backoffBaseMs: 2_000, backoffMaxMs: 4_000 },
+  /** iOS `WebRTCGroupPeerLink` (`disconnectGrace`, `maxRestartAttempts`, `restartBackoff`) et Android `GroupPeerLinkRestart`. */
+  mesh: { graceMs: 3_000, maxAttempts: 5, backoffBaseMs: 2_000, backoffMaxMs: 16_000 },
+};
+
+export const ICE_DISCONNECT_GRACE_MS = RESTART_BOUNDS.duo.graceMs;
+export const ICE_RESTART_MAX_ATTEMPTS = RESTART_BOUNDS.duo.maxAttempts;
 export const ICE_RESTART_WATCHDOG_MS = 5_000;
-const RESTART_BACKOFF_BASE_MS = 2_000;
-const RESTART_BACKOFF_MAX_MS = 4_000;
 /** ±15 % : une coupure partagée ne réveille pas tous les appareils au même instant (iOS `jitterFraction`). */
 const RESTART_JITTER_FRACTION = 0.15;
 
@@ -208,10 +223,11 @@ export function hasRelay(servers: readonly RTCIceServer[]): boolean {
   return servers.some((server) => (Array.isArray(server.urls) ? server.urls : [server.urls]).some((url) => RELAY_URL.test(url)));
 }
 
-/** 0, 2, 4, 4 s… (iOS `CallReliabilityPolicy.reconnectBackoffSeconds`), autour de laquelle la gigue joue ; `unitRandom` ∈ [0, 1), 0,5 = sans gigue. */
-export function restartBackoffMs(attempt: number, unitRandom = 0.5): number {
+/** Duo : 0, 2, 4, 4 s… (iOS `CallReliabilityPolicy.reconnectBackoffSeconds`) ; maillage : 0, 2, 4, 8, 16 s. La gigue joue autour ; `unitRandom` ∈ [0, 1), 0,5 = sans gigue. */
+export function restartBackoffMs(attempt: number, unitRandom = 0.5, cadence: LinkCadence = 'duo'): number {
   if (attempt <= 1) return 0;
-  const base = Math.min(RESTART_BACKOFF_BASE_MS * 2 ** (attempt - 2), RESTART_BACKOFF_MAX_MS);
+  const { backoffBaseMs, backoffMaxMs } = RESTART_BOUNDS[cadence];
+  const base = Math.min(backoffBaseMs * 2 ** (attempt - 2), backoffMaxMs);
   return Math.max(0, Math.round(base + base * RESTART_JITTER_FRACTION * (unitRandom * 2 - 1)));
 }
 
@@ -244,6 +260,8 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const cancel = deps.cancel ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const createConnection = deps.createConnection ?? ((config: RTCConfiguration) => new RTCPeerConnection(config));
   const polite = isPolitePeer(deps.localUserId, deps.remoteUserId);
+  const cadence = deps.cadence ?? 'duo';
+  const bounds = RESTART_BOUNDS[cadence];
   const codecEfficiency = deps.videoCodecEfficiency ?? pageCodecEfficiency;
 
   const transport = deps.transport ?? browserIceTransport();
@@ -372,7 +390,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     watchdogTimer = clearTimer(watchdogTimer);
     if (closed) return;
     restartAttempt += 1;
-    const lastChance = restartAttempt > ICE_RESTART_MAX_ATTEMPTS;
+    const lastChance = restartAttempt > bounds.maxAttempts;
     if (lastChance && !forceRelay()) {
       deps.onState('failed');
       return;
@@ -381,7 +399,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     restartTimer = schedule(() => {
       restartTimer = null;
       void sendRestart().catch(() => undefined);
-    }, lastChance ? 0 : restartBackoffMs(restartAttempt, (deps.random ?? Math.random)()));
+    }, lastChance ? 0 : restartBackoffMs(restartAttempt, (deps.random ?? Math.random)(), cadence));
   };
 
   pc.onicecandidate = (event) => {
@@ -429,7 +447,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
         graceTimer = schedule(() => {
           graceTimer = null;
           if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') restart();
-        }, ICE_DISCONNECT_GRACE_MS);
+        }, bounds.graceMs);
       }
       return;
     }

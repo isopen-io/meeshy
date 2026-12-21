@@ -56,13 +56,13 @@ extension UniversalComposerBar {
     func lineMenuPresented(_ open: Bool) {
         guard !open else { return oneLine.menuFocus.rowAppeared(fieldFocused: isFocused) }
         oneLine.menuFocus.rowDisappeared()
-        Task { @MainActor in
+        Task { @MainActor in do {
             try await Task.sleep(for: ComposerLineMenuFocus.settle)
             guard oneLine.menuFocus.handsFocusBack else { return }
             focusTextField()
             try await Task.sleep(for: ComposerLineMenuFocus.handBack)
             oneLine.menuFocus.release()
-        }
+        } catch {} }
     }
 
     /// Le focus du champ change : le rebond, le panneau qui laisse la place au clavier, l'hôte prévenu ; perdu,
@@ -74,10 +74,10 @@ extension UniversalComposerBar {
         onFocusChange?(focused)
         oneLine.menuFocus.focusChanged(focused)
         guard !focused else { return }
-        Task { @MainActor in
+        Task { @MainActor in do {
             try await Task.sleep(for: ComposerLineMenuFocus.echo)
             oneLine.menuFocus.echoEnded()
-        }
+        } catch {} }
     }
 
     /// La fin du champ : la langue avec le focus (A3), rien au-delà (A4, B3). La caméra est à côté (#25386).

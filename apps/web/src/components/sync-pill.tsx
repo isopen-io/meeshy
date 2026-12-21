@@ -6,6 +6,7 @@ import { PillAnnouncementBody, useShownPillAnnouncement } from './sync-pill-anno
 import { TypingPillBody, useTypingPillTarget } from './sync-pill-typing';
 import { outboxStore } from '@/lib/send/outbox-store';
 import { useOnline } from '@/lib/net/online';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useRoute } from '@/lib/router';
 import { nextSyncPillExpiry, resolveSyncPill, syncPillLabel } from '@/lib/view/sync-pill';
 import { belowScreenTop } from '@/lib/view/safe-area';
@@ -148,7 +149,7 @@ export function SyncPill() {
         style={{ backgroundColor: teinte.fond, color: teinte.encre }}
       >
         <Glyph name={teinte.glyphe} size={11} />
-        {syncPillLabel(state)}
+        {syncPillLabel(state, currentInterfaceLanguage())}
       </span>
     </div>
   );

@@ -1,7 +1,10 @@
 import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
+import type { ReactNode } from 'react';
+
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import type { PublicationKind, PublicationRefusal } from '@/lib/stories/publication-kind';
+import type { PublicationRefusal } from '@/lib/stories/publication-kind';
 import type { PublishChoice } from '@/lib/stories/publication-layout';
 import { publishChoiceTitleKey } from '@/lib/stories/publish-also-as-reel';
 import type { StudioPlane } from '@/lib/stories/story-document';
@@ -121,17 +124,22 @@ export function studioPublishLabel(params: {
  * de taire ce qui a réussi. */
 export type StudioPublishFailureNotice = { readonly failure: StudioFailureKey; readonly published: number; readonly total: number };
 
-/** Le pied a-t-il quelque chose à DIRE ? — l'aide de durée n'est vraie que
- * d'une STORY (« reste visible vingt heures ») : sous un post ou un réel, elle
- * mentait (retour de revue #8425). Sans refus, sans échec et hors story, le
- * pied se tait, et l'hôte ne monte pas de carte vide. */
 export function studioFooterSpeaks(params: {
-  readonly kind: PublicationKind;
   readonly placeRefusal: StudioPlaceRefusalNotice | null;
   readonly kindRefusal: PublicationRefusal | null;
   readonly publishFailure: StudioPublishFailureNotice | null;
 }): boolean {
-  return params.kind === 'STORY' || params.placeRefusal !== null || params.kindRefusal !== null || params.publishFailure !== null;
+  return params.placeRefusal !== null || params.kindRefusal !== null || params.publishFailure !== null;
+}
+
+export function StudioSocleCard({ shown, children }: { readonly shown: boolean; readonly children: ReactNode }) {
+  return shown ? (
+    <MeeshyGlass tone="theme" data-story-studio-socle-card="" className="flex flex-col gap-1 rounded-2xl px-2.5 py-2">
+      {children}
+    </MeeshyGlass>
+  ) : (
+    <div className="sr-only">{children}</div>
+  );
 }
 
 /** LE MESSAGE du pied (aide, refus, échec) a sa PROPRE ligne, pleine largeur :
@@ -139,18 +147,16 @@ export function studioFooterSpeaks(params: {
  * quelques pixels à 320 px. */
 export function StudioFooterMessage({
   lang,
-  kind,
   placeRefusal,
   kindRefusal,
   publishFailure,
 }: {
   readonly lang: InterfaceLanguage;
-  readonly kind: PublicationKind;
   readonly placeRefusal: StudioPlaceRefusalNotice | null;
   readonly kindRefusal: PublicationRefusal | null;
   readonly publishFailure: StudioPublishFailureNotice | null;
 }) {
-  if (!studioFooterSpeaks({ kind, placeRefusal, kindRefusal, publishFailure })) return null;
+  if (!studioFooterSpeaks({ placeRefusal, kindRefusal, publishFailure })) return null;
   return (
     <div className="text-caption">
       {placeRefusal !== null ? (
@@ -184,9 +190,7 @@ export function StudioFooterMessage({
         <p role="alert" style={{ color: 'var(--color-error)' }}>
           {translate(lang, 'story.studio.error.publish')} {translate(lang, publishFailure.failure)}
         </p>
-      ) : (
-        <p style={{ color: 'var(--color-ios-ink)' }}>{translate(lang, 'story.studio.hint.duration')}</p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -221,7 +225,7 @@ export function StudioRetouchDoneRow({
         data-story-retouch-done
         disabled={finishing}
         onClick={onDone}
-        className="h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
       >
         {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}

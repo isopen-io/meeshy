@@ -2,8 +2,8 @@ import SwiftUI
 import MeeshyUI
 
 /// **La barre de saisie se fait petite au repos** (#25386, directive porteur) : sans focus, sans
-/// contenu, sans prise, sans panneau ni bandeau, elle n'est plus qu'un champ compact au centre, flanqué de deux
-/// boutons ronds qui flottent — (+) à gauche, le sticker à droite. Au focus, la plaque de verre paraît sous eux et
+/// contenu, sans prise, sans panneau ni bandeau, elle n'est plus qu'un champ compact au centre, et deux
+/// boutons ronds flottent aux bords — (+) à gauche, le sticker à droite (#25491). Au focus, la plaque de verre paraît sous eux et
 /// les rassemble en UN composant, sur toute la largeur.
 nonisolated enum ComposerRestLaw {
     struct Context: Equatable, Sendable {
@@ -23,43 +23,46 @@ nonisolated enum ComposerRestLaw {
           || context.accompanied || context.bandOpen)
     }
 
-    /// Au repos, le champ prend au plus la moitié de la largeur offerte.
-    static let fieldShare: CGFloat = 0.5
+    /// Au repos, le champ prend cette part de la place laissée entre (+) et le sticker, posés aux bords (#25491).
+    static let fieldShare: CGFloat = 0.7
 
-    /// Ce que la rangée pose de chaque côté du champ : (+), le sticker, leurs écarts et la marge de la rangée.
-    static let sideControls: CGFloat = ComposerBarMetrics.controlSide + MeeshyControlSize.tapTarget + 2 * ComposerBarMetrics.rowSpacing + 2 * MeeshySpacing.sm
-
-    /// Un bouton rond posé à côté du champ — caméra, micro — et son écart.
-    static let besideDoor: CGFloat = MeeshyControlSize.tapTarget + ComposerBarMetrics.rowSpacing
-
-    /// La largeur de la rangée : toute la place hors repos, ou tant qu'elle n'est pas mesurée.
-    static func plateWidth(available: CGFloat, atRest: Bool, besideDoors: Int = 0) -> CGFloat {
-        guard atRest, available > 0 else { return .infinity }
-        return min(available, available * fieldShare + sideControls + CGFloat(besideDoors) * besideDoor)
+    /// La largeur du champ : toute sa place hors repos, ou tant qu'elle n'est pas mesurée.
+    static func fieldWidth(slot: CGFloat, atRest: Bool) -> CGFloat {
+        guard atRest, slot > 0 else { return .infinity }
+        return slot * fieldShare
     }
 }
 
-/// La plaque de verre de la barre : au repos elle s'efface et la rangée se resserre au centre ; au focus elle
-/// paraît et la rangée prend toute la largeur, d'un seul mouvement `.morph` (`ComposerRestLaw`).
-struct ComposerRestPlate<S: Shape>: ViewModifier {
+/// Au repos, le champ se resserre au centre de sa place pendant que (+) et le sticker restent aux bords (#25491).
+struct ComposerRestField: ViewModifier {
     let atRest: Bool
-    var besideDoors = 0
-    let shape: S
-    let tint: Color?
 
-    @State private var available: CGFloat = 0
+    @State private var slot: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: ComposerRestLaw.plateWidth(available: available, atRest: atRest, besideDoors: besideDoors))
+            .frame(maxWidth: ComposerRestLaw.fieldWidth(slot: slot, atRest: atRest))
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { slot = $0 }
+            .meeshyMotion(.morph, value: atRest)
+    }
+}
+
+/// La plaque de verre de la barre : au repos elle s'efface ; au focus elle paraît sous la rangée, d'un seul
+/// mouvement `.morph` (`ComposerRestLaw`).
+struct ComposerRestPlate<S: Shape>: ViewModifier {
+    let atRest: Bool
+    let shape: S
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        content
             .background {
                 shape.fill(Color.clear)
                     .meeshyGlass(in: shape, tone: .theme, tint: tint)
                     .opacity(atRest ? 0 : 1)
                     .allowsHitTesting(false)
             }
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
             .meeshyMotion(.morph, value: atRest)
     }
 }

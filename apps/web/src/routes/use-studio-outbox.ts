@@ -30,7 +30,8 @@ export type StudioOutboxSession = {
  * relecture : l'écran neuf n'efface jamais ce qu'il n'a pas encore lu.
  *
  * Une intention `armed` (hors ligne, ou l'envoi était en vol) repart seule
- * (`onResume`) ; une intention `failed` est PROPOSÉE (`unsent`).
+ * (`onResume`) ; une intention `failed` est PROPOSÉE (`unsent`) et son choix
+ * réarmé (`onUnsent`) : Publier la reprend, seul geste d'envoi (#25401).
  */
 export function useStudioOutbox(params: {
   readonly outbox: StudioOutbox | null;
@@ -42,6 +43,7 @@ export function useStudioOutbox(params: {
   readonly purged: RefObject<boolean>;
   readonly keyring: PublicationKeyring;
   readonly onResume: (intent: StudioOutboxIntent) => void;
+  readonly onUnsent?: (intent: StudioOutboxIntent) => void;
 }): StudioOutboxSession {
   const { outbox, viewerId, draft, keyring } = params;
   const active = outbox !== null && viewerId !== null;
@@ -76,7 +78,7 @@ export function useStudioOutbox(params: {
         if (intent !== null) {
           keyring.adopt(intent.keys);
           intentRef.current = { choice: intent.choice, promoted: intent.promoted, state: intent.state };
-          if (intent.state === 'failed') setUnsent(intent);
+          if (intent.state === 'failed') (setUnsent(intent), latest.current.onUnsent?.(intent));
           else latest.current.onResume(intent);
         }
       }

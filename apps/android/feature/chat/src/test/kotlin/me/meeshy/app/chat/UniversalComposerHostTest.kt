@@ -8,10 +8,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -225,14 +227,15 @@ class UniversalComposerHostTest {
             .getOrElse(SemanticsActions.CustomActions) { emptyList() }
             .map { it.label }
 
-    @Test fun `#14384 en commentaire servi, la langue prend la place de la photo au focus et (+) sait réduire`() {
+    @Test fun `#14384 #25394 en commentaire servi, la langue paraît dans le champ au focus, la caméra reste hors de lui, et (+) sait réduire`() {
         show(spec(ComposerConfiguration.COMMENT).served())
         compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
         compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNode(hasContentDescription(string(R.string.composer_attach_camera)) and hasAnyAncestor(hasTestTag(COMPOSER_FIELD_TAG)))
+            .assertDoesNotExist()
         assertThat(customActionLabels(string(R.string.chat_attach_open))).contains(string(R.string.composer_reduce))
     }
 

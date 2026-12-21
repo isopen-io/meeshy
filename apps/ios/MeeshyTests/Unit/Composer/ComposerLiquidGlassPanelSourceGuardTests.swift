@@ -17,7 +17,7 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
     func test_panel_isOneLiquidGlassSurface_tintedByTheDominantProtection() throws {
         let source = try Self.source()
         XCTAssertTrue(
-            source.contains(".modifier(ComposerRestPlate(atRest: restsCompact, besideDoors: linePlacement.besideDoors, shape: Self.panelShape, tint: panelGlassTint))"),
+            source.contains(".modifier(ComposerRestPlate(atRest: restsCompact, shape: Self.panelShape, tint: panelGlassTint))"),
             "la bande principale repose sur UN panneau de verre, teinté par la protection armée (#7884, #7667), effacé au repos (#25386)"
         )
         let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerRestPlate.swift"))
