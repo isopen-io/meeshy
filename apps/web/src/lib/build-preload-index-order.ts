@@ -24,12 +24,13 @@ export const sortedPreloadIndexLists = (code: string): string =>
 
 /**
  * LA TABLE SE RANGE PAR CO-OCCURRENCE (#21663). La table des noms (`m.f=[…]`) suit l'ordre de découverte de Vite :
- * deux fichiers que les mêmes routes préchargent y sont loin l'un de l'autre, et leurs indices aussi. Les listes
- * sont relues de la plus longue à la plus courte ; chaque nom prend pour clé la suite des rangs des listes qui le
- * citent, et la table se range sur cette clé (puis sur le nom). Les fichiers que les mêmes routes préchargent
- * deviennent des indices voisins, et chaque liste une suite que gzip reconnaît d'une route à l'autre. Mesuré sur
- * l'entrée : voir `budgets.json › first_paint`. Chaque appel précharge exactement les mêmes fichiers ; seuls la
- * place des noms et les indices qui les désignent changent.
+ * deux fichiers que les mêmes routes préchargent y sont loin l'un de l'autre, et leurs indices aussi. On la range en
+ * CHAÎNE : elle part du nom que le plus de listes citent, puis prend chaque fois le nom qui partage le plus de listes
+ * avec le précédent (à égalité : la plus grande part de listes communes, puis l'ordre des signatures — les rangs des
+ * listes qui le citent, de la plus longue à la plus courte). Les fichiers que les mêmes routes préchargent deviennent
+ * des indices voisins, et chaque liste une suite que gzip reconnaît d'une route à l'autre. Mesuré sur l'entrée : voir
+ * `budgets.json › first_paint`. Chaque appel précharge exactement les mêmes fichiers ; seuls la place des noms et les
+ * indices qui les désignent changent.
  */
 const TABLE = /(m\.f=\[)((?:"[^"]*",)*"[^"]*")(\])/;
 const QUOTED = /"([^"]*)"/g;
@@ -40,6 +41,50 @@ const byRanks = (left: readonly number[], right: readonly number[]): number => {
   const shared = Math.min(left.length, right.length);
   const differing = Array.from({ length: shared }, (_, at) => (left[at] ?? 0) - (right[at] ?? 0)).find((delta) => delta !== 0);
   return differing ?? left.length - right.length;
+};
+
+const byName = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
+
+const signatureOrder = (names: readonly string[], ranksOf: readonly (readonly number[])[]): readonly number[] =>
+  names
+    .map((_, index) => index)
+    .sort((left, right) => {
+      const leftRanks = ranksOf[left] ?? [];
+      const rightRanks = ranksOf[right] ?? [];
+      const leftUnlisted = leftRanks.length === 0;
+      if (leftUnlisted !== (rightRanks.length === 0)) return leftUnlisted ? 1 : -1;
+      return byRanks(leftRanks, rightRanks) || byName(names[left] ?? '', names[right] ?? '');
+    });
+
+type Closeness = { readonly shared: number; readonly jaccard: number };
+
+const closeness = (left: ReadonlySet<number>, right: ReadonlySet<number>): Closeness => {
+  const shared = [...left].filter((list) => right.has(list)).length;
+  const union = left.size + right.size - shared;
+  return { shared, jaccard: union === 0 ? 0 : shared / union };
+};
+
+const chainOrder = (signature: readonly number[], listsOf: readonly ReadonlySet<number>[]): readonly number[] => {
+  const place = new Map(signature.map((index, at) => [index, at] as const));
+  const placeOf = (index: number): number => place.get(index) ?? 0;
+  const sizeOf = (index: number): number => listsOf[index]?.size ?? 0;
+  const first = signature.reduce((best, index) => (sizeOf(index) > sizeOf(best) ? index : best), signature[0] ?? 0);
+  const closer = (from: ReadonlySet<number>, left: number, right: number): boolean => {
+    const a = closeness(from, listsOf[left] ?? new Set());
+    const b = closeness(from, listsOf[right] ?? new Set());
+    if (a.shared !== b.shared) return a.shared > b.shared;
+    if (a.jaccard !== b.jaccard) return a.jaccard > b.jaccard;
+    return placeOf(left) < placeOf(right);
+  };
+  const remaining = new Set(signature.filter((index) => index !== first));
+  const chain = [first];
+  while (remaining.size > 0) {
+    const from = listsOf[chain[chain.length - 1] ?? first] ?? new Set<number>();
+    const next = [...remaining].reduce((best, index) => (closer(from, index, best) ? index : best));
+    chain.push(next);
+    remaining.delete(next);
+  }
+  return chain;
 };
 
 export const preloadTableByCoOccurrence = (code: string): string => {
@@ -57,24 +102,14 @@ export const preloadTableByCoOccurrence = (code: string): string => {
       .sort((left, right) => right.list.length - left.list.length || left.at - right.at)
       .map(({ at }, rank) => [at, rank] as const),
   );
-  const ranksOf = names.map((_, index) =>
-    lists
-      .flatMap((list, at) => (list.includes(index) ? [rankOf.get(at) ?? 0] : []))
-      .sort((left, right) => left - right),
+  const listsOf = names.map((_, index) => new Set(lists.flatMap((list, at) => (list.includes(index) ? [rankOf.get(at) ?? 0] : []))));
+  const order = chainOrder(
+    signatureOrder(
+      names,
+      listsOf.map((ranks) => [...ranks].sort((left, right) => left - right)),
+    ),
+    listsOf,
   );
-  const order = names
-    .map((_, index) => index)
-    .sort((left, right) => {
-      const leftRanks = ranksOf[left] ?? [];
-      const rightRanks = ranksOf[right] ?? [];
-      const leftUnlisted = leftRanks.length === 0;
-      if (leftUnlisted !== (rightRanks.length === 0)) return leftUnlisted ? 1 : -1;
-      const byList = byRanks(leftRanks, rightRanks);
-      if (byList !== 0) return byList;
-      const leftName = names[left] ?? '';
-      const rightName = names[right] ?? '';
-      return leftName < rightName ? -1 : leftName > rightName ? 1 : 0;
-    });
   const newIndexOf = new Map(order.map((old, index) => [old, index] as const));
   const renumbered = code.replace(
     MAP_DEPS_CALL,

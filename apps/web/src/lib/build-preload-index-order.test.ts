@@ -59,11 +59,11 @@ describe('preloadTableByCoOccurrence — la table range ensemble les noms que le
     expect([...tableOf(preloadTableByCoOccurrence(chunkOf(table, lists)))].sort()).toEqual(table);
   });
 
-  test('les noms préchargés par les mêmes routes deviennent des indices voisins, et chaque liste reste croissante', () => {
+  test('la table part du nom le plus préchargé et enchaîne ceux qui partagent le plus de listes ; chaque liste reste croissante', () => {
     const code = preloadTableByCoOccurrence(chunkOf(table, lists));
     const indexLists = [...code.matchAll(/__vite__mapDeps\(\[([\d,]*)\]\)/g)].map((match) => match[1]);
-    expect(indexLists).toEqual(['0,1,2', '1,2', '3,4']);
-    expect(tableOf(code)).toEqual(['assets/c.js', 'assets/a.js', 'assets/e.js', 'assets/b.js', 'assets/d.js']);
+    expect(indexLists).toEqual(['0,1,2', '0,1', '3,4']);
+    expect(tableOf(code)).toEqual(['assets/a.js', 'assets/e.js', 'assets/c.js', 'assets/b.js', 'assets/d.js']);
   });
 
   test('un nom qu’aucune liste ne cite passe en fin de table', () => {
