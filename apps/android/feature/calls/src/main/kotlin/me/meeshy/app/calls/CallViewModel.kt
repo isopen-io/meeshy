@@ -100,6 +100,9 @@ class CallViewModel @Inject constructor(
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
     val signalingDegraded: StateFlow<Boolean> get() = reliability.signalingDegraded
 
+    /** #24140 — le réseau de l'appareil est absent pendant l'appel (après l'antirebond de [CallNetworkWatcher]) : l'icône « réseau perdu ». */
+    val networkLost: StateFlow<Boolean> get() = reliability.networkLost
+
     /** The local user id used as the `from` on every outbound WebRTC signal. */
     private val selfId: String get() = sessionRepository.currentUser.value?.id.orEmpty()
 

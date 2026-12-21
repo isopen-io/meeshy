@@ -21,6 +21,10 @@
           "status": "android-only"
         },
         {
+          "androidName": "call_stage_network_lost",
+          "status": "android-only"
+        },
+        {
           "androidName": "call_stage_peer_network",
           "status": "android-only"
         },

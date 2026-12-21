@@ -26,6 +26,9 @@ interface CallReliability {
     /** `true` quand l'appel est établi mais la socket de signalisation est tombée (le média, lui, tient). */
     val signalingDegraded: StateFlow<Boolean>
 
+    /** `true` tant que le réseau de l'appareil est ABSENT pendant l'appel : l'icône « réseau perdu », distincte de la reprise du lien. */
+    val networkLost: StateFlow<Boolean>
+
     fun attach(host: CallSessionHost, media: CallReliabilityMedia)
 
     /** Rattrapage « connecté » par niveau ; `true` quand la FSM vient de suivre un pair déjà établi. */
@@ -41,6 +44,7 @@ interface CallReliability {
 
     object Inert : CallReliability {
         override val signalingDegraded: StateFlow<Boolean> = MutableStateFlow(false)
+        override val networkLost: StateFlow<Boolean> = MutableStateFlow(false)
         override fun attach(host: CallSessionHost, media: CallReliabilityMedia) = Unit
         override fun catchUpConnected(): Boolean = false
         override fun onTransition(next: CallState) = Unit
@@ -70,6 +74,8 @@ class CallReliabilityController @Inject constructor(
     private val established = MutableStateFlow(false)
     private val _signalingDegraded = MutableStateFlow(false)
     override val signalingDegraded: StateFlow<Boolean> = _signalingDegraded.asStateFlow()
+    private val _networkLost = MutableStateFlow(false)
+    override val networkLost: StateFlow<Boolean> = _networkLost.asStateFlow()
 
     override fun attach(host: CallSessionHost, media: CallReliabilityMedia) {
         this.host = host
@@ -138,6 +144,11 @@ class CallReliabilityController @Inject constructor(
         val trigger = CallReconnectionTrigger(signals)
         networkJob = host.scope.launch {
             networkWatcher.edges().collect { edge ->
+                when (edge) {
+                    CallNetworkEdge.Lost -> _networkLost.value = true
+                    CallNetworkEdge.Restored -> _networkLost.value = false
+                    CallNetworkEdge.InterfaceChanged -> Unit
+                }
                 edgeListener(edge)
                 trigger.request(host, media)
             }
@@ -147,6 +158,7 @@ class CallReliabilityController @Inject constructor(
     private fun stopNetworkWatch() {
         networkJob?.cancel()
         networkJob = null
+        _networkLost.value = false
     }
 }
 

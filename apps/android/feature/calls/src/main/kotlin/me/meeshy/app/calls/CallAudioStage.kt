@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +62,7 @@ internal fun CallAudioStage(
     peer: CallPeerVisual,
     modifier: Modifier = Modifier,
     signalingDegraded: Boolean = false,
+    networkLost: Boolean = false,
     /** D'où vient « le pair parle » : l'anneau et le halo de sa couleur n'existent qu'à la parole (P9). */
     peerSpeech: CallPeerSpeechSource = CallPeerSpeechSource.NONE,
 ) {
@@ -82,7 +84,7 @@ internal fun CallAudioStage(
             color = CallPalette.Ink,
         )
         state.durationLabel?.let { clock -> CallStageDuration(clock, state.durationSeconds, live = state.hasLiveClock) }
-        CallStagePills(state, signalingDegraded)
+        CallStagePills(state, signalingDegraded, networkLost = networkLost)
     }
 }
 
@@ -157,8 +159,10 @@ internal fun CallStagePills(
     state: CallUiState,
     signalingDegraded: Boolean,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    networkLost: Boolean = false,
 ) {
     val icons = CallStateIcons.stage(
+        isNetworkLost = networkLost,
         isReconnecting = state.status == CallStatus.RECONNECTING,
         isPeerMuted = state.isPeerMuted,
         isSignalingDegraded = signalingDegraded,
@@ -201,6 +205,7 @@ internal fun CallStateIconBadge(
 }
 
 internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon) {
+    CallStateIcon.NETWORK_LOST -> Icons.Filled.WifiOff
     CallStateIcon.RECONNECTING -> Icons.Filled.Sync
     CallStateIcon.SIGNALING_DEGRADED -> Icons.Filled.CloudOff
     CallStateIcon.PEER_MUTED -> Icons.Filled.MicOff
@@ -209,6 +214,7 @@ internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon)
 /** La phrase que l'icône remplace à l'écran, et que TalkBack lit toujours. */
 @Composable
 internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int): String = when (icon) {
+    CallStateIcon.NETWORK_LOST -> stringResource(R.string.call_stage_network_lost)
     CallStateIcon.RECONNECTING -> stringResource(R.string.call_status_reconnecting, reconnectAttempt)
     CallStateIcon.SIGNALING_DEGRADED -> stringResource(R.string.call_stage_signaling)
     CallStateIcon.PEER_MUTED -> stringResource(R.string.call_stage_peer_muted)
@@ -217,7 +223,7 @@ internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int): St
 /** La teinte d'un état : l'ambre d'alerte pour le lien, l'encre secondaire pour le micro de l'autre (iOS `CallStateIcon.tone`). */
 @Composable
 internal fun callStateIconTint(icon: CallStateIcon): Color = when (icon) {
-    CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED -> MeeshyTheme.tokens.warning
+    CallStateIcon.NETWORK_LOST, CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED -> MeeshyTheme.tokens.warning
     CallStateIcon.PEER_MUTED -> CallPalette.InkSecondary
 }
 

@@ -81,6 +81,7 @@ internal fun CallHeaderBar(
     isPictureInPictureActive: Boolean = false,
     onEnterPictureInPicture: () -> Unit = {},
     onOpenConversation: () -> Unit = onMinimize,
+    networkLost: Boolean = false,
 ) {
     val actions = headerActions(showsMinimize, conversationId, canEnterPictureInPicture, isPictureInPictureActive)
     val strength = CallHeaderLaw.signalStrength(state.connectionQuality)
@@ -89,7 +90,7 @@ internal fun CallHeaderBar(
         isVideoStage -> CallHeaderCapsuleLayout.Video
         else -> CallHeaderCapsuleLayout.Audio
     }
-    val capsule = headerCapsule(state, strength, layout, names, participantCount)
+    val capsule = headerCapsule(state, strength, layout, names, participantCount, networkLost)
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +128,7 @@ internal fun CallHeaderBar(
             var lastCapsule by remember { mutableStateOf(capsule) }
             if (capsule != null) lastCapsule = capsule
             CallHeaderAppear(capsule != null, anchorEnd = true) {
-                lastCapsule?.let { CallDurationChip(state, it, strength, onOpenQualityDetail) }
+                lastCapsule?.let { CallDurationChip(state, it, strength, onOpenQualityDetail, networkLost) }
             }
         }
     }
@@ -155,11 +156,12 @@ private fun headerCapsule(
     layout: CallHeaderCapsuleLayout,
     names: CallHeaderNames,
     participantCount: Int,
+    networkLost: Boolean,
 ): CallHeaderCapsule? = CallHeaderLaw.capsule(
     CallHeaderCapsuleInput(
         layout = layout,
         isEstablished = state.showsConnectedLayout,
-        isNetworkDegraded = strength.isDegraded || state.isPeerQualityDegraded || state.status == CallStatus.RECONNECTING,
+        isNetworkDegraded = networkLost || strength.isDegraded || state.isPeerQualityDegraded || state.status == CallStatus.RECONNECTING,
         givenName = names.givenName,
         displayName = state.peerName,
         groupName = names.groupName,
@@ -194,12 +196,14 @@ private fun CallDurationChip(
     capsule: CallHeaderCapsule,
     strength: CallSignalStrength,
     onOpenQualityDetail: () -> Unit,
+    networkLost: Boolean,
 ) {
     val phrases = CallVideoBadgeAccessibility.Phrases(
         duration = stringResource(R.string.call_duration_a11y),
         peerMuted = stringResource(R.string.call_stage_peer_muted),
         peerNetworkWeak = stringResource(R.string.call_stage_peer_network),
         reconnecting = stringResource(R.string.call_reconnecting),
+        networkLost = stringResource(R.string.call_stage_network_lost),
     )
     val reconnecting = capsule.showsDuration && state.status == CallStatus.RECONNECTING
     val spokenTitle = capsule.title?.let { if (capsule.isReceivedScreen) stringResource(R.string.call_screen_share_of, it) else it }
@@ -210,6 +214,7 @@ private fun CallDurationChip(
         peerMuted = capsule.showsDuration && state.isPeerMuted,
         peerNetworkWeak = state.isPeerQualityDegraded,
         reconnecting = reconnecting,
+        networkLost = networkLost,
         title = spokenTitle,
         participants = participants,
         includesDuration = capsule.showsDuration,
@@ -256,7 +261,9 @@ private fun CallDurationChip(
                     replacement = phrases.reconnecting.takeIf { reconnecting },
                 )
             }
-            if (capsule.showsNetwork && state.isPeerQualityDegraded) {
+            if (capsule.showsNetwork && networkLost) {
+                Icon(MeeshyIcons.WifiOff, contentDescription = null, tint = warning, modifier = Modifier.size(CHIP_ICON))
+            } else if (capsule.showsNetwork && state.isPeerQualityDegraded) {
                 Icon(MeeshyIcons.WifiProblem, contentDescription = null, tint = warning, modifier = Modifier.size(CHIP_ICON))
             }
         }

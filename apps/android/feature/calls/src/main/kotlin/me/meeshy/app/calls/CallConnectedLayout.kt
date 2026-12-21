@@ -243,6 +243,7 @@ internal fun CallConnectedColumn(
     val route by routeViewModel.state.collectAsStateWithLifecycle()
     var routeSheetOpen by remember { mutableStateOf(false) }
     val signalingDegraded by viewModel.signalingDegraded.collectAsStateWithLifecycle()
+    val networkLost by viewModel.networkLost.collectAsStateWithLifecycle()
     LaunchedEffect(state.isVideoCall) { routeViewModel.onEvent(CallAudioRouteUiEvent.Start(state.isVideoCall)) }
 
     BoxWithConstraints(modifier) {
@@ -290,6 +291,7 @@ internal fun CallConnectedColumn(
                     peer = peer,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     signalingDegraded = signalingDegraded,
+                    networkLost = networkLost,
                     peerSpeech = peerSpeech,
                 )
             }

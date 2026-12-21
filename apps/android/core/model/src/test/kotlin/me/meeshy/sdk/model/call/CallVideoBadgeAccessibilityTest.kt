@@ -41,4 +41,12 @@ class CallVideoBadgeAccessibilityTest {
         assertThat(CallVideoBadgeAccessibility.label(phrases, "Signal faible", false, true, false, includesDuration = false))
             .isEqualTo("Signal faible, Réseau faible (contact)")
     }
+
+    @Test
+    fun `un reseau perdu se dit avant la reconnexion, et se tait sans sa phrase`() {
+        val withLost = phrases.copy(networkLost = "Réseau perdu")
+        assertThat(CallVideoBadgeAccessibility.label(withLost, null, false, false, true, networkLost = true))
+            .isEqualTo("Durée, Réseau perdu, Reconnexion…")
+        assertThat(CallVideoBadgeAccessibility.label(phrases, null, false, false, false, networkLost = true)).isEqualTo("Durée")
+    }
 }

@@ -5,6 +5,8 @@ package me.meeshy.sdk.model.call
  * perdu, le micro de l'autre coupé. La phrase n'est plus écrite à l'écran ; elle reste ce que TalkBack lit.
  */
 enum class CallStateIcon {
+    /** Le réseau de l'appareil est ABSENT (iOS `networkLost`) : distinct de la reprise du lien, qui a un réseau. */
+    NETWORK_LOST,
     RECONNECTING,
     SIGNALING_DEGRADED,
     PEER_MUTED,
@@ -12,15 +14,30 @@ enum class CallStateIcon {
 
 object CallStateIcons {
 
-    /** La rangée de la scène audio, dans l'ordre où elle se lit (iOS `CallStateIcon.statusRow`) : la reconnexion d'abord. */
-    fun stage(isReconnecting: Boolean, isPeerMuted: Boolean, isSignalingDegraded: Boolean): List<CallStateIcon> = listOfNotNull(
-        CallStateIcon.RECONNECTING.takeIf { isReconnecting },
+    /**
+ * La rangée de la scène audio, dans l'ordre où elle se lit (iOS `CallStateIcon.statusRow`) : le réseau perdu, puis la
+ * reconnexion. Sans réseau la reprise n'a rien à dire de plus : l'icône du réseau perdu la remplace.
+ */
+    fun stage(
+        isReconnecting: Boolean,
+        isPeerMuted: Boolean,
+        isSignalingDegraded: Boolean,
+        isNetworkLost: Boolean = false,
+    ): List<CallStateIcon> = listOfNotNull(
+        CallStateIcon.NETWORK_LOST.takeIf { isNetworkLost },
+        CallStateIcon.RECONNECTING.takeIf { isReconnecting && !isNetworkLost },
         CallStateIcon.PEER_MUTED.takeIf { isPeerMuted },
         CallStateIcon.SIGNALING_DEGRADED.takeIf { isSignalingDegraded },
     )
 
     /** Un seul état à la fois, le plus grave d'abord : une coupure du lien prime sur le micro de l'autre. */
-    fun mostSerious(isReconnecting: Boolean, isSignalingDegraded: Boolean, isPeerMuted: Boolean): CallStateIcon? = when {
+    fun mostSerious(
+        isReconnecting: Boolean,
+        isSignalingDegraded: Boolean,
+        isPeerMuted: Boolean,
+        isNetworkLost: Boolean = false,
+    ): CallStateIcon? = when {
+        isNetworkLost -> CallStateIcon.NETWORK_LOST
         isReconnecting -> CallStateIcon.RECONNECTING
         isSignalingDegraded -> CallStateIcon.SIGNALING_DEGRADED
         isPeerMuted -> CallStateIcon.PEER_MUTED
