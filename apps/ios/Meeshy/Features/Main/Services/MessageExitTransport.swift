@@ -129,6 +129,16 @@ enum MessageExitTransport {
         return text.map(MessageShareOutPayload.text)
     }
 
+    /// **Ce que le « Partager » de la feuille d'envoi emporte** (#25346) : pour UN
+    /// message, le texte que la bulle AFFICHE (`displayedText`, Prisme compris) ou
+    /// le fichier et sa légende affichée ; une pièce choisie part sans le texte du
+    /// message. Plusieurs messages : `nil`, la feuille partage son propre texte.
+    static func sendSheetShareOut(for message: Message, displayedText: String, piece attachmentId: String?,
+                                  sharesAlone: Bool) -> MessageShareOutPayload? {
+        guard sharesAlone else { return nil }
+        return shareOutPayload(for: message, caption: attachmentId == nil ? displayedText : "", piece: attachmentId)
+    }
+
     /// Ce que la feuille système reçoit : le texte tel quel, ou le fichier
     /// préparé par le coordinateur — sous le portillon DE CE MESSAGE — suivi de
     /// sa légende. `nil` quand le fichier n'a pas pu être préparé : l'échec se
