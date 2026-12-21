@@ -4,7 +4,10 @@
  *
  * Le site unique du lien est `services/traces/bloodBond.ts`, et la passerelle le
  * compose dans `services/traces/traceSharing.ts` (`readerTraceGate`,
- * `nominativeTraceOptOuts…`, `subjectTraceReaches`). Une porte qui lit la loi
+ * `nominativeTraceOptOuts…`, `subjectTraceReaches`) et, pour la frappe, dans
+ * `socketio/typingBloodAudience.ts` (`bloodTypingRooms`, #25240). Une entrée
+ * composée n'est reconnue que si le module qui la DÉFINIT lit le lien : la liste
+ * ne peut pas certifier un nom creux. Une porte qui lit la loi
  * BRUTE — les réglages seuls — sans jamais consulter le lien retient la trace
  * entre deux Sangs : le défaut que la directive ferme.
  *
@@ -34,9 +37,19 @@ const RAW = [
   /\busersWithholdingTrace\s*\(/,
   /\bpartySharesTrace\s*\(/,
   /\breadersWithholdingTrace\s*\(/,
+  /\bshouldShowTypingIndicator\s*\(/,
 ];
 
-const BLOOD = /\b(?:readerTraceGate|nominativeTraceOptOuts|nominativeTraceOptOutsByKind|subjectTraceReaches|bloodBondedAmong|readersBloodBondedTo)\b/;
+const BLOOD_ENTRIES = [
+  'readerTraceGate',
+  'nominativeTraceOptOuts',
+  'nominativeTraceOptOutsByKind',
+  'subjectTraceReaches',
+  'readersBloodBondedTo',
+  'bloodTypingRooms',
+] as const;
+
+const BLOOD = new RegExp(`\\b(?:bloodBondedAmong|${BLOOD_ENTRIES.join('|')})\\b`);
 
 const DETTE_SANG: Readonly<Record<string, string>> = {
   'socketio/autoDeliveryReceipt.ts':
@@ -76,7 +89,12 @@ describe('une porte de trace consulte le Sang (#25217)', () => {
 
   it('le balayage voit un corpus substantiel et des portes de trace (non-vacuité)', () => {
     expect(files.length).toBeGreaterThan(500);
-    ['routes/social/events.ts', 'socketio/broadcastReadStatus.ts', 'services/PrivacyPreferencesService.ts'].forEach((door) =>
+    [
+      'routes/social/events.ts',
+      'socketio/broadcastReadStatus.ts',
+      'services/PrivacyPreferencesService.ts',
+      'socketio/handlers/StatusHandler.ts',
+    ].forEach((door) =>
       expect(verdicts.get(door)).toBe('sang'),
     );
   });
@@ -89,6 +107,25 @@ describe('une porte de trace consulte le Sang (#25217)', () => {
       traceDoorVerdict('await partySharesTrace(prisma, party, kind);\nawait subjectTraceReaches(prisma, a, [b], kind);'),
     ).toBe('sang');
     expect(traceDoorVerdict('// partySharesTrace(prisma, party, kind)\n/* traceSharingOf(p, ids, k) */')).toBe('hors-sujet');
+    expect(traceDoorVerdict('const show = await privacy.shouldShowTypingIndicator(userId, false);')).toBe('brute');
+    expect(
+      traceDoorVerdict('const show = await privacy.shouldShowTypingIndicator(userId, false);\nawait bloodTypingRooms(prisma, input);'),
+    ).toBe('sang');
+  });
+
+  it('chaque entrée composée du Sang est définie dans un module qui lit le lien (#25240)', () => {
+    const definers = (name: string) => {
+      const definition = new RegExp(`(?:\\bfunction\\s+${name}\\b|\\basync\\s+${name}\\s*\\()`);
+      return files.filter((path) => definition.test(withoutComments(readFileSync(join(SRC, path), 'utf8'))));
+    };
+    BLOOD_ENTRIES.forEach((name) => {
+      const sites = definers(name);
+      expect({ name, definers: sites.length }).toEqual({ name, definers: 1 });
+      expect({ name, readsTheBond: /\bbloodBondedAmong\b/.test(withoutComments(readFileSync(join(SRC, sites[0]), 'utf8'))) }).toEqual({
+        name,
+        readsTheBond: true,
+      });
+    });
   });
 
   it('aucune porte de production ne lit la loi brute sans consulter le Sang, hors dette déclarée', () => {

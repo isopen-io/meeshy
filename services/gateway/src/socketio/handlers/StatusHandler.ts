@@ -46,6 +46,7 @@ import { TypingAnnounceThrottle } from './typingAnnounceThrottle';
 import { TypingVerbQueue } from './typingVerbQueue';
 import { TypingIdentityCache } from './typingIdentityCache';
 import { socketStillAlive } from '../utils/socketStillAlive';
+import { bloodTypingRooms, reachOfTyping, widerTypingReach, type TypingReach, type TypingTargets } from '../typingBloodAudience';
 
 /**
  * #20990 — ce que la lecture de l'audience de frappe REND, y compris quand elle
@@ -77,7 +78,7 @@ import { socketStillAlive } from '../utils/socketStillAlive';
  * sans conséquence, là où un `socket.id` devait être connu pour être cité.
  */
 type TypingAudienceVerdict =
-  | { readonly kind: 'broadcast'; readonly exceptRooms: readonly string[] }
+  | { readonly kind: 'broadcast'; readonly exceptRooms: readonly string[]; readonly admittedUserIds: readonly string[] }
   | { readonly kind: 'withhold'; readonly cause: 'scan-incomplete' | 'occupants-unproven' };
 
 /**
@@ -182,7 +183,9 @@ export interface StatusHandlerDependencies {
   identityCache?: TypingIdentityCache;
 }
 
-type ActiveTyper = { conversationId: string; userId: string; username: string; displayName: string };
+type ActiveTyper = { conversationId: string; userId: string; username: string; displayName: string; reach: TypingReach };
+type BroadcastVerdict = Extract<TypingAudienceVerdict, { kind: 'broadcast' }>;
+type TypingVerb = typeof SERVER_EVENTS.TYPING_START | typeof SERVER_EVENTS.TYPING_STOP;
 
 // Mêmes trois libellés que `ConversationHandler.handleConversationJoin` pour
 // ces trois motifs — le client affiche `message` tel quel (voir
@@ -332,7 +335,7 @@ export class StatusHandler {
     const peerCache = new Map<string, Promise<TypingPeerDevices>>();
     try {
       if (typers && typers.length > 0) {
-        for (const { conversationId, userId, username, displayName } of typers) {
+        for (const { conversationId, userId, username, displayName, reach } of typers) {
           // Per-conversation isolation: a transient DB failure in the
           // blocked-viewer lookup (or a throwing broadcast) for ONE conversation
           // must not abort the loop — the socket's other typing conversations
@@ -350,15 +353,19 @@ export class StatusHandler {
               peerCache,
             });
             if (anotherIsTyping) continue;
-            const room = ROOMS.conversation(conversationId);
             const typingEvent: TypingEvent = { userId, username, displayName, conversationId, isTyping: false };
             const verdict = await this._typingAudienceVerdict(userId, conversationId);
             if (verdict.kind === 'withhold') {
               logger.warn('typing:stop withheld on disconnect — audience unproven', { userId, conversationId, cause: verdict.cause });
               continue;
             }
-            const exceptRooms = verdict.exceptRooms;
-            broadcastFn(room, SERVER_EVENTS.TYPING_STOP, typingEvent, exceptRooms.length > 0 ? [...exceptRooms] : undefined);
+            const targets = await this._typingTargets(reach, userId, conversationId, verdict);
+            if (targets.kind === 'blood') {
+              targets.rooms.forEach((room) => broadcastFn(room, SERVER_EVENTS.TYPING_STOP, typingEvent));
+              continue;
+            }
+            const exceptRooms = targets.exceptRooms;
+            broadcastFn(targets.room, SERVER_EVENTS.TYPING_STOP, typingEvent, exceptRooms.length > 0 ? [...exceptRooms] : undefined);
           } catch (error) {
             logger.error('typing:stop broadcast on disconnect failed', { error, socketId, conversationId });
           }
@@ -380,15 +387,37 @@ export class StatusHandler {
     }
   }
 
-  private _trackTyping(socket: TypingCarrier, conversationId: string, userId: string, username: string, displayName: string): void {
+  private _trackTyping(socket: TypingCarrier, typer: ActiveTyper): void {
     const existing = this.activeTypers.get(socket.id) ?? [];
-    const filtered = existing.filter(t => t.conversationId !== conversationId);
-    this.activeTypers.set(socket.id, [...filtered, { conversationId, userId, username, displayName }]);
+    const previous = existing.find(t => t.conversationId === typer.conversationId)?.reach;
+    const filtered = existing.filter(t => t.conversationId !== typer.conversationId);
+    this.activeTypers.set(socket.id, [...filtered, { ...typer, reach: widerTypingReach(previous, typer.reach) }]);
     // #23598 — le MÊME site écrit les deux exemplaires, et c'est ce qui rend
     // leur divergence structurellement impossible. La carte est l'index de CE
     // processus (elle porte aussi l'identité et la charge de la rétraction) ;
     // le sac de la socket est ce que les AUTRES nœuds peuvent lire.
-    noteTypingIn(socket, conversationId);
+    noteTypingIn(socket, typer.conversationId);
+  }
+
+  /** #25240 — où part un verbe de frappe : la room de conversation, ou les seuls Sangs. Doctrine : `typingBloodAudience.ts`. */
+  private async _typingTargets(reach: TypingReach, userId: string, conversationId: string, verdict: BroadcastVerdict): Promise<TypingTargets> {
+    if (reach === 'room') return { kind: 'conversation', room: ROOMS.conversation(conversationId), exceptRooms: verdict.exceptRooms };
+    const rooms = await bloodTypingRooms(this.prisma, {
+      typerUserId: userId, conversationId, admittedUserIds: verdict.admittedUserIds,
+      onError: (error) => logger.error('typing blood audience — participation illisible, frappe tue', { error, userId, conversationId }),
+    });
+    return { kind: 'blood', rooms };
+  }
+
+  private async _emitTyping(socket: Socket, verb: TypingVerb, typingEvent: TypingEvent, reach: TypingReach, verdict: BroadcastVerdict): Promise<void> {
+    const targets = await this._typingTargets(reach, typingEvent.userId, typingEvent.conversationId, verdict);
+    if (targets.kind === 'blood') {
+      if (targets.rooms.length > 0) socket.to([...targets.rooms]).emit(verb, typingEvent);
+      return;
+    }
+    const { room, exceptRooms } = targets;
+    const emitter = exceptRooms.length > 0 ? socket.to(room).except([...exceptRooms]) : socket.to(room);
+    emitter.emit(verb, typingEvent);
   }
 
   /**
@@ -562,7 +591,7 @@ export class StatusHandler {
     const viewerUserIds = participants
       .map(p => p.userId)
       .filter((id): id is string => !!id && id !== userId);
-    if (viewerUserIds.length === 0) return { kind: 'broadcast', exceptRooms: [] };
+    if (viewerUserIds.length === 0) return { kind: 'broadcast', exceptRooms: [], admittedUserIds: [] };
 
     // Lu sur la LIGNE de participation, et non depuis `SocketUser.isAnonymous`,
     // qui semblait répondre gratuitement : les deux divergent dès que le typeur
@@ -580,7 +609,7 @@ export class StatusHandler {
     const hiddenUserIds = typerParticipationOf(participants, userId) === 'link-guest'
       ? await getBlockedUserIdsAmong(this.prisma, userId, viewerUserIds)
       : await this._typingDeniedAmong(userId, viewerUserIds);
-    if (hiddenUserIds.size === 0) return { kind: 'broadcast', exceptRooms: [] };
+    if (hiddenUserIds.size === 0) return { kind: 'broadcast', exceptRooms: [], admittedUserIds: viewerUserIds };
 
     // L'EXCLUSION, node-indépendante : la ROOM PERSONNELLE du refusé, et non
     // ses `socket.id` lus dans `userSockets`. Le redis-adapter publie `rooms`
@@ -592,6 +621,7 @@ export class StatusHandler {
     return {
       kind: 'broadcast',
       exceptRooms: [...hiddenUserIds].map((id) => ROOMS.user(id)),
+      admittedUserIds: viewerUserIds.filter((id) => !hiddenUserIds.has(id)),
     };
   }
 
@@ -727,14 +757,8 @@ export class StatusHandler {
       // Mettre à jour l'activité
       this.statusService.updateLastSeen(userId, connectedUser.isAnonymous);
 
-      // Vérifier les préférences de confidentialité
-      const shouldShowTyping = await this.privacyPreferencesService.shouldShowTypingIndicator(
-        userId,
-        connectedUser.isAnonymous
-      );
-      if (!shouldShowTyping) {
-        return;
-      }
+      // #25240 — une frappe retenue ne se tait plus : elle ne part qu'aux Sangs (`typingBloodAudience.ts`).
+      const reach = reachOfTyping(await this.privacyPreferencesService.shouldShowTypingIndicator(userId, connectedUser.isAnonymous));
 
       const identity = await this.identityCache.resolve(userId, connectedUser.isAnonymous);
       if (!identity) return;
@@ -768,7 +792,7 @@ export class StatusHandler {
       // device dropping cleared the indicator while the user was still typing.
       // `_trackTyping` is idempotent per (socket, conversation), so running it
       // on every start — throttled or not — is safe.
-      this._trackTyping(socket, normalizedId, userId, identity.username, identity.displayName);
+      this._trackTyping(socket, { conversationId: normalizedId, userId, ...identity, reach });
 
       const typingEvent: TypingEvent = {
         userId: userId,
@@ -780,15 +804,12 @@ export class StatusHandler {
 
       if (!this.throttle.admits(userId, normalizedId)) return;
 
-      const room = ROOMS.conversation(normalizedId);
       const verdict = await this._typingAudienceVerdict(userId, normalizedId);
       if (verdict.kind === 'withhold') {
         logger.warn('typing broadcast withheld — audience unproven', { userId, conversationId: normalizedId, cause: verdict.cause });
         return;
       }
-      const exceptRooms = verdict.exceptRooms;
-      const emitter = exceptRooms.length > 0 ? socket.to(room).except([...exceptRooms]) : socket.to(room);
-      emitter.emit(SERVER_EVENTS.TYPING_START, typingEvent);
+      await this._emitTyping(socket, SERVER_EVENTS.TYPING_START, typingEvent, reach, verdict);
     } catch (error) {
       logger.error('typing:start failed', { error });
     }
@@ -863,7 +884,8 @@ export class StatusHandler {
   async retractTypingIn(socket: Socket, normalizedId: string): Promise<void> {
     // A typing:stop retracts a typing:start THIS socket broadcast, and
     // `activeTypers` is the record of exactly that — `_trackTyping` runs on
-    // every start that cleared the participant and privacy gates. So the
+    // every start that cleared the participant gate, a withheld one included
+    // (#25240: it carries the reach of its burst). So the
     // tracking entry is at once the authorisation, the audience and the
     // payload of the retraction, and nothing else may override it:
     //
@@ -874,8 +896,8 @@ export class StatusHandler {
     //    lookup + the blocked-viewer query and then fanned a spurious
     //    retraction across the whole room for every unmatched packet a client
     //    cared to send.
-    //  · An entry ⇒ the start already passed the participant and privacy
-    //    gates when it was broadcast. Re-checking them here can only refuse
+    //  · An entry ⇒ the start already passed the participant gate and was
+    //    sent at the reach it records. Re-checking here can only refuse
     //    to take back something peers have already been shown, which is how a
     //    participant removed mid-burst — or one who turned the indicator off
     //    mid-burst — left a phantom "typing…" behind.
@@ -932,15 +954,13 @@ export class StatusHandler {
       localSocketIds: this.userSockets.get(userId),
     });
     if (!anotherIsTyping) {
-      const room = ROOMS.conversation(normalizedId);
       const verdict = await this._typingAudienceVerdict(userId, normalizedId);
       if (verdict.kind === 'withhold') {
         logger.warn('typing broadcast withheld — audience unproven', { userId, conversationId: normalizedId, cause: verdict.cause });
         return;
       }
-      const exceptRooms = verdict.exceptRooms;
-      const emitter = exceptRooms.length > 0 ? socket.to(room).except([...exceptRooms]) : socket.to(room);
-      emitter.emit(SERVER_EVENTS.TYPING_STOP, typingEvent);
+      // #25240 — la portée de la rafale (`tracked.reach`) : qui a reçu un `start` reçoit le `stop`.
+      await this._emitTyping(socket, SERVER_EVENTS.TYPING_STOP, typingEvent, tracked.reach, verdict);
     }
   }
 }
