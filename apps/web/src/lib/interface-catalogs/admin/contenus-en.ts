@@ -129,7 +129,6 @@ const f = {
   /* ─── Communities: the list ─── */
   'admin.community.caption': 'Platform communities',
   'admin.community.search': 'Search (name, identifier, description)',
-  'admin.community.count': 'Results: {count}',
   'admin.community.unnamed': 'Unnamed community',
   'admin.community.filter.visibility': 'Visibility',
   'admin.community.filter.visibility.private': 'Private',
@@ -184,7 +183,6 @@ const f = {
   /* ─── Communities: members ─── */
   'admin.community.members.caption': 'Community members',
   'admin.community.members.search': 'Search a member',
-  'admin.community.members.count': 'Results: {count}',
   'admin.community.members.filter.role': 'Role',
   'admin.community.members.filter.active': 'Presence',
   'admin.community.members.active.yes': 'Present',

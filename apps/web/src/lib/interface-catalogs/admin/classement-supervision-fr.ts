@@ -63,7 +63,6 @@ const f = {
 
   'admin.ranking.limit.label': 'Nombre de lignes',
   'admin.ranking.limit.option': 'Top {count}',
-  'admin.ranking.count': '{count} dans ce classement',
 
   'admin.ranking.podium.title': 'Les trois premiers',
   'admin.ranking.table.title': 'Classement',
