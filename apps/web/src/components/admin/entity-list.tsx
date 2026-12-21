@@ -4,13 +4,13 @@ import { ApiError } from '@/lib/api/client';
 import type { AdminSectionId, AdminTarget } from '@/lib/admin/admin-routes';
 import type { AdminListController } from '@/lib/admin/use-admin-list';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
+import { AdminButton } from './button';
 import { AdminPager } from './pager';
 import { PlainTh, SortableTh } from './table-cells';
 
 import { AdminResponsiveRows, columnPriority, type AdminColumn } from './responsive-rows';
 import { AdminSortControl, type AdminSortOption } from './sort-control';
 import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminLoading, AdminRetryButton } from './states';
-import { BRAND } from './tone';
 
 export type { AdminColumn };
 
@@ -72,15 +72,9 @@ export function AdminEntityList<Row, S extends string, F extends string, I exten
   ];
 
   const reset = (
-    <button
-      type="button"
-      data-admin-list-reset
-      onClick={list.reset}
-      className="rounded-chip px-4 text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-    >
+    <AdminButton data={{ 'data-admin-list-reset': '' }} onClick={list.reset}>
       {translateAdmin(language, 'admin.list.reset')}
-    </button>
+    </AdminButton>
   );
 
   const header = (column: AdminColumn<Row>) => {

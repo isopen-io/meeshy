@@ -266,7 +266,10 @@ describe('recherche, filtres, tri et pagination — dans l’adresse, jamais au-
 
     expect(host.querySelector('[data-admin-notice="info"]')?.textContent).toContain('Lycée Njanda');
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-notice] [data-admin-list-reset]'));
+    const reset = host.querySelector<HTMLElement>('[data-admin-notice] [data-admin-list-reset]');
+    expect(reset?.className.split(' ')).toContain('btn-press');
+    expect(reset?.style.minHeight).toBe('44px');
+    await mounter.click(reset);
 
     expect(window.location.search).toBe('');
     expect(query(listPaths(paths).at(-1)).communityId).toBeUndefined();

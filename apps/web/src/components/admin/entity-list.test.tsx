@@ -269,6 +269,7 @@ describe('AdminEntityList — les états dessinés', () => {
   test('vide FILTRÉ : « Aucun résultat pour ces filtres » et « Réinitialiser » qui vide l’adresse', async () => {
     const host = await ouvrir({ handler: () => ({ ok: true, data: { rows: [], total: 0, hasMore: false } }) }, '/probe?status=b&q=zzz');
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Aucun résultat pour ces filtres');
+    expect(host.querySelector<HTMLElement>('[data-admin-list-reset]')?.className.split(' ')).toContain('btn-press');
     await click(host.querySelector('[data-admin-list-reset]'));
     expect(window.location.search).toBe('');
   });
