@@ -1472,6 +1472,11 @@ const UNIFIED_MAP = [
   'person-simple-run',
   'bicycle',
   'car',
+  // Ce que vit la personne (#25271, iso `UnifiedMapCardVital`) : pas du jour (`figure.walk`), dernière présence
+  // (`clock`), et le malaise sur l'épingle (`heart.fill`).
+  'footprints',
+  'clock',
+  'heart-fill',
 ];
 
 emit({
