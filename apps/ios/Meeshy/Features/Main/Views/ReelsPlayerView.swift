@@ -295,7 +295,9 @@ struct ReelsPlayerView: View {
                 onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator),
                 onTapAuthorName: { openProfile(for: reel) },
                 onTapAvatar: { openAvatarDestination(for: reel) },
-                isWithinPreloadWindow: isWithinPreloadWindow(index, activeIndex: activeIndex)
+                isWithinPreloadWindow: isWithinPreloadWindow(index, activeIndex: activeIndex),
+                safeAreaTop: safeArea.top,
+                avatarOpensStory: opensStory(for: reel)
             )
             .equatable()
             .onAppear {
@@ -349,11 +351,15 @@ struct ReelsPlayerView: View {
     /// feed avatar's story-ring behavior), otherwise opens the profile.
     private func openAvatarDestination(for reel: FeedPost) {
         guard !reel.authorId.isEmpty else { return }
-        if authorHasStory?(reel.authorId) == true {
+        if opensStory(for: reel) {
             onOpenStory?(reel.authorId)
         } else {
             onOpenProfile?(reel.authorId, reel.authorUsername ?? reel.author)
         }
+    }
+
+    private func opensStory(for reel: FeedPost) -> Bool {
+        !reel.authorId.isEmpty && authorHasStory?(reel.authorId) == true
     }
 
     // MARK: Top bar (close + menu) and left-edge gesture
@@ -420,7 +426,7 @@ struct ReelsPlayerView: View {
             }
             // Sit clearly below the Dynamic Island. `safeArea.top` fluctuates
             // once the status bar hides, so floor it to clear the island reliably.
-            .padding(.top, max(safeArea.top, 50))
+            .padding(.top, ReelChromeGeometry.topBarTop(safeAreaTop: safeArea.top))
             // Part of the chrome — fades out in immersive mode (long-press).
             .fullscreenChromeVisibility(!chromeHidden)
         }

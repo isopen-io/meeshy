@@ -33,6 +33,9 @@ import MeeshyUI
 /// hôte, la monte. Même geste que `ReelVideoView` à la découpe #4628.
 struct ReelImageView: View {
     let reel: FeedPost
+    /// La zone sûre haute de l'hôte : les points se posent sous sa barre haute
+    /// (`ReelChromeGeometry`, #25461), comme ceux qui mènent à la galerie.
+    var safeAreaTop: CGFloat = 0
     /// **Ce que la page RÉELLEMENT visible est** (#4927), publié vers l'hôte.
     ///
     /// L'index reste un `@State` interne — le seeder depuis l'extérieur
@@ -43,8 +46,9 @@ struct ReelImageView: View {
     private let images: [FeedMedia]
     @State private var currentImageId: String?
 
-    init(reel: FeedPost, onVisibleMediaChange: ((String) -> Void)? = nil) {
+    init(reel: FeedPost, safeAreaTop: CGFloat = 0, onVisibleMediaChange: ((String) -> Void)? = nil) {
         self.reel = reel
+        self.safeAreaTop = safeAreaTop
         self.onVisibleMediaChange = onVisibleMediaChange
         // Repost-aware: a republished reel's images live on the reposted reel.
         let imgs = reel.reelDisplayMedia.filter { $0.type == .image }
@@ -53,7 +57,7 @@ struct ReelImageView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: .topTrailing) {
             if images.count <= 1 {
                 if let media = images.first {
                     ReelImageCell(media: media)
@@ -64,8 +68,13 @@ struct ReelImageView: View {
                 AdaptiveHorizontalPager(items: images, currentPageID: $currentImageId, fillVertical: true) { _, media in
                     ReelImageCell(media: media, animates: media.id == currentImageId)
                 }
+                // La place des points vers la galerie (#25461) : sous la barre
+                // haute, au bord du ⋯ — un réel dit ses médias au même endroit,
+                // quelle que soit sa nature.
                 dots
-                    .padding(.bottom, 150)
+                    .padding(.horizontal, MeeshySpacing.smPlus)
+                    .frame(minHeight: MeeshyControlSize.tapTarget)
+                    .reelMediaIndicatorPlacement(safeAreaTop: safeAreaTop)
             }
         }
         .ignoresSafeArea()
@@ -210,6 +219,34 @@ struct ReelImageBackdrop: View, Equatable {
 
 // MARK: - Reel Media Indicator
 
+/// **La géographie haute du lecteur de réels** (#25461) : la barre haute se
+/// pose sous l'île dynamique (plancher de 50 pt, la zone sûre fluctuant quand
+/// la barre d'état se masque), et l'indicateur de médias juste sous elle, au
+/// bord de fin du ⋯. L'hôte et la page lisent la même source.
+nonisolated enum ReelChromeGeometry {
+    static let topBarFloor: CGFloat = 50
+
+    static func topBarTop(safeAreaTop: CGFloat) -> CGFloat {
+        max(safeAreaTop, topBarFloor)
+    }
+
+    static func mediaIndicatorTop(safeAreaTop: CGFloat) -> CGFloat {
+        topBarTop(safeAreaTop: safeAreaTop) + FullscreenChromeMetrics.topInset + FullscreenChromeMetrics.tapTarget
+    }
+
+    /// Le bord visible du ⋯ tombe sur la gouttière du chrome.
+    static let mediaIndicatorTrailing: CGFloat = FullscreenChromeMetrics.edgeInset
+}
+
+extension View {
+    /// Pose l'indicateur de médias d'un réel à SA place, la même pour les deux natures.
+    func reelMediaIndicatorPlacement(safeAreaTop: CGFloat) -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(.top, ReelChromeGeometry.mediaIndicatorTop(safeAreaTop: safeAreaTop))
+            .padding(.trailing, ReelChromeGeometry.mediaIndicatorTrailing)
+    }
+}
+
 /// **Ce qui dit qu'un réel porte PLUSIEURS médias — une seule fois** (#16321).
 ///
 /// Le carrousel d'images dessine ses points ; la pastille « 2 / 3 » posée au
@@ -245,6 +282,7 @@ struct ReelMediaDots: View {
                     .frame(width: 6, height: 6)
             }
         }
+        .meeshyMotion(.rise, value: currentIndex)
         // Decorative dots → expose the position to VoiceOver ("2 / 5") instead of
         // announcing each anonymous circle. Le séparateur « / » reste pour
         // VoiceOver seul : sa forme EST la donnée (239i).
@@ -270,7 +308,7 @@ struct ReelMediaGalleryDots: View {
                 .accessibilityHidden(true)
                 .padding(.horizontal, MeeshySpacing.smPlus)
                 .padding(.vertical, MeeshySpacing.sm)
-                .background(Capsule().fill(MeeshyColors.mediaScrim))
+                .meeshyGlass(in: Capsule(), tone: .deep, isInteractive: true)
                 // La capsule est fine : le cadre porte la cible à 44 pt sans
                 // épaissir le dessin.
                 .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)

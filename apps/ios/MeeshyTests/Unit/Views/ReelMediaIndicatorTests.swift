@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// #16321 — **un réel à plusieurs médias dit combien il en porte par ses
@@ -59,5 +60,91 @@ final class ReelMediaIndicatorTests: XCTestCase {
                        "le réel ne peint plus de compteur « n / M » : ses points le disent déjà")
         XCTAssertFalse(host.contains("ReelMediaCountBadge("),
                        "la pastille-compteur n'est plus montée sur le réel")
+    }
+
+    // MARK: - #25461 (reels-20, 21) — UNE place, sous la barre haute, au bord du ⋯
+
+    func test_topBarTop_belowTheFloor_isTheFloor() {
+        XCTAssertEqual(ReelChromeGeometry.topBarTop(safeAreaTop: 20), ReelChromeGeometry.topBarFloor)
+    }
+
+    func test_topBarTop_aboveTheFloor_isTheSafeArea() {
+        XCTAssertEqual(ReelChromeGeometry.topBarTop(safeAreaTop: 59), 59)
+    }
+
+    func test_mediaIndicatorTop_sitsJustBelowTheTopBar() {
+        XCTAssertEqual(
+            ReelChromeGeometry.mediaIndicatorTop(safeAreaTop: 59),
+            59 + FullscreenChromeMetrics.topInset + FullscreenChromeMetrics.tapTarget
+        )
+    }
+
+    func test_mediaIndicatorTrailing_isTheGutterOfTheMoreDisc() {
+        XCTAssertEqual(ReelChromeGeometry.mediaIndicatorTrailing, FullscreenChromeMetrics.edgeInset)
+    }
+
+    /// Les deux natures (points du carrousel, points vers la galerie) prennent la
+    /// même place, lue de la même source que la barre haute de l'hôte.
+    func test_bothIndicators_andTheHostTopBar_readTheSameGeometry() throws {
+        let carousel = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView+Carousel.swift"))
+        let page = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageView.swift"))
+        let host = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView.swift"))
+        XCTAssertFalse(carousel.contains(".padding(.bottom, 150)"))
+        XCTAssertTrue(carousel.contains(".reelMediaIndicatorPlacement(safeAreaTop:"))
+        XCTAssertTrue(page.contains(".reelMediaIndicatorPlacement(safeAreaTop:"))
+        XCTAssertTrue(host.contains("ReelChromeGeometry.topBarTop(safeAreaTop: safeArea.top)"))
+        XCTAssertFalse(host.contains("max(safeArea.top, 50)"))
+    }
+
+    /// Le bouton vers la galerie est du verre du kit ; les points du carrousel,
+    /// qui ne sont pas un bouton, n'en prennent pas. Le point actif bascule en mouvement.
+    func test_galleryDotsButton_isKitGlass_andTheDotsMoveThroughTheKit() throws {
+        let carousel = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView+Carousel.swift"))
+        XCTAssertTrue(carousel.contains(".meeshyGlass(in: Capsule()"))
+        XCTAssertFalse(carousel.contains("Capsule().fill(MeeshyColors.mediaScrim)"))
+        XCTAssertTrue(carousel.contains(".meeshyMotion(.rise, value: currentIndex)"))
+        XCTAssertEqual(carousel.components(separatedBy: ".meeshyGlass(").count - 1, 1)
+    }
+}
+
+/// #25461 (reels-08, 09, 28) — la page d'un réel bouge par le kit, et l'avatar
+/// dit où il mène.
+@MainActor
+final class ReelPageMotionAndAvatarTests: XCTestCase {
+
+    func test_avatarDestination_withAStory_opensTheStory() {
+        XCTAssertEqual(ReelAvatarDestination(opensStory: true), .story)
+    }
+
+    func test_avatarDestination_withoutStory_opensTheProfile() {
+        XCTAssertEqual(ReelAvatarDestination(opensStory: false), .profile)
+    }
+
+    func test_avatarDestination_labelsDiffer_soVoiceOverNeverLies() {
+        XCTAssertNotEqual(ReelAvatarDestination.story.accessibilityLabel,
+                          ReelAvatarDestination.profile.accessibilityLabel)
+    }
+
+    func test_page_carriesTheDestination_andComparesIt() throws {
+        let page = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageView.swift"))
+        XCTAssertTrue(page.contains("ReelAvatarDestination(opensStory: avatarOpensStory).accessibilityLabel"))
+        XCTAssertTrue(page.contains("lhs.avatarOpensStory == rhs.avatarOpensStory"))
+        XCTAssertTrue(page.contains("lhs.safeAreaTop == rhs.safeAreaTop"))
+        let host = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView.swift"))
+        XCTAssertTrue(host.contains("avatarOpensStory: opensStory(for: reel)"))
+    }
+
+    func test_page_animatesOnlyThroughTheKit() throws {
+        let page = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageView.swift"))
+        XCTAssertFalse(page.contains(".easeInOut("))
+        XCTAssertFalse(page.contains(".spring("))
+        XCTAssertEqual(page.components(separatedBy: "meeshyWithMotion(.rise, reduceMotion: reduceMotion)").count - 1, 2)
     }
 }
