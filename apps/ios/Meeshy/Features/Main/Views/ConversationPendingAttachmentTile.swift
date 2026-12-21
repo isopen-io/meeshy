@@ -43,7 +43,8 @@ struct ConversationPendingAttachmentTile: View {
             onRemove: onRemove
         ) {
             if isAudio {
-                PendingAudioPlayControl(attachmentId: attachment.id, player: player, onToggle: onToggleAudio)
+                PendingAudioPlayControl(attachmentId: attachment.id, tint: attachment.thumbnailColor, player: player,
+                                        onToggle: onToggleAudio)
             }
         }
         // Appui long → aperçu plein cadre (image agrandie, vidéo en lecture),
@@ -108,13 +109,15 @@ struct PendingAudioTile: View {
     }
 }
 
-/// La commande de lecture d'un vocal en attente (#7171) : le bouton rond du
-/// kit (K02), posé sur la tuile en sœur du toucher qui édite. Second
-/// observateur du lecteur avec la tuile — il dessine « lecture » ou « pause »
-/// pour CE vocal, et bascule en tenue active tant qu'il joue. L'anneau du kit
-/// (K09) l'entoure et dit l'avancement, depuis midi (#21526).
+/// La commande de lecture d'un vocal en attente (#7171) : l'atome de lecture
+/// du kit (#21831), le même que la bulle, posé sur la tuile en sœur du toucher
+/// qui édite. Second observateur du lecteur avec la tuile — il dit « lecture »
+/// ou « pause » pour CE vocal, et son anneau dit l'avancement depuis midi
+/// (#21526). Sans pourcentage : la tuile carrée de 56 pt n'a pas la place de
+/// l'écrire sous l'anneau, et toucher la tuile ouvre déjà l'éditeur.
 struct PendingAudioPlayControl: View {
     let attachmentId: String
+    let tint: String
     @ObservedObject var player: AudioPlaybackManager
     let onToggle: () -> Void
 
@@ -123,25 +126,21 @@ struct PendingAudioPlayControl: View {
     }
 
     var body: some View {
-        MeeshyGlassButton(
-            systemImage: isPlayingThis ? "pause.fill" : "play.fill",
-            label: isPlayingThis
-                ? String(localized: "conversation.composer.audio.pause", defaultValue: "Mettre le vocal en pause", bundle: .main)
-                : String(localized: "conversation.composer.audio.play", defaultValue: "Lire le vocal", bundle: .main),
-            size: .s36,
-            activation: .toggle(isPlayingThis),
-            tone: .deep,
-            action: onToggle
+        AudioPlayerPlayControl(
+            availability: .ready,
+            isCompact: true,
+            isDark: true,
+            accent: Color(hex: tint),
+            isPlaying: isPlayingThis,
+            isLoading: false,
+            fileSize: 0,
+            playbackFraction: Self.shownProgress(isLoadedThis: player.attachmentId == attachmentId, progress: player.progress),
+            isLive: isPlayingThis,
+            percent: nil,
+            onPlay: onToggle,
+            onDownload: nil,
+            onOpenFullscreen: nil
         )
-        .overlay {
-            MeeshyProgressRing(
-                progress: Self.shownProgress(isLoadedThis: player.attachmentId == attachmentId, progress: player.progress),
-                label: nil,
-                diameter: CGFloat(AudioProgressRingRecipe.resolve(discDiameter: MeeshyGlassButtonSize.s36.diameter).ringDiameter),
-                showsPercent: false,
-                tone: .deep
-            )
-        }
     }
 
     /// L'avancement que l'anneau dessine : celui du lecteur quand il porte CE
