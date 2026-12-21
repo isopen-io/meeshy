@@ -4,8 +4,9 @@ import { useState } from 'react';
 import type { SeasonAppEvent } from '@meeshy/shared/utils/game/season-app-events';
 
 import { AdminBadge } from '@/components/admin/badges';
+import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminFicheSection } from '@/components/admin/fiche';
-import { AdminFormActions, AdminFormError, AdminSelect, AdminTextArea } from '@/components/admin/form';
+import { AdminFormActions, AdminFormError, AdminSelect } from '@/components/admin/form';
 import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { INK2 } from '@/components/admin/tone';
 import { adminMoment } from '@/lib/admin/format';
@@ -129,7 +130,8 @@ function PendingReview({
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<SeasonDraft>(() => draftOfProposal(proposal));
   const [shown, setShown] = useState(false);
-  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [rejectError, setRejectError] = useState('');
   const [error, setError] = useState('');
   const issues = shown && list !== undefined ? validateDraft(draft, list.now) : NO_ISSUES;
 
@@ -166,13 +168,14 @@ function PendingReview({
   });
 
   const reject = useMutation({
-    mutationFn: async (): Promise<void> => {
-      setError('');
+    mutationFn: async (reason: string): Promise<void> => {
+      setRejectError('');
       const result = await rejectSeasonProposal({ ...deps, id: proposal.id, reason });
       if (!result.ok) {
-        setError(seasonFailureText(language, result));
+        setRejectError(seasonFailureText(language, result));
         return;
       }
+      setConfirming(false);
       onAnnounce(translateAdmin(language, 'admin.gameSeasons.proposal.rejected'));
       await refresh();
     },
@@ -189,15 +192,6 @@ function PendingReview({
       )}
       <AppEventPreview language={language} event={proposal.appEvent} faults={proposal.appEventFaults} />
       <AdminFormError text={error} data={{ 'data-gameseasons-error': '' }} />
-      <AdminTextArea
-        id={`gameseasons-reject-${proposal.id}`}
-        label={translateAdmin(language, 'admin.gameSeasons.proposal.rejectReason')}
-        value={reason}
-        maxLength={280}
-        rows={2}
-        onValue={setReason}
-        data={{ 'data-gameseasons-reject-reason': proposal.id }}
-      />
       <AdminFormActions
         language={language}
         secondary={[
@@ -207,7 +201,7 @@ function PendingReview({
             tone: 'danger',
             busy: reject.isPending,
             disabled: approve.isPending,
-            onClick: () => reject.mutate(),
+            onClick: () => setConfirming(true),
             data: { 'data-gameseasons-reject': proposal.id },
           },
         ]}
@@ -219,9 +213,28 @@ function PendingReview({
           data: { 'data-gameseasons-approve': proposal.id },
         }}
       />
+      {confirming ? (
+        <AdminConfirmSheet
+          language={language}
+          title={translateAdmin(language, 'admin.gameSeasons.proposal.rejectTitle', { number: String(proposal.number) })}
+          body={translateAdmin(language, 'admin.gameSeasons.proposal.rejectBody')}
+          confirmLabel={translateAdmin(language, 'admin.gameSeasons.proposal.reject')}
+          tone="danger"
+          motive={{ label: translateAdmin(language, 'admin.gameSeasons.proposal.rejectReason'), minLength: 0, required: false, kind: 'note' }}
+          busy={reject.isPending}
+          error={rejectError}
+          onConfirm={(note) => reject.mutate((note ?? '').slice(0, REJECT_REASON_MAX))}
+          onCancel={() => {
+            setConfirming(false);
+            setRejectError('');
+          }}
+        />
+      ) : null}
     </div>
   );
 }
+
+const REJECT_REASON_MAX = 280;
 
 function ProposalCard({
   language,

@@ -99,9 +99,17 @@ export function StudioPageAssets({
   );
 }
 
-/** **LE LIBELLÉ DE PUBLIER** — extrait de `story-compose.tsx` (budget de taille, #13422) sans changement :
- * « Publication k/N… » pendant une séquence, l'attente du réseau, sinon le format armé. */
-export function studioPublishLabel(params: {
+/** **LE LIBELLÉ DE PUBLIER** — extrait de `story-compose.tsx` (budget de taille, #13422) :
+ * « Publication k/N… » pendant une séquence, l'attente du réseau, sinon le format armé.
+ * `spoken` est la phrase entière, lue par le statut ; `capsule` celle que la capsule
+ * peint — l'attente y est COURTE, pour tenir sur une ligne à 320 px (#25518). */
+export function studioPublishLabels(params: Parameters<typeof studioPublishLabel>[0]): { readonly spoken: string; readonly capsule: string } {
+  const spoken = studioPublishLabel(params);
+  const waiting = !params.publishing && params.awaitingNetwork;
+  return { spoken, capsule: waiting ? translate(params.lang, 'story.studio.publish.waiting.short') : spoken };
+}
+
+function studioPublishLabel(params: {
   readonly lang: InterfaceLanguage;
   readonly publishing: boolean;
   readonly progress: { readonly published: number; readonly total: number } | null;

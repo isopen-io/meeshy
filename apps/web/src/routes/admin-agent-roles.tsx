@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 
 import { AdminBadge } from '@/components/admin/badges';
 import { AdminButton } from '@/components/admin/button';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
@@ -226,24 +227,32 @@ function RoleRow({
             {translateAdmin(language, 'admin.agentPanel.conv.roles.unlock')}
           </AdminButton>
         ) : null}
-        <AdminButton
-          tone="danger"
+        <AdminOverflowMenu
+          language={language}
+          label={translateAdmin(language, 'admin.kit.more')}
+          title={name}
+          anchor={`agent-role-${role.userId}`}
           disabled={!online}
-          data={{ 'data-agent-role-reset': role.userId }}
-          onClick={() =>
-            ask({
-              id: `reset-user:${role.userId}`,
-              title: translateAdmin(language, 'admin.agentPanel.conv.roles.reset'),
-              body: translateAdmin(language, 'admin.agentPanel.conv.roles.resetBody', { name }),
-              confirmLabel: translateAdmin(language, 'admin.agentPanel.conv.roles.reset'),
+          items={[
+            {
+              id: 'reset',
+              label: translateAdmin(language, 'admin.agentPanel.conv.roles.reset'),
               tone: 'danger',
-              act: () => resetAgentUser({ ...deps, userId: role.userId }),
-              success: translateAdmin(language, 'admin.agentPanel.conv.roles.resetDone'),
-            })
-          }
-        >
-          {translateAdmin(language, 'admin.agentPanel.conv.roles.reset')}
-        </AdminButton>
+              glyph: 'arrowClockwise',
+              data: { 'data-agent-role-reset': role.userId },
+              onSelect: () =>
+                ask({
+                  id: `reset-user:${role.userId}`,
+                  title: translateAdmin(language, 'admin.agentPanel.conv.roles.reset'),
+                  body: translateAdmin(language, 'admin.agentPanel.conv.roles.resetBody', { name }),
+                  confirmLabel: translateAdmin(language, 'admin.agentPanel.conv.roles.reset'),
+                  tone: 'danger',
+                  act: () => resetAgentUser({ ...deps, userId: role.userId }),
+                  success: translateAdmin(language, 'admin.agentPanel.conv.roles.resetDone'),
+                }),
+            },
+          ]}
+        />
       </div>
     </li>
   );

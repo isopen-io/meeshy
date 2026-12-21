@@ -98,7 +98,7 @@ export function StudioLeadingRail({
           accept="audio/*,video/mp4"
           onSelect={(file) => onPlace('sound', file)}
           disabled={locked}
-          posed={soundPosed}
+          posed={soundPosed ? translate(lang, 'story.studio.sound.posed') : null}
         />
       ) : null}
       <StudioTile label={translate(lang, 'story.studio.tile.text')} hint={translate(lang, 'story.studio.text.add')} probe="add-text" onPress={onAddText} disabled={locked}>
