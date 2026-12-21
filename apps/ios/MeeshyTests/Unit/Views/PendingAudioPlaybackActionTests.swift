@@ -95,7 +95,7 @@ final class PendingAudioTileWiringSourceGuardTests: XCTestCase {
 
     func test_theConversationTile_wiresTheKitButton_andDrawsPlaybackForThisNoteOnly() throws {
         let tile = try source("Meeshy/Features/Main/Views/ConversationPendingAttachmentTile.swift")
-        XCTAssertTrue(tile.contains("MeeshyGlassButton("), "la commande est le bouton rond du kit (K02)")
+        XCTAssertTrue(tile.contains("AudioPlayerPlayControl("), "la commande est l'atome de lecture du kit (#21831)")
         XCTAssertTrue(tile.contains("player.attachmentId == attachment.id"), "l'onde s'anime pour CE vocal")
         XCTAssertTrue(tile.contains("player.attachmentId == attachmentId"), "la commande dit « pause » pour CE vocal")
         XCTAssertTrue(tile.contains("centerGlyph: isAudio ? nil :"), "le crayon s'efface devant la commande")
@@ -115,8 +115,9 @@ final class PendingAudioTileWiringSourceGuardTests: XCTestCase {
 
     func test_thePendingControl_drawsItsProgressAsTheKitRing_withoutPercent() throws {
         let tile = try source("Meeshy/Features/Main/Views/ConversationPendingAttachmentTile.swift")
-        XCTAssertTrue(tile.contains("MeeshyProgressRing("), "l'anneau est celui du kit (K09)")
-        XCTAssertTrue(tile.contains("showsPercent: false"), "pas de pourcentage : rien à ouvrir")
+        XCTAssertTrue(tile.contains("AudioPlayerPlayControl("), "l'anneau est celui de l'atome du kit (K09)")
+        XCTAssertTrue(tile.contains("percent: nil"), "pas de pourcentage : la tuile n'a pas la place, et rien à ouvrir")
+        XCTAssertFalse(tile.contains("Image(systemName: isPlayingThis ? \"pause.fill\" : \"play.fill\")"))
         XCTAssertFalse(tile.contains(".trim(from:"), "aucun arc redessiné à la main")
     }
 

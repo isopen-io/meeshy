@@ -504,35 +504,38 @@ struct AudioFullscreenPage: View, Equatable {
         }
     }
 
+    /// Lecture / pause : l'atome du kit, celui de la bulle (#21831). En plein
+    /// écran, son pourcentage est une valeur affichée, jamais un bouton ; la
+    /// piste (capsule, cadran, spectre) reste ce qu'on frotte.
     private func playButton(_ playback: AudioFullscreenPlaybackSnapshot) -> some View {
-        Button {
-            onChromeInteraction()
-            if player.attachmentId == attachment.id, player.isPlaying || player.progress > 0 {
-                player.togglePlayPause()
-            } else {
-                playThroughCoordinator(urlString: currentAudioUrl)
-            }
-        } label: {
-            ZStack {
-                if playback.isLoading {
-                    MeeshyProgressRing(progress: nil, label: nil, diameter: MeeshyControlSize.compact,
-                                       tint: .solid(MeeshyColors.textPrimary(isDark: isDark)), showsPercent: false, tone: .theme)
-                } else {
-                    Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 24, height: 24)
-                        .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
-                        .offset(x: playback.isPlaying ? 0 : 2)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .meeshyGlass(in: Circle(), tone: .theme, tint: accent.opacity(0.45), isInteractive: true)
+        let total = metadataDuration > 0 ? metadataDuration : playback.duration
+        return AudioPlayerPlayControl(
+            availability: .ready,
+            isCompact: false,
+            isDark: isDark,
+            accent: accent,
+            isPlaying: playback.isPlaying,
+            isLoading: playback.isLoading,
+            fileSize: attachment.fileSize,
+            playbackFraction: playback.progress,
+            isLive: playback.isPlaying || playback.progress > 0,
+            percent: AudioWaveformChipLaw.ringPercent(fraction: playback.progress, total: total),
+            anchorAttachmentId: attachment.id,
+            onPlay: { togglePlayback() },
+            onDownload: nil,
+            onOpenFullscreen: nil,
+            size: .s48,
+            inFullscreen: true
+        )
+    }
+
+    private func togglePlayback() {
+        onChromeInteraction()
+        if player.attachmentId == attachment.id, player.isPlaying || player.progress > 0 {
+            player.togglePlayPause()
+        } else {
+            playThroughCoordinator(urlString: currentAudioUrl)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(playback.isPlaying
-            ? String(localized: "media.pauseAudio", defaultValue: "Mettre en pause", bundle: .main)
-            : String(localized: "media.playAudio", defaultValue: "Lire l'audio", bundle: .main))
     }
 
     private func transportButton(systemImage: String, label: String, action: @escaping () -> Void) -> some View {
