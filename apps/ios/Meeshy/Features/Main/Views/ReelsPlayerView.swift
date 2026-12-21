@@ -471,13 +471,13 @@ struct ReelsPlayerView: View {
 }
 
 /// Le réel voisin au clavier (#25461), pur : rien au-delà des bords.
-enum ReelKeyStep {
-    enum Step: Equatable {
+nonisolated enum ReelKeyStep {
+    nonisolated enum Step: Equatable, Sendable {
         case next
         case previous
     }
 
-    static func target(ids: [String], currentId: String?, step: Step) -> String? {
+    nonisolated static func target(ids: [String], currentId: String?, step: Step) -> String? {
         guard let currentId, let index = ids.firstIndex(of: currentId) else { return nil }
         let neighbor = step == .next ? index + 1 : index - 1
         return ids.indices.contains(neighbor) ? ids[neighbor] : nil

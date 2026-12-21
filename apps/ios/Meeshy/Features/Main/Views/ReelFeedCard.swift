@@ -343,10 +343,11 @@ struct ReelFeedCard: View, Equatable {
             HStack {
                 Spacer()
                 // **Le ⋯ du lecteur** (charte § 6.2, #25461) : le même disque de
-                // verre que le bouton de son de la carte, qui se nomme lui-même
-                // « Plus d'options ». Ton `.adaptive` : le glyphe suit le schéma
-                // que la luminance du réel pose (#6693).
-                FullscreenMoreMenu(tone: .adaptive) {
+                // verre que le bouton de son de la carte et que le ⋯ du lecteur,
+                // qui se nomme lui-même « Plus d'options ». Ton `.onMedia` : lisible
+                // sur n'importe quel réel sans mesure (#6693) — un ton `.adaptive`
+                // suivrait le thème de l'app, faute d'un schéma posé sur le seul libellé.
+                FullscreenMoreMenu {
                     moreOptionsMenuContent
                 }
                 .accessibilityHint(String(localized: "feed.post.more_options.hint", defaultValue: "Ouvre le menu des actions", bundle: .main))
@@ -354,7 +355,6 @@ struct ReelFeedCard: View, Equatable {
             }
             Spacer()
         }
-        .mediaChromeScheme(for: .feedCard(post))
     }
 
     // MARK: - Bouton de son (coin haut-gauche — seul coin libre, S2)
