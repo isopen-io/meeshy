@@ -7,6 +7,7 @@ import type { StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
 import { completeStickerCatalogue, loadStickerCatalogue } from '@/lib/stickers/catalogue';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
 
@@ -87,6 +88,21 @@ describe('CatalogueStickerPanel', () => {
     const moods = Array.from(host.querySelectorAll('[data-catalogue-sticker]')).map((cell) => cell.getAttribute('data-mood'));
     expect(moods.length).toBeGreaterThan(0);
     expect(new Set(moods)).toEqual(new Set(['rage']));
+  });
+
+  test('une puce touchée entre en vue dans sa rangée, même au bout de la rangée (#25387)', async () => {
+    const revealed: string[] = [];
+    const rendre = stubPrototype(Element.prototype, 'scrollIntoView', function scrollIntoViewSpy(this: Element, options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === 'object' && options.inline === 'nearest') revealed.push(this.getAttribute('data-catalogue-mood') ?? this.getAttribute('data-catalogue-pack') ?? '?');
+    });
+    try {
+      const host = await open();
+      await mounter.click(host.querySelector('[data-catalogue-mood="rage"]'));
+      await mounter.click(host.querySelector('[data-catalogue-pack="all"]'));
+      expect(revealed).toEqual(['rage', 'all']);
+    } finally {
+      rendre();
+    }
   });
 
   test('choisir un sticker remet son image fixe et son gabarit `cat.<id>`', async () => {
