@@ -20,8 +20,11 @@ const rowOf = (list: Element, target: EventTarget | null): Element | null => {
   return row !== null && row.parentElement === list ? row : null;
 };
 
+const LEAVING = `[${EXIT_ATTRIBUTE}], [inert]`;
+
+/** Une ligne reste tant que ni elle ni son conteneur (la section qui se replie avec sa dernière ligne) ne sortent. */
 const stays = (element: Element | null): element is HTMLElement =>
-  element instanceof HTMLElement && element.tagName === 'LI' && !element.hasAttribute(EXIT_ATTRIBUTE) && !element.hasAttribute('inert') && !element.hasAttribute('data-pagination-footer');
+  element instanceof HTMLElement && element.tagName === 'LI' && element.closest(LEAVING) === null && !element.hasAttribute('data-pagination-footer');
 
 const walk = (from: Node | null, step: (node: Element) => Element | null): HTMLElement | null => {
   const start = from instanceof Element ? from : null;
@@ -42,6 +45,8 @@ export function handFocusFrom(row: Element, siblings: { readonly next: Node | nu
     focusableIn(walk(siblings.next, (node) => node.nextElementSibling)) ?? focusableIn(walk(siblings.previous, (node) => node.previousElementSibling)) ?? fallback();
   target?.focus();
 }
+
+const ancestorsOf = (node: Element): readonly Element[] => (node.parentElement === null || node.parentElement === document.body ? [] : [node.parentElement, ...ancestorsOf(node.parentElement)]);
 
 function watch(node: HTMLElement, fallback: () => HTMLElement | null): () => void {
   const held: { row: Element | null } = { row: null };
@@ -64,6 +69,7 @@ function watch(node: HTMLElement, fallback: () => HTMLElement | null): () => voi
   });
   node.addEventListener('focusin', remember);
   observer.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['inert', EXIT_ATTRIBUTE] });
+  ancestorsOf(node).forEach((ancestor) => observer.observe(ancestor, { attributes: true, attributeFilter: ['inert', EXIT_ATTRIBUTE] }));
   return () => {
     node.removeEventListener('focusin', remember);
     observer.disconnect();

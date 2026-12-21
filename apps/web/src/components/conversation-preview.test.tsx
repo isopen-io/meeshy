@@ -80,6 +80,10 @@ describe('le geste de la bannière', () => {
     if (card === null) throw new Error('carte absente');
     await drag(card, 10, 80);
     expect(conversationPreviewStore.getState().conversationId).toBe('c1');
+    expect(dismissed.length).toBe(0);
+    await act(async () => {
+      card.dispatchEvent(Object.defineProperty(new Event('transitionend', { bubbles: true }), 'propertyName', { value: 'transform' }));
+    });
     expect(dismissed.length).toBe(1);
     expect(host).toBeDefined();
   });
