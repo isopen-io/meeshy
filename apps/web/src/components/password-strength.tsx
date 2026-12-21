@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 
 import { translateRecovery } from '@/lib/i18n-account-recovery-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 const SYMBOLS = '!@#$%^&*()_+-=[]{}|;:,.<>?';
 
@@ -35,6 +36,7 @@ export function PasswordStrength({ language, password }: { readonly language: In
   const score = passwordStrength(password);
   const tone = toneOf(score);
   const level = LEVELS[score] ?? 'veryWeak';
+  const motion = prefersReducedMotion() ? null : FILL_MOTION;
   return (
     <div data-password-strength className="grid gap-1.5">
       <div aria-hidden="true" className="flex gap-1">
@@ -48,8 +50,8 @@ export function PasswordStrength({ language, password }: { readonly language: In
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)' }}
             >
               <span
-                className="absolute inset-0 rounded-full origin-left motion-reduce:transition-none rtl:origin-right"
-                style={{ ...FILL_MOTION, backgroundColor: tone, transform: on ? 'scaleX(1)' : 'scaleX(0)', opacity: on ? 1 : 0 }}
+                className="absolute inset-0 rounded-full origin-left rtl:origin-right"
+                style={{ ...motion, backgroundColor: tone, transform: on ? 'scaleX(1)' : 'scaleX(0)', opacity: on ? 1 : 0 }}
               />
             </span>
           );
