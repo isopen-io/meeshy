@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useEffect, useRef, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
@@ -24,49 +24,67 @@ import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
    Son CHARGEUR aussi est à la demande (#17650) : la coquille, sur toutes les
    routes, n'en paie que l'`import()`, jamais le code. */
 const loadCallControlsCatalog = () => import('@/lib/i18n-call-controls-catalog').then((catalog) => catalog.loadCallControlsCatalog(currentInterfaceLanguage()));
-const loadOverlay = () =>
+/**
+ * L'écran lui-même, dans un `lazy()` qui peut OUBLIER son échec (#25499) : `lazy()` garde le rejet de son `import()`
+ * jusqu'au rechargement. `forget` ne se joue qu'une fois l'échec rendu (au montage du secours) — oublier pendant le
+ * rendu relancerait l'`import()` dans le rejeu, sans fin (#24632) — et l'appel suivant retente.
+ */
+export type RetryableView = { View: ComponentType; readonly forget: () => void };
+
+export function retryableView(load: () => Promise<{ readonly default: ComponentType }>): RetryableView {
+  const view: RetryableView = {
+    View: lazy(load),
+    forget: () => {
+      view.View = lazy(load);
+    },
+  };
+  return view;
+}
+
+const callOverlay = retryableView(() =>
   Promise.all([import('./call-overlay'), loadCallControlsCatalog()]).then(async ([module]) => {
     await module.readyForFirstRender(callStore.getState().call);
     return { default: module.CallOverlay };
-  });
-let CallOverlay = lazy(loadOverlay);
+  }),
+);
 
 /**
- * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499) — `lazy()` garde le rejet de son `import()` jusqu'au rechargement, et
- * l'écran sort d'un chunk : sans lui, le moteur vit (sonnerie, micro d'un appel sortant) sans qu'un seul bouton se
- * peigne. La coquille tient donc UN contrôle, sans glyphe ni catalogue d'appel (et sans le module d'actions, lu au
- * toucher : c'est lui qui a posé l'appel, il est déjà là) : Refuser tant que ça sonne, Raccrocher sinon. Montée par la
- * seule frontière d'`OptionalChunk` qui a vu l'échec, elle renouvelle aussi le chargeur : le prochain appel retente
- * l'`import()` au lieu de relire le rejet.
+ * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499) — l'écran sort d'un chunk, le moteur d'un autre : si le premier ne vient
+ * pas (onglet ouvert avant un déploiement, coupure brève), la sonnerie joue et le micro d'un appel sortant reste ouvert
+ * sans qu'un bouton se peigne. La coquille tient donc UN contrôle, sans icône ni catalogue d'appel : Refuser tant que
+ * ça sonne, Raccrocher sinon. Les actions sont lues au toucher — c'est leur module qui a chargé le moteur, il est là.
  */
-export function CallOverlayRescue() {
-  useEffect(() => {
-    CallOverlay = lazy(loadOverlay);
-  }, []);
+function CallOverlayRescue({ forget }: { readonly forget: () => void }) {
+  useEffect(forget, [forget]);
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   if (call === null && waiting === null) return null;
   const language = currentInterfaceLanguage();
-  const known = isInterfaceCatalogLoaded(language);
-  const ringing = call === null || call.phase.kind === 'incoming';
-  const label = ringing ? (known ? translate(language, 'call.decline') : 'Decline') : known ? translate(language, 'call.hangup') : 'Hang up';
+  const label = isInterfaceCatalogLoaded(language) ? translate(language, call === null || call.phase.kind === 'incoming' ? 'call.decline' : 'call.hangup') : undefined;
   const press = () => void import('@/lib/calls/call-actions').then(({ callActions }) => (call === null ? callActions.declineWaiting() : callActions.hangup()));
   return (
-    <>
-      <style>{'.call-button-press:active{scale:.88}'}</style>
-      <button
-        type="button"
-        className="call-button-press"
-        data-call-rescue=""
-        aria-label={label}
-        onClick={press}
-        style={{ position: 'fixed', left: '50%', bottom: 'max(24px, env(safe-area-inset-bottom))', transform: 'translateX(-50%)', minWidth: 120, minHeight: 56, padding: '0 24px', border: 0, borderRadius: 28, background: '#ef4444', color: '#fff', font: '600 17px system-ui', pointerEvents: 'auto' }}
-      >
-        {label}
-      </button>
-    </>
+    <button
+      type="button"
+      data-call-rescue=""
+      aria-label={label}
+      onClick={press}
+      className="btn-press fixed left-1/2 min-h-11 -translate-x-1/2 rounded-full px-6 text-body font-semibold"
+      style={{ background: 'var(--ios-error-strong)', color: 'var(--color-ios-on-brand)', bottom: 'calc(1.5rem + var(--safe-bottom))' }}
+    >
+      {label ?? '\u2715'}
+    </button>
   );
 }
+
+/** L'écran d'appel, ou son secours quand son chunk ne vient pas. `overlay` : la vue servie (injectable pour le témoin). */
+export function CallOverlaySlot({ overlay = callOverlay }: { readonly overlay?: RetryableView }) {
+  return (
+    <OptionalChunk failed={<CallOverlayRescue forget={overlay.forget} />}>
+      <overlay.View />
+    </OptionalChunk>
+  );
+}
+
 /* #8046 — la bulle et l'image dans l'image sont des FRÈRES de l'écran, pas
    ses enfants : un chunk chargé par un autre chunk à la demande ne peut
    pas en partager les modules sans l'importer statiquement (budgets.json ›
@@ -208,9 +226,7 @@ function StagedLayers({
   return (
     <>
       {active ? (
-        <OptionalChunk failed={<CallOverlayRescue />}>
-          <CallOverlay />
-        </OptionalChunk>
+        <CallOverlaySlot />
       ) : null}
       {recording ? (
         <OptionalChunk>
