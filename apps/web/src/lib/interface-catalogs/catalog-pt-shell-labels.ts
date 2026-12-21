@@ -244,9 +244,8 @@ const ptShellLabels = {
   'syncPill.syncing.other': 'Enviando {count} mensagens',
   'syncPill.failed.one': 'Falha no envio',
   'syncPill.failed.other': '{count} envios falharam',
-  'syncPill.offline': 'Offline',
-  'syncPill.offline.pending.one': 'Offline — {count} na fila',
-  'syncPill.offline.pending.other': 'Offline — {count} na fila',
+  'syncPill.offline': 'Sem conexão',
+  'syncPill.offline.pending': 'Sem conexão — {count} na fila',
 } satisfies ShellLabelsCatalogSlice;
 
 export default ptShellLabels;

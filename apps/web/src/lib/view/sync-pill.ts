@@ -143,7 +143,7 @@ export function syncPillLabel(state: SyncPillState, language: InterfaceLanguage)
     }
     case 'offline':
       if (n === 0) return translate(language, 'syncPill.offline');
-      return translate(language, n > 1 ? 'syncPill.offline.pending.other' : 'syncPill.offline.pending.one', count);
+      return translate(language, 'syncPill.offline.pending', count);
     case 'syncing':
       return n > 1 ? translate(language, 'syncPill.syncing.other', count) : translate(language, 'syncPill.syncing.one');
     case 'hidden':

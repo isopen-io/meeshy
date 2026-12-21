@@ -253,8 +253,7 @@ const frShellLabels = {
   'syncPill.failed.one': 'Envoi échoué',
   'syncPill.failed.other': '{count} envois ont échoué',
   'syncPill.offline': 'Hors ligne',
-  'syncPill.offline.pending.one': 'Hors ligne — {count} en attente',
-  'syncPill.offline.pending.other': 'Hors ligne — {count} en attente',
+  'syncPill.offline.pending': 'Hors ligne — {count} en attente',
 } as const;
 
 export type ShellLabelsCatalogSlice = Readonly<Record<keyof typeof frShellLabels, string>>;

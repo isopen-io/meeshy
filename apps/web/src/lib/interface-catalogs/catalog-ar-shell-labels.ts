@@ -245,8 +245,7 @@ const arShellLabels = {
   'syncPill.failed.one': 'تعذّر الإرسال',
   'syncPill.failed.other': 'تعذّر إرسال {count} رسائل',
   'syncPill.offline': 'غير متصل',
-  'syncPill.offline.pending.one': 'غير متصل — {count} قيد الانتظار',
-  'syncPill.offline.pending.other': 'غير متصل — {count} قيد الانتظار',
+  'syncPill.offline.pending': 'غير متصل — {count} قيد الانتظار',
 } satisfies ShellLabelsCatalogSlice;
 
 export default arShellLabels;

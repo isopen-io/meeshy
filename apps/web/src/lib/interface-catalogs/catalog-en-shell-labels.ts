@@ -245,8 +245,7 @@ const enShellLabels = {
   'syncPill.failed.one': 'Sending failed',
   'syncPill.failed.other': '{count} sends failed',
   'syncPill.offline': 'Offline',
-  'syncPill.offline.pending.one': 'Offline — {count} waiting',
-  'syncPill.offline.pending.other': 'Offline — {count} waiting',
+  'syncPill.offline.pending': 'Offline — {count} waiting',
 } satisfies ShellLabelsCatalogSlice;
 
 export default enShellLabels;

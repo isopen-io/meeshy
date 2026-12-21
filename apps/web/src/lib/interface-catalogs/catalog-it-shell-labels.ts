@@ -245,8 +245,7 @@ const itShellLabels = {
   'syncPill.failed.one': 'Invio non riuscito',
   'syncPill.failed.other': '{count} invii non riusciti',
   'syncPill.offline': 'Offline',
-  'syncPill.offline.pending.one': 'Offline — {count} in attesa',
-  'syncPill.offline.pending.other': 'Offline — {count} in attesa',
+  'syncPill.offline.pending': 'Offline — {count} in attesa',
 } satisfies ShellLabelsCatalogSlice;
 
 export default itShellLabels;

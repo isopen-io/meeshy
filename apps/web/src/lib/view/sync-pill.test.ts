@@ -165,7 +165,7 @@ describe('syncPillLabel', () => {
       resolveSyncPill({ entries: [entree('pending', T0), entree('pending', T0)], online: false, now: T0 }),
       'ar',
     );
-    expect(attente).toBe(translate('ar', 'syncPill.offline.pending.other', { count: '2' }));
+    expect(attente).toBe(translate('ar', 'syncPill.offline.pending', { count: '2' }));
     expect(attente).not.toContain('en attente');
     const echec = syncPillLabel(resolveSyncPill({ entries: [entree('failed', T0)], online: true, now: T0 }), 'ar');
     expect(echec).not.toContain('Envoi');

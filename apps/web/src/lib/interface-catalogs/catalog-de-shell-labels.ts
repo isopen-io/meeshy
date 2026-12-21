@@ -245,8 +245,7 @@ const deShellLabels = {
   'syncPill.failed.one': 'Senden fehlgeschlagen',
   'syncPill.failed.other': '{count} Sendungen fehlgeschlagen',
   'syncPill.offline': 'Offline',
-  'syncPill.offline.pending.one': 'Offline — {count} ausstehend',
-  'syncPill.offline.pending.other': 'Offline — {count} ausstehend',
+  'syncPill.offline.pending': 'Offline — {count} ausstehend',
 } satisfies ShellLabelsCatalogSlice;
 
 export default deShellLabels;

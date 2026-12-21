@@ -245,8 +245,7 @@ const esShellLabels = {
   'syncPill.failed.one': 'Envío fallido',
   'syncPill.failed.other': '{count} envíos fallaron',
   'syncPill.offline': 'Sin conexión',
-  'syncPill.offline.pending.one': 'Sin conexión — {count} en espera',
-  'syncPill.offline.pending.other': 'Sin conexión — {count} en espera',
+  'syncPill.offline.pending': 'Sin conexión — {count} en espera',
 } satisfies ShellLabelsCatalogSlice;
 
 export default esShellLabels;
