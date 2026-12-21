@@ -778,9 +778,7 @@ function MoodBadge({
         boxShadow: `0 0 0 ${rim}px var(--color-ios-surface)`,
       }}
     >
-      <span data-mood-glyph="" data-mood-outline={glyphOutline} style={moodOutlineStyle(glyphOutline, size)}>
-        {mood}
-      </span>
+      <span data-mood-glyph="" data-drawn-glyph={mood} data-mood-outline={glyphOutline} style={moodOutlineStyle(glyphOutline, size)} />
     </span>
   );
   const enters = still || !changed.current ? '' : here ? ' mood-enter mood-arrive' : ' mood-enter';
