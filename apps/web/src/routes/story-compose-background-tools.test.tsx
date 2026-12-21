@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
 import type { StudioMediaKind } from '@/lib/stories/story-document';
-import { VIEWER_ID, flush, harness, mount, onePageSnapshot, publishButton, registerStudioBench } from '@/test-support/story-studio-bench';
+import { VIEWER_ID, flush, harness, mount, onePageSnapshot, registerStudioBench } from '@/test-support/story-studio-bench';
 
 /**
  * **ÉDITER LE FOND PASSE PAR LES OUTILS DE DROITE** (#8849, jumelle web de
