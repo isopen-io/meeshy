@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { viewerMenuShift } from './viewer-menu-placement';
+import { viewerMenuInlineShift, viewerMenuShift } from './viewer-menu-placement';
 
 const frame = { viewportHeight: 360, insetTop: 0, insetBottom: 0 };
 
@@ -24,5 +24,23 @@ describe('Le menu de la visionneuse tient dans la fenêtre', () => {
 
   test('un menu plus haut que la fenêtre s’aligne en haut : il défile', () => {
     expect(viewerMenuShift({ ...frame, top: -100, bottom: 500 })).toBe(108);
+  });
+});
+
+describe('Le menu de la visionneuse tient dans la largeur (#21819)', () => {
+  test('un panneau qui tient ne bouge pas', () => {
+    expect(viewerMenuInlineShift({ left: 20, right: 212, viewportWidth: 390 })).toBe(0);
+  });
+
+  test('un début qui sort revient vers l’intérieur, marge comprise', () => {
+    expect(viewerMenuInlineShift({ left: -30, right: 162, viewportWidth: 390 })).toBe(38);
+  });
+
+  test('une fin qui sort recule de ce qui dépasse', () => {
+    expect(viewerMenuInlineShift({ left: 220, right: 412, viewportWidth: 390 })).toBe(-30);
+  });
+
+  test('un panneau plus large que la fenêtre s’aligne sur le bord gauche', () => {
+    expect(viewerMenuInlineShift({ left: -40, right: 200, viewportWidth: 180 })).toBe(48);
   });
 });

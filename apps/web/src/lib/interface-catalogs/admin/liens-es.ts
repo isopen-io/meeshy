@@ -36,11 +36,7 @@ const f = {
   'admin.invitation.chart.quiet': 'Ninguna solicitud enviada en los últimos 7 días',
   'admin.invitation.fiche.loading': 'Cargando la solicitud',
   'admin.invitation.fiche.notFound': 'Esta solicitud ya no existe',
-  'admin.invitation.fiche.back': 'Volver a las solicitudes',
   'admin.invitation.fiche.secondary': 'Solicitud de contacto enviada {when}',
-  'admin.invitation.strip.sent': 'Enviada',
-  'admin.invitation.strip.updated': 'Última actualización',
-  'admin.invitation.strip.message': 'Mensaje',
   'admin.invitation.section.people': 'Los dos miembros',
   'admin.invitation.section.message': 'Mensaje adjunto',
   'admin.invitation.person.sender': 'Remitente',
@@ -59,7 +55,6 @@ const f = {
   'admin.invitation.done.cancelled': 'Solicitud cancelada',
 
   // ── Share links ────────────────────────────────────────────────────────────
-  'admin.shareLink.subtitle': 'Enlaces que abren una conversación a invitados.',
   'admin.shareLink.list.caption': 'Enlaces para compartir',
   'admin.shareLink.list.count': '{count} enlaces',
   'admin.shareLink.list.empty': 'Ningún enlace para compartir',
@@ -81,7 +76,6 @@ const f = {
   'admin.shareLink.usage.unlimited': '{used}, sin límite',
   'admin.shareLink.fiche.loading': 'Cargando el enlace',
   'admin.shareLink.fiche.notFound': 'Este enlace ya no existe',
-  'admin.shareLink.fiche.back': 'Volver a los enlaces',
   'admin.shareLink.fiche.secondary': 'Creado por {creator} {when}',
   'admin.shareLink.strip.uses': 'Usos',
   'admin.shareLink.strip.visits': 'Visitas',
@@ -147,7 +141,6 @@ const f = {
   'admin.shareLink.secret.copied': 'Clave copiada',
 
   // ── Tracking links ─────────────────────────────────────────────────────────
-  'admin.tracking.subtitle': 'Enlaces con seguimiento y los clics que aportan.',
   'admin.tracking.list.caption': 'Enlaces de seguimiento',
   'admin.tracking.list.count': '{count} enlaces',
   'admin.tracking.list.empty': 'Ningún enlace de seguimiento',
@@ -176,7 +169,6 @@ const f = {
   'admin.tracking.lastClick.never': 'Ningún clic',
   'admin.tracking.fiche.loading': 'Cargando el enlace de seguimiento',
   'admin.tracking.fiche.notFound': 'Este enlace de seguimiento ya no existe',
-  'admin.tracking.fiche.back': 'Volver a los enlaces de seguimiento',
   'admin.tracking.strip.clicks': 'Clics',
   'admin.tracking.strip.unique': 'Visitantes únicos',
   'admin.tracking.strip.confirmed': 'Redirecciones logradas',
@@ -247,7 +239,6 @@ const f = {
   'admin.shareLink.card.present': 'Presentes entre los recientes',
   /* ─── Lien de suivi : fiche en cartes, adresse absolue, valeurs génériques (lot Modération, croissance, plateforme, 2026-10-05) ─── */
   'admin.tracking.cards.title': 'El enlace, por sección',
-  'admin.tracking.card.share': 'Para compartir: {address}',
   'admin.tracking.card.countries': 'Países',
   'admin.tracking.card.recent': 'Clics listados',
   'admin.tracking.card.lastFrom': 'El más reciente: {place}',

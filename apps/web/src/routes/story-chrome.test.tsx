@@ -110,7 +110,7 @@ describe('le bouton MUET du rail — un effet, jamais un décor', () => {
     const el = mount(railSon(true, () => {}));
     /* 44 de cible autour d'un disque de verre de 40 — les primitives communes
        (#8879) ; le gate navigateur mesure les pixels. */
-    expect(el.querySelector('[data-story-action="sound"] .size-11 > .viewer-disc')).not.toBeNull();
+    expect(el.querySelector<HTMLElement>('[data-story-action="sound"] > .viewer-disc.kit-btn')?.style.getPropertyValue('--kit-btn-slack')).toBe('2px');
   });
 
   test('LA PRISE DU GATE SURVIT AU DÉMÉNAGEMENT — `data-story-sound-toggle` est toujours là', () => {
@@ -310,6 +310,18 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(imager?.textContent).toContain('Imager');
     click(imager);
     expect(calls).toEqual(['share', 'imager']);
+  });
+
+  test('le menu « … » range ses entrées dans les trois sections d’iOS, séparées d’un filet muet : lecture, fabrication, action (#21820)', () => {
+    const el = mount(topBar({
+      onToggleFullscreen: () => undefined,
+      onSave: () => undefined,
+      onShare: () => undefined,
+      onReport: () => undefined,
+    }));
+    click(el.querySelector('[data-story-options]'));
+    const order = Array.from(el.querySelector('[role="menu"]')?.children ?? []).map((node) => node.getAttribute('data-viewer-menu-item') ?? (node.hasAttribute('data-viewer-menu-separator') ? '—' : '?'));
+    expect(order).toEqual(['fullscreen', '—', 'save', 'share', '—', 'report']);
   });
 
   test('« Plein écran » ouvre le menu, et son libellé dit le retour quand la session est en plein écran', () => {

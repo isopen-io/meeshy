@@ -145,3 +145,16 @@ export function adminIdentityFixture(params: {
 }): AdminIdentityFixture {
   return { role: params.role, permissions: { ...(BY_ROLE[params.role] ?? NONE), ...params.permissions } };
 }
+
+export function expectSummariesSilentOnStrip(host: ParentNode): void {
+  const strip = new Set([...host.querySelectorAll('[data-admin-stat-strip] dt')].map((term) => term.textContent?.trim() ?? ''));
+  const echoed = [...host.querySelectorAll('[data-admin-summary] dt')].map((term) => term.textContent?.trim() ?? '').filter((label) => strip.has(label));
+  expect(strip.size).toBeGreaterThan(0);
+  expect(echoed).toEqual([]);
+}
+
+export function expectListHeaderBare(host: ParentNode): void {
+  const header = host.querySelector('[data-admin-page-header]');
+  expect(header).not.toBeNull();
+  expect(header?.querySelector('[data-admin-page-subtitle]') ?? null).toBeNull();
+}

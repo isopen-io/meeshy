@@ -9,6 +9,7 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'O conteúdo das mensagens só se lê com um motivo escrito, a partir da ficha.',
+  'admin.conversation.list.readQuestion': 'É possível ler as mensagens?',
   'admin.conversation.search': 'Pesquisar por título ou identificador',
   'admin.conversation.list.caption': 'Lista de conversas',
   'admin.conversation.list.empty': 'Nenhuma conversa',

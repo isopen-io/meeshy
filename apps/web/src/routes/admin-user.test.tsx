@@ -354,7 +354,9 @@ describe('les métadonnées interprétées (#8005)', () => {
 describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () => {
   test('membre introuvable (404), refus (403) et panne : chacun se dit à sa façon', async () => {
     const notFound = await open({ replies: [at('', { ok: false, status: 404, error: 'User not found' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
-    expect(textOf(notFound.host.querySelector('[data-admin-error]'))).toContain('n’existe pas');
+    expect(textOf(notFound.host.querySelector('[data-admin-empty]'))).toContain('n’existe pas');
+    expect(notFound.host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/users');
+    expect(notFound.host.querySelector('[data-admin-page-title]')?.textContent).toBe('Membre');
     mounter.unmountAll();
     const denied = await open({ replies: [at('', { ok: false, status: 403, error: 'Forbidden' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
     expect(denied.host.querySelector('[data-admin-denied-inline]')).not.toBeNull();
@@ -410,7 +412,7 @@ describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () =>
     expect(textOf(host.querySelector('[data-admin-summary="conversations"]'))).toContain('1 204');
     expect(textOf(host.querySelector('[data-admin-summary="contacts"]'))).toContain('22');
     expect(textOf(host.querySelector('[data-admin-summary="reports"]'))).toContain('Non communiqué');
-    expect(textOf(host.querySelector('[data-admin-summary="role"]'))).not.toContain('Modérateur');
+    expect(host.querySelector('[data-admin-summary="role"]')).toBeNull();
     expect(textOf(host.querySelector('[data-admin-summary="access"]'))).toContain('Activée');
     expect(textOf(host.querySelector('[data-admin-summary="contact"]'))).toContain('Vérifié');
     const detailReads = calls().filter((call) => /\/(conversations|media|activity|sessions|security-events|voice-profile|preferences|reports|reported-messages|communities)/.test(pathOf(call)));
@@ -432,28 +434,36 @@ describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () =>
     expect(document.querySelector('[data-admin-security]')).not.toBeNull();
   });
 
-  test('le profil s’est scindé : identité (images), contact, mot de passe et protections, rôle — chacun dans sa modale', async () => {
+  test('le profil s’est scindé : identité (images), contact, mot de passe et protections — chacun dans sa modale ; le rôle vit dans l’édition rapide seule (#25402)', async () => {
     const { host } = await open();
+    expect(host.querySelector('[data-admin-summary="role"]')).toBeNull();
     for (const [section, inner] of [
       ['profile', ['images', 'identity']],
       ['contact', ['contact']],
       ['access', ['security']],
-      ['role', ['role']],
     ] as const) {
       await openSection(host, section);
       for (const name of inner) expect(panel(section)?.querySelector(`[data-admin-member-section="${name}"]`)).not.toBeNull();
     }
   });
 
-  test('le menu de rôle nomme chaque rôle — jamais BIGBOSS', async () => {
+  test('le menu de rôle de l’édition rapide nomme chaque rôle — jamais BIGBOSS', async () => {
     const { host } = await open();
-    await openSection(host, 'role');
-    const options = [...(document.querySelectorAll('#admin-member-role option') ?? [])].map((option) => option.textContent);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-inline-view="role"]')?.click());
+    await mounter.settle();
+    const options = [...host.querySelectorAll('[data-admin-inline-input="role"] option')].map((option) => option.textContent);
     expect(options).toEqual(['Créateur', 'Administrateur', 'Modérateur', 'Auditeur', 'Analyste', 'Membre']);
   });
 });
 
 describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
+  const askDelete = async (host: ParentNode) => {
+    expect(host.querySelector('[data-admin-quick-gestures] [data-admin-action="delete-user"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-quick-gestures] [data-admin-overflow="member"]')?.click());
+    await mounter.settle();
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-action="delete-user"]')?.click());
+    await mounter.settle();
+  };
   const confirmButton = () => [...document.querySelectorAll<HTMLButtonElement>('[data-admin-confirm] button')].find((button) => /Supprimer|Restaurer/.test(button.textContent ?? '') && button.textContent !== 'Annuler');
 
   test('le rang souverain supprime sans motif : DELETE part sans corps, la fiche et la liste se relisent, le verdict est annoncé', async () => {
@@ -467,8 +477,7 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
       ...base(),
     ];
     const { host, calls } = await open({ replies });
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-action="delete-user"]')?.click());
-    await mounter.settle();
+    await askDelete(host);
     expect(document.querySelector('[data-admin-confirm] textarea')).toBeNull();
     await act(async () => confirmButton()?.click());
     for (let attempt = 0; attempt < 10; attempt += 1) await mounter.settle();
@@ -483,8 +492,7 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
   test('un administrateur écrit un motif (trois caractères) : il part sous `reason`', async () => {
     const replies: RoutedReply[] = [(request) => (request.method === 'DELETE' ? { ok: true, data: { message: 'ok' } } : undefined), ...base()];
     const { host, calls } = await open({ identity: adminIdentityFixture({ role: 'ADMIN' }), replies });
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-action="delete-user"]')?.click());
-    await mounter.settle();
+    await askDelete(host);
     /* Le motif est PROPOSÉ, déjà écrit (#10562) : l'administrateur peut confirmer, ou écrire le sien. */
     expect(confirmButton()?.disabled).toBe(false);
     const field = document.querySelector<HTMLTextAreaElement>('[data-admin-confirm] textarea');
@@ -502,7 +510,8 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
 
   test('un rang sans `canDeleteUsers` (modérateur) ne voit aucun des deux gestes', async () => {
     const { host } = await open({ identity: adminIdentityFixture({ role: 'MODERATOR' }) });
-    expect(host.querySelector('[data-admin-lifecycle]')).toBeNull();
+    expect(host.querySelector('[data-admin-overflow="member"]')).toBeNull();
+    expect(host.querySelector('[data-admin-action="restore-user"]')).toBeNull();
   });
 
   test('un compte supprimé offre « Restaurer » seul : POST …/restore, la fiche relue remplace la fiche', async () => {
@@ -519,7 +528,8 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
     for (let attempt = 0; attempt < 6; attempt += 1) await mounter.settle();
     expect(calls().some((request) => request.method === 'POST' && pathOf(request) === `/api/v1/admin/users/${ID}/restore`)).toBe(true);
     expect(textOf(host.querySelector('[data-admin-identity]'))).toContain('Actif');
-    expect(host.querySelector('[data-admin-action="delete-user"]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-action="restore-user"]')).toBeNull();
+    expect(host.querySelector('[data-admin-quick-gestures] [data-admin-overflow="member"]')).not.toBeNull();
     expect(textOf(host)).toContain('Compte restauré');
   });
 });

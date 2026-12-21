@@ -13,9 +13,10 @@ import { adminDate } from './interpret/time';
  * ses neuf panneaux deviennent une grille de cartes résumées ; chaque carte ouvre
  * la section d'hier dans une modale (`?open=<id>`).
  *
- * L'onglet « Profil » se scinde en quatre cartes (identité, contact, mot de passe et
- * protections, rôle et statut) : quatre sections éditables empilées ne se lisaient
- * pas d'un regard. Les huit autres gardent leur identifiant d'onglet — un lien
+ * L'onglet « Profil » se scinde en trois cartes (identité, contact, mot de passe et
+ * protections) : trois sections éditables empilées ne se lisaient pas d'un regard. Le
+ * rôle et le statut s'éditent dans l'édition rapide, en tête de fiche, et nulle part
+ * ailleurs (#25402). Les huit autres gardent leur identifiant d'onglet — un lien
  * d'hier (`?tab=security`, que la fiche d'un signalement tire encore) ouvre la
  * modale du même nom (`useAdminOpen(…, { legacyTab: true })`).
  *
@@ -27,7 +28,6 @@ export const ADMIN_MEMBER_SECTIONS = [
   'profile',
   'contact',
   'access',
-  'role',
   'conversations',
   'media',
   'publications',
@@ -62,7 +62,6 @@ export const ADMIN_MEMBER_SECTION_TITLES = {
   profile: 'admin.people.card.identity',
   contact: 'admin.people.card.contact',
   access: 'admin.people.card.access',
-  role: 'admin.people.card.role',
   conversations: 'admin.tab.conversations',
   media: 'admin.tab.media',
   publications: 'admin.people.card.publications',
@@ -78,7 +77,6 @@ export const ADMIN_MEMBER_SECTION_GLYPHS = {
   profile: 'user',
   contact: 'phoneCall',
   access: 'lock',
-  role: 'shieldCheck',
   conversations: 'chats',
   media: 'image',
   publications: 'newspaper',
@@ -101,7 +99,7 @@ export function memberSummaryOf(
   language: AdminLanguage,
   now: Date,
 ): AdminMemberSummary {
-  const { membre, stats, activeBans } = facts;
+  const { membre, stats } = facts;
   const t = (key: AdminPlainCatalogKey) => translateAdmin(language, key);
   const v = (label: AdminPlainCatalogKey, value: string): AdminSummaryValue => ({ label: t(label), value });
   const count = (value: number | null | undefined) => (value === null ? t('admin.people.stats.withheld') : formatCount(value, language));
@@ -136,8 +134,6 @@ export function memberSummaryOf(
             : translateAdmin(language, 'admin.people.password.changedOn', { date: adminDate(membre.lastPasswordChange, language) }),
       };
     }
-    case 'role':
-      return { values: activeBans === null ? [] : [v('admin.people.card.activeBans', formatCount(activeBans, language))], sentence: null };
     case 'conversations':
       return {
         values: [v('admin.stats.conversations', stat('conversations')), v('admin.stats.messagesSent', stat('messagesSent')), v('admin.stats.reactionsGiven', stat('reactionsGiven'))],

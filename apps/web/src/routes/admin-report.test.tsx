@@ -423,6 +423,7 @@ describe('les états dessinés', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-report-loading]')?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Signalement');
     expect(host.querySelector('[data-admin-report-fiche]')).toBeNull();
   });
 

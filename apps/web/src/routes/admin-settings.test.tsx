@@ -251,7 +251,7 @@ describe('compteurs du tableau de bord — « Recalculer maintenant »', () => {
     expect(invalidated(['admin', 'dashboard'])).toBe(true);
     expect(invalidated(['admin', 'users', 'offset=0'])).toBe(false);
     expect(host.querySelector('[data-admin-announcement]')?.textContent).toBe('Compteurs recalculés');
-    expect(host.querySelector('[data-admin-dashboard-done]')?.textContent).toBe('Compteurs recalculés');
+    expect(host.querySelector('[data-admin-dashboard-done]')).toBeNull();
   });
 
   test('pendant le recalcul, le bouton est désactivé et le dit ; il se libère ensuite', async () => {
@@ -267,6 +267,8 @@ describe('compteurs du tableau de bord — « Recalculer maintenant »', () => {
       button()?.click();
     });
     expect(button()?.disabled).toBe(true);
+    expect(button()?.getAttribute('aria-busy')).toBe('true');
+    expect(button()?.querySelector('[data-admin-button-progress]')).not.toBeNull();
     expect(button()?.textContent).toContain('Recalcul en cours…');
 
     await act(async () => {
@@ -284,8 +286,9 @@ describe('compteurs du tableau de bord — « Recalculer maintenant »', () => {
 
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-action="recompute-dashboard"]'));
 
-    expect(host.querySelector('[data-admin-fiche-section="settings-dashboard"] [data-admin-notice="danger"]')?.textContent).toContain('Vous n’avez pas le droit d’effectuer ce geste.');
-    expect(host.querySelector('[data-admin-announcement]')?.textContent).toContain('Vous n’avez pas le droit');
+    expect(host.querySelector('[data-admin-fiche-section="settings-dashboard"] [data-admin-notice]')).toBeNull();
+    expect(host.querySelector('[data-admin-announcement]')?.textContent).toContain('Vous n’avez pas le droit d’effectuer ce geste.');
+    expect(host.querySelector('[data-admin-announcement]')?.getAttribute('data-announce-tone')).toBe('error');
     expect(invalidated(['admin', 'dashboard'])).toBe(false);
     expect(host.querySelector('[data-admin-dashboard-done]')).toBeNull();
   });
@@ -296,7 +299,7 @@ describe('compteurs du tableau de bord — « Recalculer maintenant »', () => {
 
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-action="recompute-dashboard"]'));
 
-    expect(host.querySelector('[data-admin-fiche-section="settings-dashboard"] [data-admin-notice="danger"]')?.textContent).toContain('Le réseau a échoué');
+    expect(host.querySelector('[data-admin-announcement]')?.textContent).toContain('Le réseau a échoué');
   });
 
   test('hors ligne, le bouton est désactivé et rien ne part', async () => {

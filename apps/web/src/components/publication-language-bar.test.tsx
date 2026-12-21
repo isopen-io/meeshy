@@ -164,7 +164,8 @@ describe('PublicationLanguageBar — le verre et le ressort des disques voisins'
   test('la pilule est le verre des plein écrans, jamais un voile peint à la main', async () => {
     const host = await monter();
     const bar = host.querySelector<HTMLElement>('[data-story-language-bar]');
-    expect(bar?.className).toContain('glass-call');
+    expect(bar?.className).toContain('glass-tone');
+    expect(bar?.getAttribute('data-glass-tone')).toBe('onLight');
     expect(bar?.style.background).toBe('');
     expect(bar?.style.border).toBe('');
   });

@@ -120,11 +120,11 @@ const BASE: Record<string, Reply> = {
 const calls = (spy: { requests: HttpRequest[] }, method: string, suffix: string) =>
   spy.requests.filter((request) => request.method === method && request.path.replace('/api/v1/admin/game/seasons', '').split('?')[0] === suffix);
 
-async function mountPanel(spy: ReturnType<typeof gateway>) {
+async function mountPanel(spy: ReturnType<typeof gateway>, onAnnounce: (message: string) => void = () => undefined) {
   appQueryClient.setQueryData(ADMIN_PERMISSIONS_QUERY_KEY, adminIdentityFixture({ role: 'ADMIN' }));
   return mounter.mount(
     <QueryClientProvider client={appQueryClient}>
-      <AdminGameSeasonsPanel language="fr" deps={spy.deps} />
+      <AdminGameSeasonsPanel language="fr" deps={spy.deps} onAnnounce={onAnnounce} />
     </QueryClientProvider>,
   );
 }
@@ -356,10 +356,12 @@ describe('la proposition en attente', () => {
       ...WITH_PROPOSAL,
       'POST /admin/game/seasons/proposals/p1/approve': { ok: true, data: { revision: 6, season: row({ stepPoints: 120 }), proposal: { ...PROPOSAL, status: 'approved' } } },
     });
-    const host = await mountPanel(spy);
+    const said: string[] = [];
+    const host = await mountPanel(spy, (message) => said.push(message));
     await mounter.click(host.querySelector('[data-gameseasons-approve="p1"]'));
     expect(calls(spy, 'POST', '/proposals/p1/approve')[0]?.body).toEqual({ expectedRevision: 5 });
-    expect(host.querySelector('[data-gameseasons-proposal-done]')?.textContent).toBe(t('admin.gameSeasons.proposal.approved', { number: '4', revision: '6' }));
+    expect(said).toEqual([t('admin.gameSeasons.proposal.approved', { number: '4', revision: '6' })]);
+    expect(host.querySelector('[data-gameseasons-proposal-done]')).toBeNull();
   });
 
   test('l’humain corrige avant de valider : seules ses corrections partent', async () => {
@@ -400,11 +402,13 @@ describe('la proposition en attente', () => {
       ...WITH_PROPOSAL,
       'POST /admin/game/seasons/proposals/p1/reject': { ok: true, data: { proposal: { ...PROPOSAL, status: 'rejected' } } },
     });
-    const host = await mountPanel(spy);
+    const said: string[] = [];
+    const host = await mountPanel(spy, (message) => said.push(message));
     mounter.type(host, '[data-gameseasons-reject-reason="p1"]', 'hors sujet');
     await mounter.click(host.querySelector('[data-gameseasons-reject="p1"]'));
     expect(calls(spy, 'POST', '/proposals/p1/reject')[0]?.body).toEqual({ reason: 'hors sujet' });
-    expect(host.querySelector('[data-gameseasons-proposal-done]')?.textContent).toBe(t('admin.gameSeasons.proposal.rejected'));
+    expect(said).toEqual([t('admin.gameSeasons.proposal.rejected')]);
+    expect(host.querySelector('[data-gameseasons-proposal-done]')).toBeNull();
     expect(calls(spy, 'PUT', '/4')).toHaveLength(0);
     expect(calls(spy, 'POST', '/proposals/p1/approve')).toHaveLength(0);
   });
