@@ -78,32 +78,20 @@ export function StudioPostTextFrame({
   readonly onChange: (value: string) => void;
   readonly onClose: () => void;
 }) {
-  const frameRef = useRef<HTMLDivElement | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const label = translate(lang, 'story.studio.postText');
   useBackDismiss(onClose, { escape: true });
 
   useEffect(() => {
     fieldRef.current?.focus();
-    const frame = frameRef.current;
-    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (frame === null || still || typeof frame.animate !== 'function') return;
-    frame.animate(
-      [
-        { transform: 'translateY(24px)', opacity: 0 },
-        { transform: 'none', opacity: 1 },
-      ],
-      { duration: 240, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' },
-    );
   }, []);
 
   return (
     <div
-      ref={frameRef}
       data-story-post-text-frame
       role="group"
       aria-label={label}
-      className={`${STUDIO_PLATE} field-box glass flex items-end gap-2 rounded-[22px] px-3 py-2.5`}
+      className={`${STUDIO_PLATE} studio-plaque-rise field-box glass flex items-end gap-2 rounded-[22px] px-3 py-2.5`}
     >
       <textarea
         ref={fieldRef}

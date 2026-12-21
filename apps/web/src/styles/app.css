@@ -672,7 +672,7 @@
 }
 
 .studio-plaque-rise {
-  animation: studioPlaqueRise 240ms cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation: studioPlaqueRise var(--motion-rise-duration) var(--motion-rise) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -731,7 +731,7 @@
    leurs (+) cedent en fondu, sans quitter leur place (la scene ne saute
    pas). */
 [data-studio-chrome] {
-  transition: opacity 200ms ease;
+  transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
 }
 
 [data-studio-chrome='hidden'] {

@@ -138,3 +138,31 @@ describe('StoryComposeScreen — la publication en attente se voit et se retire 
     expect(cancelButton(el)).toBeNull();
   });
 });
+
+describe('le bandeau d’attente vit au socle et ne redit pas la capsule (#25401)', () => {
+  test('hors ligne, le bandeau est au socle, sous la scène : la colonne droite reste atteignable', async () => {
+    goOffline();
+    const el = mount(harness({}).deps);
+    typeText(el, 'Écrit dans le métro');
+    await flush(() => el.querySelector('[data-studio-offline]') !== null);
+    const band = el.querySelector('[data-studio-offline]');
+    expect(band).not.toBeNull();
+    expect(band?.closest('[data-story-studio-plateau]')).toBeNull();
+    expect(band?.closest('[data-story-studio-bottom]')).not.toBeNull();
+    goOnline();
+  });
+
+  test('armée hors ligne, le bandeau n’offre que son retrait ; la capsule dit l’attente, occupée', async () => {
+    goOffline();
+    const el = mount(harness({}).deps);
+    typeText(el, 'Écrit dans le métro');
+    act(() => publishButton(el)!.click());
+    await flush(() => cancelButton(el) !== null);
+    const band = el.querySelector('[data-studio-pending]')!;
+    expect(band.querySelector('p')).toBeNull();
+    expect(band.textContent).toBe('Annuler l’envoi');
+    expect(publishButton(el)?.textContent).toBe('En attente du réseau…');
+    expect(el.querySelector('[data-publish-split] [aria-busy="true"], [data-publish-split][aria-busy="true"]')).not.toBeNull();
+    goOnline();
+  });
+});

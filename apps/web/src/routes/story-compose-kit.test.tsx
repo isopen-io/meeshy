@@ -146,3 +146,21 @@ describe('un objet posé sur la scène entre en rebondissant', () => {
     expect(first.classList.contains('studio-rebound')).toBe(false);
   });
 });
+
+describe('les plaques montent par une seule recette', () => {
+  test('le texte du post monte par la classe des plaques, sans animation écrite en script', async () => {
+    const el = mount(harness({}).deps, 'POST');
+    typeText(el, 'Sur la scène');
+    const animate = HTMLElement.prototype.animate;
+    const calls: unknown[] = [];
+    HTMLElement.prototype.animate = function (...args: Parameters<HTMLElement['animate']>) {
+      calls.push(args);
+      return animate.apply(this, args);
+    };
+    click(el.querySelector('[data-story-post-text]'));
+    await flush(() => el.querySelector('[data-story-post-text-frame]') !== null);
+    HTMLElement.prototype.animate = animate;
+    expect(classes(el.querySelector('[data-story-post-text-frame]'))).toContain('studio-plaque-rise');
+    expect(calls).toHaveLength(0);
+  });
+});

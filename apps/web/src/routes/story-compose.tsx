@@ -930,8 +930,6 @@ function StoryStudio({
           ni ⋯ ni Publier ne se posent sur le dessin. La carte reste 9:16 et se
           centre dans ce qui reste ; les deux rails flottent sur ses bords. */}
       <div data-story-studio-plateau className="relative z-10 min-h-0 flex-1">
-        <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { retry: () => void publish(outbox.unsent!.choice, outbox.unsent!.promoted), discard: discardUnsent }} volatile={outbox.volatile} />
-
         {/* Frise ouverte, les portes cèdent : seul l'ÉCLAIR reste, là où il a
             ouvert le mode — le geste qui l'éteint demeure à sa place. */}
         {timelineOpen ? (
@@ -1081,6 +1079,7 @@ function StoryStudio({
             <StudioFooterMessage lang={lang} kind={kind} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
           </div>
         ) : null}
+        <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { retry: () => void publish(outbox.unsent!.choice, outbox.unsent!.promoted), discard: discardUnsent }} volatile={outbox.volatile} />
         {retouching ? (
           <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
         ) : addOpen && !publishing ? (

@@ -729,7 +729,6 @@ const ar = {
   'story.studio.kind.reel': 'ريل',
   'story.studio.refusal.reel': 'يحتاج الريل إلى فيديو أو صوت لا يقل عن 3 ثوانٍ، أو صورتين على الأقل.',
   'story.studio.offline': 'غير متصل — ستُنشر القصة عند عودة الشبكة.',
-  'story.studio.pending.sending': 'جارٍ إرسال المنشور.',
   'story.studio.pending.cancel': 'إلغاء الإرسال',
   'story.studio.stage': 'معاينة القصة',
   'story.studio.background.add': 'إضافة صورة أو فيديو',

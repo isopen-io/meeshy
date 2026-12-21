@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
 
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { appQueryClient } from '@/lib/api/query-client';
 import { refreshFeedAction } from '@/lib/api/query';
 import { STORIES_QUERY_PREFIX } from '@/lib/api/stories';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { createPublicationKeyring, type PublicationKeyring } from '@/lib/stories/publication-mutation-key';
+import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
 
 /**
  * **LA PUBLICATION EN ATTENTE, VISIBLE ET ANNULABLE** (#10316) — hors ligne,
@@ -81,10 +83,14 @@ export function useStudioPendingSend(params: {
   return { awaitingNetwork, sending, keyring, arm, disarm, begin, settle, cancel };
 }
 
-/** Le bandeau du plateau : hors ligne, l'état de la publication en attente
- * et le geste qui la retire ; une publication NON ENVOYÉE d'une session
- * précédente (#13416), et ses deux gestes ; un appareil qui ne garde pas les
- * médias (navigation privée, quota), dit tant qu'il y en a. */
+const BAND = `${STUDIO_PLATE} studio-plaque-rise flex items-center gap-3 rounded-2xl px-4 py-1 text-caption`;
+
+/** Le bandeau du SOCLE, juste au-dessus de la rangée Publier (#25401) : hors
+ * ligne sans rien d'armé, il le dit ; une publication armée ou en vol n'y
+ * garde que son retrait, la capsule portant l'état ; une publication NON
+ * ENVOYÉE d'une session précédente (#13416), et ses deux gestes ; un appareil
+ * qui ne garde pas les médias (navigation privée, quota), dit tant qu'il y en
+ * a. */
 export function StudioPendingBand(props: {
   readonly lang: InterfaceLanguage;
   readonly online: boolean;
@@ -97,27 +103,37 @@ export function StudioPendingBand(props: {
   const unsent = cancellable ? null : (props.unsent ?? null);
   if (unsent !== null) {
     return (
-      <div role="status" data-studio-unsent className="glass absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-4 py-1 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
+      <MeeshyGlass tone="theme" role="status" data-studio-unsent className={BAND} style={{ color: 'var(--color-ios-ink)' }}>
         <p className="min-w-0 flex-1">{translate(props.lang, 'story.studio.unsent')}</p>
-        <button type="button" data-studio-unsent-discard onClick={unsent.discard} className="min-h-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
+        <button type="button" data-studio-unsent-discard onClick={unsent.discard} className="btn-press min-h-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
           {translate(props.lang, 'story.studio.unsent.discard')}
         </button>
-        <button type="button" data-studio-unsent-retry onClick={unsent.retry} className="min-h-11 shrink-0 font-semibold">
+        <button type="button" data-studio-unsent-retry onClick={unsent.retry} className="btn-press min-h-11 shrink-0 font-semibold">
           {translate(props.lang, 'story.studio.unsent.retry')}
         </button>
-      </div>
+      </MeeshyGlass>
     );
   }
-  const volatile = props.volatile === true && !cancellable && props.online;
-  if (!cancellable && props.online && !volatile) return null;
-  return (
-    <div role="status" data-studio-pending={cancellable ? (sending ? 'sending' : 'awaiting') : undefined} data-studio-volatile={volatile ? '' : undefined} className="glass absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-4 py-1 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
-      <p className="min-w-0 flex-1">{translate(props.lang, volatile ? 'story.studio.volatile' : sending ? 'story.studio.pending.sending' : 'story.studio.offline')}</p>
-      {cancellable ? (
-        <button type="button" data-studio-cancel-send onClick={cancel} className="min-h-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
+  if (cancellable) {
+    return (
+      <MeeshyGlass tone="theme" data-studio-pending={sending ? 'sending' : 'awaiting'} className={`${BAND} justify-end`}>
+        <button type="button" data-studio-cancel-send onClick={cancel} className="btn-press min-h-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
           {translate(props.lang, 'story.studio.pending.cancel')}
         </button>
-      ) : null}
-    </div>
+      </MeeshyGlass>
+    );
+  }
+  const volatile = props.volatile === true && props.online;
+  if (props.online && !volatile) return null;
+  return (
+    <MeeshyGlass
+      tone="theme"
+      role="status"
+      {...(volatile ? { 'data-studio-volatile': '' } : { 'data-studio-offline': '' })}
+      className={BAND}
+      style={{ color: 'var(--color-ios-ink)' }}
+    >
+      <p className="min-w-0 flex-1">{translate(props.lang, volatile ? 'story.studio.volatile' : 'story.studio.offline')}</p>
+    </MeeshyGlass>
   );
 }

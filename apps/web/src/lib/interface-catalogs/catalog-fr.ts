@@ -743,7 +743,6 @@ const fr = {
   'story.studio.kind.reel': 'Réel',
   'story.studio.refusal.reel': 'Un réel demande une vidéo ou un son d’au moins 3 secondes, ou au moins deux images.',
   'story.studio.offline': 'Hors ligne — la publication partira au retour du réseau.',
-  'story.studio.pending.sending': 'Publication en cours d’envoi.',
   'story.studio.pending.cancel': 'Annuler l’envoi',
   'story.studio.stage': 'Aperçu de la story',
   'story.studio.background.add': 'Ajouter une photo ou une vidéo',

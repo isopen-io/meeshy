@@ -732,7 +732,6 @@ const de = {
   'story.studio.kind.reel': 'Reel',
   'story.studio.refusal.reel': 'Ein Reel braucht ein Video oder einen Ton von mindestens 3 Sekunden oder mindestens zwei Bilder.',
   'story.studio.offline': 'Offline — die Story wird veröffentlicht, sobald das Netzwerk zurück ist.',
-  'story.studio.pending.sending': 'Der Beitrag wird gesendet.',
   'story.studio.pending.cancel': 'Senden abbrechen',
   'story.studio.stage': 'Story-Vorschau',
   'story.studio.background.add': 'Foto oder Video hinzufügen',
