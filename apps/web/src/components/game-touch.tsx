@@ -8,6 +8,7 @@ import { detailStore } from '@/lib/view/detail-store';
 import { factDetail, type ElementDetail } from '@/lib/view/game-detail';
 import { formatCount, gameText } from '@/lib/view/game-copy';
 
+import { useRollingNumber } from './game/use-rolling-number';
 import { PRESS } from './game-press';
 import { GAME_INK, GAME_INK_2 } from './game-surface';
 
@@ -100,6 +101,8 @@ export type GameFactChip = {
   readonly fact: GameDetailFact;
   readonly label: string;
   readonly value: string;
+  /** La valeur À L'ÉCRAN quand elle roule vers `value` ; le lecteur d'écran lit `value`, exacte. */
+  readonly shown?: string;
   /** Les précisions d'un ÉLÉMENT (une étoile de Prestige) plutôt que la phrase de la donnée. */
   readonly detail?: ElementDetail;
 };
@@ -119,9 +122,18 @@ export function GameFactChips({ concept, chips, marker }: { readonly concept: Pr
             <span className="text-check font-semibold" style={{ color: GAME_INK_2 }}>
               {chip.label}
             </span>{' '}
-            <span className="truncate text-check font-bold" style={{ color: GAME_INK }}>
-              {chip.value}
-            </span>
+            {chip.shown === undefined || chip.shown === chip.value ? (
+              <span className="truncate text-check font-bold" style={{ color: GAME_INK }}>
+                {chip.value}
+              </span>
+            ) : (
+              <>
+                <span aria-hidden="true" className="truncate text-check font-bold tabular-nums" style={{ color: GAME_INK }}>
+                  {chip.shown}
+                </span>
+                <span className="sr-only">{chip.value}</span>
+              </>
+            )}
           </GameTouch>
         </li>
       ))}
@@ -178,8 +190,9 @@ export type GameSpendLineProps = {
  */
 export function GameSpendLine({ concept, held, cost, spendable, format, formatMissing = format, heldFact = 'spend_held', between, missing }: GameSpendLineProps) {
   const spend = spendPreview(spendable === undefined ? { held, cost } : { held, cost, spendable });
+  const rolling = Math.round(useRollingNumber(spend.held));
   const chips: readonly GameFactChip[] = [
-    { fact: heldFact, label: gameText('game.fact.balance'), value: format(spend.held) },
+    { fact: heldFact, label: gameText('game.fact.balance'), value: format(spend.held), shown: format(rolling) },
     ...(between === undefined ? [] : [between]),
     { fact: 'spend_cost', label: gameText('game.fact.cost'), value: format(spend.cost) },
   ];
