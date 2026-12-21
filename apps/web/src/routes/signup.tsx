@@ -46,8 +46,11 @@ import {
   composeRegisterBody,
   emptySignupForm,
   isEmailValid,
+  isPasswordValid,
   isPhoneValid,
   normalizedPhoneDigits,
+  PASSWORD_MIN,
+  isDisplayNameValid,
   phoneRefusal,
   usernameFieldRefusal,
   displayNameFieldRefusal,
@@ -150,6 +153,13 @@ function nextFromLocation(): string | null {
   return new URLSearchParams(window.location.search).get('next');
 }
 
+function identityBlockerId(form: SignupFormState): string | null {
+  if (!isDisplayNameValid(form.displayName) || !isDisplayNameValid(effectiveDisplayName(form))) return 'signup-display-name';
+  if (usernameFieldRefusal(form) !== null) return 'signup-username';
+  if (!isPasswordValid(form.password)) return 'signup-password';
+  return null;
+}
+
 /** `POST /auth/register` — injectable pour les témoins, `auth.register` sinon. */
 export type SignupRegister = (body: RegisterBody) => Promise<ApiResult<RegisterResponseData>>;
 
@@ -195,6 +205,12 @@ export default function SignupScreen({
   useEffect(() => {
     if (phoneFocusRequest > 0) phoneInput.current?.focus();
   }, [phoneFocusRequest]);
+  const [isEmailChecked, setEmailChecked] = useState(false);
+  const [isIdentityChecked, setIdentityChecked] = useState(false);
+  const [blockerFocus, setBlockerFocus] = useState<{ readonly id: string; readonly request: number } | null>(null);
+  useEffect(() => {
+    if (blockerFocus !== null) document.getElementById(blockerFocus.id)?.focus();
+  }, [blockerFocus]);
 
   /** Un compte créé par cet écran AUTHENTIFIE déjà (#4264) : sans ce drapeau,
    * l'effet ci-dessous mènerait à `list` avant l'onboarding. */
@@ -225,10 +241,27 @@ export default function SignupScreen({
     event?.preventDefault();
     if (isSubmitting) return;
     if (!ready) {
-      refuseWithoutPhone();
+      refuseFirstBlocker();
       return;
     }
     void createAccount();
+  }
+
+  function focusBlocker(id: string) {
+    setBlockerFocus((current) => ({ id, request: (current?.request ?? 0) + 1 }));
+  }
+
+  function refuseFirstBlocker() {
+    if (refuseWithoutPhone()) return;
+    if (!isEmailValid(form.email)) {
+      setEmailChecked(true);
+      focusBlocker('signup-email');
+      return;
+    }
+    setIdentityChecked(true);
+    setIdentityRequested(true);
+    const identityBlocker = identityBlockerId(form);
+    if (identityBlocker !== null) focusBlocker(identityBlocker);
   }
 
   /** Les deux gestes qui créent un compte passent par ICI : aucun ne part
@@ -294,7 +327,8 @@ export default function SignupScreen({
     ? translate(interfaceLanguage, 'signup.emailTaken.message')
     : feedback.showSignIn
       ? undefined
-      : feedback.fieldErrors.email;
+      : (feedback.fieldErrors.email ??
+        (isEmailChecked && !isEmailValid(form.email) ? translate(interfaceLanguage, 'magicLink.email.invalid') : undefined));
   const typedEmail = isEmailValid(form.email) ? form.email.trim() : undefined;
   const loginSearch = { next: safeNext ?? undefined, email: typedEmail };
   const phoneRefusalNow = phoneRefusal(form.phoneDigits);
@@ -309,6 +343,11 @@ export default function SignupScreen({
   const displayNameError =
     feedback.fieldErrors.displayName ??
     (displayNameFieldRefusal(form) !== null ? translate(interfaceLanguage, 'signup.username.tooShort', { min: String(NAME_MIN_LENGTH) }) : undefined);
+  const passwordError =
+    feedback.fieldErrors.password ??
+    (isIdentityChecked && !isPasswordValid(form.password)
+      ? translate(interfaceLanguage, 'signup.username.tooShort', { min: String(PASSWORD_MIN) })
+      : undefined);
   const language = getLanguageInfo(form.systemLanguage);
   /** Un refus REPLIÉ serait un bouton éteint sans raison lisible : la zone
    * s'ouvre d'elle-même tant qu'un de ses champs en porte un. */
@@ -317,7 +356,7 @@ export default function SignupScreen({
     refused:
       usernameError !== undefined ||
       displayNameError !== undefined ||
-      feedback.fieldErrors.password !== undefined ||
+      passwordError !== undefined ||
       feedback.usernameSuggestions.length > 0,
   });
   const identityEditor = useLayerPresence(isEditingIdentity || null);
@@ -452,7 +491,7 @@ export default function SignupScreen({
                       focused={focused === 'password'}
                       onFocus={() => setFocused('password')}
                       onBlur={() => setFocused(null)}
-                      error={feedback.fieldErrors.password}
+                      error={passwordError}
                     />
                   </div>
                 ) : null}
@@ -471,8 +510,10 @@ export default function SignupScreen({
         <div className="grid gap-6 pb-8">
           {!online ? (
             <p
+              role="status"
+              data-signup-offline
               className="rounded-field px-4 py-2 text-center text-caption"
-              style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' }}
+              {...layerMotion(false, { '--layer-shift': '0 -6px', backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' } as CSSProperties)}
             >
               {translate(interfaceLanguage, 'signup.offline')}
             </p>
@@ -491,7 +532,9 @@ export default function SignupScreen({
             </div>
           ) : null}
 
-          {progress.identityShown ? <KeepSignedIn language={interfaceLanguage} checked={keepSignedIn} onChange={setKeepSignedIn} /> : null}
+          <RungReveal shown={progress.identityShown}>
+            <KeepSignedIn language={interfaceLanguage} checked={keepSignedIn} onChange={setKeepSignedIn} />
+          </RungReveal>
 
           {/* « CRÉER MON COMPTE » — le SEUL bouton (#23998) : présent dès
               l'ouverture, actif dès les puces. */}
@@ -503,7 +546,7 @@ export default function SignupScreen({
             label={translate(interfaceLanguage, 'signup.submit')}
             busyLabel={translate(interfaceLanguage, 'signup.submit.busy')}
             background="linear-gradient(90deg, var(--ios-indigo-500), var(--ios-indigo-700))"
-            onInactivePress={refuseWithoutPhone}
+            {...(online ? { onInactivePress: refuseFirstBlocker } : {})}
             {...(phoneError === undefined ? {} : { describedBy: 'signup-phone-error' })}
           />
 

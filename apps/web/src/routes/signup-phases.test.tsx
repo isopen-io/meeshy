@@ -609,6 +609,12 @@ describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
     expect(banner?.style.getPropertyValue('--layer-shift')).toBe('0 -6px');
   });
 
+  test('« Rester connecté » paraît en ressort avec les puces', () => {
+    const { el } = mount();
+    toChips(el);
+    expect(el.querySelector('[data-keep-signed-in]')?.closest('[data-rung-reveal]')).not.toBeNull();
+  });
+
   test('« J’ai déjà un compte » répond au doigt', () => {
     expect(mount().el.querySelector('[data-signup-login]')?.className).toContain('btn-press');
   });
@@ -625,5 +631,49 @@ describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
     expect(wheel?.getAttribute('class')).toContain('animate-spin');
     expect(wheel?.getAttribute('class')).toContain('motion-reduce:animate-none');
     expect(primaryButton(el).querySelector('.animate-pulse')).toBeNull();
+  });
+});
+
+describe('« Créer mon compte » inactif n’est jamais muet (#25365)', () => {
+  function setOnline(value: boolean) {
+    Object.defineProperty(window.navigator, 'onLine', { value, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event(value ? 'online' : 'offline'));
+    });
+  }
+
+  test('numéro valide, adresse vide : l’appui va à l’adresse et y dit son refus', () => {
+    const { el } = mount();
+    type(el, '#signup-phone', '0612345678');
+    act(() => primaryButton(el).click());
+    expect(document.activeElement?.id).toBe('signup-email');
+    expect(el.querySelector('#signup-email')?.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('[role="alert"]')?.textContent?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  test('numéro et adresse valides, mot de passe trop court : l’appui ouvre l’identité et va au mot de passe', () => {
+    const { el } = mount();
+    toChips(el);
+    act(() => chip(el, 'identity').click());
+    type(el, '#signup-password', 'abc');
+    act(() => chip(el, 'identity').click());
+    act(() => primaryButton(el).click());
+    expect(has(el, '[data-signup-identity-editor]')).toBe(true);
+    expect(document.activeElement?.id).toBe('signup-password');
+    expect(el.querySelector('#signup-password')?.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  test('hors ligne, le bouton est éteint pour de bon : le bandeau répond', () => {
+    const { el } = mount();
+    toChips(el);
+    setOnline(false);
+    try {
+      expect(primaryButton(el).disabled).toBe(true);
+      const banner = el.querySelector('[data-signup-offline]');
+      expect(banner?.getAttribute('role')).toBe('status');
+      expect(banner?.hasAttribute('data-layer-motion')).toBe(true);
+    } finally {
+      setOnline(true);
+    }
   });
 });
