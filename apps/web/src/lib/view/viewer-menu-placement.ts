@@ -22,3 +22,19 @@ export function viewerMenuShift(params: {
   if (bottom > lowest) return Math.max(highest - top, lowest - bottom);
   return 0;
 }
+
+/**
+ * ET DANS LA LARGEUR (#21819) — le panneau `below` s'aligne sur le bord de fin
+ * de son bouton : ouvert depuis un bouton proche du bord de début (ou, en RTL,
+ * du bord de fin), il sortait de la fenêtre. Le décalage en pixels : positif
+ * vers la droite, négatif vers la gauche, `0` s'il tient. Plus large que la
+ * fenêtre, il s'aligne sur la gauche.
+ */
+export function viewerMenuInlineShift(params: { readonly left: number; readonly right: number; readonly viewportWidth: number }): number {
+  const { left, right, viewportWidth } = params;
+  const leftmost = VIEWER_MENU_MARGIN;
+  const rightmost = viewportWidth - VIEWER_MENU_MARGIN;
+  if (left < leftmost) return leftmost - left;
+  if (right > rightmost) return Math.max(leftmost - left, rightmost - right);
+  return 0;
+}
