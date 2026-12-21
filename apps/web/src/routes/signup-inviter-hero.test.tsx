@@ -233,3 +233,18 @@ describe('changer de code à la main', () => {
     expect(hero(el)).toBeNull();
   });
 });
+
+describe('le parrain n’est nommé qu’une fois (#25365)', () => {
+  test('carte servie et code vérifié : le nom paraît dans la carte, pas une seconde fois sous le code', async () => {
+    const el = await mountAt('/signup?ref=aff_abc', served(invited()));
+    await settle();
+    openIdentity(el);
+    await settle();
+    expect(heroState(el)).toBe('shown');
+    expect((el.textContent ?? '').split('Amani Diallo').length - 1).toBe(1);
+    const status = el.querySelector('[data-signup-referral-status]');
+    expect(status?.getAttribute('data-signup-referral-status')).toBe('valid');
+    expect(status?.getAttribute('role')).toBe('status');
+    expect(status?.textContent).toBe('');
+  });
+});

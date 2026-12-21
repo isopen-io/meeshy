@@ -222,10 +222,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 accentColor: viewModel.localColor,
                 avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
             )
-            .overlay(
-                Circle()
-                    .stroke(theme.backgroundPrimary, lineWidth: 4)
-            )
+            .avatarCutout(theme.backgroundPrimary, width: 2)
 
             PhotosPicker(selection: $avatarItem, matching: .images) {
                 Image(systemName: "pencil.circle.fill")

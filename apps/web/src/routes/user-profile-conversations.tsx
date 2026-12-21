@@ -10,6 +10,8 @@ import { accentOf } from '@/lib/accent';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { avatarOf, initialsOf, peerOf, titleOf } from '@/lib/view/conversation';
+import { peerKeyIn } from '@/lib/view/use-conversation-viewing';
+import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { usePresence } from '@/lib/view/use-presence';
 import { Link } from '@/routes/route-table';
 import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
@@ -63,6 +65,8 @@ function ConversationRow({ conversation, viewerId }: { readonly conversation: Co
   /* LE PAIR D'UN DIRECT PORTE SA PRÉSENCE SERVIE (#10944) ; un groupe n'a pas
      de pair. Aucun « ici » : on n'est dans aucune de ces conversations. */
   const presence = usePresence(peerOf(conversation, viewerId));
+  /* … et ce qu'il porte (#25388) : cercle, batterie, humeur servis à ce lecteur. */
+  const wears = usePersonAvatarSignals(peerKeyIn(conversation, viewerId));
   return (
     <li data-profile-conversation={conversation.id}>
       <Link
@@ -72,6 +76,7 @@ function ConversationRow({ conversation, viewerId }: { readonly conversation: Co
         style={{ ...SECTION_CARD_STYLE, minHeight: ROW_MIN_HEIGHT, outlineColor: BRAND }}
       >
         <Avatar
+          {...wears}
           initials={initialsOf(name)}
           color={accentOf(conversation)}
           size={36}
