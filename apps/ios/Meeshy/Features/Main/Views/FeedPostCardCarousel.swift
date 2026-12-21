@@ -131,7 +131,7 @@ struct FeedPostCardCarousel: View {
             arrows(at: offset)
         }
         .contentShape(Rectangle())
-        .onTapGesture { onOpen(item) }
+        .modifier(OpensCard { onOpen(item) })
         .accessibilityElement(children: .combine)
         .accessibilityLabel(slideAccessibilityLabel(item, at: offset))
         .accessibilityHint(String(localized: "feed.media.viewFullscreen",

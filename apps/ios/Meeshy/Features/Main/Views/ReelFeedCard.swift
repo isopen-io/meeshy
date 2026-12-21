@@ -248,7 +248,7 @@ struct ReelFeedCard: View, Equatable {
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
-            .onTapGesture { onTapMedia() }
+            .modifier(OpensCard { onTapMedia() })
             .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { onTapMedia() }
         }
         .aspectRatio(reelCardAspectRatio(mediaWidth: media?.width, mediaHeight: media?.height), contentMode: .fit)

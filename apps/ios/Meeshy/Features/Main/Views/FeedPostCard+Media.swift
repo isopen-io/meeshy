@@ -142,7 +142,7 @@ extension FeedPostCard {
         .fittedMediaHeight(mediaWidth: media.width, mediaHeight: media.height)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-        .onTapGesture { openFullscreen(media) }
+        .modifier(OpensCard { openFullscreen(media) })
         .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { openFullscreen(media) }
     }
 
@@ -265,30 +265,33 @@ private struct FeedVideoMediaCell: View {
 
     var body: some View {
         let attachment = media.toMessageAttachment()
-        VideoAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
-            MeeshyVideoPlayer(
-                attachment: attachment,
-                style: .inline,
-                // `.mute` ajouté (S2, exigence produit 2026-08-22 : « reels ET
-                // vidéos de post »). Cette surface ne démarre déjà pas seule
-                // (`autoplayOnAppear` par défaut à `false`, RF2 n'y touche
-                // pas) — elle n'a donc pas besoin du bouton de son SPÉCIFIQUE
-                // au fil (`ReelFeedSoundButton`, pensé pour un autoplay muet).
-                // Réutilise à la place le contrôle `.mute` EXISTANT de
-                // `VideoTransportControls` (déjà câblé sur
-                // `SharedAVPlayerManager.isMuted`, déjà localisé, déjà utilisé
-                // par `.fullscreenDefault`/la galerie de conversation) —
-                // aucune chrome seconde, coût quasi nul.
-                controls: .inlineDefault.union(.mute),
-                accentColor: accentColor,
-                frame: .card,
-                availability: availability,
-                onDownload: onDownload,
-                onExpand: onExpand
-            )
+        CardBounceReader { bounce in
+            VideoAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
+                MeeshyVideoPlayer(
+                    attachment: attachment,
+                    style: .inline,
+                    // `.mute` ajouté (S2, exigence produit 2026-08-22 : « reels ET
+                    // vidéos de post »). Cette surface ne démarre déjà pas seule
+                    // (`autoplayOnAppear` par défaut à `false`, RF2 n'y touche
+                    // pas) — elle n'a donc pas besoin du bouton de son SPÉCIFIQUE
+                    // au fil (`ReelFeedSoundButton`, pensé pour un autoplay muet).
+                    // Réutilise à la place le contrôle `.mute` EXISTANT de
+                    // `VideoTransportControls` (déjà câblé sur
+                    // `SharedAVPlayerManager.isMuted`, déjà localisé, déjà utilisé
+                    // par `.fullscreenDefault`/la galerie de conversation) —
+                    // aucune chrome seconde, coût quasi nul.
+                    controls: .inlineDefault.union(.mute),
+                    accentColor: accentColor,
+                    frame: .card,
+                    availability: availability,
+                    onDownload: onDownload,
+                    onExpand: { CardBounceAction.perform(onExpand, through: bounce) }
+                )
+            }
         }
         .fittedMediaHeight(mediaWidth: media.width, mediaHeight: media.height)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+        .modifier(ElasticPress())
     }
 }
 
