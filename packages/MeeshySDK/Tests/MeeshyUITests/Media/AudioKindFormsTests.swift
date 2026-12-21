@@ -44,13 +44,20 @@ struct AudioKindFormsTests {
         #expect(!ornaments.titleOpensFullscreen)
     }
 
-    @Test("la capsule dit seule l'avancement : ni anneau ni pourcentage, l'horloge à droite, le titre ouvre")
-    func ornaments_capsule_noRingClockAndTitle() {
+    @Test("la capsule garde son horloge et retrouve l'anneau et le pourcentage ; son titre reste une porte (#21831)")
+    func ornaments_capsule_ringClockAndTitle() {
         let ornaments = AudioKindPresentation.Ornaments.of(.progressCapsule)
-        #expect(!ornaments.showsPlaybackRing)
+        #expect(ornaments.showsPlaybackRing, "une seule façon de jouer un audio : l'anneau du kit autour de lecture/pause")
         #expect(!ornaments.showsCenterCounter)
-        #expect(ornaments.showsRemainingClock)
-        #expect(ornaments.titleOpensFullscreen)
+        #expect(ornaments.showsRemainingClock, "le décompte « −m:ss » reste obligatoire sur un fichier son")
+        #expect(ornaments.titleOpensFullscreen, "le titre ouvre tant que le pourcentage se tait")
+    }
+
+    @Test("toutes les formes portent l'anneau de lecture du kit (#21831)")
+    func ornaments_everyForm_carriesThePlaybackRing() {
+        for track in [AudioKindPresentation.Track.waveform, .spectrum, .progressCapsule] {
+            #expect(AudioKindPresentation.Ornaments.of(track).showsPlaybackRing)
+        }
     }
 
     @Test("aucune forme ne dit l'avancement deux fois : compteur central et horloge s'excluent")
@@ -62,7 +69,7 @@ struct AudioKindFormsTests {
         }
     }
 
-    @Test("sans anneau de lecture, le transfert garde son anneau et son pourcentage")
+    @Test("la loi de l'anneau : sans anneau de lecture demandé, le transfert garde quand même son anneau et son pourcentage")
     func ring_withoutPlaybackRing_transferKeepsRingAndPercent() {
         #expect(!AudioProgressRingRecipe.showsRing(voice: .playback, showsPlaybackRing: false))
         #expect(!AudioProgressRingRecipe.showsPercent(voice: .playback, showsPlaybackRing: false))

@@ -230,6 +230,16 @@ final class DetailSceneSoundHeaderTests: XCTestCase {
                        "la rangée du composer tronquait sans défiler")
     }
 
+    /// L'arrêt de la scène est un bouton de verre du kit, petit à l'œil et large au doigt (#21831, #21517 règles 1
+    /// et 6) : plus de disque teinté redessiné.
+    func test_theSceneStop_isTheKitGlassButton() throws {
+        let src = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/PostSceneSoundHeader.swift"))
+        XCTAssertTrue(src.contains("MeeshyGlassButton("))
+        XCTAssertTrue(src.contains("size: .s32"))
+        XCTAssertFalse(src.contains(".background(Circle().fill(tint.opacity(0.12)))"))
+    }
+
     /// Le détail d'une story republiée DIT le son que son embed joue — celui de
     /// la source, sur la même ligne que le chemin natif.
     func test_theRepostEmbed_carriesTheSoundOfTheStoryItPlays() throws {
