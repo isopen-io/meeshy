@@ -3,7 +3,7 @@ import MeeshySDK
 import MeeshyUI
 
 // MARK: - Bottom Bar Overlay
-// Search bar + communities carousel. Extracted into its
+// Search bar + communities carousel, in ONE glass plate (#25385). Extracted into its
 // own View struct for the same type-complexity reason as the header. Owns
 // its `searchBounce` animation state locally.
 struct ConversationListBottomBar: View {
@@ -23,6 +23,8 @@ struct ConversationListBottomBar: View {
     /// sur le texte lui-même la ferait se re-rendre à chaque caractère, ce
     /// que l'isolement du modèle vient précisément d'éviter (#7158).
     @State private var searchTextIsEmpty = true
+    /// La largeur offerte à la plaque, mesurée : la loi en prend la moitié au repos (#25385).
+    @State private var availableWidth: CGFloat = 0
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var isActive: Bool { isSearching.wrappedValue || showSearchOverlay }
@@ -31,24 +33,53 @@ struct ConversationListBottomBar: View {
         AnyShapeStyle(LinearGradient(colors: [MeeshyColors.error, MeeshyColors.indigo300], startPoint: .leading, endPoint: .trailing))
     }
 
+    /// La barre ne s'agrandit qu'au focus, ou tant qu'une requête filtre la liste (#25385).
+    private var isExpanded: Bool {
+        ConversationSearchRestLaw.isExpanded(focused: isActive, queryIsEmpty: searchTextIsEmpty)
+    }
+
+    private static let plateShape = RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
+
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
 
+            // Une plaque toujours visible (sauf défilement vers le bas) ; plancher de la pastille (#10840)
+            searchPlate.docksSyncPill(liftAboveEdge: MeeshySpacing.sm)
+        }
+        // #11036 — la bande se replie dès le premier caractère, et revient au champ vidé.
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: searchTextIsEmpty)
+    }
+
+    /// **UN verre** (#25385) : au repos, la moitié de la largeur ; au focus, toute la largeur, et le panneau
+    /// des communautés paraît DANS la plaque, au-dessus du champ — comme la plaque de saisie porte la réponse
+    /// ou l'édition au-dessus de sa ligne (#8417).
+    private var searchPlate: some View {
+        VStack(spacing: 0) {
             // Le panneau du focus : ses communautés (#10924, jamais de filtres —
             // ils vivent en tête de liste) et « Chercher partout » (#21692).
             if showSearchOverlay {
                 searchPanel
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.bottom, MeeshySpacing.sm)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-
-            // Search bar — always visible (unless scrolled away); floor of the sync pill (#10840)
-            themedSearchBar.docksSyncPill(liftAboveEdge: MeeshySpacing.sm)
+            themedSearchBar
         }
-        // #11036 — la bande se replie dès le premier caractère, et revient au champ vidé.
-        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: searchTextIsEmpty)
+        .frame(maxWidth: ConversationSearchRestLaw.plateWidth(available: availableWidth, expanded: isExpanded))
+        .meeshyGlass(in: Self.plateShape, tone: .theme)
+        // Le contour porte l'état « recherche ouverte » : il reste par-dessus le verre.
+        .overlay(Self.plateShape.stroke(focusRing, lineWidth: MeeshyBorder.strong).opacity(isActive ? 1 : 0).allowsHitTesting(false))
+        .scaleEffect(searchBounce ? 1.02 : 1.0)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+        .meeshyMotion(.morph, value: isExpanded)
+        .adaptiveOnChange(of: isSearching.wrappedValue) { _, newValue in
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { searchBounce = newValue }
+            let shown = ConversationSearchCommunitiesBandLaw.isShown(afterFocusChangeTo: newValue)
+            guard shown != showSearchOverlay else { return }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { showSearchOverlay = shown }
+        }
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.bottom, MeeshySpacing.lg)
     }
 
     private var searchPanel: some View {
@@ -62,8 +93,6 @@ struct ConversationListBottomBar: View {
             }
         }
         .padding(.top, MeeshySpacing.xsPlus)
-        .padding(.bottom, MeeshySpacing.xs)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous))
     }
 
     // MARK: - Themed Search Bar
@@ -110,24 +139,9 @@ struct ConversationListBottomBar: View {
             .accessibilityLabel(String(localized: "accessibility.dashboard", defaultValue: "Tableau de bord"))
             .accessibilityHint(String(localized: "accessibility.dashboard.hint", defaultValue: "Ouvre le tableau de bord avec les widgets"))
         }
-        .padding(.horizontal, MeeshySpacing.lg)
+        // Au repos la plaque est étroite : ses marges se resserrent pour laisser la place au champ.
+        .padding(.horizontal, isExpanded ? MeeshySpacing.lg : MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.md)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous))
-        // Le contour porte l'état « recherche ouverte » : il reste par-dessus le verre.
-        .overlay(
-            RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous)
-                .stroke(focusRing, lineWidth: MeeshyBorder.strong)
-                .opacity(isActive ? 1 : 0)
-        )
-        .scaleEffect(searchBounce ? 1.02 : 1.0)
-        .adaptiveOnChange(of: isSearching.wrappedValue) { _, newValue in
-            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { searchBounce = newValue }
-            let shown = ConversationSearchCommunitiesBandLaw.isShown(afterFocusChangeTo: newValue)
-            guard shown != showSearchOverlay else { return }
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showSearchOverlay = shown }
-        }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.bottom, MeeshySpacing.lg)
     }
 }
 

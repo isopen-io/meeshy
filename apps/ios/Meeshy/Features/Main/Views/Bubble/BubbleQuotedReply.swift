@@ -461,7 +461,7 @@ struct BubbleQuotedReply: View, Equatable {
             videoPosterSurface
         case .audio:
             QuotedAudioPreview(seed: reply.messageId, tint: quotePreviewColor, showsPlayGlyph: mediaGateTap != nil,
-                               playbackMessageId: reply.messageId)
+                               playbackMessageId: reply.messageId, audioKind: reply.quotedAudioKind)
         }
     }
 

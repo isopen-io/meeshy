@@ -65,9 +65,6 @@ struct ConversationOverlayState {
     /// #4024 — confirmation de suppression GROUPÉE (mode sélection multiple),
     /// distincte de `deleteConfirmMessageId` (suppression d'UN message).
     var deleteConfirmSelectionActive = false
-    /// Message dont la feuille de partage système (`UIActivityViewController`)
-    /// est présentée — action « Partager » du menu « Plus… ».
-    @Indirect var shareMessage: Message? = nil
     var showStoryViewer = false
     var storyViewerUserId: String? = nil
     var storyViewerGroupIndex: Int = 0
@@ -158,10 +155,11 @@ struct OverlayHeldReconciliation {
 
 extension ConversationOverlayState {
 
-    /// Les quatre surcouches qui tiennent un message et en exposent le contenu :
-    /// le menu, la feuille « Plus… », le partage et le sélecteur de réaction.
+    /// Les trois surcouches qui tiennent un message et en exposent le contenu :
+    /// le menu, la feuille « Plus… » et le sélecteur de réaction. « Partager »
+    /// vit dans la feuille d'envoi (#25346), qui n'est pas une surcouche d'ici.
     func heldSlots(_ resolve: (Message) -> OverlayHeldMessage.Resolution) -> [OverlayHeldMessage.Slot] {
-        [overlayMessage, detailSheetMessage, shareMessage, fullReactionPickerMessage]
+        [overlayMessage, detailSheetMessage, fullReactionPickerMessage]
             .map { OverlayHeldMessage.slot(of: $0, resolve) }
     }
 
@@ -171,7 +169,6 @@ extension ConversationOverlayState {
         let menu = overlayMessage.map(resolve)
         let menuWithdrawn = menu.map { $0.liveMessage == nil } ?? false
         let sheetWithdrawn = detailSheetMessage.map { resolve($0).liveMessage == nil } ?? false
-        let shareWithdrawn = shareMessage.map { resolve($0).liveMessage == nil } ?? false
         let pickerWithdrawn = fullReactionPickerMessage.map { resolve($0).liveMessage == nil } ?? false
 
         var next = self
@@ -180,12 +177,11 @@ extension ConversationOverlayState {
         next.overlayPieceId = menuWithdrawn ? nil : overlayPieceId
         next.detailSheetMessage = sheetWithdrawn ? nil : detailSheetMessage
         next.moreSheetInitialItem = sheetWithdrawn ? nil : moreSheetInitialItem
-        next.shareMessage = shareWithdrawn ? nil : shareMessage
         next.fullReactionPickerMessage = pickerWithdrawn ? nil : fullReactionPickerMessage
 
-        let withdrawn = menuWithdrawn || sheetWithdrawn || shareWithdrawn || pickerWithdrawn
+        let withdrawn = menuWithdrawn || sheetWithdrawn || pickerWithdrawn
         let reanchored = menu?.liveMessage.map { $0.id != overlayMessage?.id } ?? false
-        let shown = (menuWithdrawn && showOverlayMenu) || sheetWithdrawn || shareWithdrawn || pickerWithdrawn
+        let shown = (menuWithdrawn && showOverlayMenu) || sheetWithdrawn || pickerWithdrawn
         return OverlayHeldReconciliation(state: next, announcesWithdrawal: shown, changesState: withdrawn || reanchored)
     }
 }

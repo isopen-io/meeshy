@@ -25,6 +25,10 @@
           "status": "android-only"
         },
         {
+          "androidName": "call_stage_peer_reconnecting",
+          "status": "android-only"
+        },
+        {
           "androidName": "call_stage_signaling",
           "status": "android-only"
         },

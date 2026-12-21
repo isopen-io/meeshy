@@ -7,11 +7,11 @@ import MeeshyUI
 /// coque Android, dans les sept langues du catalogue.
 enum ShareSheetCopy {
 
+    /// « Envoyer », quelle que soit la source (#21305, #25346) : un message part
+    /// sous le même mot qu'un post, un réel ou une carte. Le plan distingue
+    /// encore `.forward` (sa source est un message) ; l'écran ne le dit plus.
     static func title(_ title: ShareTitle) -> String {
-        switch title {
-        case .send: return String(localized: "share.sheet.title.send", defaultValue: "Envoyer", bundle: .meeshyShare)
-        case .forward: return String(localized: "forward.title", defaultValue: "Transférer", bundle: .meeshyShare)
-        }
+        String(localized: "share.sheet.title.send", defaultValue: "Envoyer", bundle: .meeshyShare)
     }
 
     static var cancel: String { String(localized: "common.cancel", defaultValue: "Annuler", bundle: .meeshyShare) }
@@ -165,7 +165,7 @@ enum ShareSheetCopy {
     static var together: String { String(localized: "share.sheet.grouping.together", defaultValue: "Ensemble", bundle: .meeshyShare) }
     static var separately: String { String(localized: "share.sheet.grouping.separately", defaultValue: "Séparément", bundle: .meeshyShare) }
     static func sendButton(_ title: ShareTitle, count: Int) -> String {
-        String(format: title == .forward ? String(localized: "share.sheet.button.forward", defaultValue: "Transférer · %d", bundle: .meeshyShare) : String(localized: "share.sheet.button.send", defaultValue: "Envoyer · %d", bundle: .meeshyShare), count)
+        String(format: String(localized: "share.sheet.button.send", defaultValue: "Envoyer · %d", bundle: .meeshyShare), count)
     }
     static func sendAccessibility(_ count: Int) -> String {
         String(format: String(localized: "share.sheet.button.a11y", defaultValue: "Envoyer à %d destinataires", bundle: .meeshyShare), count)

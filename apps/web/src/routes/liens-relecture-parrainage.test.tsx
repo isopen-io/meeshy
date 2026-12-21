@@ -70,6 +70,11 @@ describe('« Inviter quelqu’un » passe avant la liste paginée', () => {
     expect(heading?.textContent).toContain('Mes liens');
     expect(heading?.textContent).toContain('2');
   });
+
+  test('le nombre de liens ne se dit qu’une fois : dans l’en-tête, sans tuile « Liens »', async () => {
+    const host = await openPage();
+    expect(host.querySelector('[data-family-stat="links"]')).toBeNull();
+  });
 });
 
 describe('la feuille « Inviter quelqu’un » dit son échec en elle-même', () => {

@@ -34,7 +34,7 @@ import Foundation
 /// Passer `ConversationOverlayState` en `final class` aurait marché — et
 /// touché ses 119 sites d'usage, ses neuf liaisons `$overlayState`, et la
 /// sémantique de valeur dont dépendent les `onChange` de SwiftUI. Ce wrapper
-/// ne change AUCUN site : `overlayState.shareMessage` se lit et s'écrit
+/// ne change AUCUN site : `overlayState.detailSheetMessage` se lit et s'écrit
 /// exactement pareil. Seule la disposition mémoire change.
 ///
 /// La sémantique de VALEUR est préservée par copie à l'écriture

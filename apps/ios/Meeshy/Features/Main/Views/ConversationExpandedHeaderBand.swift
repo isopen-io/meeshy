@@ -104,7 +104,7 @@ struct ConversationHeaderGlass: View {
         case .none:
             Color.clear
         case .floatingBlock:
-            Color.clear.meeshyGlass(in: RoundedRectangle(cornerRadius: Self.blockRadius))
+            Color.clear.meeshyGlass(in: RoundedRectangle(cornerRadius: Self.blockRadius), tone: .theme)
                 .overlay(
                     RoundedRectangle(cornerRadius: Self.blockRadius)
                         .stroke(rim(startPoint: .leading, endPoint: .trailing), lineWidth: MeeshyBorder.regular)
@@ -114,7 +114,7 @@ struct ConversationHeaderGlass: View {
         case .edgeToEdgeBand:
             // Le verre monte sous la poignée et jusqu'au bord de la feuille ;
             // l'arête basse est une ligne droite teintée de l'accent.
-            Color.clear.meeshyGlass(in: Rectangle())
+            Color.clear.meeshyGlass(in: Rectangle(), tone: .theme)
                 .overlay(alignment: .bottom) {
                     rim(startPoint: .leading, endPoint: .trailing)
                         .frame(height: 1)
