@@ -143,24 +143,28 @@ describe('publier se confirme par le mouvement et le toucher', () => {
 });
 
 describe('un objet posé sur la scène entre en rebondissant', () => {
-  test('le nouvel objet, et lui seul, reçoit le rebond', async () => {
+  const body = (object: Element | undefined): Element | null => object?.querySelector(':scope > [data-scene-object-body]') ?? null;
+
+  test('le corps du nouvel objet, et lui seul, reçoit le rebond ; le nœud posé ne le porte jamais', async () => {
     const el = mount(harness({}).deps);
     typeText(el, 'Bonjour');
     click(el.querySelector('[data-story-option="edit:exit"]'));
     await flush(() => el.querySelector('[data-scene-object-id]') !== null);
     const first = el.querySelector('[data-scene-object-id]')!;
-    await flush(() => first.classList.contains('studio-rebound'));
-    expect(first.classList.contains('studio-rebound')).toBe(true);
-    first.dispatchEvent(new Event('animationend'));
+    await flush(() => body(first)?.classList.contains('studio-rebound') === true);
+    expect(body(first)?.classList.contains('studio-rebound')).toBe(true);
     expect(first.classList.contains('studio-rebound')).toBe(false);
+    body(first)?.dispatchEvent(new Event('animationend'));
+    expect(body(first)?.classList.contains('studio-rebound')).toBe(false);
     click(el.querySelector('[data-story-option="add-text"]'));
     typeText(el, 'Second');
     await flush(() => el.querySelectorAll('[data-scene-object-id]').length === 2);
     const objects = [...el.querySelectorAll('[data-scene-object-id]')];
     const second = objects.find((node) => node !== first)!;
-    await flush(() => second.classList.contains('studio-rebound'));
-    expect(second.classList.contains('studio-rebound')).toBe(true);
-    expect(first.classList.contains('studio-rebound')).toBe(false);
+    await flush(() => body(second)?.classList.contains('studio-rebound') === true);
+    expect(body(second)?.classList.contains('studio-rebound')).toBe(true);
+    expect(second.classList.contains('studio-rebound')).toBe(false);
+    expect(body(first)?.classList.contains('studio-rebound')).toBe(false);
   });
 });
 
@@ -171,6 +175,12 @@ describe('les plaques montent par une seule recette', () => {
     click(el.querySelector('[data-story-post-text]'));
     await flush(() => el.querySelector('[data-story-post-text-frame]') !== null);
     expect(classes(el.querySelector('[data-story-post-text-frame]'))).toContain('studio-plaque-rise');
+  });
+
+  test('la porte Ajouter monte par la même classe, sans animation à elle', () => {
+    const el = mount(harness({}).deps);
+    click(addDoor(el));
+    expect(classes(el.querySelector('[data-story-studio-add]'))).toContain('studio-plaque-rise');
   });
 });
 

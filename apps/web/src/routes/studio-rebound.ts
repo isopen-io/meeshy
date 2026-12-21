@@ -41,7 +41,14 @@ export function cueStudioPublish(): void {
 
 type Arrivals = { readonly scope: string; readonly ids: ReadonlySet<string> };
 
-export function useArrivalRebound(root: RefObject<HTMLElement | null>, scope: string, ids: readonly string[]): void {
+const sceneObjectBody = (id: string): string => `[data-scene-object-id="${CSS.escape(id)}"] > [data-scene-object-body]`;
+
+export function useArrivalRebound(
+  root: RefObject<HTMLElement | null>,
+  scope: string,
+  ids: readonly string[],
+  selectorOf: (id: string) => string = sceneObjectBody,
+): void {
   const seen = useRef<Arrivals | null>(null);
   const key = ids.join('\n');
   useEffect(() => {
@@ -50,7 +57,7 @@ export function useArrivalRebound(root: RefObject<HTMLElement | null>, scope: st
     if (previous === null || previous.scope !== scope) return;
     ids
       .filter((id) => !previous.ids.has(id))
-      .forEach((id) => playStudioRebound(() => root.current?.querySelector(`[data-scene-object-id="${CSS.escape(id)}"]`) ?? null));
+      .forEach((id) => playStudioRebound(() => root.current?.querySelector(selectorOf(id)) ?? null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, key]);
 }

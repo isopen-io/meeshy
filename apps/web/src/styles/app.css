@@ -683,7 +683,7 @@
 
 /* LE REBOND DU STUDIO (#25401) — ce qui confirme un geste (ajout, publication,
    bascule allumee) s'enfonce puis revient sur le ressort du kit. `scale` seul :
-   il se compose avec le `transform` d'un objet de la scene. Sous
+   il tombe sur le CORPS d'un objet de la scene, jamais sur le noeud pose. Sous
    `prefers-reduced-motion`, un fondu sur le jeton reduit. */
 @keyframes studioRebound {
   from {
@@ -780,7 +780,7 @@
 }
 
 .studio-floor-in {
-  animation: studioFloorIn 320ms ease-out both;
+  animation: studioFloorIn var(--motion-rise-duration) var(--motion-reduced) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
