@@ -8,7 +8,7 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-const TOGGLE = 'glass-call call-press flex min-h-11 items-center gap-2 rounded-full px-4 text-mini font-semibold';
+const TOGGLE_PRESS = 'glass-call call-press flex min-h-11 items-center gap-2 rounded-full px-4 text-mini font-semibold';
 
 /**
  * **CE QUE L'APPELÉ VOIT ET ENTEND AVANT DE DÉCROCHER** (#8796) — les deux boutons de l'appelant
@@ -24,7 +24,7 @@ export function CallPreviewConsentToggles({ call, language }: { readonly call: A
   const name = { name: call.title };
   return (
     <div className="flex flex-wrap items-center justify-center gap-2" data-call-preview-consent="">
-      <button type="button" className={TOGGLE} aria-pressed={consent.sendsAudio} aria-describedby={micHint} data-call-preview-mic="" onClick={() => callActions.setPreviewAudio(!consent.sendsAudio)}>
+      <button type="button" className={TOGGLE_PRESS} aria-pressed={consent.sendsAudio} aria-describedby={micHint} data-call-preview-mic="" onClick={() => callActions.setPreviewAudio(!consent.sendsAudio)}>
         {consent.sendsAudio ? null : <GlyphSvg glyph={CALL_SCREEN_GLYPHS.microphoneSlash} size={16} />}
         <span>{translate(language, 'call.preview.mic.a11y')}</span>
         <span id={micHint} className="sr-only">
@@ -32,7 +32,7 @@ export function CallPreviewConsentToggles({ call, language }: { readonly call: A
         </span>
       </button>
       {call.media === 'video' ? (
-        <button type="button" className={TOGGLE} aria-pressed={consent.sendsVideo} aria-describedby={cameraHint} data-call-preview-camera="" onClick={() => callActions.setPreviewVideo(!consent.sendsVideo)}>
+        <button type="button" className={TOGGLE_PRESS} aria-pressed={consent.sendsVideo} aria-describedby={cameraHint} data-call-preview-camera="" onClick={() => callActions.setPreviewVideo(!consent.sendsVideo)}>
           {consent.sendsVideo ? null : <GlyphSvg glyph={CALL_SCREEN_GLYPHS.videoCameraSlash} size={16} />}
           <span>{translate(language, 'call.preview.camera.a11y')}</span>
           <span id={cameraHint} className="sr-only">
