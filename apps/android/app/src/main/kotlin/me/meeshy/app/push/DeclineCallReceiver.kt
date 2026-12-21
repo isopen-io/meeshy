@@ -52,6 +52,8 @@ class DeclineCallReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(callId.hashCode())
         ringStore.remember(callId, System.currentTimeMillis())
+        // #25299 : la relecture des appels en cours, à la reconnexion, ne doit pas resonner ce refus — socket froide ou non.
+        signalManager.noteDeclined(callId)
 
         if (socketManager.isConnected) {
             signalManager.emitEnd(callId, reason = REASON_REJECTED)

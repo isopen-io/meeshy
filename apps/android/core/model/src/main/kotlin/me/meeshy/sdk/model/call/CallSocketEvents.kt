@@ -51,7 +51,13 @@ data class CallInitiatedPayload(
      * Absent d'une passerelle antérieure : l'appelé les obtient à l'ACK de `call:join`, comme avant.
      */
     val iceServers: JsonElement? = null,
+    /** #8433 — présent sur la copie remise à une personne INVITÉE dans un appel en cours ; absent d'une sonnerie ordinaire ou d'une relecture. */
+    val invitedBy: CallInviterInfo? = null,
 )
+
+/** Qui invite dans un appel en cours : seul l'identifiant compte ici, tout le reste est toléré absent. */
+@Serializable
+data class CallInviterInfo(val userId: String? = null)
 
 @Serializable
 data class CallInitiatorInfo(

@@ -36,6 +36,11 @@ data class WaitingCall(
     val groupTitle: String? = null,
     /** Les relais que la sonnerie a servis à l'appelé (écartés : identifiants > 1 024 caractères) ; vide d'une passerelle antérieure. */
     val iceServers: List<SocketIceServer> = emptyList(),
+    /**
+     * Une INVITATION explicite dans un appel en cours (`invitedBy`) : un geste neuf de quelqu'un, qui resonne même un appel
+     * déjà refusé ([DeclinedCallMemory]). Faux d'une sonnerie ordinaire ou d'une relecture `call:check-active`.
+     */
+    val isInvitation: Boolean = false,
 ) {
     companion object {
         /**
@@ -59,6 +64,7 @@ data class WaitingCall(
                 isGroupConversation = isGroupConversation,
                 groupTitle = GroupCallEvidence.declaredGroupTitle(payload.conversationTitle, isGroupConversation),
                 iceServers = CallTurnCredentialsLaw.fromRing(payload.iceServers),
+                isInvitation = !payload.invitedBy?.userId.isNullOrBlank(),
             )
         }
 
