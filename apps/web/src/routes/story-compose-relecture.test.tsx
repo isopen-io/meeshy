@@ -124,3 +124,27 @@ describe('poser un son se voit', () => {
     expect(soundDoorBadge(el)?.textContent).toBe('');
   });
 });
+
+describe('le carrousel d’effets monte comme les plaques et répond au doigt', () => {
+  const seededImage = () => {
+    const drafts = createStudioDraftStore(null);
+    drafts.set(VIEWER_ID, onePageSnapshot({ texts: [], visibility: 'FRIENDS', background: { postMediaId: 'pm-bg', fileUrl: '2026/09/u/bg.jpg', mediaType: 'image', aspectRatio: 9 / 16 } }));
+    return harness({ drafts });
+  };
+
+  test('la plaque monte, son ✕ est un bouton du kit, chaque vignette s’enfonce à l’appui', async () => {
+    const el = mount(seededImage().deps, 'POST');
+    await flush(() => el.querySelector('[data-story-option="effect:visual"]') !== null);
+    click(el.querySelector('[data-story-option="effect:visual"]'));
+    await flush(() => el.querySelector('[data-story-effect-carousel="visual"]') !== null);
+    expect(classes(el.querySelector('[data-story-effect-carousel]'))).toContain('studio-plaque-rise');
+    const close = el.querySelector('[data-story-effect-close]');
+    expect(close?.classList.contains('kit-btn') === true || close?.querySelector('.kit-btn') !== null).toBe(true);
+    expect(classes(close)).toContain('btn-press');
+    const tiles = [...el.querySelectorAll('[data-story-visual-effects] [data-story-option]')];
+    expect(tiles.length).toBeGreaterThan(1);
+    for (const tile of tiles) expect(classes(tile)).toContain('btn-press');
+    click(close);
+    expect(el.querySelector('[data-story-effect-carousel]')).toBeNull();
+  });
+});
