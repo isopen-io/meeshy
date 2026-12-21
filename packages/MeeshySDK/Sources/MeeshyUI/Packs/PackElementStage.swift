@@ -117,7 +117,7 @@ struct PackElementStage: View {
                 .clipShape(RoundedRectangle(cornerRadius: compact ? MeeshyRadius.sm : MeeshyRadius.md))
             if !compact {
                 MeeshyAvatar(name: wearer.name, context: .custom(avatar), accentColor: wearer.accentHex, avatarURL: wearer.avatarURL)
-                    .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 3))
+                    .avatarCutout(Color(uiColor: .systemBackground), width: 1.5)
                     .offset(y: -bite)
                     .padding(.bottom, -bite)
                 Text(wearer.name)

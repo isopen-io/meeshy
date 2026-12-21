@@ -622,7 +622,7 @@ public struct ConversationScrollControlsView: View {
             accentColor: accentColor,
             avatarURL: face.avatarURL
         )
-        .overlay(Circle().strokeBorder(Color(hex: accentColor), lineWidth: MeeshyBorder.emphasis))
+        .avatarCutout(Color(hex: accentColor), width: MeeshyBorder.emphasis)
         .offset(x: offsetX)
     }
 

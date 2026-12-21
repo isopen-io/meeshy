@@ -75,6 +75,7 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
+import me.meeshy.ui.component.avatar.avatarCutout
 
 /** L'empreinte de l'avatar de la communauté, qui mord sur sa bannière de la morsure de la loi. */
 private val SettingsAvatar = 80.dp
@@ -187,7 +188,7 @@ fun CommunitySettingsScreen(
                                 MeeshyAvatar(
                                     name = fields.name, size = SettingsAvatar, containerColor = accent,
                                     imageUrl = fields.avatarUrl.ifEmpty { null },
-                                    modifier = Modifier.border(4.dp, tokens.backgroundPrimary, CircleShape),
+                                    modifier = Modifier.avatarCutout(2.dp, tokens.backgroundPrimary),
                                 )
                                 Box(
                                     Modifier.align(Alignment.BottomEnd).size(48.dp).offset(x = 8.dp, y = 8.dp)

@@ -44,6 +44,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.sdk.model.appearance.AvatarRingDesign
 import me.meeshy.ui.profile.ProfileAvatar as SocialProfileAvatar
+import androidx.compose.material3.ripple
 
 /** Le voile sombre à 40 % posé sur l'image pendant son envoi (iOS `Color.black.opacity(0.4)`). */
 private val UploadVeil = MeeshyMediaChromeColors.MediaBackdrop.copy(alpha = 0.4f)
@@ -223,9 +224,13 @@ private fun OwnProfileEditableAvatar(
             name = user.effectiveDisplayName,
             size = size,
             imageUrl = user.avatar,
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(enabled = canPick, role = Role.Button, onClick = onPick),
+            modifier = Modifier.clickable(
+                interactionSource = null,
+                indication = ripple(bounded = false, radius = size / 2),
+                enabled = canPick,
+                role = Role.Button,
+                onClick = onPick,
+            ),
         )
         if (isUploading) {
             Box(

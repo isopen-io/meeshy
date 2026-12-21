@@ -133,7 +133,7 @@ fun ConversationListScreen(
                 communityCount = searchCommunityCount,
                 syncPill = searchSyncPill,
                 communitiesBand = searchCommunitiesBand,
-            ) {
+            ) { panel ->
                 ConversationSearchBar(
                     query = state.searchText,
                     onQueryChange = viewModel::setSearch,
@@ -145,6 +145,7 @@ fun ConversationListScreen(
                     },
                     onDashboard = onDashboard,
                     onGlobalSearch = onGlobalSearch,
+                    panel = panel,
                 )
             }
         },
