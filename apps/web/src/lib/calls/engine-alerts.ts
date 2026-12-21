@@ -40,14 +40,11 @@ export function createEngineAlerts(ctx: EngineAlertsDeps): EngineAlerts {
     const note = alert.capture === null ? null : { id: `capture:${alert.userId}:${alert.capture}:${at}`, kind: alert.capture, userId: alert.userId, name: null, at };
     update((current) => (note === null ? patchMember(current, alert.userId, alert.patch) : withJournalNote(patchMember(current, alert.userId, alert.patch), note)));
     const timer = `${alert.userId}:${Object.keys(alert.reset).join()}`;
-    if (alert.recording !== null) {
-      if (alert.recording) session.recordingPeers.add(alert.userId);
-      else session.recordingPeers.delete(alert.userId);
-      stop(session.alertTimers.get(timer));
-      session.alertTimers.delete(timer);
-    }
-    if (alert.clearAfterMs === null || session.recordingPeers.has(alert.userId)) return;
+    if (alert.recording === true) session.recordingPeers.add(alert.userId);
+    if (alert.recording === false) session.recordingPeers.delete(alert.userId);
     stop(session.alertTimers.get(timer));
+    session.alertTimers.delete(timer);
+    if (alert.clearAfterMs === null || (alert.reset.capturing !== undefined && session.recordingPeers.has(alert.userId))) return;
     session.alertTimers.set(
       timer,
       ctx.schedule(() => {

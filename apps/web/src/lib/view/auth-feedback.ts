@@ -247,7 +247,9 @@ function fieldMessage(field: SignupField, failure: ApiFailure, language: Interfa
 export type LoginFeedback = { readonly message: string };
 
 /**
- * Quatre textes DISTINCTS, composés — jamais `failure.error` brut : sur la
+ * Trois textes DISTINCTS, composés — jamais `failure.error` brut. Un 423
+ * se dit comme un 429 : un texte de verrou confirmerait qu'un compte existe
+ * (#25365, #25369). Sur la
  * passerelle réelle, ce champ porte un nom de classe humanisé pour un 423
  * (`typedErrorResponse`, « User Locked Error ») ou un jeton machine pour un
  * 429 (`RATE_LIMIT_EXCEEDED`, `rate-limiter.ts:307`), jamais une phrase
@@ -262,10 +264,7 @@ export type LoginFeedback = { readonly message: string };
  */
 export function placeLoginFailure(failure: ApiFailure, language: InterfaceLanguage): LoginFeedback {
   if (failure.status === 0) return { message: translate(language, 'login.error.offline') };
-  if (failure.code === 'USER_LOCKED' || failure.status === 423) {
-    return { message: translate(language, 'login.error.locked') };
-  }
-  if (failure.status === 429) {
+  if (failure.code === 'USER_LOCKED' || failure.status === 423 || failure.status === 429) {
     return { message: translate(language, 'login.error.rateLimited') };
   }
   if (failure.code === 'INVALID_CREDENTIALS' || failure.status === 401) {

@@ -11,6 +11,7 @@ import { PASSWORD_MIN } from '@/lib/signup-form';
 import { isReferralCodeShaped, normalizeReferralCode, referralCodeFromLocation } from '@/lib/view/referral-code';
 import { forgetReferralInviter, recallReferralInviter, rememberReferralInviter } from '@/lib/view/referral-inviter';
 import { recallReferralCode, rememberReferralCode } from '@/lib/view/referral-memory';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 
 /**
  * CE QUE L'INSCRIPTION PORTE EN PLUS DE L'IDENTITÉ — le mot de passe
@@ -107,6 +108,7 @@ export function useSignupReferral(deps: SignupReferralDeps) {
     return recallReferralCode();
   });
   const [isOpen, setOpen] = useState(() => code !== '');
+  const [openedByGesture, setOpenedByGesture] = useState(false);
   const [status, setStatus] = useState<ReferralStatus>({ kind: 'idle' });
   /** LE CADRE « QUI M'INVITE » (#10559) : la mémoire d'abord, le squelette
    * seulement sans elle ; un silence du réseau ne retire pas ce qu'on savait. */
@@ -150,9 +152,13 @@ export function useSignupReferral(deps: SignupReferralDeps) {
   return {
     code,
     isOpen,
+    openedByGesture,
     status,
     hero,
-    open: () => setOpen(true),
+    open: () => {
+      setOpen(true);
+      setOpenedByGesture(true);
+    },
     type: (value: string) => {
       setCode(value);
       setStatus({ kind: 'idle' });
@@ -188,7 +194,7 @@ export function SignupReferralBlock({
         type="button"
         data-signup-referral-toggle
         onClick={referral.open}
-        className={`inline-flex items-center justify-self-start text-caption font-semibold ${INDIGO_LINK}`}
+        className={`btn-press inline-flex items-center justify-self-start text-caption font-semibold ${INDIGO_LINK}`}
         style={{ minHeight: 44 }}
       >
         {translate(language, 'signup.referral.toggle')}
@@ -196,8 +202,9 @@ export function SignupReferralBlock({
     );
   }
   const { status } = referral;
+  const inviterShown = status.kind === 'valid' && referral.hero.kind === 'shown';
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-1" {...(referral.openedByGesture ? layerMotion(false, INFORM_FADE) : {})}>
       <Field id="signup-referral" label={translate(language, 'signup.referral.label')} tint={INDIGO_TINT} focused={focused} valid={status.kind === 'valid'}>
         {({ id, describedBy }) => (
           <input
@@ -227,13 +234,15 @@ export function SignupReferralBlock({
         className="text-caption"
         style={{ color: status.kind === 'valid' ? 'var(--color-success)' : 'var(--color-ios-ink-2)' }}
       >
-        {status.kind === 'valid'
-          ? translate(language, 'signup.referral.valid', { inviter: status.inviter })
-          : status.kind === 'invalid'
-            ? translate(language, 'signup.referral.invalid')
-            : status.kind === 'checking'
-              ? translate(language, 'signup.referral.checking')
-              : null}
+        {inviterShown
+          ? null
+          : status.kind === 'valid'
+            ? translate(language, 'signup.referral.valid', { inviter: status.inviter })
+            : status.kind === 'invalid'
+              ? translate(language, 'signup.referral.invalid')
+              : status.kind === 'checking'
+                ? translate(language, 'signup.referral.checking')
+                : null}
       </p>
     </div>
   );

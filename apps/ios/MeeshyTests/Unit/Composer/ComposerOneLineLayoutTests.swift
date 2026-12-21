@@ -23,7 +23,7 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertEqual(rest.wand, .field)
         XCTAssertEqual(rest.mention, .field)
         XCTAssertTrue(rest.aboveAdd.isEmpty, "A1 : une seule ligne, rien au-dessus de (+).")
-        XCTAssertFalse(rest.stickerOnRight)
+        XCTAssertTrue(rest.stickerOnRight, "#25386 : (+) à gauche, le sticker à droite, dès le repos.")
     }
 
     func test_placement_withoutFocus_fieldEndsWithThePhotoIcon() {
@@ -175,7 +175,9 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     func test_offersSticker_suggestedWordOrLongText() {
         XCTAssertTrue(Law.offersSticker(suggested: true, placement: place()), "C1 : un mot appelle un emoji.")
         XCTAssertTrue(Law.offersSticker(suggested: false, placement: place(stage: .long)), "C1 : palier B2.")
-        XCTAssertFalse(Law.offersSticker(suggested: false, placement: place()))
+        var noEmoji = Law.Offer.everything
+        noEmoji.emoji = false
+        XCTAssertFalse(Law.offersSticker(suggested: false, placement: place(offer: noEmoji)), "sans emoji servi, pas de sticker")
     }
 
     func test_sendVisible_yieldsTheStickerPlaceWithoutKeyboard() {
@@ -391,6 +393,52 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     @MainActor func test_stickerDoor_holdOpensTheLargeEmojiPanel() {
         let opened = ComposerDrawerSelection.emojis(keeping: ComposerDrawerSelection())
         XCTAssertEqual(opened.tab, .emoji, "C3, F2 : le panneau d'emojis en grand")
+    }
+
+    // MARK: - #25386 — petite au repos, une plaque au focus
+
+    private typealias Rest = ComposerRestLaw
+
+    func test_rest_nothingEngaged_theBarRests() {
+        XCTAssertTrue(Rest.isAtRest(.init()))
+    }
+
+    func test_rest_anythingEngaged_theBarIsOnePlate() {
+        let engaged: [Rest.Context] = [.init(engaged: true), .init(hasContent: true), .init(recording: true),
+                                       .init(panelOpen: true), .init(accompanied: true), .init(bandOpen: true)]
+        for context in engaged {
+            XCTAssertFalse(Rest.isAtRest(context), "\(context)")
+        }
+    }
+
+    func test_plateWidth_atRest_theFieldTakesAtMostHalfTheWidth() {
+        for available in [320, 375, 390, 430, 744] as [CGFloat] {
+            let field = Rest.plateWidth(available: available, atRest: true) - Rest.sideControls
+            XCTAssertLessThanOrEqual(field / available, 0.5, "\(available)")
+            XCTAssertGreaterThan(field, 0)
+        }
+    }
+
+    func test_plateWidth_focused_takesTheWholeWidth() {
+        XCTAssertEqual(Rest.plateWidth(available: 390, atRest: false), .infinity)
+    }
+
+    func test_plateWidth_unmeasured_neverCollapses() {
+        XCTAssertEqual(Rest.plateWidth(available: 0, atRest: true), .infinity)
+    }
+
+    func test_plateWidth_neverExceedsTheOfferedWidth() {
+        XCTAssertLessThanOrEqual(Rest.plateWidth(available: 100, atRest: true), 100)
+    }
+
+    /// La barre lit la loi : la plaque s'efface au repos, et le sticker est un bouton rond de verre comme (+).
+    func test_bar_readsTheRestLaw_andTheStickerFloatsAsAGlassDisc() throws {
+        XCTAssertTrue(try source("UniversalComposerBar+Layout.swift").contains("ComposerRestPlate(atRest: restsCompact"))
+        XCTAssertTrue(try source("UniversalComposerBar+OneLine.swift").contains("var restsCompact: Bool { ComposerRestLaw.isAtRest("))
+        let trailing = try source("ComposerSendButton.swift")
+        XCTAssertTrue(trailing.contains("ComposerStickerDisc(symbol:"))
+        XCTAssertTrue(trailing.contains(".meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)"))
+        XCTAssertTrue(trailing.contains("MeeshyControlSize.tapTarget"), "la cible reste de 44 pt")
     }
 
     private func source(_ name: String) throws -> String {

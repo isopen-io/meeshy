@@ -46,7 +46,7 @@ struct LocationKnownPinView: View, Equatable {
                 MeeshyAvatar(name: pin.name, context: .custom(Self.avatarSize),
                              accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL, ring: pin.ring)
                     .padding(3)
-                    .overlay(Circle().strokeBorder(MeeshyColors.indigo500,
+                    .background(Circle().strokeBorder(MeeshyColors.indigo500,
                                                    style: StrokeStyle(lineWidth: 2, dash: [4, 3])))
                 Image(systemName: "clock.fill")
                     .font(.caption2.weight(.bold))

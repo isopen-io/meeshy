@@ -226,9 +226,13 @@ function StoryTile({
             `<img src="">`. */}
         {/* LA PRÉSENCE DE L'AUTEUR (#10944) — sauf sous une humeur : les deux
             se disputent le même coin, et l'humeur masque la présence
-            (`Avatar.mood`). */}
+            (`Avatar.mood`). L'humeur se peint ici, sur l'anneau : l'avatar ne
+            la double pas, mais garde le cercle et la batterie de son auteur
+            (#25388). */}
         <PeerAvatar
           presenceKey={group.moodEmoji ? undefined : storyAuthorPresenceKey(group)}
+          personKey={storyAuthorPresenceKey(group)}
+          withMood={false}
           ringRef={servedRingOf(group.author)}
           initials={initialsOf(label)}
           color={'var(--color-ios-brand)'}

@@ -2,7 +2,10 @@ import { describe, expect, test } from 'bun:test';
 
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { peerAlert, QUALITY_ALERT_TTL_MS, SCREENSHOT_ALERT_TTL_MS } from './call-peer-alerts';
+import type { CallPeerReconnectedEvent, CallPeerReconnectingEvent } from '@meeshy/shared/types/video-call';
+import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
+
+import { peerAlert, PEER_RECONNECTING_GRACE_MS, QUALITY_ALERT_TTL_MS, SCREENSHOT_ALERT_TTL_MS } from './call-peer-alerts';
 
 const ids = new Map([['p-nadia', 'u-nadia']]);
 const resolve = (userId: string | null, participantId: string | null): string | null => userId ?? (participantId === null ? null : (ids.get(participantId) ?? null));
@@ -49,5 +52,35 @@ describe('les alertes d’un pair pendant l’appel (#8047)', () => {
     expect(peerAlert(SERVER_EVENTS.CALL_QUALITY_ALERT, { callId: 'c1', userId: 'u-nadia', metric: 'volume' }, resolve)).toBeNull();
     expect(peerAlert(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'c1', userId: 'u-nadia', isCapturing: 'oui' }, resolve)).toBeNull();
     expect(peerAlert(SERVER_EVENTS.CALL_ENDED, { callId: 'c1', userId: 'u-nadia' }, resolve)).toBeNull();
+  });
+});
+
+/* Les charges ci-dessous ont la forme de `relayPeerReconnecting` / `relayPeerReconnected` (`services/gateway/src/socketio/call-peer-reconnection.ts`) : `userId` est la socket authentifiée, `participantId` est `CallParticipant.participantId` (la clé vers `Participant.id`, rendue par `resolveActiveCallParticipantId`) — PAS la ligne `CallParticipant` que `call:participant-joined` / `call:participant-left` portent, et que la carte `ids` tient. */
+const reconnecting: CallPeerReconnectingEvent = { callId: 'c1', participantId: 'participant-nadia', userId: 'u-nadia', attempt: 2 };
+const reconnected: CallPeerReconnectedEvent = { callId: 'c1', participantId: 'participant-nadia', userId: 'u-nadia' };
+
+describe('l’autre se reconnecte (#25359, #24471)', () => {
+  test('la grâce écrite ici est celle de la loi partagée', () => {
+    expect(PEER_RECONNECTING_GRACE_MS).toBe(CALL_REJOIN_GRACE_MS);
+  });
+
+  test('`call:peer-reconnecting` marque le pair, pour la durée de la grâce de rejointe', () => {
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, reconnecting, resolve)).toEqual({ callId: 'c1', userId: 'u-nadia', patch: { peerReconnecting: true }, clearAfterMs: PEER_RECONNECTING_GRACE_MS, reset: { peerReconnecting: false }, capture: null, recording: null });
+  });
+
+  test('`call:peer-reconnected` lève la marque, sans minuterie', () => {
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTED, reconnected, resolve)).toEqual({ callId: 'c1', userId: 'u-nadia', patch: { peerReconnecting: false }, clearAfterMs: null, reset: { peerReconnecting: false }, capture: null, recording: null });
+  });
+
+  test('le pair se retrouve par son `userId`, JAMAIS par `participantId` : les deux espaces d’identité ne se comparent pas', () => {
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { ...reconnecting, participantId: 'p-nadia', userId: 'u-karim' }, resolve)?.userId).toBe('u-karim');
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'c1', participantId: 'p-nadia', attempt: 1 }, resolve)).toBeNull();
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTED, { callId: 'c1', participantId: 'p-nadia' }, resolve)).toBeNull();
+  });
+
+  test('une charge sans appel ni identité ne marque personne', () => {
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { participantId: 'participant-nadia', userId: 'u-nadia' }, resolve)).toBeNull();
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'c1' }, resolve)).toBeNull();
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTED, 'x', resolve)).toBeNull();
   });
 });

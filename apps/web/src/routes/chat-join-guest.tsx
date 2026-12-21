@@ -1,6 +1,9 @@
+import type { CSSProperties } from 'react';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
+import { AuthRefusal } from '@/components/auth-chrome';
 import { Field } from '@/components/field';
+import { layerMotion } from '@/lib/view/layer-presence';
 import type { GuestDraft, GuestField, GuestTerms } from '@/lib/api/link-join';
 import { translateInvite } from '@/lib/i18n-invite-catalog';
 import { PendingLabel } from '@/routes/link-page-parts';
@@ -119,9 +122,7 @@ export function GuestForm({
           passerelle n'a rattaché à rien. Au-dessus du formulaire, jamais sous
           un champ deviné. */}
       {refusedField === null && refusalMessage !== null ? (
-        <p role="alert" className="text-caption" style={{ color: 'var(--color-error)' }}>
-          {refusalMessage}
-        </p>
+        <AuthRefusal className="text-caption">{refusalMessage}</AuthRefusal>
       ) : null}
 
       <div className="flex gap-3">
@@ -296,7 +297,7 @@ export function GuestSubmit({
         <PendingLabel pending={busy}>{translateInvite(language, busy ? 'invite.join.joining' : 'invite.guest.continue')}</PendingLabel>
       </button>
       {online ? null : (
-        <p className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+        <p role="status" className="text-center text-caption" {...layerMotion(false, { '--layer-shift': '0 -6px', color: 'var(--color-ios-ink-2)' } as CSSProperties)}>
           {translateInvite(language, 'invite.join.offline')}
         </p>
       )}

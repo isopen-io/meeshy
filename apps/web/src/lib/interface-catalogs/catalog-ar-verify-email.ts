@@ -6,7 +6,6 @@
  * (#8034, contrat #8033).
  */
 const arVerifyEmail = {
-  'verifyEmail.backToLogin': 'العودة إلى تسجيل الدخول',
   'verifyEmail.verified': 'تم التحقق من البريد الإلكتروني!',
   'verifyEmail.code.label': 'رمز التحقق',
   'verifyEmail.submit': 'تحقق',

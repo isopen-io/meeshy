@@ -3,9 +3,10 @@ import { useId, useRef, useState } from 'react';
 import { translateOnboarding } from '@/lib/i18n-onboarding-catalog';
 import { birthDateBounds, birthDateVerdict } from '@/lib/onboarding/age';
 
-import { CardFrame, type CardHost } from './onboarding-cards';
+import { CardFrame, NOTE_SHIFT, type CardHost } from './onboarding-cards';
 import { PrimaryButton, SecondaryButton } from './onboarding-visuals';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
+import { layerMotion } from '@/lib/view/layer-presence';
 
 /**
  * **LA CARTE DE L'ÂGE** (#9928) — facultative : « Passer » enregistre l'étape
@@ -115,7 +116,7 @@ export function AgeCard({
         />
       </div>
       {error === null ? null : (
-        <p id={errorId} role="alert" className="onb-error" data-onb-age-error={error}>
+        <p id={errorId} role="alert" className="onb-error" data-onb-age-error={error} {...layerMotion(false, NOTE_SHIFT)}>
           {translateOnboarding(lang, ERROR_KEY[error])}
         </p>
       )}
