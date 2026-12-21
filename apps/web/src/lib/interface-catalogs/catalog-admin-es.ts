@@ -147,6 +147,7 @@ const es = {
   'admin.shell.fold': 'Plegar el menú',
   'admin.shell.unfold': 'Desplegar el menú',
   'admin.shell.open': 'Abrir el menú',
+  'admin.shell.backTo': 'Volver a {label}',
   'admin.shell.close': 'Cerrar el menú',
   'admin.shell.backToApp': 'Volver a la aplicación',
   'admin.list.all': 'Todos',

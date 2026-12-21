@@ -147,6 +147,7 @@ const pt = {
   'admin.shell.fold': 'Recolher o menu',
   'admin.shell.unfold': 'Expandir o menu',
   'admin.shell.open': 'Abrir o menu',
+  'admin.shell.backTo': 'Voltar para {label}',
   'admin.shell.close': 'Fechar o menu',
   'admin.shell.backToApp': 'Voltar ao aplicativo',
   'admin.list.all': 'Todos',

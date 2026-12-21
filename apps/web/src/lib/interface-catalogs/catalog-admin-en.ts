@@ -147,6 +147,7 @@ const en = {
   'admin.shell.fold': 'Collapse menu',
   'admin.shell.unfold': 'Expand menu',
   'admin.shell.open': 'Open menu',
+  'admin.shell.backTo': 'Back to {label}',
   'admin.shell.close': 'Close menu',
   'admin.shell.backToApp': 'Back to the app',
   'admin.list.all': 'All',

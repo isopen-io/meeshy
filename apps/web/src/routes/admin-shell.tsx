@@ -298,6 +298,11 @@ function useAdminMenu() {
  */
 export type AdminHeading = 'header' | 'content';
 
+function backNameOf(language: AdminLanguage, label: string): string {
+  const app = translateAdmin(language, 'admin.shell.backToApp');
+  return label === app ? app : translateAdmin(language, 'admin.shell.backTo', { label });
+}
+
 export function AdminHeader({
   language,
   title,
@@ -330,7 +335,7 @@ export function AdminHeader({
   return (
     <header
       data-admin-header
-      className={`flex shrink-0 items-center gap-1 px-2 md:px-6 ${barreSurTelephoneSeule}`.trim()}
+      className={`flex shrink-0 items-center gap-2 px-2 md:px-6 ${barreSurTelephoneSeule}`.trim()}
       style={{ height: ADMIN_HEADER_HEIGHT, borderBottom: `1px solid ${EDGE}` }}
     >
       {onMenu === undefined ? null : (
@@ -347,25 +352,40 @@ export function AdminHeader({
           </ChromeActionDisc>
         </button>
       )}
-      <Link
-        to={back}
-        aria-label={translate(language, 'pending.back')}
-        data-admin-back
-        className={`${CHROME_ACTION_HIT_CLASS} ${retourSurTelephoneSeul} focus-visible:outline-2 focus-visible:outline-offset-2`}
-        style={{ color: BRAND, outlineColor: BRAND }}
-      >
-        <ChromeActionDisc>
-          <Glyph name="caretLeft" size={16} />
-        </ChromeActionDisc>
-      </Link>
       {titreDansLeContenu ? (
-        <span data-admin-back-label className={`min-w-0 flex-1 truncate text-body font-semibold ${retourSurTelephoneSeul}`} style={{ color: BRAND }}>
-          {backLabel ?? title}
-        </span>
+        <Link
+          to={back}
+          aria-label={backNameOf(language, backLabel ?? title)}
+          data-admin-back
+          className={`chrome-action relative flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-chip ${retourSurTelephoneSeul} focus-visible:outline-2 focus-visible:outline-offset-2`}
+          style={{ color: BRAND, outlineColor: BRAND }}
+        >
+          <span className="grid size-11 shrink-0 place-items-center">
+            <ChromeActionDisc>
+              <Glyph name="caretLeft" size={16} />
+            </ChromeActionDisc>
+          </span>
+          <span data-admin-back-label className={`min-w-0 flex-1 truncate text-body font-semibold ${retourSurTelephoneSeul}`}>
+            {backLabel ?? title}
+          </span>
+        </Link>
       ) : (
-        <h1 className="min-w-0 flex-1 truncate text-center text-body font-semibold md:text-start md:text-title" style={{ color: INK }}>
-          {title}
-        </h1>
+        <>
+          <Link
+            to={back}
+            aria-label={translate(language, 'pending.back')}
+            data-admin-back
+            className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+            style={{ color: BRAND, outlineColor: BRAND }}
+          >
+            <ChromeActionDisc>
+              <Glyph name="caretLeft" size={16} />
+            </ChromeActionDisc>
+          </Link>
+          <h1 className="min-w-0 flex-1 truncate text-center text-body font-semibold md:text-start md:text-title" style={{ color: INK }}>
+            {title}
+          </h1>
+        </>
       )}
       {actions === undefined ? (
         titreDansLeContenu ? null : <span aria-hidden="true" className="block shrink-0 md:hidden" style={{ width: 44 }} />
