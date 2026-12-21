@@ -30,7 +30,9 @@ afterAll(async () => {
 afterEach(() => unmountAll());
 
 /* Le magasin des stories vues est un singleton du process : un autre fichier a pu y marquer « st-1 ». */
+const viewedAvant = storyViewedStore.getState().ids;
 beforeEach(() => storyViewedStore.setState({ ids: new Set<string>() }));
+afterAll(() => storyViewedStore.setState({ ids: viewedAvant }));
 
 const story = (id: string, authorId: string): StoryTrayPost => ({ id, type: 'STORY', createdAt: '2026-12-21T10:00:00Z', author: { id: authorId, username: authorId } });
 
