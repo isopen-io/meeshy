@@ -9,6 +9,9 @@ import type { PhotoEnv } from '@/lib/game-photo/env';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { GameDetailHost } from '@/components/game-detail-sheet';
+import { succesDetail } from '@/lib/view/game-detail';
+
 import { SuccesBody } from './progression-succes';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -44,21 +47,46 @@ describe('les succès proposent la carte', () => {
   const unlocked = progress.achievements.filter((a) => a.unlocked);
   const locked = progress.achievements.filter((a) => !a.unlocked);
 
-  test('un bouton par succès obtenu, aucun sur un succès verrouillé', async () => {
-    const host = await mount(<SuccesBody progress={progress} env={env} />);
+  const rowOf = (host: HTMLElement, key: string): HTMLElement | null =>
+    [...host.querySelectorAll<HTMLElement>('li')].find((row) => row.textContent?.includes(succesDetail(progress.achievements.find((a) => a.key === key) ?? progress.achievements[0]!).name))?.querySelector<HTMLElement>('button') ?? null;
+  const tree = () => (
+    <>
+      <SuccesBody progress={progress} env={env} />
+      <GameDetailHost progress={progress} />
+    </>
+  );
+
+  test('la liste ne porte AUCUN bouton photo : un geste par ligne (#25400)', async () => {
+    const host = await mount(tree());
     await settle();
-    expect(host.querySelectorAll('[data-achievement-photo]')).toHaveLength(unlocked.length);
-    for (const achievement of locked) expect(host.querySelector(`[data-achievement-photo="${achievement.key}"]`)).toBeNull();
+    expect(host.querySelectorAll('[data-achievement-photo]')).toHaveLength(0);
     expect(ENGAGEMENT_ACHIEVEMENT_KEYS.length).toBe(progress.achievements.length);
   });
 
-  test('toucher le bouton ouvre le déroulé sur ce succès, et le fermer le rend', async () => {
+  test('la fiche d’un succès obtenu propose la photo ; celle d’un succès verrouillé, non', async () => {
+    const first = unlocked[0];
+    const closed = locked[0];
+    if (first === undefined || closed === undefined) throw new Error('un succès obtenu et un verrouillé attendus');
+    const host = await mount(tree());
+    await settle();
+    await click(rowOf(host, first.key));
+    expect(document.querySelector('dialog[data-game-detail] [data-detail-action]')).not.toBeNull();
+    await click(document.querySelector('dialog[data-game-detail] button[data-sheet-close]'));
+    await settle();
+    await click(rowOf(host, closed.key));
+    expect(document.querySelector('dialog[data-game-detail]')).not.toBeNull();
+    expect(document.querySelector('dialog[data-game-detail] [data-detail-action]')).toBeNull();
+  });
+
+  test('toucher la photo dans la fiche ouvre le déroulé sur ce succès, et le fermer le rend', async () => {
     const first = unlocked[0];
     if (first === undefined) throw new Error('un succès obtenu attendu');
-    const host = await mount(<SuccesBody progress={progress} env={env} />);
+    const host = await mount(tree());
     await settle();
-    await click(host.querySelector(`[data-achievement-photo="${first.key}"]`));
+    await click(rowOf(host, first.key));
+    await click(document.querySelector('dialog[data-game-detail] [data-detail-action]'));
     await settle();
+    expect(document.querySelector('dialog[data-game-detail]')).toBeNull();
     const dialog = host.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain('Haut fait accompli');

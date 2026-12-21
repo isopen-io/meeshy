@@ -18,6 +18,7 @@ import { Link } from '@/routes/route-table';
 
 import { GAME_BRAND, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM } from './game-surface';
 import { PRESS } from './game-touch';
+import { MeeshyButton } from './kit/meeshy-button';
 
 import '@/styles/game.css';
 
@@ -178,6 +179,19 @@ export function GameDetailSheet({
           >
             {gameText('game.badge.guide_link')}
           </Link>
+        )}
+        {detail.action === undefined ? null : (
+          <MeeshyButton
+            kind="primary"
+            width="fill"
+            size={44}
+            title={detail.action.label}
+            onPress={() => {
+              onClose();
+              detail.action?.run();
+            }}
+            data={{ 'data-detail-action': '' }}
+          />
         )}
         {concept === null || concept === fiche ? null : (
           <Link
