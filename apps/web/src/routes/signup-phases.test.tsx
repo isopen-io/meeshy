@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import SignupScreen from '@/routes/signup';
 import type { RegisterBody, RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
+import { accountVault } from '@/lib/api/device-accounts';
 import { sessionStore } from '@/lib/api/session';
 import { forgetPendingVerification, pendingVerificationFor } from '@/lib/pending-verification';
 import { emptySignupForm } from '@/lib/signup-form';
@@ -42,6 +43,7 @@ afterEach(() => {
   });
   container.remove();
   forgetPendingVerification();
+  accountVault.list().forEach((account) => accountVault.forget(account.user.id));
 });
 
 const EMAIL = 'ada.lovelace@meeshy.example';
@@ -98,7 +100,11 @@ async function click(el: HTMLElement, selector: string) {
 
 const has = (el: HTMLElement, selector: string) => el.querySelector(selector) !== null;
 const phase = (el: HTMLElement) => el.querySelector('[data-signup-phase]')?.getAttribute('data-signup-phase');
-const primary = (el: HTMLElement) => el.querySelector('[data-signup-primary]') as HTMLButtonElement;
+const primaryButton = (el: HTMLElement) => el.querySelector('[data-signup-primary]') as HTMLButtonElement;
+const primary = (el: HTMLElement) => {
+  const button = primaryButton(el);
+  return { textContent: button.textContent, disabled: button.disabled || button.getAttribute('aria-disabled') === 'true' };
+};
 const chip = (el: HTMLElement, name: 'identity' | 'language') => el.querySelector(`[data-signup-chip="${name}"]`) as HTMLButtonElement;
 const value = (el: HTMLElement, selector: string) => (el.querySelector(selector) as HTMLInputElement | null)?.value;
 const location = () => `${window.location.pathname}${window.location.search}`;
@@ -148,10 +154,20 @@ describe('phase 1 — le téléphone d’abord, en verre liquide', () => {
     expect(el.querySelector('h1')?.parentElement?.textContent).toBe('Créer votre compte');
   });
 
-  test('« Créer mon compte » est déjà là, inactif', () => {
+  test('« Créer mon compte » est déjà là, inactif à l’œil mais jamais sourd au doigt', () => {
     const { el } = mount();
     expect(primary(el).textContent).toBe('Créer mon compte');
     expect(primary(el).disabled).toBe(true);
+    expect(primaryButton(el).disabled).toBe(false);
+    expect(primaryButton(el).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  test('toucher « Créer mon compte » sans numéro dit le motif sous le champ et y rend la main', () => {
+    const { el } = mount();
+    act(() => primaryButton(el).click());
+    expect(el.querySelector('#signup-phone-error')?.textContent).toBe('Saisissez votre numéro de téléphone pour continuer.');
+    expect(document.activeElement?.id).toBe('signup-phone');
+    expect(primaryButton(el).getAttribute('aria-describedby')).toBe('signup-phone-error');
   });
 
   test('chaque frappe fait onduler le verre', () => {
@@ -330,6 +346,10 @@ describe('phase 3 — deux puces, pas une carte (#23998)', () => {
     await click(el, '[data-signup-chip="identity"]');
     type(el, '#signup-username', 'ada_l');
     await click(el, '[data-signup-chip="identity"]');
+    expect(el.querySelector('[data-signup-identity-editor]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
     expect(has(el, '#signup-username')).toBe(false);
     expect(chip(el, 'identity').textContent).toBe('@ada_l');
   });
@@ -545,7 +565,7 @@ describe('l’inscription ne dit rien deux fois', () => {
     const { el } = mount();
     toChips(el);
     const after = [...el.querySelectorAll('p')].filter(
-      (p) => (primary(el).compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && p.closest('[data-auth-site-footer]') === null,
+      (p) => (primaryButton(el).compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && p.closest('[data-auth-site-footer]') === null,
     );
     expect(after.map((p) => p.textContent)).toEqual(['En continuant, vous acceptez les conditions d’utilisation et la politique de confidentialité.']);
     expect(after[0]?.querySelector('a[href$="/terms"]')?.textContent).toBe('conditions d’utilisation');
@@ -558,5 +578,50 @@ describe('l’inscription ne dit rien deux fois', () => {
     expect(el.querySelector('a[data-signup-login]')?.textContent).toBe('J’ai déjà un compte');
     expect(has(el, '[data-signup-referral-toggle]')).toBe(true);
     expect(has(el, '#signup-referral')).toBe(false);
+  });
+});
+
+describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
+  test('les puces entrent en ressort, comme le barreau de l’adresse', () => {
+    const { el } = mount();
+    toChips(el);
+    expect(el.querySelector('[data-signup-chip="identity"]')?.closest('[data-rung-reveal]')).not.toBeNull();
+  });
+
+  test('l’éditeur d’identité entre en ressort et sort en fondu', async () => {
+    const { el } = mount();
+    toChips(el);
+    await click(el, '[data-signup-chip="identity"]');
+    const editor = el.querySelector<HTMLElement>('[data-signup-identity-editor]');
+    expect(editor?.className).toContain('signup-spring');
+    expect(editor?.hasAttribute('data-layer-motion')).toBe(true);
+  });
+
+  test('le bandeau de refus glisse depuis le haut', async () => {
+    const { el } = mount({ reply: { ok: false, status: 500, error: 'panne' } });
+    toChips(el);
+    await act(async () => {
+      primaryButton(el).click();
+      await Promise.resolve();
+    });
+    const banner = [...el.querySelectorAll<HTMLElement>('div[role="alert"]')].at(-1);
+    expect(banner?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(banner?.style.getPropertyValue('--layer-shift')).toBe('0 -6px');
+  });
+
+  test('« J’ai déjà un compte » répond au doigt', () => {
+    expect(mount().el.querySelector('[data-signup-login]')?.className).toContain('btn-press');
+  });
+
+  test('pendant l’envoi, le bouton tourne une roue du kit, jamais l’horloge de l’envoi en attente', async () => {
+    const { el } = mount({ reply: new Promise(() => undefined) as never });
+    toChips(el);
+    await act(async () => {
+      primaryButton(el).click();
+      await Promise.resolve();
+    });
+    expect(primaryButton(el).getAttribute('aria-busy')).toBe('true');
+    expect(primaryButton(el).querySelector('.kit-busy-glyph svg')).not.toBeNull();
+    expect(primaryButton(el).querySelector('.animate-pulse')).toBeNull();
   });
 });

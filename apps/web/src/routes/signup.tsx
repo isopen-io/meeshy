@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
+import { AuthSubmitButton } from '@/components/auth-chrome';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { AuthColumn } from '@/components/auth-column';
 import { AuthHeader } from '@/components/auth-header';
 import { AuthSiteFooter } from '@/components/auth-site-footer';
@@ -221,7 +223,11 @@ export default function SignupScreen({
 
   function handlePrimary(event?: FormEvent) {
     event?.preventDefault();
-    if (!ready || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!ready) {
+      refuseWithoutPhone();
+      return;
+    }
     void createAccount();
   }
 
@@ -314,6 +320,7 @@ export default function SignupScreen({
       feedback.fieldErrors.password !== undefined ||
       feedback.usernameSuggestions.length > 0,
   });
+  const identityEditor = useLayerPresence(isEditingIdentity || null);
 
   if (signInLinkEmail !== null) {
     return (
@@ -409,8 +416,7 @@ export default function SignupScreen({
 
             {/* PHASE 3 — DEUX PUCES (#23998) : ce que le compte sera, et la
                 zone qui ne se déplie que pour le changer. */}
-            {progress.identityShown ? (
-              <>
+            <RungReveal shown={progress.identityShown}>
                 <SignupChips
                   language={interfaceLanguage}
                   username={effectiveUsername(form)}
@@ -420,8 +426,8 @@ export default function SignupScreen({
                   onChooseLanguage={() => setShowingLanguageSheet(true)}
                 />
 
-                {isEditingIdentity ? (
-                  <div id={SIGNUP_IDENTITY_EDITOR_ID} className="grid gap-4" data-signup-identity-editor>
+                {identityEditor.value !== null ? (
+                  <div id={SIGNUP_IDENTITY_EDITOR_ID} className="grid gap-4 signup-spring" data-signup-identity-editor {...layerMotion(identityEditor.leaving, INFORM_FADE)}>
                     <DerivedIdentity
                       language={interfaceLanguage}
                       framed={false}
@@ -458,8 +464,7 @@ export default function SignupScreen({
                   onFocus={() => setFocused('referral')}
                   onBlur={() => setFocused(null)}
                 />
-              </>
-            ) : null}
+            </RungReveal>
           </div>
         </form>
 
@@ -477,7 +482,7 @@ export default function SignupScreen({
             <div
               role="alert"
               className="flex items-start gap-2 rounded-field-ios p-3"
-              style={{ backgroundColor: 'color-mix(in srgb, var(--ios-error) 12%, transparent)' }}
+              {...layerMotion(false, { '--layer-shift': '0 -6px', backgroundColor: 'color-mix(in srgb, var(--ios-error) 12%, transparent)' } as CSSProperties)}
             >
               <Glyph name="warningCircle" size={18} style={{ color: 'var(--ios-error)', flexShrink: 0 }} />
               <p className="text-caption" style={{ color: 'var(--ios-error)' }}>
@@ -490,21 +495,17 @@ export default function SignupScreen({
 
           {/* « CRÉER MON COMPTE » — le SEUL bouton (#23998) : présent dès
               l'ouverture, actif dès les puces. */}
-          <button
-            type="submit"
+          <AuthSubmitButton
             form="signup-form"
-            data-signup-primary="signup"
-            disabled={!ready || isSubmitting}
-            aria-busy={isSubmitting}
-            className="btn-press grid place-items-center rounded-field font-bold text-ios-on-brand transition-opacity"
-            style={{
-              minHeight: 52,
-              background: 'linear-gradient(90deg, var(--ios-indigo-500), var(--ios-indigo-700))',
-              opacity: !ready || isSubmitting ? 0.6 : 1,
-            }}
-          >
-            {translate(interfaceLanguage, isSubmitting ? 'signup.submit.busy' : 'signup.submit')}
-          </button>
+            marker={{ 'data-signup-primary': 'signup' }}
+            disabled={!ready}
+            isSubmitting={isSubmitting}
+            label={translate(interfaceLanguage, 'signup.submit')}
+            busyLabel={translate(interfaceLanguage, 'signup.submit.busy')}
+            background="linear-gradient(90deg, var(--ios-indigo-500), var(--ios-indigo-700))"
+            onInactivePress={refuseWithoutPhone}
+            {...(phoneError === undefined ? {} : { describedBy: 'signup-phone-error' })}
+          />
 
           <p className="text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
             <LegalConsent language={interfaceLanguage} />
@@ -516,7 +517,7 @@ export default function SignupScreen({
             search={loginSearch}
             replace
             data-signup-login
-            className={`inline-flex items-center justify-self-center text-title font-semibold ${INDIGO_LINK}`}
+            className={`btn-press inline-flex items-center justify-self-center text-title font-semibold ${INDIGO_LINK}`}
             style={{ minHeight: 44 }}
           >
             {translate(interfaceLanguage, 'signup.haveAccount')}
