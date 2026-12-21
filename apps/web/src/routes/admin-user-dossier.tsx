@@ -386,8 +386,14 @@ export function AdminUserSecurityTab({
   return (
     <div className="grid gap-6" data-admin-security>
       <section>
-        <Titre intro={translateAdmin(language, 'admin.security.sessions.intro')}>{translateAdmin(language, 'admin.security.sessions')}</Titre>
-        <AdminUserSessionsList userId={userId} language={language} deps={deps} now={instant} onAnnounce={onAnnounce} />
+        <AdminUserSessionsList
+          userId={userId}
+          language={language}
+          deps={deps}
+          now={instant}
+          onAnnounce={onAnnounce}
+          heading={<Titre intro={translateAdmin(language, 'admin.security.sessions.intro')}>{translateAdmin(language, 'admin.security.sessions')}</Titre>}
+        />
       </section>
       <section>
         <Titre intro={translateAdmin(language, 'admin.security.events.intro')}>{translateAdmin(language, 'admin.security.events')}</Titre>
