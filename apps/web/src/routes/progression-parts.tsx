@@ -122,7 +122,7 @@ export function AxisRow({ axis, medalLabel }: { axis: EngagementAxisProgress; me
   const label = axisLabel(axis.axisKey);
   const medal = medalOfAxis(axis);
   return (
-    <li>
+    <li data-axis-row={axis.axisKey}>
       <GameTouch detail={badgeDetail(axis)} className="flex w-full items-center gap-3 py-2.5" style={{ minHeight: 44 }}>
       <span className="grid w-12 shrink-0 place-items-center">
         <GameMedal

@@ -251,6 +251,7 @@ const PROGRESSION = [
   'trophy',
   'target',
   'seal-check',
+  'arrow-circle-right',
 ];
 
 function extract(ids) {

@@ -204,6 +204,7 @@ export function ProgressionRow({
   marker,
   badge,
   data,
+  onNavigate,
 }: {
   readonly target: RowTarget;
   readonly emblem: ReactNode;
@@ -213,8 +214,10 @@ export function ProgressionRow({
   /** La pastille NEUTRE (#10174) : un point d'accent, sans chiffre ni animation ; son texte pour le lecteur d'écran. */
   readonly badge?: string;
   readonly data?: Readonly<Record<`data-${string}`, string>>;
+  readonly onNavigate?: () => void;
 }) {
   const className = `${PRESS} relative flex flex-col rounded-card px-4 py-3`;
+  const navigate = onNavigate === undefined ? {} : { onClick: onNavigate };
   const style = { minHeight: 44, backgroundColor: GAME_CARD } as const;
   const head = (
     <>
@@ -228,20 +231,20 @@ export function ProgressionRow({
   );
   if (target.to === 'progressionConcept') {
     return (
-      <Link to="progressionConcept" params={{ concept: target.concept }} data-progression-row={marker} className={className} style={style} {...data}>
+      <Link to="progressionConcept" params={{ concept: target.concept }} data-progression-row={marker} className={className} style={style} {...navigate} {...data}>
         {head}
       </Link>
     );
   }
   if (target.to === 'progressionRegles') {
     return (
-      <Link to="progressionRegles" {...('search' in target && target.search !== undefined ? { search: target.search } : {})} data-progression-row={marker} className={className} style={style} {...data}>
+      <Link to="progressionRegles" {...('search' in target && target.search !== undefined ? { search: target.search } : {})} data-progression-row={marker} className={className} style={style} {...navigate} {...data}>
         {head}
       </Link>
     );
   }
   return (
-    <Link to={target.to} data-progression-row={marker} className={className} style={style} {...data}>
+    <Link to={target.to} data-progression-row={marker} className={className} style={style} {...navigate} {...data}>
       {head}
     </Link>
   );

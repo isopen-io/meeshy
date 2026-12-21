@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import type { ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 
 import { HeritageHead, SparksHead } from '@/components/game-fiche-heads';
+import { BadgeGuideDoor } from '@/components/game-badge-guide-door';
 import { GameFlamePanel } from '@/components/game-flame-panel';
 import { GameHero } from '@/components/game-hero';
 import { GameHiddenCard } from '@/components/game-hidden-card';
@@ -36,6 +37,7 @@ import { flameGoalSignSeen } from '@/lib/view/flame-goal-copy';
 import { conceptView, ficheView, isProgressionConcept, shownConcepts, shownProgress, type ConceptView } from '@/lib/view/progression-concepts';
 import { useMinute } from '@/lib/view/use-minute';
 import { useGameActions, type GameActions } from '@/routes/progression-game-actions';
+import { BadgeShelf } from '@/routes/progression-badges';
 import { ElansHero, LastAchievementHero, LevelHero, MeeshDetail } from '@/routes/progression-heroes';
 import { usePhotoMoments } from '@/routes/progression-photo';
 import { ProgressionPage } from '@/routes/progression-page';
@@ -233,6 +235,13 @@ function gesturesOf(concept: ProgressionConcept, view: EngagementWithGame, host:
       );
     case 'succes':
       return <LastAchievementHero progress={view} />;
+    case 'badges':
+      return (
+        <>
+          <BadgeShelf axes={view.axes} earnedOnly />
+          <BadgeGuideDoor />
+        </>
+      );
     default:
       return null;
   }
