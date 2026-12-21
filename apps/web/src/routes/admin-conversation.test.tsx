@@ -699,7 +699,8 @@ describe('les états dessinés et l’accès', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('n’existe plus');
-    expect(host.querySelector('[data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/conversations');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/conversations').length).toBeGreaterThan(0);
     expect(host.querySelector('[data-admin-reading-gate]')).toBeNull();
   });
 

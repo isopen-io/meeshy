@@ -10,12 +10,15 @@ export type AdminButtonTone = 'primary' | 'secondary' | 'danger';
  * `'md'` (défaut) : 44 px, le geste d'une ligne — son libellé ne se replie JAMAIS (#10461) : dans une
  * cellule serrée, c'est le groupe qui passe à la ligne entre deux gestes, pas « Mettre hors / ligne ».
  * `'lg'` : 52 px, le GROS bouton d'une carte ou d'une feuille (#10562), qui peut replier un long libellé.
+ * `'icon'` : un DISQUE de 44 px, le geste qui ne porte qu'un glyphe (le ⋯, #25532) — jamais étiré ni élargi
+ * par le rembourrage d'un libellé ; son nom passe par `label`.
  */
-export type AdminButtonSize = 'md' | 'lg';
+export type AdminButtonSize = 'md' | 'lg' | 'icon';
 
 const SIZE: Readonly<Record<AdminButtonSize, { readonly height: number; readonly className: string }>> = {
   md: { height: 44, className: 'rounded-chip px-4 whitespace-nowrap' },
   lg: { height: 52, className: 'rounded-card px-5' },
+  icon: { height: 44, className: 'shrink-0 rounded-full whitespace-nowrap' },
 };
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
@@ -89,7 +92,7 @@ export function AdminButton({
       {...(popup === undefined ? {} : { 'aria-haspopup': popup })}
       {...(onClick === undefined ? {} : { onClick })}
       className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold', busy ? 'cursor-progress' : 'disabled:cursor-not-allowed', disabled && !busy ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
-      style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? WRAP : {}) }}
+      style={{ ...palette.style, minHeight: SIZE[size].height, ...(size === 'icon' ? { width: SIZE.icon.height } : {}), outlineColor: BRAND, ...(wrap ? WRAP : {}) }}
     >
       {busy ? (
         <span data-admin-button-progress aria-hidden="true" className="inline-flex">

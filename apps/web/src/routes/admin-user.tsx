@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 
 import { AuthAmbient } from '@/components/auth-chrome';
-import { AdminBadge, AdminInterpretedBadge, AdminRoleBadge } from '@/components/admin/badges';
+import { AdminBadge, AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminFiche, AdminIdentityHeader } from '@/components/admin/fiche';
 import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminPageHeader } from '@/components/admin/page-header';
@@ -315,15 +315,17 @@ export function AdminUserFiche({
 }
 
 /**
- * LES BADGES DE L'EN-TÊTE — rôle, ÉTAT (le plus grave d'abord : supprimé > banni > verrouillé >
- * désactivé > actif), e-mail vérifié ou non, téléphone vérifié, double authentification.
- * Chacun porte son MOT : la couleur ne dit jamais seule.
+ * LES BADGES DE L'EN-TÊTE — ce que l'édition rapide ne dit pas (#25533) : le rôle et l'état
+ * « actif / désactivé » vivent dans ses champs (ou, repliée, dans sa ligne de résumé), et ne
+ * se redisent pas ici. L'en-tête n'annonce que l'ALERTE (supprimé > banni > verrouillé) et la
+ * double authentification. Chacun porte son MOT : la couleur ne dit jamais seule.
  */
+const ALERT_STATES: ReadonlySet<string> = new Set(['deleted', 'banned', 'locked']);
+
 function Badges({ membre, language, state }: { readonly membre: AdminUserDetail; readonly language: AdminLanguage; readonly state: ReturnType<typeof accountStateOf> }) {
   return (
     <>
-      <AdminRoleBadge language={language} role={membre.role} />
-      <AdminInterpretedBadge value={state} />
+      {ALERT_STATES.has(state.raw) ? <AdminInterpretedBadge value={state} /> : null}
       {membre.twoFactorEnabled ? (
         <AdminBadge tone="info" glyph="shieldCheck">
           {translateAdmin(language, 'admin.people.security.twoFactor')}

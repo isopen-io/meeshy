@@ -151,15 +151,34 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     expect(identity?.querySelector('[data-presence]')?.getAttribute('data-presence')).toBe('online');
   });
 
-  test('rôle, état et double authentification se disent en mots ; la preuve d’e-mail n’est dite que par la carte Contact', async () => {
+  test('l’en-tête ne redit ni le rôle ni l’état que l’édition rapide porte ; la double authentification s’y dit en mots (#25533)', async () => {
     const { host } = await open();
     const identity = textOf(host.querySelector('[data-admin-identity]'));
-    expect(identity).toContain('Modérateur');
-    expect(identity).toContain('Actif');
+    expect(identity).not.toContain('Modérateur');
+    expect(identity).not.toContain('Actif');
     expect(identity).not.toContain('E-mail vérifié');
     expect(textOf(host.querySelector('[data-admin-summary="contact"]'))).toContain('Vérifié');
     expect(identity).toContain('Double authentification');
     expect(identity).not.toContain('MODERATOR');
+  });
+
+  test('le rôle et l’état ne se lisent qu’une fois sur la fiche, carte d’édition ouverte ou repliée (#25533)', async () => {
+    const occurrences = (host: ParentNode, word: string) => textOf(host.querySelector('[data-admin-user]')).split(word).length - 1;
+    const opened = await open();
+    expect(occurrences(opened.host, 'Modérateur')).toBe(1);
+    expect(opened.host.querySelector('[data-admin-meta="role"]')).toBeNull();
+    try {
+      await mounter.click(opened.host.querySelector<HTMLElement>('[data-admin-quick-edit-toggle]'));
+      for (let attempt = 0; attempt < 40 && opened.host.querySelector('[data-admin-inline-view="role"]') !== null; attempt += 1) {
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve, 25)));
+      }
+      expect(opened.host.querySelector('[data-admin-quick-edit]')?.getAttribute('data-admin-quick-edit')).toBe('folded');
+      expect(textOf(opened.host.querySelector('[data-admin-quick-edit-summary]'))).toBe('Modérateur · Actif');
+      expect(occurrences(opened.host, 'Modérateur')).toBe(1);
+      expect(occurrences(opened.host, 'Actif')).toBe(1);
+    } finally {
+      window.localStorage.removeItem('meeshy.admin.quickEdit.folded');
+    }
   });
 
   test('l’état le plus grave gagne : un bannissement en vigueur se dit « Banni »', async () => {
@@ -167,9 +186,10 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     expect(textOf(host.querySelector('[data-admin-identity]'))).toContain('Banni');
   });
 
-  test('désactivé, verrouillé', async () => {
+  test('désactivé : l’édition rapide le dit, pas l’en-tête ; verrouillé : l’en-tête l’annonce', async () => {
     const off = await open({ replies: base({ ...DETAIL, isActive: false, deactivatedAt: '2026-09-20T12:00:00.000Z' }) });
-    expect(textOf(off.host.querySelector('[data-admin-identity]'))).toContain('Désactivé');
+    expect(textOf(off.host.querySelector('[data-admin-identity]'))).not.toContain('Désactivé');
+    expect(textOf(off.host.querySelector('[data-admin-user]')).split('Désactivé').length - 1).toBeGreaterThan(0);
     mounter.unmountAll();
     const locked = await open({ replies: base({ ...DETAIL, lockedUntil: '2026-10-02T12:00:00.000Z' }) });
     expect(textOf(locked.host.querySelector('[data-admin-identity]'))).toContain('Verrouillé');
@@ -355,7 +375,8 @@ describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () =>
   test('membre introuvable (404), refus (403) et panne : chacun se dit à sa façon', async () => {
     const notFound = await open({ replies: [at('', { ok: false, status: 404, error: 'User not found' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
     expect(textOf(notFound.host.querySelector('[data-admin-empty]'))).toContain('n’existe pas');
-    expect(notFound.host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/users');
+    expect(notFound.host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...notFound.host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/users').length).toBeGreaterThan(0);
     expect(notFound.host.querySelector('[data-admin-page-title]')?.textContent).toBe('Membre');
     mounter.unmountAll();
     const denied = await open({ replies: [at('', { ok: false, status: 403, error: 'Forbidden' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
@@ -521,13 +542,14 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
       ...base(DELETED),
     ];
     const { host, calls } = await open({ replies });
+    expect(textOf(host.querySelector('[data-admin-identity]'))).toContain('Supprimé');
     expect(host.querySelector('[data-admin-action="delete-user"]')).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-action="restore-user"]')?.click());
     await mounter.settle();
     await act(async () => confirmButton()?.click());
     for (let attempt = 0; attempt < 6; attempt += 1) await mounter.settle();
     expect(calls().some((request) => request.method === 'POST' && pathOf(request) === `/api/v1/admin/users/${ID}/restore`)).toBe(true);
-    expect(textOf(host.querySelector('[data-admin-identity]'))).toContain('Actif');
+    expect(textOf(host.querySelector('[data-admin-identity]'))).not.toContain('Supprimé');
     expect(host.querySelector('[data-admin-action="restore-user"]')).toBeNull();
     expect(host.querySelector('[data-admin-quick-gestures] [data-admin-overflow="member"]')).not.toBeNull();
     expect(textOf(host)).toContain('Compte restauré');

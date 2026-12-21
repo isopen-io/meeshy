@@ -278,7 +278,11 @@ export function AdminMemberQuickEdit({
           <h2 id={titleId} className="text-body font-semibold" style={{ color: INK }}>
             {t('admin.quickEdit.title')}
           </h2>
-          {folded ? null : (
+          {folded ? (
+            <p data-admin-quick-edit-summary className="text-caption" style={{ color: INK2 }}>
+              {[interpretRole(membre.role, language).label, t(membre.isActive ? 'admin.quickEdit.active' : 'admin.quickEdit.inactive')].join(' · ')}
+            </p>
+          ) : (
             <p data-admin-quick-edit-note className="text-caption" style={{ color: INK2 }}>
               {t('admin.quickEdit.note')}
             </p>
@@ -427,7 +431,12 @@ export function AdminMemberQuickEdit({
             </AdminButton>
           ) : null}
           {lifecycle.restore}
-          <AdminOverflowMenu language={language} label={t('admin.kit.more')} anchor="member" items={overflow} />
+          {/* Le ⋯ garde son disque de 44 px : enfant direct de la colonne, il s'étirait en pilule vide (#25532). */}
+          {overflow.length === 0 ? null : (
+            <span className="inline-flex justify-self-end" data-admin-quick-more="">
+              <AdminOverflowMenu language={language} label={t('admin.kit.more')} anchor="member" items={overflow} />
+            </span>
+          )}
         </div>
       ) : null}
       {lifecycle.sheet}
