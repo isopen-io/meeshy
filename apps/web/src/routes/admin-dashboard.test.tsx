@@ -355,6 +355,7 @@ describe('À traiter — la file de modération et les diffusions en cours', () 
 
     const bar = block?.querySelector('[role="progressbar"]');
     expect(bar?.getAttribute('aria-valuenow')).toBe('25');
+    expect(bar?.closest('[data-kit-meter]')).not.toBeNull();
     expect(flat(bar?.getAttribute('aria-label'))).toBe('Progression de l’envoi de Nouveautés de septembre : 25 %');
   });
 });

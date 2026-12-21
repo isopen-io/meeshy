@@ -1,5 +1,6 @@
 import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
+import { MeeshyMeter } from '@/components/kit/meeshy-meter';
 import { INK2, TONE_COLOR } from '@/components/admin/tone';
 import { useDashBlock } from '@/lib/admin/dashboard-block';
 import { broadcastRows, recentReportRows } from '@/lib/admin/dashboard-rows';
@@ -89,22 +90,6 @@ export function ModerationBlock(context: DashContext) {
   );
 }
 
-function ProgressBar({ percent, label }: { readonly percent: number; readonly label: string }) {
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      className="h-2 overflow-hidden rounded-full"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)' }}
-    >
-      <div className="h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: 'var(--color-ios-brand)' }} />
-    </div>
-  );
-}
-
 export function BroadcastsBlock({ language, deps }: DashContext) {
   const block = useDashBlock(sendingBroadcastsRead(deps));
   const title = translateAdmin(language, 'admin.dash.broadcasts.title');
@@ -123,8 +108,10 @@ export function BroadcastsBlock({ language, deps }: DashContext) {
                   {rows.map((row) => (
                     <li key={row.id} data-admin-row={row.id} className="grid gap-2">
                       <AdminEntityChip language={language} entity={{ kind: 'broadcast', id: row.id, label: row.name, secondary: row.subject }} />
-                      <ProgressBar
-                        percent={row.percent}
+                      <MeeshyMeter
+                        value={row.percent}
+                        total={100}
+                        tint="var(--color-ios-brand)"
                         label={translateAdmin(language, 'admin.dash.broadcasts.progressLabel', { name: row.name, percent: formatPercent(row.percent, 'hundred', language) })}
                       />
                       <p className="flex flex-wrap justify-between gap-x-3 text-caption" style={{ color: INK2 }}>

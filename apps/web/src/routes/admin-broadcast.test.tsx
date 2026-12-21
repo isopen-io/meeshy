@@ -599,6 +599,7 @@ describe('la livraison', () => {
 
     const email = section(host, 'email');
     expect(email?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25');
+    expect(email?.querySelector('[role="progressbar"]')?.closest('[data-kit-meter]')).not.toBeNull();
     expect(meta(email ?? host, 'completedAt')).toContain('En cours');
   });
 
