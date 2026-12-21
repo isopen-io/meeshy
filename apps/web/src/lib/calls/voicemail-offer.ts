@@ -31,9 +31,10 @@ export function voicemailOfferOf(
   return { callId: call.callId, conversationId: call.conversationId };
 }
 
+/** iOS `CallEndedHold.seconds` : la tenue de l'écran de fin, prolongée jusqu'à la fenêtre de la messagerie quand elle est offerte. */
 export function endedScreenMs(input: { readonly voicemail: boolean; readonly retryable: boolean; readonly retryMs: number; readonly plainMs: number }): number {
-  if (input.voicemail) return Math.max(VOICEMAIL_OFFER_MS, input.retryMs);
-  return input.retryable ? input.retryMs : input.plainMs;
+  const settle = input.retryable ? input.retryMs : input.plainMs;
+  return input.voicemail ? Math.max(VOICEMAIL_OFFER_MS, settle) : settle;
 }
 
 export type VoicemailIntent = VoicemailOffer & { readonly at: number };
