@@ -51,6 +51,17 @@ final class UserInCommonServiceTests: XCTestCase {
         XCTAssertEqual(items.first { $0.name == "mediaKind" }?.value, "video")
     }
 
+    func test_inCommon_theNextPageOfAKindCarriesItsCursor() async throws {
+        let (service, mock) = makeService()
+        mock.stubWire("/users/u2/in-common", json: served)
+
+        _ = try await service.inCommon(with: "u2", mediaKind: .image, cursor: "m1")
+
+        let items = mock.lastRequest?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "mediaKind" }?.value, "image")
+        XCTAssertEqual(items.first { $0.name == "cursor" }?.value, "m1")
+    }
+
     func test_inCommon_readsTheOpenPartsWithTheirCountsAndLists() async throws {
         let (service, mock) = makeService()
         mock.stubWire("/users/u2/in-common", json: served)
@@ -136,6 +147,41 @@ final class UserInCommonServiceTests: XCTestCase {
 
         XCTAssertEqual(history.compactMap(\.historyKind), [.firstMessage, .friend])
         XCTAssertNotNil(history.first?.date)
+    }
+
+    func test_inCommon_readsTheVariantsTheBubbleCachedAndDropsAMalformedOne() async throws {
+        let (service, mock) = makeService()
+        mock.stubWire("/users/u2/in-common", json: """
+        {"success":true,"data":{"parts":{"media":{"state":"open","circle":"ACQUAINTANCE","counts":{"image":1},
+          "items":[{"id":"m1","kind":"image","fileUrl":"https://x/m1.jpg","imageVariants":[
+            {"width":640,"height":480,"url":"https://x/m1-640.webp","size":21000,"format":"webp"},
+            {"width":"x","url":3}]}]}}}}
+        """)
+
+        let media = try await service.inCommon(with: "u2", mediaKind: nil).media?.shownItems.first
+
+        XCTAssertEqual(media?.imageVariants?.map(\.url), ["https://x/m1-640.webp"])
+    }
+
+    func test_inCommon_aMediaWithoutVariantsReadsNil() async throws {
+        let (service, mock) = makeService()
+        mock.stubWire("/users/u2/in-common", json: served)
+
+        let media = try await service.inCommon(with: "u2", mediaKind: nil).media?.shownItems.first
+
+        XCTAssertNil(media?.imageVariants)
+    }
+
+    func test_inCommon_keepsItsVariantsThroughTheCache() throws {
+        let variant = MeeshyImageVariant(width: 640, height: 480, url: "https://x/m1-640.webp", size: 21_000)
+        let common = UserInCommon(id: "u2", media: InCommonMediaPart(access: .open, counts: [.image: 1], items: [
+            InCommonMedia(id: "m1", kind: .image, fileUrl: "https://x/m1.jpg", imageVariants: [variant]),
+        ]))
+
+        let data = try MeeshyCoders.encoder(.persistence).encode(common)
+        let reread = try MeeshyCoders.decoder(.persistence).decode(UserInCommon.self, from: data)
+
+        XCTAssertEqual(reread.media?.shownItems.first?.imageVariants, [variant])
     }
 
     func test_inCommon_roundTripsThroughTheCacheShape() throws {

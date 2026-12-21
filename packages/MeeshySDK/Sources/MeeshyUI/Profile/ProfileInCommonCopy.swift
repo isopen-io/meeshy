@@ -75,6 +75,29 @@ enum ProfileInCommonCopy {
         }
     }
 
+    /// Le total des médias, en face de « Médias partagés », comme « Publications · 64 au total » (#25225).
+    static func mediaTotal(_ count: Int) -> String {
+        String(format: String(localized: "profile.inCommon.media.total", defaultValue: "%@ au total", bundle: .module),
+               count.formatted())
+    }
+
+    /// La taille d'un fichier partagé, sous son nom ; rien quand le serveur ne la dit pas.
+    static func fileDetail(size: Double?) -> String? {
+        guard let size, size > 0 else { return nil }
+        return MediaFormat.bytes(Int64(size))
+    }
+
+    /// Nos conversations, en face de « En commun » ; rien sans conversation (#25225).
+    static func conversationsTotal(_ count: Int) -> String? {
+        count > 0 ? figure(.conversations(count)) : nil
+    }
+
+    /// Le titre d'une puce de type, son compte en tête (#25225) : « Photos · 200 ». Un type non compté garde son nom.
+    static func filterTitle(_ kind: InCommonMediaKind, count: Int?) -> String {
+        guard let count else { return filter(kind) }
+        return "\(filter(kind)) · \(count.formatted())"
+    }
+
     static func filterGlyph(_ kind: InCommonMediaKind) -> String {
         switch kind {
         case .image: return "photo"
