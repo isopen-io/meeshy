@@ -240,6 +240,13 @@ const esShellLabels = {
   'hashtag.loading': 'Cargando publicaciones',
   'hashtag.error': 'No se pudo cargar este hashtag',
   'hashtag.empty.title': 'Nada bajo #{tag}',
+  'syncPill.syncing.one': 'Enviando mensaje',
+  'syncPill.syncing.other': 'Enviando {count} mensajes',
+  'syncPill.failed.one': 'Envío fallido',
+  'syncPill.failed.other': '{count} envíos fallaron',
+  'syncPill.offline': 'Sin conexión',
+  'syncPill.offline.pending.one': 'Sin conexión — {count} en espera',
+  'syncPill.offline.pending.other': 'Sin conexión — {count} en espera',
 } satisfies ShellLabelsCatalogSlice;
 
 export default esShellLabels;

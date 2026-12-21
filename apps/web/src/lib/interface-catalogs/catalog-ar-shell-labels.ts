@@ -240,6 +240,13 @@ const arShellLabels = {
   'hashtag.loading': 'جارٍ تحميل المنشورات',
   'hashtag.error': 'تعذّر تحميل هذا الوسم',
   'hashtag.empty.title': 'لا شيء تحت #{tag}',
+  'syncPill.syncing.one': 'جارٍ إرسال الرسالة',
+  'syncPill.syncing.other': 'جارٍ إرسال {count} رسائل',
+  'syncPill.failed.one': 'تعذّر الإرسال',
+  'syncPill.failed.other': 'تعذّر إرسال {count} رسائل',
+  'syncPill.offline': 'غير متصل',
+  'syncPill.offline.pending.one': 'غير متصل — {count} قيد الانتظار',
+  'syncPill.offline.pending.other': 'غير متصل — {count} قيد الانتظار',
 } satisfies ShellLabelsCatalogSlice;
 
 export default arShellLabels;

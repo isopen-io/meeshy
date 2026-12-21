@@ -240,6 +240,13 @@ const enShellLabels = {
   'hashtag.loading': 'Loading posts',
   'hashtag.error': 'Couldn’t load this hashtag',
   'hashtag.empty.title': 'Nothing under #{tag}',
+  'syncPill.syncing.one': 'Sending message',
+  'syncPill.syncing.other': 'Sending {count} messages',
+  'syncPill.failed.one': 'Sending failed',
+  'syncPill.failed.other': '{count} sends failed',
+  'syncPill.offline': 'Offline',
+  'syncPill.offline.pending.one': 'Offline — {count} waiting',
+  'syncPill.offline.pending.other': 'Offline — {count} waiting',
 } satisfies ShellLabelsCatalogSlice;
 
 export default enShellLabels;

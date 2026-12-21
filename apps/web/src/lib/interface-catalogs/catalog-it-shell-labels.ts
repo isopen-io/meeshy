@@ -240,6 +240,13 @@ const itShellLabels = {
   'hashtag.loading': 'Caricamento delle pubblicazioni',
   'hashtag.error': 'Impossibile caricare questo hashtag',
   'hashtag.empty.title': 'Niente sotto #{tag}',
+  'syncPill.syncing.one': 'Invio del messaggio',
+  'syncPill.syncing.other': 'Invio di {count} messaggi',
+  'syncPill.failed.one': 'Invio non riuscito',
+  'syncPill.failed.other': '{count} invii non riusciti',
+  'syncPill.offline': 'Offline',
+  'syncPill.offline.pending.one': 'Offline — {count} in attesa',
+  'syncPill.offline.pending.other': 'Offline — {count} in attesa',
 } satisfies ShellLabelsCatalogSlice;
 
 export default itShellLabels;

@@ -248,6 +248,13 @@ const frShellLabels = {
   'hashtag.loading': 'Chargement des publications',
   'hashtag.error': 'Impossible de charger ce mot-clé',
   'hashtag.empty.title': 'Rien sous #{tag}',
+  'syncPill.syncing.one': 'Envoi de message',
+  'syncPill.syncing.other': 'Envoi de {count} messages',
+  'syncPill.failed.one': 'Envoi échoué',
+  'syncPill.failed.other': '{count} envois ont échoué',
+  'syncPill.offline': 'Hors ligne',
+  'syncPill.offline.pending.one': 'Hors ligne — {count} en attente',
+  'syncPill.offline.pending.other': 'Hors ligne — {count} en attente',
 } as const;
 
 export type ShellLabelsCatalogSlice = Readonly<Record<keyof typeof frShellLabels, string>>;
