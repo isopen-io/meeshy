@@ -39,14 +39,19 @@ final class MediaSaveLabelGuardTests: XCTestCase {
         // bouton bookmark dédié de `actionsBar` est resté chez l'hôte. Les deux
         // moitiés sont donc lues ENSEMBLE : sur un seul fichier, la garde
         // n'aurait plus vu qu'une des deux étiquettes qu'elle oppose.
+        // #21859 — le ⋯ ne garde que « Sauvegarder » le média ; « Enregistrer »
+        // n'a plus qu'une place, le marque-page de la rangée d'actions.
         let source = try sourceWithoutComments("Meeshy/Features/Main/Views/FeedPostCard.swift")
             + sourceWithoutComments("Meeshy/Features/Main/Views/FeedPostCard+Header.swift")
         XCTAssertTrue(source.contains(#"PostSaveAction.route(for: post, coordinator: mediaSaveCoordinator) != .unavailable"#),
             "#9681 — la branche « Sauvegarder » du menu de FeedPostCard est conditionnée par la règle UNIQUE PostSaveRoute")
         XCTAssertTrue(source.contains(#"String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main)"#),
             "Quand la branche média est active, le menu « … » de FeedPostCard doit afficher « Sauvegarder »")
-        XCTAssertTrue(source.contains(#"String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)"#),
-            "La branche bookmark du menu ET le bouton dédié actionsBar doivent rester « Enregistrer »")
+        XCTAssertFalse(source.contains(#"String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)"#),
+            "Le ⋯ de la carte ne redit pas le marque-page de la rangée (#21859)")
+        let bar = try sourceWithoutComments("Meeshy/Features/Main/Views/FeedPostActionsBar.swift")
+        XCTAssertTrue(bar.contains(#"String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)"#),
+            "Le bouton dédié de la rangée reste « Enregistrer »")
     }
 
     func test_postDetailView_saveMenuItem_usesDynamicLabelByMediaPresence() throws {

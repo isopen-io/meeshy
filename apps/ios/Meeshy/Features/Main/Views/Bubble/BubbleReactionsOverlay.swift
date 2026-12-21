@@ -91,22 +91,22 @@ struct BubbleReactionsOverlay: View, Equatable {
 
         Group {
             if hasContent {
-                // Layout unifie : pills en ordre chronologique stable (gauche
-                // -> droite), puis overflow pill (+N), puis le bouton "+"
-                // d'ajout de reaction (uniquement sur le dernier message
-                // recu). Le HStack lit toujours gauche -> droite ; c'est
+                // Layout unifie : le bouton "+" d'ajout de reaction TOUT A
+                // GAUCHE (uniquement sur le dernier message recu, directive
+                // porteur, #25457), puis les pills en ordre
+                // chronologique stable, puis l'overflow pill (+N). Le HStack lit toujours gauche -> droite ; c'est
                 // l'alignement de l'overlay externe (BubbleStandardLayout)
                 // qui decide de quel cote le strip flotte par rapport a
                 // la bulle.
                 HStack(spacing: MeeshySpacing.xxs) {
+                    if showsAddButton {
+                        addButton(accent: accent)
+                    }
                     ForEach(visible, id: \.emoji) { reaction in
                         pill(reaction: reaction, accent: accent)
                     }
                     if overflowCount > 0 {
                         overflowPill(count: overflowCount, accent: accent)
-                    }
-                    if showsAddButton {
-                        addButton(accent: accent)
                     }
                 }
             }
@@ -200,7 +200,7 @@ struct BubbleReactionsOverlay: View, Equatable {
         // les deux marquent `ReactionAnimationGate`. Le simple recyclage d'une
         // cellule au scroll (qui recreerait un `@State`) ne declenche RIEN : la
         // "nouveaute" est un evenement modele, pas un evenement de vue.
-        let isNew = ReactionAnimationGate.shouldAnimate(messageId: messageId, emoji: reaction.emoji)
+        let impact = ReactionAnimationGate.impact(messageId: messageId, emoji: reaction.emoji)
 
         return pillContent
             .background {
@@ -210,7 +210,7 @@ struct BubbleReactionsOverlay: View, Equatable {
                     Self.othersPillBackground(accent: accent, isDark: isDark)
                 }
             }
-            .modifier(CometPillModifier(isNew: isNew))
+            .modifier(CometPillModifier(impact: impact))
             .onTapGesture {
                 onToggleReaction?(reaction.emoji)
             }
@@ -258,19 +258,22 @@ struct BubbleReactionsOverlay: View, Equatable {
 
 // MARK: - Comet-landing modifier
 
-/// Anime l'entree d'une pill de reaction comme une comete qui s'ecrase :
-/// 1. Phase ZOOM : la pill demarre fortement zoomee (~2.6x) et legerement
-///    decalee en haut, comme un emoji qui fonce vers la bulle.
+/// Anime l'IMPACT d'une reaction sur sa pill, comme une comete qui s'ecrase :
+/// 1. Phase ZOOM : la pill demarre zoomee et legerement decalee en haut —
+///    fortement (~2.6x) quand elle NAIT, a peine (`bumpProgress`) quand elle
+///    existait deja et que son compteur vient de bouger (#25456) ;
 /// 2. Phase DEZOOM : un ressort rapide ramene l'echelle a 1.0 et l'offset
-///    a zero — l'impact.
-/// 3. Phase SHAKE : 2-3 oscillations decroissantes de rotation/translation
-///    simulent le tremblement post-impact, puis stabilisation.
+///    a zero — l'impact ;
+/// 3. Phase SHAKE : 3 oscillations decroissantes de rotation/translation
+///    font trembler la pill SUR SA PLACE, puis elle se stabilise.
 ///
-/// Une pill deja presente (`isNew == false`) est rendue a son etat final
-/// sans aucune animation : pas de re-jeu sur un simple re-render de liste.
+/// `impact` est le numero du dernier VRAI ajout (`ReactionAnimationGate`) :
+/// `nil` ⇒ etat final, sans animation (re-render, recyclage au scroll). Un
+/// numero jamais joue par cette vue declenche l'impact — a l'apparition pour
+/// une pill neuve, au changement pour une pill deja montee.
 private struct CometPillModifier: ViewModifier {
     @State private var delayed = DelayedActions()
-    let isNew: Bool
+    let impact: UInt64?
 
     /// `progress` pilote zoom + offset (0 = comete lointaine, 1 = posee).
     @State private var progress: CGFloat
@@ -278,7 +281,7 @@ private struct CometPillModifier: ViewModifier {
     @State private var shake: CGFloat = 0
     /// Phase angulaire des oscillations — avance pendant le tremblement.
     @State private var wobblePhase: CGFloat = 0
-    @State private var didStart = false
+    @State private var played: UInt64?
 
     /// Reduce Motion a deux interrupteurs — systeme ET override in-app — et
     /// se composent par un OU (`MeeshyMotion.shouldReduce`, la regle du SDK).
@@ -290,11 +293,15 @@ private struct CometPillModifier: ViewModifier {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
 
-    init(isNew: Bool) {
-        self.isNew = isNew
+    /// Depart d'une pill DEJA posee qui recoit un impact : un leger gonflement
+    /// (≈ 1.25x) plutot que la chute entiere de la comete.
+    static let bumpProgress: CGFloat = 0.85
+
+    init(impact: UInt64?) {
+        self.impact = impact
         // Pills deja vues : etat final immediat. Pills neuves : etat
         // "comete" initial, l'animation est declenchee dans onAppear.
-        _progress = State(initialValue: isNew ? 0 : 1)
+        _progress = State(initialValue: impact == nil ? 1 : 0)
     }
 
     // Echelle : 2.6x au depart, 1.0 a l'arrivee.
@@ -324,8 +331,8 @@ private struct CometPillModifier: ViewModifier {
             .rotationEffect(wobbleAngle)
             .offset(x: wobbleX, y: dropOffset)
             .onAppear {
-                guard isNew, !didStart else { return }
-                didStart = true
+                guard let impact, played != impact else { return }
+                played = impact
                 // Regle 6 des effets (apps/ios/CLAUDE.md) : sous Reduce
                 // Motion l'INTENTION reste (la reaction est bien la, avec
                 // son haptique), mais le MOUVEMENT part — pas de comete, pas
@@ -335,6 +342,16 @@ private struct CometPillModifier: ViewModifier {
                     progress = 1
                     return
                 }
+                startCometLanding()
+            }
+            .adaptiveOnChange(of: impact) { _, next in
+                guard let next, played != next else { return }
+                played = next
+                guard !reduceMotion else {
+                    progress = 1
+                    return
+                }
+                progress = min(progress, Self.bumpProgress)
                 startCometLanding()
             }
     }
@@ -385,6 +402,8 @@ enum ReactionAnimationGate {
     /// Fenetre d'animabilite — doit couvrir la duree du `CometPillModifier`.
     static let window: TimeInterval = 1.3
     private static var expiries: [String: Date] = [:]
+    private static var impacts: [String: UInt64] = [:]
+    private static var sequence: UInt64 = 0
 
     private static func key(_ messageId: String, _ emoji: String) -> String {
         "\(messageId)\u{1F}\(emoji)"
@@ -395,7 +414,19 @@ enum ReactionAnimationGate {
     static func markAdded(messageId: String, emoji: String) {
         let current = now()
         expiries = expiries.filter { $0.value > current }
+        impacts = impacts.filter { expiries[$0.key] != nil }
+        sequence &+= 1
         expiries[key(messageId, emoji)] = current.addingTimeInterval(window)
+        impacts[key(messageId, emoji)] = sequence
+    }
+
+    /// #25456 — le NUMERO du dernier vrai ajout de cette reaction, dans la
+    /// fenetre d'animation ; `nil` hors fenetre. Deux ajouts successifs du meme
+    /// emoji (le pair, puis moi) rendent deux numeros distincts : une pill deja
+    /// montee rejoue son impact au second, ce qu'un simple booleen ne dit pas.
+    static func impact(messageId: String, emoji: String) -> UInt64? {
+        guard shouldAnimate(messageId: messageId, emoji: emoji) else { return nil }
+        return impacts[key(messageId, emoji)]
     }
 
     /// Vrai seulement dans la fenetre d'animation suivant un `markAdded`.
@@ -408,6 +439,8 @@ enum ReactionAnimationGate {
     /// Remet l'etat a zero entre les tests.
     static func resetForTesting() {
         expiries = [:]
+        impacts = [:]
+        sequence = 0
         now = { Date() }
     }
     #endif

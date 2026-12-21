@@ -362,9 +362,9 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     private func statsSection(_ community: MeeshyCommunity) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
             HStack(spacing: 0) {
-                statItem(value: CommunityDetailCounts.statValue(community.memberCount), label: String(localized: "community.detail.stats.members", defaultValue: "Members", bundle: .module), icon: "person.2.fill")
+                membersStat(community)
                 Divider().frame(height: 30)
-                statItem(value: CommunityDetailCounts.statValue(community.conversationCount), label: String(localized: "community.detail.stats.channels", defaultValue: "Channels", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
+                statItem(value: CommunityDetailCounts.statValue(community.conversationCount), label: String(localized: "community.detail.stats.channels", defaultValue: "Conversations", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
             }
             if let online = community.onlineMemberCount, online > 0 {
                 onlineLine(count: online)
@@ -390,6 +390,23 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         .accessibilityElement(children: .combine)
     }
 
+    /// La statistique EST l'entrée vers les membres : la tuile « Membres » qui la
+    /// doublait (même icône, même mot) est partie (#21859).
+    private func membersStat(_ community: MeeshyCommunity) -> some View {
+        let label = String(localized: "community.detail.stats.members", defaultValue: "Membres", bundle: .module)
+        return Button {
+            onOpenMembers?(community.id)
+        } label: {
+            statItem(value: CommunityDetailCounts.statValue(community.memberCount), label: label, icon: "person.2.fill")
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(community.memberCount.formatted())
+        .accessibilityAddTraits(.isButton)
+    }
+
     private func statItem(value: String, label: String, icon: String) -> some View {
         VStack(spacing: MeeshySpacing.xs) {
             HStack(spacing: MeeshySpacing.xs) {
@@ -413,18 +430,14 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     private func actionsSection(_ community: MeeshyCommunity) -> some View {
         VStack(spacing: MeeshySpacing.md) {
             HStack(spacing: MeeshySpacing.md) {
-                actionButton(icon: "person.2.fill", title: String(localized: "community.detail.action.members", defaultValue: "Membres", bundle: .module)) {
-                    onOpenMembers?(community.id)
-                }
-
                 if viewModel.canInvite {
                     actionButton(icon: "person.badge.plus", title: String(localized: "community.detail.action.invite", defaultValue: "Inviter", bundle: .module)) {
                         onInvite?(community.id)
                     }
                 }
 
-                if viewModel.isAdmin {
-                    actionButton(icon: "plus.bubble.fill", title: String(localized: "community.detail.action.channel", defaultValue: "Channel", bundle: .module)) {
+                if viewModel.isAdmin && !viewModel.conversations.isEmpty {
+                    actionButton(icon: "plus.bubble.fill", title: String(localized: "community.detail.action.channel", defaultValue: "Conversation", bundle: .module)) {
                         showAddChannel = true
                     }
                 }
@@ -671,7 +684,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(viewModel.conversationTitles[conversation.id] ?? String(localized: "community.detail.channel.fallbackName", defaultValue: "Channel", bundle: .module))
+                Text(viewModel.conversationTitles[conversation.id] ?? String(localized: "community.detail.channel.fallbackName", defaultValue: "Conversation", bundle: .module))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .rounded))
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)

@@ -627,6 +627,19 @@
   }
 }
 
+@keyframes authWaitPulse { from { opacity: 1; } to { opacity: 0.45; } }
+
+.auth-wait-pulse {
+  animation: authWaitPulse var(--motion-pulse-duration, 2.2s) var(--motion-pulse, ease-out) infinite alternate;
+  animation-play-state: var(--motion-pulse-play, running);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-wait-pulse {
+    animation: none;
+  }
+}
+
 /* LE RETOUR APRES ENVOI, ADOUCI (#7985) — l'emplacement d'envoi du composeur
    (bouton d'envoi OU cadre des emojis rapides) entre par un tourbillon DOUX.
    iOS (`tourbillonTransition`, `UniversalComposerBar+Send.swift`) passait de

@@ -2,6 +2,7 @@ import { useRef, type Ref } from 'react';
 
 import { PHONE_MIN_DIGITS } from '@meeshy/shared/utils/phone-plausibility';
 
+import { AuthRefusal } from '@/components/auth-chrome';
 import { Glyph } from '@/components/glyph';
 import { countryName, type Country } from '@/lib/countries';
 import { translate } from '@/lib/i18n-catalog';
@@ -97,7 +98,7 @@ export function SignupPhoneGlass({
           type="button"
           data-signup-country
           onClick={onOpenCountry}
-          className="flex items-center gap-1.5 rounded-bubble px-3"
+          className="btn-press flex items-center gap-1.5 rounded-bubble px-3"
           style={{ minHeight: 44 }}
           aria-label={translate(language, 'signup.phone.country', { country: countryName(country, locale), dialCode: country.dialCode })}
         >
@@ -130,9 +131,9 @@ export function SignupPhoneGlass({
         />
       </div>
       {error !== undefined ? (
-        <p id="signup-phone-error" data-signup-phone-error role="alert" className="text-caption" style={{ color: 'var(--ios-error)' }}>
+        <AuthRefusal id="signup-phone-error" marker={{ 'data-signup-phone-error': '' }} className="text-caption">
           {error}
-        </p>
+        </AuthRefusal>
       ) : null}
     </div>
   );

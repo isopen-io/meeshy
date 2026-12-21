@@ -192,13 +192,14 @@ struct SceneSourceView: View {
     private func tile(_ media: KernelService.SceneMedia, aspect: CGFloat?, label: String) -> some View {
         let key = SourcePieceKey.scene(media.id).rawValue
         let tap = SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy)
-        return Button { Task { await touch(media, key: key) } } label: {
+        return CardBounceButton(action: { Task { await touch(media, key: key) } }) {
             SceneTile(media: media, aspect: aspect, label: label,
                       number: SourcesTileTap.number(of: key, attached: attached), tint: tint,
                       showsDate: layout == .grid)
                 .overlay { if join.isDownloading(media.id) { SourcesJoinProgress(fraction: join.fraction) } }
         }
         .buttonStyle(.plain)
+        .modifier(ElasticPress(isEnabled: tap != .busy))
         .disabled(tap == .busy)
         .contextMenu { kernelMenu(for: media) }
     }

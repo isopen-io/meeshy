@@ -6,6 +6,35 @@ import MeeshyUI
 @MainActor
 final class PostDetailReachAndVisibilityTests: XCTestCase {
 
+    // MARK: - Un seul ordre de portée (#21859, feed-10)
+
+    func test_metricOrder_isImpressionsThenViews_likeTheFeedAndTheReels() {
+        XCTAssertEqual(PostReachMetric.displayOrder, [.impressions, .views])
+    }
+
+    func test_metric_iconsDifferBetweenImpressionsAndViews() {
+        XCTAssertEqual(PostReachMetric.impressions.icon, "chart.bar.fill")
+        XCTAssertEqual(PostReachMetric.views.icon, "eye.fill")
+    }
+
+    // MARK: - Le détail compte comme le fil (#21859, feed-10)
+
+    func test_displayedCount_addsMyParticipation_whenTheServerDidNotCountItYet() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 4, servedParticipation: false, localParticipation: true), 5)
+    }
+
+    func test_displayedCount_removesMyParticipation_whenIUndoIt() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 4, servedParticipation: true, localParticipation: false), 3)
+    }
+
+    func test_displayedCount_isTheServedCount_whenNothingChanged() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 4, servedParticipation: true, localParticipation: true), 4)
+    }
+
+    func test_displayedCount_neverGoesBelowZero() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 0, servedParticipation: true, localParticipation: false), 0)
+    }
+
     // MARK: StoryCanvasVisibility.isVisible — named-space frame, 0 = top of viewport
     func test_isVisible_fullyAbove_isFalse() {
         XCTAssertFalse(StoryCanvasVisibility.isVisible(canvasFrame: CGRect(x: 0, y: -300, width: 300, height: 200), viewportHeight: 800))

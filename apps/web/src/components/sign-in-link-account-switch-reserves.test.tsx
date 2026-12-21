@@ -351,8 +351,5 @@ async function submitCode(el: HTMLElement) {
     input.value = '123456';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await act(async () => {
-    (el.querySelector('form') as HTMLFormElement).requestSubmit();
-  });
   await settle();
 }

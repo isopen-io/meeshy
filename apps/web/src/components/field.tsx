@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+
+import { layerMotion } from '@/lib/view/dialog-exit';
 
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import type { GlyphName } from './glyphs';
@@ -147,7 +149,7 @@ export function Field({
       ) : null}
       {hint !== undefined ? <InfoHintText hint={hint} state={hintState} /> : null}
       {error !== undefined ? (
-        <p id={errorId} role="alert" className="text-caption" style={{ color: 'var(--ios-error)' }}>
+        <p id={errorId} role="alert" className="text-caption" {...layerMotion(false, { '--layer-shift': '0 -6px', color: 'var(--ios-error)' } as CSSProperties)}>
           {error}
         </p>
       ) : null}
