@@ -429,4 +429,28 @@ final class ReactionAnimationGateTests: XCTestCase {
         t = t.addingTimeInterval(ReactionAnimationGate.window + 0.1)
         XCTAssertFalse(ReactionAnimationGate.shouldAnimate(messageId: "m1", emoji: "👍"))
     }
+
+    /// #25456 — une pill DÉJÀ montée tremble de nouveau quand son compteur
+    /// bouge : chaque vrai ajout porte un numéro neuf, que la pill compare au
+    /// dernier qu'elle a joué. Un booléen resté vrai d'un ajout à l'autre ne
+    /// le dirait pas.
+    func test_impact_eachRealAddition_isANewNumber_evenOnTheSamePill() throws {
+        let t = Date()
+        ReactionAnimationGate.now = { t }
+        XCTAssertNil(ReactionAnimationGate.impact(messageId: "m1", emoji: "👍"), "jamais marquée : aucun impact au scroll")
+        ReactionAnimationGate.markAdded(messageId: "m1", emoji: "👍")
+        let first = try XCTUnwrap(ReactionAnimationGate.impact(messageId: "m1", emoji: "👍"))
+        ReactionAnimationGate.markAdded(messageId: "m1", emoji: "👍")
+        let second = try XCTUnwrap(ReactionAnimationGate.impact(messageId: "m1", emoji: "👍"))
+        XCTAssertNotEqual(first, second, "le second ajout du même emoji rejoue l'impact sur la pill déjà posée")
+        XCTAssertNil(ReactionAnimationGate.impact(messageId: "m1", emoji: "❤️"))
+    }
+
+    func test_impact_pastTheWindow_isNil() {
+        var t = Date()
+        ReactionAnimationGate.now = { t }
+        ReactionAnimationGate.markAdded(messageId: "m1", emoji: "👍")
+        t = t.addingTimeInterval(ReactionAnimationGate.window + 0.1)
+        XCTAssertNil(ReactionAnimationGate.impact(messageId: "m1", emoji: "👍"))
+    }
 }

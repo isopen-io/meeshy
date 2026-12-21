@@ -96,12 +96,13 @@ struct ReelRepostEmbedCell: View {
             }
 
             if let repost = post.repost {
-                Button {
+                CardBounceButton(action: {
                     onTap?()
-                } label: {
+                }) {
                     reelCard(repost)
                 }
-                .buttonStyle(ElasticPressButtonStyle())
+                .buttonStyle(.plain)
+                .modifier(ElasticPress())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Self.reelCardAccessibilityLabel(for: repost))
                 .accessibilityHint(String(localized: "feed.reel.repost.hint", defaultValue: "Appuyez deux fois pour ouvrir le réel", bundle: .main))
@@ -265,15 +266,10 @@ struct ReelRepostEmbedCell: View {
 
     /// Le ▶ central d'une vidéo AU REPOS : déchargé dès que la vidéo joue en
     /// ligne (`ReelRepostPlayBadgeRule`, #25461) — sur une image qui bouge, il
-    /// mentait.
+    /// mentait. Sa face est la pastille de lecture du kit (#21859), la même que
+    /// celle des vignettes vidéo du fil et du détail.
     private var centerPlayBadge: some View {
-        Image(systemName: "play.fill")
-            // doctrine 86i — affordance décorative bornée par la bande média de hauteur fixe (stripHeight)
-            .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(Color.white)
-            .padding(MeeshySpacing.md)
-            .meeshyGlass(in: Circle())
-            .accessibilityHidden(true)
+        MeeshyPlayBadge()
     }
 
     /// Reel badge (top-right) — the "logo Réel". Visual only; the whole card is

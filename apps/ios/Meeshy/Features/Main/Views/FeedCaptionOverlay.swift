@@ -32,6 +32,9 @@ import MeeshyUI
 /// plus » — d'où `allowsHitTesting(false)`, sans quoi cette couche volerait le
 /// tap à l'image qu'elle décrit.
 struct FeedCaptionOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// **Vingt mots** (directive porteur). Distinct du seuil du plein écran
     /// (30 mots, tête de 15) : là-bas la légende est le sujet, ici elle
@@ -116,7 +119,7 @@ struct FeedCaptionOverlay: View {
 
             if tronquee {
                 Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                         deplie.toggle()
                     }
                 } label: {

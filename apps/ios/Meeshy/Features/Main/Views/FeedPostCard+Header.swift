@@ -30,21 +30,7 @@ extension FeedPostCard {
     }
 
     private var reachMetrics: some View {
-        HStack(spacing: MeeshySpacing.xxs) {
-            ReachMetricLabel(
-                icon: "chart.bar.fill",
-                count: post.impressionCount,
-                label: String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main),
-                tint: theme.textMuted
-            )
-            MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
-            ReachMetricLabel(
-                icon: "eye.fill",
-                count: post.viewCount,
-                label: String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main),
-                tint: theme.textMuted
-            )
-        }
+        PostReachMetrics(impressions: post.impressionCount, views: post.viewCount, tint: theme.textMuted)
     }
 
     // MARK: - Author Header
@@ -196,9 +182,9 @@ extension FeedPostCard {
                 if !PendingPublicationMarker.isPending(postId: post.id) {
                     FeedPostOnlineMenuItems(
                         post: post, canSaveMedia: canSaveMedia, canListViewers: canListViewers,
-                        imagerAction: imagerAction, requestSaveMedia: requestSaveMedia, saveCoordinator: mediaSaveCoordinator,
+                        requestSaveMedia: requestSaveMedia, saveCoordinator: mediaSaveCoordinator,
                         showViewers: { showViewersSheet = true },
-                        onShare: onShare, onBookmark: onBookmark, onPin: onPin, onEdit: onEdit
+                        onPin: onPin, onEdit: onEdit
                     )
                 }
                 PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove)
@@ -225,43 +211,36 @@ extension FeedPostCard {
     }
 }
 
-/// Ce que le menu offre d'une publication EN LIGNE — partager, enregistrer,
+/// Ce que le menu offre d'une publication EN LIGNE — sauvegarder le média,
 /// épingler, modifier. Une carte encore dans la file n'a rien de tout cela
 /// côté serveur : son menu n'offre qu'ouvrir, copier et annuler l'envoi
-/// (#14879).
+/// (#14879). « Envoyer », le marque-page et « Imager » ont leur bouton dans la
+/// rangée d'actions : le ⋯ ne les redit pas (#21859).
 struct FeedPostOnlineMenuItems: View {
     let post: FeedPost
     let canSaveMedia: Bool
     let canListViewers: Bool
-    let imagerAction: (() -> Void)?
     let requestSaveMedia: () -> Void
     let saveCoordinator: MediaSaveCoordinator
     let showViewers: () -> Void
-    var onShare: ((String) -> Void)?
-    var onBookmark: ((String) -> Void)?
     var onPin: ((String) -> Void)?
     var onEdit: ((FeedPost) -> Void)?
     /// #16541 — l'hôte la remet par l'environnement quand l'entrée s'offre.
     @Environment(\.commentSettingsAction) private var onToggleComments
 
     var body: some View {
-        Button {
-            onShare?(post.id)
-        } label: {
-            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
+        let keepInKernel = PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)
+        if canSaveMedia {
+            PostSaveMenuItems(
+                title: String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main),
+                systemImage: "arrow.down.to.line",
+                save: requestSaveMedia,
+                imager: nil,
+                keepInKernel: keepInKernel
+            )
+        } else {
+            KernelKeepMenuButton(action: keepInKernel)
         }
-        PostSaveMenuItems(
-            title: canSaveMedia
-                ? String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main)
-                : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main),
-            systemImage: canSaveMedia ? "arrow.down.to.line" : "bookmark",
-            save: {
-                guard !canSaveMedia else { return requestSaveMedia() }
-                onBookmark?(post.id)
-            },
-            imager: imagerAction,
-            keepInKernel: PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)
-        )
         if canListViewers {
             PublicationViewersMenuButton(action: showViewers)
         }
@@ -374,7 +353,9 @@ struct PostPointsMark: View, Equatable {
     let points: Int
     let color: Color
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     static func == (lhs: PostPointsMark, rhs: PostPointsMark) -> Bool {
         lhs.points == rhs.points && lhs.color == rhs.color
@@ -395,7 +376,7 @@ struct PostPointsMark: View, Equatable {
         .foregroundColor(color)
         .lineLimit(1)
         .fixedSize()
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: points)
+        .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: points)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityText(points))
     }

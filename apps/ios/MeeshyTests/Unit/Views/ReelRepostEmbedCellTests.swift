@@ -141,7 +141,10 @@ final class ReelRepostEmbedCellTests: XCTestCase {
         let cell = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelRepostEmbedCell.swift"))
         XCTAssertFalse(cell.contains(".ultraThinMaterial"), "les marques de la bande sont du verre du kit")
-        XCTAssertEqual(cell.components(separatedBy: ".meeshyGlass(in: Circle())").count - 1, 2)
+        XCTAssertEqual(cell.components(separatedBy: ".meeshyGlass(in: Circle())").count - 1, 1,
+                       "le badge « réel » est du verre du kit")
+        XCTAssertTrue(cell.contains("MeeshyPlayBadge()"), "le ▶ est la pastille de lecture du kit (#21859)")
+        XCTAssertFalse(cell.contains("Image(systemName: \"play.fill\")"), "aucun ▶ redessiné à la main")
         XCTAssertTrue(cell.contains("ReelRepostPlayBadgeRule.shows("))
         XCTAssertTrue(cell.contains(".meeshyMotion(.rise, value: showsPlayBadge"))
         XCTAssertEqual(cell.components(separatedBy: "repost.authorUsername ?? repost.author").count - 1, 1,
