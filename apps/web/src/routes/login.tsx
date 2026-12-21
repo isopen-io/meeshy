@@ -456,7 +456,7 @@ export function LoginForm({
             }}
           />
         ) : showsPicker ? (
-          <div className="grid w-full gap-3" {...(formReturned ? layerMotion(false, INFORM_FADE) : {})}>
+          <div className="grid w-full grid-cols-1 gap-3" {...(formReturned ? layerMotion(false, INFORM_FADE) : {})}>
             <DeviceAccountList
               language={language}
               accounts={deviceAccounts}

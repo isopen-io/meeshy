@@ -128,6 +128,33 @@ const ETATS = [
     },
     fin: '#login-2fa-code',
   },
+  /* Les comptes de l'appareil REMPLACENT le formulaire (#25365) : un nom long
+     ne doit ni élargir la colonne ni faire défiler la page. */
+  {
+    nom: 'connexion — comptes de l’appareil',
+    chemin: '/login',
+    stockage: {
+      'meeshy.accounts': JSON.stringify({
+        accounts: [
+          { user: { id: 'a'.repeat(24), username: 'grace_hopper_de_la_marine', displayName: 'Grace Hopper de la Marine des États-Unis' }, keepsSession: false, lastActiveAt: 2, session: null },
+          { user: { id: 'b'.repeat(24), username: 'ada', displayName: 'Ada Lovelace' }, keepsSession: false, lastActiveAt: 1, session: null },
+        ],
+      }),
+    },
+    pret: '[data-device-accounts]',
+    /* La colonne peut rester centrée pendant que ses lignes la DÉBORDENT,
+       rognées par la colonne : le ⋯ de chaque ligne doit rester dans la liste. */
+    verifie: (page) =>
+      page.evaluate(() => {
+        const liste = document.querySelector('[data-device-accounts]')?.getBoundingClientRect();
+        if (liste === undefined) return 'la liste des comptes est absente';
+        const sorties = [...document.querySelectorAll('[data-device-account-more]')].filter((bouton) => {
+          const r = bouton.getBoundingClientRect();
+          return r.right > liste.right + 1 || r.left < liste.left - 1 || r.right > window.innerWidth;
+        });
+        return sorties.length === 0 ? null : `${sorties.length} bouton(s) ⋯ hors de la liste (${Math.round(liste.width)} px) : une ligne déborde de la colonne`;
+      }),
+  },
   { nom: 'accueil', chemin: '/welcome', pret: 'a[href="/signup"]' },
   { nom: 'inscription', chemin: '/signup', pret: '#signup-phone' },
   {
@@ -227,6 +254,11 @@ const ouvre = async (etat, viewport, scheme) => {
       body: JSON.stringify(reponse.body),
     });
   });
+  if (etat.stockage !== undefined) {
+    await context.addInitScript((entrees) => {
+      for (const [cle, valeur] of Object.entries(entrees)) localStorage.setItem(cle, valeur);
+    }, etat.stockage);
+  }
   const page = await context.newPage();
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
@@ -297,6 +329,8 @@ for (const viewport of [ORDINATEUR, TABLETTE, TELEPHONE]) {
         continue;
       }
 
+      const verdict = etat.verifie === undefined ? null : await etat.verifie(page);
+      constate(verdict === null, `${tag} : ${verdict}`);
       const m = await mesureColonne(page);
       await ferme();
       constate(erreurs.length === 0, `${tag} : erreur de page — ${erreurs.join(' | ')}`);
