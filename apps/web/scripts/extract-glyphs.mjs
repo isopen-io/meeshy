@@ -731,6 +731,8 @@ const PROFILE = [
   'user-plus',
   'caret-right',
   'frame-corners',
+  'flag',
+  'lock-simple',
 ];
 
 emit({
