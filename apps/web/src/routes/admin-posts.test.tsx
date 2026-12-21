@@ -112,7 +112,16 @@ const listCalls = (calls: readonly HttpRequest[]) => calls.filter((call) => !(ca
 const statsCalls = (calls: readonly HttpRequest[]) => calls.filter((call) => (call.path.split('?')[0] ?? '').endsWith('/stats'));
 const queryOf = (call: HttpRequest | undefined) => Object.fromEntries(new URL(`http://x${call?.path ?? ''}`).searchParams);
 const row = (host: ParentNode, n: number) => host.querySelector(`[data-admin-row="${ID(n)}"]`);
-const select = (host: ParentNode, id: string) => host.querySelector(`[data-admin-filter="${id}"]`) as HTMLSelectElement;
+const select = async (host: ParentNode, id: string) => {
+  const inBar = host.querySelector<HTMLSelectElement>(`[data-admin-filter="${id}"]`);
+  if (inBar !== null) return inBar;
+  await click(host.querySelector('[data-admin-filters-more]'));
+  return document.querySelector(`[data-admin-filters-sheet] [data-admin-filter="${id}"]`) as HTMLSelectElement;
+};
+const openStats = async (host: ParentNode) => {
+  await click(host.querySelector('[data-admin-posts-stats-open]'));
+  await mounter.settle();
+};
 const choose = async (element: HTMLSelectElement, value: string) => {
   act(() => {
     element.value = value;
@@ -206,14 +215,15 @@ describe('AdminPostsPanel — les gestes se voient sans défiler de côté, et l
   test('la ligne se replie ENTRE les gestes, jamais au milieu d’un libellé ; la feuille de confirmation, elle, replie son texte', async () => {
     const { host } = await ouvrir();
     const cell = row(host, 3)?.querySelector('[data-admin-post-gestures]')?.closest('td');
-    const controls = [...(cell?.querySelectorAll('[data-admin-post-preview-open], [data-admin-post-gesture]') ?? [])];
+    const controls = [...(cell?.querySelectorAll('[data-admin-post-preview-open], [data-admin-overflow]') ?? [])];
 
-    expect(controls).toHaveLength(3);
+    expect(controls).toHaveLength(2);
     for (const control of controls) {
       expect(control.closest('.whitespace-nowrap')).not.toBeNull();
       expect(control.closest('.flex-wrap')).not.toBeNull();
     }
-    await click(cell?.querySelector('[data-admin-post-gesture="take-offline"]') ?? null);
+    await click(cell?.querySelector('[data-admin-overflow]') ?? null);
+    await click(document.querySelector('[data-admin-overflow-sheet] [data-admin-post-gesture="take-offline"]'));
     const sheet = document.querySelector('[data-admin-confirm]');
     expect(sheet).not.toBeNull();
     expect(sheet?.closest('.whitespace-nowrap')).toBeNull();
@@ -229,7 +239,7 @@ describe('AdminPostsPanel — les gestes se voient sans défiler de côté, et l
     expect(gestures?.parentElement?.className).toContain('grid');
     expect(gestures?.parentElement?.className).not.toContain('justify-between');
     expect(gestures?.previousElementSibling?.textContent).toBe('Gestes');
-    expect(gestures?.querySelectorAll('[data-admin-post-preview-open], [data-admin-post-gesture]')).toHaveLength(3);
+    expect(gestures?.querySelectorAll('[data-admin-post-preview-open], [data-admin-overflow]')).toHaveLength(2);
   });
 });
 
@@ -270,10 +280,31 @@ describe('AdminPostsPanel — ce que la ligne servait sans écran (audit 2026-10
   });
 });
 
-describe('AdminPostsPanel — le bandeau de chiffres', () => {
+describe('AdminPostsPanel — les chiffres vivent dans une feuille ouverte depuis l’en-tête (#25402)', () => {
+  test('au repos, la liste suit l’en-tête : aucun bandeau, aucun appel de chiffres ; « Statistiques » dans l’en-tête les ouvre', async () => {
+    const { host, calls } = await ouvrir();
+    expect(host.querySelector('[data-admin-posts-stats]')).toBeNull();
+    expect(statsCalls(calls)).toHaveLength(0);
+    const open = host.querySelector('[data-admin-page-header] [data-admin-posts-stats-open]');
+    expect(open?.textContent).toBe('Statistiques');
+    expect(open?.getAttribute('aria-haspopup')).toBe('dialog');
+    await openStats(host);
+    expect(document.querySelector('[data-admin-detail="posts-stats"] [data-admin-posts-stats]')).not.toBeNull();
+    expect(statsCalls(calls)).toHaveLength(1);
+  });
+
+  test('les cartes chiffrées disent un chiffre, elles ne filtrent pas : c’est la barre qui filtre', async () => {
+    const { host } = await ouvrir();
+    await openStats(host);
+    await openStats(host);
+    expect(document.querySelector('[data-admin-stat="posts-total"] a')).toBeNull();
+    expect(document.querySelector('[data-admin-stat="posts-deleted"] a')).toBeNull();
+  });
+
   test('« en ligne » lit `live` quand la passerelle le sert : ni retirées, ni stories expirées (audit 2026-10-04)', async () => {
     const { host } = await ouvrir((req) => ((req.path.split('?')[0] ?? '').endsWith('/stats') ? resultatServi({ success: true, data: { ...STATS, live: 97 } }) : served(PAGE, 57)));
-    const tile = host.querySelector('[data-admin-stat="posts-total"]')?.textContent ?? '';
+    await openStats(host);
+    const tile = document.querySelector('[data-admin-stat="posts-total"]')?.textContent ?? '';
     expect(tile).toContain('Publications en ligne');
     expect(tile).toContain('97');
     expect(tile).not.toContain('120');
@@ -281,17 +312,19 @@ describe('AdminPostsPanel — le bandeau de chiffres', () => {
 
   test('le total, les retirées et leur part de tout ce qui a été publié — sans `live` (ancien serveur), « Non retirées »', async () => {
     const { host } = await ouvrir();
-    expect(host.querySelector('[data-admin-stat="posts-total"]')?.textContent).toContain('120');
-    expect(host.querySelector('[data-admin-stat="posts-total"]')?.textContent).toContain('Non retirées');
-    expect(host.querySelector('[data-admin-stat="posts-total"]')?.textContent).not.toContain('en ligne');
-    const deleted = host.querySelector('[data-admin-stat="posts-deleted"]')?.textContent ?? '';
+    await openStats(host);
+    expect(document.querySelector('[data-admin-stat="posts-total"]')?.textContent).toContain('120');
+    expect(document.querySelector('[data-admin-stat="posts-total"]')?.textContent).toContain('Non retirées');
+    expect(document.querySelector('[data-admin-stat="posts-total"]')?.textContent).not.toContain('en ligne');
+    const deleted = document.querySelector('[data-admin-stat="posts-deleted"]')?.textContent ?? '';
     expect(deleted).toContain('8');
     expect(deleted).toContain('6,3');
   });
 
   test('la répartition par type est NOMMÉE, avec une phrase de synthèse', async () => {
     const { host } = await ouvrir();
-    const chart = host.querySelector('[data-admin-chart="posts-by-type"]');
+    await openStats(host);
+    const chart = document.querySelector('[data-admin-chart="posts-by-type"]');
     expect(chart?.textContent).toContain('Le plus fréquent : Publication, 70');
     expect(chart?.textContent).toContain('Story');
     expect(chart?.textContent).toContain('Reel');
@@ -300,7 +333,8 @@ describe('AdminPostsPanel — le bandeau de chiffres', () => {
 
   test('les auteurs les plus actifs sont des puces nommées, avec leur nombre de publications', async () => {
     const { host } = await ouvrir();
-    const top = host.querySelector(`[data-admin-top-author="${ID(1)}"]`);
+    await openStats(host);
+    const top = document.querySelector(`[data-admin-top-author="${ID(1)}"]`);
     expect(top?.textContent).toContain('Awa Diop');
     expect(top?.textContent).toContain('@awa · Publications : 14');
     expect(top?.querySelector('a')?.getAttribute('href')).toBe(`/admin/users/${ID(1)}`);
@@ -308,7 +342,8 @@ describe('AdminPostsPanel — le bandeau de chiffres', () => {
 
   test('les tendances sont des puces de publication, avec leur engagement — jamais leur texte', async () => {
     const { host } = await ouvrir();
-    const trend = host.querySelector(`[data-admin-trending="${ID(3)}"]`);
+    await openStats(host);
+    const trend = document.querySelector(`[data-admin-trending="${ID(3)}"]`);
     expect(trend?.textContent).toContain('Reel de Awa Diop');
     expect(trend?.textContent).toContain('J’aime : 50 · Commentaires : 9 · Vues : 900 · Repartages : 2 · Partages : 0');
     expect(trend?.textContent).toContain('avant-hier');
@@ -316,24 +351,21 @@ describe('AdminPostsPanel — le bandeau de chiffres', () => {
     expect(host.textContent).not.toContain('Un texte de tendance');
   });
 
-  test('« Retirées » est un lien vers la liste filtrée sur les retirées', async () => {
-    const { host } = await ouvrir();
-    expect(host.querySelector('[data-admin-stat="posts-deleted"] a')?.getAttribute('href')).toBe('/admin/posts?isDeleted=true');
-  });
-
   test('sans période, les chiffres partent sans `period` ; avec, la période suit le filtre de la liste', async () => {
-    const { calls } = await ouvrir();
+    const { host, calls } = await ouvrir();
+    await openStats(host);
     expect(statsCalls(calls)[0]?.path).toBe('/api/v1/admin/posts/stats');
     mounter.unmountAll();
     const week = await ouvrir(defaultReply, '/admin/posts?period=week');
+    await openStats(week.host);
     expect(statsCalls(week.calls)[0]?.path).toBe('/api/v1/admin/posts/stats?period=week');
-    expect(week.host.querySelector('[data-admin-posts-stats] h2')?.textContent).toContain('7 derniers jours');
-    expect(week.host.querySelector('[data-admin-stat="posts-deleted"] a')?.getAttribute('href')).toBe('/admin/posts?isDeleted=true&period=week');
+    expect(document.querySelector('[data-admin-posts-stats] h2')?.textContent).toContain('7 derniers jours');
   });
 
   test('l’échec des chiffres ne bloque pas la liste : erreur + « Réessayer » dans le bandeau seulement', async () => {
     const { host } = await ouvrir((req) => ((req.path.split('?')[0] ?? '').endsWith('/stats') ? { ok: false, status: 500, error: 'boom' } : served(PAGE, 57)));
-    expect(host.querySelector('[data-admin-posts-stats] [data-admin-error]')).not.toBeNull();
+    await openStats(host);
+    expect(document.querySelector('[data-admin-posts-stats] [data-admin-error]')).not.toBeNull();
     expect(row(host, 3)).not.toBeNull();
   });
 
@@ -341,8 +373,46 @@ describe('AdminPostsPanel — le bandeau de chiffres', () => {
     const { host } = await ouvrir((req) =>
       (req.path.split('?')[0] ?? '').endsWith('/stats') ? resultatServi({ success: true, data: { total: 0, deleted: 0, byType: {}, topAuthors: [], trending: [] } }) : served(PAGE, 57),
     );
-    expect(host.querySelector('[data-admin-fiche-section="posts-authors"]')?.textContent).toContain('Rien à signaler');
-    expect(host.querySelector('[data-admin-fiche-section="posts-trending"]')?.textContent).toContain('Rien à signaler');
+    await openStats(host);
+    expect(document.querySelector('[data-admin-fiche-section="posts-authors"]')?.textContent).toContain('Rien à signaler');
+    expect(document.querySelector('[data-admin-fiche-section="posts-trending"]')?.textContent).toContain('Rien à signaler');
+  });
+});
+
+describe('AdminPostsPanel — la même géographie que les autres listes (#25402)', () => {
+  test('la barre d’abord (recherche, « Filtres », compteur), puis les puces de type, DANS la liste', async () => {
+    const { host } = await ouvrir();
+    const list = host.querySelector('[data-admin-list]');
+    const toolbar = list?.querySelector('[data-admin-toolbar]');
+    const chips = list?.querySelector('[data-admin-chips]');
+    expect(toolbar).not.toBeNull();
+    expect(chips).not.toBeNull();
+    expect((toolbar?.compareDocumentPosition(chips as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('au repos, seule la période est posée dans la barre ; visibilité, état, retrait et épinglage passent par « Filtres »', async () => {
+    const { host } = await ouvrir();
+    const bar = [...host.querySelectorAll('[data-admin-toolbar] [data-admin-filter]')].map((filter) => filter.getAttribute('data-admin-filter'));
+    expect(bar).toEqual(['period']);
+    await click(host.querySelector('[data-admin-filters-more]'));
+    expect([...document.querySelectorAll('[data-admin-filters-sheet] [data-admin-filter]')].map((filter) => filter.getAttribute('data-admin-filter'))).toEqual(['visibility', 'state', 'isDeleted', 'isPinned']);
+  });
+
+  test('l’avis d’auteur se pose au-dessus de la liste, pas dans sa barre', async () => {
+    const { host } = await ouvrir(defaultReply, `/admin/posts?authorId=${ID(1)}`);
+    const notice = host.querySelector('[data-admin-author-clear]')?.closest('[data-admin-notice]');
+    expect(notice).not.toBeNull();
+    expect(notice?.closest('[data-admin-list]')).toBeNull();
+  });
+
+  test('hors ligne, l’écran le dit sous l’en-tête', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      const { host } = await ouvrir();
+      expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
   });
 });
 
@@ -398,7 +468,7 @@ describe('AdminPostsPanel — onglets de type, filtres, recherche, pagination da
 
   test('le filtre de visibilité nomme les neuf audiences, cercles compris (#13939)', async () => {
     const { host } = await ouvrir();
-    expect([...select(host, 'visibility').options].map((option) => option.textContent)).toEqual([
+    expect([...(await select(host, 'visibility')).options].map((option) => option.textContent)).toEqual([
       'Tous',
       'Publique',
       'Amis',
@@ -414,23 +484,24 @@ describe('AdminPostsPanel — onglets de type, filtres, recherche, pagination da
 
   test('le filtre de retrait : « Non retirées » par défaut, « Retirées » sur demande', async () => {
     const { host, calls } = await ouvrir();
-    expect([...select(host, 'isDeleted').options].map((option) => option.textContent)).toEqual(['Non retirées', 'Retirées']);
-    await choose(select(host, 'isDeleted'), 'true');
+    expect([...(await select(host, 'isDeleted')).options].map((option) => option.textContent)).toEqual(['Non retirées', 'Retirées']);
+    await choose(await select(host, 'isDeleted'), 'true');
     expect(window.location.search).toBe('?isDeleted=true');
     expect(queryOf(listCalls(calls).at(-1))).toMatchObject({ isDeleted: 'true' });
   });
 
   test('le filtre d’épinglage et celui de période se nomment en mots', async () => {
     const { host } = await ouvrir();
-    expect([...select(host, 'isPinned').options].map((option) => option.textContent)).toEqual(['Tous', 'Épinglées', 'Non épinglées']);
-    expect([...select(host, 'period').options].map((option) => option.textContent)).toEqual(['Depuis le début', 'Aujourd’hui', '7 derniers jours', '30 derniers jours']);
+    expect([...(await select(host, 'isPinned')).options].map((option) => option.textContent)).toEqual(['Tous', 'Épinglées', 'Non épinglées']);
+    expect([...(await select(host, 'period')).options].map((option) => option.textContent)).toEqual(['Depuis le début', 'Aujourd’hui', '7 derniers jours', '30 derniers jours']);
   });
 
-  test('choisir une période réécrit l’adresse, relit la liste ET le bandeau', async () => {
+  test('choisir une période réécrit l’adresse, relit la liste, et les chiffres suivent la période', async () => {
     const { host, calls } = await ouvrir();
-    await choose(select(host, 'period'), 'week');
+    await choose(await select(host, 'period'), 'week');
     expect(window.location.search).toBe('?period=week');
     expect(queryOf(listCalls(calls).at(-1))).toMatchObject({ period: 'week' });
+    await openStats(host);
     expect(statsCalls(calls).at(-1)?.path).toBe('/api/v1/admin/posts/stats?period=week');
   });
 
@@ -530,10 +601,9 @@ describe('AdminPostsScreen — servi par la table des routes, dans les deux espa
     expect(row(host, 3)?.querySelector('a')?.getAttribute('href')).toBe(`/admin/posts/${ID(3)}`);
   });
 
-  test('/adm/posts rend la même liste, et ses liens — bandeau compris — restent dans /adm', async () => {
+  test('/adm/posts rend la même liste, et ses liens restent dans /adm', async () => {
     seed();
     const host = await mountAdminAt(mounter, '/adm/posts', BIGBOSS, '[data-admin-screen="posts"]');
     expect(row(host, 3)?.querySelector('a')?.getAttribute('href')).toBe(`/adm/posts/${ID(3)}`);
-    expect(host.querySelector('[data-admin-stat="posts-deleted"] a')?.getAttribute('href')).toBe('/adm/posts?isDeleted=true');
   });
 });

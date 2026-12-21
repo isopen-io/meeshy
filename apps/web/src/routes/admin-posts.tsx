@@ -9,7 +9,9 @@ import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminButton } from '@/components/admin/button';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminInlineNotice } from '@/components/admin/states';
+import { AdminInlineNotice, AdminOfflineNotice } from '@/components/admin/states';
+import { AdminDetailSheet } from '@/components/admin/detail-sheet';
+import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { BRAND, EDGE, INK2, SURFACE } from '@/components/admin/tone';
 import { interpretPostState, interpretPostType, interpretPostVisibility } from '@/lib/admin/interpret/enums';
 import { personLabel } from '@/lib/admin/interpret/labels';
@@ -32,7 +34,7 @@ import { useSearch } from '@/lib/router';
 import type { AdminPage } from '@/lib/api/admin-page';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
-import { AdminPostGestureBar } from './admin-post-gestures';
+import { AdminPostGestureMenu } from './admin-post-gestures';
 import { AdminPostPreview } from './admin-post-preview';
 import { AdminPostsStatsBand } from './admin-posts-stats';
 
@@ -103,6 +105,7 @@ export function AdminPostsPanel({
   const reach = useAdminReach();
   const announcer = useLiveAnnouncer();
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [search, setSearch] = useSearch();
   const list = useAdminList<AdminPostRow, SortKey, FilterKey, 'authorId'>({
     spec: POST_LIST_SPEC,
@@ -158,12 +161,11 @@ export function AdminPostsPanel({
           <AdminButton tone="secondary" onClick={() => setPreviewId(row.id)} data={{ 'data-admin-post-preview-open': row.id }}>
             {translateAdmin(language, 'admin.gesture.preview.open')}
           </AdminButton>
-          <AdminPostGestureBar
+          <AdminPostGestureMenu
             language={language}
             post={{ id: row.id, state: postStateOf(row, now), visibility: row.visibility, moderationPriorVisibility: row.moderationPriorVisibility }}
             onAnnounce={announcer.announce}
             deps={deps}
-            compact
             optimistic={{ key: listKey, apply: (before, intent, at) => applyGestureToRows(before as AdminPage<AdminPostRow>, row.id, intent, at) }}
           />
         </span>
@@ -190,35 +192,32 @@ export function AdminPostsPanel({
         language={language}
         title={translateAdmin(language, 'admin.nav.posts')}
         place={{ section: 'posts' }}
+        actions={
+          <AdminButton popup="dialog" data={{ 'data-admin-posts-stats-open': '' }} onClick={() => setStatsOpen(true)}>
+            <AdminGlyph name="chartBar" size={16} />
+            {translateAdmin(language, 'admin.kit.stats')}
+          </AdminButton>
+        }
       />
-      <AdminPostsStatsBand language={language} deps={deps} period={periodFilter === 'all' ? undefined : periodFilter} enabled={reach.opens('posts')} now={now} />
-      <div className="grid gap-4">
-        <AdminFilterChips
-          label={translateAdmin(language, 'admin.posts.tabs.label')}
-          options={typeChips}
-          value={postTabOf(list.state.filters)}
-          onChange={(value) => {
-            const tab = POST_TABS.find((candidate) => candidate === value);
-            if (tab !== undefined) list.filter('type', postTypeOfTab(tab));
-          }}
+      <AdminOfflineNotice language={language} />
+      {authorId === undefined ? null : (
+        <AdminInlineNotice
+          tone="info"
+          text={authorName === null ? translateAdmin(language, 'admin.posts.filter.authorUnknown') : translateAdmin(language, 'admin.posts.filter.author', { name: authorName })}
+          action={
+            <button
+              type="button"
+              data-admin-author-clear
+              onClick={clearAuthor}
+              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
+            >
+              {translateAdmin(language, 'admin.posts.filter.authorClear')}
+            </button>
+          }
         />
-        {authorId === undefined ? null : (
-          <AdminInlineNotice
-            tone="info"
-            text={authorName === null ? translateAdmin(language, 'admin.posts.filter.authorUnknown') : translateAdmin(language, 'admin.posts.filter.author', { name: authorName })}
-            action={
-              <button
-                type="button"
-                data-admin-author-clear
-                onClick={clearAuthor}
-                className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-              >
-                {translateAdmin(language, 'admin.posts.filter.authorClear')}
-              </button>
-            }
-          />
-        )}
+      )}
+      <div className="grid gap-4">
         <AdminEntityList
           language={language}
           section="posts"
@@ -230,62 +229,78 @@ export function AdminPostsPanel({
           empty={{ title: translateAdmin(language, 'admin.posts.empty') }}
           filteredEmpty={{ title: translateAdmin(language, 'admin.posts.filtered') }}
           toolbar={
-            <AdminListToolbar
-              language={language}
-              search={{ label: translateAdmin(language, 'admin.posts.search'), value: list.draft, onChange: list.setDraft }}
-              filters={[
-                {
-                  id: 'visibility',
-                  label: translateAdmin(language, 'admin.posts.filter.visibility'),
-                  value: list.state.filters.visibility ?? '',
-                  options: [all, ...POST_VISIBILITIES.map((visibility) => ({ value: visibility, label: interpretPostVisibility(visibility, language).label }))],
-                  onChange: (value) => list.filter('visibility', value),
-                },
-                {
-                  id: 'state',
-                  label: translateAdmin(language, 'admin.gesture.filter.state'),
-                  value: list.state.filters.state ?? '',
-                  options: [all, ...ADMIN_POST_STATES.map((state) => ({ value: state, label: interpretPostState(state, language).label }))],
-                  onChange: (value) => list.filter('state', value),
-                },
-                {
-                  id: 'isDeleted',
-                  label: translateAdmin(language, 'admin.posts.filter.deleted'),
-                  value: list.state.filters.isDeleted === 'true' ? 'true' : '',
-                  options: [
-                    { value: '', label: translateAdmin(language, 'admin.posts.filter.deleted.no') },
-                    { value: 'true', label: translateAdmin(language, 'admin.posts.filter.deleted.yes') },
-                  ],
-                  onChange: (value) => list.filter('isDeleted', value),
-                },
-                {
-                  id: 'isPinned',
-                  label: translateAdmin(language, 'admin.posts.filter.pinned'),
-                  value: list.state.filters.isPinned ?? '',
-                  options: [
-                    all,
-                    { value: 'true', label: translateAdmin(language, 'admin.posts.filter.pinned.yes') },
-                    { value: 'false', label: translateAdmin(language, 'admin.posts.filter.pinned.no') },
-                  ],
-                  onChange: (value) => list.filter('isPinned', value),
-                },
-                {
-                  id: 'period',
-                  label: translateAdmin(language, 'admin.posts.filter.period'),
-                  value: list.state.filters.period ?? '',
-                  options: [
-                    { value: '', label: translateAdmin(language, 'admin.posts.period.all') },
-                    ...POST_PERIODS.map((period) => ({ value: period, label: translateAdmin(language, `admin.posts.period.${period}`) })),
-                  ],
-                  onChange: (value) => list.filter('period', value),
-                },
-              ]}
-              onReset={list.reset}
-              {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.posts.count', { count: formatCount(total, language) }) })}
-            />
+            <div className="grid gap-3">
+              <AdminListToolbar
+                language={language}
+                search={{ label: translateAdmin(language, 'admin.posts.search'), value: list.draft, onChange: list.setDraft }}
+                filters={[
+                  {
+                    id: 'period',
+                    label: translateAdmin(language, 'admin.posts.filter.period'),
+                    value: list.state.filters.period ?? '',
+                    options: [
+                      { value: '', label: translateAdmin(language, 'admin.posts.period.all') },
+                      ...POST_PERIODS.map((period) => ({ value: period, label: translateAdmin(language, `admin.posts.period.${period}`) })),
+                    ],
+                    onChange: (value) => list.filter('period', value),
+                  },
+                ]}
+                secondary={[
+                  {
+                    id: 'visibility',
+                    label: translateAdmin(language, 'admin.posts.filter.visibility'),
+                    value: list.state.filters.visibility ?? '',
+                    options: [all, ...POST_VISIBILITIES.map((visibility) => ({ value: visibility, label: interpretPostVisibility(visibility, language).label }))],
+                    onChange: (value) => list.filter('visibility', value),
+                  },
+                  {
+                    id: 'state',
+                    label: translateAdmin(language, 'admin.gesture.filter.state'),
+                    value: list.state.filters.state ?? '',
+                    options: [all, ...ADMIN_POST_STATES.map((state) => ({ value: state, label: interpretPostState(state, language).label }))],
+                    onChange: (value) => list.filter('state', value),
+                  },
+                  {
+                    id: 'isDeleted',
+                    label: translateAdmin(language, 'admin.posts.filter.deleted'),
+                    value: list.state.filters.isDeleted === 'true' ? 'true' : '',
+                    options: [
+                      { value: '', label: translateAdmin(language, 'admin.posts.filter.deleted.no') },
+                      { value: 'true', label: translateAdmin(language, 'admin.posts.filter.deleted.yes') },
+                    ],
+                    onChange: (value) => list.filter('isDeleted', value),
+                  },
+                  {
+                    id: 'isPinned',
+                    label: translateAdmin(language, 'admin.posts.filter.pinned'),
+                    value: list.state.filters.isPinned ?? '',
+                    options: [
+                      all,
+                      { value: 'true', label: translateAdmin(language, 'admin.posts.filter.pinned.yes') },
+                      { value: 'false', label: translateAdmin(language, 'admin.posts.filter.pinned.no') },
+                    ],
+                    onChange: (value) => list.filter('isPinned', value),
+                  },
+                ]}
+                onReset={list.reset}
+                {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.posts.count', { count: formatCount(total, language) }) })}
+              />
+              <AdminFilterChips
+                label={translateAdmin(language, 'admin.posts.tabs.label')}
+                options={typeChips}
+                value={postTabOf(list.state.filters)}
+                onChange={(value) => {
+                  const tab = POST_TABS.find((candidate) => candidate === value);
+                  if (tab !== undefined) list.filter('type', postTypeOfTab(tab));
+                }}
+              />
+            </div>
           }
         />
       </div>
+      <AdminDetailSheet language={language} id="posts-stats" title={translateAdmin(language, 'admin.kit.stats')} open={statsOpen} onClose={() => setStatsOpen(false)}>
+        <AdminPostsStatsBand language={language} deps={deps} period={periodFilter === 'all' ? undefined : periodFilter} enabled={reach.opens('posts')} now={now} />
+      </AdminDetailSheet>
       {previewId === null ? null : (
         <AdminPostPreview
           language={language}
@@ -299,7 +314,7 @@ export function AdminPostsPanel({
           listOptimistic={{ key: listKey, apply: (before, postId, intent, at) => applyGestureToRows(before as AdminPage<AdminPostRow>, postId, intent, at) }}
         />
       )}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

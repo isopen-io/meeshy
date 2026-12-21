@@ -20,7 +20,6 @@ import {
   reportSummaryOf,
   type AdminReportSection,
 } from '@/lib/admin/report-summaries';
-import { reportLabel } from '@/lib/admin/interpret/labels';
 import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
 import type { AdminDeps } from '@/lib/api/admin';
@@ -40,7 +39,7 @@ import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { closedStatusOf } from '@/lib/admin/report-acts';
-import { AdminReportActBar } from './admin-report-acts';
+import { useReportActs } from './admin-report-acts';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { href, navigate } from '@/routes/route-table';
 
@@ -50,7 +49,6 @@ import {
   ActionsSection,
   HandlingSection,
   ReasonSection,
-  ReportActionChoice,
   ReportMeta,
   ReportedSection,
   SiblingsSection,
@@ -118,6 +116,15 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
     refetchOnWindowFocus: false,
   });
 
+  const acts = useReportActs({
+    language,
+    report: report ?? { id: reportId, status: 'resolved', reportedType: null },
+    onAnnounce: announcer.announce,
+    deps,
+    optimistic: { key: adminReportKey(reportId), apply: (before, act) => (before === null || before === undefined ? before : { ...(before as AdminReport), status: closedStatusOf(act) }) },
+    extraInvalidate: [adminReportKey(reportId)],
+  });
+
   const listTarget = { kind: 'section', section: 'reports' } as const;
 
   if (report === undefined) {
@@ -152,12 +159,11 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
   }
 
   const clock = now();
-  const title = reportLabel({ type: report.reportType }, language);
   const target = reportedTargetOf(report, language);
+  const title = target.ref.label;
   const reporterName = reportPersonName(reportReporterOf(report, language), language);
   const received = adminMomentOf(report.createdAt, clock, language);
   const turnaround = reportTurnaround(report, clock);
-  const open = report.status === 'pending' || report.status === 'under_review';
   const actionChoice = choice ?? (isAction(report.actionTaken) ? report.actionTaken : 'none');
   const onEntity = siblings.data?.total;
   const actionLinks = reportActionLinks(report, language).filter((link) => link.target.kind === 'entity' && reach.opens(sectionOfEntity(link.target.entity))).length;
@@ -218,7 +224,7 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
         header={
           <AdminIdentityHeader
             language={language}
-            title={target.ref.label}
+            name={target.ref.label}
             secondary={translateAdmin(language, 'admin.moderation.fiche.received', { reporter: reporterName, when: received?.relative ?? '—' })}
             glyph="flag"
             badges={
@@ -228,26 +234,21 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
               </>
             }
             actions={
-              <div className="grid gap-2">
-                {/* TRAITER EN UN GESTE (#10394) : l'action sur le contenu signalé ET la clôture. */}
-                <AdminReportActBar
-                  language={language}
-                  report={report}
-                  onAnnounce={announcer.announce}
-                  deps={deps}
-                  optimistic={{ key: adminReportKey(reportId), apply: (before, act) => (before === null || before === undefined ? before : { ...(before as AdminReport), status: closedStatusOf(act) }) }}
-                  extraInvalidate={[adminReportKey(reportId)]}
-                />
+              <div className="flex flex-wrap items-center gap-2" {...(acts.mine ? { 'aria-describedby': acts.selfId } : {})}>
                 <ReportGestures
                   language={language}
                   report={report}
                   deps={deps}
                   viewerId={viewerId}
                   actionChoice={actionChoice}
+                  onActionChoice={setChoice}
                   online={online}
                   announce={announcer.announce}
                   onDeleted={() => navigate(href(reach.space === 'adm' ? 'admReports' : 'adminReports'))}
+                  extraItems={acts.items}
                 />
+                {acts.self}
+                {acts.sheet}
               </div>
             }
           />
@@ -274,9 +275,7 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
                   state={cardState(section)}
                   {...(section === 'siblings' ? { onRetry: () => void siblings.refetch() } : {})}
                   onOpen={() => sections.open(section)}
-                >
-                  {section === 'handling' && open ? <ReportActionChoice language={language} actionChoice={actionChoice} onActionChoice={setChoice} /> : null}
-                </AdminSummaryCard>
+                />
               );
             })}
           </AdminSummaryGrid>
@@ -297,7 +296,7 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

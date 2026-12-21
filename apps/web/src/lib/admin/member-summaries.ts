@@ -4,7 +4,6 @@ import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
 import type { AdminUserStats } from '@/lib/api/admin-user-member';
 import { translateAdmin, type AdminLanguage, type AdminPlainCatalogKey } from '@/lib/i18n-admin-catalog';
 
-import { accountStateOf, interpretRole } from './interpret/enums';
 import { personSecondary } from './interpret/labels';
 import { formatCount, formatPercent } from './interpret/numbers';
 import { adminDate } from './interpret/time';
@@ -137,23 +136,20 @@ export function memberSummaryOf(
             : translateAdmin(language, 'admin.people.password.changedOn', { date: adminDate(membre.lastPasswordChange, language) }),
       };
     }
-    case 'role': {
-      const state = accountStateOf({ ...membre, activeBan: (activeBans ?? 0) > 0 }, now, language);
+    case 'role':
+      return { values: activeBans === null ? [] : [v('admin.people.card.activeBans', formatCount(activeBans, language))], sentence: null };
+    case 'conversations':
       return {
-        values: [
-          v('admin.col.role', interpretRole(membre.role, language).label),
-          v('admin.col.status', state.label),
-          ...(activeBans === null ? [] : [v('admin.people.card.activeBans', formatCount(activeBans, language))]),
-        ],
+        values: [v('admin.stats.conversations', stat('conversations')), v('admin.stats.messagesSent', stat('messagesSent')), v('admin.stats.reactionsGiven', stat('reactionsGiven'))],
         sentence: null,
       };
-    }
-    case 'conversations':
-      return { values: [v('admin.stats.conversations', stat('conversations')), v('admin.stats.messagesSent', stat('messagesSent'))], sentence: null };
     case 'media':
-      return { values: [v('admin.stats.mediaUploaded', stat('mediaUploaded')), v('admin.stats.posts', stat('posts'))], sentence: null };
+      return { values: [v('admin.stats.mediaUploaded', stat('mediaUploaded'))], sentence: null };
     case 'publications':
-      return { values: [v('admin.stats.posts', stat('posts'))], sentence: t('admin.people.publications.caption') };
+      return {
+        values: [v('admin.stats.posts', stat('posts')), v('admin.stats.stories', stat('stories')), v('admin.stats.reels', stat('reels')), v('admin.stats.comments', stat('comments'))],
+        sentence: t('admin.people.publications.caption'),
+      };
     case 'contacts':
       return {
         values: [v('admin.stats.friends', stat('friends')), v('admin.stats.pendingIn', stat('pendingFriendRequestsIn')), v('admin.stats.pendingOut', stat('pendingFriendRequestsOut'))],

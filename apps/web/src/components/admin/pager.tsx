@@ -1,3 +1,4 @@
+import { formatCount } from '@/lib/admin/interpret/numbers';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
 import { BRAND, EDGE, INK, INK2, SURFACE } from './tone';
@@ -38,9 +39,9 @@ export function AdminPager({
     <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
       <p className="text-caption tabular-nums" style={{ color: INK2 }} data-admin-list-range>
         {translateAdmin(language, 'admin.list.range', {
-          from: String(count === 0 ? 0 : offset + 1),
-          to: String(offset + count),
-          total: String(total),
+          from: formatCount(count === 0 ? 0 : offset + 1, language),
+          to: formatCount(offset + count, language),
+          total: formatCount(total, language),
         })}
       </p>
       {/* `flex-wrap` : à 375 px les trois contrôles (taille de page, précédent, suivant) mesuraient

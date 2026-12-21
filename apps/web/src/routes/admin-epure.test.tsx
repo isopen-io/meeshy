@@ -90,17 +90,17 @@ describe('Analytique > Langues : la note du tableau passe derrière un (i)', () 
   });
 });
 
-describe('Diffusions : l’état vide tient en une ligne et une action', () => {
-  test('« Aucune diffusion » et « Écrire une diffusion » dans les quatre langues', () => {
-    const expected: Record<AdminLanguage, readonly [string, string]> = {
-      fr: ['Aucune diffusion', 'Écrire une diffusion'],
-      en: ['No broadcasts', 'Write a broadcast'],
-      es: ['Ninguna difusión', 'Escribir una difusión'],
-      pt: ['Nenhuma difusão', 'Escrever uma difusão'],
+describe('Diffusions : l’état vide tient en une ligne, l’action vit dans l’en-tête (#25402)', () => {
+  test('« Aucune diffusion » dans les quatre langues, sans second bouton ni phrase d’aide', () => {
+    const expected: Record<AdminLanguage, string> = {
+      fr: 'Aucune diffusion',
+      en: 'No broadcasts',
+      es: 'Ninguna difusión',
+      pt: 'Nenhuma difusão',
     };
     for (const language of ADMIN_LANGUAGES) {
-      expect(entry(language, 'admin.broadcast.list.empty')).toBe(expected[language][0]);
-      expect(entry(language, 'admin.broadcast.list.emptyAction')).toBe(expected[language][1]);
+      expect(entry(language, 'admin.broadcast.list.empty')).toBe(expected[language]);
+      expect(entry(language, 'admin.broadcast.list.emptyAction')).toBeUndefined();
       expect(entry(language, 'admin.broadcast.list.emptyHint')).toBeUndefined();
     }
   });

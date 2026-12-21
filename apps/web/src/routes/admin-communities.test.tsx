@@ -217,6 +217,16 @@ describe('AdminCommunitiesPanel — recherche, tri, filtres, pagination dans l�
 });
 
 describe('AdminCommunitiesPanel — les états dessinés', () => {
+  test('hors ligne, l’écran le dit sous l’en-tête (#25402)', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      const { host } = await ouvrir();
+      expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
+  });
+
   test('squelette tant que rien n’est arrivé', async () => {
     const { host } = await ouvrir(() => new Promise(() => undefined));
     expect(host.querySelector('[data-admin-list-skeleton]')).not.toBeNull();

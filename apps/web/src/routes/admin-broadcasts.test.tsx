@@ -236,13 +236,14 @@ describe('filtre, recherche et pagination', () => {
 });
 
 describe('les états', () => {
-  test('aucune diffusion : l’état vide dit quoi faire', async () => {
+  test('aucune diffusion : l’état vide le dit, et « Nouvelle diffusion » reste la seule porte, dans l’en-tête (#25402)', async () => {
     const { deps } = scripted({ list: () => page([]) });
     const host = await open(deps);
 
     const empty = host.querySelector('[data-admin-empty]');
     expect(empty?.querySelector('p')?.textContent).toBe('Aucune diffusion');
-    expect(empty?.querySelector('[data-admin-action="new-empty"]')?.textContent).toContain('Écrire une diffusion');
+    expect(empty?.querySelector('button')).toBeNull();
+    expect(host.querySelectorAll('[data-admin-action="new"]')).toHaveLength(1);
   });
 
   test('aucun résultat pour un filtre : l’état vide filtré et « Réinitialiser »', async () => {
@@ -305,6 +306,8 @@ describe('les états', () => {
 describe('« Nouvelle diffusion » — la feuille de composition', () => {
   const openComposer = async (deps: AdminDeps, url = '/admin/broadcasts') => {
     const host = await open(deps, url);
+    expect(host.querySelector('[data-admin-action="new"]')?.className.split(' ')).toContain('btn-press');
+    expect(host.querySelector('[data-admin-action="new"]')?.className).not.toContain('active:scale');
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-action="new"]'));
     return host;
   };

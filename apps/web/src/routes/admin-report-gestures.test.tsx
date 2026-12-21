@@ -113,6 +113,13 @@ async function open(fake: Fake) {
 
 const offered = (host: ParentNode) => [...host.querySelectorAll('[data-admin-identity] [data-admin-action]')].map((button) => button.getAttribute('data-admin-action'));
 const gesture = (host: ParentNode, name: string) => host.querySelector<HTMLButtonElement>(`[data-admin-identity] [data-admin-action="${name}"]`);
+const overflowOf = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-identity] [data-admin-overflow]');
+const hidden = async (host: ParentNode) => {
+  await mounter.click(overflowOf(host));
+  return [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-action]')];
+};
+const reach = async (host: ParentNode, name: string) =>
+  gesture(host, name) ?? (await hidden(host)).find((item) => item.getAttribute('data-admin-action') === name) ?? null;
 const confirm = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
 const announcement = (host: ParentNode) => host.querySelector('[data-admin-announcement]')?.textContent ?? '';
 const writes = (fake: Fake) => fake.calls.filter((call) => call.method !== 'GET');
@@ -120,28 +127,57 @@ const reads = (fake: Fake) => fake.calls.filter((call) => call.method === 'GET' 
 const badge = (host: ParentNode) => host.querySelector('[data-admin-identity] [data-admin-raw]')?.textContent ?? '';
 
 describe('quels gestes, dans quel état', () => {
-  test('en attente : prendre en charge, résoudre, rejeter, classer sans suite, supprimer', async () => {
+  test('en attente : « Prendre en charge » seul en clair ; Résoudre, Rejeter et Supprimer derrière ⋯, Supprimer en dernier', async () => {
     const host = await open(fakeServer());
 
-    expect(offered(host)).toEqual(['assign', 'resolve', 'reject', 'dismiss', 'delete']);
+    expect(offered(host)).toEqual(['assign']);
     expect(gesture(host, 'assign')?.textContent).toBe('Prendre en charge');
-    expect(gesture(host, 'dismiss')?.textContent).toBe('Classer sans suite');
-    expect(gesture(host, 'delete')?.textContent).toBe('Supprimer le signalement');
-    expect(gesture(host, 'resolve')?.style.minHeight).toBe('44px');
+    expect(gesture(host, 'assign')?.style.minHeight).toBe('44px');
+    expect(gesture(host, 'assign')?.className.split(' ')).toContain('btn-press');
+    expect(overflowOf(host)?.getAttribute('aria-label')).toBe('Plus d’actions');
+    const items = await hidden(host);
+    expect(items.map((item) => item.getAttribute('data-admin-action'))).toEqual(['resolve', 'reject', 'delete']);
+    expect(items[2]?.textContent).toBe('Supprimer le signalement');
+    expect(items[2]?.style.color).toBe('var(--color-danger)');
   });
 
-  test('un dossier clos se rouvre ou se supprime — il ne se résout pas deux fois', async () => {
+  test('« Classer » n’est offert qu’une fois, derrière le même ⋯ que les gestes rares, jamais en double par « Classer sans suite »', async () => {
+    const host = await open(fakeServer());
+
+    expect(host.querySelectorAll('[data-admin-identity] [data-admin-report-act]')).toHaveLength(0);
+    const items = await hidden(host);
+    const all = [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-overflow-item]')];
+    expect(all.filter((button) => (button.textContent ?? '').startsWith('Classer'))).toHaveLength(1);
+    expect(items.some((item) => item.getAttribute('data-admin-action') === 'dismiss')).toBe(false);
+  });
+
+  test('une seule rangée de gestes : le nominal en clair, puis UN ⋯ qui porte les actes sur le contenu et les gestes rares, le destructif en dernier (#25402)', async () => {
+    const host = await open(fakeServer());
+
+    const identity = host.querySelector('[data-admin-identity]');
+    expect(identity?.querySelectorAll('[data-admin-overflow]')).toHaveLength(1);
+    const danger = [...(identity?.querySelectorAll<HTMLButtonElement>('button') ?? [])].filter((button) => button.style.color === 'var(--color-danger)');
+    expect(danger).toHaveLength(0);
+    await mounter.click(overflowOf(host));
+    const order = [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-overflow-item]')].map((item) => item.getAttribute('data-admin-overflow-item'));
+    expect(order.at(-1)).toBe('delete');
+    expect(order).toContain('act-dismiss');
+  });
+
+  test('un dossier clos se rouvre ou se supprime — il ne se résout pas deux fois, et les deux vivent derrière ⋯', async () => {
     const host = await open(fakeServer({ report: servedReport({ status: 'resolved', resolvedAt: '2026-09-30T08:00:00.000Z', moderatorId: MODERATOR.id, moderator: MODERATOR }) }));
 
-    expect(offered(host)).toEqual(['reopen', 'delete']);
+    expect(offered(host)).toEqual([]);
+    expect((await hidden(host)).map((item) => item.getAttribute('data-admin-action'))).toEqual(['reopen', 'delete']);
   });
 
-  test('en cours d’examen par MOI : « Prendre en charge » n’a plus d’effet, il n’est pas dessiné', async () => {
+  test('en cours d’examen par MOI : « Prendre en charge » n’a plus d’effet, « Résoudre » devient l’action en clair', async () => {
     sessionStore.getState().establish({ user: { id: MODERATOR.id, username: 'lea', displayName: 'Léa Moreau' }, token: 't', sessionToken: 's', expiresIn: 3600 });
     try {
       const host = await open(fakeServer({ report: servedReport({ status: 'under_review', moderatorId: MODERATOR.id, moderator: MODERATOR }) }));
 
-      expect(offered(host)).toEqual(['resolve', 'reject', 'dismiss', 'delete']);
+      expect(offered(host)).toEqual(['resolve']);
+      expect((await hidden(host)).map((item) => item.getAttribute('data-admin-action'))).toEqual(['reject', 'delete']);
     } finally {
       mounter.unmountAll();
       sessionStore.getState().clearSession();
@@ -165,6 +201,7 @@ describe('quels gestes, dans quel état', () => {
 
       expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
       expect(offered(host).every((name) => gesture(host, name ?? '')?.disabled === true)).toBe(true);
+      expect(overflowOf(host)?.disabled).toBe(true);
       expect(host.querySelector('[data-admin-fiche="report"]')).not.toBeNull();
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
@@ -183,7 +220,7 @@ describe('prendre en charge', () => {
       const host = await open(fake);
       const readsBefore = reads(fake).length;
 
-      await mounter.click(gesture(host, 'assign'));
+      await mounter.click(await reach(host, 'assign'));
 
       expect(writes(fake)).toEqual([{ method: 'POST', path: adminEndpoints.reportsByIdAssign(REPORT_ID) }]);
       expect(announcement(host)).toBe('Signalement pris en charge');
@@ -205,7 +242,7 @@ describe('prendre en charge', () => {
     const fake = fakeServer({ hold: { POST: gate }, fail: { POST: { ok: false, status: 500, error: 'boom' } } });
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'assign'));
+    await mounter.click(await reach(host, 'assign'));
     expect(badge(host)).toBe('En cours d’examen');
 
     await act(async () => {
@@ -225,7 +262,7 @@ describe('prendre en charge', () => {
     appQueryClient.setQueryData([...ADMIN_REPORTS_SIBLINGS_KEY, 'message', OBJECT_ID(99)], { rows: [], total: 0, hasMore: false });
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'assign'));
+    await mounter.click(await reach(host, 'assign'));
 
     expect(appQueryClient.getQueryState(ADMIN_REPORTS_STATS_KEY)?.isInvalidated).toBe(true);
     expect(appQueryClient.getQueryState(adminReportsListKey(''))?.isInvalidated).toBe(true);
@@ -247,7 +284,7 @@ describe('chaque geste qui écrit relit la file', () => {
     primed();
     const host = await open(fakeServer());
 
-    await mounter.click(gesture(host, 'resolve'));
+    await mounter.click(await reach(host, 'resolve'));
     await mounter.click(confirm(host));
 
     expect(invalidated()).toEqual([true, true]);
@@ -257,7 +294,7 @@ describe('chaque geste qui écrit relit la file', () => {
     primed();
     const host = await open(fakeServer());
 
-    await mounter.click(gesture(host, 'reject'));
+    await mounter.click(await reach(host, 'reject'));
     await mounter.click(confirm(host));
 
     expect(invalidated()).toEqual([true, true]);
@@ -267,7 +304,7 @@ describe('chaque geste qui écrit relit la file', () => {
     primed();
     const host = await open(fakeServer());
 
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click(await reach(host, 'delete'));
     await mounter.click(confirm(host));
 
     expect(invalidated()).toEqual([true, true]);
@@ -277,7 +314,7 @@ describe('chaque geste qui écrit relit la file', () => {
     primed();
     const host = await open(fakeServer({ fail: { PATCH: { ok: false, status: 500, error: 'boom' } } }));
 
-    await mounter.click(gesture(host, 'resolve'));
+    await mounter.click(await reach(host, 'resolve'));
     await mounter.click(confirm(host));
 
     expect(invalidated()).toEqual([false, false]);
@@ -289,8 +326,9 @@ describe('résoudre', () => {
     const fake = fakeServer();
     const host = await open(fake);
 
-    typeInto(host.querySelector<HTMLSelectElement>('[data-admin-action-choice]'), 'content_removed');
-    await mounter.click(gesture(host, 'resolve'));
+    expect(host.querySelector('[data-admin-summary="handling"] [data-admin-action-choice]')).toBeNull();
+    await mounter.click(await reach(host, 'resolve'));
+    typeInto(host.querySelector<HTMLSelectElement>('[data-admin-confirm] [data-admin-action-choice]'), 'content_removed');
 
     const sheet = host.querySelector('[data-admin-confirm]');
     expect(host.querySelector('dialog h2')?.textContent).toBe('Résoudre ce signalement');
@@ -310,7 +348,7 @@ describe('résoudre', () => {
     expect(host.querySelector('[data-admin-summary="handling"]')?.textContent).toContain('Message retiré');
     expect(host.querySelector('[data-admin-summary="handling"]')?.textContent).toContain('Contenu retiré');
     expect(host.querySelector('[data-admin-summary="timeline"]')?.textContent).toContain('Clôturé : Résolu');
-    expect(offered(host)).toEqual(['reopen', 'delete']);
+    expect(offered(host)).toEqual([]);
     expectNoRawIdentifiers(host);
   });
 
@@ -318,7 +356,7 @@ describe('résoudre', () => {
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'resolve'));
+    await mounter.click(await reach(host, 'resolve'));
     await mounter.click(confirm(host));
 
     expect(writes(fake)[0]?.body).toEqual({ status: 'resolved', actionTaken: 'none' });
@@ -327,7 +365,7 @@ describe('résoudre', () => {
   test('une note commencée mais trop courte bloque la confirmation', async () => {
     const host = await open(fakeServer());
 
-    await mounter.click(gesture(host, 'resolve'));
+    await mounter.click(await reach(host, 'resolve'));
     mounter.type(host, '[data-admin-motive]', 'ab');
 
     expect(confirm(host)?.disabled).toBe(true);
@@ -336,7 +374,7 @@ describe('résoudre', () => {
   test('sans signalant identifiable (anonyme), la feuille ne promet pas de réponse', async () => {
     const host = await open(fakeServer({ report: servedReport({ reporterId: null, reporter: null }) }));
 
-    await mounter.click(gesture(host, 'resolve'));
+    await mounter.click(await reach(host, 'resolve'));
 
     expect(host.querySelector('[data-admin-confirm]')?.textContent).not.toContain('recevra une réponse');
   });
@@ -349,7 +387,7 @@ describe('résoudre', () => {
     const fake = fakeServer({ hold: { PATCH: gate } });
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'resolve'));
+    await mounter.click(await reach(host, 'resolve'));
     await mounter.click(confirm(host));
 
     expect(confirm(host)?.disabled).toBe(true);
@@ -371,7 +409,7 @@ describe('résoudre', () => {
     const fake = fakeServer({ fail: { PATCH: { ok: false, status: 403, error: 'Forbidden' } } });
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'resolve'));
+    await mounter.click(await reach(host, 'resolve'));
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
@@ -390,7 +428,7 @@ describe('rejeter, classer sans suite, rouvrir', () => {
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'reject'));
+    await mounter.click(await reach(host, 'reject'));
     expect(host.querySelector('dialog h2')?.textContent).toBe('Rejeter ce signalement');
     mounter.type(host, '[data-admin-motive]', 'Infondé');
     await mounter.click(confirm(host));
@@ -400,19 +438,6 @@ describe('rejeter, classer sans suite, rouvrir', () => {
     expect(badge(host)).toBe('Rejeté');
   });
 
-  test('classer sans suite : PATCH { status: dismissed }, sans note inventée — et la feuille dit l’effet sur le délai moyen', async () => {
-    const fake = fakeServer();
-    const host = await open(fake);
-
-    await mounter.click(gesture(host, 'dismiss'));
-    expect(host.querySelector('[data-admin-confirm]')?.textContent).toContain('n’entrera pas dans le délai moyen de résolution');
-    await mounter.click(confirm(host));
-
-    expect(writes(fake)[0]?.body).toEqual({ status: 'dismissed' });
-    expect(announcement(host)).toBe('Signalement classé sans suite');
-    expect(badge(host)).toBe('Classé sans suite');
-  });
-
   test('rouvrir : PATCH { status: pending } ; la résolution, l’action et le modérateur s’effacent, la fiche se relit (07847730d6)', async () => {
     const fake = fakeServer({
       report: servedReport({ status: 'resolved', resolvedAt: '2026-09-30T08:00:00.000Z', moderatorId: MODERATOR.id, moderator: MODERATOR, actionTaken: 'content_removed' }),
@@ -420,7 +445,7 @@ describe('rejeter, classer sans suite, rouvrir', () => {
     const host = await open(fake);
     const readsBefore = reads(fake).length;
 
-    await mounter.click(gesture(host, 'reopen'));
+    await mounter.click(await reach(host, 'reopen'));
     expect(host.querySelector('[data-admin-confirm]')?.textContent).toContain('son modérateur sont effacés');
     expect(host.querySelector('[data-admin-confirm]')?.textContent).not.toContain('vous en devenez le modérateur');
     await mounter.click(confirm(host));
@@ -429,7 +454,7 @@ describe('rejeter, classer sans suite, rouvrir', () => {
     expect(reads(fake).length).toBeGreaterThan(readsBefore);
     expect(announcement(host)).toBe('Signalement rouvert');
     expect(badge(host)).toBe('En attente');
-    expect(offered(host)).toContain('resolve');
+    expect(offered(host)).toContain('assign');
     const handling = host.querySelector('[data-admin-summary="handling"] dl')?.textContent ?? '';
     expect(handling).not.toContain('Léa Moreau');
     expect(handling).not.toContain('Contenu retiré');
@@ -445,7 +470,7 @@ describe('supprimer', () => {
     const host = await open(fake);
     const readsBefore = reads(fake).length;
 
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click(await reach(host, 'delete'));
     expect(host.querySelector('dialog h2')?.textContent).toBe('Supprimer ce signalement');
     expect(host.querySelector('[data-admin-confirm]')?.textContent).toContain('irréversible');
     await mounter.click(confirm(host));
@@ -459,7 +484,7 @@ describe('supprimer', () => {
     const fake = fakeServer({ fail: { DELETE: { ok: false, status: 403, error: 'Un modérateur ne peut pas supprimer un signalement qui le vise' } } });
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click(await reach(host, 'delete'));
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Vous n’avez pas le droit d’effectuer ce geste.');

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 
+import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { trackingLinkGesture } from '@/lib/admin/tracking-link-model';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
@@ -76,28 +78,26 @@ export function TrackingLinkGestures({
     setOpen(false);
   };
 
+  const start = () => {
+    action.reset();
+    setOpen(true);
+  };
+
   return (
     <>
-      <button
-        type="button"
-        data-admin-action={gesture === 'deactivate' ? 'deactivate-tracking' : 'reactivate-tracking'}
-        disabled={!online || running}
-        onClick={() => {
-          action.reset();
-          setOpen(true);
-        }}
-        className="inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
-        style={{
-          minHeight: 44,
-          backgroundColor: 'var(--color-ios-surface)',
-          color: activating ? 'var(--color-ios-ink)' : 'var(--color-danger)',
-          border: '1px solid var(--color-edge)',
-          outlineColor: 'var(--color-ios-brand)',
-        }}
-      >
-        <AdminGlyph name={activating ? 'arrowClockwise' : 'prohibit'} size={16} />
-        {translateAdmin(language, activating ? 'admin.tracking.gesture.reactivate' : 'admin.tracking.gesture.deactivate')}
-      </button>
+      {activating ? (
+        <AdminButton busy={running} disabled={!online} data={{ 'data-admin-action': 'reactivate-tracking' }} onClick={start}>
+          <AdminGlyph name="arrowClockwise" size={16} />
+          {translateAdmin(language, 'admin.tracking.gesture.reactivate')}
+        </AdminButton>
+      ) : (
+        <AdminOverflowMenu
+          language={language}
+          label={translateAdmin(language, 'admin.kit.more')}
+          disabled={!online || running}
+          items={[{ id: 'deactivate', label: translateAdmin(language, 'admin.tracking.gesture.deactivate'), tone: 'danger', glyph: 'prohibit', disabled: !online, data: { 'data-admin-action': 'deactivate-tracking' }, onSelect: start }]}
+        />
+      )}
       {open ? (
         <AdminConfirmSheet
           language={language}
