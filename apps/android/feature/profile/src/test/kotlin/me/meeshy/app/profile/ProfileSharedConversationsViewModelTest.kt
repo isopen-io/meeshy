@@ -213,10 +213,10 @@ class ProfileSharedConversationsViewModelTest {
         val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "profil-travail") }
         val readOn = mutableListOf<String>()
         val reader: SessionRepository = mockk(relaxed = true) {
-            every { currentUserId } answers { readOn += Thread.currentThread().name; "me" }
+            every { currentUserId } answers { readOn += Thread.currentThread().name.substringBefore(" @"); "me" }
         }
         coEvery { repository.listSharedWith("u2", any()) } coAnswers {
-            readOn += Thread.currentThread().name
+            readOn += Thread.currentThread().name.substringBefore(" @")
             NetworkResult.Success(listOf(group, direct))
         }
         val vm = ProfileSharedConversationsViewModel(repository, reader, work = worker.asCoroutineDispatcher())

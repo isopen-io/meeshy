@@ -271,7 +271,7 @@ class UserProfileSheetViewModelTest {
         val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "profil-travail") }
         val readOn = mutableListOf<String>()
         every { loader.open(any(), any(), any()) } returns kotlinx.coroutines.flow.flow {
-            readOn += Thread.currentThread().name
+            readOn += Thread.currentThread().name.substringBefore(" @")
             emit(ProfileLoadState(profile = bob))
         }
         val socket = mockk<MessageSocketManager>()

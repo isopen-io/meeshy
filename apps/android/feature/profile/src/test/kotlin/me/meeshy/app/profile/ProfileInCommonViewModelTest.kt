@@ -245,7 +245,7 @@ class ProfileInCommonViewModelTest {
         val readOn = mutableListOf<String>()
         every { repository.cached("u2") } returns null
         coEvery { repository.fetch("u2") } coAnswers {
-            readOn += Thread.currentThread().name
+            readOn += Thread.currentThread().name.substringBefore(" @")
             NetworkResult.Success(
                 UserInCommon(
                     id = "u2",
@@ -254,7 +254,7 @@ class ProfileInCommonViewModelTest {
             )
         }
         coEvery { repository.fetchMediaPage("u2", InCommonMediaKind.VIDEO) } coAnswers {
-            readOn += Thread.currentThread().name
+            readOn += Thread.currentThread().name.substringBefore(" @")
             NetworkResult.Success(emptyList())
         }
         val vm = ProfileInCommonViewModel(repository, work = worker.asCoroutineDispatcher())

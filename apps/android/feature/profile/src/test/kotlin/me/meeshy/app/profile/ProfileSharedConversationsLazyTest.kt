@@ -3,7 +3,7 @@ package me.meeshy.app.profile
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -77,7 +77,7 @@ class ProfileSharedConversationsLazyTest {
     fun `la derniere rangee reste atteignable en defilant`() {
         openConversationsTab()
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag(PROFILE_SHARED_ROW_TAG_PREFIX + "c${served - 1}"))
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag(PROFILE_SHARED_ROW_TAG_PREFIX + "c${served - 1}"))
         compose.onNode(hasTestTag(PROFILE_SHARED_ROW_TAG_PREFIX + "c${served - 1}"), useUnmergedTree = true).assertExists()
     }
 }
