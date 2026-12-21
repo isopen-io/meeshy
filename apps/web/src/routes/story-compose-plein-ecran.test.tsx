@@ -48,15 +48,44 @@ describe('le menu ⋯ de la barre haute porte l’Aperçu', () => {
     expect(document.querySelector('[data-story-studio-preview] [data-scene-text]')?.textContent).toBe('Bonjour');
   });
 
-  test('à deux scènes, la croix de la vignette courante retire la scène, et le ⋯ ne le redit pas (#25401)', async () => {
+  test('à deux scènes, la croix de la vignette courante demande confirmation, puis retire la scène, et le ⋯ ne le redit pas (#25401)', async () => {
     const el = mount(harness({}).deps);
     click(el.querySelector('[data-story-option="add-page"]'));
     expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-2');
     expect(el.querySelector('[data-story-studio-more]')).toBeNull();
     await flush(() => el.querySelector('[data-story-studio-page-delete]') !== null);
     click(el.querySelector('[data-story-studio-page-delete]'));
+    const ask = () => document.querySelector('dialog[data-confirm-dialog="studio-page-delete"]');
+    expect(ask()).not.toBeNull();
+    expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-2');
+    click(ask()!.querySelector('[data-confirm="confirm"]'));
     await flush(() => el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page') === 'page-1');
     expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-1');
+    expect(ask()).toBeNull();
+  });
+
+  test('« Annuler » garde la scène et rend le focus à la vignette courante (#25401)', async () => {
+    const el = mount(harness({}).deps);
+    click(el.querySelector('[data-story-option="add-page"]'));
+    await flush(() => el.querySelector('[data-story-studio-page-delete]') !== null);
+    click(el.querySelector('[data-story-studio-page-delete]'));
+    const ask = () => document.querySelector('dialog[data-confirm-dialog="studio-page-delete"]');
+    act(() => {
+      ask()?.dispatchEvent(new Event('close'));
+    });
+    await flush(() => ask() === null);
+    expect(el.querySelectorAll('[data-story-studio-page-tile]')).toHaveLength(2);
+    await flush(() => document.activeElement?.getAttribute('aria-current') === 'true');
+    expect(document.activeElement?.getAttribute('data-story-studio-page')).toBe('page-2');
+  });
+
+  test('la scène ajoutée par (+) entre en rebondissant dans le rail (#25401)', async () => {
+    const el = mount(harness({}).deps);
+    click(el.querySelector('[data-story-option="add-page"]'));
+    const tile = () => el.querySelector('[data-story-studio-page="page-2"]');
+    await flush(() => tile()?.classList.contains('studio-rebound') === true);
+    expect(tile()?.classList.contains('studio-rebound')).toBe(true);
+    expect(el.querySelector('[data-story-studio-page="page-1"]')?.classList.contains('studio-rebound')).toBe(false);
   });
 });
 

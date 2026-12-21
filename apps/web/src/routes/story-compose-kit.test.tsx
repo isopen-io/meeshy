@@ -142,6 +142,22 @@ describe('publier se confirme par le mouvement et le toucher', () => {
   });
 });
 
+describe('une puce de réglage répond au doigt', () => {
+  test('elle s’enfonce à l’appui et rebondit quand elle s’allume, et seulement alors', async () => {
+    const el = mount(harness({}).deps, 'POST');
+    typeText(el, 'Un');
+    await flush(() => el.querySelector('[data-story-option="section:style"]') !== null);
+    click(el.querySelector('[data-story-option="section:style"]'));
+    await flush(() => el.querySelector('[data-story-option="style:typewriter"]') !== null);
+    const chip = () => el.querySelector('[data-story-option="style:typewriter"]');
+    expect(classes(chip())).toContain('btn-press');
+    expect(classes(chip())).not.toContain('studio-rebound');
+    click(chip());
+    expect(chip()?.getAttribute('aria-pressed')).toBe('true');
+    expect(classes(chip())).toContain('studio-rebound');
+  });
+});
+
 describe('un objet posé sur la scène entre en rebondissant', () => {
   const body = (object: Element | undefined): Element | null => object?.querySelector(':scope > [data-scene-object-body]') ?? null;
 

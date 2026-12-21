@@ -9,6 +9,7 @@ import type { StudioPlane } from '@/lib/stories/story-document';
 import type { StudioDoor, StudioUploadState } from '@/lib/stories/studio';
 import { Link } from '@/routes/route-table';
 import { StudioRoundFace } from '@/routes/story-compose-chrome';
+import { useRiseRebound } from '@/routes/studio-rebound';
 
 /**
  * LES PIÈCES DU STUDIO DE STORY (#6900, élargies par #6943/#6944) —
@@ -134,6 +135,7 @@ export function StudioChip({
    * contraire à l'auteur. */
   readonly disabled?: boolean;
 }) {
+  const rebound = useRiseRebound(pressed);
   return (
     <button
       type="button"
@@ -143,7 +145,7 @@ export function StudioChip({
       title={label}
       disabled={disabled}
       onClick={onPress}
-      className="grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${rebound}`.trim()}
       style={{
         minWidth: TARGET,
         minHeight: TARGET,

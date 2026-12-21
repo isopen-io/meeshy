@@ -915,7 +915,7 @@ function StoryStudio({
         )
       }
       rail={
-        draft.pages.length > 1 && (!retouching || retouch.series !== undefined) ? (
+        !retouching || retouch.series !== undefined ? (
           <Suspense fallback={<span className="min-w-0 flex-1" />}>
             <StudioPageRail
               lang={lang}
