@@ -22,11 +22,13 @@ final class ReelFeedAutoplayCoordinatorTests: XCTestCase {
     private func makeSUT(
         isCallActive: @escaping () -> Bool = { false },
         callStatePublisher: AnyPublisher<Bool, Never>? = nil,
+        readerOpenPublisher: AnyPublisher<Bool, Never>? = nil,
         prewarmsNeighbours: @escaping () -> Bool = { true }
     ) -> ReelFeedAutoplayCoordinator {
         ReelFeedAutoplayCoordinator(
             isCallActive: isCallActive,
             callStatePublisher: callStatePublisher,
+            readerOpenPublisher: readerOpenPublisher,
             prewarmsNeighbours: prewarmsNeighbours
         )
     }
@@ -124,6 +126,75 @@ final class ReelFeedAutoplayCoordinatorTests: XCTestCase {
         sut.clear()
         await waitForDebounce()
         // The pending election must not resurrect an active reel after clear().
+        XCTAssertNil(sut.activeReelId)
+    }
+
+    // MARK: - #25190 — le lecteur immersif rend la main au fil
+
+    /// Toucher la carte cède le moteur au lecteur : l'élection se vide, et
+    /// rien ne défile pendant que le lecteur est ouvert. À sa fermeture, la
+    /// carte centrée doit rejouer SANS qu'aucun défilement ne relance
+    /// `update()` — c'était la carte figée, sans bouton son, de la recette.
+    func test_readerDidClose_afterYieldToReader_reelectsTheCenteredReelWithoutScroll() async {
+        let sut = makeSUT()
+        sut.update(frames: [frame("a", midY: 100), frame("b", midY: 400)], viewportMinY: 0, viewportMaxY: 800)
+        await waitForActiveReel(sut, toEqual: "b")
+
+        sut.yieldToReader()
+        XCTAssertNil(sut.activeReelId)
+
+        sut.readerDidClose()
+        await waitForActiveReel(sut, toEqual: "b")
+        XCTAssertEqual(sut.activeReelId, "b")
+    }
+
+    /// Le lecteur ouvert par un autre chemin (appui long, notification) est
+    /// annoncé par le présentateur : la carte lui cède la place, puis la reprend.
+    func test_readerOpenPublisher_closingTheReader_reelectsTheCenteredReel() async {
+        let reader = PassthroughSubject<Bool, Never>()
+        let sut = makeSUT(readerOpenPublisher: reader.eraseToAnyPublisher())
+        sut.update(frames: [frame("b", midY: 400)], viewportMinY: 0, viewportMaxY: 800)
+        await waitForActiveReel(sut, toEqual: "b")
+
+        reader.send(true)
+        await waitForActiveReel(sut, toEqual: nil)
+        XCTAssertNil(sut.activeReelId)
+
+        reader.send(false)
+        await waitForActiveReel(sut, toEqual: "b")
+        XCTAssertEqual(sut.activeReelId, "b")
+    }
+
+    /// Une mise en page du fil SOUS le lecteur ne relance pas la carte : elle
+    /// jouerait derrière le lecteur et lui volerait le moteur partagé.
+    func test_update_whileTheReaderIsOpen_electsNothing() async {
+        let sut = makeSUT()
+        sut.yieldToReader()
+        sut.update(frames: [frame("b", midY: 400)], viewportMinY: 0, viewportMaxY: 800)
+        await waitForDebounce()
+        XCTAssertNil(sut.activeReelId)
+    }
+
+    /// Un fil caché (`clear()`) pendant que le lecteur est ouvert ne rejoue
+    /// rien à sa fermeture : la carte jouerait derrière l'écran qui le couvre.
+    func test_readerDidClose_afterClear_staysSilent() async {
+        let sut = makeSUT()
+        sut.update(frames: [frame("b", midY: 400)], viewportMinY: 0, viewportMaxY: 800)
+        await waitForActiveReel(sut, toEqual: "b")
+        sut.yieldToReader()
+        sut.clear()
+
+        sut.readerDidClose()
+        await waitForDebounce()
+        XCTAssertNil(sut.activeReelId)
+    }
+
+    /// Fermer un lecteur qu'aucune carte n'avait cédé (ouvert hors du fil)
+    /// n'élit rien de plus que ce que le fil avait déjà.
+    func test_readerDidClose_withoutYield_changesNothing() async {
+        let sut = makeSUT()
+        sut.readerDidClose()
+        await waitForDebounce()
         XCTAssertNil(sut.activeReelId)
     }
 

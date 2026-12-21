@@ -64,6 +64,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { GENRES_DE_MEDIA, lireGenres, predicatDeMedia } from './messages-media-kinds';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import type { ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
 /** Les cinq sous-collections que `?view=` sait désigner. */
@@ -325,7 +326,7 @@ export async function resolveSearchMessageIds(
 ): Promise<string[]> {
   const [parContenu, candidatsTraduits] = (await Promise.all([
     prisma.message.findMany({
-      where: applyPersonalHistoryHiding({ ...base, content: { contains: term, mode: 'insensitive' } }, hiding),
+      where: applyPersonalHistoryHiding(withSearchTerm(base, term), hiding),
       orderBy: { createdAt: 'desc' },
       take: wanted,
       select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },

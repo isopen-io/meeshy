@@ -338,7 +338,11 @@ struct ConversationView: View {
                 },
                 onVoiceConsentLater: { sendMessageWithAttachments() },
                 deleteAnchor: { messageDeleteConfirmationAnchor },
-                forwardPicker: { forwardPicker(for: $0) }))
+                forwardPicker: { forwardPicker(for: $0) },
+                infoGallery: { ConversationMediaGalleryLayer(
+                    viewModel: viewModel, scrollState: $scrollState, composerState: $composerState, accentColor: accentColor,
+                    authority: menuAuthority, onReply: { triggerReply(for: $0) }, onImager: { messageActions.export($0, false) },
+                    start: $0, host: .infoSheet) }))
             .modifier(ConversationBodyOverlayMenu(
                 overlayState: $overlayState, focalFullscreenPlace: $focalFullscreenPlace,
                 focalShareFileItem: $focalShareFileItem, viewModel: viewModel, frameTracker: frameTracker,
