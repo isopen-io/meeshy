@@ -93,23 +93,21 @@ struct PostSceneSoundHeader: View {
                 Spacer(minLength: 4)
                 // L'arrêt de la SCÈNE entière garde son
                 // propre bouton : couper le son n'arrête pas l'image.
-                Button(action: {
-                    onTogglePlayback()
-                }) {
-                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                        .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .bold))
-                        .foregroundStyle(tint)
-                        .frame(width: 28, height: 28)
-                        .background(Circle().fill(tint.opacity(0.12)))
-                        .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(isPaused
-                    ? String(localized: "feed.detail.sound.resume.hint",
-                             defaultValue: "Reprend la lecture de la scène", bundle: .main)
-                    : String(localized: "feed.detail.sound.pause.hint",
-                             defaultValue: "Arrête la lecture de la scène", bundle: .main)))
+                // Le bouton rond du verre du kit, petit à l'œil (32 pt) et
+                // large au doigt (cible de 44 pt) : ni anneau ni pourcentage,
+                // ce n'est pas une lecture d'audio (#21831).
+                MeeshyGlassButton(
+                    systemImage: isPaused ? "play.fill" : "pause.fill",
+                    label: isPaused
+                        ? String(localized: "feed.detail.sound.resume.hint",
+                                 defaultValue: "Reprend la lecture de la scène", bundle: .main)
+                        : String(localized: "feed.detail.sound.pause.hint",
+                                 defaultValue: "Arrête la lecture de la scène", bundle: .main),
+                    size: .s32,
+                    activation: .toggle(!isPaused),
+                    tint: tint,
+                    action: onTogglePlayback
+                )
             }
             .frame(minHeight: MeeshyControlSize.tapTarget)
         }
