@@ -92,7 +92,7 @@ import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
 import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, StudioSocleCard, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
 import { StudioAddPanel } from '@/routes/story-compose-add';
-import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
+import { chromeFade, FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
 import { StudioAddSceneButton } from '@/routes/story-compose-scene-rails';
@@ -1070,7 +1070,7 @@ function StoryStudio({
         {/* La carte se MONTRE quand elle a une ligne visible ; sinon elle reste
             pour le lecteur d'écran et le clavier (l'état « Prêt », « Retirer »). */}
         {!retouching ? (
-          <StudioSocleCard shown={showsSocleCard && chrome.socleCard}>
+          <StudioSocleCard shown={showsSocleCard} yielded={!chrome.socleCard}>
             <StudioPageAssets
               lang={lang}
               page={page}
@@ -1099,7 +1099,7 @@ function StoryStudio({
         ) : columns.carousel !== null ? (
           <div className="pb-3">{columns.carousel}</div>
         ) : (
-          <div data-story-socle-row className={`flex items-center gap-2.5 pb-3 ${chrome.socleRow ? '' : 'hidden'}`}>
+          <div data-story-socle-row {...chromeFade(chrome.socleRow)} className="flex items-center gap-2.5 pb-3">
             <AudienceChip lang={lang} value={audienceValue} source={audienceSource} open={audienceOpen} onOpen={openAudience} disabled={publishing} compact={pendingGestures.awaitingNetwork || pendingGestures.sending} />
             <span aria-hidden="true" className="flex-1" />
             <StudioPendingCancel lang={lang} pending={pendingGestures} />

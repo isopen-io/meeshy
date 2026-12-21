@@ -37,7 +37,7 @@ function seeded(background: StudioMediaKind) {
 
 const chrome = (el: ParentNode) =>
   ['[data-story-studio-top]', '[data-story-studio-rail="leading"]', '[data-story-trailing-options]'].map((selector) => el.querySelector(selector)?.getAttribute('data-studio-chrome') ?? 'absent');
-const socleHidden = (el: ParentNode) => (el.querySelector('[data-story-socle-row]')?.className ?? '').split(' ').includes('hidden');
+const socleHidden = (el: ParentNode) => el.querySelector('[data-story-socle-row]')?.getAttribute('data-studio-chrome') === 'hidden';
 
 async function editBackground(el: HTMLElement) {
   await flush(() => el.querySelector('[data-story-background-menu]') !== null);

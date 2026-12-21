@@ -9,6 +9,7 @@ import type { PublishChoice } from '@/lib/stories/publication-layout';
 import { publishChoiceTitleKey } from '@/lib/stories/publish-also-as-reel';
 import type { StudioPlane } from '@/lib/stories/story-document';
 import type { StudioDoor, StudioFailureKey, StudioPage } from '@/lib/stories/studio-page';
+import { chromeFade } from '@/routes/story-compose-chrome';
 import { StudioAssetRow, StudioSoundPlaneToggle } from '@/routes/story-compose-parts';
 
 /**
@@ -132,9 +133,9 @@ export function studioFooterSpeaks(params: {
   return params.placeRefusal !== null || params.kindRefusal !== null || params.publishFailure !== null;
 }
 
-export function StudioSocleCard({ shown, children }: { readonly shown: boolean; readonly children: ReactNode }) {
+export function StudioSocleCard({ shown, yielded = false, children }: { readonly shown: boolean; readonly yielded?: boolean; readonly children: ReactNode }) {
   return shown ? (
-    <MeeshyGlass tone="theme" data-story-studio-socle-card="" className="flex flex-col gap-1 rounded-2xl px-2.5 py-2">
+    <MeeshyGlass tone="theme" data-story-studio-socle-card="" {...chromeFade(!yielded)} className="flex flex-col gap-1 rounded-2xl px-2.5 py-2">
       {children}
     </MeeshyGlass>
   ) : (
@@ -214,7 +215,7 @@ export function StudioRetouchDoneRow({
   readonly onDone: () => void;
 }) {
   return (
-    <div data-story-socle-row className={`flex items-center justify-end gap-2.5 pb-3 ${shown ? '' : 'hidden'}`}>
+    <div data-story-socle-row {...chromeFade(shown)} className="flex items-center justify-end gap-2.5 pb-3">
       {failed ? (
         <p role="alert" className="flex-1 text-caption" style={{ color: 'var(--color-error)' }}>
           {translate(lang, 'story.studio.retouch.failed')}

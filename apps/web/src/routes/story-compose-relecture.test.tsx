@@ -148,3 +148,28 @@ describe('le carrousel d’effets monte comme les plaques et répond au doigt', 
     expect(el.querySelector('[data-story-effect-carousel]')).toBeNull();
   });
 });
+
+describe('un outil qui s’ouvre ne déplace pas la scène', () => {
+  test('ouvrir puis fermer l’édition d’un texte laisse la rangée du socle dans le flux, en fondu', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Bonjour');
+    const row = () => el.querySelector('[data-story-socle-row]');
+    expect(row()).not.toBeNull();
+    expect(row()?.getAttribute('data-studio-chrome')).toBe('hidden');
+    expect(classes(row())).not.toContain('hidden');
+    expect(row()?.hasAttribute('inert')).toBe(true);
+    click(el.querySelector('[data-story-option="edit:exit"]'));
+    expect(row()?.getAttribute('data-studio-chrome')).toBe('shown');
+    expect(classes(row())).not.toContain('hidden');
+  });
+
+  test('la carte du socle qui parle cède en fondu à l’outil, sans basculer hors du flux', () => {
+    const el = mount(harness({}).deps, 'REEL');
+    const card = () => el.querySelector('[data-story-studio-socle-card]');
+    expect(card()?.getAttribute('data-studio-chrome')).toBe('shown');
+    typeText(el, 'Bonjour');
+    expect(card()).not.toBeNull();
+    expect(card()?.getAttribute('data-studio-chrome')).toBe('hidden');
+    expect(card()?.closest('.sr-only')).toBeNull();
+  });
+});
