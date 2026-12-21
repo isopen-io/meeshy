@@ -39,8 +39,9 @@ class RealCallReconnectBudget @Inject constructor() : CallReconnectBudget {
          * Matches the iOS `QualityThresholds.reconnectAttemptBudgetSeconds`
          * (10 s) : backoff + re-gather ICE sur lien faible, sans laisser
          * l'utilisateur bloqué. Avec les 8 tentatives de la FSM, la fenêtre
-         * totale (80 s, recul en sus) reste au-dessus de la grâce de reprise
-         * serveur (60 s) avant `connectionLost`.
+         * totale (80 s, recul compris : il court DANS la fenêtre de sa
+         * tentative) reste au-dessus de la grâce de reprise serveur (60 s) et
+         * sous le plafond du battement serveur (120 s) avant `connectionLost`.
          */
         const val ATTEMPT_BUDGET_MS = 10_000L
     }

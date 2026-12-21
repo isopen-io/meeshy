@@ -182,7 +182,8 @@ private fun CallHeaderAppear(visible: Boolean, anchorEnd: Boolean = false, conte
 
 /**
  * La capsule de verre (miroir de iOS `durationChip`) : signal transitoire, titre, nombre, durée tabulaire qui se
- * recompose seule, wifi d'alerte du réseau du pair, flèche de reconnexion. #17323 — elle s'ouvre au toucher (la
+ * recompose seule, wifi d'alerte du réseau du pair ; pendant une coupure, « Reconnexion… » prend la place de la durée,
+ * qui continue de compter dessous (#24233, iOS #24190 — un mot, pas une icône à deviner). #17323 — elle s'ouvre au toucher (la
  * feuille de qualité) : un verre interactif, comme les boutons voisins. TalkBack lit UNE phrase composée
  * ([CallVideoBadgeAccessibility]) : titre, nombre, durée, puis l'état du réseau. En audio, la sourdine et la
  * reconnexion ont déjà leur pastille sous l'avatar : la capsule ne les répète pas (iOS `chipWarnings`).
@@ -251,14 +252,12 @@ private fun CallDurationChip(
                     hasLiveClock = state.hasLiveClock,
                     fixedSeconds = state.durationSeconds,
                     fixedLabel = state.durationLabel,
-                    color = CallPalette.Ink,
+                    color = if (reconnecting) warning else CallPalette.Ink,
+                    replacement = phrases.reconnecting.takeIf { reconnecting },
                 )
             }
             if (capsule.showsNetwork && state.isPeerQualityDegraded) {
                 Icon(MeeshyIcons.WifiProblem, contentDescription = null, tint = warning, modifier = Modifier.size(CHIP_ICON))
-            }
-            if (reconnecting) {
-                Icon(MeeshyIcons.Sync, contentDescription = null, tint = warning, modifier = Modifier.size(CHIP_ICON))
             }
         }
     }

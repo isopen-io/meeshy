@@ -27,7 +27,8 @@ import org.webrtc.PeerConnection.PeerConnectionState
  *    budget de tentatives du VM tiennent la boucle (iOS : `.reconnecting where !isFatal`). Le relancer à chaque
  *    échéance renégocierait toutes les 3,5 s et rendrait périmée la réponse d'un réseau lent avant qu'elle arrive.
  *  - `FAILED` mid-call = cycle + restart ICE immédiats, y compris pendant un cycle ouvert (iOS `escalate: true`) ;
- *    renégociation par l'APPELANT INITIAL seul, anti-glare — c'est le [restartIce] fourni qui le décide.
+ *    renégociation par le côté qui a vu la coupure, appelé compris (iOS) ; une collision est tranchée par le rôle de
+ *    négociation parfaite — c'est le [restartIce] fourni qui le décide.
  *  - retour `CONNECTED` après un stall = `call:reconnected` + MediaConnected (FSM Reconnecting → Connected).
  * L'ICE pré-connexion (checking initial) reste hors sujet : c'est la phase
  * Connecting de la FSM, pas un stall.

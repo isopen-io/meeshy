@@ -49,7 +49,7 @@ internal class CallNegotiator(
     /** Le pair a-t-il déjà remis son offre ? Un appelé qui l'attend n'est pas en panne ICE (le minuteur d'offre tient la phase). */
     private var remoteOfferSeen: Boolean = false
 
-    /** Whether WE placed this call — the initial caller re-offers on an ICE restart (anti-glare). */
+    /** Whether WE placed this call — a callee still waiting for the first offer has nothing to re-offer ([awaitingRemoteOffer]). */
     private var isCaller: Boolean = false
 
     /**
