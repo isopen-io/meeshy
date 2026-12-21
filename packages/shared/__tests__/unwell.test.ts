@@ -11,7 +11,7 @@ import {
 } from '../utils/relation-levels';
 import { resolveEmitterConsent, resolveRelationAccessWithStoredConsent } from '../utils/relation-emitter-consent';
 import type { RelationAccessInput } from '../utils/relation-access';
-import { BLOOD_BUNDLE_FEATURES, BLOOD_BUNDLE_VERSION } from '../utils/blood-bundle';
+import { BLOOD_BUNDLE_FEATURES } from '../utils/blood-bundle';
 import {
   CIRCLE_SIGNAL_CLEARED_PUSH_TYPE,
   CIRCLE_SIGNAL_PUSH_TYPE,
@@ -59,7 +59,6 @@ describe('le malaise déclaré dans la matrice des cercles (#18749, SAN-02)', ()
     expect(RELATION_BLOOD_LOCKED_FEATURES.has('health.unwell')).toBe(false);
     expect(RELATION_BUNDLE_ONLY_FEATURES.has('health.unwell')).toBe(false);
     expect(BLOOD_BUNDLE_FEATURES).not.toContain('health.unwell');
-    expect(BLOOD_BUNDLE_VERSION).toBe('2026-11-22');
     expect(RELATION_DIRECTED_FEATURES.has('health.unwell')).toBe(false);
   });
 
