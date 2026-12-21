@@ -208,7 +208,7 @@ private struct ShareMySeeingRowView: View {
             }
         }
         .padding(MeeshySpacing.sm)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous), tone: .theme)
         .overlay(
             RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
                 .strokeBorder(tint.opacity(0.55), lineWidth: 1)

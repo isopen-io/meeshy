@@ -38,7 +38,7 @@ extension UniversalComposerBar {
                 .font(.footnote.weight(.bold))
                 .foregroundColor(iconTint)
                 .frame(width: 30, height: 30)
-                .meeshyGlass(in: Circle(), isInteractive: true)
+                .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
                 .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
                 .contentShape(Rectangle())
         }
