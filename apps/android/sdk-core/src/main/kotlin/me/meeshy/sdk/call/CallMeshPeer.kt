@@ -142,7 +142,10 @@ public class CallMeshPeer internal constructor(
         WebRtcSdpRules.requireValidRemoteSdp(desc.description)
         val pc = live()
         pc.awaitApply(desc, local = false)
-        if (desc.type == SessionDescription.Type.OFFER) attachAnswererTracks(pc)
+        if (desc.type == SessionDescription.Type.OFFER) {
+            attachAnswererTracks(pc)
+            applyVideoEncoding()
+        }
         hasRemoteDescription = true
         val queued = synchronized(pendingCandidates) { pendingCandidates.toList().also { pendingCandidates.clear() } }
         queued.forEach { pc.addIceCandidate(it) }
