@@ -90,37 +90,18 @@ describe('MyStoryCard — la carte rend ce qu’iOS rend', () => {
 });
 
 describe('MyStoryCard — la bande porte vues, réactions et commentaires, comme iOS', () => {
-  const card = (over: Partial<StoryTrayPost>, counts: { readonly reactionCount?: number; readonly commentCount?: number } = {}) =>
+  const card = (over: Partial<StoryTrayPost>) =>
     renderToStaticMarkup(
       <ul>
-        <MyStoryCard story={story({ id: 's1', ...over })} {...counts} language="fr" now={NOW} onOpenViews={noop} onOpenComments={noop} onSend={noop} onRequestDelete={noop} deleteDisabled={false} />
+        <MyStoryCard story={story({ id: 's1', ...over })} language="fr" now={NOW} onOpenViews={noop} onOpenComments={noop} onSend={noop} onRequestDelete={noop} deleteDisabled={false} />
       </ul>,
     );
-  const buttonOf = (html: string, probe: string): string => /<button[^>]*>[\s\S]*?<\/button>/g[Symbol.match](html)?.find((b) => b.includes(probe)) ?? '';
-  const counter = (html: string, probe: string): string => /<span[^>]*>(\d+)<\/span>/.exec(buttonOf(html, probe))?.[1] ?? '';
-  const nameOf = (html: string, probe: string): string | null => /aria-label="([^"]*)"/.exec(buttonOf(html, probe))?.[1] ?? null;
 
-  test('le cœur et la bulle se nomment comme au rail du lecteur, et rien ne se compte sans compte servi', () => {
+  test('le cœur et la bulle se nomment comme au rail du lecteur, sans chiffre qui alourdirait la carte', () => {
     const html = card({});
-    expect(nameOf(html, 'data-my-story-reactions')).toBe('Réactions');
-    expect(nameOf(html, 'data-my-story-comments')).toBe('Commentaires');
-    expect(counter(html, 'data-my-story-reactions')).toBe('');
-    expect(counter(html, 'data-my-story-comments')).toBe('');
-  });
-
-  test('comme iOS, un compte servi au-dessus de 0 s’affiche en chiffre seul, et le nom porte le mot (#21852)', () => {
-    const html = card({}, { reactionCount: 4, commentCount: 2 });
-    expect(counter(html, 'data-my-story-reactions')).toBe('4');
-    expect(counter(html, 'data-my-story-comments')).toBe('2');
-    expect(nameOf(html, 'data-my-story-reactions')).toBe('Réactions, 4');
-    expect(nameOf(html, 'data-my-story-comments')).toBe('Commentaires, 2');
-  });
-
-  test('un compte à 0 ne dessine aucun chiffre (#21852)', () => {
-    const html = card({}, { reactionCount: 0, commentCount: 0 });
-    expect(counter(html, 'data-my-story-reactions')).toBe('');
-    expect(counter(html, 'data-my-story-comments')).toBe('');
-    expect(nameOf(html, 'data-my-story-reactions')).toBe('Réactions');
+    expect(html).toMatch(/data-my-story-reactions[^>]*aria-label="Réactions"|aria-label="Réactions"[^>]*data-my-story-reactions/);
+    expect(html).toMatch(/data-my-story-comments[^>]*aria-label="Commentaires"|aria-label="Commentaires"[^>]*data-my-story-comments/);
+    expect(html).not.toMatch(/data-my-story-reactions[^>]*>[\s\S]*?<span[^>]*>\d/);
   });
 });
 
