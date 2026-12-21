@@ -91,7 +91,7 @@ const sourcesOfTree = () =>
  * Puis le rail et les fiches de la carte (#22652) remplacent la liste et la fiche d'avant, dont le rappel muet : 715 et 11.
  * Puis l'inscription épurée (#23998) retire la carte « Votre compte » et son bouton « Valider mon compte maintenant » : 714 et 11.
  */
-const PLAFOND = { mute: 714, durations: 11 } as const;
+const PLAFOND = { mute: 703, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
