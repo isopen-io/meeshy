@@ -759,10 +759,11 @@ internal fun ChatComposer(
                             },
                             onFieldChange = { typed ->
                                 val resolved = returnKey.resolve(fieldValue, typed)
-                                val kept = resolved.value
-                                val newValue = kept
-                                if (newValue.text != fieldValue.text && dock.state.isPanelOpen) dock.fieldFocused()
-                                if (newValue.text != fieldValue.text) awaitingHostEmpty = false
+                                val newValue = resolved.value
+                                if (newValue.text != fieldValue.text) {
+                                    if (dock.state.isPanelOpen) dock.fieldFocused()
+                                    awaitingHostEmpty = false
+                                }
                                 fieldValue = newValue
                                 onDraftChange(newValue.text)
                                 if (resolved.sends) sendFromLine()
