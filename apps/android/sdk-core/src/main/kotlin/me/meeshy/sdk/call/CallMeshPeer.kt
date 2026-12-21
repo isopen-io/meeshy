@@ -137,12 +137,17 @@ public class CallMeshPeer internal constructor(
         live().awaitApply(SessionDescription(SessionDescription.Type.ROLLBACK, ""), local = true)
     }
 
-    /** La description du membre ; une offre accroche ensuite mes pistes. Un SDP invalide lève sans toucher le pair. */
+    /**
+     * La description du membre ; une offre accroche ensuite mes pistes. Un SDP invalide lève sans toucher le pair. La
+     * part du lien est retentée ici comme iOS `remoteDescriptionApplied` ; chez l'appelé, l'émetteur n'a d'encodage
+     * qu'une fois la réponse posée, et c'est [setLocalDescription] qui l'écrit alors (#24291).
+     */
     public suspend fun setRemoteDescription(desc: SessionDescription) {
         WebRtcSdpRules.requireValidRemoteSdp(desc.description)
         val pc = live()
         pc.awaitApply(desc, local = false)
         if (desc.type == SessionDescription.Type.OFFER) attachAnswererTracks(pc)
+        applyVideoEncoding()
         hasRemoteDescription = true
         val queued = synchronized(pendingCandidates) { pendingCandidates.toList().also { pendingCandidates.clear() } }
         queued.forEach { pc.addIceCandidate(it) }
@@ -188,7 +193,7 @@ public class CallMeshPeer internal constructor(
     private fun applyVideoEncoding() {
         val sender = transceiverOf(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO)?.sender ?: return
         val budget = if (screen != null) (videoBudget ?: CallVideoBudget.CAMERA).capping(CallVideoBudget.SCREEN) else videoBudget ?: return
-        runCatching { VideoSenderEncoding.apply(sender, budget) }
+        runCatching { CallSenderTuner.applyVideo(sender, budget) }
     }
 
     /**
@@ -221,7 +226,7 @@ public class CallMeshPeer internal constructor(
         transceiver.sender.setTrack(outgoingVideo(), false)
         transceiver.setDirection(before ?: RtpTransceiverDirection.SEND_RECV)
         directionBeforeScreen = null
-        runCatching { VideoSenderEncoding.apply(transceiver.sender, videoBudget ?: CallVideoBudget.CAMERA) }
+        runCatching { CallSenderTuner.applyVideo(transceiver.sender, videoBudget ?: CallVideoBudget.CAMERA) }
         if (ScreenShareSenderLaw.end(wasSendingBefore = before.isSending).needsRenegotiation) listener.onRenegotiationNeeded()
     }
 
