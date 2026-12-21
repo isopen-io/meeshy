@@ -343,6 +343,7 @@ const en = {
   'admin.images.upload': 'Upload an image',
   'admin.images.uploading': 'Uploading…',
   'admin.images.remove': 'Remove',
+  'admin.images.removeConfirm': 'The current image will leave the profile.',
   'admin.images.choose': 'Choose from their public posts',
   'admin.images.chooseHint': 'Only images they already published publicly are offered.',
   'admin.images.noCandidate': 'No public image to offer.',

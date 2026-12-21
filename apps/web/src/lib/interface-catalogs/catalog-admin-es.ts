@@ -343,6 +343,7 @@ const es = {
   'admin.images.upload': 'Subir una imagen',
   'admin.images.uploading': 'Subiendo…',
   'admin.images.remove': 'Quitar',
+  'admin.images.removeConfirm': 'La imagen actual dejará el perfil.',
   'admin.images.choose': 'Elegir entre sus publicaciones públicas',
   'admin.images.chooseHint': 'Solo se ofrecen las imágenes que ya publicó en público.',
   'admin.images.noCandidate': 'Ninguna imagen pública que ofrecer.',

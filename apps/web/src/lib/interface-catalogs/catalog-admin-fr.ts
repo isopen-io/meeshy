@@ -371,6 +371,7 @@ const fr = {
   'admin.images.upload': 'Téléverser une image',
   'admin.images.uploading': 'Téléversement…',
   'admin.images.remove': 'Retirer',
+  'admin.images.removeConfirm': 'L’image actuelle quittera le profil.',
   'admin.images.choose': 'Choisir parmi ses publications publiques',
   'admin.images.chooseHint': 'Seules les images qu’il a déjà publiées en public sont proposées.',
   'admin.images.noCandidate': 'Aucune image publique à proposer.',
