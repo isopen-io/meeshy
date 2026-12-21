@@ -187,7 +187,6 @@ const ETATS = [
     pret: '#verify-email-code',
     geste: async (page) => {
       await remplit(page, [['#verify-email-code', '123456']]);
-      await envoie(page);
     },
     fin: '[role="status"]',
   },
