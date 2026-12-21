@@ -1118,7 +1118,7 @@ function StoryStudio({
                 const refusal = studioPublishRefusal(draft, candidate);
                 return refusal === null ? null : publicationRefusalText(lang, refusal);
               }}
-              audienceLabelOf={(candidate) => translate(lang, audienceLabelKey(audienceOf(candidate)))}
+              {...(audienceSource === 'default' ? { audienceLabelOf: (candidate: PublicationKind) => translate(lang, audienceLabelKey(audienceOf(candidate))) } : {})}
               layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
               checkedKinds={publishedKinds(armed)}
               toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}

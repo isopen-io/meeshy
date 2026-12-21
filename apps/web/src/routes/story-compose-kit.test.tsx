@@ -142,6 +142,19 @@ describe('publier se confirme par le mouvement et le toucher', () => {
   });
 });
 
+describe('la pastille d’audience est du verre du kit, à l’encre pleine', () => {
+  test('elle porte le verre thème, sans carte opaque peinte à la main', () => {
+    const el = mount(harness({}).deps);
+    const chip = el.querySelector<HTMLElement>('[data-story-audience]')!;
+    expect(chip.getAttribute('data-glass-tone')).toBe('theme');
+    expect(classes(chip)).toContain('glass-touch');
+    expect(classes(chip)).toContain('btn-press');
+    expect(chip.style.backgroundColor).toBe('');
+    expect(chip.style.color).toBe('var(--color-ios-ink)');
+    expect(chip.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+});
+
 describe('une puce de réglage répond au doigt', () => {
   test('elle s’enfonce à l’appui et rebondit quand elle s’allume, et seulement alors', async () => {
     const el = mount(harness({}).deps, 'POST');
