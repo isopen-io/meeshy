@@ -24,14 +24,6 @@ const BUSY_GLYPH = (
   </svg>
 );
 
-export function MeeshyBusyGlyph() {
-  return (
-    <span className="kit-busy-glyph" aria-hidden="true">
-      {BUSY_GLYPH}
-    </span>
-  );
-}
-
 const CLOCK_GLYPH = (
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
     <circle cx="8" cy="8" r="5.5" />

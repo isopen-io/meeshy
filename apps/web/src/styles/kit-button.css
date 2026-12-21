@@ -135,19 +135,7 @@
   block-size: 100%;
 }
 
-.kit-busy-glyph {
-  display: inline-flex;
-  inline-size: 18px;
-  block-size: 18px;
-}
-
-.kit-busy-glyph > svg {
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-.kit-button__glyph[data-kit-button-busy] > svg,
-.kit-busy-glyph > svg {
+.kit-button__glyph[data-kit-button-busy] > svg {
   animation: kit-button-spin 900ms linear infinite;
 }
 
@@ -228,8 +216,7 @@
     transform: none;
   }
 
-  .kit-button__glyph[data-kit-button-busy] > svg,
-  .kit-busy-glyph > svg {
+  .kit-button__glyph[data-kit-button-busy] > svg {
     animation: none;
   }
 

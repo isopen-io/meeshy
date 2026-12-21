@@ -1,4 +1,3 @@
-import { MeeshyBusyGlyph } from './kit/meeshy-button';
 import { BrandMark } from './brand-mark';
 import { useInterfaceLanguage } from './public-header';
 import type { CSSProperties, ReactNode } from 'react';
@@ -192,7 +191,9 @@ export function AuthSubmitButton({
     >
       {isSubmitting ? (
         <span className="flex items-center gap-2">
-          <MeeshyBusyGlyph />
+          <svg data-auth-busy viewBox="0 0 16 16" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="animate-spin motion-reduce:animate-none">
+            <path d="M8 2a6 6 0 1 0 6 6" />
+          </svg>
           {busyLabel}
         </span>
       ) : (

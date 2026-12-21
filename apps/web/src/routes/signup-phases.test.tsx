@@ -613,7 +613,7 @@ describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
     expect(mount().el.querySelector('[data-signup-login]')?.className).toContain('btn-press');
   });
 
-  test('pendant l’envoi, le bouton tourne une roue du kit, jamais l’horloge de l’envoi en attente', async () => {
+  test('pendant l’envoi, le bouton tourne la roue d’attente, jamais l’horloge de l’envoi en attente', async () => {
     const { el } = mount({ reply: new Promise(() => undefined) as never });
     toChips(el);
     await act(async () => {
@@ -621,7 +621,9 @@ describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
       await Promise.resolve();
     });
     expect(primaryButton(el).getAttribute('aria-busy')).toBe('true');
-    expect(primaryButton(el).querySelector('.kit-busy-glyph svg')).not.toBeNull();
+    const wheel = primaryButton(el).querySelector('svg[data-auth-busy]');
+    expect(wheel?.getAttribute('class')).toContain('animate-spin');
+    expect(wheel?.getAttribute('class')).toContain('motion-reduce:animate-none');
     expect(primaryButton(el).querySelector('.animate-pulse')).toBeNull();
   });
 });
