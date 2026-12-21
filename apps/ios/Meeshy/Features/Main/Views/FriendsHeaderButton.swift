@@ -39,6 +39,7 @@ struct HeaderActionButton: View {
             label: label,
             value: value,
             size: .s40,
+            tone: .theme,
             glyphTint: MeeshyColors.indigo500,
             action: action
         )

@@ -291,10 +291,12 @@ class CallViewModelTest {
         vm.start(outgoingVideo)
 
         vm.onSignal(CallEvent.ParticipantJoined())
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        assertThat(vm.state.value.isPeerRinging).isTrue()
 
         vm.onSignal(CallEvent.RemoteAnswer)
         assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.isPeerRinging).isFalse()
 
         vm.onSignal(CallEvent.MediaConnected)
         assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
@@ -982,7 +984,7 @@ class CallViewModelTest {
         val vm = vm()
         vm.start(outgoingVideo)
         vm.onSignal(CallEvent.ParticipantJoined("u1"))
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
         vm.onSignal(CallEvent.RemoteAnswer)
 
         connectingWatchdogFlow.emit(Unit)

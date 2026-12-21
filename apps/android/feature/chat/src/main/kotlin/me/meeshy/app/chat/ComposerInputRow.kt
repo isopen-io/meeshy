@@ -122,6 +122,7 @@ internal fun ComposerInputRow(
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
     val photoDoor = photoDoorAction(recording, actions)
     val hasPhotoDoor = photoDoor != null
+    val photoDoorLabel = stringResource(photoDoorLabelRes(recording))
     val languagePillDp = rememberComposerLanguagePillWidthDp(languageCode)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = ComposerOneLineLayout.Room(
@@ -163,7 +164,8 @@ internal fun ComposerInputRow(
                             count = attachmentCount,
                             accentColor = accentColor,
                             onClick = actions.onToggleTray,
-                            onCamera = photoDoor,
+                            onHold = photoDoor,
+                            holdLabel = photoDoorLabel,
                             reduce = actions.reduce,
                         )
                     }
@@ -212,6 +214,12 @@ private fun photoDoorAction(recording: Boolean, actions: ComposerLineActions): (
     when (ComposerVoiceBandLaw.photoDoor(recording)) {
         ComposerVoiceBandLaw.PhotoDoor.CAMERA -> actions.onCamera
         ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> actions.onLibrary
+    }
+
+private fun photoDoorLabelRes(recording: Boolean): Int =
+    when (ComposerVoiceBandLaw.photoDoor(recording)) {
+        ComposerVoiceBandLaw.PhotoDoor.CAMERA -> R.string.composer_attach_camera
+        ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> R.string.composer_recording_add_image
     }
 
 /** La fin du champ (A2, A3, B1) : l'emoji, (@), puis la photo sans focus ou la langue avec le focus. */
@@ -321,8 +329,9 @@ private fun ComposerTrailingAction(
 
 /**
  * Le (+) des pièces jointes : rond de VERRE de 44, glyphe 20 qui tourne d'un quart de tour à
- * chaque ouverture ; carrousel ouvert, il devient le clavier qui le referme. L'appui long ouvre la caméra (G5) et le
- * glissé vers le bas réduit la barre (D1), chacun avec son action TalkBack nommée (J1, D4).
+ * chaque ouverture ; carrousel ouvert, il devient le clavier qui le referme. L'appui long ouvre la caméra (G5), ou la
+ * photothèque pendant une prise (I5), et le glissé vers le bas réduit la barre (D1), chacun avec son action TalkBack
+ * nommée (J1, D4).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -332,13 +341,13 @@ private fun ComposerAttachButton(
     count: Int,
     accentColor: Color,
     onClick: () -> Unit,
-    onCamera: (() -> Unit)?,
+    onHold: (() -> Unit)?,
+    holdLabel: String,
     reduce: ComposerReduce?,
 ) {
     val haptics = rememberMeeshyHaptics()
-    val cameraLabel = stringResource(R.string.composer_attach_camera)
     val actions = listOfNotNull(
-        onCamera?.let { open -> CustomAccessibilityAction(cameraLabel) { open(); true } },
+        onHold?.let { open -> CustomAccessibilityAction(holdLabel) { open(); true } },
         reduceAction(reduce),
     )
     var turns by remember { mutableIntStateOf(0) }
@@ -378,8 +387,8 @@ private fun ComposerAttachButton(
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
-                    onLongClickLabel = onCamera?.let { cameraLabel },
-                    onLongClick = onCamera?.let { open -> { haptics.medium(); open() } },
+                    onLongClickLabel = onHold?.let { holdLabel },
+                    onLongClick = onHold?.let { open -> { haptics.medium(); open() } },
                 )
                 .semantics {
                     contentDescription = label

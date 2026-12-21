@@ -122,7 +122,7 @@ struct BubbleReactionsOverlay: View, Equatable {
             .font(.caption2.weight(.semibold))
             .foregroundColor(isDark ? accent.opacity(MeeshyOpacity.intense) : accent.opacity(MeeshyOpacity.heavy))
             .frame(width: Self.chipDiameter, height: Self.chipDiameter)
-            .meeshyGlass(in: Circle(), tint: accent.opacity(isDark ? MeeshyOpacity.light : 0.14), isInteractive: true)
+            .meeshyGlass(in: Circle(), tone: .theme, tint: accent.opacity(isDark ? MeeshyOpacity.light : 0.14), isInteractive: true)
             // Extended hit area so the smiley is easy to tap even when
             // it sits flush against the bubble's bottom edge. The Circle
             // here is purely a hit-testing surface — only the chip above

@@ -142,6 +142,15 @@ data class CallUiState(
      */
     val isPeerQualityDegraded: Boolean = false,
     /**
+     * #25359 — `true` while another participant lost their network and comes back (`call:peer-reconnecting`, relayed by
+     * the gateway since #24471): the one who stayed reads « X se reconnecte… » instead of waiting in silence. Distinct
+     * from [CallStatus.RECONNECTING], which is MY link. Lifts at `call:peer-reconnected`, at their departure, at the
+     * end of the call, or by itself at the end of the server's grace ([CallPeerReconnectionGrace]). Media phases only.
+     */
+    val isPeerReconnecting: Boolean = false,
+    /** #25359 — who comes back: their roster name, the call's peer name when unknown. */
+    val peerReconnectingName: String = "",
+    /**
      * `true` while the remote peer is actively screen-capturing this call
      * (`call:screen-capture-alert`) — drives the privacy warning banner (iOS
      * `isRemoteScreenCapturing` parity). Never leaks past the call's media phases.
@@ -201,6 +210,12 @@ data class CallUiState(
     val isOnHold: Boolean = false,
     /** L'appelé a décroché et l'offre du pair n'est pas encore posée : après 6 s l'écran dit qu'il attend le correspondant. */
     val isAwaitingPeerOffer: Boolean = false,
+    /**
+     * #24241 — l'appareil de l'appelé SONNE : il a rejoint la salle dès la sonnerie (`call:participant-joined`, état
+     * `Offering`), sans avoir décroché. L'appelant reste sur l'écran de sonnerie, qui dit « Sonnerie… » (iOS
+     * `CallOutgoingStatus.ringing`).
+     */
+    val isPeerRinging: Boolean = false,
     /**
      * Le groupe où l'appel sonne (#23709), sous le nom de qui appelle — « Alice » puis « Design Team ». `null` pour un
      * tête-à-tête et quand la sonnerie n'a servi aucun titre : l'écran entrant est alors exactement celui d'avant.
@@ -288,6 +303,7 @@ object CallPresenter {
         peerScreenSharing: Boolean = false,
         videoNotice: CallVideoNotice = CallVideoNotice.None,
         liveCaptures: List<CallLiveCapture> = emptyList(),
+        peerReconnecting: Boolean = false,
     ): CallUiState {
         val status = statusOf(state)
         val onMediaPhase = status == CallStatus.CONNECTED || status == CallStatus.RECONNECTING
@@ -307,6 +323,7 @@ object CallPresenter {
             // Same suppression rule as the quality indicator: a stale peer
             // alert/caption never leaks onto a ringing or ended screen.
             isPeerQualityDegraded = onMediaPhase && peerQualityDegraded,
+            isPeerReconnecting = onMediaPhase && peerReconnecting,
             isPeerScreenCapturing = onMediaPhase && peerScreenCapturing,
             captionText = caption.takeIf { onMediaPhase },
             isPeerMuted = onMediaPhase && !peerAudioEnabled,
@@ -321,6 +338,7 @@ object CallPresenter {
             showsConnectedLayout = CallConnectedLayoutLaw.showsConnectedLayout(state, mediaEstablished),
             durationSeconds = elapsedSeconds.coerceAtLeast(0),
             groupName = groupNameOf(config),
+            isPeerRinging = state is CallState.Offering,
         )
     }
 
@@ -355,7 +373,8 @@ object CallPresenter {
     fun statusOf(state: CallState): CallStatus = when (state) {
         is CallState.Idle -> CallStatus.IDLE
         is CallState.Ringing -> if (state.isOutgoing) CallStatus.OUTGOING_RINGING else CallStatus.INCOMING
-        is CallState.Offering -> CallStatus.CONNECTING
+        // L'appelé a rejoint la salle à la SONNERIE, pas au décroché : l'appel sonne encore (iOS `CallStageMorph`, #24241).
+        is CallState.Offering -> CallStatus.OUTGOING_RINGING
         is CallState.Connecting -> CallStatus.CONNECTING
         is CallState.Connected -> CallStatus.CONNECTED
         is CallState.Reconnecting -> CallStatus.RECONNECTING

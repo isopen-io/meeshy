@@ -393,7 +393,7 @@ struct FocalQuotedReplyView: View, Equatable {
             .overlay { timebasedPlayBadge }
         } else if quotedMessageMediaFace == .audio {
             QuotedAudioPreview(seed: reference.messageId, tint: previewColor, showsPlayGlyph: hasTappableMedia && onQuotedMediaTap != nil,
-                               playbackMessageId: reference.messageId)
+                               playbackMessageId: reference.messageId, audioKind: reference.quotedAudioKind)
         }
     }
 

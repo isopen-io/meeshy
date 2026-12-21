@@ -21,6 +21,7 @@ extension ConversationMediaGalleryView {
                 : String(localized: "media.reply.hint",
                          defaultValue: "Cite le message qui porte ce média et revient au composer.",
                          bundle: .main),
+            reactionTint: Color(hex: accentColor),
             perform: { performRailAction($0, on: att, route: route) }
         )
     }
@@ -59,7 +60,7 @@ extension ConversationMediaGalleryView {
     private func performRailAction(_ action: MediaPieceAction, on att: MessageAttachment, route: FullscreenReplyRoute) {
         switch action {
         case .react:
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                 reactionBarOpen.toggle()
             }
         case .reply:
@@ -83,7 +84,7 @@ extension ConversationMediaGalleryView {
     private func replyFromRail(_ att: MessageAttachment, route: FullscreenReplyRoute) {
         switch route {
         case .composeInPlace:
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                 reactionBarOpen = false
                 replyTarget = att
             }

@@ -8,21 +8,36 @@ enum class CallStateIcon {
     RECONNECTING,
     SIGNALING_DEGRADED,
     PEER_MUTED,
+
+    /** #25359 — l'AUTRE a perdu son réseau et revient (`call:peer-reconnecting`) : distinct de MA reconnexion. */
+    PEER_RECONNECTING,
 }
 
 object CallStateIcons {
 
     /** La rangée de la scène audio, dans l'ordre où elle se lit (iOS `CallStateIcon.statusRow`) : la reconnexion d'abord. */
-    fun stage(isReconnecting: Boolean, isPeerMuted: Boolean, isSignalingDegraded: Boolean): List<CallStateIcon> = listOfNotNull(
+    fun stage(
+        isReconnecting: Boolean,
+        isPeerMuted: Boolean,
+        isSignalingDegraded: Boolean,
+        isPeerReconnecting: Boolean = false,
+    ): List<CallStateIcon> = listOfNotNull(
         CallStateIcon.RECONNECTING.takeIf { isReconnecting },
+        CallStateIcon.PEER_RECONNECTING.takeIf { isPeerReconnecting },
         CallStateIcon.PEER_MUTED.takeIf { isPeerMuted },
         CallStateIcon.SIGNALING_DEGRADED.takeIf { isSignalingDegraded },
     )
 
     /** Un seul état à la fois, le plus grave d'abord : une coupure du lien prime sur le micro de l'autre. */
-    fun mostSerious(isReconnecting: Boolean, isSignalingDegraded: Boolean, isPeerMuted: Boolean): CallStateIcon? = when {
+    fun mostSerious(
+        isReconnecting: Boolean,
+        isSignalingDegraded: Boolean,
+        isPeerMuted: Boolean,
+        isPeerReconnecting: Boolean = false,
+    ): CallStateIcon? = when {
         isReconnecting -> CallStateIcon.RECONNECTING
         isSignalingDegraded -> CallStateIcon.SIGNALING_DEGRADED
+        isPeerReconnecting -> CallStateIcon.PEER_RECONNECTING
         isPeerMuted -> CallStateIcon.PEER_MUTED
         else -> null
     }

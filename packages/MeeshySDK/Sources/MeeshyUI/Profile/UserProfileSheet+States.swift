@@ -18,7 +18,7 @@ extension UserProfileSheet {
     var unavailableLayout: some View {
         ProfileUnavailableView(requestedUsername: user.username, onBack: { closeSheet() })
             .overlay(alignment: .topLeading) {
-                heroCloseButton.padding(.leading, MeeshySpacing.lg).padding(.top, MeeshySpacing.mdPlus)
+                heroCloseButton.meeshyGlassTone(.theme).padding(.leading, MeeshySpacing.lg).padding(.top, MeeshySpacing.mdPlus)
             }
     }
 

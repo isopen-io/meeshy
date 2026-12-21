@@ -159,13 +159,16 @@ enum MessagePieceMenu {
     /// - la suppression suit le droit de l'utilisateur, protégée ou non ;
     /// - « Tout le message » ferme toujours la liste : l'aperçu d'une pièce ne
     ///   retire jamais l'accès au message entier.
-    /// - « Transférer » ouvre l'écran de partage sur CETTE pièce (V2) : la
+    /// - « Envoyer » ouvre l'écran de partage sur CETTE pièce (V2) : la
     ///   passerelle ne recopie que la pièce choisie (`forwardedAttachmentIds`,
-    ///   #9914) — jamais une pièce protégée, ni quand la loi refuse le transfert.
+    ///   #9914) — jamais une pièce protégée. Quand la loi refuse le transfert
+    ///   mais laisse sortir la pièce, l'écran s'ouvre sans destinataire Meeshy :
+    ///   « Partager » y vit (#25346).
     static func actions(_ ctx: Context) -> [PrimaryAction] {
         let saves = ctx.exits.offers(.save)
+        let sends = (ctx.canForward && ctx.exits.offers(.forward)) || ctx.exits.offers(.share)
         let offers = MediaPieceActionLaw.Offers(
-            reply: ctx.canReply, forward: ctx.canForward && ctx.exits.offers(.forward),
+            reply: ctx.canReply, forward: sends,
             save: saves, keepInKernel: saves && ctx.offersKernel)
         var out = MediaPieceActionLaw.actions(offers, isProtected: ctx.isProtected).compactMap(\.pieceMenuAction)
         if ctx.canDelete { out.append(.deletePiece) }
@@ -250,7 +253,7 @@ enum MediaPieceActionLaw {
     }
 
     /// Réagir et Répondre d'abord (on parle du média sans le quitter), puis ce
-    /// qui l'EMPORTE — Transférer, Imager, Enregistrer, Kernel —, et « Post it »,
+    /// qui l'EMPORTE — Envoyer, Imager, Enregistrer, Kernel —, et « Post it »,
     /// qui ouvre l'atelier, en dernier : l'ordre du menu du message.
     static func actions(_ offers: Offers, isProtected: Bool) -> [MediaPieceAction] {
         guard !isProtected else { return [] }

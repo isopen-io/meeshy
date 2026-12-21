@@ -32,6 +32,7 @@ import me.meeshy.app.auth.guest.GuestSessionEndViewModel
 import me.meeshy.app.auth.guest.GuestSessionEndedScreen
 import me.meeshy.app.calls.CallBannerReduction
 import me.meeshy.app.calls.CallInAppBannerRule
+import me.meeshy.app.calls.CallLaunchResumeViewModel
 import me.meeshy.app.calls.IncomingCallBanner
 import me.meeshy.app.calls.CallKeepScreenOn
 import me.meeshy.app.calls.CallPillPresenter
@@ -90,6 +91,7 @@ fun MeeshyApp(
     SheetReturnEffect(navController)
     val authViewModel: AuthViewModel = rememberActivityViewModel()
     val incomingCallViewModel: IncomingCallViewModel = rememberActivityViewModel()
+    val launchResumeViewModel: CallLaunchResumeViewModel = rememberActivityViewModel()
     // Hoisted to the MeeshyApp root → resolved against the Activity's ViewModelStore
     // (like [authViewModel] above), NOT the CALL destination's back-stack entry. This
     // is what lets the call survive minimisation: leaving the CALL screen clears only
@@ -209,6 +211,8 @@ fun MeeshyApp(
         }
     }
     LaunchedEffect(callStatus) { if (callStatus != CallStatus.INCOMING) bannerStowed = false }
+
+    CallLaunchResumeEffect(authState.isAuthenticated, launchResumeViewModel, callViewModel, navController)
 
     CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
     UpgradeGateHost(requirement = upgradeRequirement) {

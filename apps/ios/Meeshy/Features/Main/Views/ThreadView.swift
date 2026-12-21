@@ -49,7 +49,8 @@ struct ThreadView: View {
             MeeshyGlassButton(
                 systemImage: "xmark",
                 label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                size: .s36
+                size: .s36,
+                tone: .theme
             ) {
                 dismiss()
             }

@@ -263,7 +263,8 @@ class CallExtensionPointsWiringTest {
         vm.start(outgoingVideo)
         events.tryEmit(CallEvent.ParticipantJoined("u1"))
 
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        assertThat(vm.state.value.isPeerRinging).isTrue()
     }
 
     @Test

@@ -18,7 +18,15 @@ type FrenchInviteCatalog = typeof FrenchInvite;
 
 export type InviteCatalogKey = keyof FrenchInviteCatalog;
 
-export type InviteCatalog = Readonly<Record<InviteCatalogKey, string>>;
+type PluralBaseOf<K> = K extends `${infer Base}.other` ? Base : never;
+
+/** Les bases dont le français porte la forme `.other` : celles qui s'accordent en nombre. */
+export type InvitePluralBase = PluralBaseOf<InviteCatalogKey>;
+
+/** Les formes que seules certaines langues portent (catégories CLDR autres que `one` et `other`). */
+type InvitePluralForm = `${InvitePluralBase}.${'zero' | 'two' | 'few' | 'many'}`;
+
+export type InviteCatalog = Readonly<Record<InviteCatalogKey, string>> & Readonly<Partial<Record<InvitePluralForm, string>>>;
 
 type Placeholders<S extends string> = S extends `${string}{${infer Name}}${infer Rest}`
   ? Name | Placeholders<Rest>
@@ -84,3 +92,4 @@ export function translateInvite(
   if (params === undefined) return text;
   return text.replace(PLACEHOLDER, (whole, name: string) => params[name] ?? whole);
 }
+
