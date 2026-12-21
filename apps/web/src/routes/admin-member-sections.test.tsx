@@ -1,6 +1,6 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
 import { MEMBER_EXTRAS } from '@/lib/admin/member-fixture';
 import { adminUserDetailQueryKey, type AdminUserDetail } from '@/lib/api/admin-user-detail';

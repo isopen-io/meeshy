@@ -114,7 +114,6 @@ const patch = (path: string, reply: (body: Record<string, unknown>) => ApiResult
   request.method === 'PATCH' && pathOf(request) === `/api/v1/admin/users/${ID}/${path}` ? reply(request.body as Record<string, unknown>) : undefined;
 
 const action = (host: ParentNode, name: string) => host.querySelector<HTMLButtonElement>(`[data-admin-action="${name}"]`);
-const sheet = () => document.querySelector('[data-admin-confirm]');
 const confirmButton = () => document.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
 const motive = () => document.querySelector<HTMLTextAreaElement>('[data-admin-motive]');
 const cached = () => appQueryClient.getQueryData<AdminUserDetail>(adminUserDetailQueryKey(ID));

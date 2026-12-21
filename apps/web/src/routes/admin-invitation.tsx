@@ -92,7 +92,7 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
             secondary={translateAdmin(language, 'admin.invitation.fiche.secondary', { when: sent?.relative ?? '—' })}
             glyph="handshake"
             badges={
-              <AdminNoted inline question={translateAdmin(language, 'admin.invitation.meta.status')} text={invitationStatusExplain(invitation.status, language)}>
+              <AdminNoted inline question={translateAdmin(language, 'admin.invitation.meta.status')} text={invitationStatusExplain(invitation.status, language) ?? undefined}>
                 <InvitationStatusBadge language={language} status={invitation.status} />
               </AdminNoted>
             }
