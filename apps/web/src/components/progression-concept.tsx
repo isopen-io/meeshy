@@ -27,6 +27,7 @@ import { Link } from '@/routes/route-table';
 
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from './game-surface';
 import { GameTouch, PRESS } from './game-touch';
+import { RollOn } from './toggle-pop';
 
 /**
  * LES PIÈCES D'UN CONCEPT DE « PROGRESSION » (#9563) — l'emblème, la chip, la
@@ -170,7 +171,9 @@ export function ConceptCard({ concept, view }: { readonly concept: ConceptView; 
           {concept.name}
         </span>
         <span data-concept-value="" data-fact={concept.valueId} className="min-w-0 max-w-full truncate text-thread font-bold leading-tight" style={{ color: GAME_INK }}>
-          {concept.value}
+          <RollOn value={concept.value} className="block truncate">
+            {concept.value}
+          </RollOn>
         </span>
         {line === null ? null : (
           <span
@@ -276,7 +279,7 @@ export function ConceptFacts<Fact extends FactRow>({ facts, open }: { readonly f
         {fact.label}
       </span>
       <span className="min-w-0 text-end text-caption font-semibold" style={{ color: GAME_INK }}>
-        {fact.value}
+        <RollOn value={fact.value}>{fact.value}</RollOn>
       </span>
     </>
   );

@@ -16,6 +16,7 @@ import { GamePhotoOffer } from '@/components/game-photo-offer';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { GameTouch } from '@/components/game-touch';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { RollOn } from '@/components/toggle-pop';
 import { InfoNoted } from '@/components/info-hint';
 import { ConceptEmblem, ConceptFacts, ConceptGauge, factAttributes, ProgressionRow, RowEmblem } from '@/components/progression-concept';
 import { shownLevelOf, sparksReading } from '@/lib/game/ladder';
@@ -126,7 +127,7 @@ function Hero({ concept, line, view }: { readonly concept: ConceptView; readonly
         </span>
       </GameTouch>
       <p data-fiche-head="" data-fact={concept.valueId} className="max-w-full break-words text-large-title font-bold" style={{ color: GAME_INK }}>
-        {concept.value}
+        <RollOn value={concept.value}>{concept.value}</RollOn>
       </p>
       {line === null ? null : (
         <p data-fiche-line="" {...factAttributes(line.facts)} className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
