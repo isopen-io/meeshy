@@ -39,8 +39,8 @@ struct AudioPlayerPlayControl: View {
     let isLive: Bool
     /// Le pourcentage de l'anneau, `nil` quand la durée est inconnue.
     let percent: Int?
-    /// La forme pose-t-elle l'anneau de LECTURE et son pourcentage (`AudioKindPresentation.Ornaments`) ? La capsule
-    /// d'un fichier son dit déjà l'avancement : sans anneau, seul un transfert garde le sien (#21694).
+    /// La forme pose-t-elle l'anneau de LECTURE et son pourcentage (`AudioKindPresentation.Ornaments`) ? Toutes les
+    /// formes le posent depuis #21831 ; sans lui, seul un transfert garderait le sien.
     var showsPlaybackRing: Bool = true
     /// La pièce jointe dont le disque est la zone de lecture de l'aperçu (#11339).
     let anchorAttachmentId: String
@@ -54,9 +54,7 @@ struct AudioPlayerPlayControl: View {
     private var tone: MeeshyGlassTone { isDark ? .deep : .onLight }
     private var recipe: AudioProgressRingRecipe { .resolve(discDiameter: size.diameter) }
     private var voice: AudioProgressRingVoice {
-        let isTransferring: Bool
-        if case .downloading = availability { isTransferring = true } else { isTransferring = false }
-        return AudioProgressRingRecipe.voice(isTransferring: isTransferring, isLoading: availability == .ready && isLoading)
+        AudioProgressRingRecipe.voice(availability: availability, isLoading: isLoading)
     }
 
     var body: some View {
@@ -82,8 +80,8 @@ struct AudioPlayerPlayControl: View {
 
     /// La place réservée sous l'anneau : celle du pourcentage dès que la durée est
     /// connue, même quand il se tait au repos, pour que la rangée ne saute pas
-    /// quand la lecture démarre. Une forme sans anneau de lecture (la capsule,
-    /// #21694) ne la réserve que pendant un transfert, seul à l'écrire.
+    /// quand la lecture démarre. Sans anneau de lecture, la place n'est réservée
+    /// que pendant un transfert, seul à l'écrire.
     private var reservedUnderRingLines: Int {
         let sizeLine: Int
         if case .ready = availability { sizeLine = 0 } else { sizeLine = 1 }
@@ -101,11 +99,8 @@ struct AudioPlayerPlayControl: View {
         )
     }
 
-    /// La fraction d'un transfert CONNU : un téléchargement qui a commencé à
-    /// compter. Un chargement, ou un téléchargement encore muet, n'en a pas.
     private var transferFraction: Double? {
-        guard case .downloading(let progress, _, _) = availability, progress > 0 else { return nil }
-        return progress
+        AudioProgressRingRecipe.transferFraction(availability: availability)
     }
 
     private var shownPercent: Int? {

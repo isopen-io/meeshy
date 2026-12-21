@@ -264,9 +264,71 @@ final class AudioProgressRingRuleTests: XCTestCase {
         XCTAssertEqual(AudioProgressRingRecipe.progressStep, 0.02, accuracy: 0.0001)
     }
 
-    func test_percentIsTappable_onlyWithAFullscreenHost() {
-        XCTAssertTrue(AudioProgressRingRecipe.percentIsTappable(hasFullscreen: true))
-        XCTAssertFalse(AudioProgressRingRecipe.percentIsTappable(hasFullscreen: false))
+    func test_percentIsInteractive_outsideFullscreen_isAButton() {
+        XCTAssertTrue(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: false))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true))
+    }
+
+    func test_percentIsInteractive_onlyWithAFullscreenHost_andNeverInFullscreen() {
+        XCTAssertTrue(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: false, hasFullscreen: true))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: false, hasFullscreen: false))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true, hasFullscreen: true))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true, hasFullscreen: false))
+    }
+
+    func test_percentIsSpoken_inFullscreen_isLeftToTheTrack() {
+        XCTAssertTrue(AudioProgressRingRecipe.percentIsSpoken(inFullscreen: false))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsSpoken(inFullscreen: true))
+    }
+
+    // MARK: - La porte du plein écran
+
+    func test_fullscreenDoor_percentWritten_isThePercent() {
+        XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: true,
+                                                             hasFullscreen: true, inFullscreen: false), .percent)
+    }
+
+    func test_fullscreenDoor_percentSilent_isTheTitleWhenItCanOpen() {
+        XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: false,
+                                                             hasFullscreen: true, inFullscreen: false), .title)
+        XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: false, percentIsWritten: false,
+                                                             hasFullscreen: true, inFullscreen: false), .absent)
+    }
+
+    func test_fullscreenDoor_withoutHostOrInFullscreen_isNone() {
+        for written in [true, false] {
+            XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: written,
+                                                                 hasFullscreen: false, inFullscreen: false), .absent)
+            XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: written,
+                                                                 hasFullscreen: true, inFullscreen: true), .absent)
+        }
+    }
+
+    // MARK: - La voix et le pourcentage écrit, lus depuis la disponibilité
+
+    func test_voice_fromAvailability_transferWhileDownloadingOrLoading() {
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .ready, isLoading: false), .playback)
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .ready, isLoading: true), .transfer)
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .downloading(progress: 0.3), isLoading: false), .transfer)
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .needsDownload, isLoading: true), .playback)
+    }
+
+    func test_transferFraction_onlyForACountingDownload() {
+        XCTAssertNil(AudioProgressRingRecipe.transferFraction(availability: .ready))
+        XCTAssertNil(AudioProgressRingRecipe.transferFraction(availability: .needsDownload))
+        XCTAssertNil(AudioProgressRingRecipe.transferFraction(availability: .downloading(progress: 0)))
+        XCTAssertEqual(AudioProgressRingRecipe.transferFraction(availability: .downloading(progress: 0.4)) ?? 0, 0.4, accuracy: 0.0001)
+    }
+
+    func test_writtenPercent_restingIsSilent_liveIsWritten() {
+        XCTAssertNil(AudioProgressRingRecipe.writtenPercent(availability: .ready, isLoading: false, isLive: false,
+                                                            percent: 40, showsPlaybackRing: true))
+        XCTAssertEqual(AudioProgressRingRecipe.writtenPercent(availability: .ready, isLoading: false, isLive: true,
+                                                              percent: 40, showsPlaybackRing: true), 40)
+        XCTAssertEqual(AudioProgressRingRecipe.writtenPercent(availability: .downloading(progress: 0.25), isLoading: false,
+                                                              isLive: false, percent: 40, showsPlaybackRing: true), 25)
+        XCTAssertNil(AudioProgressRingRecipe.writtenPercent(availability: .ready, isLoading: false, isLive: true,
+                                                            percent: nil, showsPlaybackRing: true))
     }
 
     func test_restingTintOpacity_isAttenuated_andLiveIsFull() {
