@@ -13,7 +13,9 @@ struct PieceTransferBadge: View {
     /// La place dont la pièce dispose : une vignette empile l'anneau et les
     /// octets, un lecteur vocal ou une carte document les aligne, la case « +N »
     /// ne garde que l'anneau (les octets restent dits à VoiceOver).
-    nonisolated enum Layout: Equatable, Sendable { case stacked, inline, ringOnly }
+    /// `playControl` : l'anneau entoure le bouton lecture du lecteur, de ce
+    /// diamètre, et le pourcentage s'écrit sous lui (#25460, `PieceUploadPlacement`).
+    nonisolated enum Layout: Equatable, Sendable { case stacked, inline, ringOnly, playControl(diameter: CGFloat) }
 
     static let ringDiameter: CGFloat = 24
 
@@ -24,6 +26,18 @@ struct PieceTransferBadge: View {
     var onCancel: () -> Void = {}
 
     var body: some View {
+        if case .playControl(let diameter) = layout {
+            if state != .idle {
+                PlayControlUploadRing(state: state, accent: accent, diameter: diameter,
+                                      isCancellable: isCancellable, onCancel: onCancel)
+            }
+        } else {
+            badge
+        }
+    }
+
+    @ViewBuilder
+    private var badge: some View {
         switch state {
         case .idle:
             EmptyView()
@@ -75,7 +89,7 @@ struct PieceTransferBadge: View {
                 ring
                 bytesLabel
             }
-        case .ringOnly:
+        case .ringOnly, .playControl:
             ring
         }
     }
@@ -228,5 +242,116 @@ nonisolated extension MediaTileDownloadPlacement {
 
     static func uploadLayout(overflowCount: Int) -> PieceTransferBadge.Layout {
         overflowCount > 0 ? .ringOnly : .stacked
+    }
+}
+
+
+// MARK: - PieceUploadPlacement — l'envoi d'une pièce se lit à UN endroit (#25460)
+
+/// **Où se lit l'envoi d'une pièce** : sur son bouton LECTURE quand elle se joue
+/// (vidéo, audio) et que son lecteur montre ce bouton, sinon là où paraîtrait son
+/// bouton de téléchargement. Jamais aux deux, jamais ailleurs.
+///
+/// Le lecteur publie le cadre de son bouton (`MediaPlayControlAnchorKey`) : l'anneau
+/// s'y pose exactement, sans que le SDK sache rien de l'envoi. Sans bouton visible
+/// (lecture en cours, commandes masquées), l'anneau garde la place du
+/// téléchargement, qui ne couvre pas l'image qui joue.
+nonisolated enum PieceUploadPlacement: Equatable {
+    case playControl(CGRect)
+    case downloadSpot
+
+    static func resolve(type: MessageAttachment.AttachmentType, playControl: CGRect?) -> PieceUploadPlacement {
+        guard isPlayable(type), let rect = playControl, rect.width > 0, rect.height > 0 else { return .downloadSpot }
+        return .playControl(rect)
+    }
+
+    static func isPlayable(_ type: MessageAttachment.AttachmentType) -> Bool {
+        type == .video || type == .audio
+    }
+
+    /// L'anneau entoure le bouton sans le toucher : il en déborde de `ringGap` de chaque côté.
+    static let ringGap: CGFloat = 3
+
+    static func ringDiameter(control: CGRect) -> CGFloat {
+        min(control.width, control.height) + 2 * ringGap
+    }
+}
+
+/// Pose l'anneau d'ENVOI de la pièce sur son bouton lecture, ou, faute de bouton,
+/// à la place du téléchargement (`fallback`).
+struct PieceUploadOnPlayControl: ViewModifier {
+    let attachment: MessageAttachment
+    let accentColor: String
+    let deliveryStatus: Message.DeliveryStatus
+    let fallback: Alignment
+    var fallbackLayout: PieceTransferBadge.Layout = .stacked
+
+    func body(content: Content) -> some View {
+        content.overlayPreferenceValue(MediaPlayControlAnchorKey.self) { anchors in
+            GeometryReader { proxy in
+                let control = anchors.last { $0.attachmentId == attachment.id }.map { proxy[$0.bounds] }
+                switch PieceUploadPlacement.resolve(type: attachment.type, playControl: control) {
+                case .playControl(let rect):
+                    PieceUploadBadge(
+                        attachment: attachment,
+                        accentColor: accentColor,
+                        messageDeliveryStatus: deliveryStatus,
+                        layout: .playControl(diameter: PieceUploadPlacement.ringDiameter(control: rect))
+                    )
+                    .position(x: rect.midX, y: rect.midY)
+                case .downloadSpot:
+                    PieceUploadBadge(
+                        attachment: attachment,
+                        accentColor: accentColor,
+                        messageDeliveryStatus: deliveryStatus,
+                        layout: fallbackLayout
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: fallback)
+                }
+            }
+        }
+    }
+}
+
+/// L'anneau d'envoi posé AUTOUR du bouton lecture : il ne prend aucun toucher (le
+/// bouton reste celui qui lit), le pourcentage s'écrit sous le bouton, dans une
+/// petite capsule, et VoiceOver en garde l'annulation.
+struct PlayControlUploadRing: View {
+    let state: PieceTransferState
+    let accent: Color
+    let diameter: CGFloat
+    let isCancellable: Bool
+    let onCancel: () -> Void
+
+    private var fraction: Double { state.bytes?.fraction ?? 0 }
+    private var tint: Color { state == .failed ? MeeshyColors.error : accent }
+
+    var body: some View {
+        MeeshyProgressRing(progress: state == .failed ? 1 : fraction, label: nil, diameter: diameter,
+                           tint: .solid(tint), showsPercent: false)
+        .overlay(alignment: .bottom) { percentCapsule.offset(y: MeeshySpacing.sm) }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PieceTransferCopy.accessibilityLabel(state, cancellable: isCancellable))
+        .accessibilityValue(PieceTransferCopy.accessibilityValue(state))
+        .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityActions {
+            if isCancellable {
+                Button(PieceTransferCopy.accessibilityLabel(state, cancellable: true), action: onCancel)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var percentCapsule: some View {
+        if let bytes = state.bytes, bytes.done > 0 {
+            Text(verbatim: bytes.fraction.formatted(.percent.precision(.fractionLength(0))))
+                .font(MeeshyFont.relative(9, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, MeeshySpacing.xs)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(MeeshyColors.mediaScrim))
+                .fixedSize()
+        }
     }
 }

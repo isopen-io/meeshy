@@ -70,6 +70,9 @@ struct CommentQuotationChip: View {
     let accentColor: String
 
     @ObservedObject private var store: CommentQuotationStore
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     init(postId: String, accentColor: String, store: CommentQuotationStore = .shared) {
         self.postId = postId
@@ -102,9 +105,7 @@ struct CommentQuotationChip: View {
                 // désigné depuis une AUTRE surface, et sans ce bouton la seule
                 // sortie serait de fermer le fil.
                 Button {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                        store.clear(for: postId)
-                    }
+                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) { store.clear(for: postId) }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption2.weight(.bold))

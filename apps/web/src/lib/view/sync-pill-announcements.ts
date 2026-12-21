@@ -34,7 +34,8 @@ export type PillAnnouncementIcon =
   | { readonly kind: 'fall'; readonly responded: boolean }
   | { readonly kind: 'unwell' }
   | { readonly kind: 'sos'; readonly ended: boolean }
-  | { readonly kind: 'callAvailability' };
+  | { readonly kind: 'callAvailability' }
+  | { readonly kind: 'game'; readonly difficulty: string };
 
 export type PillAnnouncement = {
   readonly id: string;

@@ -3,13 +3,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { gamePrefs } from '@/lib/game/preferences';
+import { createPillAnnouncementStore } from '@/lib/view/sync-pill-announcements';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ActAdvancePill } from './act-advance-pill';
 
 /**
- * L'ACTE QUI AVANCE (#17367) — après un envoi, la conversation dit « Acte II · 3 sur 5 » puis l'efface. Rien sans
- * envoi, rien sous « Jeu masqué », rien quand l'acte n'avance pas.
+ * L'ACTE QUI AVANCE (#17367, #25339) — après un envoi, la PASTILLE DE SYNCHRONISATION dit « Acte II · 3 sur 5 » : le
+ * composant ne peint rien, il confie l'annonce à la file de la pastille. Rien sans envoi, rien sous « Jeu masqué », rien
+ * quand l'acte n'avance pas.
  */
 beforeAll(() => ensureHappyDomRegistered());
 afterAll(() => releaseHappyDomIfRegistered());
@@ -45,16 +47,19 @@ const fakeCache = (initial: unknown) => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const mount = async (cache: ReturnType<typeof fakeCache>, sent: number, times = { armedMs: 200, shownMs: 60 }) => {
+const mount = async (cache: ReturnType<typeof fakeCache>, sent: number, armedMs = 200) => {
   const host = document.createElement('div');
   document.body.append(host);
   const root: Root = createRoot(host);
-  const render = (next: number) => act(async () => root.render(<ActAdvancePill sent={next} source={cache.source} language="fr" {...times} />));
+  const store = createPillAnnouncementStore();
+  const render = (next: number) =>
+    act(async () => root.render(<ActAdvancePill sent={next} source={cache.source} language="fr" armedMs={armedMs} store={store} now={() => 7} />));
   await render(sent);
   return {
     host,
     render,
-    text: () => host.textContent ?? '',
+    announced: () => store.getState().queue,
+    text: () => store.getState().queue.map((entry) => entry.text).join(' | '),
     unmount: async () => {
       await act(async () => root.unmount());
       host.remove();
@@ -63,15 +68,15 @@ const mount = async (cache: ReturnType<typeof fakeCache>, sent: number, times = 
 };
 
 describe('ActAdvancePill', () => {
-  test('un envoi suivi d’un acte qui avance montre « Acte II · 3 sur 5 », lu par le lecteur d’écran, puis l’efface', async () => {
+  test('un envoi suivi d’un acte qui avance confie « Acte II · 3 sur 5 » à la pastille, sans rien peindre dans le fil', async () => {
     const cache = fakeCache(block(2));
     const view = await mount(cache, 0);
     await view.render(1);
     await act(async () => cache.write(block(3)));
-    expect(view.text()).toBe('Acte II · 3 sur 5');
-    expect(view.host.querySelector('[role="status"]')).not.toBeNull();
-    await act(async () => wait(120));
-    expect(view.text()).toBe('');
+    expect(view.announced()).toEqual([
+      { id: 'game.actAdvance.7', key: 'game.actAdvance', text: 'Acte II · 3 sur 5', tone: 'good', icon: { kind: 'game', difficulty: 'medium' }, at: 7 },
+    ]);
+    expect(view.host.innerHTML).toBe('');
     await view.unmount();
   });
 

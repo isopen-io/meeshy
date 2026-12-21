@@ -467,7 +467,10 @@ fileprivate struct BubbleGridCell: View {
         // photo voisine ; en HAUT à gauche, le bas portant la barre de lecture
         // et les contrôles du lecteur.
         .overlay(alignment: .topLeading) { reactionsBadge }
-        .overlay(alignment: uploadAlignment) { uploadBadgeOverlay }
+        // #25460 — l'envoi se lit SUR le bouton lecture du lecteur.
+        .modifier(PieceUploadOnPlayControl(attachment: attachment, accentColor: contactColor,
+                                           deliveryStatus: messageDeliveryStatus, fallback: uploadAlignment,
+                                           fallbackLayout: MediaTileDownloadPlacement.uploadLayout(overflowCount: overflowCount)))
         .overlay(alignment: .topTrailing) { inPhoneMark }
         .modifier(ElasticPress())
         // Recette du 2026-10-10 : sans geste à elle, le double tap d'une vidéo
