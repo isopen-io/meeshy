@@ -10,6 +10,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRouter, navigate } from '@/lib/router';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { clearActions, offeredActions, openOverflow, overflowTrigger, reachAction } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -87,8 +88,6 @@ async function open(fake: Fake, identity = BIGBOSS, section?: string) {
   return host;
 }
 
-const action = (host: ParentNode, name: string) => host.querySelector<HTMLButtonElement>(`[data-admin-identity] [data-admin-action="${name}"]`);
-const offered = (host: ParentNode) => [...host.querySelectorAll('[data-admin-identity] [data-admin-action]')].map((button) => button.getAttribute('data-admin-action'));
 const confirm = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
 const writes = (fake: Fake) => fake.calls.filter((call) => call.method !== 'GET');
 const reads = (fake: Fake) => fake.calls.filter((call) => call.method === 'GET');
@@ -391,27 +390,36 @@ describe('les états dessinés', () => {
 
 describe('quel geste, pour qui', () => {
   test('un lien actif se désactive ; le créateur de la plateforme comme un administrateur', async () => {
-    expect(offered(await open(fakeServer()))).toEqual(['deactivate-tracking']);
+    expect((await offeredActions(await open(fakeServer())))).toEqual(['deactivate-tracking']);
     mounter.unmountAll();
     appQueryClient.clear();
     const host = await open(fakeServer(), ADMIN);
-    expect(offered(host)).toEqual(['deactivate-tracking']);
-    expect(action(host, 'deactivate-tracking')?.textContent).toBe('Désactiver le lien');
-    expect(action(host, 'deactivate-tracking')?.style.minHeight).toBe('44px');
+    expect((await offeredActions(host))).toEqual(['deactivate-tracking']);
+    expect((await reachAction(host, 'deactivate-tracking'))?.textContent).toBe('Désactiver le lien');
+    expect((await reachAction(host, 'deactivate-tracking'))?.style.minHeight).toBe('52px');
+  });
+
+  test('au repos, « Désactiver le lien » n’est pas en clair : il vit seul derrière ⋯, au ton du danger (#25402)', async () => {
+    const host = await open(fakeServer());
+
+    expect(clearActions(host)).toHaveLength(0);
+    const items = await openOverflow(host);
+    expect(items.map((item) => item.getAttribute('data-admin-action'))).toEqual(['deactivate-tracking']);
+    expect(items[0]?.style.color).toBe('var(--color-danger)');
   });
 
   test('un lien désactivé se réactive', async () => {
     const host = await open(fakeServer({ link: servedTrackingLinkFiche({ isActive: false }) }));
 
-    expect(offered(host)).toEqual(['reactivate-tracking']);
-    expect(action(host, 'reactivate-tracking')?.textContent).toBe('Réactiver le lien');
+    expect((await offeredActions(host))).toEqual(['reactivate-tracking']);
+    expect((await reachAction(host, 'reactivate-tracking'))?.textContent).toBe('Réactiver le lien');
   });
 
   test('un auditeur VOIT la fiche mais n’a aucun geste : la route exige le rang d’administration', async () => {
     const host = await open(fakeServer(), AUDIT);
 
     expect(host.querySelector('[data-admin-fiche="trackingLink"]')).not.toBeNull();
-    expect(offered(host)).toEqual([]);
+    expect((await offeredActions(host))).toEqual([]);
   });
 
   test('hors ligne : le geste est désactivé, le cache reste lisible', async () => {
@@ -424,7 +432,7 @@ describe('quel geste, pour qui', () => {
       await mounter.settle();
 
       expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
-      expect(action(host, 'deactivate-tracking')?.disabled).toBe(true);
+      expect(overflowTrigger(host)?.disabled).toBe(true);
       expect(host.querySelector('[data-admin-fiche="trackingLink"]')).not.toBeNull();
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
@@ -440,7 +448,7 @@ describe('désactiver, puis réactiver', () => {
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(action(host, 'deactivate-tracking'));
+    await mounter.click((await reachAction(host, 'deactivate-tracking')));
 
     expect(writes(fake)).toEqual([]);
     const body = host.querySelector('[data-admin-confirm]')?.textContent ?? '';
@@ -455,21 +463,21 @@ describe('désactiver, puis réactiver', () => {
     const host = await open(fake);
     const readsBefore = reads(fake).length;
 
-    await mounter.click(action(host, 'deactivate-tracking'));
+    await mounter.click((await reachAction(host, 'deactivate-tracking')));
     await mounter.click(confirm(host));
 
     expect(writes(fake)).toEqual([{ method: 'PATCH', path: adminEndpoints.trackingLinksByLinkId(LINK_ID), body: { isActive: false } }]);
     expect(announcement(host)).toBe('Lien de suivi désactivé');
     expect(reads(fake).length).toBeGreaterThan(readsBefore);
     expect(badge(host)).toBe('Désactivé');
-    expect(offered(host)).toEqual(['reactivate-tracking']);
+    expect((await offeredActions(host))).toEqual(['reactivate-tracking']);
     expect(host.querySelector('[data-admin-confirm]')).toBeNull();
   });
 
   test('avec un motif : il part dans le corps ; un motif de 1 ou 2 caractères bloque la confirmation (la route exige 3 au moins)', async () => {
     const fake = fakeServer();
     const host = await open(fake, ADMIN);
-    await mounter.click(action(host, 'deactivate-tracking'));
+    await mounter.click((await reachAction(host, 'deactivate-tracking')));
 
     mounter.type(host, '[data-admin-motive]', 'ab');
     await mounter.settle();
@@ -489,14 +497,14 @@ describe('désactiver, puis réactiver', () => {
     const fake = fakeServer({ link: servedTrackingLinkFiche({ isActive: false }) });
     const host = await open(fake);
 
-    await mounter.click(action(host, 'reactivate-tracking'));
+    await mounter.click((await reachAction(host, 'reactivate-tracking')));
     expect(host.querySelector('[data-admin-confirm]')?.textContent).toContain('redirige de nouveau les visiteurs');
     await mounter.click(confirm(host));
 
     expect(writes(fake)).toEqual([{ method: 'PATCH', path: adminEndpoints.trackingLinksByLinkId(LINK_ID), body: { isActive: true } }]);
     expect(announcement(host)).toBe('Lien de suivi réactivé');
     expect(badge(host)).toBe('Actif');
-    expect(offered(host)).toEqual(['deactivate-tracking']);
+    expect((await offeredActions(host))).toEqual(['deactivate-tracking']);
   });
 
   test('effet OPTIMISTE : l’état change avant la réponse, et REVIENT si la passerelle refuse', async () => {
@@ -506,7 +514,7 @@ describe('désactiver, puis réactiver', () => {
     });
     const fake = fakeServer({ hold: gate, fail: { ok: false, status: 500, error: 'boom' } });
     const host = await open(fake);
-    await mounter.click(action(host, 'deactivate-tracking'));
+    await mounter.click((await reachAction(host, 'deactivate-tracking')));
 
     await act(async () => {
       confirm(host)?.click();
@@ -529,7 +537,7 @@ describe('désactiver, puis réactiver', () => {
   test('un refus de droit (403) se dit en mots, sans casser la fiche', async () => {
     const fake = fakeServer({ fail: { ok: false, status: 403, error: 'Forbidden' } });
     const host = await open(fake);
-    await mounter.click(action(host, 'deactivate-tracking'));
+    await mounter.click((await reachAction(host, 'deactivate-tracking')));
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
