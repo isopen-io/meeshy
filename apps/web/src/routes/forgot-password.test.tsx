@@ -100,6 +100,13 @@ async function sendFrom(el: HTMLDivElement) {
 const text = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/gu, ' ');
 
 describe('/forgot-password prend la forme de /login', () => {
+  test('le pied de marque ferme la colonne, comme sur les autres portes, au lieu de flotter sous le bouton', () => {
+    const el = mount();
+    const credit = [...el.querySelectorAll('a')].find((a) => (a.textContent ?? '').includes('services.ceo'));
+    expect(credit?.parentElement?.parentElement).toBe(authColumnIn(el));
+    expect(authColumnIn(el)?.lastElementChild).toBe(credit?.parentElement ?? null);
+  });
+
   test('l’écran porte son titre « Mot de passe oublié » au-dessus de la phrase (épure #17584, règle 7)', () => {
     const el = mount();
     expect(el.querySelectorAll('h1').length).toBe(1);

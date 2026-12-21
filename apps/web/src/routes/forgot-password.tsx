@@ -186,9 +186,8 @@ export default function ForgotPasswordScreen({
 
           </form>
         )}
-
-        <AuthBrandFooter />
       </div>
+      <AuthBrandFooter />
     </AuthColumn>
   );
 }
