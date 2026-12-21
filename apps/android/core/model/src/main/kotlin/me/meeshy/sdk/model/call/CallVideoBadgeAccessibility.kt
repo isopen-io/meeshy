@@ -13,7 +13,10 @@ object CallVideoBadgeAccessibility {
         val reconnecting: String,
     )
 
-    /** #17341 — la capsule porte aussi un titre et un nombre (groupe), et n'a pas de durée en audio : la phrase suit. */
+    /**
+     * #17341 — la capsule porte aussi un titre et un nombre (groupe), et n'a pas de durée en audio : la phrase suit.
+     * #25359 — [peerReconnecting] est la phrase déjà nommée (« Awa se reconnecte… »), dite après MA reconnexion.
+     */
     fun label(
         phrases: Phrases,
         signalDegraded: String?,
@@ -23,6 +26,7 @@ object CallVideoBadgeAccessibility {
         title: String? = null,
         participants: String? = null,
         includesDuration: Boolean = true,
+        peerReconnecting: String? = null,
     ): String = listOfNotNull(
         title,
         participants,
@@ -31,5 +35,6 @@ object CallVideoBadgeAccessibility {
         phrases.peerMuted.takeIf { peerMuted },
         phrases.peerNetworkWeak.takeIf { peerNetworkWeak },
         phrases.reconnecting.takeIf { reconnecting },
+        peerReconnecting,
     ).joinToString(", ")
 }
