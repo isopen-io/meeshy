@@ -1,7 +1,6 @@
 package me.meeshy.app.onboarding.illustrations
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -28,6 +27,7 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.meeshyText
+import me.meeshy.ui.component.avatar.avatarCutout
 
 internal const val ONBOARDING_FRIENDS_TAG = "onboarding.illustration.friends"
 
@@ -49,7 +49,7 @@ internal fun OnboardingFriendsIllustration(
                 MeeshyAvatar(
                     name = name,
                     context = AvatarContext.ConversationList,
-                    modifier = Modifier.border(3.dp, rim, CircleShape),
+                    modifier = Modifier.avatarCutout(2.dp, rim),
                 )
             }
         }
