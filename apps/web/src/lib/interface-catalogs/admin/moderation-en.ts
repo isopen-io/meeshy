@@ -8,14 +8,13 @@ import type fr from './moderation-fr';
  */
 const f = {
   'admin.moderation.list.caption': 'List of reports',
-  'admin.moderation.list.count': '{count} report(s)',
   'admin.moderation.list.empty': 'No reports',
   'admin.moderation.list.filteredEmpty': 'No reports match these filters',
   'admin.moderation.list.onEntity': 'Reports about a single item: remove the filter to see the whole queue again.',
   'admin.moderation.list.onEntityReset': 'See the whole queue',
 
   'admin.moderation.stats.heading': 'Queue status',
-  'admin.moderation.stats.ofTotal': 'out of {total} reports',
+  'admin.moderation.stats.open': 'Statistics',
   'admin.moderation.stats.average': 'Average time to resolve',
   'admin.moderation.stats.averageNote': 'Excludes reports closed without action, which have no resolution date.',
   'admin.moderation.stats.averageNone': 'No resolved or rejected report yet.',

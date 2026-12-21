@@ -8,14 +8,13 @@ import type fr from './moderation-fr';
  */
 const f = {
   'admin.moderation.list.caption': 'Lista de denuncias',
-  'admin.moderation.list.count': '{count} denuncia(s)',
   'admin.moderation.list.empty': 'Ninguna denuncia',
   'admin.moderation.list.filteredEmpty': 'Ninguna denuncia coincide con estos filtros',
   'admin.moderation.list.onEntity': 'Denuncias sobre un único elemento: quita el filtro para volver a ver toda la cola.',
   'admin.moderation.list.onEntityReset': 'Ver toda la cola',
 
   'admin.moderation.stats.heading': 'Estado de la cola',
-  'admin.moderation.stats.ofTotal': 'de {total} denuncias',
+  'admin.moderation.stats.open': 'Estadísticas',
   'admin.moderation.stats.average': 'Tiempo medio de resolución',
   'admin.moderation.stats.averageNote': 'No cuenta las denuncias archivadas sin acción, que no tienen fecha de resolución.',
   'admin.moderation.stats.averageNone': 'Todavía no hay ninguna denuncia resuelta ni rechazada.',
