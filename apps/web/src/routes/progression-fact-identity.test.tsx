@@ -11,7 +11,7 @@ import { ENGAGEMENT_LONG_FIXTURE, gameBlockLongFixture } from '@/lib/api/game-fi
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { interfaceDirection, SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { formatCount, rankLabel, servedDivision } from '@/lib/view/game-copy';
+import { rankLabel, servedDivision } from '@/lib/view/game-copy';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ProgressionBody } from './progression';
@@ -201,7 +201,7 @@ describe('la première page : un nom en petit, une valeur en grand, une seule li
     if (next === null || next === undefined) throw new Error('un rang suivant attendu');
     const card = hub(progress).querySelector('[data-concept-card="glory"]');
     const line = plain(card?.querySelector('[data-concept-line]')?.textContent);
-    expect(line).toStartWith('Jusqu’à ');
+    expect(line.startsWith('Jusqu’à ')).toBe(true);
     expect(line).toContain(rankLabel(next.rank, servedDivision(next)));
     expect(identities(card as Element)).not.toContain('rank');
   });
