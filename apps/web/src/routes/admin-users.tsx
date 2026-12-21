@@ -157,6 +157,9 @@ export function AdminUsersPanel({
       ],
       onChange: filterOf('isActive'),
     },
+  ];
+
+  const secondary: readonly AdminToolbarFilter[] = [
     { id: 'emailVerified', label: translateAdmin(language, 'admin.filter.emailVerified'), value: state.filters.emailVerified ?? '', options: yesNo, onChange: filterOf('emailVerified') },
     { id: 'phoneVerified', label: translateAdmin(language, 'admin.people.filter.phoneVerified'), value: state.filters.phoneVerified ?? '', options: yesNo, onChange: filterOf('phoneVerified') },
     { id: 'twoFactorEnabled', label: translateAdmin(language, 'admin.filter.twoFactor'), value: state.filters.twoFactorEnabled ?? '', options: yesNo, onChange: filterOf('twoFactorEnabled') },
@@ -175,7 +178,6 @@ export function AdminUsersPanel({
     },
   ];
 
-  const total = list.query.data?.total;
   const hidden = interpretPresence('unknown', language);
 
   const columns: readonly AdminColumn<AdminUserRow>[] = [
@@ -256,8 +258,8 @@ export function AdminUsersPanel({
             language={language}
             search={{ label: translateAdmin(language, 'admin.users.search'), value: list.draft, onChange: list.setDraft }}
             filters={filters}
+            secondary={secondary}
             onReset={list.reset}
-            trailing={total === undefined ? undefined : translateAdmin(language, 'admin.users.count', { count: formatCount(total, language) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.people.list.empty') }}

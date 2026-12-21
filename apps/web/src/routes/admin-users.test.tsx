@@ -152,9 +152,22 @@ describe('AdminUsersPanel — des personnes, nommées (#8876)', () => {
     expect(textOf(rowOf(host, ALICE))).not.toContain('Non communiquée');
   });
 
-  test('le compteur dit le total servi, en mots', async () => {
+  test('le total servi n’est dit qu’une fois, par le pied de liste', async () => {
     const { host } = await open();
-    expect(textOf(host.querySelector('[data-admin-toolbar-count]'))).toBe('57 compte(s)');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(textOf(host.querySelector('[data-admin-list-range]'))).toContain('57');
+  });
+
+  test('au repos, la recherche, le rôle et le statut ; les filtres de preuve et la période derrière « Filtres »', async () => {
+    const { host } = await open();
+    expect([...host.querySelectorAll('[data-admin-toolbar] > label [data-admin-filter]')].map((field) => field.getAttribute('data-admin-filter'))).toEqual(['role', 'isActive']);
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-filters-more]'));
+    expect([...document.querySelectorAll('[data-admin-filters-sheet] [data-admin-filter]')].map((field) => field.getAttribute('data-admin-filter'))).toEqual([
+      'emailVerified',
+      'phoneVerified',
+      'twoFactorEnabled',
+      'period',
+    ]);
   });
 
   test('chaque ligne a sa carte sous md, avec les mêmes noms', async () => {
@@ -237,6 +250,7 @@ describe('AdminUsersPanel — filtres, tri, recherche (#8876)', () => {
 
   test('e-mail vérifié, téléphone vérifié et double authentification filtrent par oui / non', async () => {
     const { host, calls } = await open();
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-filters-more]'));
     typeInto(select(host, 'emailVerified'), 'false');
     await mounter.settle();
     typeInto(select(host, 'phoneVerified'), 'true');
@@ -251,6 +265,7 @@ describe('AdminUsersPanel — filtres, tri, recherche (#8876)', () => {
 
   test('la période d’inscription devient une borne createdAfter calculée depuis l’horloge injectée', async () => {
     const { host, calls } = await open();
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-filters-more]'));
     typeInto(select(host, 'period'), '7d');
     await mounter.settle();
     const url = lastUrl(calls);
