@@ -21,6 +21,8 @@ import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
 import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
+import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
+import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
 import me.meeshy.sdk.model.call.CallQualityAlertPayload
 import me.meeshy.sdk.model.call.CallQualityReport
 import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
@@ -167,6 +169,18 @@ class CallSignalManager internal constructor(
 
     private val _participantLeft = SocketInboundRoute.subject<CallParticipantLeftPayload>()
     val participantLeft: SharedFlow<CallParticipantLeftPayload> = _participantLeft.exposed()
+
+    /**
+     * #25359 — another participant lost their network and is trying to come back (`call:peer-reconnecting`, relayed
+     * since #24471). Inert to the FSM-facing [events]. A gateway older than #24471 never emits it: nothing changes.
+     * Hot, no replay.
+     */
+    private val _peerReconnecting = SocketInboundRoute.subject<CallPeerReconnectingPayload>()
+    val peerReconnecting: SharedFlow<CallPeerReconnectingPayload> = _peerReconnecting.exposed()
+
+    /** #25359 — the end of [peerReconnecting] (`call:peer-reconnected`): the peer is back. Hot, no replay. */
+    private val _peerReconnected = SocketInboundRoute.subject<CallPeerReconnectedPayload>()
+    val peerReconnected: SharedFlow<CallPeerReconnectedPayload> = _peerReconnected.exposed()
 
     /**
      * The gateway flagging the REMOTE peer's sustained bad network
@@ -585,6 +599,12 @@ class CallSignalManager internal constructor(
         if (event == PARTICIPANT_LEFT_EVENT) {
             CallSignalMapper.participantLeft(raw)?.let(_participantLeft::emitArrived)
         }
+        if (event == PEER_RECONNECTING_EVENT) {
+            CallSignalMapper.peerReconnecting(raw)?.let(_peerReconnecting::emitArrived)
+        }
+        if (event == PEER_RECONNECTED_EVENT) {
+            CallSignalMapper.peerReconnected(raw)?.let(_peerReconnected::emitArrived)
+        }
         if (event == QUALITY_ALERT_EVENT) {
             CallSignalMapper.qualityAlert(raw)?.let(_qualityAlerts::emitArrived)
         }
@@ -641,6 +661,10 @@ class CallSignalManager internal constructor(
         /** A participant left the room without ending the call (group calls). */
         const val PARTICIPANT_LEFT_EVENT = SocketEventNames.CALL_PARTICIPANT_LEFT
 
+        /** #25359 — another participant lost their network and comes back / is back (server-stamped identity). */
+        const val PEER_RECONNECTING_EVENT = SocketEventNames.CALL_PEER_RECONNECTING
+        const val PEER_RECONNECTED_EVENT = SocketEventNames.CALL_PEER_RECONNECTED
+
         const val PARTICIPANT_JOINED_EVENT = SocketEventNames.CALL_PARTICIPANT_JOINED
 
         /** The gateway flagging the REMOTE peer's sustained bad network. */
@@ -676,6 +700,8 @@ class CallSignalManager internal constructor(
             SIGNAL_EVENT,
             ICE_SERVERS_REFRESHED_EVENT,
             PARTICIPANT_LEFT_EVENT,
+            PEER_RECONNECTING_EVENT,
+            PEER_RECONNECTED_EVENT,
             QUALITY_ALERT_EVENT,
             SCREEN_CAPTURE_ALERT_EVENT,
             TRANSLATED_SEGMENT_EVENT,

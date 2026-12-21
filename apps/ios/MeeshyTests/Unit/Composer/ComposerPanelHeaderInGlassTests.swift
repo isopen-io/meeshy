@@ -36,7 +36,7 @@ final class ComposerPanelHeaderInGlassTests: XCTestCase {
     private static func plaqueDeVerre() throws -> String {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         let composeur = try XCTUnwrap(layout.components(separatedBy: "var expandedComposer: some View {").dropFirst().first)
-        return try XCTUnwrap(composeur.components(separatedBy: ".adaptiveLiquidGlass(in: Self.panelShape").first)
+        return try XCTUnwrap(composeur.components(separatedBy: ".modifier(ComposerRestPlate(").first)
     }
 
     private static func source(_ relative: String) throws -> String {

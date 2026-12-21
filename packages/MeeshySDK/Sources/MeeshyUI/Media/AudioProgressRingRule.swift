@@ -161,6 +161,17 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         isTransferring || isLoading ? .transfer : .playback
     }
 
+    /// L'anneau de LECTURE se pose quand la lecture parle et que la forme le veut ; celui d'un transfert est
+    /// dessiné par la commande elle-même, dans toutes les formes (#21694).
+    public static func showsRing(voice: AudioProgressRingVoice, showsPlaybackRing: Bool) -> Bool {
+        voice == .playback && showsPlaybackRing
+    }
+
+    /// Le pourcentage sous l'anneau : toujours pendant un transfert ; en lecture, seulement avec l'anneau qu'il commente.
+    public static func showsPercent(voice: AudioProgressRingVoice, showsPlaybackRing: Bool) -> Bool {
+        voice == .transfer || showsPlaybackRing
+    }
+
     /// Le pourcentage écrit sous l'anneau dit ce qui AVANCE : le transfert quand sa
     /// fraction est connue, sinon la lecture VIVE (en cours ou en pause). Au repos,
     /// rien : la part déjà écoutée teinte l'anneau et l'onde, elle ne s'écrit pas
