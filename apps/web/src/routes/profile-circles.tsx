@@ -39,7 +39,7 @@ function Pills({ language, summary, counted }: { readonly language: InterfaceLan
       {summary.entries.map(({ level, count }) => {
         const title = relationLevelLabel(language, level);
         return (
-          <li key={level} className="min-w-12">
+          <li key={level} className="min-w-0" style={{ minWidth: 48 }}>
             <Link
               to="discover"
               search={{ [DISCOVER_TAB_PARAM]: 'circles' }}
