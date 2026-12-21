@@ -23,6 +23,8 @@ export type EngineQualityDeps = {
   readonly emit: (event: string, payload: unknown) => void;
   readonly session: () => Session;
   readonly stream: () => MediaStream | null;
+  /** Des identifiants TURN frais demandés AVANT que les liens relancent ICE (#24464). */
+  readonly refreshTurn: () => void;
 };
 
 export type EngineQuality = { readonly start: () => void };
@@ -62,7 +64,7 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
       heal: (userId) => ctx.session().links.get(userId)?.restartIce(),
     });
     const unwatchTelemetry = deps.watchNetwork(() => void (ctx.session().telemetry = markNetworkChange(ctx.session().telemetry)));
-    const recover = createNetworkRecovery({ now: deps.now, reconnect: () => deps.transport()?.reconnect?.(), links: () => ctx.session().links.values() });
+    const recover = createNetworkRecovery({ now: deps.now, beforeRestart: ctx.refreshTurn, reconnect: () => deps.transport()?.reconnect?.(), links: () => ctx.session().links.values() });
     const unwatchPath = (deps.watchNetworkPath ?? watchBrowserNetworkPath)(recover);
     session.unwatchNetwork = () => {
       unwatchTelemetry();
