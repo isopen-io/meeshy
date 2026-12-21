@@ -36,7 +36,7 @@ describe('StoryComposeScreen — la publication en attente se voit et se retire 
     act(() => publishButton(el)!.click());
     await flush();
     expect(el.querySelector('[data-studio-pending]')?.getAttribute('data-studio-pending')).toBe('awaiting');
-    expect(cancelButton(el)?.textContent).toBe('Annuler l’envoi');
+    expect(cancelButton(el)?.getAttribute('aria-label')).toBe('Annuler l’envoi');
   });
 
   test('retirée AVANT le retour du réseau, rien ne part — et le brouillon reste', async () => {
@@ -136,5 +136,39 @@ describe('StoryComposeScreen — la publication en attente se voit et se retire 
     await flush(() => bench.posts.length > 0);
     await flush();
     expect(cancelButton(el)).toBeNull();
+  });
+});
+
+describe('le bandeau d’attente vit au socle et ne redit pas la capsule (#25401)', () => {
+  test('hors ligne, le bandeau est au socle, sous la scène : la colonne droite reste atteignable', async () => {
+    goOffline();
+    const el = mount(harness({}).deps);
+    typeText(el, 'Écrit dans le métro');
+    await flush(() => el.querySelector('[data-studio-offline]') !== null);
+    const band = el.querySelector('[data-studio-offline]');
+    expect(band).not.toBeNull();
+    expect(band?.closest('[data-story-studio-plateau]')).toBeNull();
+    expect(band?.closest('[data-story-studio-bottom]')).not.toBeNull();
+    goOnline();
+  });
+
+  test('armée hors ligne, aucune plaque vide : le retrait est un bouton rond du kit posé à côté de la capsule, qui dit l’attente, occupée', async () => {
+    goOffline();
+    const el = mount(harness({}).deps);
+    typeText(el, 'Écrit dans le métro');
+    act(() => publishButton(el)!.click());
+    await flush(() => cancelButton(el) !== null);
+    const cancel = cancelButton(el)!;
+    expect(cancel.getAttribute('data-studio-pending')).toBe('awaiting');
+    expect(cancel.getAttribute('aria-label')).toBe('Annuler l’envoi');
+    expect(cancel.textContent).toBe('');
+    const disc = cancel.classList.contains('kit-btn') ? cancel : cancel.querySelector('.kit-btn');
+    expect(disc?.getAttribute('data-kit-btn-kind')).toBe('destructive');
+    expect(cancel.closest('[data-story-socle-row]')).not.toBeNull();
+    expect(cancel.closest('[data-story-socle-row]')?.querySelector('[data-publish-split]')).not.toBeNull();
+    expect(el.querySelector('[data-story-studio-bottom] [data-glass-tone] [data-studio-cancel-send]')).toBeNull();
+    expect(publishButton(el)?.textContent).toBe('En attente du réseau…');
+    expect(el.querySelector('[data-publish-split] [aria-busy="true"], [data-publish-split][aria-busy="true"]')).not.toBeNull();
+    goOnline();
   });
 });

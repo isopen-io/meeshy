@@ -11,6 +11,7 @@ import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
 import { STUDIO_FILTER_KEYS } from '@/routes/story-compose-media-fields';
 import { StudioChip } from '@/routes/story-compose-parts';
 import { EffectMark } from '@/routes/story-compose-scene-marks';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 
 /**
  * **LE CARROUSEL D'EFFETS, à la place de l'audience et de Publier** (#8715,
@@ -43,7 +44,7 @@ export function StudioEffectCarousel({
 }) {
   const title = translate(lang, STUDIO_EFFECT_LABEL_KEYS[effect]);
   return (
-    <section data-story-effect-carousel={effect} aria-label={title} className={`glass flex flex-col gap-2 rounded-[22px] ps-3.5 pe-2 pt-1 pb-2.5 ${STUDIO_PLATE}`}>
+    <MeeshyGlass as="section" tone="theme" data-story-effect-carousel={effect} aria-label={title} className={`flex flex-col gap-2 rounded-[22px] ps-3.5 pe-2 pt-1 pb-2.5 ${STUDIO_PLATE}`}>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" style={{ color: 'var(--color-ios-ink)' }}>
           <EffectMark effect={effect} size={18} />
@@ -63,7 +64,7 @@ export function StudioEffectCarousel({
         </button>
       </div>
       {children}
-    </section>
+    </MeeshyGlass>
   );
 }
 

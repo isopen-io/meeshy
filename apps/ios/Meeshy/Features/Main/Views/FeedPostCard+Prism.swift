@@ -91,13 +91,13 @@ extension FeedPostCard {
         }
 
         if isOriginal {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                 activeDisplayLangCode = code
                 secondaryLangCode = nil
             }
         } else {
             let isShowing = secondaryLangCode == code
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 secondaryLangCode = isShowing ? nil : code
             }
         }

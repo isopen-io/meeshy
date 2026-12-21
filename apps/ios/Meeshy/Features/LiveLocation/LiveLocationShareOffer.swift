@@ -91,7 +91,7 @@ enum LiveLocationShareStart {
                                          isEndToEnd: isEndToEnd)
         switch LiveLocationShareFeedback.of(outcome, durationMinutes: durationMinutes) {
         case .started(let message):
-            if let card = sharer.shares[conversationId].map { LiveLocationCard.place(for: $0) } { postCard(card) }
+            if let card = sharer.shares[conversationId].map({ LiveLocationCard.place(for: $0) }) { postCard(card) }
             toasts.showSuccess(message)
         case .failed(let message): toasts.showError(message)
         case .needsSettings(let message): toasts.showError(message, tapAction: openSettings)

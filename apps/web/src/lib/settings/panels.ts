@@ -45,6 +45,13 @@ export const NOTIFICATIONS_PANEL_SETTINGS: readonly string[] = [
   'commentReplyEnabled',
   'commentLikeEnabled',
   'friendContentEnabled',
+  'syncPill-typingInDirect',
+  'syncPill-typingInGroups',
+  'syncPill-typingInCommunities',
+  'syncPill-showsConnection',
+  'syncPill-showsOutbox',
+  'syncPill-showsCloseOnes',
+  'syncPill-showsGame',
 ];
 
 export const PRIVACY_PANEL_SETTINGS: readonly string[] = [

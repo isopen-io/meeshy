@@ -91,7 +91,7 @@ describe('StoryComposeScreen — une publication en cours se retrouve après un 
     expect(after.posts).toHaveLength(0);
   });
 
-  test('ÉCHOUÉE puis la page rechargée : elle est PROPOSÉE — Réessayer la publie', async () => {
+  test('ÉCHOUÉE puis la page rechargée : elle est PROPOSÉE — un seul geste d’envoi, Publier, qui repart sous le format restauré (#25401)', async () => {
     const stores = device();
     const before = harness({ ...stores, postsStatus: () => 500 });
     const first = mount(before.deps, 'POST');
@@ -103,14 +103,18 @@ describe('StoryComposeScreen — une publication en cours se retrouve après un 
     unmountAll();
 
     const after = harness(stores);
-    const el = mount(after.deps, 'POST');
+    const el = mount(after.deps, 'STORY');
     await flush(() => el.querySelector('[data-studio-unsent]') !== null);
     expect(el.querySelector('[data-studio-unsent]')?.textContent).toContain('Publication non envoyée');
     await flush();
     expect(after.posts).toHaveLength(0);
-    act(() => el.querySelector<HTMLButtonElement>('[data-studio-unsent-retry]')!.click());
+    expect(el.querySelector('[data-studio-unsent-retry]')).toBeNull();
+    expect(el.querySelector('[data-studio-unsent] [data-studio-unsent-discard]')).not.toBeNull();
+    await flush(() => publishButton(el)?.disabled === false);
+    act(() => publishButton(el)!.click());
     await flush(() => after.posts.length === 1);
     expect(after.posts[0]!.mediaIds).toEqual(['pm-1']);
+    expect(after.posts[0]!.type).toBe('POST');
     expect(el.querySelector('[data-studio-unsent]')).toBeNull();
   });
 
