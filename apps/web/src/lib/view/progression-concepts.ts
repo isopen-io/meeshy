@@ -715,9 +715,21 @@ export type FicheView = {
   readonly facts: readonly ConceptFact[];
   /** La phrase d'état, quand elle ne redit aucun fait déjà à l'écran. Sans elle ni donnée, la section n'est pas rendue. */
   readonly state: ConceptState | null;
+  /** La ligne du héros générique, quand les gestes de la fiche ne la disent pas déjà. */
+  readonly heroLine: ConceptChipView | null;
 };
 
-const shownByGenericHero = (shown: ConceptView): ReadonlySet<FactId> => new Set([shown.valueId, ...(shown.emblem === null ? [] : [shown.emblem.id]), ...(shown.line?.facts ?? [])]);
+const shownByGenericHero = (shown: ConceptView, heroLine: ConceptChipView | null): ReadonlySet<FactId> =>
+  new Set([shown.valueId, ...(shown.emblem === null ? [] : [shown.emblem.id]), ...(heroLine?.facts ?? [])]);
+
+/** Les faits que les GESTES de la fiche montrent déjà : les gels de la Flamme, le coffre et le jour de prisme du Rêve (iOS `gesturesShow`). */
+function gesturesShow(concept: ProgressionConcept, view: EngagementWithGame): ReadonlySet<FactId> {
+  const game = view.game;
+  if (game === undefined) return new Set();
+  if (concept === 'flame') return new Set(['freezes']);
+  if (concept === 'missions' && (game.missions.unlocked || game.missions.items.length > 0)) return new Set(['chest', 'prism_day']);
+  return new Set();
+}
 
 /**
  * « OÙ J'EN SUIS » NE REDIT RIEN (#11178, épopée § 3.3) : un fait ne paraît qu'une fois par écran. On compare les
@@ -726,8 +738,11 @@ const shownByGenericHero = (shown: ConceptView): ReadonlySet<FactId> => new Set(
  */
 export function ficheView(concept: ProgressionConcept, view: EngagementWithGame, now: Date = new Date()): FicheView {
   const shows = pieceOf(concept, view)?.shows ?? null;
-  if (shows === 'all') return { hero: 'piece', facts: [], state: null };
-  const onScreen = shows ?? shownByGenericHero(conceptView(concept, view, now));
+  if (shows === 'all') return { hero: 'piece', facts: [], state: null, heroLine: null };
+  const gestures = gesturesShow(concept, view);
+  const shown = conceptView(concept, view, now);
+  const heroLine = shows === null && shown.line !== null && shown.line.facts.every((id) => !gestures.has(id)) ? shown.line : null;
+  const onScreen = new Set([...(shows ?? shownByGenericHero(shown, heroLine)), ...gestures]);
   const said = conceptStateOf(concept, view);
   const state = said === null || said.facts.some((id) => onScreen.has(id)) ? null : said;
   const told = new Set([...onScreen, ...(state?.facts ?? [])]);
@@ -735,6 +750,7 @@ export function ficheView(concept: ProgressionConcept, view: EngagementWithGame,
     hero: shows === null ? 'generic' : 'piece',
     facts: BODIES[concept](view, now).facts.filter((one) => !told.has(one.id)),
     state,
+    heroLine,
   };
 }
 

@@ -327,7 +327,7 @@ function ChestCard({
   const open = state === 'opening' || state === 'claimed';
   const pop = useGamePop(open);
   return (
-    <div data-game-chest-state={state} className="flex flex-col items-center gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-warning) 8%, transparent)' }}>
+    <div data-game-chest-state={state} data-fact="chest" className="flex flex-col items-center gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-warning) 8%, transparent)' }}>
       <div ref={ref} className="flex flex-col items-center gap-2">
         {chest.reward === null ? null : <Rewards reward={chest.reward} />}
         <GameTouch detail={chestDetail(chest)} named className="grid place-items-center rounded-card">
@@ -426,7 +426,7 @@ export function GameMissions(props: GameMissionsProps) {
         {gameText('game.missions.title')}
       </h2>
       {missions.prismDay ? (
-        <p className="text-caption" style={{ color: GAME_INK_2 }}>
+        <p data-fact="prism_day" className="text-caption" style={{ color: GAME_INK_2 }}>
           {gameText('game.missions.prism_day')}
         </p>
       ) : null}

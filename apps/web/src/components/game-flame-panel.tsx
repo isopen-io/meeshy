@@ -216,7 +216,7 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
 
       {/* Les gels se touchent : ce qu'est un gel, ce qu'il coûte (#9563). */}
       <GameTouch detail={freezeDetail(flame)} className="flex items-center self-start rounded-chip text-body font-semibold" style={{ minHeight: 44, color: GAME_INK }}>
-        <span key={freezePop} data-game-freezes="" {...gamePopAttributes(freezePop)}>
+        <span key={freezePop} data-game-freezes="" data-fact="freezes" {...gamePopAttributes(freezePop)}>
           {gameText('game.flame_panel.freezes', { held: formatCount(flame.freezes), max: formatCount(flame.maxFreezes) })}
         </span>
       </GameTouch>

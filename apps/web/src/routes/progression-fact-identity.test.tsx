@@ -219,6 +219,26 @@ describe('un seul en-tête : ce qu’il dit, aucune carte du sommaire ne le redi
   }
 });
 
+describe('une fiche ne redit pas ce que ses gestes montrent (#25400)', () => {
+  const count = (root: Element, id: string): number => identities(root).filter((one) => one === id).length;
+
+  test('Flamme : les gels ne se disent qu’une fois, dans le panneau', () => {
+    for (const form of [null, 'braise'] as const) {
+      const page = fiche('flame', porteur((game) => ({ ...game, flame: { ...game.flame, form } })));
+      expect({ form, freezes: count(page, 'freezes') }).toEqual({ form, freezes: 1 });
+      expect(page.querySelector('#game-flame-panel [data-fact="freezes"]')).not.toBeNull();
+    }
+  });
+
+  test('Missions : le coffre et le jour de prisme ne se disent qu’une fois, dans la carte des gestes', () => {
+    const page = fiche('missions', porteur((game) => ({ ...game, missions: { ...game.missions, prismDay: true } })));
+    expect(count(page, 'chest')).toBe(1);
+    expect(count(page, 'prism_day')).toBe(1);
+    expect(page.querySelector('#game-missions [data-fact="chest"]')).not.toBeNull();
+    expect(page.querySelector('#game-missions [data-fact="prism_day"]')).not.toBeNull();
+  });
+});
+
 describe('chaque fiche du jeu : un fait, un rendu', () => {
   for (const [name, progress] of FIXTURES()) {
     for (const concept of PROGRESSION_CONCEPTS) {

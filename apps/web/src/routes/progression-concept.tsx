@@ -97,7 +97,7 @@ function FicheSection({ id, title, children }: { readonly id: string; readonly t
  * carte en petit, la jauge. L'emblème se touche : il ouvre les précisions de SON
  * élément. « Où j'en suis » ne redit ni la valeur ni la ligne (`ficheView`).
  */
-function Hero({ concept, view }: { readonly concept: ConceptView; readonly view: EngagementWithGame }) {
+function Hero({ concept, line, view }: { readonly concept: ConceptView; readonly line: ConceptView['line']; readonly view: EngagementWithGame }) {
   const primary = detailOfRef(concept.primary, concept.key, concept.name, concept.value, view);
   return (
     <section
@@ -115,9 +115,9 @@ function Hero({ concept, view }: { readonly concept: ConceptView; readonly view:
       <p data-fiche-head="" data-fact={concept.valueId} className="max-w-full break-words text-large-title font-bold" style={{ color: GAME_INK }}>
         {concept.value}
       </p>
-      {concept.line === null ? null : (
-        <p data-fiche-line="" {...factAttributes(concept.line.facts)} className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
-          {concept.line.text}
+      {line === null ? null : (
+        <p data-fiche-line="" {...factAttributes(line.facts)} className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
+          {line.text}
         </p>
       )}
       {concept.gauge === null ? null : <ConceptGauge gaugeKey={`fiche:${concept.key}`} progress={concept.gauge} label={`${concept.name} — ${concept.value}`} />}
@@ -283,7 +283,7 @@ export function ConceptFiche({
   return (
     <article ref={article} data-concept-fiche={concept} className="flex flex-col gap-4">
       {piece === null ? (
-        <Hero concept={shown} view={view} />
+        <Hero concept={shown} line={where.heroLine} view={view} />
       ) : (
         <div data-fiche-section="hero" data-fiche-hero="piece" className="flex flex-col gap-4">
           {piece}
