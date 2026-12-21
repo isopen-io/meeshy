@@ -80,6 +80,14 @@ const mount = (deps: ReturnType<typeof gateway>['deps']) => {
   );
 };
 
+const confirmer = () => document.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
+
+const withdrawFrom = async (host: ParentNode, slug: string) => {
+  await mounter.click(host.querySelector<HTMLElement>(`[data-lens-published="${slug}"] [data-admin-overflow]`));
+  await mounter.click(document.querySelector<HTMLElement>(`[data-lens-withdraw="${slug}"]`));
+  await until(() => confirmer() !== null);
+};
+
 const type = async (input: HTMLInputElement | null, value: string) => {
   typeInto(input, value);
   await act(settle);
@@ -123,6 +131,7 @@ describe('AdminLensModerationPanel', () => {
     await until(() => host.querySelector('[data-lens-refusal="invalid"]') !== null);
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-reject="aurore"]'));
+    await mounter.click(confirmer());
     await until(() => host.querySelector('[data-lens-refusal="self-review"]') !== null);
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ decision: 'reject' });
     expect(announced.at(-1)).toEqual({ message: lensModerationText('fr', 'refusal.self-review'), tone: 'error' });
@@ -146,6 +155,7 @@ describe('AdminLensModerationPanel', () => {
     const host = await mount(slow);
     await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-reject="aurore"]'));
+    await mounter.click(confirmer());
     await until(() => host.querySelector('[data-lens-reject="aurore"]')?.getAttribute('aria-busy') === 'true');
     expect(host.querySelector('[data-lens-approve="aurore"]')?.getAttribute('aria-busy')).not.toBe('true');
     expect((host.querySelector('[data-lens-approve="aurore"]') as HTMLButtonElement).disabled).toBe(true);
@@ -153,14 +163,44 @@ describe('AdminLensModerationPanel', () => {
     await until(() => said('rejected'));
   });
 
-  test('retirer une lens publiée, avec un mot', async () => {
+  test('retirer une lens publiée passe par ⋯ puis la feuille, dont le mot part au partenaire (#25534)', async () => {
     const { calls, deps } = gateway(() => undefined);
     const host = await mount(deps);
     await until(() => host.querySelector('[data-lens-published="neige"]') !== null);
-    await type(host.querySelector('[data-lens-published="neige"] input[name="note"]'), 'Signalée');
-    await mounter.click(host.querySelector<HTMLElement>('[data-lens-withdraw="neige"]'));
+    expect(host.querySelector('[data-lens-published="neige"] input')).toBeNull();
+    await withdrawFrom(host, 'neige');
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+    typeInto(document.querySelector<HTMLTextAreaElement>('[data-admin-confirm] [data-admin-motive]'), 'Signalée');
+    await act(settle);
+    await mounter.click(confirmer());
     await until(() => said('withdrawn'));
     expect(calls.find((call) => call.method === 'POST')).toMatchObject({ path: '/api/v1/packs/lens/neige/withdraw', body: { note: 'Signalée' } });
+    await until(() => document.querySelector('[data-admin-confirm]') === null);
+  });
+
+  test('annuler la feuille de retrait ne touche à rien (#25534)', async () => {
+    const { calls, deps } = gateway(() => undefined);
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-lens-published="neige"]') !== null);
+    await withdrawFrom(host, 'neige');
+    await mounter.click(document.querySelector<HTMLElement>('[data-admin-confirm] [data-admin-action="cancel"]'));
+    await until(() => document.querySelector('[data-admin-confirm]') === null);
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+    expect(host.querySelector('[data-lens-published="neige"]')).not.toBeNull();
+  });
+
+  test('refuser se confirme : rien ne part avant la feuille (#25534)', async () => {
+    const { calls, deps } = gateway(() => undefined);
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
+    await type(host.querySelector('[data-lens-pending="aurore"] input[name="note"]'), 'Trop lourde');
+    await mounter.click(host.querySelector<HTMLElement>('[data-lens-reject="aurore"]'));
+    await until(() => confirmer() !== null);
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+    expect(confirmer()?.textContent).toBe(lensModerationText('fr', 'reject'));
+    await mounter.click(confirmer());
+    await until(() => said('rejected'));
+    expect(calls.find((call) => call.method === 'POST')).toMatchObject({ path: '/api/v1/packs/lens/aurore/review', body: { decision: 'reject', note: 'Trop lourde' } });
   });
 
   test('une lens retirée pendant la visite se RÉTABLIT, et l’écran dit que ses installations ne reviennent pas (#12321)', async () => {
@@ -168,9 +208,10 @@ describe('AdminLensModerationPanel', () => {
       request.path.endsWith('/withdraw') ? { ok: true, data: pack('neige', { status: 'withdrawn' }) } : request.path.endsWith('/restore') ? { ok: true, data: pack('neige', { status: 'approved' }) } : undefined,
     );
     const host = await mount(deps);
-    await until(() => host.querySelector('[data-lens-withdraw="neige"]') !== null);
+    await until(() => host.querySelector('[data-lens-published="neige"]') !== null);
     expect(host.querySelector('[data-lens-restore="neige"]')).toBeNull();
-    await mounter.click(host.querySelector<HTMLElement>('[data-lens-withdraw="neige"]'));
+    await withdrawFrom(host, 'neige');
+    await mounter.click(confirmer());
     await until(() => host.querySelector('[data-lens-restore="neige"]') !== null);
     expect(host.querySelector('[data-lens-withdrawn-hint]')?.textContent).toContain('ne reviennent pas');
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-restore="neige"]'));
@@ -208,16 +249,29 @@ describe('AdminLensModerationPanel', () => {
     expect(calls.filter((call) => call.path.endsWith('/pending')).length).toBeGreaterThan(before);
   });
 
-  test('les gestes sont des boutons du kit : publier en principal, refuser et retirer en danger (#25402)', async () => {
+  test('les gestes se nomment par leur verbe, et se ferment hors ligne (#25537)', async () => {
     const { deps } = gateway(() => undefined);
     const host = await mount(deps);
     await until(() => host.querySelector('[data-lens-published="neige"]') !== null);
-    const color = (selector: string) => host.querySelector<HTMLElement>(selector)?.style.color;
-    expect(host.querySelector('[data-lens-approve="aurore"]')?.className).toContain('btn-press');
-    expect(host.querySelector('[data-lens-approve="aurore"]')?.className).toContain('text-ios-on-brand');
-    expect(color('[data-lens-reject="aurore"]')).toBe('var(--color-danger)');
-    expect(color('[data-lens-withdraw="neige"]')).toBe('var(--color-danger)');
-    expect(host.querySelector('[data-lens-restore-by-slug]')?.className).toContain('btn-press');
+    const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector);
+    expect(button('[data-lens-approve="aurore"]')?.textContent).toBe(lensModerationText('fr', 'approve'));
+    expect(button('[data-lens-reject="aurore"]')?.textContent).toBe(lensModerationText('fr', 'reject'));
+    expect(button('[data-lens-published="neige"] [data-admin-overflow]')?.getAttribute('aria-label')).toBe(lensModerationText('fr', 'more', { name: 'Lens neige' }));
+    expect(button('[data-lens-approve="aurore"]')?.disabled).toBe(false);
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event('offline'));
+      });
+      expect(button('[data-lens-approve="aurore"]')?.disabled).toBe(true);
+      expect(button('[data-lens-reject="aurore"]')?.disabled).toBe(true);
+      expect(button('[data-lens-published="neige"] [data-admin-overflow]')?.disabled).toBe(true);
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+    }
   });
 
   test('l’onglet ne redit pas son nom : ni titre, ni paragraphe d’explication (#25402)', async () => {

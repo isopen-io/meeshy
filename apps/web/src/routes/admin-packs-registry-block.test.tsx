@@ -61,6 +61,16 @@ const gateway = (answer: (request: HttpRequest) => ApiResult<unknown>) => {
   return { calls, deps: { source: 'gateway' as const, transport } };
 };
 
+const confirmer = () => document.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
+
+/** Un geste du ⋯ de la ligne : ouvrir le menu, choisir, puis confirmer la feuille (#25534). */
+const viaMenu = async (host: ParentNode, key: string, gesture: 'withdraw' | 'reset') => {
+  await mounter.click(host.querySelector<HTMLElement>(`[data-packs-registry-row="${key}"] [data-admin-overflow]`));
+  await mounter.click(document.querySelector<HTMLElement>(`[data-packs-registry-${gesture}="${key}"]`));
+  await until(() => confirmer() !== null);
+  await mounter.click(confirmer());
+};
+
 const mount = (deps: ReturnType<typeof gateway>['deps'], auditHref: string | null = null, onAnnounce: (message: string, tone?: string) => void = () => undefined) =>
   mounter.mount(
     <QueryClientProvider client={new QueryClient()}>
@@ -77,7 +87,7 @@ describe('AdminPacksRegistryPanel', () => {
     expect(text).toContain('Publié');
     expect(text).toContain('30 Meeshes');
     expect(text).toContain('Surchargé · révision 3');
-    expect(host.querySelector('[data-packs-registry-reset="wallpaper:aurore"]')).not.toBeNull();
+    expect(host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]')).not.toBeNull();
     expect(host.querySelector('[data-packs-registry-audit]')).toBeNull();
   });
 
@@ -88,9 +98,14 @@ describe('AdminPacksRegistryPanel', () => {
         : { ok: true, data: [row('aurore')] },
     );
     const host = await mount(deps);
-    await until(() => host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]') !== null);
-    expect(host.querySelector('[data-packs-registry-reset="wallpaper:aurore"]')).toBeNull();
-    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-toggle="wallpaper:aurore"]'));
+    await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]') !== null);
+    expect(host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]')).toBeNull();
+    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]'));
+    expect(document.querySelector('[data-packs-registry-reset="wallpaper:aurore"]')).toBeNull();
+    await mounter.click(document.querySelector<HTMLElement>('[data-packs-registry-withdraw="wallpaper:aurore"]'));
+    await until(() => confirmer() !== null);
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false);
+    await mounter.click(confirmer());
     await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"]')?.getAttribute('data-packs-registry-hidden') === 'true');
     expect(calls.find((call) => call.method === 'PUT')).toMatchObject({ path: '/api/v1/admin/packs/registry/wallpaper/aurore', body: { expectedRevision: 0, hidden: true } });
     expect(host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]')?.textContent).toBe('Publier');
@@ -99,8 +114,8 @@ describe('AdminPacksRegistryPanel', () => {
   test('une révision périmée se dit, et le registre est relu', async () => {
     const { calls, deps } = gateway((request) => (request.method === 'PUT' ? { ok: false, status: 409, error: 'revision-conflict' } : { ok: true, data: [row('aurore')] }));
     const host = await mount(deps);
-    await until(() => host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]') !== null);
-    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-toggle="wallpaper:aurore"]'));
+    await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]') !== null);
+    await viaMenu(host, 'wallpaper:aurore', 'withdraw');
     await until(() => host.querySelector('[data-packs-registry-failure="conflict"]') !== null);
     await until(() => calls.filter((call) => call.method === 'GET').length === 2);
   });
@@ -108,8 +123,8 @@ describe('AdminPacksRegistryPanel', () => {
   test('une surcharge illégale est refusée en mots, sans relecture', async () => {
     const { calls, deps } = gateway((request) => (request.method === 'PUT' ? { ok: false, status: 422, error: 'PACK_OVERRIDE_UNLAWFUL' } : { ok: true, data: [row('aurore')] }));
     const host = await mount(deps);
-    await until(() => host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]') !== null);
-    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-toggle="wallpaper:aurore"]'));
+    await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]') !== null);
+    await viaMenu(host, 'wallpaper:aurore', 'withdraw');
     await until(() => host.querySelector('[data-packs-registry-failure="unlawful"]') !== null);
     expect(calls.filter((call) => call.method === 'GET')).toHaveLength(1);
   });
@@ -119,8 +134,8 @@ describe('AdminPacksRegistryPanel', () => {
       request.method === 'DELETE' ? { ok: true, data: { domain: 'wallpaper', slug: 'aurore' } } : { ok: true, data: [row('aurore', { revision: 4, override: { hidden: true } })] },
     );
     const host = await mount(deps);
-    await until(() => host.querySelector('[data-packs-registry-reset="wallpaper:aurore"]') !== null);
-    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-reset="wallpaper:aurore"]'));
+    await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]') !== null);
+    await viaMenu(host, 'wallpaper:aurore', 'reset');
     await until(() => calls.some((call) => call.method === 'DELETE'));
     expect(calls.find((call) => call.method === 'DELETE')?.path).toBe('/api/v1/admin/packs/registry/wallpaper/aurore?expectedRevision=4');
     await until(() => calls.filter((call) => call.method === 'GET').length === 2);
@@ -150,6 +165,33 @@ describe('AdminPacksRegistryPanel', () => {
   });
 });
 
+describe('le retrait et le retour au dépôt se confirment (#25534)', () => {
+  test('annuler la feuille ne touche pas au registre', async () => {
+    const { calls, deps } = gateway(() => ({ ok: true, data: [row('aurore', { revision: 2, override: { order: 3 } })] }));
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]') !== null);
+    for (const gesture of ['withdraw', 'reset'] as const) {
+      await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]'));
+      await mounter.click(document.querySelector<HTMLElement>(`[data-packs-registry-${gesture}="wallpaper:aurore"]`));
+      await until(() => confirmer() !== null);
+      await mounter.click(document.querySelector<HTMLElement>('[data-admin-confirm] [data-admin-action="cancel"]'));
+      await until(() => document.querySelector('[data-admin-confirm]') === null);
+    }
+    expect(calls.every((call) => call.method === 'GET')).toBe(true);
+  });
+
+  test('publier un pack retiré reste un geste en clair', async () => {
+    const { calls, deps } = gateway((request) =>
+      request.method === 'PUT' ? { ok: true, data: row('aurore', { revision: 1, effective: editable() }) } : { ok: true, data: [row('aurore', { effective: editable({ hidden: true }) })] },
+    );
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]') !== null);
+    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-toggle="wallpaper:aurore"]'));
+    await until(() => calls.some((call) => call.method === 'PUT'));
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({ hidden: false });
+  });
+});
+
 describe('chaque geste du registre se dit (#25402)', () => {
   const heard = () => {
     const said: string[] = [];
@@ -164,8 +206,8 @@ describe('chaque geste du registre se dit (#25402)', () => {
     );
     const { said, onAnnounce } = heard();
     const host = await mount(deps, null, onAnnounce);
-    await until(() => host.querySelector('[data-packs-registry-toggle="wallpaper:aurore"]') !== null);
-    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-toggle="wallpaper:aurore"]'));
+    await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]') !== null);
+    await viaMenu(host, 'wallpaper:aurore', 'withdraw');
     await until(() => said.length === 1);
     expect(said).toEqual(['Pack retiré']);
   });
@@ -176,8 +218,8 @@ describe('chaque geste du registre se dit (#25402)', () => {
     );
     const { said, onAnnounce } = heard();
     const host = await mount(deps, null, onAnnounce);
-    await until(() => host.querySelector('[data-packs-registry-reset="wallpaper:aurore"]') !== null);
-    await mounter.click(host.querySelector<HTMLElement>('[data-packs-registry-reset="wallpaper:aurore"]'));
+    await until(() => host.querySelector('[data-packs-registry-row="wallpaper:aurore"] [data-admin-overflow]') !== null);
+    await viaMenu(host, 'wallpaper:aurore', 'reset');
     await until(() => said.length === 1);
     expect(said).toEqual(['Pack remis au dépôt']);
   });
