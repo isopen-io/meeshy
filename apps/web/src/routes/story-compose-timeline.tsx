@@ -102,7 +102,7 @@ export function StudioTimelinePanel({
   readonly onExit: (head: number) => void;
   /** LA FENÊTRE RÉGLÉE à la main — appelée UNE fois, au lâcher. */
   readonly onTiming: (id: string, timing: StudioTiming) => void;
-  /** REFERMER la frise, comme la pastille Animé — le retour matériel et Échap
+  /** RANGER la frise, comme la tuile Temps — le retour matériel et Échap
    * la referment, elle seule (#8517) ; la scène garde ses pistes. */
   readonly onClose: () => void;
 }) {
