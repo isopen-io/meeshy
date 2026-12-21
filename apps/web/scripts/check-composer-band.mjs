@@ -67,7 +67,11 @@ const expect = (ok, what) => {
  * personne l'ait décidé. C'est ce sens-là que ce témoin garde.
  */
 const LOI_LIGNE = await readFile(join(APP, 'src', 'lib', 'send', 'composer-one-line.ts'), 'utf8');
-const LINE_ROW_CHROME = Number(/export const LINE_ROW_CHROME = (\d+);/.exec(LOI_LIGNE)?.[1]);
+const constanteDeLoi = (nom) => Number(new RegExp(`export const ${nom} = (\\d+);`).exec(LOI_LIGNE)?.[1]);
+const LINE_ROW_CHROME = constanteDeLoi('LINE_ROW_CHROME');
+const LINE_DOOR_WIDTH = constanteDeLoi('LINE_DOOR_WIDTH');
+const LINE_BESIDE_GAP = constanteDeLoi('LINE_BESIDE_GAP');
+const LINE_RIGHT_SLOT_WIDTH = constanteDeLoi('LINE_RIGHT_SLOT_WIDTH');
 
 const CONVERSATION = 'c-rattrapage';
 const MODE_KEY = `meeshy.reading-mode.u_u-viewer.${CONVERSATION}`;
@@ -304,7 +308,7 @@ const teinteDesIcones = async (page, scheme) => {
   const lire = (jeton) =>
     page.evaluate((jeton) => {
       const racine = document.querySelector('[data-composer]');
-      const barre = document.querySelector('[data-composer-field]');
+      const barre = document.querySelector('[data-composer-line]');
       if (racine === null || barre === null) return null;
       const sonde = document.createElement('span');
       sonde.style.color = `var(${jeton})`;
@@ -481,11 +485,15 @@ for (const scheme of ['light', 'dark']) {
       capsule: Math.round(capsule.getBoundingClientRect().width),
       autour: Math.round(contenu - capsule.getBoundingClientRect().width),
       voisins: droite.length,
+      portesAcote: row.querySelectorAll('[data-composer-beside-door]').length,
+      envoi: (row.querySelector('[data-composer-send-slot]')?.getBoundingClientRect().width ?? 0) > 0,
     };
   });
+  /* Les portes posées À CÔTÉ du champ (#25394) et le bouton de droite s'ajoutent au coût fixe, comme la loi les compte. */
+  const attendu = cout === null ? null : LINE_ROW_CHROME + cout.portesAcote * (LINE_DOOR_WIDTH + LINE_BESIDE_GAP) + (cout.envoi ? LINE_RIGHT_SLOT_WIDTH : 0);
   expect(
-    cout !== null && cout.autour === LINE_ROW_CHROME,
-    `${scheme} · la rangée prend ${cout?.autour} px autour de la capsule, et la loi de la ligne en suppose ${LINE_ROW_CHROME} (#24670) — ${JSON.stringify(cout)}`,
+    cout !== null && cout.autour === attendu,
+    `${scheme} · la rangée prend ${cout?.autour} px autour de la capsule, et la loi de la ligne en suppose ${attendu} (${LINE_ROW_CHROME} + portes à côté + droite, #24670) — ${JSON.stringify(cout)}`,
   );
 
   /* ------------------------- 3. les icônes prennent la teinte de l'effet armé */

@@ -28,6 +28,10 @@ describe('pillAnnouncesOffline — une seule voix pour l’état réseau', () =>
     expect(pillAnnouncesOffline('storiesMine')).toBe(false);
   });
 
+  test('le studio de story porte son bandeau hors ligne, plus riche : la pastille s’y tait', () => {
+    expect(pillAnnouncesOffline('storyCompose')).toBe(false);
+  });
+
   test('partout ailleurs la pastille reste la voix de l’état réseau', () => {
     expect(pillAnnouncesOffline('list')).toBe(true);
     expect(pillAnnouncesOffline('thread')).toBe(true);

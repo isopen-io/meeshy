@@ -8,6 +8,7 @@ const f = {
   'admin.gesture.restore': 'Put back online',
   'admin.gesture.audience': 'Audience',
   'admin.gesture.audience.placeholder': 'Change the audience…',
+  'admin.gesture.audience.item': 'Serve to: {audience}',
   'admin.gesture.takeOffline.title': 'Take this post offline?',
   'admin.gesture.takeOffline.body': 'It leaves the feed, profiles and links. Its author still sees it but cannot reopen it. “Put back online” restores it as it was.',
   'admin.gesture.restore.title': 'Put this post back online?',

@@ -135,6 +135,7 @@ export function GameLead({
     <>
       {card === null ? null : (
         <GameGuideCard
+          key={card.key}
           card={card}
           onAction={act}
           onDismiss={guide.dismiss}

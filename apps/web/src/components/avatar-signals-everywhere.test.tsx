@@ -70,7 +70,7 @@ const serve = ({ who = ADA, circle = true, battery = true, mood }: { readonly wh
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 /** Attend qu'un marqueur paraisse : un catalogue ou un chunk arrive à son rythme, jamais en un tour fixe. */
 const until = async (host: Element, mark: string) => {
-  for (let i = 0; i < 40 && host.querySelector(mark) === null; i += 1) await settle();
+  for (let i = 0; i < 300 && host.querySelector(mark) === null; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
 };
 
 describe('l’avatar d’une personne porte ce qui lui a été servi (#25388)', () => {

@@ -2,11 +2,13 @@ import { useState } from 'react';
 
 import type { GameHiddenOutcome } from '@/lib/game/game-hidden';
 import { setGameHidden } from '@/lib/game/use-game-settings';
+import { ROW_GLYPH } from '@/lib/game/progression-nav';
 import { useOnline } from '@/lib/net/online';
 import { gameText } from '@/lib/view/game-copy';
-import { Link } from '@/routes/route-table';
 
-import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_ON_WARM, GameCard } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
+import { ProgressionRow, RowEmblem } from './progression-concept';
 
 /**
  * LE JEU MASQUÉ (#9481) — ce qui remplace le jeu sur cet appareil quand la
@@ -31,19 +33,10 @@ export function GameHiddenCard({ show = () => setGameHidden(false), online }: { 
       <h2 id="game-hidden-title" className="text-body font-bold" style={{ color: GAME_INK }}>
         {gameText('game.settings.hidden.title')}
       </h2>
-      <p className="text-caption" style={{ color: GAME_INK_2 }}>
-        {gameText('game.settings.hidden.card')} {gameText('game.settings.hidden.reopen_note')}
+      <p data-game-hidden-note="" className="text-caption" style={{ color: GAME_INK_2 }}>
+        {gameText('game.settings.hidden.reopen_note')}
       </p>
-      <button
-        type="button"
-        data-game-show=""
-        disabled={!connected}
-        onClick={reveal}
-        className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-        style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-      >
-        {gameText('game.settings.hidden.show')}
-      </button>
+      <MeeshyButton kind="glass" tint={GAME_BRAND} title={gameText('game.settings.hidden.show')} disabled={!connected} onPress={reveal} data={{ 'data-game-show': '' }} />
       {connected ? null : (
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
           {gameText('game.offline.action')}
@@ -54,9 +47,12 @@ export function GameHiddenCard({ show = () => setGameHidden(false), online }: { 
           {refused}
         </p>
       )}
-      <Link to="progressionReglages" className="flex items-center rounded-chip px-1 text-body font-semibold" style={{ minHeight: 44, color: GAME_BRAND }}>
-        {gameText('game.door.settings')}
-      </Link>
+      <ProgressionRow
+        target={{ to: 'progressionReglages' }}
+        marker="game-hidden-settings"
+        emblem={<RowEmblem glyph={ROW_GLYPH.progressionReglages} />}
+        name={gameText('game.door.settings')}
+      />
     </GameCard>
   );
 }

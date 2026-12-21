@@ -109,3 +109,27 @@ describe('chaque page dédiée du Jeu mène à sa place dans le carnet des règl
     expect(host.querySelectorAll('a[href="/me/progression/regles?section=badges"]')).toHaveLength(1);
   });
 });
+
+describe('le compte d’une page dédiée se lit comme un élément du chrome, comme iOS (#25400)', () => {
+  for (const [name, Screen] of [['les Succès', SuccesScreen], ['les Badges', BadgesScreen], ['les Défis', DefisScreen]] as const) {
+    test(`${name} : le compte est une capsule de verre du kit, teintée, non interactive`, async () => {
+      const host = await open(Screen);
+      const count = host.querySelector<HTMLElement>('[data-progression-count]');
+      expect(count).not.toBeNull();
+      const capsule = count?.closest<HTMLElement>('[data-glass-tone="theme"][data-glass-tint="accent"]');
+      expect(capsule).not.toBeNull();
+      expect(capsule?.className ?? '').toContain('rounded-full');
+      expect(capsule?.className ?? '').not.toContain('glass-touch');
+      expect(capsule?.getAttribute('style') ?? '').toContain('--accent');
+    });
+  }
+});
+
+describe('un seul en-tête : l’Atlas et la Vitrine disent leur compte dans la carte, pas en haut de page (comme iOS)', () => {
+  for (const [name, Screen] of [['l’Atlas', AtlasScreen], ['la Vitrine', VitrineScreen]] as const) {
+    test(`${name} : aucun compte en en-tête`, async () => {
+      const host = await open(Screen);
+      expect(host.querySelector('[data-progression-count]')).toBeNull();
+    });
+  }
+});

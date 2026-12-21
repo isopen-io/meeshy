@@ -43,7 +43,6 @@ import { AdminMemberQuickActions } from './admin-member-quick-actions';
 import { AdminMemberQuickEdit } from './admin-member-quick-edit';
 import { AdminMemberRoleSection } from './admin-member-role';
 import { AdminMemberSecuritySection } from './admin-member-security';
-import { AdminMemberStats } from './admin-member-stats';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminUserBanSheet } from './admin-user-ban-sheet';
 import {
@@ -219,18 +218,6 @@ export function AdminUserFiche({
         language={language}
         title={entity.label}
         place={{ section: 'users', fiche: true }}
-        actions={
-          reach.opens('audit') ? (
-            <AdminLink
-              target={{ kind: 'section', section: 'audit', search: { subject: membre.id } }}
-              anchor="member-journal"
-              className="inline-flex items-center rounded-chip px-4 text-body font-medium"
-              style={{ minHeight: 44, border: '1px solid var(--color-edge)', color: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.people.journal')}
-            </AdminLink>
-          ) : undefined
-        }
       />
       <AdminOfflineNotice language={language} />
       <AdminFiche
@@ -238,7 +225,7 @@ export function AdminUserFiche({
         header={
           <AdminIdentityHeader
             language={language}
-            title={entity.label}
+            name={entity.label}
             {...(entity.secondary === undefined || entity.secondary === null ? {} : { secondary: entity.secondary })}
             avatar={{
               initials: initialsOf(entity.label),
@@ -247,9 +234,20 @@ export function AdminUserFiche({
               ...(entity.presence === undefined ? {} : { presence: entity.presence }),
             }}
             badges={<Badges membre={membre} language={language} state={state} />}
+            actions={
+              reach.opens('audit') ? (
+                <AdminLink
+                  target={{ kind: 'section', section: 'audit', search: { subject: membre.id } }}
+                  anchor="member-journal"
+                  className="inline-flex items-center rounded-chip px-4 text-body font-medium"
+                  style={{ minHeight: 44, border: '1px solid var(--color-edge)', color: 'var(--color-ios-brand)' }}
+                >
+                  {translateAdmin(language, 'admin.people.journal')}
+                </AdminLink>
+              ) : undefined
+            }
           />
         }
-        stats={<AdminMemberStats userId={membre.id} language={language} deps={deps} />}
         aside={<AdminMemberMeta membre={membre} language={language} now={now} onAnnounce={annonceur.announce} />}
       >
         {/* L'ÉDITION RAPIDE (#10562) : l'essentiel du membre s'édite en place, en tête de fiche,
@@ -325,7 +323,7 @@ export function AdminUserFiche({
         <AdminUserBanSheet userId={membre.id} language={language} onClose={() => setBannissement(false)} onAnnounce={annonceur.announce} deps={deps} />
       ) : null}
 
-      <AdminAnnouncement text={annonceur.text} />
+      <AdminAnnouncement text={annonceur.text} tone={annonceur.tone} />
     </div>
   );
 }
@@ -340,18 +338,6 @@ function Badges({ membre, language, state }: { readonly membre: AdminUserDetail;
     <>
       <AdminRoleBadge language={language} role={membre.role} />
       <AdminInterpretedBadge value={state} />
-      {membre.email === '' ? null : membre.emailVerifiedAt === null ? (
-        <AdminBadge tone="neutral">{translateAdmin(language, 'admin.people.security.emailUnverified')}</AdminBadge>
-      ) : (
-        <AdminBadge tone="success" glyph="checkCircle">
-          {translateAdmin(language, 'admin.people.security.emailVerified')}
-        </AdminBadge>
-      )}
-      {membre.phoneVerifiedAt === null ? null : (
-        <AdminBadge tone="success" glyph="checkCircle">
-          {translateAdmin(language, 'admin.people.security.phoneVerified')}
-        </AdminBadge>
-      )}
       {membre.twoFactorEnabled ? (
         <AdminBadge tone="info" glyph="shieldCheck">
           {translateAdmin(language, 'admin.people.security.twoFactor')}

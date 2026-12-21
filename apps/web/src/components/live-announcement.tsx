@@ -82,6 +82,7 @@ const MARKERS = {
   sessions: { 'data-sessions-announce': '' },
   e2eeDevices: { 'data-e2ee-devices-announce': '' },
   links: { 'data-links-announcement': '' },
+  admin: { 'data-admin-announcement': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;
@@ -94,7 +95,7 @@ export const SILENT: Announcement = { text: '', tone: 'neutral' };
 const ANNOUNCE_EXIT_MS = 160;
 
 const VISIBLE_CLASS =
-  'live-announce pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
+  'live-announce pointer-events-none inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
 
 /**
  * **L'ENCRE DIT LA NATURE : un refus ne se lit pas comme une réussite** — et
@@ -130,12 +131,14 @@ export function LiveAnnouncement({
   marker,
   bottomOffset = DEFAULT_BOTTOM,
   quiet = false,
+  anchoring = 'absolute',
 }: {
   readonly text: string;
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
   readonly bottomOffset?: string;
   readonly quiet?: boolean;
+  readonly anchoring?: 'absolute' | 'fixed';
 }) {
   const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
   const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
@@ -154,7 +157,7 @@ export function LiveAnnouncement({
       {...MARKERS[marker]}
       data-announce-tone={held.tone}
       {...(presence.leaving ? { 'data-leaving': '' } : {})}
-      className={VISIBLE_CLASS}
+      className={`${anchoring} ${VISIBLE_CLASS}`}
       style={{ bottom: bottomOffset, ...TONE_STYLE[held.tone] }}
     >
       {held.text}

@@ -10,7 +10,7 @@ import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { GameSeasonArchiveView, seasonHeaderCount, seasonShown } from './game-archive';
+import { GameSeasonArchiveView, seasonShown } from './game-archive';
 import { GameSeason, type GameSeasonProps } from './game-season';
 
 /**
@@ -86,10 +86,6 @@ describe('seasonShown avec le calendrier servi', () => {
 
   test('les saisons derrière une pause sont en pause aussi (dates retirées)', () => {
     expect(seasonShown(4, { ...game, season: null, seasonUpcoming: null }, none, NOW, SERVED).kind).toBe('paused');
-  });
-
-  test('l’en-tête de la page dit « en pause »', () => {
-    expect(seasonHeaderCount({ kind: 'paused', season: { number: 3, themeKey: 'language:hi' } }, null)).toBe('Voyage 3 · en pause');
   });
 });
 

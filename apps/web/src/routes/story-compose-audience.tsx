@@ -4,6 +4,7 @@ import { memo, useId } from 'react';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
 import { STORY_AUDIENCE_GLYPHS } from '@/components/glyphs-story-audience';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { audienceLabelKey, type AudienceSource, type ShownAudience, type StudioAudience } from '@/lib/stories/publication-audience';
@@ -88,6 +89,7 @@ export const AudienceChip = memo(function AudienceChip({
   open,
   onOpen,
   disabled = false,
+  compact = false,
 }: {
   readonly lang: InterfaceLanguage;
   /** Ce qui PARTIRA — l'audience CHOISIE, le défaut de la passerelle pour le
@@ -101,12 +103,18 @@ export const AudienceChip = memo(function AudienceChip({
    * porte l'audience du geste ; en changer après coup serait ignoré en
    * silence par la séquence déjà partie. */
   readonly disabled?: boolean;
+  /** Une publication armée ou en vol : la capsule Publier porte alors la
+   * seule information, la puce cède son mot et garde son icône. */
+  readonly compact?: boolean;
 }) {
   const valueId = useId();
   const label = shownLabel(lang, value);
   return (
-    <button
+    <MeeshyGlass
+      as="button"
       type="button"
+      interactive
+      tone="theme"
       data-story-audience
       data-audience-value={value}
       data-audience-source={source}
@@ -116,21 +124,20 @@ export const AudienceChip = memo(function AudienceChip({
       aria-expanded={open}
       aria-label={translate(lang, 'story.studio.audience.chip.label')}
       aria-describedby={valueId}
-      className="inline-flex min-w-0 items-center gap-1 rounded-chip px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press inline-flex min-w-0 items-center gap-1 rounded-full px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
         minWidth: TARGET,
         minHeight: TARGET,
-        color: 'var(--color-ios-ink-2)',
-        backgroundColor: 'var(--color-ios-card)',
+        color: 'var(--color-ios-ink)',
         outlineColor: 'var(--color-ios-brand)',
         opacity: disabled ? 0.4 : 1,
       }}
     >
       <AudienceIcon visibility={value} size={16} />
-      <span id={valueId} className="hidden min-w-0 truncate text-caption font-semibold min-[360px]:block">
+      <span id={valueId} className={`hidden min-w-0 truncate text-caption font-semibold ${compact ? '' : 'min-[360px]:block'}`}>
         {label}
         {source === 'default' ? <span className="sr-only">{` · ${translate(lang, 'story.studio.audience.defaultMark')}`}</span> : null}
       </span>
-    </button>
+    </MeeshyGlass>
   );
 });

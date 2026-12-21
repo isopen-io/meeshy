@@ -505,7 +505,7 @@ describe('ScenePlayer — un média posé a le rapport de sa charge, pas 60% (T-
         preferredLanguages={['fr']}
       />,
     );
-    const box = el.querySelector('[data-scene-object="media"] > span') as HTMLElement | null;
+    const box = el.querySelector('[data-scene-object="media"] > [data-scene-object-body] > span') as HTMLElement | null;
     expect(box).not.toBeNull();
     expect(box?.style.overflow).toBe('hidden');
   });
@@ -531,7 +531,7 @@ describe('ScenePlayer — un média posé a le rapport de sa charge, pas 60% (T-
         preferredLanguages={['fr']}
       />,
     );
-    const box = el.querySelector('[data-scene-object="media"] > span') as HTMLElement | null;
+    const box = el.querySelector('[data-scene-object="media"] > [data-scene-object-body] > span') as HTMLElement | null;
     expect(box?.style.overflow).toBe('hidden');
     const img = el.querySelector('[data-scene-object="media"] img') as HTMLElement | null;
     expect(img?.style.width).toBe('200%');

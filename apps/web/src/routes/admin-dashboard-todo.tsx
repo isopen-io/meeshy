@@ -1,11 +1,14 @@
 import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
+import { MeeshyMeter } from '@/components/kit/meeshy-meter';
 import { INK2, TONE_COLOR } from '@/components/admin/tone';
 import { useDashBlock } from '@/lib/admin/dashboard-block';
 import { broadcastRows, recentReportRows } from '@/lib/admin/dashboard-rows';
 import { formatPercent } from '@/lib/admin/interpret/numbers';
 import { sendingBroadcastsRead } from '@/lib/admin/dashboard-reads';
-import { loadAdminRecentReports } from '@/lib/api/admin-overview-queue';
+import { loadAdminRecentReports, type AdminRecentReport } from '@/lib/api/admin-overview-queue';
+import type { AdminReportAction } from '@meeshy/shared/types/admin-publication-states';
+import { closedStatusOf } from '@/lib/admin/report-acts';
 import { translateAdmin } from '@/lib/i18n-admin-catalog';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { AdminAnnouncement } from '@/components/admin/announcement';
@@ -26,6 +29,12 @@ import { DashBody, DashEmptyLine, DashListCard, DashMore, DashSection, type Dash
  * avec un motif écrit, ailleurs.
  */
 const MINUTE = 60_000;
+const RECENT_REPORTS_KEY = ['admin', 'dash', 'reports-recent'] as const;
+
+function withRecentReportClosed(before: unknown, id: string, action: AdminReportAction): unknown {
+  if (!Array.isArray(before)) return before;
+  return (before as readonly AdminRecentReport[]).map((report) => (report.id === id ? { ...report, status: closedStatusOf(action) } : report));
+}
 
 export function ModerationBlock(context: DashContext) {
   const { language, deps, now } = context;
@@ -64,7 +73,8 @@ export function ModerationBlock(context: DashContext) {
                         report={{ id: row.id, reportedType: reports[index]?.entity?.kind ?? null, status: reports[index]?.status ?? null }}
                         onAnnounce={announcer.announce}
                         deps={deps}
-                        extraInvalidate={[['admin', 'dash', 'reports-recent']]}
+                        extraInvalidate={[RECENT_REPORTS_KEY]}
+                        optimistic={{ key: RECENT_REPORTS_KEY, apply: (before, act) => withRecentReportClosed(before, row.id, act) }}
                       />
                     </li>
                   ))}
@@ -74,25 +84,9 @@ export function ModerationBlock(context: DashContext) {
           );
         }}
       </DashBody>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
       {block.status === 'ready' ? <DashMore language={language} target={{ kind: 'section', section: 'reports' }} /> : null}
     </DashSection>
-  );
-}
-
-function ProgressBar({ percent, label }: { readonly percent: number; readonly label: string }) {
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      className="h-2 overflow-hidden rounded-full"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)' }}
-    >
-      <div className="h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: 'var(--color-ios-brand)' }} />
-    </div>
   );
 }
 
@@ -114,8 +108,10 @@ export function BroadcastsBlock({ language, deps }: DashContext) {
                   {rows.map((row) => (
                     <li key={row.id} data-admin-row={row.id} className="grid gap-2">
                       <AdminEntityChip language={language} entity={{ kind: 'broadcast', id: row.id, label: row.name, secondary: row.subject }} />
-                      <ProgressBar
-                        percent={row.percent}
+                      <MeeshyMeter
+                        value={row.percent}
+                        total={100}
+                        tint="var(--color-ios-brand)"
                         label={translateAdmin(language, 'admin.dash.broadcasts.progressLabel', { name: row.name, percent: formatPercent(row.percent, 'hundred', language) })}
                       />
                       <p className="flex flex-wrap justify-between gap-x-3 text-caption" style={{ color: INK2 }}>

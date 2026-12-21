@@ -182,25 +182,32 @@ internal fun ComposerInputRow(
                     }
                 }
             }
-            ComposerInputCapsule(
-                value = fieldValue,
-                onValueChange = onFieldChange,
-                accentColor = accentColor,
-                onSend = actions.onReturn,
-                modifier = Modifier.weight(1f, fill = false).width(fieldWidth).testTag(COMPOSER_FIELD_TAG),
-                showMic = false,
-                fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
-                fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
-                iconTint = iconTint,
-                protectionTint = protectionTint,
-                onRequestVoice = actions.onRequestVoice,
-                focusRequester = focusRequester,
-                onFocusChange = onFocusChange,
-                placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
-                fieldModifier = fieldModifier,
-                holdState = holdState,
-            )
-            ComposerBesideDoors(drawn, recording, iconTint, actions, holdState)
+            // Le champ et les portes posées à côté de lui (#25394) vont ensemble, à l'écart serré des portes rondes.
+            Row(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.BESIDE_GAP_DP.dp),
+            ) {
+                ComposerInputCapsule(
+                    value = fieldValue,
+                    onValueChange = onFieldChange,
+                    accentColor = accentColor,
+                    onSend = actions.onReturn,
+                    modifier = Modifier.weight(1f, fill = false).width(fieldWidth).testTag(COMPOSER_FIELD_TAG),
+                    showMic = false,
+                    fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
+                    fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
+                    iconTint = iconTint,
+                    protectionTint = protectionTint,
+                    onRequestVoice = actions.onRequestVoice,
+                    focusRequester = focusRequester,
+                    onFocusChange = onFocusChange,
+                    placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
+                    fieldModifier = fieldModifier,
+                    holdState = holdState,
+                )
+                ComposerBesideDoors(drawn, recording, iconTint, actions, holdState)
+            }
             if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
@@ -270,14 +277,10 @@ private fun ComposerBesideDoors(
     }
 }
 
-/** Le verre d'une porte posée à côté du champ : l'entrée unique du kit (K01), jamais un verre dessiné à la main. */
 @Composable
 private fun BesideGlass(content: @Composable () -> Unit) {
-    MeeshyGlass(
-        modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp),
-        shape = CircleShape,
-    ) {
-        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { content() }
+    MeeshyGlass(modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp), shape = CircleShape) {
+        Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) { content() }
     }
 }
 

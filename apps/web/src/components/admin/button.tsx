@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+
 import { BRAND, EDGE, INK, SURFACE } from './tone';
 
 export type AdminButtonTone = 'primary' | 'secondary' | 'danger';
@@ -17,6 +19,10 @@ const SIZE: Readonly<Record<AdminButtonSize, { readonly height: number; readonly
 };
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
+
+const DANGER_FILLED = { className: 'text-ios-on-brand', style: { backgroundColor: 'var(--color-danger)', border: '1px solid transparent' } } as const;
+
+const WRAP = { whiteSpace: 'normal', maxWidth: '100%', flexWrap: 'wrap', paddingInline: 'clamp(0.75rem, 3vw, 1rem)' } as const;
 
 const TONE_STYLE: Readonly<Record<AdminButtonTone, { readonly className: string; readonly style: Readonly<Record<string, string>> }>> = {
   /* Un aplat de la marque, comme `AdminConfirmSheet` et `AdminErrorState` : jamais un dégradé vers
@@ -45,7 +51,9 @@ export function AdminButton({
   disabled = false,
   busy = false,
   wrap = false,
+  filled = false,
   label,
+  popup,
   onClick,
   data,
   children,
@@ -60,13 +68,16 @@ export function AdminButton({
    * seule sur sa ligne à 195 px (zoom de 200 % sur un téléphone, #22164).
    */
   readonly wrap?: boolean;
+  /** Le danger en aplat : la confirmation d'un geste irréversible, qui ne doit pas se lire comme « Annuler ». */
+  readonly filled?: boolean;
   /** Le nom accessible quand le texte visible ne le dit pas assez. */
   readonly label?: string;
+  readonly popup?: 'dialog';
   readonly onClick?: () => void;
   readonly data?: Readonly<Record<`data-${string}`, string>>;
   readonly children: ReactNode;
 }) {
-  const palette = TONE_STYLE[tone];
+  const palette = filled && tone === 'danger' ? DANGER_FILLED : TONE_STYLE[tone];
   const inactive = disabled || busy;
   return (
     <button
@@ -75,10 +86,16 @@ export function AdminButton({
       disabled={inactive}
       aria-busy={busy}
       {...(label === undefined ? {} : { 'aria-label': label })}
+      {...(popup === undefined ? {} : { 'aria-haspopup': popup })}
       {...(onClick === undefined ? {} : { onClick })}
-      className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold disabled:cursor-not-allowed', inactive ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
-      style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? { whiteSpace: 'normal' } : {}) }}
+      className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold', busy ? 'cursor-progress' : 'disabled:cursor-not-allowed', disabled && !busy ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
+      style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? WRAP : {}) }}
     >
+      {busy ? (
+        <span data-admin-button-progress aria-hidden="true" className="inline-flex">
+          <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} />
+        </span>
+      ) : null}
       {children}
     </button>
   );

@@ -10,6 +10,7 @@ import type { PhotoFiles } from '@/lib/game-photo/render';
 import type { ShareOutcome } from '@/lib/game-photo/share';
 import type { PhotoFlowResult } from '@/components/game-photo-flow';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 
 import { createActMounter } from './act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from './happy-dom-environment';
@@ -25,6 +26,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
  * témoins du cadre décoré (#10159) vivent dans leur propre fichier.
  */
 export const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 15)));
+export const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
 export const choose = (host: ParentNode, id: string) => host.querySelector<HTMLElement>(`[data-photo-choice="${id}"]`);
 export const by = (host: ParentNode, attribute: string) => host.querySelector<HTMLElement>(`[${attribute}]`);
 export const takeFrame = (host: ParentNode) => host.querySelector<HTMLElement>('[data-photo-take="frame"]');

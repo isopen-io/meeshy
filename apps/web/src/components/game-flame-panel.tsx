@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 
 import type { GameFlame } from '@meeshy/shared/types/game';
 import { FLAME_BONUS_PERCENT_MAX, FLAME_BONUS_PERCENT_PER_DAY } from '@meeshy/shared/utils/game/flame';
@@ -12,6 +12,10 @@ import { freezeDetail } from '@/lib/view/game-detail';
 
 import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_ON_WARM, GAME_WARM, GameCard } from './game-surface';
 import { GameSpendLine, GameTouch } from './game-touch';
+import { gamePopAttributes, useGamePop, useGameRebound } from './game-pop';
+import { focusKitRadio, kitRadioKeyTarget } from './kit/kit-radio-focus';
+import { PopOn } from './toggle-pop';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * LA FLAMME : GELS ET RALLUMAGE (#9383) — ce qu'on fait de ses Meeshes pour la
@@ -68,39 +72,39 @@ export type GameFlamePanelProps = {
 
 const PAUSE_DAYS: readonly number[] = Array.from({ length: FLAME_PAUSE_MAX_DAYS - FLAME_PAUSE_MIN_DAYS + 1 }, (_, index) => FLAME_PAUSE_MIN_DAYS + index);
 
-function ActionButton({ marker, busy, disabled, onClick, children }: { readonly marker: string; readonly busy: boolean; readonly disabled: boolean; readonly onClick: () => void; readonly children: React.ReactNode }) {
-  const attributes = { [marker]: '' };
-  return (
-    <button
-      type="button"
-      {...attributes}
-      disabled={disabled || busy}
-      aria-busy={busy}
-      onClick={onClick}
-      className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-      style={{ minHeight: 44, backgroundColor: GAME_WARM, color: GAME_ON_WARM }}
-    >
-      {children}
-    </button>
-  );
+function ActionButton({ marker, busy, disabled, onClick, title }: { readonly marker: `data-${string}`; readonly busy: boolean; readonly disabled: boolean; readonly onClick: () => void; readonly title: string }) {
+  return <MeeshyButton kind="glass" tint={GAME_WARM} title={title} isPending={busy} disabled={disabled} onPress={onClick} data={{ [marker]: '' }} />;
 }
 
 function PauseChooser({ online, pausing, onPause, error }: { readonly online: boolean; readonly pausing: boolean; readonly onPause: (days: number) => void; readonly error: string | undefined }) {
   const [days, setDays] = useState(FLAME_PAUSE_MAX_DAYS);
+  const keyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+    const target = kitRadioKeyTarget({ key: event.key, from: index, lastIndex: PAUSE_DAYS.length - 1, isRtl: rtl });
+    if (target === null) return;
+    event.preventDefault();
+    const next = PAUSE_DAYS[target];
+    if (next === undefined || target === index) return;
+    setDays(next);
+    focusKitRadio(event.currentTarget, target);
+  };
   return (
     <>
       <p className="text-caption" style={{ color: GAME_INK_2 }}>
         {flamePauseIntro()}
       </p>
       <div role="radiogroup" aria-label={gameText('game.flame_panel.pause_days')} className="flex flex-wrap gap-1">
-        {PAUSE_DAYS.map((count) => (
+        {PAUSE_DAYS.map((count, index) => (
           <button
             key={count}
             type="button"
             role="radio"
             data-game-pause-days={count}
             aria-checked={count === days}
+            aria-label={daysLabel(count)}
+            tabIndex={count === days ? 0 : -1}
             onClick={() => setDays(count)}
+            onKeyDown={(event) => keyDown(event, index)}
             className="game-press rounded-chip text-body font-semibold"
             style={{ minWidth: 44, minHeight: 44, color: count === days ? GAME_ON_WARM : GAME_INK, backgroundColor: count === days ? GAME_WARM : 'transparent' }}
           >
@@ -108,28 +112,14 @@ function PauseChooser({ online, pausing, onPause, error }: { readonly online: bo
           </button>
         ))}
       </div>
-      <ActionButton marker="data-game-flame-pause" busy={pausing} disabled={!online} onClick={() => onPause(days)}>
-        {flamePauseAction(days)}
-      </ActionButton>
+      <ActionButton marker="data-game-flame-pause" busy={pausing} disabled={!online} onClick={() => onPause(days)} title={flamePauseAction(days)} />
       <Alert message={error} />
     </>
   );
 }
 
 function GoalChoice({ target, label, online, choosing, onChoose }: { readonly target: number; readonly label: string; readonly online: boolean; readonly choosing: boolean; readonly onChoose: (target: number) => void }) {
-  return (
-    <button
-      type="button"
-      data-game-flame-goal={target}
-      disabled={!online || choosing}
-      aria-busy={choosing}
-      onClick={() => onChoose(target)}
-      className="game-press rounded-chip px-4 text-body font-bold disabled:opacity-60"
-      style={{ minWidth: 44, minHeight: 44, backgroundColor: GAME_WARM, color: GAME_ON_WARM }}
-    >
-      {label}
-    </button>
-  );
+  return <MeeshyButton kind="glass" tint={GAME_WARM} size={44} title={label} isPending={choosing} disabled={!online} onPress={() => onChoose(target)} data={{ 'data-game-flame-goal': String(target) }} />;
 }
 
 type GoalBlockProps = {
@@ -141,6 +131,8 @@ type GoalBlockProps = {
 };
 
 function GoalBlock({ view, online, choosing, onChoose, onClose }: GoalBlockProps) {
+  const chosen = useGamePop(view.kind === 'running');
+  const saluted = useGamePop(view.kind === 'reached');
   switch (view.kind) {
     case 'choose':
       return (
@@ -166,13 +158,13 @@ function GoalBlock({ view, online, choosing, onChoose, onClose }: GoalBlockProps
       );
     case 'running':
       return (
-        <p data-game-flame-goal-running="" className="text-caption font-semibold" style={{ color: GAME_INK }}>
+        <p key={chosen} data-game-flame-goal-running="" {...gamePopAttributes(chosen)} className="text-caption font-semibold" style={{ color: GAME_INK }}>
           {flameGoalLine(view)}
         </p>
       );
     case 'reached':
       return (
-        <div data-game-flame-goal-sign="" role="status" className="flex flex-col gap-1">
+        <div key={saluted} data-game-flame-goal-sign="" role="status" {...gamePopAttributes(saluted)} className="flex flex-col gap-1">
           <p className="text-body font-bold" style={{ color: GAME_BRAND }}>
             {flameGoalLine(view)}
           </p>
@@ -213,10 +205,14 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
   const pause = readFlamePause(flame.pause);
   const nextPauseFrom = readNextPauseFrom(flame.nextPauseFrom);
   const burning = flame.status === 'lit' || flame.status === 'at-risk' || flame.status === 'covered';
+  const pausedLine = useRef<HTMLParagraphElement | null>(null);
+  const title = useRef<HTMLHeadingElement | null>(null);
+  useGameRebound(pausedLine, pause !== null, { focus: true });
+  useGameRebound(title, !out, { focus: true });
 
   return (
     <GameCard id="game-flame-panel" labelledBy="game-flame-panel-title">
-      <h2 id="game-flame-panel-title" className="text-body font-bold" style={{ color: GAME_INK }}>
+      <h2 ref={title} id="game-flame-panel-title" tabIndex={-1} className="text-body font-bold outline-none" style={{ color: GAME_INK }}>
         {gameText('game.flame_panel.title')}
       </h2>
       <p className="text-caption" style={{ color: GAME_INK_2 }}>
@@ -228,7 +224,9 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
 
       {/* Les gels se touchent : ce qu'est un gel, ce qu'il coûte (#9563). */}
       <GameTouch detail={freezeDetail(flame)} className="flex items-center self-start rounded-chip text-body font-semibold" style={{ minHeight: 44, color: GAME_INK }}>
-        {gameText('game.flame_panel.freezes', { held: formatCount(flame.freezes), max: formatCount(flame.maxFreezes) })}
+        <span data-game-freezes="" data-fact="freezes">
+          <PopOn value={flame.freezes}>{gameText('game.flame_panel.freezes', { held: formatCount(flame.freezes), max: formatCount(flame.maxFreezes) })}</PopOn>
+        </span>
       </GameTouch>
       {full ? (
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
@@ -237,15 +235,13 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
       ) : (
         <>
           <GameSpendLine concept="flame" held={held} cost={flame.freezePrice} format={meeshCount} missing={{ fact: 'spend_missing', line: (missing) => gameText('game.spend.missing.freeze', { missing }) }} />
-          <ActionButton marker="data-game-freeze-buy" busy={buyingFreeze} disabled={!online || !freeze.affordable} onClick={onBuyFreeze}>
-            {gameText('game.flame_panel.freeze_buy', { price: meeshCount(flame.freezePrice) })}
-          </ActionButton>
+          <ActionButton marker="data-game-freeze-buy" busy={buyingFreeze} disabled={!online || !freeze.affordable} onClick={onBuyFreeze} title={gameText('game.flame_panel.freeze_buy', { price: meeshCount(flame.freezePrice) })} />
         </>
       )}
       <Alert message={errors?.freeze} />
 
       {pause !== null ? (
-        <p data-game-flame-paused="" className="text-caption font-semibold" style={{ color: GAME_INK }}>
+        <p ref={pausedLine} data-game-flame-paused="" tabIndex={-1} className="text-caption font-semibold outline-none" style={{ color: GAME_INK }}>
           {flamePauseLine(pause, today)}
         </p>
       ) : burning && nextPauseFrom !== null ? (
@@ -267,9 +263,7 @@ export function GameFlamePanel(props: GameFlamePanelProps) {
             {gameText('game.flame_panel.relight_intro')}
           </p>
           <GameSpendLine concept="flame" held={held} cost={flame.relightPrice} format={meeshCount} missing={{ fact: 'spend_missing', line: (missing) => gameText('game.spend.missing.relight', { missing }) }} />
-          <ActionButton marker="data-game-relight" busy={relighting} disabled={!online || cannotPayRelight} onClick={onRelight}>
-            {gameText('game.flame_panel.relight', { price: meeshCount(flame.relightPrice) })}
-          </ActionButton>
+          <ActionButton marker="data-game-relight" busy={relighting} disabled={!online || cannotPayRelight} onClick={onRelight} title={gameText('game.flame_panel.relight', { price: meeshCount(flame.relightPrice) })} />
           <Alert message={errors?.relight} />
         </>
       ) : null}

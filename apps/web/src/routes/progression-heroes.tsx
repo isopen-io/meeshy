@@ -1,4 +1,5 @@
 import { MintStrike, type MintStrikeProps } from '@/components/game-mint-strike';
+import { GameMintButton } from '@/components/game-mint-button';
 import { GameTouch } from '@/components/game-touch';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { defiDetail, elanDetail, succesDetail, type ElementDetail } from '@/lib/view/game-detail';
@@ -8,7 +9,7 @@ import { generatedAchievementLabel, levelTitle, namedAchievementTitle } from '@/
 import { familyName, formatCount, gameText, meeshCount, pointsLabel } from '@/lib/view/game-copy';
 import { awardedDate } from '@/lib/view/game-copy-v2';
 import { meeshMissing } from '@/lib/view/meesh-copy';
-import { BRAND, CARD, INK, INK_2, MEESH_TINT, UNLOCKED_TINT } from '@/routes/progression-parts';
+import { BRAND, CARD, INK, INK_2, UNLOCKED_TINT } from '@/routes/progression-parts';
 
 import { lastAchievement } from '@meeshy/shared/utils/progression-layout';
 import type { EngagementMeeshProgress, EngagementProgress } from '@meeshy/shared/utils/engagement-progress';
@@ -248,23 +249,6 @@ export function ElansHero({ progress }: { progress: EngagementProgress }) {
 }
 
 /**
- * LE ROUET de la frappe — le pendant CSS du `ProgressView` d'iOS.
- *
- * `aria-hidden` : l'état est déjà porté par `aria-busy` sur le bouton. Deux
- * annonces pour un même état n'en font pas un plus clair, elles le répètent.
- * `prefers-reduced-motion` est respecté par `animate-spin` (§ app.css).
- */
-function MintSpinner() {
-  return (
-    <span
-      aria-hidden="true"
-      data-meesh-mint-spinner
-      className="inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
-    />
-  );
-}
-
-/**
  * LE DÉTAIL DES MEESHES ET LEUR FRAPPE, devant un serveur sans bloc `game`.
  *
  * C'est le contenu de la FEUILLE DES MEESHES que le compteur de l'en-tête de la
@@ -338,23 +322,13 @@ export function MeeshDetail({
 
             {meesh.canMint ? (
               <>
-                <button
-                  type="button"
-                  onClick={onMint}
-                  disabled={isMinting}
-                  aria-busy={isMinting}
-                  data-meesh-mint
-                  className="mt-1 flex items-center justify-center gap-2 rounded-chip px-4 text-body font-bold disabled:opacity-80"
-                  style={{ minHeight: 44, backgroundColor: MEESH_TINT, color: 'var(--color-on-state)' }}
-                >
-                  {/* L'ACTIVITÉ SE VOIT, pas seulement se lit (#6470) : le
-                      jumeau iOS pose un `ProgressView` à gauche du libellé, et
-                      un libellé seul ne distingue pas « en cours » de « figé ».
-                      `aria-hidden` parce que `aria-busy` le dit déjà — deux
-                      annonces pour un état n'en font pas un plus clair. */}
-                  {isMinting ? <MintSpinner /> : null}
-                  {isMinting ? gameText('game.mint.minting') : gameText('game.progression.mint_action', { points: pointsLabel(meesh.mintCost) })}
-                </button>
+                <GameMintButton
+                  title={gameText('game.progression.mint_action', { points: pointsLabel(meesh.mintCost) })}
+                  minting={isMinting}
+                  disabled={false}
+                  onMint={onMint}
+                  marker="data-meesh-mint"
+                />
 
                 {/* L'ÉCHEC se lit ICI, sous l'action qu'on peut retenter — et
                     non en haut de l'écran, sous le détail qui le cache. Masqué

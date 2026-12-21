@@ -110,6 +110,8 @@ describe('la proposition au niveau 100', () => {
     const host = await mount(<GamePrestige {...props(undefined, 1, { onPass: () => (passes += 1) })} />);
     await click(host.querySelector('[data-game-prestige-go]'));
     expect(host.querySelector('[data-game-prestige-confirm-stay]')?.textContent).toContain('Continuer à briller');
+    expect(host.querySelector('[data-game-prestige-confirm-stay]')?.getAttribute('data-kind')).toBe('text');
+    expect(host.querySelector('[data-game-prestige-confirm-go]')?.getAttribute('data-kind')).toBe('glass');
     await click(host.querySelector('[data-game-prestige-confirm-stay]'));
     expect(passes).toBe(0);
     expect(host.querySelector('[data-game-prestige-confirm]')).toBeNull();
@@ -117,7 +119,8 @@ describe('la proposition au niveau 100', () => {
 
   test('hors ligne : on ne passe pas, et l’écran le dit', async () => {
     const host = await mount(<GamePrestige {...props(undefined, 1, { online: false })} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-prestige-go]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-prestige-go]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-prestige-go]')?.getAttribute('data-kind')).toBe('glass');
     expect(host.textContent).toContain('Hors ligne');
   });
 
@@ -158,5 +161,29 @@ describe('les états fermés', () => {
     const html = renderToStaticMarkup(<GamePrestige {...props(levelThreshold(100) + 40, 5)} />);
     expect(text(html)).toContain('ses cinq renaissances');
     expect(html).not.toContain('data-game-prestige-go');
+  });
+});
+
+describe('le focus suit le geste du Prestige (#25400)', () => {
+  test('ouvrir la confirmation y porte le focus, sur son titre, et le panneau entre en glissant', async () => {
+    const host = await mount(<GamePrestige {...props()} />);
+    await click(host.querySelector('[data-game-prestige-go]'));
+    const title = host.querySelector('#game-prestige-confirm-title');
+    expect(document.activeElement).toBe(title);
+    expect(host.querySelector('[data-game-prestige-confirm]')?.hasAttribute('data-game-rise')).toBe(true);
+  });
+
+  test('« Rester » rend le focus au bouton « Passer en Prestige »', async () => {
+    const host = await mount(<GamePrestige {...props()} />);
+    await click(host.querySelector('[data-game-prestige-go]'));
+    await click(host.querySelector('[data-game-prestige-confirm-stay]'));
+    expect(document.activeElement).toBe(host.querySelector('[data-game-prestige-go]'));
+  });
+
+  test('passer pose le focus sur la ligne qui le confirme', async () => {
+    const host = await mount(<GamePrestige {...props()} />);
+    await click(host.querySelector('[data-game-prestige-go]'));
+    await click(host.querySelector('[data-game-prestige-confirm-go]'));
+    expect(document.activeElement?.getAttribute('role')).toBe('status');
   });
 });

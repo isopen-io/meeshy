@@ -237,7 +237,7 @@ export function AuditDetailSheet({
           <AdminTechnicalId language={language} id={entry.target.id} label={translateAdmin(language, 'admin.audit.detail.targetId')} onAnnounce={announcer.announce} />
         </dl>
       </div>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </Sheet>
   );
 }

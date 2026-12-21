@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { parseLens } from '@meeshy/shared/types/lens-format';
 
-import { AdminSkeleton } from '@/components/admin/states';
+import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import {
@@ -241,9 +241,9 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
   if (pending.isPending) return <AdminSkeleton rows={3} language={language} />;
   if (pending.isError) {
     return (
-      <p role="alert" data-lens-moderation-error>
-        {lensModerationText(language, 'load.failed')}
-      </p>
+      <div data-lens-moderation-error>
+        <AdminErrorState language={language} message={lensModerationText(language, 'load.failed')} retrying={pending.isFetching} onRetry={() => void pending.refetch()} />
+      </div>
     );
   }
 

@@ -5,7 +5,7 @@ import { resolveEngagementProgress } from '@meeshy/shared/utils/engagement-progr
 
 import { QueryClient, QueryClientProvider, QueryObserver, onlineManager } from '@tanstack/react-query';
 
-import { leagueShown, needsLeagueWeekArchive, needsSeasonArchive, seasonHeaderCount, seasonShown } from '@/components/game-archive';
+import { leagueShown, needsLeagueWeekArchive, needsSeasonArchive, seasonShown } from '@/components/game-archive';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY } from '@/lib/api/engagement';
 import { seasonArchiveQuery, seasonArchiveQueryKey } from '@/lib/api/game-archive';
 import type { HttpTransport } from '@/lib/api/http';
@@ -101,6 +101,7 @@ describe('la page Saison sous un lien (#10018)', () => {
     expect(host.querySelector('[data-game-season-archive-seal]')).not.toBeNull();
     expect(host.textContent).toContain('3 récompenses réclamées');
     expect(host.querySelector('[data-game-season-path]')).toBeNull();
+    expect(host.querySelector('#game-season-archive [role="progressbar"] [data-game-gauge-fill]')).not.toBeNull();
   });
 
   test('une saison passée non jouée le dit', async () => {
@@ -219,10 +220,10 @@ describe('la saison à venir gardée hors ligne, le jour J (#10131)', () => {
 });
 
 /**
- * L'EN-TÊTE D'UNE ARCHIVE MONTRE LA SAISON DU LIEN (#10132) — son numéro et son état, comme iOS ; jamais le compteur
- * de la saison en cours sous le lien d'une autre.
+ * UN SEUL EN-TÊTE (#25400) : la carte de la saison dit son numéro, son état et ses étapes ; l'en-tête de la page Saison
+ * ne les redit pas, comme iOS (`GamePageShell` n'a aucun compte à droite).
  */
-describe('l’en-tête de la page Saison sous un lien (#10132)', () => {
+describe('l’en-tête de la page Saison ne redit pas la carte (#25400)', () => {
   const page = async (focus: number | null, data: GameSeasonArchive | undefined, moment = { dayKey: '2026-10-11', minuteOfDay: 600 }) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY, progress());
@@ -232,33 +233,25 @@ describe('l’en-tête de la page Saison sous un lien (#10132)', () => {
         <ProgressionSaisonPage focus={focus} moment={moment} />
       </QueryClientProvider>,
     );
-    return host.querySelector('header')?.textContent ?? host.textContent ?? '';
+    const bar = host.querySelector('[data-collapsing-bar]');
+    if (bar === null) throw new Error('en-tête absent');
+    return bar.textContent ?? '';
   };
+  const counter = `${game.season?.steps ?? 0} / ${game.season?.stepsTotal ?? 40}`;
 
-  test('une saison passée : « Saison n · terminée », pas le compteur de la saison en cours', async () => {
+  test('une saison passée : l’en-tête ne dit ni son état ni le compteur de la saison en cours', async () => {
     const header = await page(currentSeason + 1, season());
-    expect(header).toContain(`Voyage ${currentSeason + 1} · terminé`);
-    expect(header).not.toContain(`${game.season?.steps ?? 0} / ${game.season?.stepsTotal ?? 40}`);
+    expect(header).not.toContain(`Voyage ${currentSeason + 1}`);
+    expect(header).not.toContain(counter);
   });
 
-  test('une saison future : « Saison n · à venir »', async () => {
-    expect(await page(currentSeason + 1, season({ status: 'upcoming', progress: null }))).toContain(`Voyage ${currentSeason + 1} · à venir`);
+  test('une saison future : l’en-tête ne redit pas son numéro', async () => {
+    expect(await page(currentSeason + 1, season({ status: 'upcoming', progress: null }))).not.toContain(`Voyage ${currentSeason + 1}`);
   });
 
-  test('une saison future gardée hors ligne, le jour J : « Saison n · en cours »', async () => {
-    expect(await page(currentSeason + 1, season({ status: 'upcoming', progress: null }), { dayKey: '2027-02-15', minuteOfDay: 600 })).toContain(`Voyage ${currentSeason + 1} · en cours`);
-  });
-
-  test('sans lien, ou sur la saison en cours : le compteur d’étapes d’avant', async () => {
-    const counter = `${game.season?.steps ?? 0} / ${game.season?.stepsTotal ?? 40}`;
-    expect(await page(null, undefined)).toContain(counter);
-    expect(await page(currentSeason, undefined)).toContain(counter);
-  });
-
-  test('le compte pur : chaque état de la saison du lien a sa ligne', () => {
-    const current = game.season ?? null;
-    expect(seasonHeaderCount({ kind: 'past', season: season() }, current)).toBe(`Voyage ${currentSeason + 1} · terminé`);
-    expect(seasonHeaderCount({ kind: 'loading' }, current)).toBeNull();
+  test('sans lien, ou sur la saison en cours : l’en-tête ne redit pas les étapes de la carte', async () => {
+    expect(await page(null, undefined)).not.toContain(counter);
+    expect(await page(currentSeason, undefined)).not.toContain(counter);
   });
 });
 

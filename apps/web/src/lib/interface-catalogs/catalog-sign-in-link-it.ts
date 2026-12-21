@@ -11,6 +11,7 @@ const it = {
   'signInLink.confirm.acceptClaim': 'Collega l’indirizzo e accedi',
   'verifyEmail.bar.title': 'Verifica dell’e-mail',
   'verifyEmail.noAddress': 'Questo link non contiene alcun indirizzo e-mail da verificare. Aprilo dall’e-mail che Meeshy ti ha inviato.',
+  'verifyEmail.noAddress.enterAddress': 'Inserisci il mio indirizzo',
   'verifyEmail.continue': 'Continua',
   'verifyEmail.subtitle': 'Inserisci il codice a 6 cifre inviato a {email}',
   'verifyEmail.subtitle.created': 'Abbiamo creato il tuo account e inviato un codice e un link a {email}. Inserisci il codice o apri il link.',

@@ -1,7 +1,6 @@
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Le français est la SOURCE des clés ; les six autres langues portent exactement les mêmes. */
 const fr = {
   'game.progression.title': 'Ma Légende',
-  'game.concept.why_label': 'À quoi ça sert',
   'game.concept.how_label': 'Comment ça marche',
   'game.fiche.what': 'C’est quoi ?',
   'game.fiche.where': 'Où j’en suis',
@@ -111,7 +110,8 @@ const fr = {
   'game.concept.chip.chest.claimed': 'Offrande ouverte',
   'game.concept.chip.can_mint': 'Frappe possible',
   'game.concept.chip.mint_covered': 'De quoi frapper une Meesh',
-  'game.concept.chip.week': 'Semaine {week}',
+  'game.concept.chip.week': 'Semaine {week} / {total}',
+  'game.concept.section.act': 'À toi de jouer',
   'game.concept.chip.no_elan': 'Pas d’élan en cours',
   'game.concept.chip.factor': 'Étincelles ×{factor}',
   'game.concept.chip.seen_by': 'Vue par : {who}',
@@ -261,7 +261,6 @@ const fr = {
   'game.notebook.legacy_quarantine': 'Une ancienne Chronique de cet appareil n’appartient à aucun compte connu : elle n’est montrée à personne.',
   'game.notebook.legacy_delete': 'Supprimer l’ancienne Chronique',
   'game.notebook.device_only': 'Tes photos vivent sur cet appareil.',
-  'game.notebook.device_q': 'Où vivent mes photos ?',
   'game.notebook.intro': 'La Chronique garde en photo les moments où tes aïeux se manifestent.',
   'game.succes.intro': 'Un haut fait récompense une première fois ou un exploit.',
   'game.defis.intro': 'Chaque défi est un palier à atteindre dans une famille de gestes.',
@@ -272,7 +271,6 @@ const fr = {
   'game.constellation.next.other': '{count} fragments d’étoile jusqu’à la prochaine étoile',
   'game.constellation.how': 'Dix fragments allument une étoile et offrent une parure de profil, sans avantage de jeu.',
   'game.constellation.visibility': 'Ton ciel et ses parures se montrent selon le réglage de tes trophées.',
-  'game.concept.what_label': 'Ce que c’est',
   'game.fiche.use': 'Comment m’en servir',
   'game.concept.fact.held': 'Ta lumière',
   'game.concept.fact.convertible': 'Étincelles',

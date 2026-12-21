@@ -9,7 +9,7 @@ import { PlainTh, SortableTh } from './table-cells';
 
 import { AdminResponsiveRows, columnPriority, type AdminColumn } from './responsive-rows';
 import { AdminSortControl, type AdminSortOption } from './sort-control';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminLoading } from './states';
+import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminLoading, AdminRetryButton } from './states';
 import { BRAND } from './tone';
 
 export type { AdminColumn };
@@ -123,7 +123,7 @@ export function AdminEntityList<Row, S extends string, F extends string, I exten
         );
       }
       const denied = query.error instanceof ApiError && query.error.status === 403;
-      return denied ? <AdminDeniedInline language={language} /> : <AdminErrorState language={language} onRetry={() => void query.refetch()} />;
+      return denied ? <AdminDeniedInline language={language} /> : <AdminErrorState language={language} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
     }
 
     if (data.rows.length === 0) {
@@ -169,17 +169,7 @@ export function AdminEntityList<Row, S extends string, F extends string, I exten
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.kit.cached')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void query.refetch()}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
+          action={<AdminRetryButton language={language} retrying={query.isFetching} onRetry={() => void query.refetch()} />}
         />
       ) : null}
       {body()}

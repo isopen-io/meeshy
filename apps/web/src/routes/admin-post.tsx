@@ -8,7 +8,7 @@ import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } fr
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
+import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton, AdminRetryButton } from '@/components/admin/states';
 import { AdminSummaryCard, AdminSummaryGrid } from '@/components/admin/summary-card';
 import { BRAND, INK2 } from '@/components/admin/tone';
 import { interpretPostState, interpretPostType, interpretPostVisibility } from '@/lib/admin/interpret/enums';
@@ -29,12 +29,10 @@ import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, 
 import { useParams } from '@/lib/router';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
-import { gestureEffect } from '@/lib/admin/post-gestures';
 
 import { AdminAnnouncement } from '@/components/admin/announcement';
-import { AdminPostRemoval, PostAudioTrack, PostCommentsSection, PostEngagementSection, PostMediaSection, PostStorySection, PostViewersSection } from './admin-post-parts';
+import { AdminPostFicheGestures, PostAudioTrack, PostCommentsSection, PostEngagementSection, PostMediaSection, PostStorySection, PostViewersSection } from './admin-post-parts';
 import { AdminCommentRemoval } from './admin-comment-removal';
-import { AdminPostGestureBar } from './admin-post-gestures';
 
 /**
  * **LA FICHE D'UNE PUBLICATION** (#8876) — `/admin/posts/$post` ·
@@ -292,17 +290,7 @@ export function AdminPostPanel({
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.kit.cached')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void query.refetch()}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
+          action={<AdminRetryButton language={language} retrying={query.isFetching} onRetry={() => void query.refetch()} />}
         />
       ) : null}
       <AdminFiche
@@ -310,7 +298,7 @@ export function AdminPostPanel({
         header={
           <AdminIdentityHeader
             language={language}
-            title={label}
+            name={label}
             {...(secondary === null ? {} : { secondary })}
             {...(fiche.author === null
               ? { glyph: 'newspaper' as const }
@@ -327,15 +315,7 @@ export function AdminPostPanel({
             actions={
               reach.can('canModerateContent') ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <AdminPostGestureBar
-                    language={language}
-                    post={{ id: fiche.id, state: postStateOf(fiche, now), visibility: fiche.visibility, moderationPriorVisibility: fiche.moderationPriorVisibility }}
-                    onAnnounce={announcer.announce}
-                    deps={deps}
-                    optimistic={{ key: adminPostQueryKey(postId), apply: (before, intent, at) => (before === null || before === undefined ? before : gestureEffect(before as AdminPostFiche, intent, at)) }}
-                    invalidate={[['admin', 'posts']]}
-                  />
-                  <AdminPostRemoval language={language} fiche={fiche} deps={deps} onAnnounce={announcer.announce} />
+                  <AdminPostFicheGestures language={language} fiche={fiche} deps={deps} onAnnounce={announcer.announce} now={now} />
                 </div>
               ) : undefined
             }
@@ -393,7 +373,7 @@ export function AdminPostPanel({
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

@@ -15,6 +15,8 @@ import { dayLabel, leagueName, seasonThemeName, weekLabel, zoneLabel } from '@/l
 import { LeagueGem } from './game/league-gem';
 import { GameSeasonOpened, GameSeasonPaused, GameSeasonUpcoming } from './game-season';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { ConceptGauge } from './game-gauge';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * UNE SAISON PASSÉE OU FUTURE, UNE SEMAINE PASSÉE, QUAND UN LIEN LES OUVRE
@@ -116,27 +118,6 @@ export function seasonShown(
   return read.error === null ? { kind: 'loading' } : { kind: 'error', message: read.error };
 }
 
-/**
- * L'EN-TÊTE DE LA PAGE SAISON (#10132) — la saison du LIEN, son numéro et son état ; le compteur d'étapes de la
- * saison en cours seulement quand c'est elle que la page montre. Une lecture en attente ne compte rien.
- */
-export function seasonHeaderCount(shown: SeasonShown, current: { readonly steps: number; readonly stepsTotal: number } | null | undefined): string | null {
-  switch (shown.kind) {
-    case 'current':
-      return current === null || current === undefined ? null : `${current.steps} / ${current.stepsTotal}`;
-    case 'past':
-      return gameText('game.archive.season.past_title', { number: formatCount(shown.season.number) });
-    case 'upcoming':
-      return gameText('game.archive.season.upcoming_title', { number: formatCount(shown.upcoming.number) });
-    case 'opened':
-      return gameText('game.archive.season.current_title', { number: formatCount(shown.season.number) });
-    case 'paused':
-      return gameText('game.archive.season.paused_title', { number: formatCount(shown.season.number) });
-    default:
-      return null;
-  }
-}
-
 export function leagueShown(focus: string | null, game: FocusGame | undefined, read: ArchiveRead<GameLeagueWeekArchive>): LeagueShown {
   if (focus === null) return { kind: 'current' };
   const archive = read.data;
@@ -156,9 +137,7 @@ export function GameArchiveRetry({ id, message, onRetry }: { readonly id: string
         <p className="text-caption" style={{ color: GAME_ERROR }}>
           {message}
         </p>
-        <button type="button" data-game-archive-retry="" onClick={onRetry} className="rounded-chip px-4 text-body font-bold" style={{ minHeight: 44, color: GAME_BRAND }}>
-          {gameText('game.retry')}
-        </button>
+        <MeeshyButton kind="glass" tint={GAME_BRAND} title={gameText('game.retry')} onPress={onRetry} data={{ 'data-game-archive-retry': '' }} />
       </div>
     </GameCard>
   );
@@ -213,17 +192,12 @@ export function GameSeasonRecord({ season }: { readonly season: GameSeasonArchiv
             {translateGamePlural(language, 'game.season.stars', progress.stars)} ·{' '}
             {gameText('game.season.steps_line', { steps: formatCount(progress.steps), total: formatCount(SEASON_STEPS) })}
           </p>
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={SEASON_STEPS}
-            aria-valuenow={progress.steps}
-            aria-label={gameText('game.season.steps_line', { steps: formatCount(progress.steps), total: formatCount(SEASON_STEPS) })}
-            className="h-2 overflow-hidden rounded-full"
-            style={{ backgroundColor: 'var(--game-track)' }}
-          >
-            <div className="h-full rounded-full" style={{ width: `${Math.round((progress.steps / SEASON_STEPS) * 100)}%`, backgroundColor: GAME_BRAND }} />
-          </div>
+          <ConceptGauge
+            gaugeKey={`archive-${season.number}`}
+            progress={progress.steps / SEASON_STEPS}
+            label={gameText('game.season.steps_line', { steps: formatCount(progress.steps), total: formatCount(SEASON_STEPS) })}
+            tint={GAME_BRAND}
+          />
           <p className="text-caption" style={{ color: GAME_INK_2 }}>
             {translateGamePlural(language, 'game.archive.season.rewards', progress.claimedSteps.length)}
           </p>

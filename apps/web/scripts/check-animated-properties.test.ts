@@ -37,6 +37,13 @@ describe('geometryAnimationsIn — ce que le gate reconnaît', () => {
     expect(properties('ts', "const a = { transition: 'flex-shrink 200ms' };")).toEqual(['flex-shrink']);
   });
 
+  test('une transition sur TOUT anime aussi la géométrie (#25401) : `transition-all`, `transition: all`', () => {
+    expect(properties('ts', '<span className="block rounded-full transition-all" />')).toEqual(['all']);
+    expect(properties('css', '.a { transition: all 200ms ease; }')).toEqual(['all']);
+    expect(properties('ts', "const a = { transition: 'all 300ms' };")).toEqual(['all']);
+    expect(properties('ts', '<span className="transition-colors transition-opacity" />')).toEqual([]);
+  });
+
   test('un @keyframes qui touche la géométrie, et lui seul', () => {
     const css = '@keyframes burn { 0% { grid-template-rows: 1fr; opacity: 1; } 100% { grid-template-rows: 0fr; height: 0; } }\n.b { height: 4px; }';
     expect(properties('css', css)).toEqual(['grid-template-rows', 'grid-template-rows', 'height']);

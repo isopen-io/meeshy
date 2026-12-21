@@ -219,18 +219,20 @@ final class MessageRowOfferLawTests: XCTestCase {
     /// Les attendus sont ÉNONCÉS, jamais recalculés : la rangée ET la feuille
     /// « Plus… » se comparent à la loi (`verdicts.canReply`, `verdicts.forward`
     /// composé avec la loi de sortie, D8 pour le flou), pas l'une à l'autre.
+    /// Le glissé transfère DANS Meeshy ; « Envoyer » du menu s'offre aussi quand
+    /// le message ne sort que HORS de Meeshy (#25346) — d'où deux colonnes.
     func test_offer_andMenu_followTheStatedLaw() {
-        let cases: [(name: String, message: Message, authority: ConversationMenuAuthority, reply: Bool, forward: Bool)] = [
-            ("texte nominal", message(), authority(), true, true),
-            ("flouté (D8)", message(effects: MessageEffects(flags: .blurred)), authority(), true, true),
-            ("vue unique", message(effects: MessageEffects(flags: .viewOnce)), authority(), false, false),
-            ("envoi cid_", message(id: ClientMessageId.generate(), deliveryStatus: .sending), authority(), false, false),
-            ("envoi raté", message(deliveryStatus: .failed), authority(), false, false),
-            ("supprimé", message(deletedAt: now.addingTimeInterval(-60)), authority(), false, false),
-            ("avis système", message(messageSource: .system), authority(), false, false),
-            ("annonce, membre", message(), authority(isAnnouncementChannel: true), false, true),
-            ("annonce, admin", message(), authority(conversationRole: "admin", isAnnouncementChannel: true), true, true),
-            ("E2EE", message(), authority(encryptionMode: "e2ee"), true, false)
+        let cases: [(name: String, message: Message, authority: ConversationMenuAuthority, reply: Bool, forward: Bool, send: Bool)] = [
+            ("texte nominal", message(), authority(), true, true, true),
+            ("flouté (D8)", message(effects: MessageEffects(flags: .blurred)), authority(), true, true, true),
+            ("vue unique", message(effects: MessageEffects(flags: .viewOnce)), authority(), false, false, false),
+            ("envoi cid_", message(id: ClientMessageId.generate(), deliveryStatus: .sending), authority(), false, false, true),
+            ("envoi raté", message(deliveryStatus: .failed), authority(), false, false, false),
+            ("supprimé", message(deletedAt: now.addingTimeInterval(-60)), authority(), false, false, false),
+            ("avis système", message(messageSource: .system), authority(), false, false, false),
+            ("annonce, membre", message(), authority(isAnnouncementChannel: true), false, true, true),
+            ("annonce, admin", message(), authority(conversationRole: "admin", isAnnouncementChannel: true), true, true, true),
+            ("E2EE", message(), authority(encryptionMode: "e2ee"), true, false, false)
         ]
         for c in cases {
             let offer = lawOffer(c.message, c.authority)
@@ -238,7 +240,7 @@ final class MessageRowOfferLawTests: XCTestCase {
             XCTAssertEqual(offer.canReply, c.reply, "glissé « Répondre » — \(c.name)")
             XCTAssertEqual(offer.canForward, c.forward, "glissé « Transférer » — \(c.name)")
             XCTAssertEqual(menu.contains(.reply), c.reply, "menu « Répondre » — \(c.name)")
-            XCTAssertEqual(menu.contains(.forward), c.forward, "menu « Transférer » — \(c.name)")
+            XCTAssertEqual(menu.contains(.forward), c.send, "menu « Envoyer » — \(c.name)")
         }
     }
 
