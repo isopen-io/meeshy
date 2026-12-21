@@ -109,7 +109,7 @@ describe('la première page : une carte par concept, et rien d’autre', () => {
       const card = page().querySelector(`[data-concept-card="${concept}"]`);
       expect(card?.tagName).toBe('A');
       expect(card?.getAttribute('href')).toBe(`/me/progression/concept/${concept}`);
-      const view = conceptView(concept, playing, NOW);
+      const view = conceptView(concept, playing, NOW, { hub: true });
       expect(card?.querySelector('[data-concept-name]')?.textContent).toBe(view.name);
       expect(card?.querySelector('[data-concept-value]')?.textContent).toBe(view.value);
       expect(view.value).not.toBe('');
@@ -120,7 +120,7 @@ describe('la première page : une carte par concept, et rien d’autre', () => {
   for (const concept of PROGRESSION_CONCEPTS) {
     test(`${concept} : une ligne en petit, celle de la vue — ni pastilles, ni pourquoi, ni comment : la fiche les dit (#11178)`, () => {
       const card = page().querySelector(`[data-concept-card="${concept}"]`);
-      const view = conceptView(concept, playing, NOW);
+      const view = conceptView(concept, playing, NOW, { hub: true });
       expect(card?.querySelectorAll('[data-chip]')).toHaveLength(0);
       expect(card?.querySelector('[data-concept-why], [data-concept-how]')).toBeNull();
       expect(card?.querySelector('[data-concept-line]')?.textContent ?? null).toBe(view.line?.text ?? null);
@@ -256,8 +256,22 @@ describe('la fiche d’un concept : même gabarit partout', () => {
     expect(fiche('level', playing).querySelector('#game-mint')).toBeNull();
   });
 
+  test('league placée : la carte de résumé mène à la Ligue, « Aller plus loin » ne la redit pas (#25400)', () => {
+    const page = fiche('league', playing);
+    expect(page.querySelectorAll('a[href="/me/progression/ligue"]')).toHaveLength(1);
+    expect(page.querySelector('[data-fiche-section="more"]')).toBeNull();
+  });
+
+  test('league non placée : « Aller plus loin » reste le chemin vers la Ligue', () => {
+    const game = playing.game;
+    const league = game?.league;
+    if (game === undefined || league === undefined) throw new Error('fixture sans ligue');
+    const unplaced: EngagementWithGame = { ...playing, game: { ...game, league: { ...league, current: null } } };
+    const more = fiche('league', unplaced).querySelector('[data-fiche-section="more"]');
+    expect([...(more?.querySelectorAll('a') ?? [])].map((link) => link.getAttribute('href'))).toEqual(['/me/progression/ligue']);
+  });
+
   for (const [concept, href] of [
-    ['league', '/me/progression/ligue'],
     ['season', '/me/progression/saison'],
     ['prestige', '/me/progression/prestige'],
     ['badges', '/me/progression/badges'],
@@ -293,8 +307,8 @@ describe('« Jeu masqué »', () => {
     const page = hub(playing);
     expect(page.querySelector('#game-hidden')).not.toBeNull();
     expect(cards(page)).toEqual([]);
-    expect(page.querySelectorAll('[data-progression-row]')).toHaveLength(0);
-    expect(page.querySelector('#game-hidden a[href="/me/progression/reglages"]')).not.toBeNull();
+    expect([...page.querySelectorAll('[data-progression-row]')].filter((row) => row.closest('#game-hidden') === null)).toHaveLength(0);
+    expect(page.querySelector('#game-hidden a[href="/me/progression/reglages"]')?.getAttribute('data-progression-row')).toBe('game-hidden-settings');
     expect(page.querySelector('#game-hidden [data-game-show]')).not.toBeNull();
   });
 
@@ -303,6 +317,7 @@ describe('« Jeu masqué »', () => {
     for (const concept of ['missions', 'badges', 'level'] as const) {
       const page = fiche(concept, playing);
       expect({ concept, fiche: page.querySelector('[data-concept-fiche]') !== null, card: page.querySelector('#game-hidden') !== null }).toEqual({ concept, fiche: false, card: true });
+      expect({ concept, unknown: page.querySelector('[data-fiche-unknown]') !== null }).toEqual({ concept, unknown: false });
     }
   });
 
@@ -366,7 +381,7 @@ describe('les deux phrases de la carte tiennent sur deux lignes à 320 px', () =
     test(`${language} : aucune phrase de carte ne dépasse ${SENTENCE_MAX_CHARS} caractères`, () => {
       inLanguage(language);
       for (const concept of PROGRESSION_CONCEPTS) {
-        const view = conceptView(concept, playing, NOW);
+        const view = conceptView(concept, playing, NOW, { hub: true });
         for (const sentence of [view.why, view.how]) {
           expect({ language, concept, sentence, fits: [...sentence].length <= SENTENCE_MAX_CHARS }).toEqual({ language, concept, sentence, fits: true });
         }
@@ -655,5 +670,49 @@ describe('la tête du Rêve sous le niveau 5', () => {
     expect(view.value).toContain('5');
     expect(view.valueId).toBe('missions_unlock_level');
     expect(view.gauge).toBeNull();
+  });
+});
+
+/**
+ * LA CARTE SAISON SUIT iOS (#25400, `ProgressionConceptModel.swift`) : en cours, la semaine sur le total ; sans saison
+ * en cours, la date d'ouverture du prochain voyage, ou son numéro s'il est déjà ouvert à l'horloge locale — et aucune
+ * ligne.
+ */
+describe('la carte Saison du sommaire', () => {
+  const game = playing.game;
+  if (game === undefined) throw new Error('fixture sans jeu');
+  const upcoming = { number: 2, themeKey: 'language:es', startDay: '2027-02-15', endDay: '2027-04-11' };
+  const without = (patch: Partial<NonNullable<EngagementWithGame['game']>>): EngagementWithGame => ({ ...playing, game: { ...game, season: null, ...patch } });
+
+  test('en cours : la semaine sur le total', () => {
+    expect(conceptView('season', playing, NOW, { hub: true }).line?.text).toBe(`Semaine ${playing.game?.season?.week ?? 0} / 8`);
+  });
+
+  test('à venir : la date d’ouverture, sans ligne', () => {
+    const shown = conceptView('season', without({ seasonUpcoming: upcoming }), NOW, { hub: true });
+    expect(shown.value).toContain('15');
+    expect(shown.value).not.toBe('Aucun en cours');
+    expect(shown.line).toBeNull();
+  });
+
+  test('déjà ouverte à l’horloge locale : son numéro, sans ligne', () => {
+    const shown = conceptView('season', without({ seasonUpcoming: upcoming }), new Date('2027-02-16T10:00:00'), { hub: true });
+    expect(shown.value).toBe('Voyage 2');
+    expect(shown.line).toBeNull();
+  });
+
+  test('rien de servi : « Aucun en cours », sans « Chemin gratuit »', () => {
+    const shown = conceptView('season', without({ seasonUpcoming: null }), NOW, { hub: true });
+    expect(shown.value).toBe('Aucun en cours');
+    expect(shown.line).toBeNull();
+  });
+});
+
+describe('la section des gestes a son titre, comme iOS (#25400)', () => {
+  test('« À toi de jouer » titre les gestes, et ?section=gestures y mène toujours', () => {
+    const gestures = fiche('missions', playing).querySelector('[data-fiche-section="gestures"]');
+    expect(gestures?.querySelector('h2')?.textContent).toBe('À toi de jouer');
+    expect(gestures?.getAttribute('aria-labelledby')).toBe(gestures?.querySelector('h2')?.id ?? 'absent');
+    expect(gestures?.className).toContain('scroll-mt-20');
   });
 });

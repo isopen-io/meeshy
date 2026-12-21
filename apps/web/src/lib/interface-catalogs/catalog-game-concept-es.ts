@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const es = {
   'game.progression.title': 'Mi Leyenda',
-  'game.concept.why_label': 'Para qué sirve',
   'game.concept.how_label': 'Cómo funciona',
   'game.fiche.what': '¿Qué es?',
   'game.fiche.where': 'Dónde estoy',
@@ -113,7 +112,8 @@ const es = {
   'game.concept.chip.chest.claimed': 'Ofrenda abierta',
   'game.concept.chip.can_mint': 'Puedes acuñar',
   'game.concept.chip.mint_covered': 'Basta para acuñar una Meesh',
-  'game.concept.chip.week': 'Semana {week}',
+  'game.concept.chip.week': 'Semana {week} / {total}',
+  'game.concept.section.act': 'Te toca',
   'game.concept.chip.no_elan': 'Sin impulso activo',
   'game.concept.chip.factor': 'Chispas ×{factor}',
   'game.concept.chip.seen_by': 'La ven: {who}',
@@ -263,7 +263,6 @@ const es = {
   'game.notebook.legacy_quarantine': 'Una antigua Crónica de este dispositivo no pertenece a ninguna cuenta conocida: no se muestra a nadie.',
   'game.notebook.legacy_delete': 'Eliminar la antigua Crónica',
   'game.notebook.device_only': 'Tus fotos viven en este dispositivo.',
-  'game.notebook.device_q': '¿Dónde viven mis fotos?',
   'game.notebook.intro': 'La Crónica guarda en foto los momentos en que tus ancestros se manifiestan.',
   'game.succes.intro': 'Una hazaña premia una primera vez o una gesta.',
   'game.defis.intro': 'Cada desafío es un escalón por alcanzar dentro de una familia de gestos.',
@@ -274,7 +273,6 @@ const es = {
   'game.constellation.next.other': '{count} fragmentos de estrella hasta la próxima estrella',
   'game.constellation.how': 'Diez fragmentos encienden una estrella y ofrecen un adorno de perfil, sin ventaja de juego.',
   'game.constellation.visibility': 'Tu cielo y sus adornos se muestran según el ajuste de tus trofeos.',
-  'game.concept.what_label': 'Qué es',
   'game.fiche.use': 'Cómo usarlo',
   'game.concept.fact.held': 'Tu luz',
   'game.concept.fact.convertible': 'Chispas',

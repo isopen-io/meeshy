@@ -242,6 +242,16 @@ const PROGRESSION = [
   // Les gestes COMPTÉS du barème (#8906) : une réaction, une pièce jointe.
   'heart',
   'paperclip',
+  // Les portes et les rangées « Aller plus loin » (#25400) : chaque rangée a son pictogramme, comme iOS.
+  'book',
+  'question',
+  'gear',
+  'list-numbers',
+  'flag-checkered',
+  'trophy',
+  'target',
+  'seal-check',
+  'arrow-circle-right',
 ];
 
 function extract(ids) {

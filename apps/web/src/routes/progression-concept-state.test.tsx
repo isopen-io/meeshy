@@ -92,12 +92,16 @@ describe('la carte : un nom, une valeur, une ligne — plus de phrase (#11178)',
 
 describe('la fiche : quatre questions, et l’état avant les données', () => {
   for (const concept of PROGRESSION_CONCEPTS) {
-    test(`${concept} : ce que c’est, à quoi ça sert, comment ça marche — puis comment s’en servir`, () => {
+    test(`${concept} : comme iOS, deux phrases nues (ce que c’est, à quoi ça sert), le comment derrière un (i) — puis comment s’en servir`, () => {
       const page = fiche(concept, jcnm);
       const what = page.querySelector('[data-fiche-section="what"]');
-      const labels = [...(what?.querySelectorAll('[data-fiche-question]') ?? [])].map((label) => label.textContent);
-      expect(labels).toEqual(['Ce que c’est', 'À quoi ça sert', 'Comment ça marche']);
       const view = conceptView(concept, jcnm, NOW);
+      expect(what?.querySelectorAll('[data-fiche-question]')).toHaveLength(0);
+      expect(plain(what?.querySelector('[data-fiche-what]')?.textContent)).toBe(plain(view.what));
+      expect(plain(what?.querySelector('[data-fiche-why]')?.textContent)).toBe(plain(view.why));
+      expect(what?.querySelector('[data-fiche-why]')?.className).toContain('font-bold');
+      const info = [...(what?.querySelectorAll('button') ?? [])].find((button) => button.getAttribute('aria-label') === 'Comment ça marche');
+      expect(info).not.toBeUndefined();
       expect(view.what.trim()).not.toBe('');
       expect(view.use.trim()).not.toBe('');
       expect(what?.textContent).toContain(view.what);

@@ -99,8 +99,11 @@ const sourcesOfTree = () =>
  * La console d'administration (#25402) passe ses gestes sur AdminButton, AdminCopyButton et AdminRetryButton : 644 et
  * 10 sur l’arbre fusionné avec dev.
  * Fusion de dev dans la passe du studio (#25401) : 642 et 10 remesurés sur l’arbre fusionné.
+ * La passe Jeu et progression (#25400) : les gestes du guide, de la Flamme, du carnet, de la Ligue, des réglages et
+ * des reprises passent au kit ou s'enfoncent à l'appui : 602 et 10 sur l'arbre fusionné avec dev (d8027f2697).
+ * La relecture de la console d'administration (#25402) : 594 et 10 sur l'arbre fusionné avec dev (feea4943370).
  */
-const PLAFOND = { mute: 634, durations: 10 } as const;
+const PLAFOND = { mute: 594, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

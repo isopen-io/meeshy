@@ -13,6 +13,7 @@ import { createPhotoAlerts } from '@/lib/game-photo/alerts';
 import type { PhotoEnv } from '@/lib/game-photo/env';
 import type { PhotoMoment } from '@/lib/game-photo/moments';
 import type { NotebookEntry } from '@/lib/game-photo/notebook';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { pathOf, routedTransport } from '@/test-support/routed-transport';
@@ -34,6 +35,7 @@ afterEach(unmountAll);
 
 const ALL_STEPS = ONBOARDING_STEP_KEYS.map((key) => `onboarding.${key}`);
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
 const by = (host: ParentNode, attribute: string) => host.querySelector<HTMLElement>(`[${attribute}]`);
 
 const view = (patch: Parameters<typeof gameBlockFixture>[0] = {}): EngagementWithGame => ({
@@ -109,6 +111,7 @@ describe('l’intégration, carte après carte', () => {
   test('« Passer » montre l’étape suivante', async () => {
     const r = await render(view({ guideSeen: [] }));
     await click(by(r.host, 'data-game-guide-dismiss'));
+    await afterExit();
     await settle();
     expect(r.host.querySelector('[data-game-guide="onboarding.first-points"]')).not.toBeNull();
   });
