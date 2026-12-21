@@ -18,11 +18,19 @@ const VIEWER_VIDEO = '[data-media-viewer] [data-viewer-page]:not([inert]) video'
 async function reachMessage(page, expect) {
   await page.waitForSelector('[data-message]');
   const scroller = page.locator('main#contenu');
+  /* Vers la rangée, jamais vers le haut du fil : remontée à `scrollTop = 0`, la rangée
+     présente au premier rendu (ancré en bas) quitte la fenêtre du virtualiseur. */
   for (let attempt = 1; attempt <= 40; attempt += 1) {
-    await scroller.evaluate((el) => {
-      el.scrollTop = 0;
-    });
-    if (await awaitCondition(page, (id) => document.querySelector(`[data-message="${id}"]`) !== null, VIDEO_MESSAGE_ID, { timeoutMs: 150 })) break;
+    const centred = await scroller.evaluate((el, id) => {
+      const row = document.querySelector(`[data-message="${id}"]`);
+      if (row !== null) {
+        row.scrollIntoView({ block: 'center' });
+        return true;
+      }
+      el.scrollTop = Math.max(0, el.scrollTop - el.clientHeight / 2);
+      return false;
+    }, VIDEO_MESSAGE_ID);
+    if (await awaitCondition(page, ({ id, wanted }) => wanted && document.querySelector(`[data-message="${id}"]`) !== null, { id: VIDEO_MESSAGE_ID, wanted: centred }, { timeoutMs: 150 })) break;
   }
   await requireRowSettled(page, VIDEO_MESSAGE_ID, expect);
   const row = page.locator(`[data-message="${VIDEO_MESSAGE_ID}"]`);
