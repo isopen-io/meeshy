@@ -230,7 +230,7 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
         }
         .padding(MeeshySpacing.sm)
         .background(shape.fill(tint.opacity(isChosen ? ShareRecipientTileLaw.chosenWash : 0)))
-        .meeshyGlass(in: shape, isInteractive: true)
+        .meeshyGlass(in: shape, tone: .theme, isInteractive: true)
         .overlay(
             shape.strokeBorder(tint.opacity(ShareRecipientTileLaw.borderOpacity(isChosen: isChosen)),
                                lineWidth: ShareRecipientTileLaw.borderWidth(isChosen: isChosen))

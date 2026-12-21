@@ -162,7 +162,8 @@ struct ParticipantProfileSheet: View {
                 label: presentationStyle == .cover
                     ? String(localized: "common.back", defaultValue: "Retour", bundle: .main)
                     : String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                size: .s36
+                size: .s36,
+                tone: .theme
             ) {
                 dismiss()
             }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.sdk.model.call.CallCaptureKind
+import me.meeshy.sdk.model.call.CallEndEmission
 import me.meeshy.sdk.model.call.CallEndedSignal
 import me.meeshy.sdk.model.call.CallErrorSignal
 import me.meeshy.sdk.model.call.CallEvent
@@ -20,12 +21,15 @@ import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
 import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
+import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
+import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
 import me.meeshy.sdk.model.call.CallQualityAlertPayload
 import me.meeshy.sdk.model.call.CallQualityReport
 import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
 import me.meeshy.sdk.model.call.CallTranslatedSegmentPayload
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallSignalMapper
+import me.meeshy.sdk.model.call.DeclinedCallMemory
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
 import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.session.AccountFence
@@ -75,6 +79,15 @@ class CallSignalManager internal constructor(
     constructor(socketManager: SocketManager, social: CallSocialSignalManager) : this(socketManager, social, { null })
 
     private fun arrivalTicket(): AccountTicket? = runCatching(ticket).getOrNull()
+
+    /** Les appels refusés : une relecture `call:check-active` d'un d'entre eux ne resonne pas (#25299). */
+    private val declined = DeclinedCallMemory()
+
+    /**
+     * Retient un refus au moment où l'utilisateur le prononce — même socket FROIDE, où le `call:end` part plus tard :
+     * la relecture des appels en cours arrive avant lui.
+     */
+    fun noteDeclined(callId: String) = declined.remember(callId)
 
     private val _events = SocketInboundRoute.subject<CallEvent>()
     val events: SharedFlow<CallEvent> = _events.exposed()
@@ -156,6 +169,18 @@ class CallSignalManager internal constructor(
 
     private val _participantLeft = SocketInboundRoute.subject<CallParticipantLeftPayload>()
     val participantLeft: SharedFlow<CallParticipantLeftPayload> = _participantLeft.exposed()
+
+    /**
+     * #25359 — another participant lost their network and is trying to come back (`call:peer-reconnecting`, relayed
+     * since #24471). Inert to the FSM-facing [events]. A gateway older than #24471 never emits it: nothing changes.
+     * Hot, no replay.
+     */
+    private val _peerReconnecting = SocketInboundRoute.subject<CallPeerReconnectingPayload>()
+    val peerReconnecting: SharedFlow<CallPeerReconnectingPayload> = _peerReconnecting.exposed()
+
+    /** #25359 — the end of [peerReconnecting] (`call:peer-reconnected`): the peer is back. Hot, no replay. */
+    private val _peerReconnected = SocketInboundRoute.subject<CallPeerReconnectedPayload>()
+    val peerReconnected: SharedFlow<CallPeerReconnectedPayload> = _peerReconnected.exposed()
 
     /**
      * The gateway flagging the REMOTE peer's sustained bad network
@@ -310,11 +335,13 @@ class CallSignalManager internal constructor(
      * refus explicite — sans lui, le serveur résout tout end pré-décroché en
      * `missed` et le journal de l'appelant ment (« manqué » pour un refus).
      */
-    fun emitEnd(callId: String, reason: String? = null) =
+    fun emitEnd(callId: String, reason: String? = null) {
+        if (reason == CallEndEmission.REJECTED) noteDeclined(callId)
         socketManager.emit(
             SocketEventNames.CALL_END,
             JSONObject().put("callId", callId).apply { reason?.let { put("reason", it) } },
         )
+    }
 
     /** `true` quand la socket est ouverte : sinon un emit est jeté et la fin d'appel doit être différée. */
     val isSocketConnected: Boolean get() = socketManager.isConnected
@@ -323,11 +350,13 @@ class CallSignalManager internal constructor(
      * Comme [emitEnd], avec l'accusé de la passerelle : [onResult] reçoit `true` quand elle a pris la fin en compte,
      * `false` sur un refus, une session finie ou un accusé absent. Sert à la réconciliation des fins différées.
      */
-    fun emitEndAcked(callId: String, reason: String? = null, onResult: (Boolean) -> Unit) =
+    fun emitEndAcked(callId: String, reason: String? = null, onResult: (Boolean) -> Unit) {
+        if (reason == CallEndEmission.REJECTED) noteDeclined(callId)
         socketManager.emit(
             SocketEventNames.CALL_END,
             JSONObject().put("callId", callId).apply { reason?.let { put("reason", it) } },
         ) { args -> onResult((args.firstOrNull() as? JSONObject)?.optBoolean("success", false) == true) }
+    }
 
     /** Signal the peer that the local microphone was muted/unmuted. */
     fun emitToggleAudio(callId: String, enabled: Boolean) {
@@ -556,7 +585,7 @@ class CallSignalManager internal constructor(
         }
         CallSignalMapper.map(event, raw)?.let(_events::emitArrived)
         if (event == INITIATED_EVENT) {
-            CallSignalMapper.incomingOffer(raw)?.let(_incomingOffers::emitArrived)
+            CallSignalMapper.incomingOffer(raw)?.takeUnless(declined::silences)?.let(_incomingOffers::emitArrived)
         }
         if (event == SIGNAL_EVENT) {
             CallSignalMapper.signalEnvelope(raw)?.let(_incomingSignals::emitArrived)
@@ -569,6 +598,12 @@ class CallSignalManager internal constructor(
         }
         if (event == PARTICIPANT_LEFT_EVENT) {
             CallSignalMapper.participantLeft(raw)?.let(_participantLeft::emitArrived)
+        }
+        if (event == PEER_RECONNECTING_EVENT) {
+            CallSignalMapper.peerReconnecting(raw)?.let(_peerReconnecting::emitArrived)
+        }
+        if (event == PEER_RECONNECTED_EVENT) {
+            CallSignalMapper.peerReconnected(raw)?.let(_peerReconnected::emitArrived)
         }
         if (event == QUALITY_ALERT_EVENT) {
             CallSignalMapper.qualityAlert(raw)?.let(_qualityAlerts::emitArrived)
@@ -626,6 +661,10 @@ class CallSignalManager internal constructor(
         /** A participant left the room without ending the call (group calls). */
         const val PARTICIPANT_LEFT_EVENT = SocketEventNames.CALL_PARTICIPANT_LEFT
 
+        /** #25359 — another participant lost their network and comes back / is back (server-stamped identity). */
+        const val PEER_RECONNECTING_EVENT = SocketEventNames.CALL_PEER_RECONNECTING
+        const val PEER_RECONNECTED_EVENT = SocketEventNames.CALL_PEER_RECONNECTED
+
         const val PARTICIPANT_JOINED_EVENT = SocketEventNames.CALL_PARTICIPANT_JOINED
 
         /** The gateway flagging the REMOTE peer's sustained bad network. */
@@ -661,6 +700,8 @@ class CallSignalManager internal constructor(
             SIGNAL_EVENT,
             ICE_SERVERS_REFRESHED_EVENT,
             PARTICIPANT_LEFT_EVENT,
+            PEER_RECONNECTING_EVENT,
+            PEER_RECONNECTED_EVENT,
             QUALITY_ALERT_EVENT,
             SCREEN_CAPTURE_ALERT_EVENT,
             TRANSLATED_SEGMENT_EVENT,

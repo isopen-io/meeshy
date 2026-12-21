@@ -106,6 +106,7 @@ struct GalleryVideoPage: View, Equatable {
     /// Le moteur n'a monté aucun lecteur pour cette page : l'état se dessine.
     @State private var loadFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var availability: VideoAvailability {
         if downloader.isDownloading {
@@ -447,7 +448,10 @@ struct GalleryVideoPage: View, Equatable {
             intent: isActive ? .userOpened : .ambientPrewarm
         )
         guard !Task.isCancelled, let resolved else { return }
-        withAnimation(.easeIn(duration: 0.15)) { poster = resolved }
+        meeshyWithMotion(.rise, reduceMotion: MeeshyMotion.shouldReduce(system: reduceMotion,
+                                                                         userForced: forcedReduceMotion)) {
+            poster = resolved
+        }
     }
 
     @ViewBuilder
@@ -465,8 +469,10 @@ struct GalleryVideoPage: View, Equatable {
         } label: {
             buttonContent
                 .frame(width: 64, height: 64)
-                .adaptiveGlassProminent(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.intense))
+                .meeshyGlass(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.intense),
+                             isInteractive: true)
         }
+        .buttonStyle(MeeshyGlassPressStyle())
         .disabled({
             if case .downloading = availability { return !isReadyForAutoplay }
             return false
@@ -510,18 +516,10 @@ struct GalleryVideoPage: View, Equatable {
                 }
             }
         case .downloading(let progress):
-            if progress > 0 {
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 32, height: 32)
-                    .animation(.linear(duration: 0.2), value: progress)
-            } else {
-                ProgressView()
-                    .tint(.white)
-                    .scaleEffect(0.9)
-            }
+            // L'anneau du kit : déterminé dès qu'un octet est arrivé, balayage
+            // avant. Muet pour VoiceOver — le bouton parent dit l'état.
+            MeeshyProgressRing(progress: progress > 0 ? progress : nil, label: nil,
+                               diameter: 32, showsPercent: false)
         }
     }
 }

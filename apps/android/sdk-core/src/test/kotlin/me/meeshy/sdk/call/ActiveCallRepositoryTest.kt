@@ -62,4 +62,20 @@ class ActiveCallRepositoryTest {
 
         assertThat(repository.activeCallFor("conv-1")).isNull()
     }
+
+    @Test
+    fun `ownActiveCall returns the user's own live call across conversations`() = runTest {
+        coEvery { api.activeCall() } returns ApiResponse(success = true, data = session("call-9"))
+
+        assertThat(repository.ownActiveCall()?.id).isEqualTo("call-9")
+    }
+
+    @Test
+    fun `ownActiveCall degrades to null on 404, failure or success false`() = runTest {
+        coEvery { api.activeCall() } throws RuntimeException("404 NO_ACTIVE_CALL")
+        assertThat(repository.ownActiveCall()).isNull()
+
+        coEvery { api.activeCall() } returns ApiResponse(success = false, data = session())
+        assertThat(repository.ownActiveCall()).isNull()
+    }
 }

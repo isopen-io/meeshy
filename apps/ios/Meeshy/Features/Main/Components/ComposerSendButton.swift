@@ -134,7 +134,7 @@ struct ComposerTrailingActions: View {
             ComposerHoldButton(label: String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main),
                                holdName: onLiveStickers == nil ? Self.largeEmojisName : ComposerSuggestedStickerButton.liveStickersActionName,
                                onTap: onEmojiRail, onHold: onLiveStickers ?? onOpenSticker) {
-                ComposerGlassDoorGlyph(symbol: ComposerDrawerTab.stickers.systemImage, tint: tint)
+                ComposerStickerDisc(symbol: ComposerDrawerTab.stickers.systemImage, tint: tint)
             }
             .meeshyPopTransition()
         }
@@ -152,5 +152,23 @@ struct ComposerTrailingActions: View {
 
     private static var largeEmojisName: String {
         String(localized: "composer.emoji.large", defaultValue: "Ouvrir les emojis en grand", bundle: .main)
+    }
+}
+
+/// **Le sticker, bouton rond de verre** (#25386) : le pendant de (+) à droite du champ. Au repos il flotte seul,
+/// au focus il se pose sur la plaque ; sa cible reste de 44 pt.
+struct ComposerStickerDisc: View {
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.callout.weight(ComposerGlassDoors.glyphWeight))
+            .foregroundStyle(tint)
+            .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
+            .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
+            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+            .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
     }
 }

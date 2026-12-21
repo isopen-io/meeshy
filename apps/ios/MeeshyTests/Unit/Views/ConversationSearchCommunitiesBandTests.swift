@@ -157,9 +157,46 @@ final class ConversationSearchCommunitiesBandTests: XCTestCase {
         )
         XCTAssertFalse(code.contains(".ultraThinMaterial"), "le verre de la barre et du panneau vient de .meeshyGlass")
         XCTAssertFalse(code.contains(".spring("), "le mouvement vient des jetons de MeeshyMotion")
-        XCTAssertTrue(code.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus"))
-        XCTAssertTrue(code.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl"))
+        XCTAssertTrue(code.contains("RoundedRectangle(cornerRadius: MeeshyRadius.xxl"))
         XCTAssertTrue(code.contains("MeeshyMotion.shouldReduce(system:"))
+    }
+
+    // MARK: - #25385 — la recherche se fait petite au repos, et porte ses communautés dans son verre
+
+    func test_plate_atRest_isAtMostHalfTheWidth() {
+        for available in [320, 358, 398, 700] as [CGFloat] {
+            XCTAssertLessThanOrEqual(ConversationSearchRestLaw.plateWidth(available: available, expanded: false), available / 2)
+        }
+    }
+
+    func test_plate_expanded_takesTheWholeWidth() {
+        XCTAssertEqual(ConversationSearchRestLaw.plateWidth(available: 358, expanded: true), .infinity)
+    }
+
+    func test_plate_unmeasured_neverCollapses() {
+        XCTAssertEqual(ConversationSearchRestLaw.plateWidth(available: 0, expanded: false), .infinity)
+    }
+
+    func test_plate_growsOnlyWithTheFocus_orWhileAQueryFilters() {
+        XCTAssertFalse(ConversationSearchRestLaw.isExpanded(focused: false, queryIsEmpty: true), "au repos, petite")
+        XCTAssertTrue(ConversationSearchRestLaw.isExpanded(focused: true, queryIsEmpty: true), "au focus, grande")
+        XCTAssertTrue(ConversationSearchRestLaw.isExpanded(focused: false, queryIsEmpty: false), "une requête reste lisible")
+    }
+
+    /// Le panneau des communautés vit DANS le verre du champ : une seule plaque, qui se change de l'une à l'autre.
+    func test_communitiesPanel_livesInsideTheSearchGlass() throws {
+        let code = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+BottomBar.swift")
+        )
+        let start = try XCTUnwrap(code.range(of: "struct ConversationListBottomBar"))
+        let end = try XCTUnwrap(code.range(of: "nonisolated enum ConversationSearchBarGlyphs"))
+        let bar = String(code[start.upperBound..<end.lowerBound])
+        XCTAssertEqual(bar.components(separatedBy: ".meeshyGlass(").count - 1, 1, "un seul verre pour le champ et ses communautés")
+        let plate = try XCTUnwrap(bar.components(separatedBy: "private var searchPlate: some View {").dropFirst().first)
+        let glass = try XCTUnwrap(plate.components(separatedBy: ".meeshyGlass(").first)
+        XCTAssertTrue(glass.contains("searchPanel") && glass.contains("themedSearchBar"), "le panneau et le champ sont dans la plaque")
+        XCTAssertTrue(bar.contains("ConversationSearchRestLaw.plateWidth(available: availableWidth, expanded: isExpanded)"))
+        XCTAssertTrue(bar.contains(".meeshyMotion(.morph, value: isExpanded)"))
     }
 
     func test_globalSearch_leavesTheRestingBar_forTheFocusPanel() throws {

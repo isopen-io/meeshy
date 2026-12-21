@@ -139,7 +139,7 @@ struct OurCircleSheet: View {
                 .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            MeeshyGlassButton(systemImage: "xmark", label: OurCircleCopy.close, action: { dismiss() })
+            MeeshyGlassButton(systemImage: "xmark", label: OurCircleCopy.close, tone: .theme, action: { dismiss() })
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)

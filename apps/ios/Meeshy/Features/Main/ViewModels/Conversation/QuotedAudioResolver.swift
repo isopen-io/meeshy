@@ -23,7 +23,9 @@ enum QuotedAudioResolver {
             durationMs: attachment.duration ?? 0,
             senderName: quoted.senderName ?? reference.authorName,
             senderAvatarURL: quoted.senderAvatarURL ?? reference.authorAvatarUrl,
-            receivedAt: quoted.createdAt
+            receivedAt: quoted.createdAt,
+            audioKind: attachment.audioKind,
+            fileName: attachment.originalName
         )
     }
 
@@ -47,7 +49,8 @@ enum QuotedAudioResolver {
             durationMs: attachment.duration ?? 0,
             senderName: reference.authorName,
             senderAvatarURL: reference.authorAvatarUrl,
-            receivedAt: Date()
+            receivedAt: Date(),
+            audioKind: reference.quotedAudioKind
         )
     }
 }
