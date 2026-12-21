@@ -1,9 +1,12 @@
+import type { CSSProperties } from 'react';
+
 import { Avatar } from '@/components/avatar';
 import { Glyph } from '@/components/glyph';
 import type { DeviceAccount } from '@/lib/api/accounts';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 
 /**
@@ -99,6 +102,7 @@ export function DeviceAccountList({
 
 function ForgetMenu({ label, username, onForget }: { readonly label: string; readonly username: string; readonly onForget: () => void }) {
   const { open, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({ itemCount: 1 });
+  const presence = useLayerPresence(open ? true : null);
   return (
     <span className="relative shrink-0">
       <button
@@ -114,14 +118,19 @@ function ForgetMenu({ label, username, onForget }: { readonly label: string; rea
       >
         <Glyph name="dotsThreeVertical" size={18} />
       </button>
-      {open ? (
+      {presence.value === null ? null : (
         <div
           ref={menuRef}
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
           className="absolute end-0 top-full z-30 overflow-hidden rounded-card py-1 shadow-cast"
-          style={{ minWidth: 220, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' }}
+          {...layerMotion(presence.leaving, {
+            '--layer-shift': '0 -4px',
+            minWidth: 220,
+            backgroundColor: 'var(--color-ios-card)',
+            border: '1px solid var(--color-edge)',
+          } as CSSProperties)}
         >
           <button
             ref={(element) => {
@@ -134,13 +143,13 @@ function ForgetMenu({ label, username, onForget }: { readonly label: string; rea
               closeAndFocusButton();
               onForget();
             }}
-            className="flex w-full items-center px-4 text-start text-body"
+            className="btn-press-fade flex w-full items-center px-4 text-start text-body"
             style={{ minHeight: 44, color: 'var(--ios-error)' }}
           >
             {label}
           </button>
         </div>
-      ) : null}
+      )}
     </span>
   );
 }

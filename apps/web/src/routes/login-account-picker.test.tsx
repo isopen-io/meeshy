@@ -108,8 +108,11 @@ describe('/login avec des comptes sur l’appareil — la liste remplace le form
     expect(more?.getAttribute('aria-label')).toBe('Retirer Bob de cet appareil');
     expect(more?.style.width).toBe('44px');
     click(more);
+    const menu = el.querySelector<HTMLElement>('[role="menu"]');
+    expect(menu?.hasAttribute('data-layer-motion')).toBe(true);
     const item = el.querySelector<HTMLButtonElement>('[role="menu"] [role="menuitem"]');
     expect(item?.textContent).toBe('Retirer Bob de cet appareil');
+    expect(item?.className).toContain('btn-press-fade');
     click(item);
     expect(accounts.vault.list()).toEqual([]);
     expect(el.querySelector('#login-username')).not.toBeNull();
