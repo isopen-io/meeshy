@@ -79,7 +79,7 @@ const overlay = (extra: Record<string, unknown> = {}) => ({
   payload: { postMediaId: 'img', mediaType: 'image', aspectRatio: 1, ...extra },
 });
 
-const overlayMedia = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-scene-object-id="overlay"] > span > img, [data-scene-object-id="overlay"] > span > video');
+const overlayMedia = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-scene-object-id="overlay"] > [data-scene-object-body] > span > img, [data-scene-object-id="overlay"] > [data-scene-object-body] > span > video');
 const overlayLayers = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('[data-scene-object-id="overlay"] [data-media-adjustment-layer]')];
 
 const fondImage = (el: HTMLElement) => [...el.querySelectorAll<HTMLImageElement>('img')].find((img) => img.getAttribute('src') === 'fond.png');
@@ -153,7 +153,7 @@ describe('ScenePlayer — les réglages par objet', () => {
  * part gardée, et les réglages se peignent sur cette part, dans ce cadre.
  */
 describe('ScenePlayer — le recadrage d’une image posée', () => {
-  const overlayBox = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-scene-object-id="overlay"] > span');
+  const overlayBox = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-scene-object-id="overlay"] > [data-scene-object-body] > span');
 
   test('une photo 4:3 recadrée en 3:4 pose un cadre 3:4, et garde ses réglages sur la part gardée', () => {
     const crop = centeredMediaCrop(3 / 4, 4 / 3);

@@ -94,10 +94,10 @@ const sourcesOfTree = () =>
  * fusionné avec dev (e26b0922df).
  * L'entrée iso iOS (#25365) : onze gestes des portes d'accès s'enfoncent à l'appui, deux retours doublés partent :
  * 702 et 11 sur l'arbre fusionné avec dev. Sa relecture fait répondre au doigt la ligne du menu ⋯ d'un compte : 701 et 11.
- * La passe Jeu et progression (#25400) : les gestes du guide, de la Flamme, du carnet et de la Ligue s'enfoncent à
- * l'appui ou passent au kit : 668 et 11 sur l'arbre fusionné avec dev (e80eb35ddf).
+ * Le studio de story (#25401) : ses disques passent au kit et ses gestes s'enfoncent à l'appui (`btn-press`) : 674 et
+ * 10 sur l’arbre fusionné avec dev (le volet du flash ne déclare plus de durée littérale).
  */
-const PLAFOND = { mute: 668, durations: 11 } as const;
+const PLAFOND = { mute: 674, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

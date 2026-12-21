@@ -94,7 +94,7 @@ export function SceneObjectMedia({
   // le cadre vide ne peint pas une boîte grise (T-E3), mais la POSE et
   // l'horloge de l'objet restent posées si un keyframe le concerne encore.
   return (
-    <SceneObjectFrame object={object} kind="media" clock={clock} className="[&>*]:pointer-events-none">
+    <SceneObjectFrame object={object} kind="media" clock={clock} className="[&>*>*]:pointer-events-none">
       <span className="relative block" style={boxStyle}>
         <MediaGlowFilter id={glowId} glow={adjustments.glow} aspect={size.width / size.height} />
         {isVideo ? (

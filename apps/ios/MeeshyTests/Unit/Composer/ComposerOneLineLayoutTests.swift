@@ -411,24 +411,38 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         }
     }
 
-    func test_plateWidth_atRest_theFieldTakesAtMostHalfTheWidth() {
-        for available in [320, 375, 390, 430, 744] as [CGFloat] {
-            let field = Rest.plateWidth(available: available, atRest: true) - Rest.sideControls
-            XCTAssertLessThanOrEqual(field / available, 0.5, "\(available)")
-            XCTAssertGreaterThan(field, 0)
+    /// #25491 : au repos, (+) et le sticker vont aux bords ; le champ se resserre au centre de la place entre eux.
+    func test_fieldWidth_atRest_theFieldNarrowsInsideItsSlot() {
+        for slot in [220, 270, 300, 600] as [CGFloat] {
+            let field = Rest.fieldWidth(slot: slot, atRest: true)
+            XCTAssertLessThan(field, slot, "\(slot)")
+            XCTAssertGreaterThanOrEqual(field, slot / 2, "\(slot)")
         }
     }
 
-    func test_plateWidth_focused_takesTheWholeWidth() {
-        XCTAssertEqual(Rest.plateWidth(available: 390, atRest: false), .infinity)
+    func test_fieldWidth_focused_takesTheWholeSlot() {
+        XCTAssertEqual(Rest.fieldWidth(slot: 270, atRest: false), .infinity)
     }
 
-    func test_plateWidth_unmeasured_neverCollapses() {
-        XCTAssertEqual(Rest.plateWidth(available: 0, atRest: true), .infinity)
+    func test_fieldWidth_unmeasured_neverCollapses() {
+        XCTAssertEqual(Rest.fieldWidth(slot: 0, atRest: true), .infinity)
     }
 
-    func test_plateWidth_neverExceedsTheOfferedWidth() {
-        XCTAssertLessThanOrEqual(Rest.plateWidth(available: 100, atRest: true), 100)
+    /// La rangée ne se resserre plus : c'est le champ qui le fait, et (+) s'écarte de lui (#25491).
+    func test_bar_keepsPlusAndStickerAtTheEdges_andSpacesPlusFromTheField() throws {
+        let layout = try source("UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains(".modifier(ComposerRestField(atRest: restsCompact))"))
+        XCTAssertTrue(layout.contains(".padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing)"))
+        XCTAssertGreaterThanOrEqual(ComposerBarMetrics.addFieldGap, 12)
+        let plate = try source("ComposerRestPlate.swift")
+        XCTAssertFalse(plate.contains("plateWidth"), "la plaque ne resserre plus (+) et le sticker vers le centre")
+    }
+
+    /// #25491 : le sticker suggéré joue son film quand il est animé (la vue le fige sous Réduire les animations).
+    func test_suggestedSticker_playsItsAnimation() throws {
+        let sticker = try source("ComposerSuggestedStickerButton.swift")
+        XCTAssertTrue(sticker.contains("animates: true"))
+        XCTAssertFalse(sticker.contains("animates: false"))
     }
 
     /// La barre lit la loi : la plaque s'efface au repos, et le sticker est un bouton rond de verre comme (+).
