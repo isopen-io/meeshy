@@ -95,6 +95,16 @@ final class ImagerWandPlacementTests: XCTestCase {
         XCTAssertTrue(card.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }
 
+    /// #25461 (reels-15) — le rail du lecteur suit l'ordre des cartes du fil :
+    /// J'aime, Commenter, Repartager, Enregistrer, Envoyer, Imager.
+    func test_reelPlayerRail_followsTheCardOrder_saveAfterRepost() throws {
+        let rail = try source("Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift")
+        let marks = ["\"reels.action.like\"", "\"reels.action.comment\"", "\"feed.post.repost\"",
+                     "\"reels.action.bookmark\"", "\"reels.action.send\"", "systemImage: FullscreenChromeSymbol.imager"]
+        let positions = try marks.map { try XCTUnwrap(rail.range(of: $0), $0).lowerBound }
+        XCTAssertEqual(positions, positions.sorted(), "ordre du rail : J'aime, Commenter, Repartager, Enregistrer, Envoyer, Imager")
+    }
+
     func test_postDetailRow_endsWithTheWand_underTheSameLaw() throws {
         let detail = try source("Meeshy/Features/Main/Views/PostDetailView.swift")
             + source("Meeshy/Features/Main/Views/PostDetailView+Actions.swift")

@@ -39,13 +39,14 @@ struct ReelActionRail: View {
     @State private var showsReactionPalette = false
     @State private var showRepostOptions = false
     @State private var stripRoom: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         FullscreenActionRail {
             let isLiked = viewModel.isLiked(reel.id)
             ReelRailAction(
                 systemImage: isLiked ? FullscreenChromeSymbol.likeActive : FullscreenChromeSymbol.like,
-                outline: FullscreenChromeSymbol.like,
                 label: String(localized: "reels.action.like", defaultValue: "J'aime", bundle: .main),
                 count: viewModel.likeCount(reel),
                 isActive: isLiked,
@@ -68,18 +69,6 @@ struct ReelActionRail: View {
                 label: String(localized: "reels.action.comment", defaultValue: "Commenter", bundle: .main),
                 count: viewModel.commentCount(reel),
                 action: onComment
-            )
-
-            let isBookmarked = viewModel.isBookmarked(reel.id)
-            ReelRailAction(
-                systemImage: isBookmarked ? "bookmark.fill" : "bookmark",
-                outline: "bookmark",
-                label: String(localized: "reels.action.bookmark", defaultValue: "Enregistrer", bundle: .main),
-                count: viewModel.bookmarkCount(reel),
-                isActive: isBookmarked,
-                activeTint: MeeshyColors.warning,
-                accentHex: reel.authorColor,
-                action: { viewModel.toggleBookmark(reel) }
             )
 
             spreadActions
@@ -112,19 +101,20 @@ struct ReelActionRail: View {
                 .transition(.scale(scale: 0.85, anchor: .trailing).combined(with: .opacity))
             }
         }
+        // APRÈS l'overlay : posée dans sa fermeture, l'animation n'y verrait
+        // pas l'insertion de la rangée — seulement ce qui change dedans.
+        .meeshyMotion(.rise, value: showsReactionPalette)
     }
 
-    /// Ce qui fait CIRCULER le réel : le republier, l'envoyer dans Meeshy.
+    /// Après J'aime et Commenter, l'ordre des cartes du fil (`FeedPostActionsBar`,
+    /// `ReelFeedCard`) : Repartager, Enregistrer, Envoyer, Imager.
     @ViewBuilder
     private var spreadActions: some View {
-        // Icône principale : Republier (Partager reste disponible dans le
-        // menu « … », parité avec `ReelFeedCard.actionsRow`). Repost
-        // append-only (pas d'un-repost) — `participated` reste vrai une
-        // fois posé, comme le feed.
+        // Repost append-only (pas d'un-repost) — `participated` reste vrai
+        // une fois posé, comme le feed.
         let isReposted = viewModel.isReposted(reel.id)
         ReelRailAction(
             systemImage: FullscreenChromeSymbol.repost,
-            outline: FullscreenChromeSymbol.repost,
             label: String(localized: "feed.post.repost", defaultValue: "Repartager", bundle: .main),
             count: viewModel.repostCount(reel),
             isActive: isReposted,
@@ -137,6 +127,17 @@ struct ReelActionRail: View {
             onRepost: { viewModel.repost(reel) },
             onQuote: onQuote
         ))
+
+        let isBookmarked = viewModel.isBookmarked(reel.id)
+        ReelRailAction(
+            systemImage: isBookmarked ? "bookmark.fill" : "bookmark",
+            label: String(localized: "reels.action.bookmark", defaultValue: "Enregistrer", bundle: .main),
+            count: viewModel.bookmarkCount(reel),
+            isActive: isBookmarked,
+            activeTint: MeeshyColors.warning,
+            accentHex: reel.authorColor,
+            action: { viewModel.toggleBookmark(reel) }
+        )
 
         ReelRailAction(
             systemImage: "paperplane.fill",
@@ -155,7 +156,7 @@ struct ReelActionRail: View {
     }
 
     private func closeReactionPalette() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+        meeshyWithMotion(.rise, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
             showsReactionPalette = false
         }
     }
@@ -273,12 +274,10 @@ struct ReelMoreOptionsMenu: View {
 
 /// La cellule du rail : l'atome flottant du plein écran, plus ce que le réel ajoute —
 /// le compteur, le schéma que la luminance du réel SOUS LE GLYPHE commande
-/// (#6693, #6704) et le contour de participation dans la couleur de l'auteur.
+/// (#6693, #6704) et, sur un geste déjà fait, le contour et le halo de l'atome
+/// (`outlineTint`) dans la couleur de l'auteur.
 private struct ReelRailAction: View {
     let systemImage: String
-    /// Outline variant overlaid in the accent colour when `isActive` — an
-    /// accent BORDER on the glyph (not a circle). Nil = no participation border.
-    var outline: String? = nil
     let label: String
     var count: Int = 0
     var isActive: Bool = false
@@ -286,6 +285,7 @@ private struct ReelRailAction: View {
     /// glyphe prend la teinte que la part du réel SOUS LUI commande (#6693, #6704). Il
     /// était blanc d'office, et la recette l'a mesuré à 2,00:1 sur une mire cyan.
     var activeTint: Color? = nil
+    /// La couleur de l'auteur : le contour d'un geste fait. Vide = aucun contour.
     var accentHex: String = ""
     let action: () -> Void
 
@@ -300,32 +300,10 @@ private struct ReelRailAction: View {
             accessibilityValue: count > 0 ? LocalizedNumber.exact(count) : nil,
             isActive: isActive,
             activeTint: activeTint,
+            outlineTint: isActive && !accentHex.isEmpty ? Color(hex: accentHex) : nil,
             action: action
         )
-        .overlay { participationOutline }
         .mediaChromeGlyph()
-    }
-
-    @ViewBuilder
-    private var participationOutline: some View {
-        if isActive, let outline {
-            VStack(spacing: MeeshySpacing.xxs) {
-                // Glyphe de la cellule flottante (56 pt de large, doctrine 86i) : même
-                // taille figée que celui de l'atome, pour que le contour le recouvre.
-                Image(systemName: outline)
-                    .font(.system(size: FullscreenChromeMetrics.floatingGlyphSize, weight: .semibold))
-                    .foregroundStyle(Color(hex: accentHex))
-                Text(caption)
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .hidden()
-            }
-            .frame(width: FullscreenChromeMetrics.floatingCellWidth)
-            .frame(minHeight: FullscreenChromeMetrics.tapTarget)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
     }
 }
 
