@@ -11,9 +11,9 @@
  */
 const f = {
   'admin.conversation.subtitle': 'Le contenu des messages ne se lit que sous motif écrit, depuis la fiche.',
+  'admin.conversation.list.readQuestion': 'Peut-on lire les messages ?',
   'admin.conversation.search': 'Rechercher par titre ou identifiant',
   'admin.conversation.list.caption': 'Liste des conversations',
-  'admin.conversation.list.count': '{count} conversation(s)',
   'admin.conversation.list.empty': 'Aucune conversation',
   'admin.conversation.list.filteredEmpty': 'Aucune conversation pour ces filtres',
   'admin.conversation.list.onCommunity': 'Conversations d’une seule communauté : retirez le filtre pour revoir toutes les conversations.',
@@ -43,9 +43,6 @@ const f = {
   'admin.conversation.stat.members': 'Membres actifs',
   'admin.conversation.stat.messages': 'Messages',
   'admin.conversation.stat.shareLinks': 'Liens de partage',
-  'admin.conversation.stat.agent': 'Agent',
-  'admin.conversation.stat.agent.on': 'Actif',
-  'admin.conversation.stat.agent.off': 'Inactif',
   'admin.conversation.badge.agent': 'Agent actif',
 
   'admin.conversation.meta.type': 'Type',
@@ -90,7 +87,6 @@ const f = {
   'admin.conversation.members.state.active': 'Actif',
   'admin.conversation.members.state.left': 'A quitté la conversation',
   'admin.conversation.members.roleOf': 'Rôle de {name}',
-  'admin.conversation.members.remove': 'Retirer',
   'admin.conversation.members.removeOf': 'Retirer {name} de la conversation',
   'admin.conversation.members.creatorProtected': 'Protégé : le créateur ne peut être ni rétrogradé ni retiré',
   'admin.conversation.members.creatorRefused': 'Le créateur de la conversation est protégé : il ne peut être ni rétrogradé ni retiré.',
@@ -233,7 +229,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Sujets',
   'admin.agentPanel.card.topics.hint': 'Les thèmes que l’agent peut lancer, leurs motifs et leurs consignes.',
   'admin.agentPanel.card.reset': 'Remises à zéro',
-  'admin.agentPanel.card.reset.hint': 'Effacer ce que l’agent a appris d’une conversation, d’un membre ou de toute la plateforme.',
 
   'admin.agentPanel.activity.search': 'Rechercher une conversation',
   'admin.agentPanel.activity.empty': 'Aucune réponse récente de l’agent',

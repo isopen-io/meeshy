@@ -3,7 +3,9 @@ import { useState } from 'react';
 
 import { parseLens } from '@meeshy/shared/types/lens-format';
 
-import { AdminSkeleton } from '@/components/admin/states';
+import { AdminInfoAlone } from '@/components/admin/admin-glyph';
+import { AdminButton } from '@/components/admin/button';
+import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import {
@@ -20,6 +22,7 @@ import {
 } from '@/lib/api/lens-packs';
 import type { AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { lensModerationText } from '@/lib/lens-packs/moderation-texts';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { lensReviewRefusalOf, reviewOfApproval, type ApprovalForm, type LensReviewRefusal } from '@/lib/lens-packs/review-form';
 
 /**
@@ -40,10 +43,11 @@ const INK2 = 'var(--color-ios-ink-2)';
 
 type Outcome = {
   readonly slug: string;
-  readonly done?: 'approved' | 'rejected' | 'withdrawn' | 'restored';
   readonly refusal?: LensReviewRefusal | 'invalid';
   readonly restoring?: true;
 };
+
+type Announce = (message: string, tone?: AnnouncementTone) => void;
 
 function DocumentSummary({ language, deps, slug }: { readonly language: AdminLanguage; readonly deps: ConversationsDeps; readonly slug: string }) {
   const query = useQuery({
@@ -90,7 +94,7 @@ function PendingRow({
   readonly language: AdminLanguage;
   readonly deps: ConversationsDeps;
   readonly pack: LensPack;
-  readonly busy: boolean;
+  readonly busy: LensReview['decision'] | null;
   readonly outcome: Outcome | null;
   readonly onReview: (review: LensReview | null) => void;
 }) {
@@ -120,9 +124,11 @@ function PendingRow({
       {showDocument ? (
         <DocumentSummary language={language} deps={deps} slug={pack.slug} />
       ) : (
-        <button type="button" data-lens-document-open={pack.slug} onClick={() => setShowDocument(true)} className="min-h-11 justify-self-start rounded-full px-4" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
-          {lensModerationText(language, 'document')}
-        </button>
+        <div>
+          <AdminButton data={{ 'data-lens-document-open': pack.slug }} onClick={() => setShowDocument(true)}>
+            {lensModerationText(language, 'document')}
+          </AdminButton>
+        </div>
       )}
       {field('startsAt', 'datetime-local')}
       {field('endsAt', 'datetime-local')}
@@ -134,35 +140,33 @@ function PendingRow({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          data-lens-approve={pack.slug}
-          disabled={busy}
+        <AdminButton
+          tone="primary"
+          busy={busy === 'approve'}
+          disabled={busy === 'reject'}
+          data={{ 'data-lens-approve': pack.slug }}
           onClick={() => {
             const approval = reviewOfApproval(form);
             onReview(approval.ok ? approval.review : null);
           }}
-          className="min-h-11 rounded-full px-4 font-semibold"
-          style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--color-ios-on-brand)' }}
         >
           {lensModerationText(language, 'approve')}
-        </button>
-        <button
-          type="button"
-          data-lens-reject={pack.slug}
-          disabled={busy}
+        </AdminButton>
+        <AdminButton
+          tone="danger"
+          busy={busy === 'reject'}
+          disabled={busy === 'approve'}
+          data={{ 'data-lens-reject': pack.slug }}
           onClick={() => onReview({ decision: 'reject', ...(form.note.trim() === '' ? {} : { note: form.note.trim() }) })}
-          className="min-h-11 rounded-full px-4"
-          style={{ backgroundColor: 'var(--color-ios-fill)' }}
         >
           {lensModerationText(language, 'reject')}
-        </button>
+        </AdminButton>
       </div>
     </li>
   );
 }
 
-export function AdminLensModerationPanel({ language, deps }: { readonly language: AdminLanguage; readonly deps: ConversationsDeps }) {
+export function AdminLensModerationPanel({ language, deps, onAnnounce }: { readonly language: AdminLanguage; readonly deps: ConversationsDeps; readonly onAnnounce: Announce }) {
   const queryClient = useQueryClient();
   const pending = useQuery({
     queryKey: LENS_PENDING_QUERY_KEY,
@@ -183,10 +187,16 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
     retry: false,
   });
   const [busy, setBusy] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<LensReview['decision'] | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
   const [withdrawn, setWithdrawn] = useState<readonly LensPack[]>([]);
   const [restoreSlug, setRestoreSlug] = useState('');
+
+  const refuse = (next: Outcome & { readonly refusal: LensReviewRefusal }): void => {
+    setOutcome(next);
+    onAnnounce(lensModerationText(language, `refusal.${next.refusal}`), 'error');
+  };
 
   const refresh = (): void => {
     void queryClient.invalidateQueries({ queryKey: LENS_PENDING_QUERY_KEY });
@@ -199,13 +209,16 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
       return;
     }
     setBusy(slug);
+    setDeciding(decision.decision);
     const result = await reviewLens(deps, slug, decision);
     setBusy(null);
+    setDeciding(null);
     if (!result.ok) {
-      setOutcome({ slug, refusal: lensReviewRefusalOf(result) });
+      refuse({ slug, refusal: lensReviewRefusalOf(result) });
       return;
     }
-    setOutcome({ slug, done: decision.decision === 'approve' ? 'approved' : 'rejected' });
+    setOutcome(null);
+    onAnnounce(lensModerationText(language, decision.decision === 'approve' ? 'done.approved' : 'done.rejected'));
     refresh();
   };
 
@@ -214,10 +227,11 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
     const result = await withdrawLens(deps, slug, notes[slug]);
     setBusy(null);
     if (!result.ok) {
-      setOutcome({ slug, refusal: lensReviewRefusalOf(result) });
+      refuse({ slug, refusal: lensReviewRefusalOf(result) });
       return;
     }
-    setOutcome({ slug, done: 'withdrawn' });
+    setOutcome(null);
+    onAnnounce(lensModerationText(language, 'done.withdrawn'));
     setWithdrawn([result.data, ...withdrawn.filter((pack) => pack.slug !== slug)]);
     refresh();
   };
@@ -229,10 +243,11 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
     const result = await restoreLens(deps, slug, notes[slug]);
     setBusy(null);
     if (!result.ok) {
-      setOutcome({ slug, refusal: lensReviewRefusalOf(result), restoring: true });
+      refuse({ slug, refusal: lensReviewRefusalOf(result), restoring: true });
       return;
     }
-    setOutcome({ slug, done: 'restored' });
+    setOutcome(null);
+    onAnnounce(lensModerationText(language, 'done.restored'));
     setWithdrawn(withdrawn.filter((pack) => pack.slug !== slug));
     setRestoreSlug('');
     refresh();
@@ -241,19 +256,14 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
   if (pending.isPending) return <AdminSkeleton rows={3} language={language} />;
   if (pending.isError) {
     return (
-      <p role="alert" data-lens-moderation-error>
-        {lensModerationText(language, 'load.failed')}
-      </p>
+      <div data-lens-moderation-error>
+        <AdminErrorState language={language} message={lensModerationText(language, 'load.failed')} retrying={pending.isFetching} onRetry={() => void pending.refetch()} />
+      </div>
     );
   }
 
   return (
     <div className="grid gap-4" data-lens-moderation>
-      {outcome?.done === undefined ? null : (
-        <p role="status" data-lens-done={outcome.done} className="text-caption">
-          {lensModerationText(language, `done.${outcome.done}`)}
-        </p>
-      )}
       <section aria-label={lensModerationText(language, 'pending')} className="grid gap-2">
         <h3 className="text-body font-semibold">{lensModerationText(language, 'pending')}</h3>
         {pending.data.length === 0 ? (
@@ -268,7 +278,7 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
                 language={language}
                 deps={deps}
                 pack={pack}
-                busy={busy === pack.slug}
+                busy={busy === pack.slug ? deciding : null}
                 outcome={outcome?.slug === pack.slug ? outcome : null}
                 onReview={(decision) => void review(pack.slug, decision)}
               />
@@ -302,16 +312,11 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
                     style={{ backgroundColor: 'var(--color-ios-fill)' }}
                   />
                 </label>
-                <button
-                  type="button"
-                  data-lens-withdraw={pack.slug}
-                  disabled={busy === pack.slug}
-                  onClick={() => void withdraw(pack.slug)}
-                  className="min-h-11 justify-self-start rounded-full px-4"
-                  style={{ backgroundColor: 'var(--color-ios-fill)' }}
-                >
-                  {lensModerationText(language, 'withdraw')}
-                </button>
+                <div>
+                  <AdminButton tone="danger" busy={busy === pack.slug} data={{ 'data-lens-withdraw': pack.slug }} onClick={() => void withdraw(pack.slug)}>
+                    {lensModerationText(language, 'withdraw')}
+                  </AdminButton>
+                </div>
               </li>
             ))}
           </ul>
@@ -332,16 +337,9 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
             {withdrawn.map((pack) => (
               <li key={pack.slug} data-lens-withdrawn={pack.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3" style={{ backgroundColor: 'var(--color-ios-card)' }}>
                 <span className="font-semibold">{pack.name}</span>
-                <button
-                  type="button"
-                  data-lens-restore={pack.slug}
-                  disabled={busy === pack.slug}
-                  onClick={() => void restore(pack.slug)}
-                  className="min-h-11 rounded-full px-4"
-                  style={{ backgroundColor: 'var(--color-ios-fill)' }}
-                >
+                <AdminButton busy={busy === pack.slug} data={{ 'data-lens-restore': pack.slug }} onClick={() => void restore(pack.slug)}>
                   {lensModerationText(language, 'restore')}
-                </button>
+                </AdminButton>
               </li>
             ))}
           </ul>
@@ -358,34 +356,33 @@ export function AdminLensModerationPanel({ language, deps }: { readonly language
               style={{ backgroundColor: 'var(--color-ios-fill)' }}
             />
           </label>
-          <button
-            type="button"
-            data-lens-restore-by-slug
-            disabled={restoreSlug.trim() === '' || busy === restoreSlug.trim()}
+          <AdminButton
+            busy={restoreSlug.trim() !== '' && busy === restoreSlug.trim()}
+            disabled={restoreSlug.trim() === ''}
+            data={{ 'data-lens-restore-by-slug': '' }}
             onClick={() => void restore(restoreSlug)}
-            className="min-h-11 rounded-full px-4"
-            style={{ backgroundColor: 'var(--color-ios-fill)' }}
           >
             {lensModerationText(language, 'restore')}
-          </button>
+          </AdminButton>
         </div>
       </section>
     </div>
   );
 }
 
-export default function AdminLensModerationBlock({ language }: { readonly language: AdminLanguage }) {
+export default function AdminLensModerationBlock({
+  language,
+  onAnnounce,
+  deps = apiDeps,
+}: {
+  readonly language: AdminLanguage;
+  readonly onAnnounce: Announce;
+  readonly deps?: ConversationsDeps;
+}) {
   return (
-    <section aria-labelledby="lens-moderation-title" className="grid gap-4" data-admin-lens-moderation-block>
-      <div className="grid gap-1">
-        <h2 id="lens-moderation-title" className="text-title font-semibold">
-          {lensModerationText(language, 'title')}
-        </h2>
-        <p className="text-caption" style={{ color: INK2 }}>
-          {lensModerationText(language, 'hint')}
-        </p>
-      </div>
-      <AdminLensModerationPanel language={language} deps={apiDeps} />
-    </section>
+    <div className="grid gap-4" data-admin-lens-moderation-block>
+      <AdminInfoAlone question={lensModerationText(language, 'title')} text={lensModerationText(language, 'hint')} anchor="lens-moderation" />
+      <AdminLensModerationPanel language={language} deps={deps} onAnnounce={onAnnounce} />
+    </div>
   );
 }

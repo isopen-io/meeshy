@@ -79,10 +79,11 @@ export function SaveProgressRing({
       aria-valuemin={0}
       aria-valuemax={100}
       {...value}
-      /* LE MÊME DISQUE QUE SES VOISINS (`VIEWER_GLASS`, 40) — sans lui, l'anneau
+      /* LE MÊME VERRE QUE SES VOISINS (`VIEWER_GLASS`, 40) — sans lui, l'anneau
          se posait NU sur la photo : une piste blanche sur un ciel clair ne se
          lit pas, et la face « Enregistrer » changeait de silhouette. */
-      className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full`}
+      {...VIEWER_GLASS.attributes}
+      className={`${VIEWER_GLASS.className} relative grid size-10 place-items-center rounded-full`}
     >
       <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true">
         <circle cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_RADIUS} fill="none" stroke="var(--color-media-hairline)" strokeWidth={RING_STROKE} />

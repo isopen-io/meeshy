@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import type { ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 
@@ -21,13 +21,13 @@ import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
 import { shownLevelOf } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import { shownRank } from '@/lib/view/game-copy';
-import { progressPercent } from '@/lib/view/progression';
 import type { ElementDetail } from '@/lib/view/game-detail';
 import type { ConceptView, FactId } from '@/lib/view/progression-concepts';
 import { Link } from '@/routes/route-table';
 
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from './game-surface';
 import { GameTouch, PRESS } from './game-touch';
+import { RollOn } from './toggle-pop';
 
 /**
  * LES PIÈCES D'UN CONCEPT DE « PROGRESSION » (#9563) — l'emblème, la chip, la
@@ -94,41 +94,7 @@ export function ConceptEmblem({ concept, view, size }: { readonly concept: Progr
   }
 }
 
-/**
- * LA JAUGE D'UN CONCEPT — elle se remplit DEPUIS SA VALEUR PRÉCÉDENTE (#9563,
- * amendement n° 2) : à la première ouverture elle monte de zéro, après un geste
- * elle avance de l'ancienne valeur à la nouvelle, et au retour arrière — même
- * valeur — elle ne rejoue rien. La valeur précédente est gardée par `gaugeKey`
- * le temps de la visite ; `prefers-reduced-motion` la pose sans transition
- * (`[data-game-gauge-fill]`, `styles/game.css`).
- *
- * `role="progressbar"` avec ses trois valeurs, comme `ProgressBar` : la jauge
- * EST une information, et `aria-valuenow` dit la valeur vraie dès le premier
- * rendu, pas celle que l'œil voit monter.
- */
-const previousGauge = new Map<string, number>();
-
-export function ConceptGauge({ gaugeKey, progress, label, tint = GAME_BRAND }: { readonly gaugeKey: string; readonly progress: number; readonly label: string; readonly tint?: string }) {
-  const percent = progressPercent(progress);
-  const [shown, setShown] = useState(() => previousGauge.get(gaugeKey) ?? 0);
-  useEffect(() => {
-    previousGauge.set(gaugeKey, percent);
-    setShown(percent);
-  }, [gaugeKey, percent]);
-  return (
-    <span
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      aria-label={label}
-      className="block h-1.5 w-full overflow-hidden rounded-chip"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 28%, transparent)' }}
-    >
-      <span data-game-gauge-fill="" className="block h-full w-full rounded-chip" style={{ ['--gauge-shown' as string]: `${shown}%`, backgroundColor: tint }} />
-    </span>
-  );
-}
+export { ConceptGauge } from './game-gauge';
 
 function Chevron() {
   return (
@@ -205,7 +171,9 @@ export function ConceptCard({ concept, view }: { readonly concept: ConceptView; 
           {concept.name}
         </span>
         <span data-concept-value="" data-fact={concept.valueId} className="min-w-0 max-w-full truncate text-thread font-bold leading-tight" style={{ color: GAME_INK }}>
-          {concept.value}
+          <RollOn value={concept.value} className="block truncate">
+            {concept.value}
+          </RollOn>
         </span>
         {line === null ? null : (
           <span
@@ -225,7 +193,8 @@ export function ConceptCard({ concept, view }: { readonly concept: ConceptView; 
 }
 
 type RowTarget =
-  | { readonly to: 'progressionCarnet' | 'progressionRegles' | 'progressionReglages' }
+  | { readonly to: 'progressionCarnet' | 'progressionReglages' }
+  | { readonly to: 'progressionRegles'; readonly search?: { readonly section: string } }
   | { readonly to: ConceptView['more'][number]['to'] }
   | { readonly to: 'progressionConcept'; readonly concept: ProgressionConcept };
 
@@ -237,6 +206,8 @@ export function ProgressionRow({
   value,
   marker,
   badge,
+  data,
+  onNavigate,
 }: {
   readonly target: RowTarget;
   readonly emblem: ReactNode;
@@ -245,8 +216,11 @@ export function ProgressionRow({
   readonly marker: string;
   /** La pastille NEUTRE (#10174) : un point d'accent, sans chiffre ni animation ; son texte pour le lecteur d'écran. */
   readonly badge?: string;
+  readonly data?: Readonly<Record<`data-${string}`, string>>;
+  readonly onNavigate?: () => void;
 }) {
   const className = `${PRESS} relative flex flex-col rounded-card px-4 py-3`;
+  const navigate = onNavigate === undefined ? {} : { onClick: onNavigate };
   const style = { minHeight: 44, backgroundColor: GAME_CARD } as const;
   const head = (
     <>
@@ -258,19 +232,34 @@ export function ProgressionRow({
       )}
     </>
   );
-  return target.to === 'progressionConcept' ? (
-    <Link to="progressionConcept" params={{ concept: target.concept }} data-progression-row={marker} className={className} style={style}>
-      {head}
-    </Link>
-  ) : (
-    <Link to={target.to} data-progression-row={marker} className={className} style={style}>
+  if (target.to === 'progressionConcept') {
+    return (
+      <Link to="progressionConcept" params={{ concept: target.concept }} data-progression-row={marker} className={className} style={style} {...navigate} {...data}>
+        {head}
+      </Link>
+    );
+  }
+  if (target.to === 'progressionRegles') {
+    return (
+      <Link to="progressionRegles" {...('search' in target && target.search !== undefined ? { search: target.search } : {})} data-progression-row={marker} className={className} style={style} {...navigate} {...data}>
+        {head}
+      </Link>
+    );
+  }
+  return (
+    <Link to={target.to} data-progression-row={marker} className={className} style={style} {...navigate} {...data}>
       {head}
     </Link>
   );
 }
 
-export function RowEmblem({ tint = GAME_BRAND }: { readonly tint?: string }) {
-  return <SignatureEmblem size={36} tint={tint} />;
+export function RowEmblem({ tint = GAME_BRAND, glyph }: { readonly tint?: string; readonly glyph?: keyof typeof PROGRESSION_GLYPHS }) {
+  if (glyph === undefined) return <SignatureEmblem size={36} tint={tint} />;
+  return (
+    <span data-row-glyph={glyph} className="grid size-9 place-items-center rounded-card" style={{ backgroundColor: `color-mix(in srgb, ${tint} 16%, transparent)`, color: tint }}>
+      <GlyphSvg glyph={PROGRESSION_GLYPHS[glyph]} size={20} />
+    </span>
+  );
 }
 
 type FactRow = { readonly label: string; readonly value: string; readonly id?: FactId };
@@ -290,7 +279,7 @@ export function ConceptFacts<Fact extends FactRow>({ facts, open }: { readonly f
         {fact.label}
       </span>
       <span className="min-w-0 text-end text-caption font-semibold" style={{ color: GAME_INK }}>
-        {fact.value}
+        <RollOn value={fact.value}>{fact.value}</RollOn>
       </span>
     </>
   );

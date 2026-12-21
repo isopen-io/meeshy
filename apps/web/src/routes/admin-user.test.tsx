@@ -145,17 +145,19 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     expect(host.querySelector('[data-admin-user]')?.getAttribute('data-admin-user')).toBe(ID);
     expect(host.querySelector('[data-admin-fiche="user"]')).not.toBeNull();
     const identity = host.querySelector('[data-admin-identity]');
-    expect(identity?.querySelector('h2')?.textContent).toBe('Amina Diallo');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Amina Diallo');
+    expect(identity?.querySelector('h2')).toBeNull();
     expect(textOf(identity)).toContain('@amina');
     expect(identity?.querySelector('[data-presence]')?.getAttribute('data-presence')).toBe('online');
   });
 
-  test('rôle, état, preuve d’e-mail et double authentification se disent en mots', async () => {
+  test('rôle, état et double authentification se disent en mots ; la preuve d’e-mail n’est dite que par la carte Contact', async () => {
     const { host } = await open();
     const identity = textOf(host.querySelector('[data-admin-identity]'));
     expect(identity).toContain('Modérateur');
     expect(identity).toContain('Actif');
-    expect(identity).toContain('E-mail vérifié');
+    expect(identity).not.toContain('E-mail vérifié');
+    expect(textOf(host.querySelector('[data-admin-summary="contact"]'))).toContain('Vérifié');
     expect(identity).toContain('Double authentification');
     expect(identity).not.toContain('MODERATOR');
   });
@@ -184,6 +186,8 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     const link = host.querySelector<HTMLAnchorElement>('[data-admin-link="member-journal"]');
     if (auditOpens()) {
       expect(link?.getAttribute('href')).toBe(`/admin/audit?subject=${ID}`);
+      expect(link?.closest('[data-admin-identity]')).not.toBeNull();
+      expect(link?.closest('[data-admin-page-header]')).toBeNull();
     } else {
       expect(link).toBeNull();
       expect(textOf(host)).not.toContain('Journal de ce membre');
@@ -191,29 +195,40 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
   });
 });
 
-describe('le bandeau de chiffres — quinze, dont un que la passerelle retient', () => {
-  test('quinze cartes, formatées ; les signalements déposés se disent « Non communiqué », jamais 0', async () => {
+describe('les chiffres du membre — dits une fois, par leur carte', () => {
+  const card = (host: ParentNode, id: string) => textOf(host.querySelector(`[data-admin-summary="${id}"]`));
+
+  test('aucun bandeau ne redit les cartes ; ses chiffres propres passent dans les cartes, formatés', async () => {
     const { host } = await open();
-    const cards = [...host.querySelectorAll('[data-admin-stat-strip] [data-admin-stat]')];
-    expect(cards).toHaveLength(15);
-    expect(textOf(host.querySelector('[data-admin-stat="messagesSent"]'))).toContain('1 204');
-    expect(textOf(host.querySelector('[data-admin-stat="reportsFiled"]'))).toContain('Non communiqué');
-    expect(textOf(host.querySelector('[data-admin-stat="reportsReceived"]'))).toContain('2');
+    expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
+    expect(card(host, 'conversations')).toContain('1 204');
+    expect(card(host, 'conversations')).toContain('300');
+    expect(card(host, 'publications')).toContain('9');
+    expect(card(host, 'publications')).toContain('40');
+    expect(card(host, 'reports')).toContain('Non communiqué');
   });
 
-  test('les demandes envoyées EN ATTENTE mènent aux demandes en attente de ce membre, quand la section est ouverte', async () => {
+  test('la carte Médias ne redit pas les publications, ni la carte Rôle le rôle et l’état de l’en-tête', async () => {
     const { host } = await open();
-    const link = host.querySelector('[data-admin-stat="pendingFriendRequestsOut"] a');
+    expect(card(host, 'media')).not.toContain('Publications');
+    expect(card(host, 'role')).not.toContain('Modérateur');
+    expect(card(host, 'role')).not.toContain('Actif');
+  });
+
+  test('les demandes envoyées EN ATTENTE mènent, depuis la modale des contacts, aux demandes de ce membre', async () => {
+    const { host } = await open({ url: '/probe?open=contacts' });
+    const link = document.querySelector('[data-admin-link="member-pending-out"]');
     const opens = visibleAdminSections(BIGBOSS.permissions, 'BIGBOSS').some((section) => section.id === 'invitations');
     if (opens) expect(link?.getAttribute('href')).toBe(`/admin/invitations?senderId=${ID}&status=pending`);
     else expect(link).toBeNull();
+    expect(host.querySelector('[data-admin-stat="pendingFriendRequestsOut"]')).toBeNull();
   });
 
-  test('un échec des chiffres se dit, avec « Réessayer », sans masquer le reste de la fiche', async () => {
+  test('un échec des chiffres se dit sur les cartes, sans masquer le reste de la fiche', async () => {
     const { host } = await open({ replies: [at('', { ok: true, data: DETAIL }), at('/stats', { ok: false, status: 500, error: 'boom' }), at('/bans', { ok: true, data: [] })] });
     expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
-    expect(host.querySelector('[data-admin-notice="warning"] [data-admin-retry]')).not.toBeNull();
     expect(host.querySelector('[data-admin-identity]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-summary="conversations"]')).not.toBeNull();
   });
 });
 
@@ -339,7 +354,9 @@ describe('les métadonnées interprétées (#8005)', () => {
 describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () => {
   test('membre introuvable (404), refus (403) et panne : chacun se dit à sa façon', async () => {
     const notFound = await open({ replies: [at('', { ok: false, status: 404, error: 'User not found' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
-    expect(textOf(notFound.host.querySelector('[data-admin-error]'))).toContain('n’existe pas');
+    expect(textOf(notFound.host.querySelector('[data-admin-empty]'))).toContain('n’existe pas');
+    expect(notFound.host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/users');
+    expect(notFound.host.querySelector('[data-admin-page-title]')?.textContent).toBe('Membre');
     mounter.unmountAll();
     const denied = await open({ replies: [at('', { ok: false, status: 403, error: 'Forbidden' }), at('/stats', { ok: true, data: STATS }), at('/bans', { ok: true, data: [] })] });
     expect(denied.host.querySelector('[data-admin-denied-inline]')).not.toBeNull();
@@ -395,7 +412,7 @@ describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () =>
     expect(textOf(host.querySelector('[data-admin-summary="conversations"]'))).toContain('1 204');
     expect(textOf(host.querySelector('[data-admin-summary="contacts"]'))).toContain('22');
     expect(textOf(host.querySelector('[data-admin-summary="reports"]'))).toContain('Non communiqué');
-    expect(textOf(host.querySelector('[data-admin-summary="role"]'))).toContain('Modérateur');
+    expect(host.querySelector('[data-admin-summary="role"]')).toBeNull();
     expect(textOf(host.querySelector('[data-admin-summary="access"]'))).toContain('Activée');
     expect(textOf(host.querySelector('[data-admin-summary="contact"]'))).toContain('Vérifié');
     const detailReads = calls().filter((call) => /\/(conversations|media|activity|sessions|security-events|voice-profile|preferences|reports|reported-messages|communities)/.test(pathOf(call)));
@@ -417,28 +434,36 @@ describe('états dessinés et sections en modales (spec 2026-10-04 § 3)', () =>
     expect(document.querySelector('[data-admin-security]')).not.toBeNull();
   });
 
-  test('le profil s’est scindé : identité (images), contact, mot de passe et protections, rôle — chacun dans sa modale', async () => {
+  test('le profil s’est scindé : identité (images), contact, mot de passe et protections — chacun dans sa modale ; le rôle vit dans l’édition rapide seule (#25402)', async () => {
     const { host } = await open();
+    expect(host.querySelector('[data-admin-summary="role"]')).toBeNull();
     for (const [section, inner] of [
       ['profile', ['images', 'identity']],
       ['contact', ['contact']],
       ['access', ['security']],
-      ['role', ['role']],
     ] as const) {
       await openSection(host, section);
       for (const name of inner) expect(panel(section)?.querySelector(`[data-admin-member-section="${name}"]`)).not.toBeNull();
     }
   });
 
-  test('le menu de rôle nomme chaque rôle — jamais BIGBOSS', async () => {
+  test('le menu de rôle de l’édition rapide nomme chaque rôle — jamais BIGBOSS', async () => {
     const { host } = await open();
-    await openSection(host, 'role');
-    const options = [...(document.querySelectorAll('#admin-member-role option') ?? [])].map((option) => option.textContent);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-inline-view="role"]')?.click());
+    await mounter.settle();
+    const options = [...host.querySelectorAll('[data-admin-inline-input="role"] option')].map((option) => option.textContent);
     expect(options).toEqual(['Créateur', 'Administrateur', 'Modérateur', 'Auditeur', 'Analyste', 'Membre']);
   });
 });
 
 describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
+  const askDelete = async (host: ParentNode) => {
+    expect(host.querySelector('[data-admin-quick-gestures] [data-admin-action="delete-user"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-quick-gestures] [data-admin-overflow="member"]')?.click());
+    await mounter.settle();
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-action="delete-user"]')?.click());
+    await mounter.settle();
+  };
   const confirmButton = () => [...document.querySelectorAll<HTMLButtonElement>('[data-admin-confirm] button')].find((button) => /Supprimer|Restaurer/.test(button.textContent ?? '') && button.textContent !== 'Annuler');
 
   test('le rang souverain supprime sans motif : DELETE part sans corps, la fiche et la liste se relisent, le verdict est annoncé', async () => {
@@ -452,8 +477,7 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
       ...base(),
     ];
     const { host, calls } = await open({ replies });
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-action="delete-user"]')?.click());
-    await mounter.settle();
+    await askDelete(host);
     expect(document.querySelector('[data-admin-confirm] textarea')).toBeNull();
     await act(async () => confirmButton()?.click());
     for (let attempt = 0; attempt < 10; attempt += 1) await mounter.settle();
@@ -468,8 +492,7 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
   test('un administrateur écrit un motif (trois caractères) : il part sous `reason`', async () => {
     const replies: RoutedReply[] = [(request) => (request.method === 'DELETE' ? { ok: true, data: { message: 'ok' } } : undefined), ...base()];
     const { host, calls } = await open({ identity: adminIdentityFixture({ role: 'ADMIN' }), replies });
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-action="delete-user"]')?.click());
-    await mounter.settle();
+    await askDelete(host);
     /* Le motif est PROPOSÉ, déjà écrit (#10562) : l'administrateur peut confirmer, ou écrire le sien. */
     expect(confirmButton()?.disabled).toBe(false);
     const field = document.querySelector<HTMLTextAreaElement>('[data-admin-confirm] textarea');
@@ -487,7 +510,8 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
 
   test('un rang sans `canDeleteUsers` (modérateur) ne voit aucun des deux gestes', async () => {
     const { host } = await open({ identity: adminIdentityFixture({ role: 'MODERATOR' }) });
-    expect(host.querySelector('[data-admin-lifecycle]')).toBeNull();
+    expect(host.querySelector('[data-admin-overflow="member"]')).toBeNull();
+    expect(host.querySelector('[data-admin-action="restore-user"]')).toBeNull();
   });
 
   test('un compte supprimé offre « Restaurer » seul : POST …/restore, la fiche relue remplace la fiche', async () => {
@@ -504,7 +528,8 @@ describe('supprimer et restaurer un compte (audit 2026-10-04)', () => {
     for (let attempt = 0; attempt < 6; attempt += 1) await mounter.settle();
     expect(calls().some((request) => request.method === 'POST' && pathOf(request) === `/api/v1/admin/users/${ID}/restore`)).toBe(true);
     expect(textOf(host.querySelector('[data-admin-identity]'))).toContain('Actif');
-    expect(host.querySelector('[data-admin-action="delete-user"]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-action="restore-user"]')).toBeNull();
+    expect(host.querySelector('[data-admin-quick-gestures] [data-admin-overflow="member"]')).not.toBeNull();
     expect(textOf(host)).toContain('Compte restauré');
   });
 });

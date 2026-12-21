@@ -249,6 +249,18 @@ export function VerifyEmailFlow({
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <Glyph name="warningCircle" size={48} style={{ color: 'var(--ios-error)' }} />
           <p style={{ color: 'var(--color-ios-ink-2)' }}>{translateSignInLink(language, 'verifyEmail.noAddress')}</p>
+          {/* Hors session, l'adresse se saisit à la connexion par e-mail, qui la prouve (#25453). En session, la
+              connexion par e-mail renverrait à la liste : le chevron y suffit. */}
+          {session.status === 'authenticated' ? null : (
+            <Link
+              to="magicLink"
+              data-verify-enter-address
+              className="btn-press grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
+              style={{ minHeight: 52, background: VERIFY_TINT }}
+            >
+              {translateSignInLink(language, 'verifyEmail.noAddress.enterAddress')}
+            </Link>
+          )}
         </div>
         <AuthBrandFooter />
       </AuthColumn>

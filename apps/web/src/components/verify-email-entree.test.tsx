@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal } from '@/test-support/global-patch';
 import type { ResendVerificationData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import type { VerifyEmailData, VerifyEmailRequest } from '@/lib/api/verify-email';
@@ -25,13 +26,15 @@ afterAll(async () => {
 
 let container: HTMLDivElement;
 let root: Root;
+let rendreEnLigne: () => void = () => undefined;
 
 afterEach(() => {
   act(() => {
     root.unmount();
   });
   container.remove();
-  Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+  rendreEnLigne();
+  rendreEnLigne = () => undefined;
   forgetPendingVerification();
   window.history.replaceState({}, '', '/auth/verify-email');
 });
@@ -165,7 +168,7 @@ describe('six chiffres valent un « Vérifier »', () => {
   });
 
   test('hors ligne, six chiffres ne partent pas', async () => {
-    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+    rendreEnLigne = stubGlobal(window.navigator, 'onLine', false);
     const stub = verifyStub([]);
     const el = mount({ verifyEmail: stub.verifyEmail });
     await typeCode(el, '123456');

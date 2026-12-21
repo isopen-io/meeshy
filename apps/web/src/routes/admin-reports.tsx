@@ -1,11 +1,15 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useId, useState, type ReactNode } from 'react';
 
+import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
-import { AdminListToolbar, type AdminToolbarFilter } from '@/components/admin/list-toolbar';
+import { AdminButton } from '@/components/admin/button';
+import { AdminDetailSheet } from '@/components/admin/detail-sheet';
+import { AdminFilterChips, AdminListToolbar, type AdminToolbarFilter } from '@/components/admin/list-toolbar';
 import { AdminMomentText } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
+import { AdminTabPanel, AdminTabs, useAdminTab } from '@/components/admin/tabs';
 import { AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { interpretReportStatus, interpretReportType, interpretReportedEntity } from '@/lib/admin/interpret/enums';
@@ -33,11 +37,12 @@ import type { AdminOption } from '@/components/admin/list-toolbar';
 import { withReportClosed } from '@/lib/admin/report-acts';
 
 import type { AdminPage } from '@/lib/api/admin-page';
-import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { useLiveAnnouncer, type AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 import { AdminReportActBar } from './admin-report-acts';
 import { ReportPerson, ReportReasonBadge, ReportStatusBadge, ReportedElement } from './admin-report-parts';
-import { AdminReportsStats } from './admin-reports-stats';
+
+import { AdminReportsStats, REPORT_STATUS_COUNTS, useAdminReportStats } from './admin-reports-stats';
 
 const LensModerationBlock = lazy(() => import('@/routes/admin-lens-moderation-block'));
 
@@ -64,10 +69,17 @@ type ReportsPanelProps = {
   readonly language: AdminLanguage;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
+  readonly lens?: (onAnnounce: (message: string, tone?: AnnouncementTone) => void) => ReactNode;
 };
 
-export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }: ReportsPanelProps) {
+const REPORT_TABS = ['reports', 'lens'] as const;
+type ReportTab = (typeof REPORT_TABS)[number];
+
+export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, lens }: ReportsPanelProps) {
   const announcer = useLiveAnnouncer();
+  const tabsBase = useId();
+  const [tab, setTab] = useAdminTab<ReportTab>(REPORT_TABS, 'reports');
+  const onLens = lens !== undefined && tab === 'lens';
   const list = useAdminList<AdminReport, ReportSortKey, ReportFilterKey, ReportIdFilterKey>({
     spec: REPORT_LIST_SPEC,
     queryKey: adminReportsListKey,
@@ -85,11 +97,20 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }
     onChange: (value) => list.filter(id, value === '' ? null : value),
   });
 
+  const [statsOpen, setStatsOpen] = useState(false);
+  const stats = useAdminReportStats(deps).data;
+  const narrowed = Object.keys(list.state.filters).some((key) => key !== 'status') || list.state.ids.reportedEntityId !== undefined;
+  const countOf = (status: string): { readonly count?: string } => {
+    if (stats === undefined || narrowed) return {};
+    const count = status === '' ? stats.total : REPORT_STATUS_COUNTS[status]?.(stats);
+    return count === undefined ? {} : { count: formatCount(count, language) };
+  };
+  const statusChips = [
+    { value: '', label: all, ...countOf('') },
+    ...REPORT_STATUSES.map((status) => ({ value: status, label: interpretReportStatus(status, language).label, ...countOf(status) })),
+  ];
+
   const filters: readonly AdminToolbarFilter[] = [
-    filter('status', translateAdmin(language, 'admin.moderation.filter.status'), [
-      option('', all),
-      ...REPORT_STATUSES.map((status) => option(status, interpretReportStatus(status, language).label)),
-    ]),
     filter('reportType', translateAdmin(language, 'admin.moderation.filter.reportType'), [
       option('', all),
       ...REPORT_TYPES.map((type) => option(type, interpretReportType(type, language).label)),
@@ -136,7 +157,6 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }
     },
   ];
 
-  const total = list.query.data?.total;
   const scopedToEntity = list.state.ids.reportedEntityId !== undefined;
 
   return (
@@ -145,10 +165,31 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }
         language={language}
         title={translateAdmin(language, 'admin.nav.reports')}
         place={{ section: 'reports' }}
+        actions={
+          onLens ? undefined : (
+            <AdminButton popup="dialog" data={{ 'data-admin-reports-stats-open': '' }} onClick={() => setStatsOpen(true)}>
+              <AdminGlyph name="chartBar" size={16} />
+              {translateAdmin(language, 'admin.moderation.stats.open')}
+            </AdminButton>
+          )
+        }
       />
+      {lens === undefined ? null : (
+        <AdminTabs
+          idBase={tabsBase}
+          label={translateAdmin(language, 'admin.nav.reports')}
+          tabs={REPORT_TABS.map((id) => ({ id, label: translateAdmin(language, `admin.moderation.tab.${id}`) }))}
+          active={tab}
+          onChange={setTab}
+        />
+      )}
       <AdminOfflineNotice language={language} />
-      <AdminReportsStats language={language} deps={deps} />
-      {scopedToEntity ? (
+      {onLens ? (
+        <AdminTabPanel idBase={tabsBase} tab="lens">
+          {lens(announcer.announce)}
+        </AdminTabPanel>
+      ) : null}
+      {!onLens && scopedToEntity ? (
         <AdminInlineNotice
           tone="info"
           text={translateAdmin(language, 'admin.moderation.list.onEntity')}
@@ -165,26 +206,35 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }
           }
         />
       ) : null}
-      <AdminEntityList
-        language={language}
-        section="reports"
-        list={list}
-        columns={columns}
-        rowKey={(row) => row.id}
-        rowTarget={(row) => ({ kind: 'entity', entity: 'report', id: row.id })}
-        caption={translateAdmin(language, 'admin.moderation.list.caption')}
-        toolbar={
-          <AdminListToolbar
-            language={language}
-            filters={filters}
-            onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.moderation.list.count', { count: formatCount(total, language) }) })}
-          />
-        }
-        empty={{ title: translateAdmin(language, 'admin.moderation.list.empty') }}
-        filteredEmpty={{ title: translateAdmin(language, 'admin.moderation.list.filteredEmpty') }}
-      />
-      <AdminAnnouncement text={announcer.text} />
+      {onLens ? null : (
+        <AdminEntityList
+          language={language}
+          section="reports"
+          list={list}
+          columns={columns}
+          rowKey={(row) => row.id}
+          rowTarget={(row) => ({ kind: 'entity', entity: 'report', id: row.id })}
+          caption={translateAdmin(language, 'admin.moderation.list.caption')}
+          toolbar={
+            <div className="grid gap-3">
+              <AdminListToolbar language={language} secondary={filters} onReset={list.reset} />
+              <AdminFilterChips
+                label={translateAdmin(language, 'admin.moderation.filter.status')}
+                options={statusChips}
+                value={list.state.filters.status ?? ''}
+                anchor="data-admin-report-status-chip"
+                onChange={(value) => list.filter('status', value === '' ? null : value)}
+              />
+            </div>
+          }
+          empty={{ title: translateAdmin(language, 'admin.moderation.list.empty') }}
+          filteredEmpty={{ title: translateAdmin(language, 'admin.moderation.list.filteredEmpty') }}
+        />
+      )}
+      <AdminDetailSheet language={language} id="reports-stats" title={translateAdmin(language, 'admin.moderation.stats.open')} open={statsOpen} onClose={() => setStatsOpen(false)}>
+        <AdminReportsStats language={language} deps={deps} />
+      </AdminDetailSheet>
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }
@@ -196,15 +246,18 @@ export default function AdminReportsScreen() {
   return (
     <AdminSectionScreen section="reports" language={language} title={translateAdmin(language, 'admin.nav.reports')}>
       {(reach) => (
-        <div className="grid gap-6">
-          <AdminReportsPanel language={language} />
-          {/* W16 — la modération des lens, chargée à la demande, pour `canModerateContent` seulement. */}
-          {reach.can('canModerateContent') ? (
-            <Suspense fallback={<AdminSkeleton rows={3} />}>
-              <LensModerationBlock language={language} />
-            </Suspense>
-          ) : null}
-        </div>
+        <AdminReportsPanel
+          language={language}
+          {...(reach.can('canModerateContent')
+            ? {
+                lens: (onAnnounce: (message: string, tone?: AnnouncementTone) => void) => (
+                  <Suspense fallback={<AdminSkeleton rows={3} />}>
+                    <LensModerationBlock language={language} onAnnounce={onAnnounce} />
+                  </Suspense>
+                ),
+              }
+            : {})}
+        />
       )}
     </AdminSectionScreen>
   );

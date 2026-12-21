@@ -9,9 +9,9 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'El contenido de los mensajes solo se lee con un motivo escrito, desde la ficha.',
+  'admin.conversation.list.readQuestion': '¿Se pueden leer los mensajes?',
   'admin.conversation.search': 'Buscar por título o identificador',
   'admin.conversation.list.caption': 'Lista de conversaciones',
-  'admin.conversation.list.count': '{count} conversación(es)',
   'admin.conversation.list.empty': 'Ninguna conversación',
   'admin.conversation.list.filteredEmpty': 'Ninguna conversación con estos filtros',
   'admin.conversation.list.onCommunity': 'Conversaciones de una sola comunidad: quita el filtro para volver a ver todas las conversaciones.',
@@ -41,9 +41,6 @@ const f = {
   'admin.conversation.stat.members': 'Miembros activos',
   'admin.conversation.stat.messages': 'Mensajes',
   'admin.conversation.stat.shareLinks': 'Enlaces para compartir',
-  'admin.conversation.stat.agent': 'Agente',
-  'admin.conversation.stat.agent.on': 'Activo',
-  'admin.conversation.stat.agent.off': 'Inactivo',
   'admin.conversation.badge.agent': 'Agente activo',
 
   'admin.conversation.meta.type': 'Tipo',
@@ -88,7 +85,6 @@ const f = {
   'admin.conversation.members.state.active': 'Activo',
   'admin.conversation.members.state.left': 'Salió de la conversación',
   'admin.conversation.members.roleOf': 'Rol de {name}',
-  'admin.conversation.members.remove': 'Quitar',
   'admin.conversation.members.removeOf': 'Quitar a {name} de la conversación',
   'admin.conversation.members.creatorProtected': 'Protegido: el creador no puede ser degradado ni quitado',
   'admin.conversation.members.creatorRefused': 'El creador de la conversación está protegido: no puede ser degradado ni quitado.',
@@ -233,7 +229,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Temas',
   'admin.agentPanel.card.topics.hint': 'Los temas que el agente puede lanzar, sus patrones y sus consignas.',
   'admin.agentPanel.card.reset': 'Reinicios',
-  'admin.agentPanel.card.reset.hint': 'Borrar lo que el agente aprendió de una conversación, de un miembro o de toda la plataforma.',
 
   'admin.agentPanel.activity.search': 'Buscar una conversación',
   'admin.agentPanel.activity.empty': 'Ninguna respuesta reciente del agente',

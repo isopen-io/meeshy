@@ -217,8 +217,8 @@
       "firstScreen": 108
     },
     "me-progression-atlas": {
-      "total": 78,
-      "firstScreen": 73
+      "total": 79,
+      "firstScreen": 64
     },
     "me-progression-badges": {
       "total": 162,
@@ -257,7 +257,7 @@
       "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
-      "total": 154,
+      "total": 156,
       "firstScreen": 100
     },
     "me-progression-vitrine": {
@@ -337,7 +337,7 @@
       "firstScreen": 16
     },
     "settings-notifications-volet": {
-      "total": 188,
+      "total": 220,
       "firstScreen": 50
     },
     "settings-packs": {
@@ -365,8 +365,8 @@
       "firstScreen": 20
     },
     "stories-mine": {
-      "total": 8,
-      "firstScreen": 8
+      "total": 10,
+      "firstScreen": 10
     },
     "story-post": {
       "total": 13,
@@ -603,15 +603,15 @@
     },
     "me-progression-atlas": {
       "de": {
-        "total": 75,
-        "firstScreen": 73
-      },
-      "a": {
         "total": 78,
         "firstScreen": 73
       },
-      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
-      "issue": 22003
+      "a": {
+        "total": 79,
+        "firstScreen": 64
+      },
+      "motif": "Un seul en-tête (#25400) : la page ne redit plus « 3 / 12 » en haut, la carte dit son compte en clair au-dessus de sa jauge (« 3 langues sur 12 »), comme GamePageShell d'iOS ; le premier écran descend de 73 à 64",
+      "issue": 25400
     },
     "me-progression-badges": {
       "de": {
@@ -868,14 +868,14 @@
     "settings-notifications-volet": {
       "de": {
         "total": 188,
-        "firstScreen": 47
-      },
-      "a": {
-        "total": 188,
         "firstScreen": 50
       },
-      "motif": "Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
-      "issue": 22180
+      "a": {
+        "total": 220,
+        "firstScreen": 50
+      },
+      "motif": "La section « Pastille de synchronisation » (#25339, miroir de SyncPillSettingsSection iOS, #25336) ajoute sept bascules nommées et un titre de section, sous le pli : 32 mots, aucune phrase d'explication — ce qui reste toujours affiché est replié derrière le (i) du titre. Le premier écran ne bouge pas (45 mesurés, budget 50). Relèvement précédent (#22180) : Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 25339
     },
     "settings-confidentialite": {
       "de": {
@@ -984,6 +984,30 @@
       },
       "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
       "issue": 25271
+    },
+    "me-progression-tableau-de-bord": {
+      "de": {
+        "total": 154,
+        "firstScreen": 100
+      },
+      "a": {
+        "total": 156,
+        "firstScreen": 100
+      },
+      "motif": "L'en-tête porte déjà le rang : la carte du Rang dit la gloire tenue (« 620 de gloire ») et le rang suivant (« Jusqu’à Murmure III »), au lieu de redire le rang de l'en-tête ; la capsule de l'en-tête montre le solde de Meeshes, comme MeeshCapsule d'iOS",
+      "issue": 25400
+    },
+    "stories-mine": {
+      "de": {
+        "total": 8,
+        "firstScreen": 8
+      },
+      "a": {
+        "total": 10,
+        "firstScreen": 10
+      },
+      "motif": "Chaque story dit, comme MyStoryActionBar.swift:63, son nombre de réactions et de commentaires à côté de ses vues : deux chiffres qui comptent pour deux mots, la date gardant la forme longue d'iOS",
+      "issue": 21852
     }
   }
 }

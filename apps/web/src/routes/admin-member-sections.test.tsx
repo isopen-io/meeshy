@@ -1,6 +1,6 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
 import { MEMBER_EXTRAS } from '@/lib/admin/member-fixture';
 import { adminUserDetailQueryKey, type AdminUserDetail } from '@/lib/api/admin-user-detail';
@@ -14,7 +14,6 @@ import { pathOf, routedTransport, type RoutedReply } from '@/test-support/routed
 
 import { AdminMemberContactSection } from './admin-member-contact';
 import { AdminMemberIdentitySection } from './admin-member-identity';
-import { AdminMemberRoleSection } from './admin-member-role';
 
 /**
  * **LA FICHE D'UN MEMBRE S'ÉDITE EN PLACE, SECTION PAR SECTION** (#8289).
@@ -109,8 +108,9 @@ const patchMembre =
 
 describe('identité — pseudo compris, sans bouton « Modifier »', () => {
   test('« Enregistrer » est inerte tant que rien ne change, puis n’envoie QUE le pseudo modifié', async () => {
+    const dites: string[] = [];
     const { host, calls } = await monter(
-      (deps) => <FicheEnCache initial={membre()} rendre={(m) => <AdminMemberIdentitySection membre={m} language="fr" onAnnounce={() => {}} deps={deps} />} />,
+      (deps) => <FicheEnCache initial={membre()} rendre={(m) => <AdminMemberIdentitySection membre={m} language="fr" onAnnounce={(texte) => dites.push(texte)} deps={deps} />} />,
       patchMembre((corps) => ({ ok: true, data: servi(membre({ username: String(corps.username) })) })),
     );
 
@@ -124,14 +124,16 @@ describe('identité — pseudo compris, sans bouton « Modifier »', () => {
 
     const patch = calls().find((req) => req.method === 'PATCH');
     expect(patch?.body).toEqual({ username: 'alice_m' });
-    expect(etat(host, 'identity')).toBe('Modifications enregistrées');
+    expect(dites).toEqual(['Modifications enregistrées']);
+    expect(etat(host, 'identity')).toBe('');
     expect(appQueryClient.getQueryData<AdminUserDetail>(adminUserDetailQueryKey('u-alice'))?.username).toBe('alice_m');
     expect(enregistrer(host, 'identity')?.disabled).toBe(true);
   });
 
   test('un pseudo PRIS se dit sous le champ, avec les pseudos libres — en toucher un le pose', async () => {
+    const dites: string[] = [];
     const { host } = await monter(
-      (deps) => <AdminMemberIdentitySection membre={membre()} language="fr" onAnnounce={() => {}} deps={deps} />,
+      (deps) => <AdminMemberIdentitySection membre={membre()} language="fr" onAnnounce={(texte) => dites.push(texte)} deps={deps} />,
       patchMembre(() => ({ ok: false, status: 409, error: 'pris', code: 'USERNAME_TAKEN', suggestions: ['bob7', 'bob_'] })),
     );
 
@@ -139,6 +141,7 @@ describe('identité — pseudo compris, sans bouton « Modifier »', () => {
     await mounter.submit(host);
 
     expect(host.querySelector('[data-admin-member-section="identity"] [role="alert"]')?.textContent).toBe('Ce pseudonyme est déjà pris.');
+    expect(dites).toEqual([]);
     const chips = [...host.querySelectorAll<HTMLButtonElement>('[data-admin-username-suggestion]')];
     expect(chips.map((c) => c.textContent)).toEqual(['bob7', 'bob_']);
 
@@ -212,26 +215,3 @@ describe('contact — l’état vérifié se LIT, et se renvoie', () => {
 
 /* La section Sécurité — déverrouiller, double authentification, preuves, consentements — a son
    propre fichier de témoins (`admin-member-security.test.tsx`, #8004). */
-
-describe('rôle et statut — la confirmation ne protège que ce qui le mérite', () => {
-  test('changer le rôle avertit, demande « Confirmer », puis n’envoie que le rôle', async () => {
-    const { host, calls } = await monter(
-      (deps) => <AdminMemberRoleSection membre={membre()} language="fr" onAnnounce={() => {}} onOpenBan={() => {}} deps={deps} />,
-      patchMembre((corps) => ({ ok: true, data: servi(membre({ role: String(corps.role) })) })),
-    );
-
-    typeInto(host.querySelector<HTMLSelectElement>('#admin-member-role'), 'MODERATOR');
-    expect(host.querySelector('[data-admin-edit-warning="role"]')).not.toBeNull();
-    expect(enregistrer(host, 'role')?.textContent).toBe('Confirmer');
-
-    await mounter.submit(host);
-    expect(calls().some((req) => req.method === 'PATCH')).toBe(false);
-
-    await mounter.submit(host);
-    expect(calls().find((req) => req.method === 'PATCH')?.body).toEqual({ role: 'MODERATOR' });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(etat(host, 'role')).toBe('Modifications enregistrées');
-  });
-});

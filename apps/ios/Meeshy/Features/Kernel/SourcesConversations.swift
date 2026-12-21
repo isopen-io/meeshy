@@ -150,7 +150,8 @@ struct ConversationSourceView: View {
         let key = SourcePieceKey.attachment(item.id).rawValue
         let number = SourcesTileTap.number(of: key, attached: attached)
         let meta = item.meta(me: AuthManager.shared.currentUser?.id)
-        return Button { Task { await touch(item, key: key) } } label: {
+        let tap = SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy)
+        return CardBounceButton(action: { Task { await touch(item, key: key) } }) {
             HStack(spacing: MeeshySpacing.sm) {
                 ConversationSourceThumb(item: item)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
@@ -175,7 +176,8 @@ struct ConversationSourceView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy) == .busy)
+        .modifier(ElasticPress(isEnabled: tap != .busy))
+        .disabled(tap == .busy)
         .accessibilityElement(children: .combine)
         .accessibilityValue(number.map { String(localized: "meeshySpace.tile.rank", defaultValue: "Joint, numéro \($0)", bundle: .main) } ?? "")
         .accessibilityAddTraits(number != nil ? .isSelected : [])

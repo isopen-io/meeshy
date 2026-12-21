@@ -1,5 +1,7 @@
 import { PROGRESSION_CONCEPTS, type ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 
+import type { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
+
 /**
  * LA CARTE DE NAVIGATION DE « PROGRESSION » (#9563, amendement n° 4) — écrite
  * en commentaire de #9563 et de #9564 AVANT le code, et gardée ici : trois
@@ -42,6 +44,21 @@ export const NAMED_SUBPAGE_ALIASES: Readonly<Record<string, SubpageRoute>> = {
 export const ANNEX_ROUTES = ['progressionCarnet', 'progressionRegles', 'progressionReglages'] as const;
 
 export type AnnexRoute = (typeof ANNEX_ROUTES)[number];
+
+/** Le pictogramme de chaque rangée qui mène à une porte ou à une sous-page, comme iOS (`ProgressionConceptLink.symbol`). */
+export const ROW_GLYPH = {
+  progressionCarnet: 'book',
+  progressionRegles: 'question',
+  progressionReglages: 'gear',
+  progressionLigue: 'listNumbers',
+  progressionSaison: 'flagCheckered',
+  progressionPrestige: 'star',
+  progressionBadges: 'medal',
+  progressionDefis: 'target',
+  progressionSucces: 'sealCheck',
+  progressionVitrine: 'trophy',
+  progressionAtlas: 'globe',
+} as const satisfies Readonly<Record<AnnexRoute | SubpageRoute, keyof typeof PROGRESSION_GLYPHS>>;
 
 /** L'ancienne adresse du Tableau de bord : elle rend Progression et remplace l'adresse. */
 export const DASHBOARD_ALIAS_ROUTE = 'progressionTableau';

@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentProps, type RefObject } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
 import { MEDIA_TRANSPORT_GLYPHS } from '@/components/glyphs-media-transport';
 import type { SceneClockHandle } from '@/components/scene-clock';
@@ -213,17 +214,16 @@ export function StudioScene({
           <>
             {/* eslint-disable-next-line jsx-a11y/media-has-caption -- son de fond décoratif, aucun sous-titre à porter ici (P1) */}
             <audio ref={sound.audioRef} data-story-studio-sound src={sound.src} loop muted={sound.muted} />
-            <button
-              type="button"
-              data-story-studio-sound-toggle
-              aria-label={translate(lang, sound.muted ? 'story.studio.sound.unmute' : 'story.studio.sound.mute')}
-              aria-pressed={!sound.muted}
-              onClick={sound.onToggle}
-              className="absolute start-2 bottom-2 grid place-items-center rounded-full"
-              style={{ width: 44, height: 44, backgroundColor: 'rgba(0,0,0,0.45)', color: 'white', zIndex: 3 }}
-            >
-              <GlyphSvg glyph={sound.muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={20} />
-            </button>
+            <MeeshyGlassButton
+              label={translate(lang, sound.muted ? 'story.studio.sound.unmute' : 'story.studio.sound.mute')}
+              glyph={<GlyphSvg glyph={sound.muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={20} />}
+              onPress={sound.onToggle}
+              size={44}
+              tone="deep"
+              activation={{ toggle: !sound.muted }}
+              className="btn-press absolute start-2 bottom-2 z-[3]"
+              data={{ 'data-story-studio-sound-toggle': '' }}
+            />
           </>
         ) : null}
         {format === 'avatar' ? <EntityImageRoundVeil /> : null}

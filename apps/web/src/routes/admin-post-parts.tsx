@@ -5,6 +5,7 @@ import { CompactAudioPlayer } from '@/components/compact-audio-player';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
+import { type AdminOverflowItem } from '@/components/admin/overflow-menu';
 import { AdminMetaRow, AdminMomentText } from '@/components/admin/meta';
 import { BRAND, EDGE, INK2, SURFACE } from '@/components/admin/tone';
 import { formatBytes, formatCount } from '@/lib/admin/interpret/numbers';
@@ -13,7 +14,8 @@ import { adminMomentOf, formatDuration } from '@/lib/admin/interpret/time';
 import { personRef } from '@/lib/admin/post-entities';
 import { mediaKindOf, type MediaKind } from '@/lib/admin/post-phrases';
 import { storyStyleWords } from '@/lib/admin/publication-summaries';
-import { withPostRemoved } from '@/lib/admin/post-state';
+import { postStateOf, withPostRemoved } from '@/lib/admin/post-state';
+import { gestureEffect } from '@/lib/admin/post-gestures';
 import { translatedRefusal, useAdminAction } from '@/lib/admin/use-admin-action';
 import type { AdminDeps } from '@/lib/api/admin';
 import {
@@ -31,6 +33,8 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useOnline } from '@/lib/net/online';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
+
+import { AdminPostGestureBar } from './admin-post-gestures';
 
 /**
  * **LES PIÈCES DE LA FICHE D'UNE PUBLICATION** (#8876) — médias, derniers
@@ -323,7 +327,6 @@ export function PostAudioTrack({ language, audio }: { readonly language: AdminLa
 }
 
 const MOTIVE_MIN = 3;
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /**
  * « Retirer la publication » — un seul geste, le motif DEMANDÉ (3 caractères au
@@ -338,16 +341,18 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
  * et un retrait optimiste qui le démonterait ferait perdre la feuille — et son
  * message de refus — si la passerelle répondait non. Seul le BOUTON disparaît.
  */
-export function AdminPostRemoval({
+export function AdminPostFicheGestures({
   language,
   fiche,
   deps,
   onAnnounce,
+  now,
 }: {
   readonly language: AdminLanguage;
   readonly fiche: AdminPostFiche;
   readonly deps: AdminDeps;
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
+  readonly now: Date;
 }) {
   const online = useOnline();
   const [open, setOpen] = useState(false);
@@ -371,20 +376,23 @@ export function AdminPostRemoval({
     if (done !== null) close();
   };
 
+  const removal: readonly AdminOverflowItem[] =
+    fiche.deletedAt === null
+      ? [{ id: 'remove', label: translateAdmin(language, 'admin.posts.remove.action'), tone: 'danger', glyph: 'trash', disabled: !online, data: { 'data-admin-action': 'remove' }, onSelect: () => setOpen(true) }]
+      : [];
+
   return (
     <>
-      {fiche.deletedAt === null ? (
-        <button
-          type="button"
-          data-admin-action="remove"
-          disabled={!online}
-          onClick={() => setOpen(true)}
-          className={`rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`}
-          style={{ minHeight: 44, backgroundColor: SURFACE, border: `1px solid ${EDGE}`, color: 'var(--color-danger)', outlineColor: BRAND }}
-        >
-          {translateAdmin(language, 'admin.posts.remove.action')}
-        </button>
-      ) : null}
+      <AdminPostGestureBar
+        language={language}
+        post={{ id: fiche.id, state: postStateOf(fiche, now), visibility: fiche.visibility, moderationPriorVisibility: fiche.moderationPriorVisibility }}
+        onAnnounce={onAnnounce}
+        deps={deps}
+        optimistic={{ key: adminPostQueryKey(fiche.id), apply: (before, intent, at) => (before === null || before === undefined ? before : gestureEffect(before as AdminPostFiche, intent, at)) }}
+        invalidate={[['admin', 'posts']]}
+        destructive="menu"
+        more={removal}
+      />
       {open ? (
         <AdminConfirmSheet
           language={language}

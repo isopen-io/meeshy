@@ -21,7 +21,6 @@ const f = {
   'admin.invitation.col.updated': 'Atualizado',
   'admin.invitation.message.yes': 'Com mensagem',
   'admin.invitation.message.no': 'Sem mensagem',
-  'admin.invitation.stat.total': 'Pedidos no total',
   'admin.invitation.stat.pending': 'Pendente',
   'admin.invitation.stat.pending.caption': 'aguardam uma resposta',
   'admin.invitation.stat.accepted': 'Aceito',
@@ -37,11 +36,7 @@ const f = {
   'admin.invitation.chart.quiet': 'Nenhum pedido enviado nos últimos 7 dias',
   'admin.invitation.fiche.loading': 'Carregando o pedido',
   'admin.invitation.fiche.notFound': 'Este pedido não existe mais',
-  'admin.invitation.fiche.back': 'Voltar aos pedidos',
   'admin.invitation.fiche.secondary': 'Pedido de contato enviado {when}',
-  'admin.invitation.strip.sent': 'Enviado',
-  'admin.invitation.strip.updated': 'Última atualização',
-  'admin.invitation.strip.message': 'Mensagem',
   'admin.invitation.section.people': 'Os dois membros',
   'admin.invitation.section.message': 'Mensagem anexada',
   'admin.invitation.person.sender': 'Remetente',
@@ -60,7 +55,6 @@ const f = {
   'admin.invitation.done.cancelled': 'Pedido cancelado',
 
   // ── Share links ────────────────────────────────────────────────────────────
-  'admin.shareLink.subtitle': 'Links que abrem uma conversa a convidados.',
   'admin.shareLink.list.caption': 'Links de compartilhamento',
   'admin.shareLink.list.count': '{count} links',
   'admin.shareLink.list.empty': 'Nenhum link de compartilhamento',
@@ -82,7 +76,6 @@ const f = {
   'admin.shareLink.usage.unlimited': '{used}, sem limite',
   'admin.shareLink.fiche.loading': 'Carregando o link',
   'admin.shareLink.fiche.notFound': 'Este link não existe mais',
-  'admin.shareLink.fiche.back': 'Voltar aos links',
   'admin.shareLink.fiche.secondary': 'Criado por {creator} {when}',
   'admin.shareLink.strip.uses': 'Usos',
   'admin.shareLink.strip.visits': 'Visitas',
@@ -146,10 +139,8 @@ const f = {
   'admin.shareLink.secret.identifier': 'Identificador do link',
   'admin.shareLink.secret.copy': 'Copiar',
   'admin.shareLink.secret.copied': 'Chave copiada',
-  'admin.shareLink.secret.close': 'Fechar',
 
   // ── Tracking links ─────────────────────────────────────────────────────────
-  'admin.tracking.subtitle': 'Links rastreados e os cliques que trazem.',
   'admin.tracking.list.caption': 'Links de rastreamento',
   'admin.tracking.list.count': '{count} links',
   'admin.tracking.list.empty': 'Nenhum link de rastreamento',
@@ -178,7 +169,6 @@ const f = {
   'admin.tracking.lastClick.never': 'Nenhum clique',
   'admin.tracking.fiche.loading': 'Carregando o link de rastreamento',
   'admin.tracking.fiche.notFound': 'Este link de rastreamento não existe mais',
-  'admin.tracking.fiche.back': 'Voltar aos links de rastreamento',
   'admin.tracking.strip.clicks': 'Cliques',
   'admin.tracking.strip.unique': 'Visitantes únicos',
   'admin.tracking.strip.confirmed': 'Redirecionamentos concluídos',
@@ -249,7 +239,6 @@ const f = {
   'admin.shareLink.card.present': 'Presentes entre os recentes',
   /* ─── Lien de suivi : fiche en cartes, adresse absolue, valeurs génériques (lot Modération, croissance, plateforme, 2026-10-05) ─── */
   'admin.tracking.cards.title': 'O link, por seção',
-  'admin.tracking.card.share': 'Para compartilhar: {address}',
   'admin.tracking.card.countries': 'Países',
   'admin.tracking.card.recent': 'Cliques listados',
   'admin.tracking.card.lastFrom': 'O mais recente: {place}',

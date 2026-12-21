@@ -11,7 +11,8 @@
  *  - une chaîne qui a la FORME d'une transition (`'height 250ms …'`), où
  *    qu'elle soit rangée — une constante nommée ailleurs que sous la clé
  *    `transition` lui échappait sinon ;
- *  - une classe Tailwind `transition-[…]` ;
+ *  - une classe Tailwind `transition-[…]`, et `transition-all` / `transition: all`,
+ *    qui anime la géométrie avec le reste (#25401) ;
  *  - un `@keyframes` ;
  *  - les images clés d'un `.animate(` (animation Web).
  *
@@ -27,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 const GEOMETRY =
-  /^(?:(?:min-|max-)?(?:width|height)|top|right|bottom|left|inset(?:-(?:block|inline))?(?:-(?:start|end))?|(?:margin|padding)(?:-(?:top|right|bottom|left|block|inline))?(?:-(?:start|end))?|(?:row-|column-)?gap|grid-template(?:-rows|-columns)?|flex(?:-(?:grow|shrink|basis))?|font-size|line-height|border(?:-[a-z]+)?-width|(?:min-|max-)?(?:block|inline)-size)$/;
+  /^(?:all|(?:min-|max-)?(?:width|height)|top|right|bottom|left|inset(?:-(?:block|inline))?(?:-(?:start|end))?|(?:margin|padding)(?:-(?:top|right|bottom|left|block|inline))?(?:-(?:start|end))?|(?:row-|column-)?gap|grid-template(?:-rows|-columns)?|flex(?:-(?:grow|shrink|basis))?|font-size|line-height|border(?:-[a-z]+)?-width|(?:min-|max-)?(?:block|inline)-size)$/;
 
 /**
  * Les sites tolérés, par fichier (relatif à `src/`), une entrée par occurrence.
@@ -36,7 +37,6 @@ const GEOMETRY =
 export const KNOWN_GEOMETRY_ANIMATIONS = {
   'components/feed-carousel-chrome.tsx': ['width'],
   'routes/admin-shell.tsx': ['width'],
-  'routes/story-compose-camera-flash.tsx': ['margin', 'width'],
   'styles/thread-protection.css': ['grid-template-rows', 'grid-template-rows', 'grid-template-rows'],
 };
 
@@ -91,9 +91,10 @@ export function geometryAnimationsIn({ kind, text: source }) {
       : sitesOf(text, /\btransition(?:Property)?\s*:\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g, (match) => propertiesOfTransition(match[2]));
   const shaped = kind === 'css' ? [] : sitesOf(text, /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g, (match) => (underTransitionKey(text, match.index) ? [] : transitionShaped(match[2])));
   const tailwind = sitesOf(text, /\btransition-\[([^\]]*)\]/g, (match) => propertiesOfTransition(match[1]));
+  const everything = kind === 'css' ? [] : sitesOf(text, /(?<![\w-])transition-all(?![\w-])/g, () => ['all']);
   const keyframes = sitesOf(text, /@keyframes\s+[\w-]+\s*\{/g, (match) => declaredIn(balanced(text, match.index + match[0].length - 1, '{', '}')));
   const animate = kind === 'css' ? [] : sitesOf(text, /\.animate\(/g, (match) => declaredIn(balanced(text, match.index + match[0].length - 1, '(', ')')));
-  return [...transitions, ...shaped, ...tailwind, ...keyframes, ...animate].sort((a, b) => a.line - b.line);
+  return [...transitions, ...shaped, ...tailwind, ...everything, ...keyframes, ...animate].sort((a, b) => a.line - b.line);
 }
 
 function* walk(directory) {

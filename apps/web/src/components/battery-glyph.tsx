@@ -75,7 +75,7 @@ export function BatteryGlyph({
   const bounded = Math.round(Math.min(100, Math.max(0, level)));
   const fill = tone === 'off' ? 0 : Math.max(MIN_FILL, (INNER_WIDTH * bounded) / 100);
   const writesLevel = showLevel && tone !== 'off' && width >= BATTERY_LEVEL_MIN_WIDTH;
-  return (
+  const glyph = (
     <svg data-battery-glyph={tone} aria-hidden="true" width={width} height={(width * 12) / 24} viewBox="0 0 24 12" fill="none" className="shrink-0">
       <rect x="0.75" y="0.75" width="19.5" height="10.5" rx="2.5" stroke={ink ?? (tone === 'off' ? TONE_INK.off : outline)} strokeWidth="1.5" />
       <rect x="21" y="3.75" width="2" height="4.5" rx="1" fill={ink ?? (tone === 'off' ? TONE_INK.off : outline)} />
@@ -91,26 +91,31 @@ export function BatteryGlyph({
           opacity={writesLevel ? 0.45 : 1}
         />
       ) : null}
-      {writesLevel ? (
-        <text
-          data-battery-level={bounded}
-          x={BODY_CENTER_X}
-          y="6.2"
-          textAnchor="middle"
-          dominantBaseline="central"
-          direction="ltr"
-          fontSize={bounded === 100 ? 6.6 : 8}
-          fontWeight="800"
-          fill="var(--color-ios-ink)"
-          stroke="var(--color-ios-surface)"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-          paintOrder="stroke"
-          style={{ fontVariantNumeric: 'tabular-nums' }}
-        >
-          {bounded}
-        </text>
-      ) : null}
     </svg>
+  );
+  if (!writesLevel) return glyph;
+  const unit = width / 24;
+  return (
+    <span data-battery-glyph-frame="" className="relative inline-grid shrink-0" style={{ width, height: (width * 12) / 24 }}>
+      {glyph}
+      <span
+        data-battery-level={bounded}
+        data-drawn-glyph={String(bounded)}
+        aria-hidden="true"
+        dir="ltr"
+        className="pointer-events-none absolute leading-none"
+        style={{
+          left: `${(BODY_CENTER_X / 24) * 100}%`,
+          top: `${(6.2 / 12) * 100}%`,
+          transform: 'translate(-50%, -50%)',
+          fontSize: (bounded === 100 ? 6.6 : 8) * unit,
+          fontWeight: 800,
+          color: 'var(--color-ios-ink)',
+          WebkitTextStroke: `${1.6 * unit}px var(--color-ios-surface)`,
+          paintOrder: 'stroke',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      />
+    </span>
   );
 }

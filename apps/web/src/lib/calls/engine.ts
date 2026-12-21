@@ -46,6 +46,7 @@ import { feedbackActions, feedbackPromptFor, type CallFeedbackIssue, type CallFe
 import { withMediaJournal } from './call-journal-notes';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
 import type { playCue, primeTones, startTone, stopTone } from './call-tones';
+import { canRetry } from './call-view';
 import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
@@ -92,8 +93,8 @@ export const ACK_TIMEOUT_MS = 10_000;
 /** Décrocher (P17) : caméra coupée (« Sans vidéo »), micro coupé — choisis AVANT de décrocher, rien ne part avant. */
 export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: boolean };
 export const HEARTBEAT_INTERVAL_MS = 10_000;
-export const ENDED_SCREEN_MS = 2_500;
-export const ENDED_RETRY_SCREEN_MS = 8_000;
+export const ENDED_SCREEN_MS = 1_500;
+export const ENDED_RETRY_SCREEN_MS = 12_000;
 /** Un duo dont le lien est perdu attend le retour du pair le temps de la grâce du serveur, plus une marge (#9111). */
 export const REJOIN_GIVE_UP_MS = CALL_REJOIN_GRACE_MS + 15_000;
 
@@ -355,7 +356,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
     session = { ...emptySession(), retry };
-    const retryable = retry !== null && (reason === 'failed' || reason === 'connectionLost' || reason === 'missed' || reason === 'busy');
+    const retryable = retry !== null && canRetry(ended);
     endedTimer = clear(endedTimer);
     endedTimer = deps.schedule(() => {
       endedTimer = null;
@@ -479,6 +480,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       iceServers: iceServersOrFallback(session.iceServers),
       localStream: stream,
       ...(held ? { holdAnswer: true } : {}),
+      ...(call.isGroup ? { cadence: 'mesh' as const } : {}),
       send: (signal: OutgoingSignal) => {
         if (token !== generation) return;
         const payload = { callId, signal: { ...signal, from: deps.viewerId(), to: userId } };

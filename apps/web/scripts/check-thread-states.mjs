@@ -23,6 +23,7 @@ import { checkThreadMediaGrid } from './lib/check-media-grid.mjs';
 import { checkViewerVideoTransport } from './lib/check-media-transport.mjs';
 import { checkVideoFullscreen } from './lib/check-video-fullscreen.mjs';
 import { checkAudioFullscreen, checkMiniPlayerParity } from './lib/check-audio-fullscreen.mjs';
+import { checkAudioFullscreenNarrow } from './lib/check-audio-narrow.mjs';
 import { checkMessageStates } from './lib/check-message-states.mjs';
 import { checkMoreSheet } from './lib/check-more-sheet.mjs';
 import { checkStackedLayers } from './lib/check-stacked-layers.mjs';
@@ -897,6 +898,9 @@ await checkVideoFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' })
  * pause, vocal suivant et Échap, sur les vraies pistes décodées par Chromium.
  */
 await checkAudioFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' });
+/* #21668 — à 360 × 740, au repos, aucun contrôle de la page audio n'est coupé ni recouvert, dans les deux sens d'écriture. */
+await checkAudioFullscreenNarrow({ browser, BASE, expect, setScheme, scheme: 'dark', locale: 'fr-FR' });
+await checkAudioFullscreenNarrow({ browser, BASE, expect, setScheme, scheme: 'dark', locale: 'ar' });
 /* #9294 — le mini-lecteur dans les DEUX schémas : son aplat et sa place se jugent sur chaque fond. */
 await checkMiniPlayerParity({ browser, BASE, expect, setScheme, scheme: 'light' });
 await checkMiniPlayerParity({ browser, BASE, expect, setScheme, scheme: 'dark' });

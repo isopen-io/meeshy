@@ -132,9 +132,9 @@ describe('les contrôles de la scène portent le disque commun des plein écrans
     const body = await open(POST_SCENE_DECORATED);
     const control = body.querySelector<HTMLElement>('[data-scene-viewer-playpause]')!;
     expect(control.className).toContain('size-11');
-    const disc = control.querySelector<HTMLElement>('span')!;
-    expect(disc.className).toContain('glass-call');
-    expect(disc.className).toContain('viewer-disc');
+    const disc = control.querySelector<HTMLElement>(':scope > [data-viewer-disc]')!;
+    expect(disc.className).toContain('kit-btn');
+    expect(disc.style.getPropertyValue('--kit-btn-d')).toBe('40px');
     expect(control.className).not.toContain('media-viewer-scene-control');
   });
 

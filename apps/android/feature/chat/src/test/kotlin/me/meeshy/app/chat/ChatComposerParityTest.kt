@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -389,7 +391,9 @@ class ChatComposerParityTest {
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed().performClick()
+        // La porte caméra posée à côté du champ porte le même nom que la puce : on vise la puce du panneau.
+        compose.onNode(hasContentDescription(string(UiR.string.composer_attach_camera_tile)) and !hasAnyAncestor(hasTestTag(COMPOSER_BESIDE_TAG)))
+            .assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNode(isDialog()).assertExists()
     }

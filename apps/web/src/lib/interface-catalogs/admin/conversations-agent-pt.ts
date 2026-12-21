@@ -9,9 +9,9 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'O conteúdo das mensagens só se lê com um motivo escrito, a partir da ficha.',
+  'admin.conversation.list.readQuestion': 'É possível ler as mensagens?',
   'admin.conversation.search': 'Pesquisar por título ou identificador',
   'admin.conversation.list.caption': 'Lista de conversas',
-  'admin.conversation.list.count': '{count} conversa(s)',
   'admin.conversation.list.empty': 'Nenhuma conversa',
   'admin.conversation.list.filteredEmpty': 'Nenhuma conversa com estes filtros',
   'admin.conversation.list.onCommunity': 'Conversas de uma única comunidade: remova o filtro para voltar a ver todas as conversas.',
@@ -41,9 +41,6 @@ const f = {
   'admin.conversation.stat.members': 'Membros ativos',
   'admin.conversation.stat.messages': 'Mensagens',
   'admin.conversation.stat.shareLinks': 'Links de compartilhamento',
-  'admin.conversation.stat.agent': 'Agente',
-  'admin.conversation.stat.agent.on': 'Ativo',
-  'admin.conversation.stat.agent.off': 'Inativo',
   'admin.conversation.badge.agent': 'Agente ativo',
 
   'admin.conversation.meta.type': 'Tipo',
@@ -88,7 +85,6 @@ const f = {
   'admin.conversation.members.state.active': 'Ativo',
   'admin.conversation.members.state.left': 'Saiu da conversa',
   'admin.conversation.members.roleOf': 'Função de {name}',
-  'admin.conversation.members.remove': 'Remover',
   'admin.conversation.members.removeOf': 'Remover {name} da conversa',
   'admin.conversation.members.creatorProtected': 'Protegido: o criador não pode ser rebaixado nem removido',
   'admin.conversation.members.creatorRefused': 'O criador da conversa está protegido: não pode ser rebaixado nem removido.',
@@ -232,7 +228,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Temas',
   'admin.agentPanel.card.topics.hint': 'Os temas que o agente pode lançar, seus padrões e suas instruções.',
   'admin.agentPanel.card.reset': 'Reinícios',
-  'admin.agentPanel.card.reset.hint': 'Apagar o que o agente aprendeu de uma conversa, de um membro ou da plataforma inteira.',
 
   'admin.agentPanel.activity.search': 'Buscar uma conversa',
   'admin.agentPanel.activity.empty': 'Nenhuma resposta recente do agente',

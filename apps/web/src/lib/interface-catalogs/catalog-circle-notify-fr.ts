@@ -76,6 +76,16 @@ const fr = {
   'settings.privacy.analytics.info': 'Mesure d’usage anonyme : écrans ouverts, fonctionnalités utilisées, plantages. Jamais le contenu de vos messages, ni vos contacts. Le réglage prend effet immédiatement.',
   'settings.media.autosave.question': 'Quels médias sont enregistrés ?',
   'settings.media.autosave.note': 'Les images et vidéos reçues rejoignent la galerie, une seule fois. Jamais un média éphémère, flouté ou à vue unique.',
+  'settings.sync_pill.title': 'Pastille de synchronisation',
+  'settings.sync_pill.question': 'Qu’est-ce qui s’affiche toujours ?',
+  'settings.sync_pill.footer': 'Les envois échoués et les alertes de vos proches s’affichent toujours.',
+  'settings.sync_pill.typing_direct': 'Frappe dans mes conversations privées',
+  'settings.sync_pill.typing_groups': 'Frappe dans les groupes',
+  'settings.sync_pill.typing_communities': 'Frappe dans les communautés et canaux',
+  'settings.sync_pill.connection': 'Connexion et hors ligne',
+  'settings.sync_pill.outbox': 'Envois en cours',
+  'settings.sync_pill.close_ones': 'Annonces de mes proches',
+  'settings.sync_pill.game': 'Acte du Jeu',
 } as const;
 
 export default fr;

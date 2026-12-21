@@ -167,3 +167,41 @@ final class MoodSpotlightViewModelTests: XCTestCase {
         XCTAssertEqual(sut.replyState, .idle)
     }
 }
+
+/// Le bouton d'envoi de la réponse dit lui-même ce qui arrive (#21859, feed-26) :
+/// le ✓ naît en lui, l'échec s'annonce près du champ — plus de toast global.
+@MainActor
+final class MoodReplySendFaceTests: XCTestCase {
+
+    func test_resolve_idleWithText_isAnEnabledSend() {
+        XCTAssertEqual(MoodReplySendFace.resolve(state: .idle, canSend: true), .send(enabled: true))
+    }
+
+    func test_resolve_idleWithoutText_isADisabledSend() {
+        XCTAssertEqual(MoodReplySendFace.resolve(state: .idle, canSend: false), .send(enabled: false))
+    }
+
+    func test_resolve_sending_showsProgress() {
+        XCTAssertEqual(MoodReplySendFace.resolve(state: .sending, canSend: false), .sending)
+    }
+
+    func test_resolve_sentWithEmptyField_showsTheCheck_notADimmedSend() {
+        XCTAssertEqual(MoodReplySendFace.resolve(state: .sent, canSend: false), .sent)
+    }
+
+    func test_resolve_sentThenTyping_givesTheSendBack() {
+        XCTAssertEqual(MoodReplySendFace.resolve(state: .sent, canSend: true), .send(enabled: true))
+    }
+
+    func test_resolve_failed_keepsTheSend_theNoticeSpeaksNearTheField() {
+        XCTAssertEqual(MoodReplySendFace.resolve(state: .failed, canSend: true), .send(enabled: true))
+        XCTAssertTrue(MoodReplySendFace.showsFailureNotice(state: .failed))
+        XCTAssertFalse(MoodReplySendFace.showsFailureNotice(state: .sent))
+    }
+
+    func test_isDisabled_onlyForAnEmptySend() {
+        XCTAssertTrue(MoodReplySendFace.send(enabled: false).isDisabled)
+        XCTAssertFalse(MoodReplySendFace.sent.isDisabled, "le ✓ n'hérite pas de l'opacité d'un bouton éteint")
+        XCTAssertFalse(MoodReplySendFace.sending.isDisabled)
+    }
+}

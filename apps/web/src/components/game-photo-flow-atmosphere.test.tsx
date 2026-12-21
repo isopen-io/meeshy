@@ -10,7 +10,7 @@ import type { PhotoEnv } from '@/lib/game-photo/env';
 import type { GloryScene, GloryStep } from '@/lib/game-photo/glory/glory-scene';
 import { rankMoment } from '@/lib/game-photo/moments';
 import { gameErrorMessage } from '@/lib/view/game-copy';
-import { choose, env, rank, settle, setupGamePhotoFlowTests } from '@/test-support/game-photo-flow-harness';
+import { afterExit, choose, env, rank, settle, setupGamePhotoFlowTests } from '@/test-support/game-photo-flow-harness';
 
 const { mount, click, rerender } = setupGamePhotoFlowTests();
 
@@ -108,7 +108,7 @@ describe('l’atmosphère dans le déroulé (#10163)', () => {
     const { env: e, log: flow } = scenic();
     const host = await mount(<GamePhotoFlow moment={ambassador} env={e} atmosphere={gate(null, log)} onClose={(result) => flow.closed.push(result)} />);
     await click(host.querySelector<HTMLElement>('[data-atmosphere-close]'));
-    await settle();
+    await afterExit();
     expect(flow.closed).toHaveLength(1);
     expect(log).toEqual({ chosen: [], deferred: 0 });
   });

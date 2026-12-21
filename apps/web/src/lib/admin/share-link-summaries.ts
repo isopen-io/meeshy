@@ -68,10 +68,7 @@ export function shareLinkSummaryOf(
     }
     case 'guests':
       return {
-        values: [
-          v('admin.shareLink.strip.guests', formatCount(link.guestCount, language)),
-          v('admin.shareLink.card.present', formatCount(link.recentGuests.filter((guest) => guest.isActive).length, language)),
-        ],
+        values: [v('admin.shareLink.card.present', formatCount(link.recentGuests.filter((guest) => guest.isActive).length, language))],
         sentence: link.recentGuests.length === 0 ? t('admin.shareLink.guests.empty') : null,
       };
   }

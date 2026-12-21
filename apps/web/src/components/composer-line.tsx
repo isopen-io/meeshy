@@ -14,6 +14,7 @@ import { Glyph, GlyphSvg } from './glyph';
 import { COMPOSER_LINE_GLYPHS } from './glyphs-composer-line';
 import { MeeshyBadge, MeeshyBadgeAnchor } from './kit/meeshy-badge';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { ComposerFoldButton } from './thread-composer-fold';
 
 export type ComposerLineRight = 'send' | 'sticker' | 'none';
@@ -190,7 +191,7 @@ function RightSlot({
 }
 
 /** Une porte ronde de verre posée À CÔTÉ du champ (#25394, iOS `ComposerFieldSideDoors`). */
-const BESIDE_DOOR = 'glass-prominent grid size-11 shrink-0 place-items-center rounded-full';
+const BESIDE_DOOR = 'grid size-11 shrink-0 place-items-center rounded-full';
 
 /**
  * LA CAMÉRA ET LE MICRO SORTENT DU CHAMP (#25394, iOS #25386) : deux portes rondes posées à côté de la capsule, hors
@@ -204,7 +205,7 @@ function BesideDoors({ language, placement, recording, mic, photo }: Pick<Compos
   return (
     <div data-composer-beside="" className="flex shrink-0 items-end gap-2" onPointerDown={keepFocus} onMouseDown={keepFocus}>
       {placement.camera ? (
-        <span data-composer-beside-door="" className={BESIDE_DOOR}>
+        <MeeshyGlass as="span" interactive data-composer-beside-door="" className={BESIDE_DOOR}>
           {photoDoor(recording) === 'library' ? (
             <ComposerHoldDoor label={translate(language, 'composer.line.library')} onTap={photo.onLibrary} data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}>
               <Glyph name="image" size={20} />
@@ -220,10 +221,10 @@ function BesideDoors({ language, placement, recording, mic, photo }: Pick<Compos
               <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.camera} size={20} />
             </ComposerHoldDoor>
           )}
-        </span>
+        </MeeshyGlass>
       ) : null}
       {showsMic ? (
-        <span data-composer-beside-door="" className={BESIDE_DOOR}>
+        <MeeshyGlass as="span" interactive data-composer-beside-door="" className={BESIDE_DOOR}>
           <button
             type="button"
             data-composer-door="mic"
@@ -238,7 +239,7 @@ function BesideDoors({ language, placement, recording, mic, photo }: Pick<Compos
           >
             <Glyph name="microphone" size={18} {...(mic.busy ? { className: 'animate-pulse' } : {})} />
           </button>
-        </span>
+        </MeeshyGlass>
       ) : null}
     </div>
   );

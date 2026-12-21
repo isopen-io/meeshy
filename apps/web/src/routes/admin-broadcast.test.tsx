@@ -148,11 +148,27 @@ async function open(
 }
 
 const SHEET_ACTIONS = ['cancel', 'confirm', 'save'];
-const offered = (host: ParentNode) =>
-  [...host.querySelectorAll('[data-admin-identity] [data-admin-action]')]
-    .map((button) => button.getAttribute('data-admin-action'))
-    .filter((action) => !SHEET_ACTIONS.includes(action ?? ''));
-const gesture = (host: ParentNode, name: string) => host.querySelector<HTMLButtonElement>(`[data-admin-identity] [data-admin-action="${name}"]`);
+const clearGestures = (host: ParentNode) =>
+  [...host.querySelectorAll('[data-admin-identity] [data-admin-action]')].filter((button) => button.closest('[data-admin-overflow-sheet]') === null);
+const menuGestures = () => [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-action]')];
+const openMenu = async (host: ParentNode) => {
+  if (menuGestures().length > 0) return;
+  const trigger = host.querySelector<HTMLButtonElement>('[data-admin-identity] [data-admin-overflow]');
+  if (trigger !== null) await mounter.click(trigger);
+};
+const offeredAll = async (host: ParentNode) => {
+  const clear = clearGestures(host).map((button) => button.getAttribute('data-admin-action')).filter((action) => !SHEET_ACTIONS.includes(action ?? ''));
+  await openMenu(host);
+  const hidden = menuGestures().map((button) => button.getAttribute('data-admin-action'));
+  if (hidden.length > 0) await mounter.click(document.querySelector<HTMLElement>('[data-sheet-close]'));
+  return [...clear, ...hidden];
+};
+const reach = async (host: ParentNode, name: string) => {
+  const clear = host.querySelector<HTMLButtonElement>(`[data-admin-identity] [data-admin-action="${name}"]`);
+  if (clear !== null && clear.closest('[data-admin-overflow-sheet]') === null) return clear;
+  await openMenu(host);
+  return menuGestures().find((button) => button.getAttribute('data-admin-action') === name) ?? null;
+};
 const confirm = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
 const confirmBody = (host: ParentNode) => host.querySelector('[data-admin-confirm] p')?.textContent ?? '';
 const announcement = (host: ParentNode) => host.querySelector('[data-admin-announcement]')?.textContent ?? '';
@@ -397,38 +413,49 @@ describe('quels gestes, dans quel état', () => {
   test('brouillon : traduire et préparer, modifier, supprimer', async () => {
     const host = await open(fakeServer());
 
-    expect(offered(host)).toEqual(['prepare', 'edit', 'delete']);
-    expect(gesture(host, 'prepare')?.textContent).toBe('Traduire et préparer l’envoi');
-    expect(gesture(host, 'edit')?.textContent).toBe('Modifier');
-    expect(gesture(host, 'delete')?.textContent).toBe('Supprimer');
-    expect(gesture(host, 'prepare')?.style.minHeight).toBe('44px');
+    expect((await offeredAll(host))).toEqual(['prepare', 'edit', 'delete']);
+    expect((await reach(host, 'prepare'))?.textContent).toBe('Traduire et préparer l’envoi');
+    expect((await reach(host, 'edit'))?.textContent).toBe('Modifier');
+    expect((await reach(host, 'delete'))?.textContent).toBe('Supprimer');
+    expect((await reach(host, 'prepare'))?.style.minHeight).toBe('44px');
+  });
+
+  test('au repos, un seul geste en clair, le nominal ; le reste derrière ⋯, « Supprimer » en dernier et au ton du danger (#25402)', async () => {
+    const host = await open(fakeServer());
+
+    expect(clearGestures(host).map((button) => button.getAttribute('data-admin-action'))).toEqual(['prepare']);
+    expect(host.querySelectorAll('[data-admin-identity] [data-admin-overflow]')).toHaveLength(1);
+    const remove = await reach(host, 'delete');
+    expect(remove?.closest('[data-admin-overflow-sheet]')).not.toBeNull();
+    expect(remove?.style.color).toBe('var(--color-danger)');
+    expect(menuGestures().at(-1)?.getAttribute('data-admin-action')).toBe('delete');
   });
 
   test('prête : envoyer par e-mail à N comptes, publier dans l’application, supprimer — plus de modification', async () => {
     const host = await open(fakeServer({ broadcast: servedReadyBroadcast() }));
 
-    expect(offered(host)).toEqual(['send', 'publishInApp', 'delete']);
-    expect(gesture(host, 'send')?.textContent).toMatch(/^Envoyer par e-mail à 1\s204 comptes$/);
-    expect(gesture(host, 'publishInApp')?.textContent).toBe('Publier dans l’application');
+    expect((await offeredAll(host))).toEqual(['send', 'publishInApp', 'delete']);
+    expect((await reach(host, 'send'))?.textContent).toMatch(/^Envoyer par e-mail à 1\s204 comptes$/);
+    expect((await reach(host, 'publishInApp'))?.textContent).toBe('Publier dans l’application');
   });
 
   test('prête pour UN seul compte : le singulier', async () => {
     const host = await open(fakeServer({ broadcast: servedReadyBroadcast({ totalRecipients: 1 }) }));
 
-    expect(gesture(host, 'send')?.textContent).toBe('Envoyer par e-mail à 1 compte');
+    expect((await reach(host, 'send'))?.textContent).toBe('Envoyer par e-mail à 1 compte');
   });
 
   test('prête et déjà publiée dans l’application : on n’y republie pas', async () => {
     const host = await open(fakeServer({ broadcast: servedReadyBroadcast({ inAppSentAt: '2026-09-29T13:00:00.000Z', inAppCompletedAt: '2026-09-29T13:05:00.000Z' }) }));
 
-    expect(offered(host)).toEqual(['send', 'delete']);
+    expect((await offeredAll(host))).toEqual(['send', 'delete']);
   });
 
   test('prête sans AUCUNE adresse e-mail vérifiée : l’envoi par e-mail est bloqué, la publication dans l’application NON (audit 2026-10-04)', async () => {
     const host = await open(fakeServer({ broadcast: servedReadyBroadcast({ totalRecipients: 0 }) }));
 
-    expect(gesture(host, 'send')?.disabled).toBe(true);
-    expect(gesture(host, 'publishInApp')?.disabled).toBe(false);
+    expect((await reach(host, 'send'))?.disabled).toBe(true);
+    expect((await reach(host, 'publishInApp'))?.disabled).toBe(false);
     expect(host.textContent).toContain('Aucun compte de cette audience n’a d’e-mail vérifié');
     expect(host.textContent).not.toContain('Aucun compte ne correspond à cette audience');
   });
@@ -436,21 +463,21 @@ describe('quels gestes, dans quel état', () => {
   test('préparée et ne visant PERSONNE sur aucun canal : ni envoi ni publication, et le dit', async () => {
     const fake = fakeServer({ preview: servedPreview({ recipientCount: 0, emailRecipients: 0, inAppRecipients: 0, recipientsByLanguage: [], recipientsByCountry: [] }) });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'prepare'));
+    await mounter.click((await reach(host, 'prepare')));
     await mounter.click(confirm(host));
 
-    expect(gesture(host, 'send')?.disabled).toBe(true);
-    expect(gesture(host, 'publishInApp')?.disabled).toBe(true);
+    expect((await reach(host, 'send'))?.disabled).toBe(true);
+    expect((await reach(host, 'publishInApp'))?.disabled).toBe(true);
   });
 
   test('préparée : la publication compte les comptes joignables DANS L’APPLICATION, l’e-mail les adresses vérifiées', async () => {
     const fake = fakeServer({ preview: servedPreview({ recipientCount: 2, emailRecipients: 2, inAppRecipients: 1500 }) });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'prepare'));
+    await mounter.click((await reach(host, 'prepare')));
     await mounter.click(confirm(host));
 
-    expect(gesture(host, 'send')?.textContent).toBe('Envoyer par e-mail à 2 comptes');
-    await mounter.click(gesture(host, 'publishInApp'));
+    expect((await reach(host, 'send'))?.textContent).toBe('Envoyer par e-mail à 2 comptes');
+    await mounter.click((await reach(host, 'publishInApp')));
     expect(confirmBody(host)).toMatch(/Comptes visés : 1\s500/);
     expect(card(host, 'audience')).toMatch(/1\s500/);
   });
@@ -458,26 +485,26 @@ describe('quels gestes, dans quel état', () => {
   test('envoyée, pas encore publiée dans l’application : « Publier dans l’application » seulement', async () => {
     const host = await open(fakeServer({ broadcast: servedBroadcast({ status: 'SENT', totalRecipients: 900, sentCount: 880 }) }));
 
-    expect(offered(host)).toEqual(['publishInApp']);
+    expect((await offeredAll(host))).toEqual(['publishInApp']);
   });
 
   test('envoyée ET publiée : aucun geste', async () => {
     const host = await open(fakeServer({ broadcast: servedBroadcast({ status: 'SENT', inAppSentAt: '2026-09-29T13:00:00.000Z', inAppCompletedAt: '2026-09-29T13:05:00.000Z' }) }));
 
-    expect(offered(host)).toEqual([]);
+    expect((await offeredAll(host))).toEqual([]);
   });
 
   test('envoi en cours : aucun geste — et aucune annulation, la passerelle n’en sert pas', async () => {
     const host = await open(fakeServer({ broadcast: servedBroadcast({ status: 'SENDING', totalRecipients: 500, sentCount: 100, sentAt: '2026-09-30T11:30:00.000Z' }) }));
 
-    expect(offered(host)).toEqual([]);
+    expect((await offeredAll(host))).toEqual([]);
     expect(host.textContent).toContain('Envoi en cours : cette page se met à jour toute seule');
   });
 
   test('échec : aucun geste, et le message d’erreur de la passerelle est dit', async () => {
     const host = await open(fakeServer({ broadcast: servedBroadcast({ status: 'FAILED', errorMessage: 'Serveur SMTP injoignable', totalRecipients: 40, failedCount: 40 }) }));
 
-    expect(offered(host)).toEqual([]);
+    expect((await offeredAll(host))).toEqual([]);
     expect(host.querySelector('[data-admin-inline-notice], [role="status"], [role="alert"]')).not.toBeNull();
     expect(host.textContent).toContain('L’envoi a échoué : Serveur SMTP injoignable');
     expect(badge(host)).toBe('Échec');
@@ -517,8 +544,8 @@ describe('quels gestes, dans quel état', () => {
     try {
       const host = await open(fakeServer());
 
-      expect(gesture(host, 'prepare')?.disabled).toBe(true);
-      expect(gesture(host, 'delete')?.disabled).toBe(true);
+      expect((await reach(host, 'prepare'))?.disabled).toBe(true);
+      expect(host.querySelector<HTMLButtonElement>('[data-admin-identity] [data-admin-overflow]')?.disabled).toBe(true);
     } finally {
       Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
     }
@@ -572,6 +599,7 @@ describe('la livraison', () => {
 
     const email = section(host, 'email');
     expect(email?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25');
+    expect(email?.querySelector('[role="progressbar"]')?.closest('[data-kit-meter]')).not.toBeNull();
     expect(meta(email ?? host, 'completedAt')).toContain('En cours');
   });
 
@@ -657,7 +685,7 @@ describe('préparer — traduire, passer à « Prête », dire la répartition',
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'prepare'));
+    await mounter.click((await reach(host, 'prepare')));
 
     const body = confirmBody(host);
     expect(body).toContain('traduit l’objet et le message');
@@ -671,7 +699,7 @@ describe('préparer — traduire, passer à « Prête », dire la répartition',
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'prepare'));
+    await mounter.click((await reach(host, 'prepare')));
     await mounter.click(confirm(host));
 
     const call = writes(fake)[0];
@@ -679,7 +707,7 @@ describe('préparer — traduire, passer à « Prête », dire la répartition',
     expect(call?.path).toBe(adminEndpoints.broadcastsByIdPreview(ID));
     expect(call?.timeoutMs).toBeGreaterThan(15_000);
     expect(badge(host)).toBe('Prête à l’envoi');
-    expect(offered(host)).toEqual(['send', 'publishInApp', 'delete']);
+    expect((await offeredAll(host))).toEqual(['send', 'publishInApp', 'delete']);
     expect(host.querySelector('[data-admin-confirm]')).toBeNull();
     expect(announcement(host)).toBe('Diffusion prête : les traductions sont créées');
   });
@@ -688,7 +716,7 @@ describe('préparer — traduire, passer à « Prête », dire la répartition',
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(gesture(host, 'prepare'));
+    await mounter.click((await reach(host, 'prepare')));
     await mounter.click(confirm(host));
 
     expect(card(host, 'translations')).toContain('2');
@@ -715,7 +743,7 @@ describe('préparer — traduire, passer à « Prête », dire la répartition',
     const host = await open(fake);
     const readsBefore = reads(fake).length;
 
-    await mounter.click(gesture(host, 'prepare'));
+    await mounter.click((await reach(host, 'prepare')));
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Le serveur n’a pas pu effectuer le geste.');
@@ -727,7 +755,7 @@ describe('préparer — traduire, passer à « Prête », dire la répartition',
   test('annuler la confirmation ne change rien', async () => {
     const fake = fakeServer();
     const host = await open(fake);
-    await mounter.click(gesture(host, 'prepare'));
+    await mounter.click((await reach(host, 'prepare')));
 
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-confirm] [data-admin-action="cancel"]'));
 
@@ -740,7 +768,7 @@ describe('envoyer par e-mail', () => {
   test('la confirmation dit l’audience, le nombre de comptes et que l’envoi ne s’annule pas', async () => {
     const host = await open(fakeServer({ broadcast: servedReadyBroadcast() }));
 
-    await mounter.click(gesture(host, 'send'));
+    await mounter.click((await reach(host, 'send')));
 
     const body = confirmBody(host);
     expect(body).toContain('Comptes actifs, en français et espagnol');
@@ -756,12 +784,12 @@ describe('envoyer par e-mail', () => {
     });
     const fake = fakeServer({ broadcast: servedReadyBroadcast(), hold: { [`POST ${adminEndpoints.broadcastsByIdSend(ID)}`]: hold } });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'send'));
+    await mounter.click((await reach(host, 'send')));
 
     await mounter.click(confirm(host));
 
     expect(badge(host)).toBe('Envoi en cours');
-    expect(offered(host)).toEqual([]);
+    expect((await offeredAll(host))).toEqual([]);
     await act(async () => {
       release();
       await hold;
@@ -783,14 +811,14 @@ describe('envoyer par e-mail', () => {
       fail: { [`POST ${adminEndpoints.broadcastsByIdSend(ID)}`]: { ok: false, status: 400, error: 'Le broadcast doit etre en statut READY pour etre envoye.' } },
     });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'send'));
+    await mounter.click((await reach(host, 'send')));
 
     await mounter.click(confirm(host));
 
     expect(badge(host)).toBe('Prête à l’envoi');
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toContain('Le geste a été refusé : les informations sont invalides.');
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).not.toContain('doit etre en statut READY');
-    expect(offered(host)).toEqual(['send', 'publishInApp', 'delete']);
+    expect((await offeredAll(host))).toEqual(['send', 'publishInApp', 'delete']);
   });
 });
 
@@ -798,7 +826,7 @@ describe('publier dans l’application', () => {
   test('la confirmation dit l’audience, le nombre de comptes, le push, et que ça ne se publie qu’une fois', async () => {
     const host = await open(fakeServer({ broadcast: servedReadyBroadcast() }));
 
-    await mounter.click(gesture(host, 'publishInApp'));
+    await mounter.click((await reach(host, 'publishInApp')));
 
     const body = confirmBody(host);
     expect(body).toMatch(/Comptes visés : 1\s204/);
@@ -809,14 +837,14 @@ describe('publier dans l’application', () => {
   test('confirmer : POST send-inapp, publication « en cours » immédiatement, le geste disparaît, l’action est annoncée', async () => {
     const fake = fakeServer({ broadcast: servedReadyBroadcast() });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'publishInApp'));
+    await mounter.click((await reach(host, 'publishInApp')));
 
     await mounter.click(confirm(host));
 
     const call = writes(fake)[0];
     expect(call?.method).toBe('POST');
     expect(call?.path).toBe(adminEndpoints.broadcastsByIdSendInapp(ID));
-    expect(offered(host)).toEqual(['send', 'delete']);
+    expect((await offeredAll(host))).toEqual(['send', 'delete']);
     expect(card(host, 'inApp')).toContain('Publication en cours');
     expect(announcement(host)).toBe('Publication dans l’application lancée');
   });
@@ -827,13 +855,13 @@ describe('publier dans l’application', () => {
       fail: { [`POST ${adminEndpoints.broadcastsByIdSendInapp(ID)}`]: { ok: false, status: 403, error: 'Interdit' } },
     });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'publishInApp'));
+    await mounter.click((await reach(host, 'publishInApp')));
 
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
     expect(card(host, 'inApp')).toContain('Pas encore publiée');
-    expect(offered(host)).toEqual(['send', 'publishInApp', 'delete']);
+    expect((await offeredAll(host))).toEqual(['send', 'publishInApp', 'delete']);
   });
 });
 
@@ -841,7 +869,7 @@ describe('supprimer', () => {
   test('la confirmation dit ce qui disparaît et que rien n’a été envoyé', async () => {
     const host = await open(fakeServer());
 
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click((await reach(host, 'delete')));
 
     expect(confirmBody(host)).toContain('supprimées définitivement');
     expect(confirmBody(host)).toContain('Rien n’a été envoyé par e-mail');
@@ -851,7 +879,7 @@ describe('supprimer', () => {
   test('une diffusion déjà publiée dans l’application dit que ses notifications ne sont pas retirées', async () => {
     const host = await open(fakeServer({ broadcast: servedReadyBroadcast({ inAppSentAt: '2026-09-29T13:00:00.000Z', inAppCompletedAt: '2026-09-29T13:05:00.000Z' }) }));
 
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click((await reach(host, 'delete')));
 
     expect(confirmBody(host)).toContain('notifications déjà publiées dans l’application ne sont pas retirées');
   });
@@ -859,7 +887,7 @@ describe('supprimer', () => {
   test('confirmer : DELETE, puis retour à la liste de l’espace courant', async () => {
     const fake = fakeServer();
     const host = await open(fake);
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click((await reach(host, 'delete')));
 
     await mounter.click(confirm(host));
 
@@ -872,7 +900,7 @@ describe('supprimer', () => {
   test('dans l’espace /adm, le retour est la liste de /adm', async () => {
     const fake = fakeServer();
     const host = await open(fake, { url: `/adm/broadcasts/${ID}` });
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click((await reach(host, 'delete')));
 
     await mounter.click(confirm(host));
 
@@ -882,7 +910,7 @@ describe('supprimer', () => {
   test('un refus laisse la diffusion en place et le dit', async () => {
     const fake = fakeServer({ fail: { [`DELETE ${adminEndpoints.broadcastsById(ID)}`]: { ok: false, status: 400, error: 'Seuls les broadcasts en statut DRAFT ou READY peuvent etre supprimes' } } });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'delete'));
+    await mounter.click((await reach(host, 'delete')));
 
     await mounter.click(confirm(host));
 
@@ -896,7 +924,7 @@ describe('modifier un brouillon', () => {
   test('la feuille s’ouvre avec le contenu ET le ciblage enregistrés', async () => {
     const host = await open(fakeServer({ broadcast: servedBroadcast({ targeting: { activityStatus: 'inactive', inactiveDays: 60, languages: ['es'], countries: ['SN'] } }) }));
 
-    await mounter.click(gesture(host, 'edit'));
+    await mounter.click((await reach(host, 'edit')));
 
     const sheet = host.querySelector('[data-admin-compose="edit"]');
     expect(sheet).not.toBeNull();
@@ -914,7 +942,7 @@ describe('modifier un brouillon', () => {
   test('enregistrer : PUT du corps exact, la feuille se ferme, la fiche montre la modification, annoncé', async () => {
     const fake = fakeServer();
     const host = await open(fake);
-    await mounter.click(gesture(host, 'edit'));
+    await mounter.click((await reach(host, 'edit')));
     mounter.type(host, '[id$="-subject"]', 'Nouvel objet');
 
     await mounter.submit(host);
@@ -939,7 +967,7 @@ describe('modifier un brouillon', () => {
   test('un champ vidé est refusé sous son champ, sans appel', async () => {
     const fake = fakeServer();
     const host = await open(fake);
-    await mounter.click(gesture(host, 'edit'));
+    await mounter.click((await reach(host, 'edit')));
     mounter.type(host, '[id$="-name"]', '');
 
     await mounter.submit(host);
@@ -951,7 +979,7 @@ describe('modifier un brouillon', () => {
   test('un refus de la passerelle se dit dans la feuille, qui reste ouverte', async () => {
     const fake = fakeServer({ fail: { [`PUT ${adminEndpoints.broadcastsById(ID)}`]: { ok: false, status: 400, error: 'Seuls les broadcasts en statut DRAFT peuvent etre modifies' } } });
     const host = await open(fake);
-    await mounter.click(gesture(host, 'edit'));
+    await mounter.click((await reach(host, 'edit')));
 
     await mounter.submit(host);
 
@@ -968,6 +996,7 @@ describe('les états', () => {
 
     expect(host.querySelector('[data-admin-broadcast-loading]')).not.toBeNull();
     expect(host.querySelector('[data-admin-broadcast-loading]')?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Diffusion');
   });
 
   test('une diffusion qui n’existe plus se dit, avec le chemin du retour', async () => {

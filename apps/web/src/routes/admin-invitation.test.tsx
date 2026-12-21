@@ -10,6 +10,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { adminInvitationKey } from '@/lib/api/admin-invitations';
 import { createRouter, navigate } from '@/lib/router';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { clearActions, offeredActions, overflowTrigger, reachAction } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -84,7 +85,7 @@ async function open(fake: Fake, identity = BIGBOSS) {
   return host;
 }
 
-const gesture = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-identity] [data-admin-action="cancel-invitation"]');
+const gesture = (host: ParentNode) => reachAction(host, 'cancel-invitation');
 const confirm = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
 const writes = (fake: Fake) => fake.calls.filter((call) => call.method !== 'GET');
 const reads = (fake: Fake) => fake.calls.filter((call) => call.method === 'GET');
@@ -95,30 +96,41 @@ describe('la fiche — deux membres nommés, métadonnées interprétées', () =
     const host = await open(fakeServer());
 
     const identity = host.querySelector('[data-admin-identity]')?.textContent ?? '';
-    expect(identity).toContain('Awa Diop → Jean Dupont');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Awa Diop → Jean Dupont');
+    expect(identity).not.toContain('Awa Diop → Jean Dupont');
     expect(identity).toContain('En attente');
     expect(identity).toContain('Demande de contact envoyée');
     expect(host.querySelector('[data-admin-person="sender"]')?.textContent).toContain('Awa Diop');
     expect(host.querySelector('[data-admin-person="sender"]')?.textContent).toContain('@awa');
     expect(host.querySelector('[data-admin-person="receiver"]')?.textContent).toContain('Jean Dupont');
     expect(host.querySelector('[data-admin-person="receiver"]')?.textContent).toContain('@jean');
-    expect(host.querySelector('[data-admin-meta="status"]')?.textContent).toContain('Le destinataire n’a pas encore répondu.');
+    expect(identity).toContain('Le destinataire n’a pas encore répondu.');
+    expect(host.querySelector('[data-admin-meta="status"]')).toBeNull();
     expect(host.querySelector('[data-admin-meta="sent"] time')?.getAttribute('title')).toContain('2026');
     expectNoRawIdentifiers(host);
+  });
+
+  test('chaque fait se dit une fois : la date d’envoi au sous-titre et dans la méta, la mise à jour dans la méta seule (#25402)', async () => {
+    const host = await open(fakeServer());
+
+    const updated = host.querySelector('[data-admin-meta="updated"] time')?.textContent ?? '';
+    expect(updated).not.toBe('');
+    expect(host.querySelector('[data-admin-identity]')?.textContent).not.toContain(updated);
+    expect(host.querySelectorAll('[data-admin-meta="sent"]')).toHaveLength(1);
   });
 
   test('le message joint est lu dans la fiche — et seulement là', async () => {
     const host = await open(fakeServer());
 
     expect(host.querySelector('[data-admin-fiche-section="message"]')?.textContent).toContain('Salut, on s’est croisés hier');
-    expect(host.querySelector('[data-admin-stat="message"]')?.textContent).toContain('Avec un message');
+    expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
   });
 
   test('sans message, la fiche le dit', async () => {
     const host = await open(fakeServer({ invitation: servedInvitationFiche({ message: undefined }) }));
 
     expect(host.querySelector('[data-admin-fiche-section="message"]')?.textContent).toContain('Aucun message n’accompagne cette demande.');
-    expect(host.querySelector('[data-admin-stat="message"]')?.textContent).toContain('Sans message');
+    expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
   });
 
   test('l’adresse e-mail servie par la route n’apparaît nulle part dans l’écran', async () => {
@@ -156,14 +168,14 @@ describe('la fiche — deux membres nommés, métadonnées interprétées', () =
 
     expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Non reconnu');
     expect(host.querySelector('[data-admin-identity]')?.textContent).not.toContain('blocked');
-    expect(gesture(host)).toBeNull();
+    expect(overflowTrigger(host)).toBeNull();
   });
 
   test('une demande acceptée dit que les deux membres sont amis', async () => {
     const host = await open(fakeServer({ invitation: servedInvitationFiche({ status: 'accepted' }) }));
 
     expect(statusBadge(host)).toBe('Acceptée');
-    expect(host.querySelector('[data-admin-meta="status"]')?.textContent).toContain('Les deux membres sont amis.');
+    expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Les deux membres sont amis.');
   });
 });
 
@@ -172,6 +184,7 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => new Promise<never>(() => undefined) as unknown as ApiResult<unknown> }));
 
     expect(host.querySelector('[data-admin-invitation-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Demande de contact');
   });
 
   test('404 : « cette demande n’existe plus », avec le retour à la liste — pas une panne', async () => {
@@ -203,13 +216,13 @@ describe('les états dessinés', () => {
 
 describe('annuler la demande', () => {
   test('le geste n’est dessiné que pour une demande en attente', async () => {
-    expect(gesture(await open(fakeServer()))?.textContent).toBe('Annuler la demande');
+    expect((await gesture(await open(fakeServer())))?.textContent).toBe('Annuler la demande');
     mounter.unmountAll();
     appQueryClient.clear();
-    expect(gesture(await open(fakeServer({ invitation: servedInvitationFiche({ status: 'accepted' }) })))).toBeNull();
+    expect(overflowTrigger(await open(fakeServer({ invitation: servedInvitationFiche({ status: 'accepted' }) })))).toBeNull();
     mounter.unmountAll();
     appQueryClient.clear();
-    expect(gesture(await open(fakeServer({ invitation: servedInvitationFiche({ status: 'rejected' }) })))).toBeNull();
+    expect(overflowTrigger(await open(fakeServer({ invitation: servedInvitationFiche({ status: 'rejected' }) })))).toBeNull();
   });
 
   test('« accepter » n’est JAMAIS offert : la route ne crée pas l’amitié', async () => {
@@ -217,20 +230,24 @@ describe('annuler la demande', () => {
 
     const labels = [...host.querySelectorAll('button')].map((button) => button.textContent ?? '');
     expect(labels.some((label) => /accept/i.test(label))).toBe(false);
-    expect(host.querySelectorAll('[data-admin-identity] [data-admin-action]')).toHaveLength(1);
+    expect(await offeredActions(host)).toEqual(['cancel-invitation']);
   });
 
-  test('la cible du geste fait 44 px', async () => {
+  test('le seul geste, destructif, vit derrière ⋯ : la cible fait 44 px, l’action 52 px au ton du danger (#25402)', async () => {
     const host = await open(fakeServer());
 
-    expect(gesture(host)?.style.minHeight).toBe('44px');
+    expect(overflowTrigger(host)?.style.minHeight).toBe('44px');
+    expect(clearActions(host)).toHaveLength(0);
+    const item = await gesture(host);
+    expect(item?.style.minHeight).toBe('52px');
+    expect(item?.style.color).toBe('var(--color-danger)');
   });
 
   test('ouvrir la confirmation n’envoie rien ; elle dit ce qui va se passer', async () => {
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(gesture(host));
+    await mounter.click(await gesture(host));
 
     expect(writes(fake)).toEqual([]);
     const body = host.querySelector('[data-admin-confirm]')?.textContent ?? '';
@@ -243,7 +260,7 @@ describe('annuler la demande', () => {
   test('annuler la confirmation ne change rien', async () => {
     const fake = fakeServer();
     const host = await open(fake);
-    await mounter.click(gesture(host));
+    await mounter.click(await gesture(host));
 
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-confirm] [data-admin-action="cancel"]'));
 
@@ -256,15 +273,15 @@ describe('annuler la demande', () => {
     const host = await open(fake);
     const readsBefore = reads(fake).length;
 
-    await mounter.click(gesture(host));
+    await mounter.click(await gesture(host));
     await mounter.click(confirm(host));
 
     expect(writes(fake)).toEqual([{ method: 'PATCH', path: adminEndpoints.invitationsById(INVITATION_ID), body: { status: 'rejected' } }]);
     expect(host.querySelector('[data-admin-announcement]')?.textContent).toBe('Demande annulée');
     expect(reads(fake).length).toBeGreaterThan(readsBefore);
     expect(statusBadge(host)).toBe('Refusée');
-    expect(host.querySelector('[data-admin-meta="status"]')?.textContent).toContain('annulée par un administrateur');
-    expect(gesture(host)).toBeNull();
+    expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('annulée par un administrateur');
+    expect(overflowTrigger(host)).toBeNull();
     expect(host.querySelector('[data-admin-confirm]')).toBeNull();
   });
 
@@ -275,7 +292,7 @@ describe('annuler la demande', () => {
     });
     const fake = fakeServer({ hold: gate, fail: { ok: false, status: 500, error: 'boom' } });
     const host = await open(fake);
-    await mounter.click(gesture(host));
+    await mounter.click(await gesture(host));
 
     await act(async () => {
       confirm(host)?.click();
@@ -298,7 +315,7 @@ describe('annuler la demande', () => {
   test('un refus de droit (403) se dit en mots', async () => {
     const fake = fakeServer({ fail: { ok: false, status: 403, error: 'Forbidden' } });
     const host = await open(fake);
-    await mounter.click(gesture(host));
+    await mounter.click(await gesture(host));
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
@@ -308,7 +325,7 @@ describe('annuler la demande', () => {
   test('un 404 (la demande a disparu) se lit comme un refus du serveur, sans casser la fiche', async () => {
     const fake = fakeServer({ fail: { ok: false, status: 404, error: 'Invitation non trouvée' } });
     const host = await open(fake);
-    await mounter.click(gesture(host));
+    await mounter.click(await gesture(host));
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')).not.toBeNull();
@@ -325,7 +342,7 @@ describe('annuler la demande', () => {
       await mounter.settle();
 
       expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
-      expect(gesture(host)?.disabled).toBe(true);
+      expect(overflowTrigger(host)?.disabled).toBe(true);
       expect(host.querySelector('[data-admin-fiche="invitation"]')).not.toBeNull();
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });

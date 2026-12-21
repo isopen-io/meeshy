@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
+import { Sheet } from '@/components/sheet';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
 import { AdminGlyph } from './admin-glyph';
+import { AdminButton } from './button';
 import { BRAND, EDGE, INK, INK2, SURFACE } from './tone';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
@@ -46,16 +48,21 @@ export function AdminListToolbar({
   language,
   search,
   filters,
+  secondary,
   onReset,
   trailing,
 }: {
   readonly language: AdminLanguage;
   readonly search?: { readonly label: string; readonly value: string; readonly onChange: (q: string) => void };
   readonly filters?: readonly AdminToolbarFilter[];
+  readonly secondary?: readonly AdminToolbarFilter[];
   readonly onReset?: () => void;
   readonly trailing?: ReactNode;
 }) {
-  const active = (search?.value.trim() ?? '') !== '' || (filters ?? []).some((filter) => filter.value !== (filter.defaultValue ?? ''));
+  const [sheet, setSheet] = useState(false);
+  const isPosed = (filter: AdminToolbarFilter) => filter.value !== (filter.defaultValue ?? '');
+  const posed = (secondary ?? []).filter(isPosed).length;
+  const active = (search?.value.trim() ?? '') !== '' || (filters ?? []).some(isPosed) || posed > 0;
 
   return (
     <div data-admin-toolbar className="flex flex-wrap items-end gap-3">
@@ -87,28 +94,14 @@ export function AdminListToolbar({
         </label>
       )}
       {(filters ?? []).map((filter) => (
-        /* `min-w-0` + `w-full` : un `<select>` à largeur en pourcentage est COMPRESSIBLE, sa
-           plus longue option n'impose plus sa largeur à la page (débordement à 430 px, #12670). */
-        <label key={filter.id} className="grid min-w-0 max-w-full gap-1">
-          <span className="text-caption" style={{ color: INK2 }}>
-            {filter.label}
-          </span>
-          <select
-            data-admin-filter={filter.id}
-            {...(filter.anchor === undefined ? {} : { [filter.anchor]: '' })}
-            value={filter.value}
-            onChange={(event) => filter.onChange(event.target.value)}
-            className={`w-full rounded-chip px-3 text-body ${FOCUS}`}
-            style={FIELD}
-          >
-            {filter.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <AdminFilterSelect key={filter.id} filter={filter} />
       ))}
+      {secondary === undefined || secondary.length === 0 ? null : (
+        <AdminButton popup="dialog" data={{ 'data-admin-filters-more': '' }} onClick={() => setSheet(true)}>
+          <AdminGlyph name="funnel" size={16} />
+          {posed === 0 ? translateAdmin(language, 'admin.list.filters') : translateAdmin(language, 'admin.list.filtersPosed', { count: String(posed) })}
+        </AdminButton>
+      )}
       {active && onReset !== undefined ? (
         <button
           type="button"
@@ -126,7 +119,42 @@ export function AdminListToolbar({
           {trailing}
         </span>
       )}
+      {sheet && secondary !== undefined ? (
+        <Sheet title={translateAdmin(language, 'admin.list.filters')} presentation="centered" bodyAs="div" closeLabel={translateAdmin(language, 'admin.kit.close')} onClose={() => setSheet(false)}>
+          <div data-admin-filters-sheet className="grid gap-4 px-5 pb-5 pt-2">
+            {secondary.map((filter) => (
+              <AdminFilterSelect key={filter.id} filter={filter} />
+            ))}
+          </div>
+        </Sheet>
+      ) : null}
     </div>
+  );
+}
+
+function AdminFilterSelect({ filter }: { readonly filter: AdminToolbarFilter }) {
+  return (
+    /* `min-w-0` + `w-full` : un `<select>` à largeur en pourcentage est COMPRESSIBLE, sa
+       plus longue option n'impose plus sa largeur à la page (débordement à 430 px, #12670). */
+    <label className="grid min-w-0 max-w-full gap-1">
+      <span className="text-caption" style={{ color: INK2 }}>
+        {filter.label}
+      </span>
+      <select
+        data-admin-filter={filter.id}
+        {...(filter.anchor === undefined ? {} : { [filter.anchor]: '' })}
+        value={filter.value}
+        onChange={(event) => filter.onChange(event.target.value)}
+        className={`w-full rounded-chip px-3 text-body ${FOCUS}`}
+        style={FIELD}
+      >
+        {filter.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -167,7 +195,7 @@ export function AdminFilterChips({
             {...{ [anchor]: option.value }}
             disabled={disabled}
             onClick={() => onChange(option.value)}
-            className={`inline-flex items-center gap-2 rounded-chip px-4 text-body font-medium disabled:opacity-40 ${FOCUS}`}
+            className={`btn-press inline-flex items-center gap-2 rounded-chip px-4 text-body font-medium disabled:opacity-40 ${FOCUS}`}
             style={{
               minHeight: 44,
               outlineColor: BRAND,

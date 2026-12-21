@@ -8,7 +8,7 @@ import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { typeInto } from '@/test-support/act-mount';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectListHeaderBare } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -93,6 +93,13 @@ const listPaths = (paths: readonly string[]) => paths.filter((path) => path.star
 const query = (path: string | undefined) => Object.fromEntries(new URL(path ?? '', 'https://x.test').searchParams);
 
 describe('la liste — nommée, jamais par identifiant', () => {
+  test('l’en-tête de liste se réduit à son titre, comme les autres listes (#25402)', async () => {
+    const { deps } = scripted(() => page(ROWS, ROWS.length));
+    const host = await open(deps);
+    expectListHeaderBare(host);
+    expect(host.querySelector('[data-admin-page-header] button[aria-label]')).not.toBeNull();
+  });
+
   test('chaque conversation se dit : titre, ou ceux qui la composent — jamais son identifiant', async () => {
     const { deps } = scripted(() => page(ROWS, ROWS.length));
     const host = await open(deps);
@@ -246,7 +253,8 @@ describe('recherche, filtres, tri et pagination — dans l’adresse, jamais au-
     const { deps, paths } = scripted(() => page(ROWS, 57, true));
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('57 conversation(s)');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-list-next]'));
 
     expect(query(listPaths(paths).at(-1)).offset).toBe('20');

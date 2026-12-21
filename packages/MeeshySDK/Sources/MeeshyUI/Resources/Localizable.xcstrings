@@ -1290,53 +1290,6 @@
         }
       }
     },
-    "community.react.a11y": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الإعجاب بالمجتمع"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Community gefällt mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Like community"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Me gusta la comunidad"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aimer la communauté"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mi piace la community"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Curtir comunidade"
-          }
-        }
-      }
-    },
     "community.settings.color.swatch.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -16785,25 +16738,25 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "قناة"
+            "value": "محادثة"
           }
         },
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Kanal"
+            "state": "translated",
+            "value": "Unterhaltung"
           }
         },
         "en": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Channel"
+            "state": "translated",
+            "value": "Conversation"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversación"
           }
         },
         "fr": {
@@ -16815,13 +16768,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canale"
+            "value": "Conversazione"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversa"
           }
         }
       }
@@ -16920,53 +16873,6 @@
         }
       }
     },
-    "community.detail.action.members": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الأعضاء"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Mitglieder"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Members"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miembros"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Membres"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Membri"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Membros"
-          }
-        }
-      }
-    },
     "community.detail.action.settings": {
       "extractionState": "extracted_with_value",
       "localizations": {
@@ -17020,25 +16926,25 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "قناة"
+            "value": "محادثة"
           }
         },
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Kanal"
+            "state": "translated",
+            "value": "Unterhaltung"
           }
         },
         "en": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Channel"
+            "state": "translated",
+            "value": "Conversation"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversación"
           }
         },
         "fr": {
@@ -17050,13 +16956,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canale"
+            "value": "Conversazione"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversa"
           }
         }
       }
@@ -17819,25 +17725,25 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "القنوات"
+            "value": "المحادثات"
           }
         },
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Kanäle"
+            "state": "translated",
+            "value": "Unterhaltungen"
           }
         },
         "en": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Channels"
+            "state": "translated",
+            "value": "Conversations"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canales"
+            "state": "translated",
+            "value": "Conversaciones"
           }
         },
         "fr": {
@@ -17849,13 +17755,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canali"
+            "value": "Conversazioni"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canais"
+            "state": "translated",
+            "value": "Conversas"
           }
         }
       }
@@ -102716,6 +102622,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tentar baixar novamente"
+          }
+        }
+      }
+    },
+    "media.audio.playback": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التشغيل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducción"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riproduzione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprodução"
+          }
+        }
+      }
+    },
+    "media.audio.retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة محاولة تنزيل الصوت"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio-Download erneut versuchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry downloading the audio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar la descarga del audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer le téléchargement de l'audio"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprova a scaricare l'audio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentar baixar o áudio novamente"
           }
         }
       }

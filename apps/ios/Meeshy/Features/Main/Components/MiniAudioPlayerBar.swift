@@ -25,13 +25,13 @@ enum MiniAudioPlayerBarStyle {
     static var secondaryForeground: Color { Color.white.opacity(0.72) }
 }
 
-/// **L'avancement du mini-lecteur est un anneau autour de lecture / pause**
-/// (#21526) : la barre linéaire sous le nom a disparu, l'anneau du kit (K09) la
-/// remplace dans le cadre de 44 pt du bouton. Aucun pourcentage touchable ici :
-/// le mini-lecteur n'a pas de plein écran à ouvrir.
+/// **L'avancement du mini-lecteur est l'anneau du kit autour de lecture / pause**
+/// (#21526, #21831) : le même contrôle que la bulle (`AudioPlayerPlayControl`),
+/// au plus petit disque du kit, dans le cadre de 44 pt. Son pourcentage s'y lit
+/// comme une valeur : le mini-lecteur n'a pas encore de plein écran à ouvrir.
 enum MiniAudioPlayerProgressRule {
-    /// Le diamètre de l'anneau, dans le cadre de toucher de 44 pt.
-    static let ringDiameter: CGFloat = 32
+    /// Le diamètre du disque, dans le cadre de toucher de 44 pt.
+    static let ringDiameter: CGFloat = CGFloat(MeeshyGlassButtonSize.s32.diameter)
 
     /// La progression que la feuille compare : celle de la recette commune,
     /// bornée et arrondie au pas. Le tic du moteur (20 Hz) ne redessine
@@ -44,25 +44,50 @@ enum MiniAudioPlayerProgressRule {
     static func spokenValue(_ progress: Double, locale: Locale = .current) -> String {
         AudioWaveformChipLaw.spokenPercent(fraction: progress, locale: locale)
     }
+
+    /// Le décompte « −m:ss » à côté du titre : là où la forme de l'audio le porte (fichier son, talkie), par la loi
+    /// des formes (#21694), jamais redécidée ici.
+    static func showsRemainingClock(audioKind: AudioKind?) -> Bool {
+        AudioKindPresentation.Ornaments.of(AudioKindPresentation.track(for: audioKind)).showsRemainingClock
+    }
 }
 
-/// Le glyphe lecture / pause dans son anneau d'avancement. Une feuille : elle
-/// ne se redessine qu'au changement d'état ou au franchissement d'un pas.
+/// Lecture / pause du mini-lecteur : l'atome du kit, à l'identique de la bulle. Une feuille : elle ne se
+/// redessine qu'au changement d'état ou au franchissement d'un pas.
 struct MiniAudioPlayerPlayGlyph: View, Equatable {
     let isPlaying: Bool
     let progress: Double
+    var onPlay: () -> Void = {}
+
+    static func == (lhs: MiniAudioPlayerPlayGlyph, rhs: MiniAudioPlayerPlayGlyph) -> Bool {
+        lhs.isPlaying == rhs.isPlaying && lhs.progress == rhs.progress
+    }
 
     var body: some View {
-        ZStack {
-            MeeshyProgressRing(
-                progress: progress, label: nil, diameter: MiniAudioPlayerProgressRule.ringDiameter,
-                tint: .solid(MiniAudioPlayerBarStyle.primaryForeground), showsPercent: false, tone: .deep
-            )
-            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                .font(.footnote.weight(.bold))
-                .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
-        }
+        AudioPlayerPlayControl(
+            availability: .ready,
+            isCompact: true,
+            isDark: true,
+            accent: MiniAudioPlayerBarStyle.primaryForeground,
+            isPlaying: isPlaying,
+            isLoading: false,
+            fileSize: 0,
+            playbackFraction: progress,
+            isLive: true,
+            percent: AudioWaveformChipLaw.percentage(progress),
+            onPlay: onPlay,
+            onDownload: nil,
+            onOpenFullscreen: nil,
+            belowClearance: MiniAudioPlayerProgressRule.percentClearance,
+            size: .s32
+        )
     }
+}
+
+extension MiniAudioPlayerProgressRule {
+    /// La marge sous le disque dans laquelle le pourcentage se pose : le reste du
+    /// cadre de 44 pt puis le pied du bandeau. La barre ne grandit pas.
+    static let percentClearance: CGFloat = (44 - ringDiameter) / 2 + MeeshySpacing.smPlus
 }
 
 /// Mini-player flottant qui suit le `ConversationAudioCoordinator.shared`.
@@ -271,6 +296,12 @@ struct MiniAudioPlayerBar: View {
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
 
                 MiniAudioTrackLines(lines: context.displayLines, isFileTitle: context.title != nil)
+
+                if MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: context.audioKind) {
+                    AudioRemainingClock(total: coordinator.duration, elapsed: coordinator.currentTime,
+                                        isCompact: true, isDark: true)
+                        .equatable()
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.nowPlayingAccessibilityLabel(for: context))
@@ -293,17 +324,10 @@ struct MiniAudioPlayerBar: View {
             // Keeping both would cost the single-line, truncating track title
             // another 20 pt of width for no visual gain.
             HStack(spacing: 0) {
-                Button(action: { coordinator.togglePlayPause() }) {
-                    MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress)
-                        .equatable()
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    coordinator.isPlaying
-                        ? String(localized: "mini_player.pause", defaultValue: "Mettre en pause", bundle: .main)
-                        : String(localized: "mini_player.play", defaultValue: "Lecture", bundle: .main)
-                )
+                MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress,
+                                         onPlay: { coordinator.togglePlayPause() })
+                    .equatable()
+                    .frame(width: 44, height: 44)
 
                 Button(action: { coordinator.playNext() }) {
                     Image(systemName: "forward.fill")

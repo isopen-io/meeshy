@@ -42,6 +42,13 @@ internal struct _InlineRenderer: View {
     /// `preferredTransform` de l'AVAsset (priorité 1 une fois en cache).
     @State private var displayAspectRatio: CGFloat?
 
+    /// #25459 — le ratio déjà MESURÉ dans la session se lit à la construction :
+    /// la bulle se pose dans sa forme finale dès la première image.
+    init(player: MeeshyVideoPlayer) {
+        self.player = player
+        _displayAspectRatio = State(initialValue: VideoDisplayAspectCache.memorized(for: player.attachment.fileUrl))
+    }
+
     /// Aspect ratio extrait du thumbnail PNG cached (priorité 2). Synchrone à
     /// la résolution UIImage cache. Le thumbnail est pré-tourné backend → son
     /// ratio reflète l'orientation d'affichage attendue.
@@ -57,19 +64,18 @@ internal struct _InlineRenderer: View {
             isPipActive: engineIsPipActive)
     }
 
-    /// Ratio source-de-vérité unique pour cette bulle. Ordre de priorité :
-    /// 1. `displayAspectRatio` — résolu via `AVAsset.preferredTransform` ou
-    ///    `VideoDisplayAspectCache` (instantané pour les vidéos déjà vues).
-    /// 2. `thumbnailAspectRatio` — natural size du PNG thumbnail (synchrone
-    ///    quand l'image est dans le cache mémoire/disque).
-    /// 3. `attachment.videoAspectRatio` — metadata storage (peut être en
-    ///    paysage rotation 90° pour les vidéos portrait shootées iPhone).
-    /// 4. Fallback final : 16:9.
+    /// Ratio source-de-vérité unique pour cette bulle (#25459,
+    /// `VideoBubbleAspect`) : les dimensions de la pièce, connues dès la
+    /// première image, font foi tant que la mesure de l'asset
+    /// (`displayAspectRatio`, via `preferredTransform` ou le cache de session)
+    /// ou de la vignette ne les CONTREDIT pas — une vidéo portrait stockée en
+    /// paysage + rotation. Sans dimensions : la mesure, puis 16:9.
     private var bubbleAspectRatio: CGFloat {
-        displayAspectRatio
-            ?? thumbnailAspectRatio
-            ?? player.attachment.videoAspectRatio
-            ?? (16.0 / 9.0)
+        VideoBubbleAspect.ratio(
+            metadata: player.attachment.videoAspectRatio,
+            display: displayAspectRatio,
+            thumbnail: thumbnailAspectRatio
+        )
     }
 
     /// True quand le surface est mountée mais l'AVPlayerItem n'a pas encore

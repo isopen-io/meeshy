@@ -53,13 +53,15 @@ export function AdminFiche({
 }
 
 /**
- * L'EN-TÊTE D'IDENTITÉ — le VRAI nom (jamais un identifiant), son secondaire
- * (`@username`, type), l'avatar ou, sans avatar, le glyphe du genre, les badges
- * d'état et les gestes. Le nom est un `<h2>` : le `<h1>` de la page appartient à
- * `AdminPageHeader`.
+ * L'EN-TÊTE D'IDENTITÉ — son secondaire (`@username`, type), l'avatar ou, sans
+ * avatar, le glyphe du genre, les badges d'état et les gestes. Sur une fiche, le
+ * nom est déjà le `<h1>` d'`AdminPageHeader` : la carte ne le redit pas, et
+ * `name` ne sert qu'au nom accessible de l'avatar. `title` (un `<h2>`) reste pour
+ * une carte d'identité posée hors d'une fiche.
  */
 export function AdminIdentityHeader({
   title,
+  name,
   secondary,
   avatar,
   glyph,
@@ -67,7 +69,8 @@ export function AdminIdentityHeader({
   actions,
 }: {
   readonly language: AdminLanguage;
-  readonly title: string;
+  readonly title?: string;
+  readonly name?: string;
   readonly secondary?: string;
   readonly avatar?: {
     readonly initials: string;
@@ -92,15 +95,17 @@ export function AdminIdentityHeader({
           initials={avatar.initials}
           color={avatar.color}
           size={56}
-          name={title}
+          {...((name ?? title) === undefined ? {} : { name: name ?? title })}
           {...(avatar.src === undefined || avatar.src === null ? {} : { src: avatar.src })}
           {...(avatar.presence === undefined ? {} : { presence: avatar.presence })}
         />
       )}
       <div className="grid min-w-0 flex-1 gap-1">
-        <h2 className="min-w-0 break-words text-title font-semibold" style={{ color: INK }}>
-          {title}
-        </h2>
+        {title === undefined ? null : (
+          <h2 className="min-w-0 break-words text-title font-semibold" style={{ color: INK }}>
+            {title}
+          </h2>
+        )}
         {secondary === undefined ? null : (
           <p className="min-w-0 break-words text-caption" style={{ color: INK2 }}>
             {secondary}

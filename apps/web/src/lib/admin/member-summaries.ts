@@ -4,7 +4,6 @@ import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
 import type { AdminUserStats } from '@/lib/api/admin-user-member';
 import { translateAdmin, type AdminLanguage, type AdminPlainCatalogKey } from '@/lib/i18n-admin-catalog';
 
-import { accountStateOf, interpretRole } from './interpret/enums';
 import { personSecondary } from './interpret/labels';
 import { formatCount, formatPercent } from './interpret/numbers';
 import { adminDate } from './interpret/time';
@@ -14,9 +13,10 @@ import { adminDate } from './interpret/time';
  * ses neuf panneaux deviennent une grille de cartes résumées ; chaque carte ouvre
  * la section d'hier dans une modale (`?open=<id>`).
  *
- * L'onglet « Profil » se scinde en quatre cartes (identité, contact, mot de passe et
- * protections, rôle et statut) : quatre sections éditables empilées ne se lisaient
- * pas d'un regard. Les huit autres gardent leur identifiant d'onglet — un lien
+ * L'onglet « Profil » se scinde en trois cartes (identité, contact, mot de passe et
+ * protections) : trois sections éditables empilées ne se lisaient pas d'un regard. Le
+ * rôle et le statut s'éditent dans l'édition rapide, en tête de fiche, et nulle part
+ * ailleurs (#25402). Les huit autres gardent leur identifiant d'onglet — un lien
  * d'hier (`?tab=security`, que la fiche d'un signalement tire encore) ouvre la
  * modale du même nom (`useAdminOpen(…, { legacyTab: true })`).
  *
@@ -28,7 +28,6 @@ export const ADMIN_MEMBER_SECTIONS = [
   'profile',
   'contact',
   'access',
-  'role',
   'conversations',
   'media',
   'publications',
@@ -63,7 +62,6 @@ export const ADMIN_MEMBER_SECTION_TITLES = {
   profile: 'admin.people.card.identity',
   contact: 'admin.people.card.contact',
   access: 'admin.people.card.access',
-  role: 'admin.people.card.role',
   conversations: 'admin.tab.conversations',
   media: 'admin.tab.media',
   publications: 'admin.people.card.publications',
@@ -79,7 +77,6 @@ export const ADMIN_MEMBER_SECTION_GLYPHS = {
   profile: 'user',
   contact: 'phoneCall',
   access: 'lock',
-  role: 'shieldCheck',
   conversations: 'chats',
   media: 'image',
   publications: 'newspaper',
@@ -102,7 +99,7 @@ export function memberSummaryOf(
   language: AdminLanguage,
   now: Date,
 ): AdminMemberSummary {
-  const { membre, stats, activeBans } = facts;
+  const { membre, stats } = facts;
   const t = (key: AdminPlainCatalogKey) => translateAdmin(language, key);
   const v = (label: AdminPlainCatalogKey, value: string): AdminSummaryValue => ({ label: t(label), value });
   const count = (value: number | null | undefined) => (value === null ? t('admin.people.stats.withheld') : formatCount(value, language));
@@ -137,23 +134,18 @@ export function memberSummaryOf(
             : translateAdmin(language, 'admin.people.password.changedOn', { date: adminDate(membre.lastPasswordChange, language) }),
       };
     }
-    case 'role': {
-      const state = accountStateOf({ ...membre, activeBan: (activeBans ?? 0) > 0 }, now, language);
+    case 'conversations':
       return {
-        values: [
-          v('admin.col.role', interpretRole(membre.role, language).label),
-          v('admin.col.status', state.label),
-          ...(activeBans === null ? [] : [v('admin.people.card.activeBans', formatCount(activeBans, language))]),
-        ],
+        values: [v('admin.stats.conversations', stat('conversations')), v('admin.stats.messagesSent', stat('messagesSent')), v('admin.stats.reactionsGiven', stat('reactionsGiven'))],
         sentence: null,
       };
-    }
-    case 'conversations':
-      return { values: [v('admin.stats.conversations', stat('conversations')), v('admin.stats.messagesSent', stat('messagesSent'))], sentence: null };
     case 'media':
-      return { values: [v('admin.stats.mediaUploaded', stat('mediaUploaded')), v('admin.stats.posts', stat('posts'))], sentence: null };
+      return { values: [v('admin.stats.mediaUploaded', stat('mediaUploaded'))], sentence: null };
     case 'publications':
-      return { values: [v('admin.stats.posts', stat('posts'))], sentence: t('admin.people.publications.caption') };
+      return {
+        values: [v('admin.stats.posts', stat('posts')), v('admin.stats.stories', stat('stories')), v('admin.stats.reels', stat('reels')), v('admin.stats.comments', stat('comments'))],
+        sentence: t('admin.people.publications.caption'),
+      };
     case 'contacts':
       return {
         values: [v('admin.stats.friends', stat('friends')), v('admin.stats.pendingIn', stat('pendingFriendRequestsIn')), v('admin.stats.pendingOut', stat('pendingFriendRequestsOut'))],

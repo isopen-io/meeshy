@@ -139,7 +139,6 @@ describe('la liste — nommée, jamais par identifiant', () => {
     const hrefs = [...host.querySelectorAll('[data-admin-row] td a')].map((link) => link.getAttribute('href') ?? '');
     expect(hrefs.length).toBeGreaterThan(0);
     expect(hrefs.every((href) => href.startsWith('/adm/'))).toBe(true);
-    expect(host.querySelector('[data-admin-stat="pending"] a')?.getAttribute('href')).toBe('/adm/invitations?status=pending');
   });
 
   test('le texte du message n’est PAS dans la liste : il n’est lu que dans la fiche', async () => {
@@ -159,58 +158,61 @@ describe('la liste — nommée, jamais par identifiant', () => {
   });
 });
 
-describe('le bandeau', () => {
-  test('six chiffres nommés : total, en attente, acceptées, refusées, 7 jours, taux d’acceptation', async () => {
+const openStats = async (host: ParentNode) => {
+  await mounter.click(host.querySelector<HTMLElement>('[data-admin-page-header] [data-admin-invitations-stats-open]'));
+  await mounter.settle();
+};
+
+describe('les chiffres, dans une feuille ouverte depuis l’en-tête (#25402)', () => {
+  test('au repos, la liste suit l’en-tête ; « Statistiques » ouvre les chiffres et la courbe', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
 
-    const value = (id: string) => host.querySelector(`[data-admin-stat="${id}"]`)?.textContent ?? '';
-    expect(value('total')).toContain('120');
+    expect(host.querySelector('[data-admin-invitations-overview]')).toBeNull();
+    expect(host.querySelector('[data-admin-invitations-stats-open]')?.getAttribute('aria-haspopup')).toBe('dialog');
+    await openStats(host);
+    expect(document.querySelector('[data-admin-detail="invitations-stats"] [data-admin-invitations-overview]')).not.toBeNull();
+  });
+
+  test('cinq chiffres nommés : en attente, acceptées, refusées, 7 jours, taux — le total, la barre le dit déjà', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps);
+    await openStats(host);
+
+    const value = (id: string) => document.querySelector(`[data-admin-stat="${id}"]`)?.textContent ?? '';
     expect(value('pending')).toContain('12');
     expect(value('pending')).toContain('attendent une réponse');
     expect(value('accepted')).toContain('80');
     expect(value('rejected')).toContain('28');
     expect(value('recent')).toContain('9');
     expect(value('rate')).toMatch(/67\s?%/);
-    expect(host.querySelectorAll('[data-admin-invitations-overview] [data-admin-stat]')).toHaveLength(6);
+    expect(document.querySelectorAll('[data-admin-invitations-overview] [data-admin-stat]')).toHaveLength(5);
+    expect(value('total')).toBe('');
   });
 
-  test('trois cartes mènent à la liste filtrée sur leur statut', async () => {
+  test('une carte dit un chiffre, elle ne filtre pas : le statut se choisit dans la barre, nulle part ailleurs', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
+    await openStats(host);
 
-    const hrefOf = (id: string) => host.querySelector(`[data-admin-stat="${id}"] a`)?.getAttribute('href');
-    expect(hrefOf('pending')).toBe('/admin/invitations?status=pending');
-    expect(hrefOf('accepted')).toBe('/admin/invitations?status=accepted');
-    expect(hrefOf('rejected')).toBe('/admin/invitations?status=rejected');
-    expect(hrefOf('total')).toBeUndefined();
-    expect(hrefOf('rate')).toBeUndefined();
-  });
-
-  test('cliquer « En attente » filtre la liste ET relit la passerelle avec ce statut', async () => {
-    const { deps, paths } = scripted({ list: () => page(ROWS) });
-    const host = await open(deps);
-
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-stat="pending"] a'));
-
-    expect(window.location.search).toBe('?status=pending');
-    expect(listPaths(paths).at(-1)).toContain('status=pending');
-    expect(host.querySelector<HTMLSelectElement>('[data-admin-filter="status"]')?.value).toBe('pending');
+    expect(document.querySelectorAll('[data-admin-invitations-overview] [data-admin-stat] a')).toHaveLength(0);
   });
 
   test('byType n’est jamais affiché : c’est une répartition par statut que les cartes disent déjà', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
+    await openStats(host);
 
-    expect(host.querySelector('[data-admin-chart="invitations-by-type"]')).toBeNull();
-    expect(host.querySelectorAll('[data-admin-chart]')).toHaveLength(1);
+    expect(document.querySelector('[data-admin-chart="invitations-by-type"]')).toBeNull();
+    expect(document.querySelectorAll('[data-admin-chart]')).toHaveLength(1);
   });
 
   test('la courbe a trois séries et dit son jour le plus chargé, en jours UTC réels', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
+    await openStats(host);
 
-    const chart = host.querySelector('[data-admin-chart="invitations-timeline"]');
+    const chart = document.querySelector('[data-admin-chart="invitations-timeline"]');
     expect(chart?.querySelectorAll('[data-admin-series]')).toHaveLength(3);
     expect(chart?.textContent).toContain('Envoyées');
     expect(chart?.textContent).toContain('Acceptées');
@@ -222,8 +224,9 @@ describe('le bandeau', () => {
     const quiet = servedInvitationDays().map((day) => ({ ...day, sent: 0, accepted: 0, rejected: 0 }));
     const { deps } = scripted({ list: () => page(ROWS), timeline: () => resultatServi(quiet) });
     const host = await open(deps);
+    await openStats(host);
 
-    expect(host.querySelector('[data-admin-chart="invitations-timeline"] [data-admin-chart-summary]')?.textContent).toBe('Aucune demande envoyée sur les 7 derniers jours');
+    expect(document.querySelector('[data-admin-chart="invitations-timeline"] [data-admin-chart-summary]')?.textContent).toBe('Aucune demande envoyée sur les 7 derniers jours');
   });
 
   test('l’échec du bandeau n’enlève pas la liste ; « Réessayer » relit', async () => {
@@ -235,19 +238,21 @@ describe('le bandeau', () => {
     const host = await open(deps);
 
     expect(rowIds(host)).toHaveLength(ROWS.length);
-    expect(host.querySelector('[data-admin-stat="pending"][data-admin-stat-state="error"]')).not.toBeNull();
+    await openStats(host);
+    expect(document.querySelector('[data-admin-stat="pending"][data-admin-stat-state="error"]')).not.toBeNull();
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-stat="pending"] [data-admin-retry]'));
+    await mounter.click(document.querySelector<HTMLElement>('[data-admin-stat="pending"] [data-admin-retry]'));
 
-    expect(host.querySelector('[data-admin-stat="pending"]')?.textContent).toContain('12');
+    expect(document.querySelector('[data-admin-stat="pending"]')?.textContent).toContain('12');
   });
 
   test('l’échec de la courbe est isolé : la liste et les chiffres restent', async () => {
     const { deps } = scripted({ list: () => page(ROWS), timeline: () => ({ ok: false, status: 500, error: 'boom' }) });
     const host = await open(deps);
+    await openStats(host);
 
-    expect(host.querySelector('[data-admin-chart="invitations-timeline"] [data-admin-error]')).not.toBeNull();
-    expect(host.querySelector('[data-admin-stat="total"]')?.textContent).toContain('120');
+    expect(document.querySelector('[data-admin-chart="invitations-timeline"] [data-admin-error]')).not.toBeNull();
+    expect(document.querySelector('[data-admin-stat="pending"]')?.textContent).toContain('12');
     expect(rowIds(host)).toHaveLength(ROWS.length);
   });
 });

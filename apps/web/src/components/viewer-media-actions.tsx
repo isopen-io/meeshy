@@ -42,7 +42,7 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
  * dit d'abord Enregistrer, Créer, Imager, puis les vitesses sur UNE rangée : il
  * tient dans un plateau court sans défiler. Transférer ouvre la feuille
  * d'envoi commune (`openSendSheet`), que l'hôte a déjà remplie (`page.share`) ;
- * il s'appelle « Partager » quand la pièce n'est pas celle d'un message.
+ * il s'appelle « Envoyer » quand la pièce n'est pas celle d'un message (#21307).
  * « Réagir » est une ACTION : il ouvre la traînée d'émojis, un choix la referme
  * et laisse son contour d'accent sur le disque ; ce qu'on a posé se lit sur le
  * plateau, dans le badge de réactions de la pièce (`viewer-reaction-badge.tsx`).
@@ -54,9 +54,9 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
 export type { NoticeKey } from '@/lib/media/save-piece';
 export { ViewerReactionBadge } from './viewer-reaction-badge';
 
-/** Une pièce de message se TRANSFÈRE ; une publication ou un média nu se PARTAGE. */
+/** Une pièce de message se TRANSFÈRE ; une publication ou un média nu s'ENVOIE par Meeshy (« Partager » est le partage système, #21854). */
 const sendVerbOf = (language: InterfaceLanguage, share: SendSheetRequest): string =>
-  translate(language, share.intent === 'forward' ? 'message.menu.forward' : 'story.action.share');
+  translate(language, share.intent === 'forward' ? 'message.menu.forward' : 'story.action.forward');
 
 type PieceGesture = { readonly run: (() => void) | undefined; readonly busy: boolean };
 

@@ -120,6 +120,7 @@ describe('la tuile Caméra du panneau « Ajouter » (#23033)', () => {
     expect(journal).toEqual(['open:environment']);
     act(() => document.querySelector<HTMLElement>('[data-story-camera-preview]')?.click());
     await flush(() => el.querySelector('[data-story-object-edit="overlay"]') !== null);
+    await flush(() => cameraScreen() === null);
     expect(cameraScreen()).toBeNull();
     expect(addPanel(el)).toBeNull();
     expect(el.querySelector('[data-story-option="frame"]')).not.toBeNull();

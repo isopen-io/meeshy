@@ -25,7 +25,15 @@ import MeeshySDK
 /// L'haptique est jouée par l'hôte, qui connaît l'effet réel du toucher
 /// (relais au coordinateur, lecture locale, téléchargement) : le bouton n'en
 /// joue pas une seconde.
-struct AudioPlayerPlayControl: View {
+///
+/// **L'atome public du kit** (#21831) : UNE seule façon de jouer un audio sur
+/// Meeshy. Tout point de lecture de l'app le monte, à l'identique ; aucun
+/// bouton de lecture audio ne se redessine localement. Il porte aussi l'état
+/// du fichier (règle 9 de #21517) : à télécharger avec sa
+/// taille, l'anneau du transfert, la lecture, « réessayer » — un seul monté
+/// à la fois (`MediaPlayControlFace`). En plein écran (`inFullscreen`), le
+/// pourcentage est une valeur affichée, jamais un bouton.
+public struct AudioPlayerPlayControl: View {
     let availability: AudioAvailability
     let isCompact: Bool
     let isDark: Bool
@@ -39,27 +47,79 @@ struct AudioPlayerPlayControl: View {
     let isLive: Bool
     /// Le pourcentage de l'anneau, `nil` quand la durée est inconnue.
     let percent: Int?
-    /// La forme pose-t-elle l'anneau de LECTURE et son pourcentage (`AudioKindPresentation.Ornaments`) ? La capsule
-    /// d'un fichier son dit déjà l'avancement : sans anneau, seul un transfert garde le sien (#21694).
-    var showsPlaybackRing: Bool = true
-    /// La pièce jointe dont le disque est la zone de lecture de l'aperçu (#11339).
+    /// La forme pose-t-elle l'anneau de LECTURE et son pourcentage (`AudioKindPresentation.Ornaments`) ? Toutes les
+    /// formes le posent depuis #21831 ; sans lui, seul un transfert garderait le sien.
+    let showsPlaybackRing: Bool
+    /// La pièce jointe dont le disque est la zone de lecture de l'aperçu (#11339) ; vide hors d'une bulle.
     let anchorAttachmentId: String
     let onPlay: () -> Void
     let onDownload: (() -> Void)?
     let onOpenFullscreen: (() -> Void)?
     /// La marge que l'hôte laisse déjà sous le disque avant le bloc suivant.
-    var belowClearance: CGFloat = 0
+    let belowClearance: CGFloat
+    /// Une taille imposée par l'hôte ; sinon `.s36` compact, `.s40` sinon.
+    let sizeOverride: MeeshyGlassButtonSize?
+    /// Le contrôle est posé DANS la vue plein écran : le pourcentage n'y ouvre rien.
+    let inFullscreen: Bool
+    /// Le dernier téléchargement a échoué : le bouton devient « réessayer ».
+    let hasFailed: Bool
+    let onRetry: (() -> Void)?
 
-    private var size: MeeshyGlassButtonSize { isCompact ? .s36 : .s40 }
+    public init(
+        availability: AudioAvailability,
+        isCompact: Bool,
+        isDark: Bool,
+        accent: Color,
+        isPlaying: Bool,
+        isLoading: Bool,
+        fileSize: Int,
+        playbackFraction: Double,
+        isLive: Bool,
+        percent: Int?,
+        showsPlaybackRing: Bool = true,
+        anchorAttachmentId: String = "",
+        onPlay: @escaping () -> Void,
+        onDownload: (() -> Void)?,
+        onOpenFullscreen: (() -> Void)?,
+        belowClearance: CGFloat = 0,
+        size: MeeshyGlassButtonSize? = nil,
+        inFullscreen: Bool = false,
+        hasFailed: Bool = false,
+        onRetry: (() -> Void)? = nil
+    ) {
+        self.availability = availability
+        self.isCompact = isCompact
+        self.isDark = isDark
+        self.accent = accent
+        self.isPlaying = isPlaying
+        self.isLoading = isLoading
+        self.fileSize = fileSize
+        self.playbackFraction = playbackFraction
+        self.isLive = isLive
+        self.percent = percent
+        self.showsPlaybackRing = showsPlaybackRing
+        self.anchorAttachmentId = anchorAttachmentId
+        self.onPlay = onPlay
+        self.onDownload = onDownload
+        self.onOpenFullscreen = onOpenFullscreen
+        self.belowClearance = belowClearance
+        self.sizeOverride = size
+        self.inFullscreen = inFullscreen
+        self.hasFailed = hasFailed
+        self.onRetry = onRetry
+    }
+
+    private var size: MeeshyGlassButtonSize { sizeOverride ?? (isCompact ? .s36 : .s40) }
     private var tone: MeeshyGlassTone { isDark ? .deep : .onLight }
     private var recipe: AudioProgressRingRecipe { .resolve(discDiameter: size.diameter) }
     private var voice: AudioProgressRingVoice {
-        let isTransferring: Bool
-        if case .downloading = availability { isTransferring = true } else { isTransferring = false }
-        return AudioProgressRingRecipe.voice(isTransferring: isTransferring, isLoading: availability == .ready && isLoading)
+        AudioProgressRingRecipe.voice(availability: availability, isLoading: isLoading)
+    }
+    private var face: MediaPlayControlFace {
+        MediaPlayControlFace.of(availability: availability, isLoading: isLoading, isPlaying: isPlaying, hasFailed: hasFailed)
     }
 
-    var body: some View {
+    public var body: some View {
         let discCenter = CGFloat(recipe.discDiameter) / 2
         disc
             .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
@@ -82,11 +142,10 @@ struct AudioPlayerPlayControl: View {
 
     /// La place réservée sous l'anneau : celle du pourcentage dès que la durée est
     /// connue, même quand il se tait au repos, pour que la rangée ne saute pas
-    /// quand la lecture démarre. Une forme sans anneau de lecture (la capsule,
-    /// #21694) ne la réserve que pendant un transfert, seul à l'écrire.
+    /// quand la lecture démarre. Sans anneau de lecture, la place n'est réservée
+    /// que pendant un transfert, seul à l'écrire.
     private var reservedUnderRingLines: Int {
-        let sizeLine: Int
-        if case .ready = availability { sizeLine = 0 } else { sizeLine = 1 }
+        let sizeLine = face.showsSize ? 1 : 0
         let percentLine = percent != nil && (showsPlaybackRing || sizeLine == 1) ? 1 : 0
         return percentLine + sizeLine
     }
@@ -101,11 +160,8 @@ struct AudioPlayerPlayControl: View {
         )
     }
 
-    /// La fraction d'un transfert CONNU : un téléchargement qui a commencé à
-    /// compter. Un chargement, ou un téléchargement encore muet, n'en a pas.
     private var transferFraction: Double? {
-        guard case .downloading(let progress, _, _) = availability, progress > 0 else { return nil }
-        return progress
+        AudioProgressRingRecipe.transferFraction(availability: availability)
     }
 
     private var shownPercent: Int? {
@@ -127,18 +183,28 @@ struct AudioPlayerPlayControl: View {
         if let percent, let shownPercent {
             AudioProgressPercentBadge(percent: shownPercent, playbackPercent: percent, isDark: isDark,
                                       topInset: CGFloat(recipe.percentTouchTopInset),
+                                      inFullscreen: inFullscreen,
                                       onOpenFullscreen: onOpenFullscreen)
                 .equatable()
                 .frame(width: CGFloat(recipe.discDiameter))
         }
     }
 
-    @ViewBuilder
+    /// Le contrôle MONTÉ à l'instant (`MediaPlayControlFace`) : celui qui ne
+    /// sert plus est déchargé, et la bascule s'anime par `MeeshyMotion`.
     private var disc: some View {
-        switch availability {
-        case .ready where isLoading:
+        discFace
+            .transition(.opacity)
+            .id(face.kind)
+            .meeshyMotion(.morph, value: face.kind)
+    }
+
+    @ViewBuilder
+    private var discFace: some View {
+        switch face {
+        case .loading:
             transferRing(progress: nil, label: String(localized: "media.audio.loading", defaultValue: "Chargement de l'audio", bundle: .module))
-        case .ready:
+        case .play(let isPlaying):
             MeeshyGlassButton(
                 systemImage: isPlaying ? "pause.fill" : "play.fill",
                 label: isPlaying
@@ -151,7 +217,7 @@ struct AudioPlayerPlayControl: View {
                 haptic: .none,
                 action: onPlay
             )
-        case .needsDownload:
+        case .download:
             MeeshyGlassButton(
                 systemImage: "arrow.down.to.line",
                 label: String(localized: "media.audio.download", defaultValue: "Télécharger l'audio", bundle: .module),
@@ -161,9 +227,19 @@ struct AudioPlayerPlayControl: View {
                 haptic: .none,
                 action: { onDownload?() }
             )
-        case .downloading(let progress, _, _):
+        case .retry:
+            MeeshyGlassButton(
+                systemImage: "arrow.clockwise",
+                label: String(localized: "media.audio.retry", defaultValue: "Réessayer le téléchargement de l'audio", bundle: .module),
+                size: size,
+                tone: tone,
+                tint: accent,
+                haptic: .none,
+                action: { (onRetry ?? onDownload)?() }
+            )
+        case .transfer(let fraction):
             transferRing(
-                progress: progress > 0 ? progress : nil,
+                progress: fraction,
                 label: String(localized: "media.audio.downloading", defaultValue: "Téléchargement de l'audio", bundle: .module)
             )
         }
@@ -188,15 +264,15 @@ struct AudioPlayerPlayControl: View {
     @ViewBuilder
     private func sizeLabel(below percentIsShown: Bool) -> some View {
         let top = percentIsShown ? 0 : CGFloat(recipe.percentTouchTopInset)
-        switch availability {
-        case .ready:
-            EmptyView()
-        case .needsDownload:
-            transferLabel(AudioPlayerView.formattedNeedsDownloadLabel(fileSize: fileSize), top: top)
-        case .downloading(_, let downloaded, let total):
-            transferLabel(AudioPlayerView.formattedDownloadingLabel(
-                downloadedBytes: downloaded, totalBytes: total, fallbackFileSize: fileSize
-            ), top: top)
+        if face.showsSize {
+            switch availability {
+            case .ready, .needsDownload:
+                transferLabel(AudioPlayerView.formattedNeedsDownloadLabel(fileSize: fileSize), top: top)
+            case .downloading(_, let downloaded, let total):
+                transferLabel(AudioPlayerView.formattedDownloadingLabel(
+                    downloadedBytes: downloaded, totalBytes: total, fallbackFileSize: fileSize
+                ), top: top)
+            }
         }
     }
 

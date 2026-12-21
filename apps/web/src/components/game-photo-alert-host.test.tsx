@@ -14,6 +14,7 @@ import type { PhotoMoment } from '@/lib/game-photo/moments';
 import type { NotebookEntry } from '@/lib/game-photo/notebook';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -53,6 +54,8 @@ const view = (patch: Parameters<typeof gameBlockFixture>[0] = {}, photo?: Partia
     game: photo === undefined ? game : { ...game, photo: { atmosphere: null, invitations: 'every', baselineAt: null, baseline: null, treasuryPeakTier: null, moments: [], ...photo } },
   };
 };
+
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
 
 const settle = async (rounds = 6): Promise<void> => {
   for (let i = 0; i < rounds; i += 1) {
@@ -221,6 +224,7 @@ describe('la feuille', () => {
     await act(async () => {
       sheet?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await afterExit();
     await settle();
     expect(host.querySelector('[data-photo-alert-sheet]')).toBeNull();
     expect(b.alerts.store.getState().pending).toBeNull();
@@ -233,6 +237,7 @@ describe('la feuille', () => {
     await reach(view({ streak: 7 }));
     await click(host.querySelector('[data-photo-alert-open]'));
     await click(host.querySelector('[data-photo-alert-start]'));
+    await afterExit();
     await settle();
     expect(host.querySelector('[data-photo-alert-sheet]')).toBeNull();
     expect(b.alerts.store.getState().pending).toBeNull();
@@ -248,6 +253,21 @@ describe('la feuille', () => {
     expect(b.settings).toEqual([1]);
     expect(host.querySelector('[data-photo-alert-sheet]')).toBeNull();
     expect(appQueryClient.getQueryData<EngagementWithGame>(ENGAGEMENT_PROGRESS_QUERY_KEY)?.game?.photo?.invitations ?? 'every').toBe('every');
+  });
+
+  test('la feuille entre en mouvement, et « Plus tard » la fait sortir avant de la retirer', async () => {
+    const b = bench();
+    const host = await show(b);
+    await reach(view({ streak: 7 }));
+    await click(host.querySelector('[data-photo-alert-open]'));
+    const panel = () => host.querySelector<HTMLElement>('[data-photo-alert-sheet] [data-layer-motion]');
+    expect(panel()).not.toBeNull();
+    await click(host.querySelector('[data-photo-alert-sheet-later]'));
+    expect(panel()?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
+    await settle();
+    expect(host.querySelector('[data-photo-alert-sheet]')).toBeNull();
+    expect(b.deferred).toEqual(['flame:7']);
   });
 
   test('aucune surface n’annonce un « nouveau pack » ni un « nouveau cadre »', async () => {
