@@ -369,6 +369,7 @@ fileprivate struct BubbleGridCell: View {
         }
         .clipped()
         .contentShape(Rectangle())
+        .modifier(GridTileSpeech(label: spokenTile, speaks: !(attachmentIsProtected && !isRevealed)))
         // #4020 — le double tap ouvre le sélecteur de réaction de CETTE pièce.
         // Depuis #9907, c'est le SEUL geste de la tuile qui y mène directement :
         // l'appui long ouvre l'aperçu de la pièce, dont le menu réagit aussi.
@@ -495,6 +496,15 @@ fileprivate struct BubbleGridCell: View {
         attachment.servedDescription(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))?.text
     }
 
+    /// #25195 — ce que VoiceOver dit de la tuile : son rang dans le lot, puis
+    /// sa description servie. Sans nom, la grille rendait des boutons muets.
+    private var spokenTile: String {
+        MediaPieceSpeech.gridTile(isVideo: attachment.type == .video,
+                                  position: allVisualAttachments.firstIndex { $0.id == attachment.id },
+                                  count: allVisualAttachments.count,
+                                  description: spokenDescription)
+    }
+
     @ViewBuilder
     private var mediaLayer: some View {
         switch attachment.type {
@@ -506,13 +516,11 @@ fileprivate struct BubbleGridCell: View {
                                     contentMode: solo ? .fit : .fill,
                                     onFullImageLoaded: { displayedImageLanded = true })
             }
-            .modifier(MediaDescriptionLabel(text: spokenDescription))
         case .video:
             ConversationVideoPoster(attachment: attachment,
                                     accentHex: contactColor,
                                     playButtonDiameter: solo ? 64 : 44,
                                     showsPlaybackCue: videoPresentation.showsPlaybackCue)
-                .modifier(MediaDescriptionLabel(text: spokenDescription))
         default:
             EmptyView()
         }
@@ -790,18 +798,20 @@ private struct AttachmentBlurOverlayView: View {
     }
 }
 
-/// #12333 — le libellé VoiceOver d'une pièce visuelle, quand elle a une
-/// description servie ; sinon la pièce garde le libellé qu'elle avait.
-private struct MediaDescriptionLabel: ViewModifier {
-    let text: String?
+/// #12333, #25195 — la tuile visuelle se dit en UN élément : son rang, sa
+/// description servie, et le toucher qui l'ouvre. Une pièce encore voilée
+/// garde l'élément de son voile, qui porte « révéler ».
+private struct GridTileSpeech: ViewModifier {
+    let label: String
+    let speaks: Bool
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if let text, !text.isEmpty {
+        if speaks {
             content
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(text))
-                .accessibilityAddTraits(.isImage)
+                .accessibilityLabel(Text(label))
+                .accessibilityAddTraits([.isImage, .isButton])
         } else {
             content
         }

@@ -561,6 +561,7 @@ struct ConversationMediaGalleryView: View {
                 accentColor: accentColor,
                 isActive: distance == 0,
                 isWindowed: GalleryRenderWindow.rendersFullPixels(distance: distance),
+                accessibilityLabel: videoAccessibilityLabel(attachment),
                 onEnterStage: { onEnterStage($0) },
                 onCacheActivation: { cacheAttachment(attachment) },
                 onDismiss: { dismiss() }
