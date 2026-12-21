@@ -94,6 +94,9 @@ private struct CommentSwipeToReplyModifier: ViewModifier {
     /// glissé passe en sens de lecture (`ReadingDirection`), et `.offset` — que
     /// SwiftUI retourne en RTL — le rend sous le doigt.
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     func body(content: Content) -> some View {
         content
@@ -132,9 +135,7 @@ private struct CommentSwipeToReplyModifier: ViewModifier {
                     HapticFeedback.success()
                 }
                 didCrossThreshold = false
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.62, blendDuration: 0.04)) {
-                    offset = 0
-                }
+                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { offset = 0 }
             }
     }
 }
@@ -151,7 +152,7 @@ private struct CommentSwipeReplyIndicator: View {
             .foregroundStyle(isArmed ? MeeshyColors.brandPrimary : MeeshyColors.brandPrimary.opacity(MeeshyOpacity.strong))
             .scaleEffect(0.6 + 0.4 * progress)
             .opacity(progress)
-            .animation(.easeInOut(duration: 0.15), value: isArmed)
+            .meeshyMotion(.morph, value: isArmed)
             .accessibilityHidden(true)
     }
 }

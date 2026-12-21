@@ -11,6 +11,7 @@ import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
 import { CircleNotifySection } from '@/routes/settings-circle-notify';
 import { useEmailNotificationsToggle } from '@/routes/settings-email-toggle';
 import { useSettingsPreferences } from '@/routes/settings-preferences';
+import { SyncPillSection } from '@/routes/settings-sync-pill';
 import { VoiceSection } from '@/routes/settings-voice';
 import { MediaDownloadSection } from '@/routes/settings-media-download';
 import { PublisherPageSection } from '@/routes/settings-publisher-page';
@@ -55,6 +56,7 @@ export function SettingsNotificationsVolet({ language }: { readonly language: In
             onRetry={preferences.refetch}
           />
           <CircleNotifySection language={language} enabled={preferences.enabled} online={preferences.online} onOutcome={preferences.reportOutcome} />
+          <SyncPillSection language={language} />
         </SettingsContent>
       </main>
       <LiveAnnouncement text={preferences.notice ?? ''} tone="error" marker="settings" />
