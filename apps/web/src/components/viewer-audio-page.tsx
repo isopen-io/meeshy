@@ -357,7 +357,15 @@ export default function ViewerAudioPage({
               ))
             )}
             {presentation.track === 'progress' ? null : (
-              <AudioWaveCounter media={audioElement} isPlaying={isPlaying} restingSeconds={0} seconds={position} stroke="var(--color-media-backdrop)" data={POSITION_DATA} />
+              <AudioWaveCounter
+                media={audioElement}
+                isPlaying={isPlaying}
+                restingSeconds={0}
+                seconds={position}
+                stroke="var(--color-media-backdrop)"
+                data={POSITION_DATA}
+                {...(presentation.track === 'spectrum' ? { place: 'inline' as const } : {})}
+              />
             )}
           </div>
           {presentation.track === 'progress' ? (
@@ -408,6 +416,11 @@ export default function ViewerAudioPage({
           </span>
           <span aria-hidden="true" />
         </div>
+        {status === 'error' ? (
+          <p role="status" data-viewer-audio-failed="" className="text-center text-mini font-semibold">
+            {translate(language, 'media.playback.failed')}
+          </p>
+        ) : null}
 
         {hasTranscript ? (
           <p
