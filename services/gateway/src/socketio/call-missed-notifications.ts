@@ -14,6 +14,7 @@ import type { NotificationService } from '../services/notifications/Notification
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
+import { isRingJoinOnly } from '../services/calls/ringJoin';
 import { withoutDepartedAccounts } from '../services/notifications/departedRecipients';
 import { logger } from '../utils/logger';
 
@@ -93,12 +94,15 @@ export async function sendNeverJoinedCancellationPushes(
       }),
       deps.prisma.callParticipant.findMany({
         where: { callSessionId: callId },
-        select: { participant: { select: { userId: true } } },
+        select: { ringJoinedAt: true, answeredAt: true, participant: { select: { userId: true } } },
       }),
     ]);
 
     const excluded = new Set<string>(
-      joined.map((p) => p.participant?.userId).filter((uid): uid is string => !!uid)
+      joined
+        .filter((line) => !isRingJoinOnly(line))
+        .map((line) => line.participant?.userId)
+        .filter((uid): uid is string => !!uid)
     );
     if (call.endedBy) excluded.add(call.endedBy);
 
