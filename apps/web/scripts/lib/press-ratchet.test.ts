@@ -92,8 +92,10 @@ const sourcesOfTree = () =>
  * Puis l'inscription épurée (#23998) retire la carte « Votre compte » et son bouton « Valider mon compte maintenant » : 714 et 11.
  * La passe Découvrir, recherche, cloche (#21983) : le ✕ de la bannière s'enfonce à l'appui : 713 et 11 sur l'arbre
  * fusionné avec dev (e26b0922df).
+ * Le studio de story (#25401) : ses disques passent au kit et ses gestes s'enfoncent à l'appui (`btn-press`) : 695 et
+ * 11 sur l'arbre fusionné avec dev (3b6e1c9e5d).
  */
-const PLAFOND = { mute: 713, durations: 11 } as const;
+const PLAFOND = { mute: 695, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
