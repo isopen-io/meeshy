@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallStatusLabelLaw
+import me.meeshy.sdk.model.call.ConnectingLabel
 import me.meeshy.sdk.model.call.OutgoingRingingLabel
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -166,6 +167,19 @@ internal fun CallConnectingScreen(
     onHangUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var secondsWaiting by remember { mutableStateOf(0L) }
+    LaunchedEffect(state.isAwaitingPeerOffer) {
+        secondsWaiting = 0
+        if (!state.isAwaitingPeerOffer) return@LaunchedEffect
+        delay(CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS * 1_000)
+        secondsWaiting = CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS
+    }
+    val label = CallStatusLabelLaw.connecting(state.isAwaitingPeerOffer, secondsWaiting)
+    val context = LocalContext.current
+    val announce = rememberCallAnnouncer()
+    LaunchedEffect(label) {
+        if (label == ConnectingLabel.WaitingForPeer) announce(context.getString(R.string.call_outgoing_waiting))
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(bottom = 80.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,12 +199,17 @@ internal fun CallConnectingScreen(
                 strokeWidth = 2.dp,
                 color = CallPalette.Brand,
             )
-            Text(
-                text = stringResource(R.string.call_connecting_label),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = CallPalette.InkSecondary,
-            )
+            Crossfade(targetState = label, animationSpec = tween(if (reduceMotion) 0 else FADE_MILLIS), label = "connecting-label") { current ->
+                Text(
+                    text = stringResource(
+                        if (current == ConnectingLabel.WaitingForPeer) R.string.call_outgoing_waiting
+                        else R.string.call_connecting_label,
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = CallPalette.InkSecondary,
+                )
+            }
         }
         Spacer(Modifier.height(60.dp))
         CallCircleButton(
