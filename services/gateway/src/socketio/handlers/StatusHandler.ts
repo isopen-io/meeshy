@@ -884,7 +884,8 @@ export class StatusHandler {
   async retractTypingIn(socket: Socket, normalizedId: string): Promise<void> {
     // A typing:stop retracts a typing:start THIS socket broadcast, and
     // `activeTypers` is the record of exactly that — `_trackTyping` runs on
-    // every start that cleared the participant and privacy gates. So the
+    // every start that cleared the participant gate, a withheld one included
+    // (#25240: it carries the reach of its burst). So the
     // tracking entry is at once the authorisation, the audience and the
     // payload of the retraction, and nothing else may override it:
     //
@@ -895,8 +896,8 @@ export class StatusHandler {
     //    lookup + the blocked-viewer query and then fanned a spurious
     //    retraction across the whole room for every unmatched packet a client
     //    cared to send.
-    //  · An entry ⇒ the start already passed the participant and privacy
-    //    gates when it was broadcast. Re-checking them here can only refuse
+    //  · An entry ⇒ the start already passed the participant gate and was
+    //    sent at the reach it records. Re-checking here can only refuse
     //    to take back something peers have already been shown, which is how a
     //    participant removed mid-burst — or one who turned the indicator off
     //    mid-burst — left a phantom "typing…" behind.

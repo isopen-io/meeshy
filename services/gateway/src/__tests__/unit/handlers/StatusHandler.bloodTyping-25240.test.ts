@@ -17,6 +17,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { StatusHandler } from '../../../socketio/handlers/StatusHandler';
+import { bloodTypingRooms } from '../../../socketio/typingBloodAudience';
 import { PrivacyPreferencesService } from '../../../services/PrivacyPreferencesService';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../helpers/messaging-circle-world';
 
@@ -28,6 +29,7 @@ const SANG_BANNI = '6400000000000000000000b4';
 const SANG_HORS = '6400000000000000000000b5';
 const SANG_BLOQUEUR = '6400000000000000000000b6';
 const INCONNU = '6400000000000000000000b7';
+const SANG_REFUSE = '6400000000000000000000b8';
 const SOCKET = 'socket-typer';
 
 type Scenario = {
@@ -152,7 +154,7 @@ function setup(scenario: Scenario = {}) {
     preferences.rows.splice(0, preferences.rows.length, ...(withholds ? [{ userId: TYPER, privacy: { showTypingIndicator: false } }] : []));
     privacy.invalidateCache(TYPER);
   };
-  return { handler, socket, deliveries, reads, start, stop, toggleWithholding };
+  return { handler, prisma, socket, deliveries, reads, start, stop, toggleWithholding };
 }
 
 const toBlood = (isTyping: boolean, readers: readonly string[] = [SANG]): Delivery => ({
@@ -251,6 +253,37 @@ describe('#25240 — le typing:stop d\'une frappe retenue est SYMÉTRIQUE', () =
     await world.start();
     await world.stop();
     expect(world.deliveries).toEqual([toRoom(true), toRoom(false)]);
+  });
+
+  it('une rafale retenue puis montrée en cours de route se rétracte dans la ROOM : la portée la plus large l\'emporte', async () => {
+    const world = setup({ withholding: [TYPER] });
+    await world.start();
+    world.toggleWithholding(false);
+    world.handler.clearTypingThrottle(TYPER);
+    await world.start();
+    await world.stop();
+    expect(world.deliveries).toEqual([toBlood(true), toRoom(true), toRoom(false)]);
+  });
+});
+
+describe('#25240 — seuls les lecteurs que la LOI admet peuvent recevoir une frappe retenue', () => {
+  it('bloodTypingRooms : un Sang lié et participant vivant, mais non admis, ne reçoit rien', async () => {
+    const world = setup();
+    const rooms = (admittedUserIds: readonly string[]) =>
+      bloodTypingRooms(world.prisma as never, { typerUserId: TYPER, conversationId: CONV, admittedUserIds, onError: () => undefined });
+    expect({ admis: await rooms([SANG]), nonAdmis: await rooms([]) }).toEqual({ admis: [ROOMS.user(SANG)], nonAdmis: [] });
+  });
+
+  it('un Sang que la loi des cercles refuse, sans blocage ni compte inutilisable, ne reçoit rien', async () => {
+    const world = setup({
+      withholding: [TYPER],
+      participants: [SANG, MEMBRE, SANG_REFUSE],
+      links: [...DEFAULT_LINKS, [TYPER, SANG_REFUSE, 'BLOOD']],
+    });
+    const law = world.handler as unknown as { _typingDeniedAmong: (typerId: string, viewerIds: readonly string[]) => Promise<Set<string>> };
+    jest.spyOn(law, '_typingDeniedAmong').mockResolvedValue(new Set([SANG_REFUSE]));
+    await world.start();
+    expect(world.deliveries).toEqual([toBlood(true)]);
   });
 });
 
