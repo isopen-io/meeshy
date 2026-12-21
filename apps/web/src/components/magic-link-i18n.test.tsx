@@ -45,7 +45,8 @@ describe('MagicLinkValidation — l’anglais, jamais le français en dur', () =
     expect(host.textContent).toContain(translate('en', 'magicLink.invalid.title'));
     expect(host.textContent).toContain(translate('en', 'magicLink.invalid.body'));
     expect(host.textContent).toContain(translate('en', 'magicLink.requestNew'));
-    expect(host.textContent).toContain(translate('en', 'magicLink.backToLogin'));
+    expect(host.textContent).not.toContain(translate('en', 'magicLink.backToLogin'));
+    expect(host.querySelector('a[data-auth-back]')?.getAttribute('aria-label')).toBe(translate('en', 'common.back'));
     expect(host.textContent).not.toContain('Lien invalide ou expiré');
     expect(host.textContent).not.toContain('Demander un nouveau lien');
   });
@@ -97,5 +98,14 @@ describe('MagicLinkFlow — le titre de l’écran plein parle anglais', () => {
     const host = await mounter.mount(<MagicLinkFlow />);
     expect(host.textContent).toContain(translate('en', 'magicLink.flowTitle'));
     expect(host.textContent).not.toContain('Connexion par e-mail');
+  });
+});
+
+describe('MagicLinkValidation — lien invalide : « Demander un nouveau lien » seule, le chevron garde `next` (#25365)', () => {
+  test('aucun second retour vers la connexion, et le chevron transmet où revenir', async () => {
+    const host = await mounter.mount(<MagicLinkValidation token={null} returnUrl="/chat/abc" go={() => undefined} />);
+    const toLogin = [...host.querySelectorAll('a')].filter((a) => (a.getAttribute('href') ?? '').startsWith('/login'));
+    expect(toLogin.map((a) => a.hasAttribute('data-auth-back'))).toEqual([true]);
+    expect(toLogin[0]?.getAttribute('href')).toBe('/login?next=%2Fchat%2Fabc');
   });
 });

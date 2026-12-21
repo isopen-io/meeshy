@@ -126,7 +126,7 @@ export function MagicLinkValidation({
 
   return (
     <AuthColumn>
-      <AuthHeader back="login" blazon="brand" />
+      <AuthHeader back="login" backSearch={{ next: returnUrl ?? undefined }} blazon="brand" />
       <div className="flex flex-1 flex-col justify-center gap-6 px-8 text-center">
         {state === 'validating' ? (
           <>
@@ -155,19 +155,6 @@ export function MagicLinkValidation({
                 style={{ minHeight: 52, background: 'linear-gradient(90deg, var(--ios-indigo-600), var(--ios-indigo-400))' }}
               >
                 {translate(language, 'magicLink.requestNew')}
-              </Link>
-              <Link
-                to="login"
-                search={{ next: returnUrl ?? undefined }}
-                replace
-                className="btn-press grid place-items-center rounded-field font-semibold"
-                style={{
-                  minHeight: 52,
-                  border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)',
-                  color: 'var(--color-ios-ink)',
-                }}
-              >
-                {translate(language, 'magicLink.backToLogin')}
               </Link>
             </div>
           </>

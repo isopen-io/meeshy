@@ -47,7 +47,7 @@ export function AuthHeader({
   blazon = 'stores',
   brandHeading = false,
 }: {
-  readonly back?: RouteTarget;
+  readonly back?: RouteTarget | undefined;
   /** Ce que le retour TRANSMET à l'écran qu'il rouvre — l'invitation,
    * l'adresse déjà tapée (#8216). */
   readonly backSearch?: Readonly<Record<string, string | undefined>>;

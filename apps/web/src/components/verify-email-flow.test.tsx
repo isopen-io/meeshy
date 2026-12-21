@@ -200,6 +200,10 @@ describe('VerifyEmailFlow — code juste', () => {
     expect(el.textContent).toContain('E-mail vérifié !');
     const anchors = Array.from(el.querySelectorAll('a'));
     expect(anchors.some((a) => a.textContent === 'Continuer')).toBe(true);
+    expect(anchors.find((a) => a.textContent === 'Continuer')?.className).toContain('btn-press');
+    const status = el.querySelector<HTMLElement>('[role="status"]');
+    expect(status?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(status?.querySelector('.kit-toggle-pop svg')).not.toBeNull();
   });
 
   test('un compte déjà vérifié EST un succès (magic-link.ts:349-354), même overlay', async () => {
@@ -490,5 +494,22 @@ describe('VerifyEmailFlow — ne dit rien deux fois (épure #17666)', () => {
     const bouton = [...el.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('Renvoyer le code'));
     expect(bouton).toBeDefined();
     expect(bouton?.disabled).toBe(false);
+  });
+});
+
+describe('VerifyEmailFlow — une sortie, et des boutons qui répondent au doigt (#25365)', () => {
+  test('sans adresse : le chevron de l’en-tête est la seule sortie', () => {
+    const { clock, now } = fakeClock();
+    const el = mount(null, { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
+    expect([...el.querySelectorAll('a')].filter((a) => a.textContent?.includes('Retour à la connexion'))).toEqual([]);
+    expect(el.querySelector('a[data-auth-back]')).not.toBeNull();
+  });
+
+  test('« Renvoyer le code » s’estompe sous le doigt', () => {
+    const { clock, now } = fakeClock();
+    const el = mount('ada@meeshy.example', { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
+    const resend = el.querySelector<HTMLButtonElement>('button[aria-label]:not([type="submit"])');
+    expect([...el.querySelectorAll('button')].some((button) => button.className.includes('btn-press-fade'))).toBe(true);
+    expect(resend).not.toBeNull();
   });
 });

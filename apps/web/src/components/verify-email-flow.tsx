@@ -20,6 +20,8 @@ import { prefersReducedMotion } from '@/lib/view/effects-runner';
 import { secondClock, type IntervalClock } from '@/lib/view/interval-clock';
 import { type MagicLinkDeadline } from '@/lib/view/magic-link';
 import { useCountdown } from '@/lib/view/use-countdown';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
+import '@/styles/kit-motion.css';
 import { resolveVerifyEmailOutcome } from '@/lib/view/auth-feedback';
 import { href, Link, navigate } from '@/routes/route-table';
 
@@ -235,14 +237,6 @@ export function VerifyEmailFlow({
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <Glyph name="warningCircle" size={48} style={{ color: 'var(--ios-error)' }} />
           <p style={{ color: 'var(--color-ios-ink-2)' }}>{translateSignInLink(language, 'verifyEmail.noAddress')}</p>
-          <Link
-            to="login"
-            replace
-            className="grid place-items-center rounded-field px-6 font-semibold"
-            style={{ minHeight: 44, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', color: 'var(--color-ios-ink)' }}
-          >
-            {translate(language, 'verifyEmail.backToLogin')}
-          </Link>
         </div>
         <AuthBrandFooter />
       </AuthColumn>
@@ -291,8 +285,8 @@ export function VerifyEmailFlow({
       ) : linkPhase === 'celebrating' ? (
         <ArrivalCelebration deps={deps.arrival ?? browserArrival} language={language} onLand={() => arriveAfterLink(next)} />
       ) : verified ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status">
-          <span aria-hidden="true" style={{ color: 'var(--ios-success)' }}>
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status" {...layerMotion(false, INFORM_FADE)}>
+          <span aria-hidden="true" className={prefersReducedMotion() ? undefined : 'kit-toggle-pop'} style={{ color: 'var(--ios-success)' }}>
             <Glyph name="checks" size={48} />
           </span>
           <h2 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
@@ -301,7 +295,7 @@ export function VerifyEmailFlow({
           <Link
             to={closeTarget}
             replace
-            className="grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
+            className="btn-press grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
             style={{ minHeight: 52, background: VERIFY_TINT }}
           >
             {translateSignInLink(language, 'verifyEmail.continue')}
@@ -318,7 +312,7 @@ export function VerifyEmailFlow({
           <button
             type="button"
             onClick={() => setLinkPhase('checking')}
-            className="grid w-full place-items-center rounded-field px-8 font-semibold"
+            className="btn-press grid w-full place-items-center rounded-field px-8 font-semibold"
             style={{ minHeight: 44, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', color: 'var(--color-ios-ink)' }}
           >
             {translateSignInLink(language, 'verifyEmail.handoff.stay')}
@@ -360,7 +354,7 @@ export function VerifyEmailFlow({
               onClick={handleResend}
               disabled={resendSending || resendLocked || !online}
               aria-label={translateSignInLink(language, 'verifyEmail.resend')}
-              className="text-caption font-medium"
+              className="btn-press-fade text-caption font-medium"
               style={{ color: VERIFY_TINT, opacity: resendSending || resendLocked ? 0.6 : 1, minHeight: 44 }}
             >
               {resendSending
