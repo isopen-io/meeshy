@@ -52,11 +52,11 @@ object CallSignalMapper {
                 CallEvent.RemoteHangUp
             }
             // Group/UX side-channels — decoded by the dedicated parallel decodes
-            // ([participantLeft]/[qualityAlert]/[screenCaptureAlert]/[translatedSegment]),
+            // ([participantLeft]/[peerReconnecting]/[peerReconnected]/[qualityAlert]/[screenCaptureAlert]/[translatedSegment]),
             // inert to the 1:1 FSM: a participant leaving is not a teardown
             // (`call:ended` is), and quality/capture/caption frames never drive a
             // phase transition.
-            "call:participant-left", "call:quality-alert",
+            "call:participant-left", "call:peer-reconnecting", "call:peer-reconnected", "call:quality-alert",
             "call:screen-capture-alert", "call:translated-segment",
             -> null
             else -> null
@@ -171,6 +171,20 @@ object CallSignalMapper {
      */
     fun participantLeft(rawJson: String): CallParticipantLeftPayload? = runCatching {
         json.decodeFromString<CallParticipantLeftPayload>(rawJson).takeIf { it.callId.isNotBlank() }
+    }.getOrNull()
+
+    /**
+     * Decode a `call:peer-reconnecting` frame (#24471). `null` on a malformed frame, a blank call id or a blank user
+     * id: the peer is found by user id (never by `participantId`, which is not the row id `call:participant-left`
+     * carries), so a frame that names nobody cannot mark anyone.
+     */
+    fun peerReconnecting(rawJson: String): CallPeerReconnectingPayload? = runCatching {
+        json.decodeFromString<CallPeerReconnectingPayload>(rawJson).takeIf { it.callId.isNotBlank() && !it.userId.isNullOrBlank() }
+    }.getOrNull()
+
+    /** Decode a `call:peer-reconnected` frame (#24471) — same identity law as [peerReconnecting]. */
+    fun peerReconnected(rawJson: String): CallPeerReconnectedPayload? = runCatching {
+        json.decodeFromString<CallPeerReconnectedPayload>(rawJson).takeIf { it.callId.isNotBlank() && !it.userId.isNullOrBlank() }
     }.getOrNull()
 
     /**

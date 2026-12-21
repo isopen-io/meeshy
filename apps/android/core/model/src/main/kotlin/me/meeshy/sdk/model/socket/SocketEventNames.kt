@@ -112,6 +112,8 @@ object SocketEventNames {
     const val CALL_PARTICIPANT_INVITED = "call:participant-invited"
     const val CALL_PARTICIPANT_JOINED = "call:participant-joined"
     const val CALL_PARTICIPANT_LEFT = "call:participant-left"
+    const val CALL_PEER_RECONNECTED = "call:peer-reconnected"
+    const val CALL_PEER_RECONNECTING = "call:peer-reconnecting"
     const val CALL_PREVIEW_REQUEST = "call:preview-request"
     const val CALL_PREVIEW_REQUESTED = "call:preview-requested"
     const val CALL_PREVIEW_SIGNAL = "call:preview-signal"
@@ -446,6 +448,8 @@ object SocketEventNames {
         CALL_PARTICIPANT_INVITED,
         CALL_PARTICIPANT_JOINED,
         CALL_PARTICIPANT_LEFT,
+        CALL_PEER_RECONNECTED,
+        CALL_PEER_RECONNECTING,
         CALL_PREVIEW_REQUEST,
         CALL_PREVIEW_REQUESTED,
         CALL_PREVIEW_SIGNAL,
