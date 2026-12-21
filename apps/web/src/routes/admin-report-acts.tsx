@@ -1,11 +1,12 @@
 import type { QueryKey } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 
 import type { AdminReportAction } from '@meeshy/shared/types/admin-publication-states';
 
-import { AdminButton } from '@/components/admin/button';
+import type { AdminGlyphName } from '@/components/admin/admin-glyph';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
 import { INK2 } from '@/components/admin/tone';
 import { reportActsFor, reportTargetsViewer, type ReportTarget } from '@/lib/admin/report-acts';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
@@ -35,28 +36,37 @@ const MOTIVE_MIN = 3;
 
 const QUEUE_KEYS: readonly QueryKey[] = [ADMIN_REPORTS_LISTS_KEY, ADMIN_REPORTS_STATS_KEY, ADMIN_REPORTS_SIBLINGS_KEY, ['admin', 'dash'], ['admin', 'posts']];
 
-export function AdminReportActBar({
-  language,
-  report,
-  onAnnounce,
-  optimistic,
-  extraInvalidate = [],
-  deps = apiDeps,
-}: {
+type ReportActsProps = {
   readonly language: AdminLanguage;
   readonly report: { readonly id: string; readonly status: string | null } & ({ readonly reportedType: string | null } | ReportTarget);
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
   readonly optimistic?: { readonly key: QueryKey; readonly apply: (before: unknown, action: AdminReportAction) => unknown };
   readonly extraInvalidate?: readonly QueryKey[];
   readonly deps?: AdminDeps;
-}) {
+};
+
+export type ReportActs = {
+  readonly items: readonly AdminOverflowItem[];
+  readonly mine: boolean;
+  readonly selfId: string;
+  readonly self: ReactNode;
+  readonly sheet: ReactNode;
+};
+
+const ACT_GLYPH: Readonly<Record<AdminReportAction, AdminGlyphName>> = {
+  'take-offline': 'eyeSlash',
+  'make-private': 'lock',
+  'remove-comment': 'trash',
+  dismiss: 'prohibit',
+};
+
+export function useReportActs({ language, report, onAnnounce, optimistic, extraInvalidate = [], deps = apiDeps }: ReportActsProps): ReportActs {
   const online = useOnline();
   const session = useStore(sessionStore, (state) => state.session);
   const selfId = useId();
   const [pending, setPending] = useState<AdminReportAction | null>(null);
   const action = useAdminAction<AdminReportActResult>({ language, onAnnounce });
   const acts = reportActsFor(report);
-  if (acts.length === 0) return null;
   const mine = 'reportedEntityId' in report && reportTargetsViewer(report, resolveViewer({ source: deps.source, session }).id);
 
   const close = () => {
@@ -74,44 +84,56 @@ export function AdminReportActBar({
     if (done !== null) close();
   };
 
+  const items: readonly AdminOverflowItem[] = acts.map((act) => ({
+    id: `act-${act}`,
+    label: translateAdmin(language, `admin.gesture.report.${act}`),
+    glyph: ACT_GLYPH[act],
+    ...(act === 'take-offline' || act === 'remove-comment' ? { tone: 'danger' as const } : {}),
+    disabled: !online || mine,
+    data: { 'data-admin-report-act': act },
+    onSelect: () => setPending(act),
+  }));
+
+  const self =
+    acts.length > 0 && mine ? (
+      <span id={selfId} data-admin-report-self className="basis-full text-caption" style={{ color: INK2 }}>
+        {translateAdmin(language, 'admin.gesture.report.self')}
+      </span>
+    ) : null;
+
+  const sheet =
+    pending === null ? null : (
+      <AdminConfirmSheet
+        language={language}
+        title={translateAdmin(language, `admin.gesture.report.${pending}.title`)}
+        body={translateAdmin(language, pending === 'dismiss' ? 'admin.gesture.report.dismiss.body' : 'admin.gesture.report.body')}
+        confirmLabel={translateAdmin(language, `admin.gesture.report.${pending}`)}
+        tone={pending === 'dismiss' ? 'primary' : 'danger'}
+        motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true }}
+        busy={action.state.phase === 'running'}
+        error={action.state.phase === 'error' ? action.state.message : null}
+        onConfirm={(motive) => void run(pending, motive)}
+        onCancel={close}
+      />
+    );
+
+  return { items, mine: acts.length > 0 && mine, selfId, self, sheet };
+}
+
+export function AdminReportActBar(props: ReportActsProps) {
+  const { language, report } = props;
+  const online = useOnline();
+  const acts = useReportActs(props);
+  if (acts.items.length === 0) return null;
   return (
     <div
-      role="group"
-      aria-label={translateAdmin(language, 'admin.gesture.report.group')}
-      {...(mine ? { 'aria-describedby': selfId } : {})}
+      {...(acts.mine ? { 'aria-describedby': acts.selfId } : {})}
       data-admin-report-acts={report.id}
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center justify-end gap-1.5"
     >
-      {acts.map((act) => (
-        <AdminButton
-          key={act}
-          tone={act === 'dismiss' ? 'secondary' : act === 'make-private' ? 'secondary' : 'danger'}
-          disabled={!online || mine}
-          onClick={() => setPending(act)}
-          data={{ 'data-admin-report-act': act }}
-        >
-          {translateAdmin(language, `admin.gesture.report.${act}`)}
-        </AdminButton>
-      ))}
-      {mine ? (
-        <span id={selfId} data-admin-report-self className="basis-full text-caption" style={{ color: INK2 }}>
-          {translateAdmin(language, 'admin.gesture.report.self')}
-        </span>
-      ) : null}
-      {pending === null ? null : (
-        <AdminConfirmSheet
-          language={language}
-          title={translateAdmin(language, `admin.gesture.report.${pending}.title`)}
-          body={translateAdmin(language, pending === 'dismiss' ? 'admin.gesture.report.dismiss.body' : 'admin.gesture.report.body')}
-          confirmLabel={translateAdmin(language, `admin.gesture.report.${pending}`)}
-          tone={pending === 'dismiss' ? 'primary' : 'danger'}
-          motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true }}
-          busy={action.state.phase === 'running'}
-          error={action.state.phase === 'error' ? action.state.message : null}
-          onConfirm={(motive) => void run(pending, motive)}
-          onCancel={close}
-        />
-      )}
+      <AdminOverflowMenu language={language} label={translateAdmin(language, 'admin.gesture.report.group')} title={translateAdmin(language, 'admin.gesture.report.group')} items={acts.items} disabled={!online} />
+      {acts.self}
+      {acts.sheet}
     </div>
   );
 }

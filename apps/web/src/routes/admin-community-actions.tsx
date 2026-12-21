@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
-import { BRAND, EDGE, INK, SURFACE } from '@/components/admin/tone';
+import { AdminButton } from '@/components/admin/button';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
 import { communityGestureOptions, communityGestureWords, withCommunityChange, type CommunityGesture } from '@/lib/admin/community-state';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
@@ -28,28 +29,6 @@ import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
  */
 const MOTIVE_MIN = 10;
 const VISIBILITY_GESTURES: ReadonlySet<string> = new Set(['makePrivate', 'makePublic']);
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-
-function GestureButton({ gesture, label, disabled, onClick }: { readonly gesture: CommunityGesture; readonly label: string; readonly disabled: boolean; readonly onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      data-admin-action={gesture.id}
-      disabled={disabled}
-      onClick={onClick}
-      className={`rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`}
-      style={{
-        minHeight: 44,
-        backgroundColor: SURFACE,
-        border: `1px solid ${EDGE}`,
-        color: gesture.tone === 'danger' ? 'var(--color-danger)' : INK,
-        outlineColor: BRAND,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
 
 export function AdminCommunityActions({
   language,
@@ -84,16 +63,29 @@ export function AdminCommunityActions({
   };
 
   const words = pending === null ? null : communityGestureWords(pending.id, language);
+  /* Rendre une communauté privée ou publique change QUI peut la lire : la passerelle le réserve au
+     rang d'administration (403 sinon). Désactiver et réactiver restent un geste de modération. */
+  const offered = communityGestureOptions(fiche).filter((gesture) => reach.hasAdminRank || !VISIBILITY_GESTURES.has(gesture.id));
+  const nominal = offered.find((gesture) => gesture.tone !== 'danger');
+  const rare: readonly AdminOverflowItem[] = offered
+    .filter((gesture) => gesture !== nominal)
+    .map((gesture) => ({
+      id: gesture.id,
+      label: communityGestureWords(gesture.id, language).action,
+      ...(gesture.tone === 'danger' ? { tone: 'danger' as const, glyph: 'prohibit' as const } : {}),
+      disabled: !online,
+      data: { 'data-admin-action': gesture.id },
+      onSelect: () => setPending(gesture),
+    }));
 
   return (
     <>
-      {communityGestureOptions(fiche)
-        /* Rendre une communauté privée ou publique change QUI peut la lire : la passerelle le réserve au
-           rang d'administration (403 sinon). Désactiver et réactiver restent un geste de modération. */
-        .filter((gesture) => reach.hasAdminRank || !VISIBILITY_GESTURES.has(gesture.id))
-        .map((gesture) => (
-          <GestureButton key={gesture.id} gesture={gesture} label={communityGestureWords(gesture.id, language).action} disabled={!online} onClick={() => setPending(gesture)} />
-        ))}
+      {nominal === undefined ? null : (
+        <AdminButton tone={nominal.id === 'reactivate' ? 'primary' : 'secondary'} busy={action.state.phase === 'running'} disabled={!online} data={{ 'data-admin-action': nominal.id }} onClick={() => setPending(nominal)}>
+          {communityGestureWords(nominal.id, language).action}
+        </AdminButton>
+      )}
+      <AdminOverflowMenu language={language} label={translateAdmin(language, 'admin.kit.more')} items={rare} disabled={!online} />
       {pending === null || words === null ? null : (
         <AdminConfirmSheet
           language={language}

@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminFicheSection } from '@/components/admin/fiche';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminStatCard, AdminStatGrid } from '@/components/admin/stat-card';
 import { AdminOfflineNotice } from '@/components/admin/states';
@@ -112,6 +113,22 @@ export function AdminAgentPanel({
         title={translateAdmin(language, 'admin.agent.title')}
         subtitle={translateAdmin(language, 'admin.agentPanel.subtitle')}
         place={{ section: 'agent' }}
+        actions={
+          <AdminOverflowMenu
+            language={language}
+            label={translateAdmin(language, 'admin.kit.more')}
+            items={[
+              {
+                id: 'reset',
+                label: translateAdmin(language, 'admin.agentPanel.card.reset'),
+                tone: 'danger',
+                glyph: 'arrowClockwise',
+                data: { 'data-admin-action': 'agent-reset' },
+                onSelect: () => sheet.open('reset'),
+              },
+            ]}
+          />
+        }
       />
       <AdminOfflineNotice language={language} />
 
@@ -204,15 +221,6 @@ export function AdminAgentPanel({
             sentence={translateAdmin(language, 'admin.agentPanel.card.topics.hint')}
             onOpen={() => sheet.open('topics')}
           />
-          <AdminSummaryCard
-            language={language}
-            id="reset"
-            title={translateAdmin(language, 'admin.agentPanel.card.reset')}
-            glyph="arrowClockwise"
-            values={[]}
-            sentence={translateAdmin(language, 'admin.agentPanel.card.reset.hint')}
-            onOpen={() => sheet.open('reset')}
-          />
         </AdminSummaryGrid>
       </section>
 
@@ -258,7 +266,7 @@ export function AdminAgentPanel({
       {modal('topics', translateAdmin(language, 'admin.agentPanel.card.topics'), <AgentTopicsDetail language={language} deps={deps} />)}
       {modal('reset', translateAdmin(language, 'admin.agentPanel.card.reset'), <AgentResetDetail language={language} deps={deps} />)}
 
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

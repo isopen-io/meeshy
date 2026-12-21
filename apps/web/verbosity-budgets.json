@@ -361,28 +361,28 @@
       "firstScreen": 31
     },
     "stories": {
-      "total": 20,
-      "firstScreen": 20
+      "total": 21,
+      "firstScreen": 21
     },
     "stories-mine": {
       "total": 8,
       "firstScreen": 8
     },
     "story-post": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 14,
+      "firstScreen": 14
     },
     "terms": {
       "total": 1588,
       "firstScreen": 97
     },
     "u-username": {
-      "total": 122,
-      "firstScreen": 41
+      "total": 123,
+      "firstScreen": 42
     },
     "u-username-actions": {
-      "total": 60,
-      "firstScreen": 43
+      "total": 61,
+      "firstScreen": 44
     },
     "welcome": {
       "total": 19,
@@ -984,6 +984,54 @@
       },
       "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
       "issue": 25271
+    },
+    "stories": {
+      "de": {
+        "total": 20,
+        "firstScreen": 20
+      },
+      "a": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "motif": "Le rail et la liste de stories portent l'humeur de l'auteur sur son avatar (🎉 servi, un caractère lu comme un mot) — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
+    },
+    "story-post": {
+      "de": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "a": {
+        "total": 14,
+        "firstScreen": 14
+      },
+      "motif": "L'avatar de l'auteur porte son humeur servie (un caractère lu comme un mot) — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
+    },
+    "u-username": {
+      "de": {
+        "total": 122,
+        "firstScreen": 41
+      },
+      "a": {
+        "total": 123,
+        "firstScreen": 42
+      },
+      "motif": "L'avatar de la fiche porte la batterie servie (« 18 »), un chiffre lu comme un mot — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
+    },
+    "u-username-actions": {
+      "de": {
+        "total": 60,
+        "firstScreen": 43
+      },
+      "a": {
+        "total": 61,
+        "firstScreen": 44
+      },
+      "motif": "L'avatar de la fiche porte la batterie servie (« 18 »), un chiffre lu comme un mot — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
     }
   }
 }

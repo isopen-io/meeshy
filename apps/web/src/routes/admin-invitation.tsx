@@ -110,7 +110,7 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
         header={
           <AdminIdentityHeader
             language={language}
-            title={title}
+            name={title}
             secondary={translateAdmin(language, 'admin.invitation.fiche.secondary', { when: sent?.relative ?? '—' })}
             glyph="handshake"
             badges={<InvitationStatusBadge language={language} status={invitation.status} />}
@@ -185,7 +185,7 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
           )}
         </AdminFicheSection>
       </AdminFiche>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

@@ -4,7 +4,8 @@ import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StudioDoor } from '@/lib/stories/studio-page';
-import { chromeFade, StudioTile, studioTileClass, TextMark } from '@/routes/story-compose-chrome';
+import { chromeFade, STUDIO_ROUND_HOST, STUDIO_ROUND_HOST_STYLE, StudioRoundFace, StudioTile, TextMark } from '@/routes/story-compose-chrome';
+import { useRiseRebound } from '@/routes/studio-rebound';
 import { StudioDoorButton } from '@/routes/story-compose-parts';
 import { useDoorHold } from '@/routes/use-door-hold';
 
@@ -116,6 +117,7 @@ export function StudioLeadingRail({
  */
 function StudioAddDoor({ lang, state, disabled }: { readonly lang: InterfaceLanguage; readonly state: StudioAddDoorState; readonly disabled: boolean }) {
   const hold = useDoorHold(disabled ? undefined : state.onCamera);
+  const rebound = useRiseRebound(state.open);
   const hintId = useId();
   const label = translate(lang, 'story.studio.add');
   const hint = translate(lang, 'story.studio.background.cameraHold');
@@ -138,10 +140,10 @@ function StudioAddDoor({ lang, state, disabled }: { readonly lang: InterfaceLang
           event.preventDefault();
           state.onCamera();
         }}
-        className={`${studioTileClass(state.open)} active:opacity-80`}
-        style={{ outlineColor: 'var(--color-ios-brand)', color: state.open ? '#fff' : 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
+        className={`${STUDIO_ROUND_HOST} ${rebound}`.trim()}
+        style={STUDIO_ROUND_HOST_STYLE}
       >
-        <Glyph name="plus" size={22} />
+        <StudioRoundFace glyph={<Glyph name="plus" size={22} />} active={state.open} disabled={disabled} />
       </button>
       <span id={hintId} className="sr-only">
         {hint}

@@ -237,6 +237,8 @@ describe('une ligne retirée se replie et rend le focus à sa voisine', () => {
     await act(async () => dismiss?.click());
     expect(document.activeElement?.closest('[data-friends-section]')).not.toBeNull();
     expect(document.activeElement?.closest('[data-suggestion]') ?? null).toBeNull();
+    /* Le titre d'une section qui se replie est inerte : le focus n'y tient pas (#25411). */
+    expect(document.activeElement?.closest('[inert]') ?? null).toBeNull();
   });
 });
 

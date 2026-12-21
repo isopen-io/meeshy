@@ -44,3 +44,13 @@ describe('les anciennes pièces d’administration ont quitté routes/', () => {
     expect(leaks).toEqual([]);
   });
 });
+
+describe('« Réessayer » n’a qu’un dessin (#25402)', () => {
+  test('aucun bouton fait main ne porte data-admin-retry : tous passent par le kit', () => {
+    const handmade = sources(SRC)
+      .filter((file) => !/\.test\.tsx?$/.test(file))
+      .filter((file) => /<button[^>]*?data-admin-retry/s.test(readFileSync(file, 'utf8')))
+      .map((file) => file.slice(SRC.length));
+    expect(handmade).toEqual([]);
+  });
+});

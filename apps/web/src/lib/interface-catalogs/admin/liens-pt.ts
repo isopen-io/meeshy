@@ -21,7 +21,6 @@ const f = {
   'admin.invitation.col.updated': 'Atualizado',
   'admin.invitation.message.yes': 'Com mensagem',
   'admin.invitation.message.no': 'Sem mensagem',
-  'admin.invitation.stat.total': 'Pedidos no total',
   'admin.invitation.stat.pending': 'Pendente',
   'admin.invitation.stat.pending.caption': 'aguardam uma resposta',
   'admin.invitation.stat.accepted': 'Aceito',
@@ -146,7 +145,6 @@ const f = {
   'admin.shareLink.secret.identifier': 'Identificador do link',
   'admin.shareLink.secret.copy': 'Copiar',
   'admin.shareLink.secret.copied': 'Chave copiada',
-  'admin.shareLink.secret.close': 'Fechar',
 
   // ── Tracking links ─────────────────────────────────────────────────────────
   'admin.tracking.subtitle': 'Links rastreados e os cliques que trazem.',

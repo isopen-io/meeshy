@@ -20,7 +20,7 @@ struct ComposerSuggestedStickerButton: View {
 
     var body: some View {
         Button(action: tap) {
-            MeeStickerFilmView(sticker: pick.sticker, side: Self.side, animates: false,
+            MeeStickerFilmView(sticker: pick.sticker, side: Self.side, animates: true,
                                pixelCap: MeeStickerFilmView.gridPixelCap)
                 .frame(width: Self.side, height: Self.side)
                 .contentShape(Rectangle())

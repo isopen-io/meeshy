@@ -10,7 +10,6 @@ import { AdminMomentText } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminOfflineNotice } from '@/components/admin/states';
-import { BRAND } from '@/components/admin/tone';
 import { defaultSourceLanguage, newBroadcastForm } from '@/lib/admin/broadcast-form';
 import { broadcastLabel } from '@/lib/admin/broadcast-labels';
 import { BROADCAST_LIST_SPEC, BROADCAST_STATUSES, broadcastListQuery, type BroadcastFilterKey, type BroadcastSortKey } from '@/lib/admin/broadcast-list';
@@ -35,6 +34,7 @@ import { useOnline } from '@/lib/net/online';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import type { AdminOption } from '@/components/admin/list-toolbar';
 import { AdminAnnouncement } from '@/components/admin/announcement';
+import { AdminButton } from '@/components/admin/button';
 import { href, navigate } from '@/routes/route-table';
 
 import { BroadcastComposerSheet } from './admin-broadcast-compose';
@@ -153,17 +153,10 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
         subtitle={translateAdmin(language, 'admin.broadcast.list.subtitle')}
         place={{ section: 'broadcasts' }}
         actions={
-          <button
-            type="button"
-            data-admin-action="new"
-            disabled={!online}
-            onClick={compose}
-            className="inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.97] disabled:opacity-40"
-            style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
-          >
+          <AdminButton tone="primary" disabled={!online} data={{ 'data-admin-action': 'new' }} onClick={compose}>
             <AdminGlyph name="plus" size={16} />
             {translateAdmin(language, 'admin.broadcast.new')}
-          </button>
+          </AdminButton>
         }
       />
       <AdminOfflineNotice language={language} />
@@ -192,22 +185,7 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
             {...(count === undefined ? {} : { trailing: count })}
           />
         }
-        empty={{
-          title: translateAdmin(language, 'admin.broadcast.list.empty'),
-          action: (
-            <button
-              type="button"
-              data-admin-action="new-empty"
-              disabled={!online}
-              onClick={compose}
-              className="inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.97] disabled:opacity-40"
-              style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
-            >
-              <AdminGlyph name="plus" size={16} />
-              {translateAdmin(language, 'admin.broadcast.list.emptyAction')}
-            </button>
-          ),
-        }}
+        empty={{ title: translateAdmin(language, 'admin.broadcast.list.empty') }}
         filteredEmpty={{ title: translateAdmin(language, 'admin.broadcast.list.filteredEmpty') }}
       />
       {composing ? (
@@ -221,7 +199,7 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
           onCancel={() => setComposing(false)}
         />
       ) : null}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

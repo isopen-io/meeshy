@@ -255,6 +255,11 @@ describe('reportGestures — quel geste dans quel état', () => {
   const mine = { moderatorId: viewer, moderator: person(9) };
   const gestures = (overrides: Partial<AdminReport>, id: string | null = viewer) => reportGestures(report(overrides), id);
 
+  test('avec la barre des actes montée, « Classer sans suite » n’est pas offert une seconde fois', () => {
+    expect(reportGestures(report({ status: 'pending', moderatorId: null }), viewer, { withActBar: true })).not.toContain('dismiss');
+    expect(reportGestures(report({ status: 'pending', moderatorId: null }), viewer)).toContain('dismiss');
+  });
+
   test('en attente : prendre en charge, résoudre, rejeter, classer, supprimer', () => {
     expect(gestures({ status: 'pending' })).toEqual(['assign', 'resolve', 'reject', 'dismiss', 'delete']);
   });
