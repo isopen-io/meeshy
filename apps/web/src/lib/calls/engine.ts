@@ -1,5 +1,4 @@
 import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
-import { classerErreurAppel } from '@meeshy/shared/types/call-join-refusal';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
@@ -13,7 +12,6 @@ import {
   decodeIceServers,
   decodeIceTtl,
   decodeInitiated,
-  decodeMediaToggled,
   decodeParticipantJoined,
   decodeParticipantLeft,
   decodeSessionMembers,
@@ -48,6 +46,7 @@ import type { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import { callErrorEffect } from './engine-call-error';
 import { createEngineDepartures } from './engine-departures';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { createEngineReconnect } from './engine-reconnect';
@@ -589,6 +588,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
     if (settled.depart !== null) void departures.pay(callId, settled.depart);
+    if (settled.kind === 'current' && !ack.ok) session.joinRefusal = { callId, code: ack.code };
     return settled.kind === 'current' ? ack : null;
   };
 
@@ -802,26 +802,18 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ERROR: {
         const error = decodeError(payload);
         const call = read();
-        if (error === null || call === null || call.phase.kind === 'ended') return;
-        if (error.callId !== null && error.callId !== call.callId) return;
-        const attributed = error.callId === call.callId;
-        const disposition = classerErreurAppel(error.code, call.phase.kind === 'reconnecting');
-        if (disposition === 'ignorer') return;
-        if (disposition === 'fin' && attributed && call.callId !== null) finish('remote');
-        else if (disposition === 'fatale' && attributed && (call.phase.kind === 'outgoing' || call.phase.kind === 'connecting')) finish('failed', error.code);
-        else if (call.phase.kind !== 'incoming') showNotice(controlState.notices, { kind: 'call-error', code: error.code });
+        if (error === null || call === null) return;
+        const effect = callErrorEffect(error, call, session.joinRefusal);
+        if (effect === 'echo') session.joinRefusal = null;
+        else if (effect === 'reset') resetToIdle();
+        else if (effect === 'end') finish('remote');
+        else if (effect === 'fail') finish('failed', error.code);
+        else if (effect === 'notice') showNotice(controlState.notices, { kind: 'call-error', code: error.code });
         return;
       }
-      case SERVER_EVENTS.CALL_MEDIA_TOGGLED: {
-        const toggled = decodeMediaToggled(payload);
-        const call = read();
-        if (toggled === null || call === null || call.callId !== toggled.callId) return;
-        const userId = userOf(toggled.userId, toggled.participantId);
-        if (userId === null) return;
-        const patch = toggled.mediaType === 'audio' ? { micMuted: !toggled.enabled } : toggled.mediaType === 'screen' ? { screenSharing: toggled.enabled } : { cameraOn: toggled.enabled };
-        update((current) => patchMember(current, userId, patch));
+      case SERVER_EVENTS.CALL_MEDIA_TOGGLED:
+        extras.onPeerMedia(payload);
         return;
-      }
       case SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED: {
         const refresh = decodeIceRefresh(payload);
         if (refresh !== null && read()?.callId === refresh.callId) adoptServers(refresh.iceServers, refresh.ttl);

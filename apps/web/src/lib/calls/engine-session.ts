@@ -3,6 +3,7 @@ import type { CaptionsPort } from './call-captions-controller';
 import type { QualityLoop } from './call-quality-loop';
 import type { ActiveCall } from './call-store';
 import type { StartCallRequest } from './engine';
+import type { JoinRefusal } from './engine-call-error';
 import type { PeerLink } from './peer-link';
 
 /**
@@ -42,6 +43,8 @@ export type Session = {
   mutedWhileRinging: boolean;
   /** Le flux distant d'un lien RETENU pendant la sonnerie (#24457) : rien ne s'entend avant le décroché, il paraît alors. */
   heldRemote: Map<string, MediaStream>;
+  /** Le dernier refus de jointure que son accusé a jugé : son écho `call:error` ne se redit pas (#18657). */
+  joinRefusal: JoinRefusal | null;
 };
 
 export const emptySession = (): Session => ({
@@ -67,6 +70,7 @@ export const emptySession = (): Session => ({
   captions: null,
   mutedWhileRinging: false,
   heldRemote: new Map(),
+  joinRefusal: null,
 });
 
 export function baseCall(request: StartCallRequest, direction: ActiveCall['direction'], phase: ActiveCall['phase']): ActiveCall {

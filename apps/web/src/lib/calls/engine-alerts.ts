@@ -1,10 +1,11 @@
 import { patchMember, type ActiveCall } from './call-store';
+import { decodeMediaToggled } from './call-decode';
 import { recordingNote, withJournalNote } from './call-journal-notes';
 import { peerAlert } from './call-peer-alerts';
 import type { Session } from './engine-session';
 
 /**
- * **LES ALERTES DES PAIRS, DANS LE MOTEUR** (#16665) — la capture d'écran d'un
+ * **LES ALERTES DES PAIRS, DANS LE MOTEUR** (#16665) — le média qu'un pair coupe ou rouvre (#18657), la capture d'écran d'un
  * pair, la qualité qu'il signale, l'enregistrement qui commence ou s'arrête : une
  * puce sur sa tuile, une note au journal. Sorties de `engine.ts` pour le garder
  * sous son budget de lignes et de poids (chunk `call_engine_extras`, chargé à la
@@ -24,6 +25,8 @@ export type EngineAlertsDeps = {
 export type EngineAlerts = {
   readonly onPeerAlert: (event: string, payload: unknown) => void;
   readonly onRecordingNote: (event: string, payload: unknown) => void;
+  /** Un pair coupe ou rouvre son micro, sa caméra, son partage d'écran : sa tuile le dit. */
+  readonly onPeerMedia: (payload: unknown) => void;
 };
 
 export function createEngineAlerts(ctx: EngineAlertsDeps): EngineAlerts {
@@ -62,5 +65,14 @@ export function createEngineAlerts(ctx: EngineAlertsDeps): EngineAlerts {
     if (moment !== null && read()?.callId === moment.callId) update((current) => withJournalNote(current, moment.note));
   };
 
-  return { onPeerAlert, onRecordingNote };
+  const onPeerMedia = (payload: unknown): void => {
+    const toggled = decodeMediaToggled(payload);
+    if (toggled === null || read()?.callId !== toggled.callId) return;
+    const userId = ctx.userOf(toggled.userId, toggled.participantId);
+    if (userId === null) return;
+    const patch = toggled.mediaType === 'audio' ? { micMuted: !toggled.enabled } : toggled.mediaType === 'screen' ? { screenSharing: toggled.enabled } : { cameraOn: toggled.enabled };
+    update((current) => patchMember(current, userId, patch));
+  };
+
+  return { onPeerAlert, onRecordingNote, onPeerMedia };
 }
