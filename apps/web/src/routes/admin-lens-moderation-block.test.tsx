@@ -128,6 +128,31 @@ describe('AdminLensModerationPanel', () => {
     expect(announced.at(-1)).toEqual({ message: lensModerationText('fr', 'refusal.self-review'), tone: 'error' });
   });
 
+  test('refuser en vol : c’est « Refuser » qui tourne, jamais « Publier » (#25402)', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { deps } = gateway(() => undefined);
+    const slow = {
+      ...deps,
+      transport: {
+        request: async <T,>(request: HttpRequest) => {
+          if (request.method === 'POST') await held;
+          return deps.transport.request<T>(request);
+        },
+      } as unknown as HttpTransport,
+    };
+    const host = await mount(slow);
+    await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
+    await mounter.click(host.querySelector<HTMLElement>('[data-lens-reject="aurore"]'));
+    await until(() => host.querySelector('[data-lens-reject="aurore"]')?.getAttribute('aria-busy') === 'true');
+    expect(host.querySelector('[data-lens-approve="aurore"]')?.getAttribute('aria-busy')).not.toBe('true');
+    expect((host.querySelector('[data-lens-approve="aurore"]') as HTMLButtonElement).disabled).toBe(true);
+    release();
+    await until(() => said('rejected'));
+  });
+
   test('retirer une lens publiée, avec un mot', async () => {
     const { calls, deps } = gateway(() => undefined);
     const host = await mount(deps);

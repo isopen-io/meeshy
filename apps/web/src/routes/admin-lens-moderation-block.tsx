@@ -94,7 +94,7 @@ function PendingRow({
   readonly language: AdminLanguage;
   readonly deps: ConversationsDeps;
   readonly pack: LensPack;
-  readonly busy: boolean;
+  readonly busy: LensReview['decision'] | null;
   readonly outcome: Outcome | null;
   readonly onReview: (review: LensReview | null) => void;
 }) {
@@ -142,7 +142,8 @@ function PendingRow({
       <div className="flex flex-wrap gap-2">
         <AdminButton
           tone="primary"
-          busy={busy}
+          busy={busy === 'approve'}
+          disabled={busy === 'reject'}
           data={{ 'data-lens-approve': pack.slug }}
           onClick={() => {
             const approval = reviewOfApproval(form);
@@ -153,7 +154,8 @@ function PendingRow({
         </AdminButton>
         <AdminButton
           tone="danger"
-          disabled={busy}
+          busy={busy === 'reject'}
+          disabled={busy === 'approve'}
           data={{ 'data-lens-reject': pack.slug }}
           onClick={() => onReview({ decision: 'reject', ...(form.note.trim() === '' ? {} : { note: form.note.trim() }) })}
         >
@@ -185,6 +187,7 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
     retry: false,
   });
   const [busy, setBusy] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<LensReview['decision'] | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
   const [withdrawn, setWithdrawn] = useState<readonly LensPack[]>([]);
@@ -206,8 +209,10 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
       return;
     }
     setBusy(slug);
+    setDeciding(decision.decision);
     const result = await reviewLens(deps, slug, decision);
     setBusy(null);
+    setDeciding(null);
     if (!result.ok) {
       refuse({ slug, refusal: lensReviewRefusalOf(result) });
       return;
@@ -273,7 +278,7 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
                 language={language}
                 deps={deps}
                 pack={pack}
-                busy={busy === pack.slug}
+                busy={busy === pack.slug ? deciding : null}
                 outcome={outcome?.slug === pack.slug ? outcome : null}
                 onReview={(decision) => void review(pack.slug, decision)}
               />
