@@ -195,7 +195,7 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
 
     func test_feedChip_isKitGlass_notAHandmadeCapsule() throws {
         let header = try source(of: "ConversationListView+HeaderOverlay.swift")
-        XCTAssertTrue(header.contains(".meeshyGlass(in: Capsule(), isInteractive: true)"))
+        XCTAssertTrue(header.contains(".meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)"))
         XCTAssertTrue(header.contains(".meeshyTouchMargin(vertical: MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight))"))
         XCTAssertFalse(header.contains(".fill(MeeshyColors.indigo100"))
     }
