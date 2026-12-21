@@ -97,10 +97,12 @@ export function ExitPresence({
   children,
   scope,
   mayExit = always,
+  fallback = null,
 }: {
   readonly children: ReactNode;
   readonly scope: string;
   readonly mayExit?: (key: string) => boolean;
+  readonly fallback?: ReactNode;
 }) {
   const memory = useRef<Memory>({ shown: [], scope, settled: new Set(), signals: new Map() });
   const [, refresh] = useReducer((tick: number) => tick + 1, 0);
@@ -138,6 +140,7 @@ export function ExitPresence({
     return signal;
   };
 
+  if (shown.length === 0) return fallback;
   return shown.map((p) => (
     <PresenceContext.Provider key={p.key} value={p.leaving ? signalOf(p.key) : STAYING}>
       {p.value}
