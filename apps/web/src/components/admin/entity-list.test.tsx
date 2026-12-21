@@ -234,6 +234,16 @@ describe('AdminEntityList — les états dessinés', () => {
     expect(rows(host)).toHaveLength(2);
   });
 
+  test('pendant la relecture, « Réessayer » a un effet visible : l’erreur cède au squelette', async () => {
+    let appels = 0;
+    const host = await ouvrir({ handler: () => (++appels === 1 ? { ok: false, status: 500, error: 'boom' } : new Promise(() => undefined)) });
+    expect(host.querySelector<HTMLButtonElement>('[data-admin-retry]')?.className.split(' ')).toContain('btn-press');
+    await click(host.querySelector('[data-admin-retry]'));
+    await mounter.settle();
+    expect(host.querySelector('[data-admin-error]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-skeleton]')).not.toBeNull();
+  });
+
   test('un refus 403 se dit comme un refus, pas comme une panne', async () => {
     const host = await ouvrir({ handler: () => ({ ok: false, status: 403, error: 'Forbidden' }) });
     expect(host.querySelector('[data-admin-denied-inline]')).not.toBeNull();

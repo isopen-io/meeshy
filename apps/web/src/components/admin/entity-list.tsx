@@ -123,7 +123,7 @@ export function AdminEntityList<Row, S extends string, F extends string, I exten
         );
       }
       const denied = query.error instanceof ApiError && query.error.status === 403;
-      return denied ? <AdminDeniedInline language={language} /> : <AdminErrorState language={language} onRetry={() => void query.refetch()} />;
+      return denied ? <AdminDeniedInline language={language} /> : <AdminErrorState language={language} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
     }
 
     if (data.rows.length === 0) {

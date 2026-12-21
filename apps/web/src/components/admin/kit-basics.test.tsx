@@ -286,6 +286,13 @@ describe('les états', () => {
     expect(host.querySelector('button')?.textContent).toBe('Actualiser');
   });
 
+  test('« Réessayer » en cours se dit occupé, avec l’anneau du kit', async () => {
+    const host = await mount(<AdminErrorState language="fr" retrying onRetry={() => undefined} />);
+    const retry = host.querySelector<HTMLButtonElement>('[data-admin-retry]');
+    expect(retry?.getAttribute('aria-busy')).toBe('true');
+    expect(retry?.querySelector('[data-admin-button-progress]')).not.toBeNull();
+  });
+
   test('erreur : alerte, message par défaut, « Réessayer » de 44 px qui rappelle', async () => {
     let appels = 0;
     const host = await mount(<AdminErrorState language="fr" onRetry={() => (appels += 1)} />);
