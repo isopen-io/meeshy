@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
 import { AdminBadge, AdminInterpretedBadge } from '@/components/admin/badges';
-import { AdminEntityIdentity, type AdminEntityRef } from '@/components/admin/entity-chip';
+import { AdminEntityIdentity, AdminLink, useAdminTargetOpens, type AdminEntityRef } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminMetaRow, AdminMomentText, AdminNotProvided } from '@/components/admin/meta';
 import { AdminResponsiveRows, type AdminColumn } from '@/components/admin/responsive-rows';
@@ -139,6 +139,8 @@ export function AdminUserContactsTab({
     queryFn: ({ signal }) => servi(loadAdminUserActivity({ ...deps, userId, signal })),
     retry: false,
   });
+  const pendingOut: AdminTarget = { kind: 'section', section: 'invitations', search: { senderId: userId, status: 'pending' } };
+  const pendingOutOpens = useAdminTargetOpens(pendingOut);
   const instant = now();
   const contactEntity = (contact: AdminContact) => userEntityOf(contact.other, language, instant);
   const columns: readonly AdminColumn<AdminContact>[] = [
@@ -150,6 +152,16 @@ export function AdminUserContactsTab({
 
   return (
     <div className="grid gap-3" data-admin-contacts>
+      {pendingOutOpens ? (
+        <AdminLink
+          target={pendingOut}
+          anchor="member-pending-out"
+          className="inline-flex w-fit items-center rounded-chip text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+        >
+          {translateAdmin(language, 'admin.stats.pendingOut')}
+        </AdminLink>
+      ) : null}
       <DossierGate language={language} query={activite} rows={4}>
         {({ contacts, shareLinks, trackingLinks, affiliateTokens, totals }) => {
           const total = contactsTotalOf(totals, fallback);

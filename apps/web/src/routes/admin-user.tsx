@@ -43,7 +43,6 @@ import { AdminMemberQuickActions } from './admin-member-quick-actions';
 import { AdminMemberQuickEdit } from './admin-member-quick-edit';
 import { AdminMemberRoleSection } from './admin-member-role';
 import { AdminMemberSecuritySection } from './admin-member-security';
-import { AdminMemberStats } from './admin-member-stats';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminUserBanSheet } from './admin-user-ban-sheet';
 import {
@@ -249,7 +248,6 @@ export function AdminUserFiche({
             badges={<Badges membre={membre} language={language} state={state} />}
           />
         }
-        stats={<AdminMemberStats userId={membre.id} language={language} deps={deps} />}
         aside={<AdminMemberMeta membre={membre} language={language} now={now} onAnnounce={annonceur.announce} />}
       >
         {/* L'ÉDITION RAPIDE (#10562) : l'essentiel du membre s'édite en place, en tête de fiche,
