@@ -14,6 +14,7 @@
  */
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 const served = await startDistServer(DIST, { serviceWorker: false });
@@ -25,16 +26,7 @@ const check = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
-const settled = (page) =>
-  page.waitForFunction(
-    () =>
-      document.getAnimations().every((animation) => {
-        const timing = animation.effect?.getComputedTiming();
-        return animation.playState !== 'running' || timing === undefined || timing.endTime === Infinity || Number(timing.endTime) > 2_000;
-      }),
-    null,
-    { timeout: 5_000 },
-  );
+const settled = (page) => auRepos(page, { selecteur: '[data-conversation-peek]', timeout: 5_000 });
 
 const visibleRows = (page) =>
   page.evaluate(() => {
