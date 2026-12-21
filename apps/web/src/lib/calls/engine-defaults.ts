@@ -142,6 +142,17 @@ export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModu
     selectCamera: (deviceId) => via((port) => port.selectCamera(deviceId)),
     toggleScreen: () => via((port) => port.toggleScreen()),
     releaseShareCamera: () => ready?.releaseShareCamera(),
+    /* Un chunk qui ne charge pas REND la piste choisie : sans cela, le micro ouvert pour elle le resterait. */
+    replaceInput: (kind, track) => {
+      let taken = false;
+      const take = (port: EngineExtras): Promise<void> => {
+        taken = true;
+        return port.replaceInput(kind, track);
+      };
+      return via(take).then(() => {
+        if (!taken) track.stop();
+      });
+    },
   };
 }
 

@@ -91,6 +91,31 @@ describe('lazyExtras — les gestes d\'un appel établi, chargés à la demande 
     expect(noted).toEqual(['rec-start:r2']);
   });
 
+  test('une entrée choisie quand le chunk manque est RENDUE : sa piste s\'arrête, le micro ne reste pas ouvert (#18657)', async () => {
+    const { ctx } = context();
+    const { load, pending } = heldLoad();
+    const extras = lazyExtras(ctx, load);
+    const track = { stopped: false, stop() { this.stopped = true; } };
+    let done = false;
+    void extras.replaceInput('microphone', track as unknown as MediaStreamTrack).then(() => (done = true));
+    pending[0]?.reject();
+    await settle();
+    expect(done).toBe(true);
+    expect(track.stopped).toBe(true);
+  });
+
+  test('une entrée choisie avant le chunk passe à son arrivée : la piste n\'est arrêtée que par le geste lui-même', async () => {
+    const { ctx } = context({ callId: null });
+    const { load, pending } = heldLoad();
+    const extras = lazyExtras({ ...ctx, stream: () => null }, load);
+    const stops: string[] = [];
+    const track = { stop: () => stops.push('stop') };
+    void extras.replaceInput('microphone', track as unknown as MediaStreamTrack);
+    pending[0]?.resolve();
+    await settle();
+    expect(stops).toEqual(['stop']);
+  });
+
   test('une réaction rend false tant que le chunk manque', () => {
     const { ctx } = context();
     expect(lazyExtras(ctx).react('👍')).toBe(false);
