@@ -4,7 +4,10 @@ import { COMPOSE_LOCK_WORDS, graphemeCount } from './compose-language';
  * LA BARRE TIENT SUR UNE LIGNE, ET LA LIGNE SE LIBÈRE QUAND LE TEXTE GRANDIT (#24424, planche du porteur
  * `docs/product/barre-de-saisie-une-ligne/README.md` § A, B, C, H) — jumelle de `ComposerOneLineLayout.swift`.
  *
- * Au repos : `(+)` · champ [micro · baguette · texte · @ · photo ou langue] · bouton de droite. Trois paliers
+ * Au repos : `(+)` · champ [baguette · texte · @ · langue au focus] · caméra · micro · bouton de droite.
+ *
+ * LA CAMÉRA ET LE MICRO SORTENT DU CHAMP (#25394, miroir iOS #25386, retour porteur du 2026-12-21) : deux portes rondes
+ * posées À CÔTÉ de la capsule, au repos comme au focus. Baguette, @ et langue restent dans le champ. Trois paliers
  * comptés sur le texte du champ décident où chaque icône se pose : court, tout est dans le champ ; long, le micro
  * part, la baguette monte au-dessus de (+), le sticker paraît à droite ; très long, @ monte à son tour et le champ ne
  * porte plus que du texte.
@@ -49,6 +52,8 @@ export const LINE_FIELD_TEXT_FLOOR = 44;
  * `check-composer-band.mjs`, qui mesure le coût RENDU et le compare à cette constante.
  */
 export const LINE_ROW_CHROME = 60;
+/** L'écart (`gap-2`) qui précède une porte posée à côté du champ (caméra, micro). */
+export const LINE_BESIDE_GAP = 8;
 /** Le bouton de droite, quand il paraît (sticker ou Envoyer). */
 export const LINE_RIGHT_SLOT_WIDTH = 44;
 /** Le trait de la capsule, pris sur le texte des deux côtés (1,5 px chacun). */
@@ -100,6 +105,8 @@ export type LineContext = {
   /** La largeur de CONTENU de la rangée, mesurée par la vue. `0` = pas encore mesurée : une largeur inconnue ne
    * déleste rien, car un délestage à tort coûte une porte que la planche met au repos (#24670). */
   readonly rowWidth: number;
+  /** La barre est au repos (`composerAtRest`) : le sticker paraît à droite, en face de (+) (#25394). */
+  readonly atRest: boolean;
 };
 
 /** Le côté d'une porte de la ligne, et l'écart entre la colonne au-dessus de (+) et (+) (cibles de 44 px, J2). */
@@ -114,13 +121,17 @@ export function lineAboveAddRoom(fieldHeight: number): number {
 /** Où une icône se pose. */
 export type LineSpot = 'field' | 'aboveAdd' | 'absent';
 
-/** Ce que porte la fin du champ : la photo sans focus (A2), la langue avec le focus jusqu'à dix mots (A3, A4). */
-export type LineFieldEnd = 'photo' | 'language' | 'none';
+/** Ce que porte la fin du champ : la langue avec le focus jusqu'à dix mots (A3, A4). La photo en est sortie (#25394). */
+export type LineFieldEnd = 'language' | 'none';
 
 export type LineAboveAdd = 'mention' | 'wand';
 
 export type LinePlacement = {
+  /** Le micro, porte ronde À CÔTÉ du champ (#25394). */
   readonly mic: boolean;
+  /** La caméra, porte ronde à côté du champ, au repos comme au focus : toucher ouvre la caméra, l'appui long la
+   * photothèque (A2) ; pendant une prise, la photothèque (I5). */
+  readonly camera: boolean;
   readonly wand: LineSpot;
   readonly mention: LineSpot;
   readonly fieldEnd: LineFieldEnd;
@@ -130,7 +141,7 @@ export type LinePlacement = {
 
 function fieldEndOf(context: LineContext): LineFieldEnd {
   const { offer } = context;
-  if (!context.fieldFocused || context.recording) return offer.camera ? 'photo' : 'none';
+  if (!context.fieldFocused || context.recording) return 'none';
   return offer.language && context.wordCount <= LINE_LANGUAGE_WORD_LIMIT ? 'language' : 'none';
 }
 
@@ -153,23 +164,30 @@ function placeAt(context: LineContext): LinePlacement {
   const focused = context.fieldFocused && !context.recording;
   const risen = focused ? focusedAboveAdd(context) : [];
   return {
-    mic: offer.voice && short && !focused && !context.recording && !(context.audioAttached && context.hasText),
+    mic: offer.voice && short && !context.recording && !(context.audioAttached && context.hasText),
+    camera: offer.camera,
     wand: offer.effects ? spotOf('wand', focused, risen, short ? 'field' : 'aboveAdd') : 'absent',
     mention: offer.mentions ? spotOf('mention', focused, risen, veryLong ? 'aboveAdd' : 'field') : 'absent',
     fieldEnd: veryLong ? 'none' : fieldEndOf(context),
-    stickerOnRight: offer.emoji && !short,
+    stickerOnRight: offer.emoji && (!short || context.atRest),
   };
 }
 
 /** Les portes que ce palier pose DANS le champ : chacune prend sa cible au texte. */
 function fieldDoorsOf(placement: LinePlacement): number {
-  return [placement.mic, placement.wand === 'field', placement.mention === 'field', placement.fieldEnd !== 'none'].filter(Boolean).length;
+  return [placement.wand === 'field', placement.mention === 'field', placement.fieldEnd !== 'none'].filter(Boolean).length;
+}
+
+/** Les portes rondes posées À CÔTÉ du champ (#25394). */
+export function besideDoorsOf(placement: LinePlacement): number {
+  return [placement.camera, placement.mic].filter(Boolean).length;
 }
 
 /** Ce qui reste au TEXTE dans la capsule, pour ce placement-ci et la largeur que le contexte mesure. */
 export function lineFieldWidth({ context, placement }: { readonly context: LineContext; readonly placement: LinePlacement }): number {
   const right = placement.stickerOnRight || context.hasText ? LINE_RIGHT_SLOT_WIDTH : 0;
-  return context.rowWidth - LINE_ROW_CHROME - right - fieldDoorsOf(placement) * LINE_DOOR_WIDTH - LINE_FIELD_BORDER;
+  const beside = besideDoorsOf(placement) * (LINE_DOOR_WIDTH + LINE_BESIDE_GAP);
+  return context.rowWidth - LINE_ROW_CHROME - right - beside - fieldDoorsOf(placement) * LINE_DOOR_WIDTH - LINE_FIELD_BORDER;
 }
 
 /**
@@ -212,7 +230,7 @@ export function aboveAddOf(placement: LinePlacement): readonly LineAboveAdd[] {
 
 /** Le champ ne porte plus que du texte (B3). */
 export function fieldHasNoIcon(placement: LinePlacement): boolean {
-  return !placement.mic && placement.wand !== 'field' && placement.mention !== 'field' && placement.fieldEnd === 'none';
+  return placement.wand !== 'field' && placement.mention !== 'field' && placement.fieldEnd === 'none';
 }
 
 /** Le sticker paraît quand un mot appelle un emoji, ou au palier long (C1). */

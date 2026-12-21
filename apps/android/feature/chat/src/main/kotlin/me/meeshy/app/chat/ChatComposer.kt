@@ -48,6 +48,7 @@ import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.composer.ComposerRestLaw
 import me.meeshy.sdk.model.composer.ComposerCapability
 import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
@@ -519,6 +520,17 @@ internal fun ChatComposer(
         fieldFocused = false
         minimized = true
     }
+    // PETITE AU REPOS (#25394, iOS #25386) : sans focus, contenu, prise, panneau, réponse ni bande, la ligne se fait compacte.
+    val atRest = ComposerRestLaw.isAtRest(
+        ComposerRestLaw.Context(
+            engaged = fieldFocused,
+            hasContent = hasContent,
+            recording = voice.isRecording,
+            panelOpen = panelOpen,
+            accompanied = isEditing || replyBanner != null,
+            bandOpen = emojiRailOpen,
+        ),
+    )
     val line = rememberComposerLine(
         text = fieldValue.text,
         fieldFocused = fieldFocused,
@@ -752,6 +764,7 @@ internal fun ChatComposer(
                             placeholder = placeholder,
                             recording = voice.isRecording,
                             holdState = hold,
+                            atRest = atRest,
                             onFocusChange = { focused ->
                                 fieldFocused = focused
                                 if (focused) {
