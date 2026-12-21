@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import { interpretRole, interpretReportStatus } from '@/lib/admin/interpret/enums';
@@ -387,6 +387,29 @@ describe('les pièces reprises de routes/admin-parts', () => {
     expect(region?.style.bottom).toContain('safe-area-inset-bottom');
     const reussite = await mount(<AdminAnnouncement text="Compte créé" />);
     expect(reussite.querySelector('[data-admin-announcement]')?.getAttribute('data-announce-tone')).toBe('neutral');
+  });
+
+  test('la pastille d’administration est celle du kit : elle rebondit à l’entrée, reste fixe à l’écran, et part en fondu (#25402)', async () => {
+    const Host = () => {
+      const [text, setText] = useState('Membre retiré');
+      return (
+        <>
+          <button type="button" data-clear onClick={() => setText('')}>
+            vider
+          </button>
+          <AdminAnnouncement text={text} />
+        </>
+      );
+    };
+    const host = await mount(<Host />);
+    const region = () => host.querySelector<HTMLElement>('[data-admin-announcement]');
+    expect(region()?.className.split(' ')).toContain('live-announce');
+    expect(region()?.className.split(' ')).toContain('fixed');
+    expect(region()?.className.split(' ')).not.toContain('absolute');
+    expect(region()?.style.bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 6rem)');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-clear]')?.click());
+    expect(region()?.hasAttribute('data-leaving')).toBe(true);
+    expect(region()?.textContent).toBe('Membre retiré');
   });
 
   test('l’état vide porte l’ancre de l’écran qui le monte', async () => {
