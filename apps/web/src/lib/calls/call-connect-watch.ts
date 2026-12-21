@@ -1,5 +1,3 @@
-import { CALL_HEARTBEAT_INTERVAL_MS, CALL_OFFER_TIMEOUT_MS, CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
-
 /**
  * **LE GUET DE « CONNEXION… »** (#24459) — la loi pure de `CallReliabilityPolicy.evaluateConnecting`
  * et de `CallReliabilityWatchdog` (iOS), sans minuterie ni WebRTC : une suite d'échantillons
@@ -20,13 +18,17 @@ import { CALL_HEARTBEAT_INTERVAL_MS, CALL_OFFER_TIMEOUT_MS, CALL_REJOIN_GRACE_MS
 
 export const CONNECTING_RESTART_MS = 12_000;
 export const CONNECTING_FAIL_MS = 25_000;
-export const OFFER_TIMEOUT_MS = CALL_OFFER_TIMEOUT_MS;
-/** Une reprise attend la grâce du serveur plus un battement, sinon elle raccroche un appel que la passerelle lui tient encore (iOS `CallResumePolicy.minimumReconnectWindow`). */
-export const RESUMING_CONNECTING_FAIL_MS = CALL_REJOIN_GRACE_MS + CALL_HEARTBEAT_INTERVAL_MS;
+/**
+ * `CALL_OFFER_TIMEOUT_MS` (`CallRules.offerTimeout` iOS), en LITTÉRAL comme le budget suivant : ce
+ * module vit dans un chunk à part (`call_connect_watch`), et `@meeshy/shared/types/call-rules` est
+ * rangé dans celui du moteur — l'importer y ramènerait un import STATIQUE (`dynamic_only`). Le témoin
+ * de la loi confronte les deux aux constantes partagées : une règle qui bouge rougit là.
+ */
+export const OFFER_TIMEOUT_MS = 30_000;
+/** Une reprise attend la grâce du serveur plus un battement, sinon elle raccroche un appel que la passerelle lui tient encore : `CALL_REJOIN_GRACE_MS + CALL_HEARTBEAT_INTERVAL_MS` (iOS `CallResumePolicy.minimumReconnectWindow`). */
+export const RESUMING_CONNECTING_FAIL_MS = 70_000;
 /** Le pas du guet : il suffit à dater les seuils à 2 s près, comme la boucle de qualité. */
 export const CONNECT_WATCH_TICK_MS = 2_000;
-/** Le motif porté par la fin `failed` : le libellé « Délai d'appel dépassé » (`call.error.timeout`, iOS). */
-export const CONNECT_TIMEOUT = 'CALL_TIMEOUT';
 
 export type ConnectWatchState = {
   readonly connectingSince: number | null;

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { CALL_HEARTBEAT_INTERVAL_MS, CALL_OFFER_TIMEOUT_MS, CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 
 import {
   CONNECTING_FAIL_MS,
@@ -27,6 +28,11 @@ const run = (options: { readonly phase?: ConnectWatchPhase; readonly awaitingOff
 describe('le guet de « Connexion… » (#24459, CallReliabilityPolicy.evaluateConnecting)', () => {
   test('les seuils sont ceux d\'iOS', () => {
     expect([CONNECTING_RESTART_MS, CONNECTING_FAIL_MS, OFFER_TIMEOUT_MS]).toEqual([12_000, 25_000, 30_000]);
+  });
+
+  test('les littéraux du chunk à part sont les règles d\'appel partagées (`CallRules` iOS) : aucune valeur ne s\'importe du chunk du moteur', () => {
+    expect(OFFER_TIMEOUT_MS).toBe(CALL_OFFER_TIMEOUT_MS);
+    expect(RESUMING_CONNECTING_FAIL_MS).toBe(CALL_REJOIN_GRACE_MS + CALL_HEARTBEAT_INTERVAL_MS);
   });
 
   test('connexion à 8 s : rien ne bouge', () => {

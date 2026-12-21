@@ -28,6 +28,7 @@ import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-
 import {
   adoptJoinedSession,
   callStore,
+  CONNECT_TIMEOUT,
   isCallLive,
   meshPhase,
   patchMember,
@@ -49,8 +50,7 @@ import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import { createEngineDepartures } from './engine-departures';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
-import { CONNECT_TIMEOUT } from './call-connect-watch';
-import { createEngineConnectWatch } from './engine-connect-watch';
+import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
 import { createEngineReconnect } from './engine-reconnect';
 import { createTurnCredentials, iceServersOrFallback } from './engine-turn-credentials';
 import { createEngineRing } from './engine-ring';
@@ -161,6 +161,8 @@ export type CallEngineDeps = {
   readonly createQuality: (ctx: EngineQualityDeps) => EngineQuality;
   /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
   readonly createCaptions: (ctx: CaptionsContext) => CaptionsPort;
+  /** Le guet de « Connexion… » (#24459) — un chunk à part, chargé dès que le moteur se construit. */
+  readonly createConnectWatch: (ctx: EngineConnectWatchDeps) => EngineConnectWatch;
   /** Les effets de ma vidéo (#8442) — la caméra passe par eux avant de partir. */
   readonly cameraEffects?: CameraEffectsPort;
   /** Ce que montrent les contrôles d'un appel (#8433, #8438, #8439) — les magasins de l'application par défaut. */
@@ -520,7 +522,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const startQuality = quality.start;
 
   /** « Connexion… » a une limite (#24459, iOS `evaluateConnecting`) : une relance ICE à 12 s, l'échec à 25 s, l'offre attendue 30 s. */
-  const connectWatch = createEngineConnectWatch({
+  const connectWatch = deps.createConnectWatch({
     now: deps.now,
     repeat: deps.repeat,
     stopRepeat: deps.stopRepeat,

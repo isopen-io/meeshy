@@ -4,8 +4,7 @@ import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { CallControlsCatalogKey } from '@/lib/i18n-call-controls-catalog';
 
 import { RELAY_REQUIRED } from './call-address-privacy';
-import { CONNECT_TIMEOUT } from './call-connect-watch';
-import { type ActiveCall, type CallEndReason, type CallMember } from './call-store';
+import { type ActiveCall, type CallEndReason, type CallMember, CONNECT_TIMEOUT } from './call-store';
 
 /**
  * **CE QUE L'ÉCRAN D'APPEL DIT** (#6382) — les règles d'affichage de

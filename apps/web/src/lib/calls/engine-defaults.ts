@@ -26,6 +26,7 @@ import { callStore } from './call-store';
 import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
+import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { browserMediaGranted } from './media-granted';
@@ -155,6 +156,41 @@ export function lazyQuality(ctx: EngineQualityDeps, load: () => Promise<{ readon
 }
 
 /**
+ * Le guet de « Connexion… » (#24459) est un chunk à part (`budgets.json` › `call_connect_watch`),
+ * chargé dès que le moteur se construit : le moteur n'avait plus de marge sous son plafond. Un
+ * armement demandé avant lui passe à son arrivée, un arrêt l'annule ; un chunk qui ne charge pas
+ * ne fige rien, et l'armement suivant retente.
+ */
+type ConnectWatchModule = { readonly createEngineConnectWatch: (deps: EngineConnectWatchDeps) => EngineConnectWatch };
+
+export function lazyConnectWatch(ctx: EngineConnectWatchDeps, load: () => Promise<ConnectWatchModule> = () => import('./engine-connect-watch')): EngineConnectWatch {
+  let ready: EngineConnectWatch | null = null;
+  let wanted = false;
+  let loading: Promise<void> | null = null;
+  const ensure = (): void => {
+    loading ??= load().then(
+      (module) => {
+        ready = module.createEngineConnectWatch(ctx);
+        if (wanted) ready.start();
+      },
+      () => void (loading = null),
+    );
+  };
+  ensure();
+  return {
+    start: () => {
+      wanted = true;
+      if (ready === null) ensure();
+      else ready.start();
+    },
+    stop: () => {
+      wanted = false;
+      ready?.stop();
+    },
+  };
+}
+
+/**
  * Les effets de ma vidéo (#8442) : le traitement des images est un chunk à
  * part (`budgets.json` › `call_video_effects`), chargé au premier effet qui
  * change l'image — couleur, visage, flou sans caméra qui le fasse, zoom
@@ -204,6 +240,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     reports,
     createCaptions: lazyCaptions,
     createExtras: lazyExtras,
+    createConnectWatch: lazyConnectWatch,
     onJoinRefusedEnded: (ended) => repairEndedCall(appQueryClient, ended),
   };
 }

@@ -5,6 +5,7 @@ import type { CallReports } from '@/lib/calls/call-analytics';
 import { analyticsPayload, qualityReport } from '@/lib/calls/call-analytics-report';
 import { createCaptions } from '@/lib/calls/call-captions-controller';
 import { createEngineExtras } from '@/lib/calls/engine-extras';
+import { createEngineConnectWatch } from '@/lib/calls/engine-connect-watch';
 import { createEngineQuality, QUALITY_INTERVAL_MS } from '@/lib/calls/engine-quality';
 import { createCallNoticeStore, createCallReactionStore } from '@/lib/calls/call-control-state';
 import { mediaFailureOf } from '@/lib/calls/call-media';
@@ -191,6 +192,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     random: () => options.random ?? 0.99,
     createExtras: createEngineExtras,
     createQuality: createEngineQuality,
+    createConnectWatch: createEngineConnectWatch,
     createCaptions: (ctx) => createCaptions(ctx, { speech: null, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w-1', elapsed: () => clock, serverMayHearCaptions: () => true }),
     ...(options.cameraEffects === undefined ? {} : { cameraEffects: options.cameraEffects }),
     previewConsents: options.previewConsents ?? createCallPreviewConsentStore(null),

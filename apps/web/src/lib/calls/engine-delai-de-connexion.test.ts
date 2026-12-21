@@ -3,7 +3,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 
 import { DIRECT, flush, harness, ME, PEER, type FakeLink } from '@/test-support/call-engine-harness';
 
-import { CONNECT_TIMEOUT } from './call-connect-watch';
+import { CONNECT_TIMEOUT } from './call-store';
 import type { JoinCallRequest } from './engine';
 import { callStatusKey, canRetry } from './call-view';
 import { resetCallTransportForTests } from './call-transport';
