@@ -74,7 +74,7 @@ function makeWorld(blocks: Readonly<Record<string, readonly string[]>> = { [ALIC
   const handler = new ConversationViewingHandler({
     io: io as any,
     prisma: prisma as any,
-    privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true) } as any,
+    privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true), shouldShareTrace: jest.fn<any>().mockResolvedValue(true) } as any,
     connectedUsers,
     socketToUser,
     now: () => clock,

@@ -48,6 +48,7 @@ const ptCall = {
   'settings.privacy.calls_non_contacts': 'Chamadas de não contatos',
   'settings.privacy.calls_non_contacts.info': 'Desativado, só seus amigos podem fazer você tocar. Os outros veem que você só aceita chamadas dos seus contatos.',
   'call.ended.relayRequired': 'Não é possível ligar ocultando seu endereço IP: nenhum relay disponível',
+  'call.ended.timeout': 'Tempo de chamada esgotado',
   'settings.privacy.hide_ip': 'Ocultar meu endereço IP',
   'settings.privacy.hide_ip.info': 'Suas chamadas passam por um relé da Meeshy: seu interlocutor não vê seu endereço IP. A conexão pode ser um pouco mais lenta. Esta configuração vale para este aparelho.',
   'settings.privacy.hide_ip.question': 'O que faz “Ocultar meu endereço IP”?',
@@ -79,7 +80,12 @@ const ptCall = {
   'call.preview.soundOn': 'Ativar o som',
   'call.preview.soundOff': 'Desativar o som',
   'call.preview.seenBy': '{name} vê você antes de atender',
-  'call.preview.heardBy': '{name} pode ouvir você antes de atender',
+  'call.preview.heardBy': '{name} ouve você antes de atender',
+  'call.preview.heardAndSeenBy': '{name} ouve e vê você antes de atender',
+  'call.preview.mic.a11y': 'Microfone antes de atender',
+  'call.preview.camera.a11y': 'Câmera antes de atender',
+  'call.preview.mic.hint': 'Define se {name} ouve você antes de atender',
+  'call.preview.camera.hint': 'Define se {name} vê você antes de atender',
 } as const;
 
 export default ptCall;

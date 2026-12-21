@@ -3,7 +3,7 @@ package me.meeshy.sdk.model.sticker
 import me.meeshy.sdk.model.StickerAnimation
 
 /**
- * La TABLE des vingt familles du catalogue — miroir des `StickerTemplateCatalog+<Famille>.swift` d'iOS, mêmes
+ * La TABLE des vingt et une familles du catalogue — miroir des `StickerTemplateCatalog+<Famille>.swift` d'iOS, mêmes
  * identifiants, mêmes replis emoji, mêmes échelles de pose, mêmes mouvements. Écrite UNE fois, ici : les lots de
  * familles (dessin) ne la touchent jamais, ils ajoutent leurs dessinateurs côté `:sdk-ui`. Pur : aucune chaîne
  * localisée, aucun dessin.
@@ -28,9 +28,14 @@ internal object StickerTemplateFamilyTable {
             StickerTemplateSlot(StickerSlotFiller.MINUTE, StickerTemplateSlot.Nature.VALUE),
         )
         SlotKind.DATE -> listOf(StickerTemplateSlot(StickerSlotFiller.DATE, StickerTemplateSlot.Nature.VALUE))
+        SlotKind.LINK -> listOf(
+            StickerTemplateSlot(StickerSlotFiller.LINK_URL, StickerTemplateSlot.Nature.VALUE),
+            StickerTemplateSlot(StickerSlotFiller.LINK_TITLE, StickerTemplateSlot.Nature.VALUE),
+            StickerTemplateSlot(StickerSlotFiller.LINK_HOST, StickerTemplateSlot.Nature.VALUE),
+        )
     }
 
-    private enum class SlotKind { NONE, PROSE, PLACE, TIME, CLOCK, HOUR_MINUTE, DATE }
+    private enum class SlotKind { NONE, PROSE, PLACE, TIME, CLOCK, HOUR_MINUTE, DATE, LINK }
 
     private fun tpl(
         id: String,
@@ -62,6 +67,7 @@ internal object StickerTemplateFamilyTable {
         StickerTemplateFamily.TRAVEL -> travel
         StickerTemplateFamily.WORK -> work
         StickerTemplateFamily.MUSIC -> music
+        StickerTemplateFamily.LINK -> link
     }
 
     private val location: List<StickerTemplate> = listOf(
@@ -75,6 +81,12 @@ internal object StickerTemplateFamilyTable {
         tpl("location.roadSign", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "🪧", 1.0, StickerAnimation.SWING),
         tpl("location.luggageTag", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "🧳", 1.0, StickerAnimation.WOBBLE),
         tpl("location.globe", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "🌍", 1.0, StickerAnimation.PULSE),
+        tpl("location.card", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "📍", 1.0, null),
+    )
+
+    private val link: List<StickerTemplate> = listOf(
+        tpl("link.card", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
+        tpl("link.pill", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
     )
 
     private val time: List<StickerTemplate> = listOf(

@@ -106,7 +106,7 @@ final class BubbleQuotedReplyThumbHashGuardTests: XCTestCase {
         let composerThumb = try slice(
             of: composer,
             from: "func composerReplyAttachmentPreview(type: String, reply: ReplyReference)",
-            to: "private var composerReplyLocationTile"
+            to: "private func replyAudioBadge"
         )
         XCTAssertTrue(
             composerThumb.contains("CachedAsyncImage("),
@@ -334,7 +334,7 @@ final class BubbleQuotedReplyThumbHashGuardTests: XCTestCase {
         let preview = try slice(
             of: composer,
             from: "func composerReplyAttachmentPreview(type: String, reply: ReplyReference)",
-            to: "private var composerReplyLocationTile"
+            to: "private func replyAudioBadge"
         )
         XCTAssertTrue(
             preview.contains("BubbleQuotedReply.resolveAttachmentKind(type)"),

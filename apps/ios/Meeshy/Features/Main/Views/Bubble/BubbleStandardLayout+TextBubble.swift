@@ -68,7 +68,7 @@ extension BubbleStandardLayout {
         if let reply = content.reply, detachedStoryCitation == nil {
             quotedReplyView(reply.reference)
                 .padding(.bottom, MeeshySpacing.xs)
-                .onTapGesture { openQuotedTarget(reply) }
+                .modifier(OpensCard(isEnabled: reply.reference.opensQuotedTarget) { openQuotedTarget(reply) })
                 .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(reply) }
         }
 

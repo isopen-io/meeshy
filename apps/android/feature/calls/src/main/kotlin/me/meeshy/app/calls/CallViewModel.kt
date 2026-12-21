@@ -259,6 +259,7 @@ class CallViewModel @Inject constructor(
         preview.attach(viewModelScope, ::onPreviewAudible)
         coordinator.onRemoteBye = { onRemoteBye() }
         coordinator.onSetupFailed = { message -> dispatch(CallEvent.ConnectionFailed(message)) }
+        coordinator.onRemoteOfferApplied = watchdogs::onOfferApplied
         coordinator.onPrimaryVacated = ::onPrimaryVacated
         coordinator.onVideoUnavailable = ::onVideoUnavailable
         coordinator.onThermalCritical = ::onThermalCritical
@@ -595,6 +596,7 @@ class CallViewModel @Inject constructor(
         if (callId.isBlank()) return
         val opensCamera = config.isVideo && !localCameraPending
         // La salle est déjà rejointe depuis la sonnerie : le pair préchauffé prend l'offre retenue, sans second aller-retour.
+        if (!coordinator.hasBufferedOffer(callId)) watchdogs.armOfferWatchdog()
         if (coordinator.hasWarmPair(callId)) ringWarmup.onAnswered(callId)?.let { return openIncomingMedia(it, opensCamera) }
         coordinator.holdIncomingSignals(viewModelScope, callId)
         // Join WITH the ACK (iOS emitCallJoinWithAck parity): it confirms this socket
@@ -1046,6 +1048,7 @@ class CallViewModel @Inject constructor(
             peerScreenSharing = peer.screenSharing, videoNotice = videoNotice, liveCaptures = captures,
         ).withGroupTitle(groupTitle?.text(groupTitleWording.current())).copy(
             isOnHold = hold.isOnHold.value,
+            isAwaitingPeerOffer = watchdogs.isAwaitingOffer,
             peerScreenCapturerName = CallCapturerName.resolve(peer.screenCapture.capturerId, roster, config.peerName),
             peerScreenCaptureKind = peer.screenCapture.shownKind,
             participantNames = CallParticipantNames.of(roster, config.peerId, config.peerName),

@@ -25,6 +25,8 @@ import {
   CALL_REJOIN_GRACE_MS,
   CALL_MAX_PARTICIPANTS,
   CALL_MESH_CEILING,
+  CALL_WAITING_AUTO_DECLINE_MS,
+  CALL_WAITING_HANDOFF_MS,
 } from '../types/call-rules.js';
 import * as sharedTypes from '../types/index.js';
 
@@ -101,5 +103,28 @@ describe('règles d’appel — le miroir Swift dit les mêmes valeurs', () => {
     ['maxParticipants', CALL_MAX_PARTICIPANTS],
   ] as const)('CallRules.%s = %d', (name, expected) => {
     expect(swiftConstant(source, name)).toBe(expected);
+  });
+});
+
+/**
+ * LE SECOND APPEL (#24469) : ses deux durées sont celles de l'application iOS, qui ne les tient pas
+ * dans `CallRules.swift` mais dans le bandeau et les seuils d'appel — ce témoin les lit là.
+ */
+describe('règles d’appel — le second appel dit les durées d’iOS', () => {
+  const ios = (path: string) => readFileSync(join(import.meta.dirname, '../../../apps/ios/Meeshy/Features/Call', path), 'utf8');
+  const seconds = (source: string, pattern: RegExp, name: string): number => {
+    const match = pattern.exec(source);
+    if (!match?.[1]) throw new Error(`${name} introuvable dans la source iOS`);
+    return Number(match[1]);
+  };
+
+  it('le bandeau se refuse seul au bout de autoDismissSeconds', () => {
+    const banner = ios('Views/CallWaitingBannerView.swift');
+    expect(seconds(banner, /autoDismissSeconds: TimeInterval = ([0-9.]+)/, 'autoDismissSeconds') * 1000).toBe(CALL_WAITING_AUTO_DECLINE_MS);
+  });
+
+  it('« Raccrocher et répondre » attend endAndAnswerPendingHandoffSeconds', () => {
+    const thresholds = ios('Services/WebRTC/QualityThresholds.swift');
+    expect(seconds(thresholds, /endAndAnswerPendingHandoffSeconds: TimeInterval = ([0-9.]+)/, 'endAndAnswerPendingHandoffSeconds') * 1000).toBe(CALL_WAITING_HANDOFF_MS);
   });
 });
