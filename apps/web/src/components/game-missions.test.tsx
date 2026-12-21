@@ -537,6 +537,13 @@ describe('les gestes de la fiche Rêve sont des boutons de verre du kit, et ils 
     expect(host.querySelector('[data-game-pop]')).toBeNull();
   });
 
+  test('l’Offrande ouverte : la ligne qui remplace le bouton prend le focus', async () => {
+    const host = await mount(<GameMissions {...done()} />);
+    host.querySelector<HTMLElement>('[data-game-chest-open]')?.focus();
+    await rerender(host, <GameMissions {...done({ chestClaimed: true, chestReward: { points: 120, fragment: true, freeze: true } })} />);
+    expect(document.activeElement).toBe(host.querySelector('[data-game-chest-claimed]'));
+  });
+
   test('« Changer » est un bouton de verre du kit qui garde son nom complet', async () => {
     const host = await mount(<GameMissions {...props()} />);
     const reroll = host.querySelector('[data-game-reroll]');

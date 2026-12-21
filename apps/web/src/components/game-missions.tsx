@@ -18,7 +18,7 @@ import { chestDetail, missionDetail } from '@/lib/view/game-detail';
 
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_WARM, GameCard, GameChip } from './game-surface';
 import { GameFactChips, GameRequirementLine, GameSpendLine, GameTouch } from './game-touch';
-import { useGameRebound } from './game-pop';
+import { useArrivalFocus, useGameRebound } from './game-pop';
 import { GamePhotoButton } from './game-photo-button';
 import { MeeshyButton } from './kit/meeshy-button';
 
@@ -323,7 +323,9 @@ function ChestCard({
   const state = opening || chest.status === 'claimed' ? (chest.reward === null ? 'opening' : 'claimed') : chest.status;
   const open = state === 'opening' || state === 'claimed';
   const disk = useRef<HTMLSpanElement | null>(null);
+  const claimedLine = useRef<HTMLParagraphElement | null>(null);
   useGameRebound(disk, open);
+  useArrivalFocus(claimedLine, state === 'claimed');
   return (
     <div data-game-chest-state={state} data-fact="chest" className="flex flex-col items-center gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-warning) 8%, transparent)' }}>
       <div ref={ref} className="flex flex-col items-center gap-2">
@@ -362,7 +364,7 @@ function ChestCard({
         />
       ) : null}
       {state === 'claimed' ? (
-        <p className="text-caption" style={{ color: GAME_INK_2 }}>
+        <p ref={claimedLine} data-game-chest-claimed="" tabIndex={-1} className="text-caption outline-none" style={{ color: GAME_INK_2 }}>
           {gameText('game.chest.claimed')}
         </p>
       ) : null}

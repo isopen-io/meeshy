@@ -163,3 +163,27 @@ describe('les états fermés', () => {
     expect(html).not.toContain('data-game-prestige-go');
   });
 });
+
+describe('le focus suit le geste du Prestige (#25400)', () => {
+  test('ouvrir la confirmation y porte le focus, sur son titre, et le panneau entre en glissant', async () => {
+    const host = await mount(<GamePrestige {...props()} />);
+    await click(host.querySelector('[data-game-prestige-go]'));
+    const title = host.querySelector('#game-prestige-confirm-title');
+    expect(document.activeElement).toBe(title);
+    expect(host.querySelector('[data-game-prestige-confirm]')?.hasAttribute('data-game-rise')).toBe(true);
+  });
+
+  test('« Rester » rend le focus au bouton « Passer en Prestige »', async () => {
+    const host = await mount(<GamePrestige {...props()} />);
+    await click(host.querySelector('[data-game-prestige-go]'));
+    await click(host.querySelector('[data-game-prestige-confirm-stay]'));
+    expect(document.activeElement).toBe(host.querySelector('[data-game-prestige-go]'));
+  });
+
+  test('passer pose le focus sur la ligne qui le confirme', async () => {
+    const host = await mount(<GamePrestige {...props()} />);
+    await click(host.querySelector('[data-game-prestige-go]'));
+    await click(host.querySelector('[data-game-prestige-confirm-go]'));
+    expect(document.activeElement?.getAttribute('role')).toBe('status');
+  });
+});

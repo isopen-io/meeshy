@@ -314,3 +314,12 @@ describe('la jauge du voyage dit les haltes parcourues, comme iOS (#25400)', () 
     expect({ label: bar?.getAttribute('aria-label'), now: bar?.getAttribute('aria-valuenow') }).toEqual({ label: 'Halte 14 sur 40', now: '35' });
   });
 });
+
+describe('le Sceau pris : le focus passe à la ligne qui remplace le bouton (#25400)', () => {
+  test('la ligne « possédé » prend le focus', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    host.querySelector<HTMLElement>('[data-game-seal-buy]')?.focus();
+    await rerender(host, <GameSeason {...props({ season: season({ sealOwned: true }) })} />);
+    expect(document.activeElement).toBe(host.querySelector('[data-game-seal-owned]'));
+  });
+});

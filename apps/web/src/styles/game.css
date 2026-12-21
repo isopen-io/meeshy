@@ -360,6 +360,10 @@
     animation: gamePop var(--game-spring-duration) var(--game-spring) both;
   }
 
+  [data-game-rise] {
+    animation: gameEnter var(--motion-rise-duration, 360ms) var(--motion-rise, ease-out) both;
+  }
+
   /* La mission qui en remplace une autre entre d'un fondu glissé. */
   [data-game-mission-arrival] {
     animation: gameEnter var(--motion-rise-duration, 360ms) var(--motion-rise, ease-out) both;
@@ -396,7 +400,8 @@
     opacity: 0.6;
   }
 
-  .game-pop {
+  .game-pop,
+  [data-game-rise] {
     animation: gameFade 160ms linear both;
   }
 }

@@ -32,3 +32,12 @@ export function useGameRebound(element: RefObject<HTMLElement | null>, reached: 
     if (focus) element.current?.focus();
   }, [element, reached, focus]);
 }
+
+export function useArrivalFocus(element: RefObject<HTMLElement | null>, reached: boolean): void {
+  const was = useRef(reached);
+  useEffect(() => {
+    const arrived = reached && !was.current;
+    was.current = reached;
+    if (arrived) element.current?.focus();
+  }, [element, reached]);
+}

@@ -15,7 +15,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
 import { ConceptGauge } from './game-gauge';
-import { useGameRebound } from './game-pop';
+import { useArrivalFocus, useGameRebound } from './game-pop';
 import { MeeshyButton } from './kit/meeshy-button';
 import { SealMark } from './game/seal-mark';
 import { GameSpendLine, GameTouch, PRESS, touchProps } from './game-touch';
@@ -192,7 +192,9 @@ export function GameSeason(props: GameSeasonProps) {
   const { season, held, online, claimingStep, buyingSeal, errors, onClaim, onBuySeal } = props;
   const language = currentInterfaceLanguage();
   const sealRow = useRef<HTMLDivElement | null>(null);
+  const sealOwnedLine = useRef<HTMLParagraphElement | null>(null);
   useGameRebound(sealRow, season?.sealOwned === true);
+  useArrivalFocus(sealOwnedLine, season?.sealOwned === true);
 
   if (season === null && props.upcoming) return <GameSeasonUpcoming upcoming={props.upcoming} moment={props.moment} />;
   if (season === null && props.paused) return <GameSeasonPaused season={props.paused} />;
@@ -305,7 +307,7 @@ export function GameSeason(props: GameSeasonProps) {
           </GameTouch>
         </div>
         {season.sealOwned ? (
-          <p className="text-caption font-semibold" style={{ color: GAME_GOOD }}>
+          <p ref={sealOwnedLine} data-game-seal-owned="" tabIndex={-1} className="text-caption font-semibold outline-none" style={{ color: GAME_GOOD }}>
             {gameText('game.season.seal.owned')}
           </p>
         ) : (
