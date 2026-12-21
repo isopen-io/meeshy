@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.ApiMessageSenderUser
 import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.model.FeedComment
 import me.meeshy.sdk.model.FeedPost
@@ -35,6 +36,43 @@ class ProfileSheetUserFactoriesTest {
         assertThat(user.isAnonymous).isTrue()
         assertThat(user.id).isEqualTo("p9")
         assertThat(user.username).isEqualTo("Guest")
+    }
+
+    @Test
+    fun `#24665 an account served only under the nested user is an account, never a visitor`() {
+        val user = ProfileSheetUser.from(
+            message(
+                ApiMessageSender(id = "p1", type = "user", displayName = "Nouveau", user = ApiMessageSenderUser(id = "u1")),
+                "u1",
+            ),
+        )
+        assertThat(user.userId).isEqualTo("u1")
+        assertThat(user.participantId).isEqualTo("p1")
+        assertThat(user.isAnonymous).isFalse()
+        assertThat(ProfileTapRoute.of(user)).isInstanceOf(ProfileTapRoute.Account::class.java)
+    }
+
+    @Test
+    fun `#24665 a typed user sender without served account id takes the account id the wire put in senderId`() {
+        val user = ProfileSheetUser.from(message(ApiMessageSender(id = "p1", type = "user", username = "neo"), "u1"))
+        assertThat(user.userId).isEqualTo("u1")
+        assertThat(user.participantId).isEqualTo("p1")
+        assertThat(user.isAnonymous).isFalse()
+    }
+
+    @Test
+    fun `#24665 a participation id is never sent to the account directory`() {
+        val user = ProfileSheetUser.from(message(ApiMessageSender(id = "p1", type = "user", username = "neo"), "p1"))
+        assertThat(user.userId).isNull()
+        assertThat(user.participantId).isEqualTo("p1")
+    }
+
+    @Test
+    fun `#24665 the anonymous type wins over any served account id`() {
+        val user = ProfileSheetUser.from(message(ApiMessageSender(id = "p9", userId = "u9", type = "anonymous"), "p9"))
+        assertThat(user.userId).isNull()
+        assertThat(user.isAnonymous).isTrue()
+        assertThat(user.participantId).isEqualTo("p9")
     }
 
     @Test

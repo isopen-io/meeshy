@@ -117,7 +117,7 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
             postToast(message: CommunitySettingsCopy.updatedToast, isSuccess: true)
             return community
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = CommunityAdditionBudget.Refusal.text(of: error)
             showError = true
             return nil
         }

@@ -158,7 +158,7 @@ final class MockConversationService: ConversationServiceProviding, @unchecked Se
     var unbanParticipantCallCount = 0
     var lastUnbanParticipantConversationId: String?
     var lastUnbanParticipantUserId: String?
-    var unbanParticipantResult: Result<Void, Error> = .success(())
+    var unbanParticipantResult: Result<ParticipantUnbanOutcome, Error> = .success(ParticipantUnbanOutcome(membershipRestored: true))
 
     // MARK: - Protocol Conformance
 
@@ -360,13 +360,13 @@ final class MockConversationService: ConversationServiceProviding, @unchecked Se
         try banParticipantResult.get()
     }
 
-    nonisolated func unbanParticipant(conversationId: String, key: String) async throws {
+    nonisolated func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome {
         await MainActor.run {
             unbanParticipantCallCount += 1
             lastUnbanParticipantConversationId = conversationId
             lastUnbanParticipantUserId = key
         }
-        try unbanParticipantResult.get()
+        return try unbanParticipantResult.get()
     }
 
     // MARK: - Reset

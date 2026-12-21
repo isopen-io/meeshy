@@ -8,7 +8,7 @@ import UIKit
 /// - **l'émetteur** : chaque changement vu par `CXCallObserver`, et une relecture au retour au premier plan (l'app
 ///   suspendue n'a pas vu la fin), passent par `PhoneCallReporter`, qui ne rapporte qu'un changement, connecté ;
 /// - **le Sang** : `phone-call:started` / `phone-call:ended` tiennent l'état cache-first (`PhoneCallStateStore`), et leur
-///   annonce, quand la passerelle en sert une, défile dans la SyncPill (`PhoneCallAnnouncementFeed`). Aucun push.
+///   annonce, quand la passerelle en sert une, passe en toast (`CloseOneToast`). Aucun push.
 ///
 /// Le serveur a déjà jugé (cercle, partage) : ce centre ne rejuge rien. Mon propre état ne m'est jamais montré, et un
 /// signal n'est JAMAIS un message de conversation. Tout passe par UNE file ordonnée : un événement reçu pendant le
@@ -17,7 +17,7 @@ import UIKit
 final class PhoneCallCenter {
 
     let store: PhoneCallStateStore
-    let feed: PhoneCallAnnouncementFeed
+    let announcer: CloseOneAnnouncing
     let reporter: PhoneCallReporter
 
     private let service: PhoneCallServiceProviding
@@ -35,7 +35,7 @@ final class PhoneCallCenter {
 
     init(
         store: PhoneCallStateStore,
-        feed: PhoneCallAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         service: PhoneCallServiceProviding,
         viewerId: @escaping () -> String?,
         displayName: @escaping @Sendable @concurrent (String) async -> String?,
@@ -49,7 +49,7 @@ final class PhoneCallCenter {
     ) {
         self.cacheOwner = cacheOwner
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.service = service
         self.viewerId = viewerId
         self.displayName = displayName
@@ -103,7 +103,8 @@ final class PhoneCallCenter {
 
     private func announce(_ kind: PhoneCallAnnouncementKind, of userId: String) async {
         let name = await displayName(userId)
-        feed.post(userId: userId, kind: kind, label: PhoneCallWording.pillLabel(kind: kind, name: name))
+        announcer.announce(CloseOneToast(userId: userId, name: name, label: PhoneCallWording.pillLabel(kind: kind, name: name),
+                                         destination: .profile))
     }
 
     // MARK: - L'émetteur
@@ -130,7 +131,6 @@ final class PhoneCallCenter {
         accountGeneration += 1
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
-            feed.reset()
         }
         cacheOwner.owner = userId
         reporter.reset()
@@ -149,7 +149,7 @@ extension PhoneCallCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = PhoneCallCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         service: PhoneCallService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },

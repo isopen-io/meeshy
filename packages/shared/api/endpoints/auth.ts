@@ -90,6 +90,12 @@ export const phoneTransferVerify = '/api/v1/auth/phone-transfer/verify';
 /** POST /api/v1/auth/phone-transfer/verify-registration */
 export const phoneTransferVerifyRegistration = '/api/v1/auth/phone-transfer/verify-registration';
 
+/** POST /api/v1/auth/phone/whatsapp-challenge */
+export const phoneWhatsappChallenge = '/api/v1/auth/phone/whatsapp-challenge';
+
+/** GET /api/v1/auth/phone/whatsapp-challenge/:challengeId */
+export const phoneWhatsappChallengeByChallengeId = (challengeId: string): string => `/api/v1/auth/phone/whatsapp-challenge/${encodeURIComponent(challengeId)}`;
+
 /** POST /api/v1/auth/refresh */
 export const refresh = '/api/v1/auth/refresh';
 

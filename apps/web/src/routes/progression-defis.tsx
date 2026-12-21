@@ -20,6 +20,7 @@ export default function ProgressionDefisScreen() {
   suspendForGameCatalog(currentInterfaceLanguage(), 'progression');
   return (
     <ProgressionPage
+      regle={{ kind: 'concept', key: 'defis' }}
       titre={gameText('game.concept.defis.name')}
       teinte={STREAK_TINT}
       compte={(p) => {

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,10 +70,13 @@ import me.meeshy.sdk.model.reading.summary.SummaryProtectionEntry
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.component.kit.MeeshyBadge
+import me.meeshy.ui.component.kit.MeeshyBadgeContent
+import me.meeshy.ui.component.kit.MeeshyBadgeSize
+import me.meeshy.ui.component.kit.MeeshyBadgeSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyBorder
 import me.meeshy.ui.theme.MeeshyFontSize
-import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -100,7 +102,7 @@ private fun SectionTitle(text: String) {
 
 /** L'ÉTAT d'abord : le titre, « 312 messages · 9 personnes », et le partiel dit partiel. */
 @Composable
-internal fun SummaryHeader(digest: DeterministicConversationDigest) {
+internal fun SummaryHeader(digest: DeterministicConversationDigest, accent: Color) {
     val tokens = MeeshyTheme.tokens
     val messages = stringResource(R.string.summary_header_messages_count, digest.messageCount)
     val people = stringResource(R.string.summary_header_people_count, digest.participantCount)
@@ -123,7 +125,7 @@ internal fun SummaryHeader(digest: DeterministicConversationDigest) {
                 text = stringResource(R.string.summary_header_partial_window, digest.messageCount),
                 fontSize = MeeshyFontSize.small,
                 fontWeight = FontWeight.Medium,
-                color = MeeshyPalette.Indigo500,
+                color = accent,
             )
         }
     }
@@ -193,6 +195,7 @@ private fun ProtectionBadge(badge: SummaryProtectionBadge) {
 internal fun FaceRampSection(
     entries: List<FaceRampEntry>,
     menu: SummaryEntryMenu,
+    accent: Color,
     onTap: (FaceRampEntry) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
@@ -202,7 +205,7 @@ internal fun FaceRampSection(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = MeeshySpacing.xxs),
         ) {
             items(entries, key = { it.id }) { entry ->
-                FaceRampItem(entry, menu) { onTap(entry) }
+                FaceRampItem(entry, menu, accent) { onTap(entry) }
             }
         }
     }
@@ -210,7 +213,7 @@ internal fun FaceRampSection(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FaceRampItem(entry: FaceRampEntry, menu: SummaryEntryMenu, onTap: () -> Unit) {
+private fun FaceRampItem(entry: FaceRampEntry, menu: SummaryEntryMenu, accent: Color, onTap: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val target = SummaryEntryAction.target(entry)
     var menuOpen by remember { mutableStateOf(false) }
@@ -245,12 +248,12 @@ private fun FaceRampItem(entry: FaceRampEntry, menu: SummaryEntryMenu, onTap: ()
                 MeeshyAvatar(
                     name = entry.displayName,
                     size = (FocalMetrics.Avatar.SIZE * 2).dp,
-                    containerColor = hexColor(entry.colorHex, MeeshyPalette.Indigo500),
+                    containerColor = hexColor(entry.colorHex, accent),
                     presence = rememberPresence(entry.id),
                     imageUrl = entry.avatarUrl,
                 )
                 if (entry.awaitingCount > 0) {
-                    CountBadge(entry.awaitingCount, Modifier.align(Alignment.TopEnd))
+                    CountBadge(entry.awaitingCount, accent, Modifier.align(Alignment.TopEnd))
                 }
             }
             Text(
@@ -274,23 +277,14 @@ private fun FaceRampItem(entry: FaceRampEntry, menu: SummaryEntryMenu, onTap: ()
 }
 
 @Composable
-private fun CountBadge(count: Int, modifier: Modifier) {
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(MeeshyPalette.Indigo500)
-            .padding(horizontal = MeeshySpacing.xs)
-            .height(16.dp)
-            .widthIn(min = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = count.toString(),
-            color = MeeshyPalette.White,
-            fontSize = MeeshyFontSize.caption,
-            fontWeight = FontWeight.ExtraBold,
-        )
-    }
+private fun CountBadge(count: Int, accent: Color, modifier: Modifier) {
+    MeeshyBadge(
+        content = MeeshyBadgeContent.Count(count),
+        surface = MeeshyBadgeSurface.Solid,
+        tint = accent,
+        size = MeeshyBadgeSize.S18,
+        modifier = modifier,
+    )
 }
 
 /** « Ce qui s'est passé » : chaque ligne s'ouvre sur les messages qui la prouvent. */
@@ -298,19 +292,20 @@ private fun CountBadge(count: Int, modifier: Modifier) {
 internal fun EpisodeSection(
     episodes: List<ConversationEpisode>,
     menu: SummaryEntryMenu,
+    accent: Color,
     onTap: (ConversationEpisode) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         SectionTitle(stringResource(R.string.summary_episodes_title))
         Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-            episodes.forEach { episode -> key(episode.id) { EpisodeRow(episode, menu) { onTap(episode) } } }
+            episodes.forEach { episode -> key(episode.id) { EpisodeRow(episode, menu, accent) { onTap(episode) } } }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeRow(episode: ConversationEpisode, menu: SummaryEntryMenu, onTap: () -> Unit) {
+private fun EpisodeRow(episode: ConversationEpisode, menu: SummaryEntryMenu, accent: Color, onTap: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val tint = surfaceTint()
     val locale = LocalConfiguration.current.locales[0]
@@ -370,7 +365,7 @@ private fun EpisodeRow(episode: ConversationEpisode, menu: SummaryEntryMenu, onT
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             if (episode.isAgentTitled) {
-                Text("✦", fontSize = MeeshyFontSize.small, fontWeight = FontWeight.ExtraBold, color = MeeshyPalette.Indigo500)
+                Text("✦", fontSize = MeeshyFontSize.small, fontWeight = FontWeight.ExtraBold, color = accent)
             }
             Text(
                 text = title,
@@ -437,14 +432,14 @@ private fun EntryMenu(
 
 /** Le panneau de l'agent — SÉPARÉ, jamais mélangé aux comptes déterministes (contour pointillé). */
 @Composable
-internal fun AgentPanel(text: String) {
+internal fun AgentPanel(text: String, accent: Color) {
     val border = MeeshyBorder.emphasis
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
                 drawRoundRect(
-                    color = MeeshyPalette.Indigo500,
+                    color = accent,
                     cornerRadius = CornerRadius(FocalMetrics.Agent.RADIUS.dp.toPx()),
                     style = Stroke(
                         width = border.toPx(),
@@ -457,12 +452,12 @@ internal fun AgentPanel(text: String) {
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text("✦", fontSize = MeeshyFontSize.small, fontWeight = FontWeight.ExtraBold, color = MeeshyPalette.Indigo500)
+            Text("✦", fontSize = MeeshyFontSize.small, fontWeight = FontWeight.ExtraBold, color = accent)
             Text(
                 text = stringResource(R.string.summary_agent_title),
                 fontSize = MeeshyFontSize.small,
                 fontWeight = FontWeight.ExtraBold,
-                color = MeeshyPalette.Indigo500,
+                color = accent,
             )
         }
         Text(

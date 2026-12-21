@@ -593,7 +593,6 @@ public struct AudioForegroundReaderOverlay: View {
                         audio: audio),
                     slideDuration: slideDuration,
                     onTap: {
-                        HapticFeedback.light()
                         StoryReaderAudioMuteRegistry.shared.toggle(audio.id)
                         onTap?(audio)
                     }

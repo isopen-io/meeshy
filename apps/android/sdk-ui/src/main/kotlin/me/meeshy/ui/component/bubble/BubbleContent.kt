@@ -112,6 +112,10 @@ public data class BubbleContent(
     val isLastReceivedMessage: Boolean = false,
     val isFirstInGroup: Boolean = true,
     val isLastInGroup: Boolean = true,
+    /** La rangée plate qui porte l'en-tête d'identité de sa suite : la première NON supprimée (#24664). */
+    val headsGroupIdentity: Boolean = isFirstInGroup,
+    /** La rangée plate qui porte les drapeaux de sa suite : la dernière TRADUISIBLE (#24663). */
+    val bearsGroupFlags: Boolean = isLastInGroup,
     val blurReveal: BubbleBlurRevealSpec? = null,
     /**
      * The visual-treatment effects (glow / pulse / rainbow / one-shot appearance) this
@@ -138,6 +142,8 @@ public data class BubbleContent(
      * `ApiMessage.isSystemMessage` (`messageSource == "system"`).
      */
     val isSystem: Boolean = false,
+    /** Le message est un sondage (`messageType == "poll"`, #21277) : [text] porte sa question, la carte se pose dessous. */
+    val isPoll: Boolean = false,
     /**
      * Pour un avis d'arrivée (`metadata.kind == "member-joined"`) : la présentation décidée par
      * [JoinNoticePresentation] (nom, @handle, badge « sans compte », règles du lien). Null pour
@@ -247,6 +253,9 @@ public data class BubbleContent(
 
 /** Ce message système d'arrivée porte l'invite « dis-lui salut » (#16338) : arrivées groupées, ou un compte arrivé seul. */
 public val BubbleContent.greetsArrivals: Boolean get() = isArrivalsNotice || joinNotice?.greetHandle != null
+
+/** Le message peut porter des drapeaux de langue : traduit, et jamais voilé (sa langue d'origine fuirait). */
+public val BubbleContent.offersLanguageFlags: Boolean get() = blurReveal == null && languageStrip.size > 1
 
 /**
  * Conceal spec for a blurred / view-once ("tap to reveal") message — port of the

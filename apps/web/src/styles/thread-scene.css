@@ -187,13 +187,16 @@ ol > li:has([data-elected='true']) ~ li {
    l'entrée), et le défilement automatique non plus. La durée est `ARRIVAL_MOTION_MS` (`arrival-motion.ts`), le temps
    pendant lequel l'hôte TIENT la classe. */
 .thread-row-arrival {
-  animation: thread-row-arrive 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: thread-row-arrive 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: 50% 100%;
 }
 @keyframes thread-row-arrive {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(var(--arrival-course, 12px));
+  }
+  40% {
+    opacity: 1;
   }
   to {
     opacity: 1;
@@ -210,6 +213,47 @@ ol > li:has([data-elected='true']) ~ li {
 }
 @media (prefers-reduced-motion: reduce) {
   .thread-row-arrival {
+    animation-name: thread-row-fade;
+  }
+}
+
+/* LES DRAPEAUX D'UNE SUITE CHANGENT DE PORTEUR SUR PLACE (#25180,
+   `lib/view/flag-handoff.ts`) — ceux de l'ancien porteur s'effacent là où ils
+   sont (première part de la durée, `FLAG_HANDOFF_OUT_END`), ceux du nouveau
+   paraissent là où ils seront (dernière part, `FLAG_HANDOFF_IN_START`) :
+   l'opacité seule, jamais un glissement. Durée et courbe de l'arrivée, que
+   suivent aussi les rangées décalées (`row-settle-flip.ts`). */
+.thread-flags-vanishing {
+  pointer-events: none;
+  animation: thread-flags-vanish 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.thread-flags-appearing {
+  animation: thread-flags-appear 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes thread-flags-vanish {
+  from {
+    opacity: 1;
+  }
+  40%,
+  to {
+    opacity: 0;
+  }
+}
+@keyframes thread-flags-appear {
+  from,
+  60% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread-flags-vanishing {
+    animation: none;
+    opacity: 0;
+  }
+  .thread-flags-appearing {
     animation-name: thread-row-fade;
   }
 }
@@ -575,6 +619,41 @@ button.focus-stamp::after {
     animation: none;
   }
 }
+/* LA PROFONDEUR DU FOND (#24363, prototype `docs/product/fonds-signature`) — une
+   tuile droite (`data-drift`) défile à ×0,25 du fil : une période de tuile
+   toutes les quatre défilées, et la boucle reprend sur la même image, la tuile
+   se répétant. La couche dépasse le cadre d'une période vers le bas (la racine
+   coupe) et glisse par `translate`, sur le compositeur : ni repeint ni script.
+   Le défileur du fil nomme sa frise (`scroll-timeline`), la racine la rend
+   visible à la couche sœur (`timeline-scope`). Décoratif, donc amélioration
+   progressive : sans frise de défilement, ou sous « Réduire les animations »,
+   le fond reste fixe, comme avant. */
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .thread-root {
+      timeline-scope: --thread-scroll;
+    }
+    main.thread-column {
+      scroll-timeline: --thread-scroll block;
+    }
+    .thread-root > .thread-backdrop[data-drift] {
+      bottom: calc(-1 * var(--drift-period));
+      animation:
+        thread-backdrop-in 180ms ease-out,
+        thread-backdrop-drift linear 1000 both;
+      animation-timeline: auto, --thread-scroll;
+      animation-range: normal, 0px calc(var(--drift-period) * 4000);
+    }
+  }
+}
+@keyframes thread-backdrop-drift {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(-1 * var(--drift-period));
+  }
+}
 /*
  * LE TALKIE PREND TOUTE LA BARRE (#17338, iOS #17337) — une voix qui part ou
  * arrive : retour, identité et actions s'effacent SANS libérer leur place (la
@@ -682,4 +761,24 @@ button.focus-stamp::after {
   [data-reaction-new] {
     animation: none;
   }
+}
+
+/*
+ * LA BARRIÈRE DES RÉSERVES BASSES (#22488) — `useThreadInsets` pose les réserves
+ * du bord bas sur la racine de l'écran (`.thread-root`), et elles changent à
+ * chaque passage du texte à la ligne. Une variable CSS est HÉRITÉE : sans
+ * barrière, Chromium recalculait le style de chaque rangée du fil (264 éléments
+ * sur 378, mesuré le 2026-12-07) pour trois valeurs que lisent seulement les
+ * ENFANTS DIRECTS de la racine — le défileur (`padding-bottom`), le bouton
+ * « revenir en bas » et la pastille d'avis (`bottom`).
+ *
+ * Les petits-enfants les remettent donc à leur valeur initiale : leur style
+ * calculé ne bouge plus quand la racine change, et le recalcul s'arrête là.
+ * Une valeur lue plus bas que les enfants directs doit être reposée sur son
+ * lecteur, jamais lue à travers cette barrière (`check-typing-frames.mjs`).
+ */
+.thread-root > * > * {
+  --thread-pad-bottom: initial;
+  --thread-notice-bottom: initial;
+  --thread-scroll-button-bottom: initial;
 }

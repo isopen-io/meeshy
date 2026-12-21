@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPEARANCE_GAMUT, GAMUT_KEYS } from '../design/appearance/gamut.js';
+import { CONVERSATION_DEFAULT_WALLPAPERS, SIGNATURE_WALLPAPER_PACK } from '../types/conversation-appearance.js';
 import { materializePackWindow, type PackEventDeclaration } from '../utils/decoration-event-window.js';
 
 export const IOS_CATALOG_PATH = 'packages/MeeshySDK/Sources/MeeshySDK/Resources/appearance-catalog.json';
@@ -37,6 +38,8 @@ export function buildAppearanceCatalog() {
     banners,
     rings,
     bannerFrames,
+    /** Le fond par défaut de chaque type de conversation (#24350) : la table partagée, jamais recopiée par un client. */
+    conversationDefaults: { pack: SIGNATURE_WALLPAPER_PACK, byType: CONVERSATION_DEFAULT_WALLPAPERS },
     strings: Object.fromEntries(LANGUAGES.map((lang) => [lang, readJson<unknown>(`strings/${lang}.json`)])),
   };
 }

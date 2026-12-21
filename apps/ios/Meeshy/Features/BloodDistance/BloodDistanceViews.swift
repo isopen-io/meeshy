@@ -23,7 +23,7 @@ enum BloodDistanceLiveState {
     }
 }
 
-/// La ligne discrète sous le titre DÉPLIÉ d'une conversation directe, à côté de l'heure locale et du mode : « à 3,2 km ».
+/// La ligne discrète sous le titre DÉPLIÉ d'une conversation directe, à côté de l'heure locale et du mode : « (flèche) 3,2 km ».
 /// Rien sans distance servie, rien passé `expiresAt` — la ligne se relit à la minute et s'efface d'elle-même.
 struct BloodDistanceHeaderLine: View {
     let userId: String
@@ -36,7 +36,7 @@ struct BloodDistanceHeaderLine: View {
             if let state {
                 TimelineView(.everyMinute) { context in
                     if let shown = BloodDistanceDisplay.visible(state, at: context.date) {
-                        BloodDistanceHeaderText(text: BloodDistanceWording.line(shown.distance),
+                        BloodDistanceHeaderText(text: BloodDistanceWording.figure(shown.distance),
                                                 accessibilityText: BloodDistanceWording.accessibilityLabel(shown.distance, name: name),
                                                 isDark: colorScheme == .dark).equatable()
                     }
@@ -75,7 +75,7 @@ private struct BloodDistanceHeaderText: View, Equatable {
     }
 }
 
-/// Le détail d'une personne (fiche d'une conversation directe, profil) : « à 3,2 km ». Feuille Equatable.
+/// Le détail d'une personne (fiche d'une conversation directe, profil) : « (flèche) 3,2 km ». Feuille Equatable.
 struct BloodDistanceDetailCard: View, Equatable {
     let text: String
     let accessibilityText: String
@@ -114,7 +114,7 @@ struct BloodDistanceDetailSection: View {
             if let state {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     if let shown = BloodDistanceDisplay.visible(state, at: context.date) {
-                        BloodDistanceDetailCard(text: BloodDistanceWording.line(shown.distance),
+                        BloodDistanceDetailCard(text: BloodDistanceWording.figure(shown.distance),
                                                 accessibilityText: BloodDistanceWording.accessibilityLabel(shown.distance, name: name),
                                                 isDark: colorScheme == .dark).equatable()
                     }

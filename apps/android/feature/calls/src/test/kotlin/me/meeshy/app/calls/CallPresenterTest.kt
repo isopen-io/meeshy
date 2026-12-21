@@ -34,8 +34,23 @@ class CallPresenterTest {
     }
 
     @Test
-    fun `offering collapses to CONNECTING`() {
-        assertThat(CallPresenter.statusOf(CallState.Offering)).isEqualTo(CallStatus.CONNECTING)
+    fun `offering stays on the outgoing ringing screen, the callee's device rings (#24241)`() {
+        assertThat(CallPresenter.statusOf(CallState.Offering)).isEqualTo(CallStatus.OUTGOING_RINGING)
+        assertThat(present(CallState.Offering).isPeerRinging).isTrue()
+    }
+
+    @Test
+    fun `only offering says the callee's device rings`() {
+        for (state in listOf(
+            CallState.Ringing(isOutgoing = true),
+            CallState.Ringing(isOutgoing = false),
+            CallState.Connecting,
+            CallState.Connected,
+            CallState.Idle,
+            CallState.Ended(CallEndReason.Missed),
+        )) {
+            assertThat(present(state).isPeerRinging).isFalse()
+        }
     }
 
     @Test

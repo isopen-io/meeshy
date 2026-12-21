@@ -227,6 +227,9 @@ const releve = () => {
     .map((el) => ({ el, taille: parseFloat(getComputedStyle(el).fontSize) }))
     .filter(({ taille }) => taille < 16)
     .map(({ el, taille }) => `${nom(el)} à ${taille} px`);
+  /* repos : ce relevé part par `waitForValueSettled` (deux lectures consécutives IDENTIQUES),
+     une garantie plus forte que la mise au repos — une largeur qui bouge encore ne tient pas
+     deux lectures. D'où l'absence d'`auRepos` ici, et sa présence partout ailleurs (#24609). */
   const etroits = champs.filter((el) => el.getBoundingClientRect().width < 44).map((el) => `${nom(el)} (${Math.round(el.getBoundingClientRect().width)} px)`);
 
   const defileEnY = [...document.querySelectorAll('body *')]

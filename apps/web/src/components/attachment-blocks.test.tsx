@@ -22,6 +22,9 @@ import type { Attachment } from '@/lib/api/types';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 
 import { Attachments } from './attachment-blocks';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /** Retire les `<svg>` — leurs chemins portent des nombres qui croisent toute
  * absence affirmée sur une valeur numérique courte. */

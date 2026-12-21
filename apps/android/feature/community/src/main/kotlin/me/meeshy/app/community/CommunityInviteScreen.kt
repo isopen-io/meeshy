@@ -1,6 +1,10 @@
 package me.meeshy.app.community
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,17 +28,18 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,13 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.feature.community.R
 import me.meeshy.sdk.net.api.UserSearchResult
 import me.meeshy.sdk.theme.DynamicColorGenerator
-import me.meeshy.ui.component.FeedbackKind
-import me.meeshy.ui.component.FeedbackToastHost
-import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.ui.component.rememberPresence
@@ -56,6 +57,7 @@ import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.chrome.MeeshyBackButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
@@ -69,34 +71,18 @@ fun CommunityInviteScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptics = rememberMeeshyHaptics()
-    val toasts = remember { MutableSharedFlow<FeedbackToastRequest>(extraBufferCapacity = 1) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 CommunityInviteEffect.Invited -> haptics.success()
-                CommunityInviteEffect.Failed -> {
-                    haptics.error()
-                    toasts.emit(FeedbackToastRequest(R.string.community_action_failed, FeedbackKind.Error))
-                }
-                CommunityInviteEffect.Throttled -> {
-                    haptics.error()
-                    toasts.emit(FeedbackToastRequest(R.string.community_invite_throttled, FeedbackKind.Error))
-                }
+                CommunityInviteEffect.Failed, CommunityInviteEffect.Throttled -> haptics.error()
             }
         }
     }
     val tokens = MeeshyTheme.tokens
     Box(Modifier.fillMaxSize().background(tokens.backgroundPrimary)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeeshyBackButton(onClick = onDone)
-                Text(
-                    stringResource(R.string.community_invite_title), Modifier.weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary,
-                )
-                TextButton(onClick = onDone) { Text(stringResource(R.string.community_common_done), color = tokens.textSecondary) }
-            }
+            CommunityInviteTopBar(onDone = onDone)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(RoundedCornerShape(12.dp))
                     .background(tokens.backgroundSecondary.copy(alpha = 0.5f)).padding(12.dp),
@@ -108,6 +94,12 @@ fun CommunityInviteScreen(
                     PlainField(state.query, viewModel::onQuery, stringResource(R.string.community_invite_search_placeholder), ImeAction.Search)
                 }
             }
+            MeeshyAnimatedVisibility(
+                value = state.notice,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+                label = "inviteNotice",
+            ) { notice -> InviteNoticeRow(notice) }
             AnimatedContent(
                 targetState = if (state.isSearching) 0 else if (state.showsNoResults) 1 else 2,
                 modifier = Modifier.fillMaxSize(),
@@ -152,7 +144,46 @@ fun CommunityInviteScreen(
                 }
             }
         }
-        FeedbackToastHost(toasts = toasts, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+}
+
+/**
+ * L'en-tête : la flèche et le titre, UNE sortie (#22352). L'écran est empilé (iOS le pousse, `NavBackChrome`) : la
+ * flèche et le glissé du bord le ferment, comme le retour système ; un « Terminé » à côté répétait la même sortie.
+ */
+@Composable
+internal fun CommunityInviteTopBar(onDone: () -> Unit) {
+    val tokens = MeeshyTheme.tokens
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        MeeshyBackButton(onClick = onDone)
+        Text(
+            stringResource(R.string.community_invite_title), Modifier.weight(1f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary,
+        )
+        Spacer(Modifier.size(48.dp))
+    }
+}
+
+/** La phrase d'une invitation refusée, sous la recherche (iOS `CommunityInviteNoticeRow`) : annoncée par TalkBack, jamais en toast qui s'efface. */
+@Composable
+private fun InviteNoticeRow(notice: CommunityInviteNotice) {
+    val text = stringResource(
+        when (notice) {
+            CommunityInviteNotice.Throttled -> R.string.community_invite_throttled
+            CommunityInviteNotice.Failed -> R.string.community_invite_failed
+        },
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(MeeshyIcons.ErrorFilled, null, tint = MeeshyPalette.Warning, modifier = Modifier.size(18.dp))
+        Text(text, Modifier.weight(1f), fontSize = 15.sp, color = MeeshyTheme.tokens.textSecondary)
     }
 }
 

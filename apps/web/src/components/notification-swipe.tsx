@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import '@/styles/kit-motion.css';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type TransitionEvent as ReactTransitionEvent } from 'react';
 
 import { impact } from '@/lib/view/haptics';
 import { GlyphSvg } from '@/components/glyph';
@@ -26,6 +27,12 @@ import {
  *
  * Un glissé qui a engagé la rangée AVALE le clic qui le suit : lâcher le doigt
  * sur la rangée ne doit pas l'ouvrir.
+ *
+ * **UNE SUPPRESSION, UN SEUL RENDU** (#21983) — l'enfant peut être une
+ * fonction qui reçoit `leave` : « Supprimer » du menu fait partir la rangée
+ * par la MÊME sortie que le glissé, puis supprime à la fin. Un appui posé dans
+ * les gestes rapides (`data-notification-quick-actions`) ne démarre pas le
+ * glissé.
  */
 
 type Start = { readonly id: number; readonly x: number; readonly y: number; readonly direction: 'ltr' | 'rtl' };
@@ -41,7 +48,11 @@ const reducedMotion = (): boolean =>
 
 const SWALLOW_CLICK_MS = 400;
 
-const SPRING_BACK = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+const SPRING_BACK = 'transform var(--motion-morph-duration) var(--motion-morph)';
+
+const LEAVE_FALLBACK_MS = 720;
+
+const LEAVE = 'transform var(--motion-rise-duration) var(--motion-rise), opacity var(--motion-rise-duration) var(--motion-rise)';
 
 export function NotificationSwipe({
   onDelete,
@@ -51,16 +62,18 @@ export function NotificationSwipe({
   readonly onDelete: () => void;
   /** Le fond OPAQUE de la rangée pendant le glissé — il couvre la corbeille ; au repos, la rangée garde le sien. */
   readonly background: string;
-  readonly children: ReactNode;
+  readonly children: ReactNode | ((leave: () => void) => ReactNode);
 }) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [sign, setSign] = useState<1 | -1>(1);
+  const [leaving, setLeaving] = useState(false);
   const start = useRef<Start | null>(null);
   const engaged = useRef(false);
   const crossed = useRef(false);
   const current = useRef(0);
   const swallowClickUntil = useRef(0);
+  const surface = useRef<HTMLDivElement | null>(null);
 
   const reset = useCallback(() => {
     start.current = null;
@@ -71,10 +84,14 @@ export function NotificationSwipe({
     setOffset(0);
   }, []);
 
-  const onPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse' || !event.isPrimary) return;
-    start.current = { id: event.pointerId, x: event.clientX, y: event.clientY, direction: directionOf(event.currentTarget) };
-  }, []);
+  const onPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (leaving || event.pointerType === 'mouse' || !event.isPrimary) return;
+      if (event.target instanceof Element && event.target.closest('[data-notification-quick-actions]') !== null) return;
+      start.current = { id: event.pointerId, x: event.clientX, y: event.clientY, direction: directionOf(event.currentTarget) };
+    },
+    [leaving],
+  );
 
   const onPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const origin = start.current;
@@ -100,12 +117,53 @@ export function NotificationSwipe({
       if (origin === null || origin.id !== event.pointerId) return;
       if (engaged.current) swallowClickUntil.current = Date.now() + SWALLOW_CLICK_MS;
       const deletes = engaged.current && notificationSwipeCommits(current.current);
-      reset();
-      if (!deletes) return;
+      if (!deletes) {
+        reset();
+        return;
+      }
+      start.current = null;
+      engaged.current = false;
+      setDragging(false);
       impact('medium');
-      onDelete();
+      if (reducedMotion()) {
+        reset();
+        onDelete();
+        return;
+      }
+      setLeaving(true);
     },
     [onDelete, reset],
+  );
+
+  const leave = useCallback(() => {
+    if (leaving) return;
+    if (reducedMotion()) {
+      onDelete();
+      return;
+    }
+    const element = surface.current;
+    setSign(element !== null && directionOf(element) === 'rtl' ? -1 : 1);
+    setLeaving(true);
+  }, [leaving, onDelete]);
+
+  const finish = useCallback(() => {
+    onDelete();
+    setLeaving(false);
+    reset();
+  }, [onDelete, reset]);
+
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = setTimeout(finish, LEAVE_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [leaving, finish]);
+
+  const onTransitionEnd = useCallback(
+    (event: ReactTransitionEvent<HTMLDivElement>) => {
+      if (!leaving || event.target !== event.currentTarget || event.propertyName !== 'transform') return;
+      finish();
+    },
+    [leaving, finish],
   );
 
   const onClickCapture = useCallback((event: { preventDefault: () => void; stopPropagation: () => void }) => {
@@ -115,10 +173,11 @@ export function NotificationSwipe({
     event.stopPropagation();
   }, []);
 
-  const width = Math.abs(offset);
+  const revealed = offset !== 0;
   const armed = notificationSwipeCommits(offset);
   return (
     <div
+      ref={surface}
       data-notification-swipe
       {...(dragging ? { 'data-notification-swipe-active': '' } : {})}
       className="relative"
@@ -128,17 +187,17 @@ export function NotificationSwipe({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={reset}
+      onPointerCancel={leaving ? undefined : reset}
       onClickCapture={onClickCapture}
     >
-      {width > 0 ? (
+      {revealed ? (
         <span
           aria-hidden
           data-notification-swipe-indicator={armed ? 'armed' : 'tracking'}
-          className="pointer-events-none absolute inset-y-0 grid place-items-center"
+          className="pointer-events-none absolute inset-y-0 grid items-center justify-items-end pe-6"
           style={{
             insetInlineEnd: 0,
-            width,
+            inlineSize: '100%',
             color: 'var(--color-on-state)',
             backgroundColor: 'var(--color-error)',
             opacity: armed ? 1 : 0.55 * notificationSwipeProgress(offset) + 0.35,
@@ -151,15 +210,18 @@ export function NotificationSwipe({
       ) : null}
       <div
         data-notification-swipe-content
+        {...(leaving ? { 'data-notification-swipe-leaving': '' } : {})}
+        onTransitionEnd={onTransitionEnd}
         style={{
           /* Le décalage est dans le SENS DE LECTURE : en RTL, la rangée part
              vers la droite, sous le doigt. */
-          transform: offset === 0 ? undefined : `translateX(${offset * sign}px)`,
+          transform: leaving ? `translateX(calc(${-sign} * 100%))` : offset === 0 ? undefined : `translateX(${offset * sign}px)`,
           ...(offset === 0 ? {} : { background }),
-          transition: dragging || reducedMotion() ? 'none' : SPRING_BACK,
+          ...(leaving ? { opacity: 0 } : {}),
+          transition: dragging ? 'none' : leaving ? LEAVE : SPRING_BACK,
         }}
       >
-        {children}
+        {typeof children === 'function' ? children(leave) : children}
       </div>
     </div>
   );

@@ -1,12 +1,11 @@
 package me.meeshy.app.chat
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,12 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -43,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,7 +61,19 @@ import me.meeshy.sdk.model.share.ShareTitle
 import me.meeshy.sdk.model.share.ShareWithdrawReason
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.MEESHY_POP_SCALE
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -129,7 +137,7 @@ internal fun ShareSheetBody(
             Box(Modifier.fillMaxWidth().padding(MeeshySpacing.xl), contentAlignment = Alignment.Center) {
                 if (model.isSessionLoading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                        ShareSpinner(accentColor)
                         Text(stringResource(R.string.share_target_loading), color = MeeshyTheme.tokens.textSecondary)
                     }
                 } else {
@@ -205,10 +213,25 @@ private fun ShareHeader(title: ShareTitle, onDismiss: () -> Unit) {
             color = MeeshyTheme.tokens.textPrimary,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onDismiss) {
-            Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.share_close), tint = MeeshyTheme.tokens.textSecondary)
-        }
+        MeeshyGlassButton(
+            icon = MeeshyIcons.Close,
+            label = stringResource(R.string.share_close),
+            onClick = onDismiss,
+            size = MeeshyGlassButtonSize.S36,
+        )
     }
+}
+
+@Composable
+private fun ShareSpinner(accentColor: Color) {
+    MeeshyProgressRing(
+        progress = null,
+        label = null,
+        diameter = 24.dp,
+        sweeps = true,
+        tint = MeeshyProgressRingTint.Solid(accentColor),
+        showsPercent = false,
+    )
 }
 
 /** « Ce qui part » : the content (text, link, card, files) or how many messages leave and why the others stay. */
@@ -281,6 +304,7 @@ private fun ShareRecipients(model: ShareSheetModel, accentColor: Color, actions:
         actions.onToggle(recipient)
     }
     val sections = model.sections
+    val reduce = LocalReduceMotion.current
     Column(modifier) {
         OutlinedTextField(
             value = model.query,
@@ -293,14 +317,14 @@ private fun ShareRecipients(model: ShareSheetModel, accentColor: Color, actions:
         )
         AnimatedVisibility(
             visible = sections.recents.isNotEmpty(),
-            enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(120)),
+            enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springFast())),
+            exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
         ) {
             RecentsRow(sections.recents, model, accentColor, toggle)
         }
         when {
             sections.isEmpty && model.isLoading -> Box(Modifier.fillMaxWidth().padding(MeeshySpacing.lg), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = accentColor, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                ShareSpinner(accentColor)
             }
             sections.isEmpty -> Column(Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.lg)) {
                 Text(stringResource(R.string.share_empty_title), style = MaterialTheme.typography.titleSmall, color = MeeshyTheme.tokens.textPrimary)
@@ -433,11 +457,17 @@ private fun ShareRecentChip(
 private fun ShareConfirmation(model: ShareSheetModel, accentColor: Color, actions: ShareSheetActions) {
     val haptics = rememberMeeshyHaptics()
     val served = model.firstServed
+    val reduce = LocalReduceMotion.current
     LaunchedEffect(served?.conversationId) { if (served != null) haptics.success() }
     AnimatedVisibility(
         visible = served != null,
-        enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 2 } + expandVertically(tween(220)),
-        exit = fadeOut(tween(120)) + shrinkVertically(tween(120)),
+        enter = meeshyEnter(
+            reduce,
+            expandVertically(MeeshyMotion.springDefault()) +
+                scaleIn(MeeshyMotion.springBouncy(), initialScale = MEESHY_POP_SCALE, transformOrigin = TransformOrigin(0.5f, 1f)) +
+                fadeIn(MeeshyMotion.springFast()),
+        ),
+        exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
     ) {
         val name = served?.recipient?.title.orEmpty()
         val announcement = stringResource(R.string.share_toast_sent_to, name)
@@ -468,12 +498,13 @@ private fun ShareConfirmation(model: ShareSheetModel, accentColor: Color, action
     }
 }
 
-/** Annuler · Envoyer (N) — armed only when the plan can send; the limits and the fail-closed reasons are told. */
+/** Envoyer (N) — armed only when the plan can send; the limits and the fail-closed reasons are told. */
 @Composable
 private fun ShareSendBar(model: ShareSheetModel, accentColor: Color, onCancel: () -> Unit, onSend: () -> Unit) {
     val haptics = rememberMeeshyHaptics()
     val plan = model.plan
     val count = model.selectedIds.size
+    val reduce = LocalReduceMotion.current
     Column(Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm)) {
         if (model.recipientLimitExceeded) {
             Text(
@@ -482,7 +513,11 @@ private fun ShareSendBar(model: ShareSheetModel, accentColor: Color, onCancel: (
                 color = MeeshyPalette.Warning,
             )
         }
-        AnimatedVisibility(visible = model.isOffline) {
+        AnimatedVisibility(
+            visible = model.isOffline,
+            enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springFast())),
+            exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+        ) {
             Text(
                 text = stringResource(R.string.share_offline),
                 style = MaterialTheme.typography.bodySmall,
@@ -491,18 +526,15 @@ private fun ShareSendBar(model: ShareSheetModel, accentColor: Color, onCancel: (
             )
         }
         val sentAll = count > 0 && model.selectedIds.all { model.deliveries[it] == ShareDelivery.Sent || model.deliveries[it] == ShareDelivery.Queued }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
-            Button(
-                onClick = if (sentAll) onCancel else { { haptics.medium(); onSend() } },
-                enabled = sentAll || plan?.canSend == true,
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                modifier = Modifier.weight(1f),
-            ) {
-                val label = stringResource(if (plan?.title == ShareTitle.SEND) R.string.share_title_send else R.string.share_title_forward)
-                Text(if (sentAll) stringResource(R.string.share_status_sent) else if (count > 0) "$label · $count" else label)
-            }
-        }
+        val label = stringResource(if (plan?.title == ShareTitle.SEND) R.string.share_title_send else R.string.share_title_forward)
+        MeeshyButton(
+            title = if (sentAll) stringResource(R.string.share_status_sent) else if (count > 0) "$label · $count" else label,
+            onClick = if (sentAll) onCancel else { { haptics.medium(); onSend() } },
+            kind = MeeshyButtonKind.Accent,
+            tint = accentColor,
+            width = MeeshyButtonWidth.Fill,
+            enabled = sentAll || plan?.canSend == true,
+        )
     }
 }
 

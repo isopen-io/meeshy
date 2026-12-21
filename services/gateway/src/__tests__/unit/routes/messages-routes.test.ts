@@ -149,6 +149,7 @@ jest.mock('../../../services/MessageReadStatusService', () => ({
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
     shouldShowReadReceipts: (...args: any[]) => mockShouldShowReadReceipts(...args),
+    readersWithholdingTrace: async () => new Set<string>(),
   })),
 }));
 const mockResolveForTargets = jest.fn<any>();
@@ -178,7 +179,7 @@ jest.mock('../../../services/ConversationStatsService', () => ({
 }));
 jest.mock('../../../middleware/rate-limiter', () => ({
 }));
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 10000, MAX_MENTIONS: 50 },
 }));
 jest.mock('@meeshy/shared/types/api-schemas', () => ({
@@ -210,18 +211,6 @@ jest.mock('@meeshy/shared/utils/validation', () => {
     },
   };
 });
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    READ_STATUS_UPDATED: 'read-status:updated',
-    CONVERSATION_UNREAD_UPDATED: 'conversation:unread-updated',
-    MESSAGE_PINNED: 'message:pinned',
-    MESSAGE_UNPINNED: 'message:unpinned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
 jest.mock('@meeshy/shared/utils/client-message-id', () => ({
   CLIENT_MESSAGE_ID_REGEX: /^cid_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 }));
@@ -1056,9 +1045,9 @@ describe('GET /conversations/:id/messages', () => {
     const reply = makeReply();
     await getMessagesHandler()(makeRequest(), reply);
     // L'identifiant RÉSOLU, pas celui de l'URL : la route accepte aussi un
-    // identifiant lisible (lien de partage), et le service interroge des tables
-    // qui ne connaissent que l'ObjectId.
-    expect(mockGetConversationReadStatuses).toHaveBeenCalledWith('resolved-conv-id', [MSG_ID]);
+    // identifiant lisible (lien de partage), et le service ne connaît que
+    // l'ObjectId. Et le LECTEUR : sans lui, les compteurs qu'il retient lui parviendraient (#25121).
+    expect(mockGetConversationReadStatuses).toHaveBeenCalledWith('resolved-conv-id', [MSG_ID], null, { viewerUserId: USER_ID });
   });
 
   it('mappe receivedCount→deliveredCount et totalMembers→recipientCount', async () => {
@@ -1579,7 +1568,7 @@ describe('PUT /conversations/:id/messages/:messageId/pin', () => {
     prisma.message.findFirst.mockResolvedValue(null);
     const reply = makeReply();
     await getHandler_()(makeReqWithMsg(), reply);
-    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found');
+    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
   });
 
   it('happy path: pins message and broadcasts via socket', async () => {
@@ -1654,7 +1643,7 @@ describe('DELETE /conversations/:id/messages/:messageId/pin', () => {
     prisma.message.findFirst.mockResolvedValue(null);
     const reply = makeReply();
     await getHandler_()(makeReqWithMsg(), reply);
-    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found');
+    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
     expect(prisma.message.update).not.toHaveBeenCalled();
   });
 
@@ -1963,7 +1952,7 @@ describe('POST /conversations/:id/messages/:messageId/consume', () => {
     prisma.message.findFirst.mockResolvedValue(null);
     const reply = makeReply();
     await getHandler_()(makeReqWithMsg(), reply);
-    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found');
+    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
   });
 
   it('400 when message.isViewOnce is false', async () => {

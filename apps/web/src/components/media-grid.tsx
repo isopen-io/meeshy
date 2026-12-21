@@ -1,9 +1,10 @@
-import { memo, useContext, useState } from 'react';
+import { memo, useContext, useRef, useState } from 'react';
 
 
 import type { Attachment } from '@/lib/api/types';
 import { attachmentPictureSrcSets, attachmentSrc, sizesFor } from '@/lib/api/media-url';
 import { feedImageLoading } from '@/lib/media/feed-media-preload';
+import { paintedThen, useHeldPreview } from '@/lib/media/use-held-preview';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
 import { useOnline } from '@/lib/net/online';
 import { electDescription } from '@/lib/view/media';
@@ -29,6 +30,7 @@ import { Glyph } from './glyph';
 import { MaskedAttachment } from './masked-attachment';
 import { MediaDownloadPill, mediaAskLabel, useMediaAsk } from './media-download-ask';
 import { ServedPicture } from './served-picture';
+import { PieceTransfer, type TransferPlacement } from './transfer-badge';
 import { VideoTile } from './video-tile';
 import { useAttachmentMasked } from './view-once-opened';
 
@@ -55,12 +57,18 @@ export function ImageTile({
   displayLanguage,
   fallbackLanguage,
   onOpen,
+  isMine = false,
+  transfer,
 }: {
   readonly attachment: Attachment;
   readonly languages: readonly string[];
   readonly displayLanguage?: string;
   readonly fallbackLanguage: string;
   readonly onOpen?: () => void;
+  /** Le média est le mien : il ne se « télécharge » jamais (#25136). */
+  readonly isMine?: boolean;
+  /** OÙ se lit l'envoi / l'enregistrement de cette pièce (#25141) — absent ⇒ la tuile n'en porte pas (la grille pose le sien sur ses cases). */
+  readonly transfer?: TransferPlacement;
 }) {
   const described = electDescription({ attachment, readerLanguages: languages, displayLanguage, fallbackLanguage });
   const hasDimensions = attachment.width !== undefined && attachment.height !== undefined;
@@ -74,10 +82,13 @@ export function ImageTile({
   const placeholder = thumbHashPlaceholder(attachment.thumbHash);
   const loading = feedImageLoading({ sizeBytes: attachment.fileSize, online: useOnline() });
   /* AU-DELÀ DE LA POLITIQUE DE L'APPAREIL, LA CASE DEMANDE (#6333) : aucune `<img>`, donc aucun octet, avant le toucher. */
-  const ask = useMediaAsk(attachment);
+  const ask = useMediaAsk(attachment, { mine: isMine });
   const asking = ask.asking && attachment.fileUrl !== '';
+  const { held, settle } = useHeldPreview(attachment.fileUrl);
 
   const img = attachment.fileUrl === '' || asking ? null : (
+    <>
+    {held === null ? null : <HeldPreview url={held} attachment={attachment} />}
     <ServedPicture avifSrcSet={sources.avif} sizes={sizes}>
       <img
         data-attachment-image={attachment.id}
@@ -91,9 +102,11 @@ export function ImageTile({
         loading={loading}
         decoding="async"
         className="absolute inset-0 size-full object-cover"
+        onLoad={paintedThen(settle)}
         onError={() => setFailed(true)}
       />
     </ServedPicture>
+    </>
   );
 
   return (
@@ -138,7 +151,45 @@ export function ImageTile({
         img
       )}
       <AttachmentReactionBadge attachment={attachment} />
+      {transfer === undefined ? null : <PieceTransfer attachmentId={attachment.id} placement={transfer} />}
     </figure>
+  );
+}
+
+type CellKeyTrail = { readonly items: readonly Attachment[]; readonly keys: readonly string[] };
+
+const isBlobUrl = (url: string): boolean => /^blob:/i.test(url);
+
+/**
+ * LA CLÉ D'UNE CASE SURVIT À L'ÉCHO (#25136) — l'identité d'une pièce passe de
+ * `pending-N` à l'id du serveur au moment où son `blob:` cède l'URL servie ; une
+ * clé calée sur l'id remonterait la case et perdrait l'aperçu que `useHeldPreview`
+ * garde sous l'image servie. La case de même rang, qui passait d'un `blob:` à une
+ * URL servie, garde donc sa clé précédente.
+ */
+function stableCellKeys(items: readonly Attachment[], trail: CellKeyTrail): readonly string[] {
+  const keys = items.map((attachment, index) => {
+    const before = trail.items[index];
+    const key = trail.keys[index];
+    if (before === undefined || key === undefined) return attachment.id;
+    if (before.id === attachment.id) return key;
+    const handedOver = isBlobUrl(before.fileUrl) && !isBlobUrl(attachment.fileUrl) && attachment.fileUrl !== '';
+    return handedOver ? key : attachment.id;
+  });
+  return new Set(keys).size === keys.length ? keys : items.map((attachment) => attachment.id);
+}
+
+/** L'aperçu local gardé SOUS l'image servie jusqu'à sa peinture (`use-held-preview.ts`, #25136) — décoratif : l'`alt` est porté par l'image servie. */
+function HeldPreview({ url, attachment }: { readonly url: string; readonly attachment: Attachment }) {
+  return (
+    <img
+      data-attachment-held={attachment.id}
+      src={url}
+      alt=""
+      aria-hidden="true"
+      decoding="async"
+      className="absolute inset-0 size-full object-cover"
+    />
   );
 }
 
@@ -174,6 +225,7 @@ export const MediaGrid = memo(function MediaGrid({
   fallbackLanguage,
   onOpen,
   maskedTap = 'open',
+  isMine = false,
 }: {
   readonly items: readonly Attachment[];
   readonly frame: MediaGridFrame;
@@ -187,7 +239,12 @@ export const MediaGrid = memo(function MediaGrid({
    * l'aperçu de l'appui long reprend, sans aucun bouton.
    */
   readonly maskedTap?: 'open' | 'reveal' | 'none';
+  /** Ce message est le mien : ses médias ne se « téléchargent » jamais (#25136). */
+  readonly isMine?: boolean;
 }) {
+  const keyTrail = useRef<CellKeyTrail>({ items: [], keys: [] });
+  const cellKeys = stableCellKeys(items, keyTrail.current);
+  keyTrail.current = { items, keys: cellKeys };
   const maskedAttachment = useAttachmentMasked();
   const highlighted = useContext(HighlightedPieceContext);
   /* UNE CASE MASQUÉE S'OUVRE SI ELLE A QUELQUE CHOSE À OUVRIR (#8008) — la
@@ -197,13 +254,15 @@ export const MediaGrid = memo(function MediaGrid({
   const openable = (attachment: Attachment, index: number) =>
     maskedTap !== 'none' && typeof attachment.fileUrl === 'string' && attachment.fileUrl !== '' ? { onOpen: () => onOpen(index) } : {};
   const tap = maskedTap === 'reveal' ? 'reveal' : 'open';
+  /* LE TRANSFERT SE LIT SUR LA TUILE (#25141) : centré en bulle, dans le coin en rangée plate (Focal/Script). */
+  const transferPlace: TransferPlacement = frame === 'tiles' ? 'corner' : 'center';
   if (items.length === 0) return null;
 
   if (items.length === 1) {
     const only = items[0]!;
     if (maskedAttachment(only)) return <MaskedAttachment attachment={only} tap={tap} {...openable(only, 0)} />;
     if (kindOf(only) === 'video') {
-      return <VideoTile attachment={only} solo onExpand={() => onOpen(0)} />;
+      return <VideoTile attachment={only} solo onExpand={() => onOpen(0)} transfer={transferPlace} />;
     }
     return (
       <ImageTile
@@ -211,6 +270,8 @@ export const MediaGrid = memo(function MediaGrid({
         languages={languages}
         fallbackLanguage={fallbackLanguage}
         onOpen={() => onOpen(0)}
+        isMine={isMine}
+        transfer={transferPlace}
         {...(displayLanguage !== undefined ? { displayLanguage } : {})}
       />
     );
@@ -255,30 +316,33 @@ export const MediaGrid = memo(function MediaGrid({
          sur ELLE, et la visionneuse reçoit la pièce en clair (`Attachments`,
          `revealedAttachment`). */
       return (
-        <div key={attachment.id} className={CELL_CLASS[frame]} {...{ [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(attachment) }} {...pieceMark(index)}>
+        <div key={cellKeys[index]} className={CELL_CLASS[frame]} {...{ [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(attachment) }} {...pieceMark(index)}>
           <MaskedAttachment attachment={attachment} fill tap={tap} {...openable(attachment, index)} />
         </div>
       );
     }
     if (kindOf(attachment) === 'video') {
       return (
-        <div key={attachment.id} className={CELL_CLASS[frame]} {...cellShape(index)}>
+        <div key={cellKeys[index]} className={CELL_CLASS[frame]} {...cellShape(index)}>
           <VideoTile attachment={attachment} solo={false} onExpand={() => onOpen(index)} />
+          <PieceTransfer attachmentId={attachment.id} placement={transferPlace} />
           {overflowCount > 0 ? <OverflowVeil count={overflowCount} total={items.length} index={index} onOpen={onOpen} /> : null}
         </div>
       );
     }
     return (
-      <div key={attachment.id} className={CELL_CLASS[frame]} {...cellShape(index)}>
+      <div key={cellKeys[index]} className={CELL_CLASS[frame]} {...cellShape(index)}>
         <GridCellImage
           attachment={attachment}
           languages={languages}
           fallbackLanguage={fallbackLanguage}
           widthPx={widthPx}
           onOpen={() => onOpen(index)}
+          isMine={isMine}
           {...(displayLanguage !== undefined ? { displayLanguage } : {})}
         />
         <AttachmentReactionBadge attachment={attachment} />
+        <PieceTransfer attachmentId={attachment.id} placement={transferPlace} />
         {overflowCount > 0 ? <OverflowVeil count={overflowCount} total={items.length} index={index} onOpen={onOpen} /> : null}
       </div>
     );
@@ -318,7 +382,7 @@ export const MediaGrid = memo(function MediaGrid({
       {items.length === 2 ? (
         <div className="flex size-full" style={{ gap: MEDIA_GRID_SPACING }}>
           {visible.map((a, i) => (
-            <div key={a.id} style={{ width: slots[i]!.width }}>
+            <div key={cellKeys[i]} style={{ width: slots[i]!.width }}>
               {cell(a, i, slots[i]!.width)}
             </div>
           ))}
@@ -394,6 +458,7 @@ function GridCellImage({
   fallbackLanguage,
   widthPx,
   onOpen,
+  isMine = false,
 }: {
   readonly attachment: Attachment;
   readonly languages: readonly string[];
@@ -401,6 +466,7 @@ function GridCellImage({
   readonly fallbackLanguage: string;
   readonly widthPx: number;
   readonly onOpen: () => void;
+  readonly isMine?: boolean;
 }) {
   const described = electDescription({ attachment, readerLanguages: languages, displayLanguage, fallbackLanguage });
   const lang = described.language !== READER_LOCALE ? described.language : undefined;
@@ -409,8 +475,9 @@ function GridCellImage({
   const srcSet = sources.webp;
   const placeholder = thumbHashPlaceholder(attachment.thumbHash);
   const loading = feedImageLoading({ sizeBytes: attachment.fileSize, online: useOnline() });
-  const ask = useMediaAsk(attachment);
+  const ask = useMediaAsk(attachment, { mine: isMine });
   const asking = ask.asking && attachment.fileUrl !== '';
+  const { held, settle } = useHeldPreview(attachment.fileUrl);
 
   return (
     <button
@@ -426,6 +493,7 @@ function GridCellImage({
       }}
     >
       {asking ? <MediaDownloadPill attachment={attachment} /> : <Glyph name="image" size={28} className="absolute inset-0 m-auto opacity-40" />}
+      {attachment.fileUrl === '' || asking || held === null ? null : <HeldPreview url={held} attachment={attachment} />}
       {attachment.fileUrl === '' || asking ? null : (
         <ServedPicture avifSrcSet={sources.avif} sizes={sizesFor(widthPx)}>
           <img
@@ -438,6 +506,7 @@ function GridCellImage({
             loading={loading}
             decoding="async"
             className="absolute inset-0 size-full object-cover"
+            onLoad={paintedThen(settle)}
             onError={() => setFailed(true)}
           />
         </ServedPicture>

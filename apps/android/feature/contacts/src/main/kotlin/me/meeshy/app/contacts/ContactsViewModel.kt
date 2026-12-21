@@ -10,8 +10,8 @@ import javax.inject.Inject
 
 /**
  * Les onglets du hub téléphone (#21588, miroir de `PeopleTab` iOS) : le journal d'appels et le clavier. Mes amis, mes
- * cercles et mon carnet s'ouvrent depuis les tuiles « Mon réseau » de la vue Amis ; les personnes bloquées, depuis le
- * menu de la vue Amis et les Réglages.
+ * cercles et mon carnet s'ouvrent depuis la vue Amis (sa section Amis, ses boutons Cercles et Carnet, #22022) ; les
+ * personnes bloquées, depuis le menu de la vue Amis et les Réglages.
  */
 enum class ContactsTab { Calls, Keypad }
 

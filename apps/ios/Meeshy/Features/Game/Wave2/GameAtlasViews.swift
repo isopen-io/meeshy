@@ -15,7 +15,7 @@ import MeeshyUI
 struct GameAtlasPage: View {
     var body: some View {
         GamePageShell(title: GameText.atlasTitle, identifier: "game.atlas.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.atlas)) { model, game in
                 GameAtlasScreen(model: model, game: game)
             }
         }

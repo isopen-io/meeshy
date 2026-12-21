@@ -46,7 +46,10 @@ afterEach(async () => {
   container = undefined;
 });
 
+/** UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`. */
 async function mount(node: ReactElement): Promise<HTMLDivElement> {
+  if (root !== undefined) await act(async () => root?.unmount());
+  container?.remove();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

@@ -1,5 +1,11 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +30,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.search.PostSearchDestination
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -81,50 +92,65 @@ fun GlobalSearchScreen(
                 countFor = state::countFor,
                 onSelect = viewModel::selectTab,
             )
-            when (state.screenContent()) {
-                GlobalSearchContent.SEARCHING -> SearchStatus(
-                    label = stringResource(R.string.global_search_searching),
-                    showSpinner = true,
-                )
-                GlobalSearchContent.RECENTS -> RecentSearchesSection(
-                    recents = state.recentSearches,
-                    onSelect = viewModel::relaunchRecentSearch,
-                    onRemove = viewModel::removeRecentSearch,
-                    onClear = viewModel::clearRecentSearches,
-                )
-                GlobalSearchContent.INITIAL -> SearchStatus(
-                    label = stringResource(R.string.global_search_empty_subtitle),
-                )
-                GlobalSearchContent.OFFLINE -> SearchOfflineState(onRetry = viewModel::retryLastSearch)
-                GlobalSearchContent.ERROR -> SearchFailureState(onRetry = viewModel::retryLastSearch)
-                GlobalSearchContent.NO_RESULTS -> SearchStatus(
-                    label = stringResource(R.string.global_search_no_results),
-                )
-                GlobalSearchContent.RESULTS -> Column {
-                    if (state.showsPartialBanner) SearchStateBanner(state = state, onRetry = viewModel::retryLastSearch)
-                    // La pastille de revalidation est en SURIMPRESSION : elle ne pousse ni ne remplace une ligne.
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        SearchResults(
-                            state = state,
-                            onOpenConversation = { id ->
-                                viewModel.onResultTapped()
-                                focusManager.clearFocus()
-                                onOpenConversation(id)
-                            },
-                            onOpenMessage = { conversationId, messageId ->
-                                viewModel.onResultTapped()
-                                focusManager.clearFocus()
-                                onOpenMessage(conversationId, messageId)
-                            },
-                            onOpenPost = { destination ->
-                                viewModel.onResultTapped()
-                                focusManager.clearFocus()
-                                onOpenPost(destination)
-                            },
-                            onUserTapped = viewModel::onUserTapped,
-                        )
-                        if (state.isRevalidating) {
-                            SearchRevalidationPill(modifier = Modifier.align(Alignment.TopCenter))
+            val reduce = LocalReduceMotion.current
+            AnimatedContent(
+                targetState = state.screenContent(),
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    meeshyContentTransform(reduce, fadeIn(MeeshyMotion.springDefault()) togetherWith fadeOut(MeeshyMotion.springFast()))
+                },
+                label = "global-search-content",
+            ) { content ->
+                when (content) {
+                    GlobalSearchContent.SEARCHING -> SearchStatus(
+                        label = stringResource(R.string.global_search_searching),
+                        showSpinner = true,
+                    )
+                    GlobalSearchContent.RECENTS -> RecentSearchesSection(
+                        recents = state.recentSearches,
+                        onSelect = viewModel::relaunchRecentSearch,
+                        onRemove = viewModel::removeRecentSearch,
+                        onClear = viewModel::clearRecentSearches,
+                    )
+                    GlobalSearchContent.INITIAL -> SearchStatus(
+                        label = stringResource(R.string.global_search_empty_subtitle),
+                    )
+                    GlobalSearchContent.OFFLINE -> SearchOfflineState(onRetry = viewModel::retryLastSearch)
+                    GlobalSearchContent.ERROR -> SearchFailureState(onRetry = viewModel::retryLastSearch)
+                    GlobalSearchContent.NO_RESULTS -> SearchStatus(
+                        label = stringResource(R.string.global_search_no_results),
+                    )
+                    GlobalSearchContent.RESULTS -> Column {
+                        if (state.showsPartialBanner) SearchStateBanner(state = state, onRetry = viewModel::retryLastSearch)
+                        // La pastille de revalidation est en SURIMPRESSION : elle ne pousse ni ne remplace une ligne.
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            SearchResults(
+                                state = state,
+                                onOpenConversation = { id ->
+                                    viewModel.onResultTapped()
+                                    focusManager.clearFocus()
+                                    onOpenConversation(id)
+                                },
+                                onOpenMessage = { conversationId, messageId ->
+                                    viewModel.onResultTapped()
+                                    focusManager.clearFocus()
+                                    onOpenMessage(conversationId, messageId)
+                                },
+                                onOpenPost = { destination ->
+                                    viewModel.onResultTapped()
+                                    focusManager.clearFocus()
+                                    onOpenPost(destination)
+                                },
+                                onUserTapped = viewModel::onUserTapped,
+                            )
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = state.isRevalidating,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                                enter = meeshyEnter(reduce, fadeIn(MeeshyMotion.springDefault()) + slideInVertically(MeeshyMotion.springDefault())),
+                                exit = meeshyExit(reduce, fadeOut(MeeshyMotion.springFast())),
+                            ) {
+                                SearchRevalidationPill()
+                            }
                         }
                     }
                 }

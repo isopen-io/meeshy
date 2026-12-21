@@ -16,7 +16,7 @@ final class CallSystemPiPControllerTests: XCTestCase {
         private(set) var startCount = 0
         private(set) var stopCount = 0
         private(set) var tearDownCount = 0
-        func configure(sourceView: UIView, remoteTrack: AnyObject, autoStart: Bool,
+        func configure(sourceView: UIView, surface: PiPCallSurface, autoStart: Bool,
                        onStart: @escaping @MainActor () -> Void,
                        onRestoreUI: @escaping @MainActor () -> Void,
                        onStop: @escaping @MainActor () -> Void) {}

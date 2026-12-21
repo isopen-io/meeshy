@@ -325,6 +325,38 @@ describe('MutationLogService', () => {
 
       expect(result).toEqual({ id: 'res-reclaimed' });
     });
+
+    it('signale la reprise par onReclaimed AVANT op(), et seulement elle (#19352)', async () => {
+      const calls: string[] = [];
+      const abandoned = {
+        kind: BASE_ARGS.kind,
+        resultId: null,
+        createdAt: new Date(Date.now() - MutationLogService.reservationTtlMs - 1000),
+      };
+      const op = jest.fn<any>().mockImplementation(async () => { calls.push('op'); return { id: 'r' }; });
+      const onReclaimed = jest.fn(() => { calls.push('reclaimed'); });
+
+      const reclaimingPrisma = makePrisma(abandoned);
+      await makeSut(reclaimingPrisma).recordOrReturn({ ...BASE_ARGS, op, onReclaimed });
+      expect(calls).toEqual(['reclaimed', 'op']);
+
+      const freshOnReclaimed = jest.fn();
+      await makeSut(makePrisma(null)).recordOrReturn({ ...BASE_ARGS, op, onReclaimed: freshOnReclaimed });
+      expect(freshOnReclaimed).not.toHaveBeenCalled();
+    });
+
+    it('signale aussi la reprise gagnée à la réservation (P2002 puis ligne abandonnée)', async () => {
+      const prisma = makePrisma(null) as unknown as { mutationLog: { create: jest.Mock<any>; findUnique: jest.Mock<any> } };
+      prisma.mutationLog.create.mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+      prisma.mutationLog.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ kind: BASE_ARGS.kind, resultId: null, createdAt: new Date(Date.now() - MutationLogService.reservationTtlMs - 1000) });
+      const onReclaimed = jest.fn();
+
+      await makeSut(prisma as unknown as PrismaClient).recordOrReturn({ ...BASE_ARGS, op: jest.fn<any>().mockResolvedValue({ id: 'r' }), onReclaimed });
+
+      expect(onReclaimed).toHaveBeenCalledTimes(1);
+    });
   });
 
   // ── MutationLogDuplicate class ───────────────────────────────────────────

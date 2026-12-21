@@ -166,8 +166,61 @@ class RouteManifestRatchetTest {
          * par iOS d'abord ; Android les portera avec son coffre.
          * 187 : plus les sept routes du SOS (`/me/sos…`, `POST /relations/:userId/sos/ack`, #14148 : un appui long envoie
          * un SOS et sa position à ses Sangs et à son Atome), servies par la passerelle avant leur écran Android.
+         * 182 : moins les cinq routes des sondages, que porte `PollApi` (#21277 : sur Android, on compose un sondage,
+         * on vote dans le fil et « Voir les résultats » ouvre ses résultats en direct).
+         * 184 : plus `POST /relations/:userId/battery/ask` et `POST /relations/battery/asks/:askId/answer` (« Tu as la charge ? »,
+         * 1a3f8eeeb), servies par la passerelle ; leurs chemins sont dans `ApiRoutesRelations` mais aucune interface Retrofit ne les vise encore.
+         * 181 : moins `GET /users/:id/in-common`, que porte `UserInCommonApi` (#19414 : la Vitrine d'un autre dit ses
+         * conversations, communautés, amis et médias en commun), et moins ces deux routes de batterie, que porte `BatteryApi`
+         * (#19566 : « Tu as la charge ? » sur Android, demande et réponse Oui / Non).
+         * 177 : moins les quatre écritures de « Mes adresses » (`POST` / `PATCH` / `DELETE /users/me/addresses…` et `PUT
+         * /users/me/addresses/order`, #22381 : depuis la face Liens, on ajoute, modifie, masque, supprime et réordonne ses adresses).
+         * 174 : moins `GET` / `POST /e2ee/devices/self/verifications` et `POST …/verifications/ack` (#19189 : le relais de la
+         * confirmation d'un appareil par code), que porte `E2eeDeviceVerificationApi` pour le client `RetrofitE2eeDeviceVerificationClient`.
+         * 175 : plus `GET /users/me/contents/summary` (#19398 : les trois comptes de « Mes contenus »), servie par la
+         * passerelle avant son écran Android ; #18594 la portera.
+         * 174 : moins `POST /relations/:userId/location/request` (#22569 : « Demander à prolonger » un partage de position
+         * depuis la fiche de la carte), que porte `RelationsApi.requestLocation`.
+         * 175 : plus `POST /directory/friend-requests/:id/remind` (#22743 : relancer une demande d'ami de la vue Amis v3),
+         * servie par la passerelle avant son écran Android ; #22741 la portera.
+         * 178 : plus `GET /gifs/search`, `GET /gifs/trending` (#22999) et `GET /integrations` (#22989) — la recherche
+         * de GIF KLIPY et la distribution de sa clé par plateforme (KLIPY_ANDROID_API_KEY déjà provisionnée) ;
+         * Android portera son sélecteur de GIF avec le panneau d'ajout.
+         * 179 : plus `GET /sticker-combinations` (#22861 : la table des combinaisons de stickers des packs de
+         * créateurs), servie par la passerelle et lue par iOS ; #22938 la portera avec la fusion des stickers à deux.
+         * 180 : plus `GET /sticker-packs/submissions/rules` (#22860 : ce que la passerelle accepte d'un dépôt de pack),
+         * lue par l'éditeur de pack du web ; Android la portera avec son dépôt de pack.
+         * 182 : plus `GET /sticker-packs/:slug/revisions/:rev` et `GET /sticker-packs/installed/revisions` (#23143,
+         * #23144 : le manifeste d'une version immuable de pack et les versions installées, qui font lire un sticker
+         * par sa référence), servies par la passerelle et lues par iOS (#23147) ; #23226 les portera.
+         * 185 : plus `POST /stickers`, `POST /stickers/resolve` et `DELETE /stickers/:id` (#23143 : la bibliothèque de
+         * stickers d'un compte, téléversée une fois et désignée par un identifiant opaque), servies par la passerelle
+         * avant ses clients ; #23227 les portera.
+         * 188 : plus `POST /relations/:userId/location/ask`, `POST /relations/location/asks/:askId/answer` et
+         * `DELETE /relations/:userId/location/known` (#23175 : « Tu es où ? », servies par la passerelle et
+         * appelées par iOS) ; #23305 les portera (#23299).
+         * 190 : plus `GET /stickers/:id` et `GET /stickers/file/:token` (#23143 : un sticker de bibliothèque ne se lit
+         * que par qui le voit cité, par une adresse signée courte) ; #23227 les portera.
+         * 191 : plus `POST /stickers/legacy-identities` (une identité de sticker héritée se traduit en référence,
+         * servie par la passerelle avant ses clients) ; #23227 la portera avec la bibliothèque.
+         * 190 : moins `POST /relations/:userId/location/ask`, portée par `RelationsApi.askLocation` (#23317 : « Tu es
+         * où ? » sur la fiche d'un ami) ; la réponse et le retrait restent à #23305.
+         * 191 : plus `GET /conversations/:id/participants/banned` (#23697 : la liste des bannis que le modérateur lit
+         * pour lever un bannissement), servie par la passerelle et lue par le web ; #23697 la portera avec le geste.
+         * 190 : moins `GET /conversations/:id/participants/banned`, portée par `ConversationChatRestApi.bannedParticipants`
+         * (#23697 : la section « Bannis » de la feuille des membres).
+         * 189 : moins `GET /publishers/:slug/page`, portée par `PackPublisherApi.page` (#24018 : la fiche d'un créateur
+         * nomme le profil qui l'édite et son site, puis ouvre ses trois boutiques).
+         * 191 : plus `POST /auth/phone/whatsapp-challenge` et `GET /auth/phone/whatsapp-challenge/:challengeId` (#24088 :
+         * vérifier son numéro en envoyant un message WhatsApp), servies par la passerelle avant ses clients ; #24092 les
+         * portera.
+         * 192 : plus `POST /posts/:postId/comments/:commentId/transcribe` (#24200 : la voix d'un commentaire se fait
+         * transcrire à la demande), servie par la passerelle et appelée par iOS ; #24205 la portera.
+         * 194 : plus `GET /e2ee/relay-features` et `POST /e2ee/conversations/:conversationId/live-location/points`
+         * (#25059 : les capacités du relais chiffré et les points d'une position partagée en direct dans une
+         * conversation e2ee), servies par la passerelle et appelées par iOS ; l'E2EE Android ne les vise pas encore.
          */
-        const val TO_PORT_CEILING = 187
+        const val TO_PORT_CEILING = 194
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

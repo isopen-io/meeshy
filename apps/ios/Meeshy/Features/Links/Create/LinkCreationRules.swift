@@ -107,12 +107,16 @@ nonisolated enum TrackingLinkTarget: String, CaseIterable, Identifiable, Hashabl
         }
     }
 
-    /// L'adresse directe de la cible, que la passerelle garde comme destination.
+    private static let webOrigin = "https://meeshy.me"
+
+    /// L'adresse directe de la cible, que la passerelle garde comme destination : canonique par nature pour un
+    /// contenu (`ContentLinkTarget.webURL`, #22422).
     func destination(contentId: String) -> String {
         switch self {
-        case .publication, .status: return "https://meeshy.me/feeds/post/\(contentId)"
-        case .reel: return "https://meeshy.me/reel/\(contentId)"
-        case .story: return "https://meeshy.me/story/\(contentId)"
+        case .publication: return ContentLinkTarget.webURL(origin: Self.webOrigin, type: .post, postId: contentId)
+        case .status: return ContentLinkTarget.webURL(origin: Self.webOrigin, type: .status, postId: contentId)
+        case .reel: return ContentLinkTarget.webURL(origin: Self.webOrigin, type: .reel, postId: contentId)
+        case .story: return ContentLinkTarget.webURL(origin: Self.webOrigin, type: .story, postId: contentId)
         case .conversation: return "https://meeshy.me/conversation/\(contentId)"
         case .profile: return "https://meeshy.me/@\(contentId)"
         case .external: return contentId

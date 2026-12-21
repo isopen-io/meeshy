@@ -5,10 +5,6 @@
       "resDir": "feature/game/src/main/res",
       "entries": [
         {
-          "androidName": "game2_atlas_empty",
-          "status": "android-only"
-        },
-        {
           "androidName": "game2_atlas_privacy",
           "status": "android-only"
         },
@@ -57,10 +53,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "game2_settings_celebrations_switch",
-          "status": "android-only"
-        },
-        {
           "androidName": "game2_settings_friends_league_body",
           "status": "android-only"
         },
@@ -97,10 +89,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "game2_showcase_visibility_hint",
-          "status": "android-only"
-        },
-        {
           "androidName": "game_concept_flame_use",
           "status": "android-only"
         },
@@ -110,10 +98,6 @@
         },
         {
           "androidName": "game_concept_league_use",
-          "status": "android-only"
-        },
-        {
-          "androidName": "game_concept_level_what",
           "status": "android-only"
         },
         {
@@ -250,10 +234,6 @@
         },
         {
           "androidName": "game_rules_section_rules",
-          "status": "android-only"
-        },
-        {
-          "androidName": "game_sparks_cumul_record",
           "status": "android-only"
         },
         {

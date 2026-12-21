@@ -64,6 +64,11 @@ describe('la légende d’une story et la carte de son lien', async () => {
     expect(html).toMatch(/data-story-content-card="[^"]*" data-claims-gesture=""/);
   });
 
+  test('seule la carte prend le geste : son cadre ne s’étire pas sur la largeur du pied, le tap à côté avance la story', async () => {
+    const html = await render(`Regardez ça https://meeshy.me/reel/${POST_ID}`);
+    expect(html).toMatch(/data-story-content-card="[^"]*" data-claims-gesture="" class="[^"]*\bself-start\b/);
+  });
+
   test('la story ne se cite pas elle-même', async () => {
     expect(await render(`Ma story https://meeshy.me/story/${STORY_ID}`)).not.toContain('data-content-card');
   });

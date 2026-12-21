@@ -15,6 +15,12 @@
           "iosKey": "story.viewer.retry",
           "androidName": "stories_viewer_retry",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "story.viewer.loading",
+          "androidName": "stories_viewer_loading",
+          "status": "adopted"
         }
       ]
     }

@@ -326,7 +326,7 @@ final class ProgressionConceptGuardTests: XCTestCase {
         XCTAssertFalse(entries.contains { $0.name.isEmpty || $0.body.isEmpty })
 
         let page = try source("Meeshy/Features/Game/GameRulesView.swift")
-        XCTAssertTrue(page.contains("GameRulesGlossarySection()"), "la section est écrite et montée par personne")
+        XCTAssertTrue(page.contains("GameRulesGlossarySection(highlighted:"), "la section est écrite et montée par personne")
         XCTAssertTrue(page.contains("ForEach(GameRulesGlossary.entries)"), "la section PARCOURT le glossaire, elle ne le recopie pas")
     }
 

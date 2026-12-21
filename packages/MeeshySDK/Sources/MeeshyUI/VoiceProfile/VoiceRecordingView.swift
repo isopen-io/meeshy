@@ -100,6 +100,7 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
                 recorder.cancelRecording()
             }
         }
+        .recordingHaptics(isRecording: recorder.isRecording)
     }
 
     // MARK: - Sample Text
@@ -177,7 +178,6 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
         let isSelected = code == spokenLanguage
         return Button {
             spokenLanguage = code
-            HapticFeedback.light()
         } label: {
             Text("\(info?.flag ?? "") \(info?.nativeName ?? code.uppercased())")
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: isSelected ? .bold : .medium))

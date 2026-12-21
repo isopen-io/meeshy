@@ -35,6 +35,11 @@ final class UnifiedMapViewModel: ObservableObject {
     @Published private(set) var myPosition: UnifiedMapPoint?
     /// L'accès à la position est refusé : le bouton « ma position » le dit au lieu de redemander.
     @Published private(set) var isLocationRefused = false
+    /// Où en est l'accès à ma position, pour ma carte de configuration (#22199). Relu à chaque publication du modèle :
+    /// ma position et le refus en sont, et ce sont eux qui le font changer.
+    var selfAccess: UnifiedMapSelfAccess {
+        UnifiedMapSelfAccess.make(status: location.authorizationStatus, hasPosition: myPosition != nil)
+    }
     @Published private(set) var isOffline: Bool
     @Published private(set) var peopleState: LoadState = .idle
     /// Le cadre vers lequel la carte vole quand une personne est choisie : elle, et moi si ma position est connue.
@@ -215,6 +220,13 @@ final class UnifiedMapViewModel: ObservableObject {
         selectionWasSeen = false
     }
 
+    /// La fiche d'une personne arrêtée au centre de la rangée (#24116) : elle est choisie, et la carte vient SUR elle,
+    /// seule, en ressort — d'une fiche à l'autre, la carte passe d'une personne à la suivante.
+    func swiped(to personId: String) {
+        focus = focus.after(.rail)
+        select(personId, framing: .onHer)
+    }
+
     /// Le balayage de la fiche : la personne voisine dans l'ordre du rail ; en bout de rail, la fiche résiste.
     func step(_ direction: UnifiedMapRail.Direction) {
         guard let neighbor = UnifiedMapRail.neighbor(of: selectedPersonId, in: rail, direction: direction) else { return }
@@ -226,6 +238,14 @@ final class UnifiedMapViewModel: ObservableObject {
         focus = .publications
         publicationMode = publicationMode.next
         preferences.publicationMode = publicationMode
+        refreshFramePublications()
+    }
+
+    /// ⌘1, ⌘2, ⌘3 (#22642) : l'affichage choisi au clavier, comme le bouton le fait tourner.
+    func choosePublicationMode(_ mode: UnifiedMapPublicationMode) {
+        focus = .publications
+        publicationMode = mode
+        preferences.publicationMode = mode
         refreshFramePublications()
     }
 
@@ -396,20 +416,30 @@ final class UnifiedMapViewModel: ObservableObject {
         rail = arranged
     }
 
-    private func select(_ personId: String) {
+    private func select(_ personId: String, framing: UnifiedMapPersonFraming = .withMe) {
         selectedPersonId = personId
         selectionWasSeen = pins.contains { $0.id == personId }
-        fly(to: personId)
+        fly(to: personId, framing: framing)
     }
 
-    /// Cadre la personne et moi. Une personne sans position servie ne déplace pas la carte.
-    private func fly(to personId: String) {
+    /// Cadre la personne et moi ; ou, au balayage des fiches, elle seule et en ressort. Une personne sans position
+    /// servie ne déplace pas la carte.
+    private func fly(to personId: String, framing: UnifiedMapPersonFraming = .withMe) {
         guard let pin = pins.first(where: { $0.id == personId }) else { return }
-        let mine: LocationMapSpot? = myPosition.map { (latitude: $0.latitude, longitude: $0.longitude, radiusMeters: 0) }
-        let hers: LocationMapSpot? = (latitude: pin.latitude, longitude: pin.longitude, radiusMeters: pin.radiusMeters)
-        let spots: [LocationMapSpot] = [hers, mine].compactMap { $0 }
-        guard let region = LocationMapRegion.fitting(spots, margin: Self.personFocusMargin) else { return }
-        peopleFocus = LocationMapFocus(region: region, token: (peopleFocus?.token ?? 0) + 1)
+        let region: LocationMapRegion?
+        switch framing {
+        case .withMe:
+            let mine: LocationMapSpot? = myPosition.map { (latitude: $0.latitude, longitude: $0.longitude, radiusMeters: 0) }
+            let hers: LocationMapSpot = (latitude: pin.latitude, longitude: pin.longitude, radiusMeters: pin.radiusMeters)
+            region = LocationMapRegion.fitting([hers] + [mine].compactMap { $0 }, margin: Self.personFocusMargin)
+        case .onHer:
+            let hers: LocationMapSpot = (latitude: pin.latitude, longitude: pin.longitude,
+                                         radiusMeters: max(pin.radiusMeters, UnifiedMapCamera.aroundRadiusMeters))
+            region = LocationMapRegion.fitting([hers], margin: 1)
+        }
+        guard let region else { return }
+        peopleFocus = LocationMapFocus(region: region, token: (peopleFocus?.token ?? 0) + 1,
+                                       springs: framing == .onHer)
     }
 
     private static let personFocusMargin = 1.8
@@ -428,4 +458,9 @@ final class UnifiedMapViewModel: ObservableObject {
         selectedPersonId = nil
         selectionWasSeen = false
     }
+}
+
+/// Ce qu'un vol vers une personne montre : elle et moi (rail, épingle, entrée), ou elle seule (balayage des fiches).
+nonisolated enum UnifiedMapPersonFraming: Equatable, Sendable {
+    case withMe, onHer
 }

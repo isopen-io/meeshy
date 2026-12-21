@@ -34,6 +34,7 @@ afterEach(() => {
   unmountAll();
 });
 
+const ANNOUNCE_EXIT_WAIT_MS = 400;
 const announcement = (host: ParentNode) => host.querySelector('[data-links-announcement]')?.textContent ?? null;
 
 describe('copier mon lien de profil depuis la face Liens', () => {
@@ -49,20 +50,23 @@ describe('copier mon lien de profil depuis la face Liens', () => {
     expect(copied.at(-1)).toBe('https://meeshy.me/u/aissa');
     expect(announcement(host)).toBe('Lien copié');
     act(() => jest.advanceTimersByTime(LINK_ANNOUNCE_MS + 50));
+    act(() => jest.advanceTimersByTime(ANNOUNCE_EXIT_WAIT_MS));
     expect(announcement(host)).toBe('');
   });
 });
 
-describe('la feuille de mon QR de profil', () => {
-  test('Tab ne quitte pas la feuille modale : le focus reste sur « Fermer »', async () => {
-    const host = await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/u/aissa" onClose={() => undefined} />);
-    const close = host.querySelector<HTMLButtonElement>('[data-links-code-sheet] button');
-    expect(document.activeElement).toBe(close);
-    for (const shiftKey of [false, true]) {
-      const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
-      act(() => void close?.dispatchEvent(tab));
-      expect(tab.defaultPrevented).toBe(true);
-      expect(document.activeElement).toBe(close);
-    }
+describe('la feuille du QR agrandi', () => {
+  test('c’est la feuille du kit : une seule fermeture, la croix, et le titre nomme le code', async () => {
+    await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/u/aissa" onClose={() => undefined} />);
+    const sheet = document.querySelector('dialog[data-links-code-sheet]');
+    expect(sheet).not.toBeNull();
+    expect(sheet?.querySelectorAll('button').length).toBe(1);
+    expect(sheet?.querySelector('[data-sheet-close]')).not.toBeNull();
+    expect(sheet?.querySelector('[data-sheet-title]')?.textContent).toBe('Mon QR de profil');
+  });
+
+  test('un lien prête son propre nom à la feuille', async () => {
+    await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/chat/mshy_l1" label="Nova Club" onClose={() => undefined} />);
+    expect(document.querySelector('dialog[data-links-code-sheet] [data-sheet-title]')?.textContent).toBe('Nova Club');
   });
 });

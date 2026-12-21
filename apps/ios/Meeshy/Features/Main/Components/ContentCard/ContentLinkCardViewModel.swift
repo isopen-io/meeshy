@@ -85,7 +85,7 @@ final class ContentLinkCardViewModel: ObservableObject {
                           imageURL: card.media?.imageURL)
         case .post, .reel, .status:
             return .publication(id: card.postId, isReel: card.kind == .reel, authorName: card.author.name,
-                                authorId: card.ownerId, imageURL: card.media?.imageURL)
+                                authorId: card.ownerId, imageURL: card.media?.imageURL, type: card.kind)
         }
     }
 
@@ -143,6 +143,14 @@ final class ContentLinkCardViewModel: ObservableObject {
         let isAuthor = viewerId.map { !$0.isEmpty && $0 == card.ownerId } ?? false
         guard isAuthor || PublicationViewersAccess.isAdministrator(role: viewerRole) else { return false }
         return PublicationViewersAccess.mayList(postType: card.kind.rawValue, isAuthor: isAuthor, viewerRole: viewerRole)
+    }
+
+    /// Le nombre de vues d'une story, d'un post ou d'un réel partagé ne se montre
+    /// qu'à son AUTEUR (#24747, directive porteur) — ni à un
+    /// lecteur, ni à l'administration : sur la carte, c'est une donnée de l'auteur.
+    static func showsViewCount(card: ContentCard, viewerId: String?) -> Bool {
+        guard let viewerId, !viewerId.isEmpty else { return false }
+        return viewerId == card.ownerId
     }
 
     static func phase(after resolution: ContentCardResolution, current: Phase, excluding excludedPostId: String?) -> Phase {

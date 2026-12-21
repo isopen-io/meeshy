@@ -91,6 +91,11 @@ data class ApiConversation(
     /** Vrai quand [serverMemberCount] arrive plafonné à 199 (lecteur non admin) : afficher « 199+ ». */
     val memberCountCapped: Boolean? = null,
     val communityId: String? = null,
+    /**
+     * #24605 — le salon appartient à une communauté NON PRIVÉE et vivante : sa portée de mention est l'annuaire
+     * (`mentionableScope`, #24377). Servi par `GET /conversations/:id` seul ; `null` = serveur antérieur ou liste.
+     */
+    val openCommunity: Boolean? = null,
     /** Vignette (ThumbHash) de la bannière, pour le flou d'attente. `null` sur une ligne plus ancienne. */
     val bannerThumbHash: String? = null,
     /** Étiquettes du lecteur posées à la racine ; les étiquettes de préférences restent dans [preferences]. */
@@ -219,6 +224,22 @@ data class ApiParticipant(
     /** Le décor équipé du participant (#10713, ne sert que son contour ici) ; absent d'une vieille passerelle ou ligne Room. */
     @Serializable(with = TolerantServedProfileDecorSerializer::class)
     val profileDecor: ServedProfileDecor? = null,
+    /**
+     * Le compte du participant tel que `GET /conversations` le sert (#23242) : son identité et la version de celle-ci. Un
+     * client `identity-ref` le reçoit réduit à `{ id, identityVersion }` ([identityRef]) et le complète depuis son cache de
+     * personnes ([hydrated]) avant toute écriture en cache.
+     */
+    val user: ApiParticipantAccount? = null,
+)
+
+/** L'identité du compte d'un participant servi ; la présence qui l'accompagne sur le fil n'est pas gardée. */
+@Serializable
+data class ApiParticipantAccount(
+    val id: String? = null,
+    val username: String? = null,
+    val displayName: String? = null,
+    val avatar: String? = null,
+    val identityVersion: String? = null,
 )
 
 /**

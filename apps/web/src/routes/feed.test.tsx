@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { FeedEmpty, FeedError, FeedHeader, FeedSkeleton, FeedTopChrome, FEED_HEADER_HEIGHT, FEED_TOP_RESERVE } from './feed';
+import { PINNED_BAND_HEIGHT } from '@/lib/lens/pinned-rail';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { READING_COLUMN_MAX } from '@/lib/view/reading-column';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
@@ -104,19 +105,31 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
   });
 
   /**
-   * LA PORTE « AMIS » (#21315) — la même que sur Chats, entre le titre et la
-   * création. AUCUNE porte « carte » : la carte des publications n'existe pas
-   * sur le web (#6397), et un contrôle n'existe que s'il a un effet.
+   * LA PORTE « AMIS » (#21315) — la même que sur Chats, entre la carte et la
+   * création.
    */
-  test('l’en-tête ouvre la vue Amis, cible 44, et ne porte aucune carte', () => {
+  test('l’en-tête ouvre la vue Amis, cible 44, après la porte de la carte', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
     const anchor = html.match(/<a [^>]*data-friends-door[^>]*>/)?.[0] ?? '';
     expect(anchor).toContain('href="/discover"');
     expect(anchor).toContain('aria-label="Amis"');
     expect(anchor).toContain('size-11');
-    expect(html.indexOf('data-friends-door')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
+    expect(html.indexOf('data-friends-door')).toBeGreaterThan(html.indexOf('data-feed-map'));
     expect(html.indexOf('data-friends-door')).toBeLessThan(html.indexOf('data-feed-create'));
-    expect(html).not.toContain('href="/positions"');
+  });
+
+  /**
+   * LA PORTE DE LA CARTE (#22651, iso la porte du Feed d'iOS) — la carte unifiée
+   * existe sur le web : depuis le Feed, elle s'ouvre côté publications.
+   */
+  test('l’en-tête ouvre la carte unifiée côté publications, cible 44, juste après le titre', () => {
+    const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
+    const anchor = html.match(/<a [^>]*data-feed-map[^>]*>/)?.[0] ?? '';
+    expect(anchor).toContain('href="/positions?focus=publications"');
+    expect(anchor).toContain('aria-label="Carte des publications"');
+    expect(anchor).toContain('size-11');
+    expect(html.indexOf('data-feed-map')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
+    expect(html.split('href="/positions').length - 1).toBe(1);
   });
 
   /**
@@ -203,23 +216,50 @@ describe('le fil réserve le couloir des disques flottants (#6277)', () => {
 });
 
 /**
- * **L'EN-TÊTE DU FIL S'ESCAMOTE COMME CELUI DE LA LISTE** (#6277) — iOS monte
- * le même `CollapsibleHeader` sur les deux écrans, avec la même
- * `PinnedStoryTrailBand` dans la fente du titre (`FeedView.swift:610-634`).
- * Une seconde implémentation de la bascule sur le fil aurait été la jumelle qui
- * diverge : c'est la même fente (`RailTitleSlot`) qui sert les deux.
+ * **L'EN-TÊTE DU FIL NE CÈDE RIEN, ET SA BANDE EST CELLE DE LA LISTE** (#24573,
+ * qui retourne #6277 sur ce point) — directive porteur du 2026-12-18 : « la
+ * barre header où on lit Chats et Feeds avec les boutons à droite doit toujours
+ * rester visible. C'est la barre des stories qui doit se réduire. » iOS monte
+ * la même `PinnedStoryTrailBand` sur les deux écrans ; ici c'est la même
+ * rangée (`PinnedRailBand`) qui sert les deux, sous la rangée du titre.
  */
-describe('l’en-tête du fil s’escamote (#6277)', () => {
+describe('l’en-tête du fil garde son titre et ses portes, la bande a sa rangée (#24573)', () => {
   test('au repos : le titre se lit, aucune bande n’est matérialisée', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
     expect(html).toContain('>Feed</h1>');
     expect(html).not.toContain('data-rail="pinned"');
+    expect(html).not.toContain('data-pinned-band');
   });
 
-  test('défilé : le titre cède et la bande compacte prend SA fente', () => {
+  test('défilé : le titre reste lisible et annoncé, la bande compacte se pose dans SA rangée, après les portes', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned railProps={RAIL_PLEIN} />);
-    expect(html).toMatch(/<h1[^>]*aria-hidden="true"/);
+    expect(html).toMatch(/<h1[^>]*>Feed<\/h1>/);
+    expect(html).not.toMatch(/<h1[^>]*aria-hidden/);
+    expect(html).not.toMatch(/<h1[^>]*opacity/);
     expect(html).toContain('data-rail="pinned"');
-    expect(html).toContain('data-title-slot');
+    const creneau = html.slice(html.indexOf('data-title-slot'), html.indexOf('</h1>'));
+    expect(creneau).not.toContain('data-rail');
+    expect(html.indexOf('data-pinned-band')).toBeGreaterThan(html.indexOf('href="/reels"'));
+    expect(html.indexOf('data-rail="pinned"')).toBeGreaterThan(html.indexOf('data-pinned-band'));
+  });
+
+  test('défilé : les quatre portes de droite restent, aucune n’est inerte ni masquée', () => {
+    const html = renderToStaticMarkup(<FeedHeader pinned railProps={RAIL_PLEIN} />);
+    const rangee = html.slice(0, html.indexOf('data-pinned-band'));
+    const ouvrants = ['data-feed-map', 'data-friends-door', 'data-feed-create', 'data-feed-reels'].map(
+      (porte) => rangee.match(new RegExp(`<(?:a|button) [^>]*${porte}[^>]*>`))?.[0] ?? null,
+    );
+    const enTete = html.match(/<header[^>]*>/)?.[0] ?? '';
+    expect(ouvrants.every((balise) => balise !== null)).toBe(true);
+    for (const balise of [enTete, ...ouvrants]) {
+      expect(balise).not.toContain('inert');
+      expect(balise).not.toContain('aria-hidden');
+    }
+  });
+
+  test('défilé : la rangée d’en-tête garde sa hauteur déclarée, la bande déclare la sienne depuis la loi', () => {
+    const html = renderToStaticMarkup(<FeedHeader pinned railProps={RAIL_PLEIN} />);
+    expect(html).toMatch(new RegExp(`<header[^>]*height:${FEED_HEADER_HEIGHT}px`));
+    expect(html).toMatch(new RegExp(`data-pinned-band[^>]*height:${PINNED_BAND_HEIGHT}px`));
   });
 });

@@ -12,7 +12,6 @@ struct InviteGroupCard: View {
 
     @State private var copied = false
 
-    private static let bannerHeight: CGFloat = 112
     private static let logoSide: CGFloat = 76
 
     private var title: String {
@@ -41,8 +40,7 @@ struct InviteGroupCard: View {
 
     private var banner: some View {
         Color.clear
-            .frame(height: Self.bannerHeight)
-            .frame(maxWidth: .infinity)
+            .entityBanner(.card)
             .overlay(
                 CachedAsyncImage(url: conversation.banner, showsStatusOverlays: false) { gradientBanner }
                     .scaledToFill()
@@ -79,7 +77,7 @@ struct InviteGroupCard: View {
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
         }
-        .padding(.top, -Self.logoSide * 0.45)
+        .padding(.top, -EntityBannerLayout.avatarOverlap(footprint: Self.logoSide))
     }
 
     private var logo: some View {

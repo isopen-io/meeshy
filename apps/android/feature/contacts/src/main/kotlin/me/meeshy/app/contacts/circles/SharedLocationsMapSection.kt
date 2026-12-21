@@ -233,6 +233,7 @@ internal fun pinLabel(pin: SharedLocationPin, nowMillis: Long): String {
         DateUtils.formatDateTime(context, pin.deadlineMillis, DateUtils.FORMAT_SHOW_TIME),
     )
     val circle = pin.circle?.let { stringResource(it.level.titleRes()) }
-    return listOfNotNull(name, circle, "$precision · $until", motionWord(pin, nowMillis)).joinToString(", ")
+    val arrival = pin.shownArrival(nowMillis)?.let { arrivalText(it) }
+    return listOfNotNull(name, circle, "$precision · $until", motionWord(pin, nowMillis), arrival).joinToString(", ")
 }
 

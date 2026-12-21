@@ -1,18 +1,12 @@
 package me.meeshy.ui.component.battery
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -62,6 +56,7 @@ fun BatteryTone.color(): Color = when (this) {
     BatteryTone.LOW -> MeeshyPalette.Warning
     BatteryTone.CHARGING -> MeeshyPalette.Success
     BatteryTone.OFF -> MeeshyPalette.Neutral500
+    BatteryTone.OK -> MeeshyPalette.Success
 }
 
 /** Ce que l'icône peint : deux primitives, pour qu'une feuille ne se recompose que sur un vrai changement. */
@@ -72,18 +67,22 @@ data class BatteryGlyphModel(val fill: Float, val tone: BatteryTone) {
     }
 }
 
-/** La pile dessinée : un contour, un téton, un remplissage à la teinte de la phase. */
+/**
+ * La pile dessinée : un contour, un téton, un remplissage à la teinte de la phase. [outline] peint le contour et le
+ * téton d'une autre encre (la capsule sombre de la ligne d'ami les veut blancs) ; absent, tout prend la teinte.
+ */
 @Composable
-fun BatteryGlyph(model: BatteryGlyphModel, modifier: Modifier = Modifier, width: Dp = 18.dp) {
+fun BatteryGlyph(model: BatteryGlyphModel, modifier: Modifier = Modifier, width: Dp = 18.dp, outline: Color? = null) {
     val tint = model.tone.color()
+    val edge = outline ?: tint
     Canvas(modifier = modifier.size(width = width, height = width / 2)) {
         val stroke = size.height * STROKE_RATIO
         val nub = size.width * NUB_RATIO
         val body = Size(size.width - nub - stroke, size.height - stroke)
         val origin = Offset(stroke / 2, stroke / 2)
         val radius = CornerRadius(size.height * CORNER_RATIO)
-        drawRoundRect(tint, origin, body, radius, style = Stroke(width = stroke))
-        drawRect(tint, Offset(size.width - nub, size.height * NUB_INSET), Size(nub, size.height * (1 - 2 * NUB_INSET)))
+        drawRoundRect(edge, origin, body, radius, style = Stroke(width = stroke))
+        drawRect(edge, Offset(size.width - nub, size.height * NUB_INSET), Size(nub, size.height * (1 - 2 * NUB_INSET)))
         val inner = stroke * 1.5f
         val innerWidth = (body.width - 2 * inner).coerceAtLeast(0f) * model.fill.coerceIn(0f, 1f)
         if (innerWidth > 0f) {
@@ -98,22 +97,6 @@ fun BatteryIndicator(userId: String?, name: String, modifier: Modifier = Modifie
     val state = rememberBattery(userId) ?: return
     val description = batteryDescription(state, name)
     BatteryGlyph(BatteryGlyphModel.of(state), modifier.semantics { contentDescription = description })
-}
-
-/** La pastille posée sur l'avatar d'une ligne de liste. */
-@Composable
-fun BatteryAvatarBadge(userId: String?, name: String, modifier: Modifier = Modifier) {
-    val state = rememberBattery(userId) ?: return
-    val description = batteryDescription(state, name)
-    Box(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surface, CircleShape)
-            .padding(horizontal = 2.dp, vertical = 3.dp)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        BatteryGlyph(BatteryGlyphModel.of(state), width = 12.dp)
-    }
 }
 
 @Composable

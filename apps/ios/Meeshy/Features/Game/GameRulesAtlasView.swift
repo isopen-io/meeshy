@@ -14,6 +14,8 @@ import MeeshyUI
 // une colonne).
 
 struct GameRulesAtlasView: View {
+    /// Le titre où le lecteur d'écran se pose, tenu par la page : la section « En images » s'ouvre sur sa première famille.
+    var landing: AccessibilityFocusState<GameRulesLanding?>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
@@ -53,10 +55,11 @@ struct GameRulesAtlasView: View {
             .frame(width: 48, height: 48)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(GameAtlasCopy.title(family))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                    .foregroundStyle(theme.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
+                if family == GameRulesAtlas.Family.allCases.first {
+                    title(family).accessibilityFocused(landing, equals: .section(.atlas))
+                } else {
+                    title(family)
+                }
                 if let line = GameAtlasCopy.line(family) {
                     Text(line)
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
@@ -65,6 +68,13 @@ struct GameRulesAtlasView: View {
                 }
             }
         }
+    }
+
+    private func title(_ family: GameRulesAtlas.Family) -> some View {
+        Text(GameAtlasCopy.title(family))
+            .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
+            .foregroundStyle(theme.textPrimary)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private static let columns = [GridItem(.adaptive(minimum: 84), spacing: MeeshySpacing.md, alignment: .top)]

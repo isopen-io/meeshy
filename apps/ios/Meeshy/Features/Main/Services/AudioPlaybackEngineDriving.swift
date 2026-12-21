@@ -20,6 +20,9 @@ public protocol AudioPlaybackEngineDriving: AnyObject {
 
     var attachmentId: String? { get set }
     var onPlaybackFinished: (() -> Void)? { get set }
+    /// Le vocal parle par-dessus des médias que son hôte a mis en pause : en
+    /// démarrant, il ne les détruit pas (#24148).
+    var playsOverHeldMedia: Bool { get set }
 
     func play(urlString: String)
     func playLocal(url: URL)
@@ -64,13 +67,18 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
     /// Le nom d'un fichier son, `nil` pour tout autre audio — et toujours pour un
     /// audio protégé, dont le nom ne voyage pas.
     public let title: String?
+    /// Écouté PAR-DESSUS un post, un réel ou une story (le vocal d'un
+    /// commentaire ou d'un post) : ces médias se mettent en pause le temps du
+    /// vocal, puis reprennent (#24148). Un vocal de conversation les arrête.
+    public let playsOverMedia: Bool
     public var id: String { attachmentId }
 
     public init(attachmentId: String, messageId: String, conversationId: String,
                 fileUrl: String, durationMs: Int, senderName: String,
                 senderAvatarURL: String?, receivedAt: Date,
                 trackLanguage: String? = nil, isTranslatedTrack: Bool = false,
-                isProtected: Bool = false, audioKind: AudioKind? = nil, fileName: String? = nil) {
+                isProtected: Bool = false, playsOverMedia: Bool = false,
+                audioKind: AudioKind? = nil, fileName: String? = nil) {
         self.attachmentId = attachmentId
         self.messageId = messageId
         self.conversationId = conversationId
@@ -82,6 +90,7 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
         self.trackLanguage = trackLanguage
         self.isTranslatedTrack = isTranslatedTrack
         self.isProtected = isProtected
+        self.playsOverMedia = playsOverMedia
         self.audioKind = audioKind
         self.title = Self.title(audioKind: audioKind, fileName: fileName, isProtected: isProtected)
     }
@@ -102,7 +111,7 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
             fileUrl: url, durationMs: durationMs, senderName: senderName,
             senderAvatarURL: senderAvatarURL, receivedAt: receivedAt,
             trackLanguage: language, isTranslatedTrack: isTranslated, isProtected: isProtected,
-            audioKind: audioKind, fileName: title
+            playsOverMedia: playsOverMedia, audioKind: audioKind, fileName: title
         )
     }
 }

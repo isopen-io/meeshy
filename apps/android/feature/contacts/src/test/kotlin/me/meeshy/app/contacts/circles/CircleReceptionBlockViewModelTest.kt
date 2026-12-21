@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -14,7 +15,10 @@ import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.RelationPersonSettings
 import me.meeshy.sdk.model.relation.RelationPersonSwitch
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
+import me.meeshy.sdk.model.relation.RelationSettingsChangedEvent
+import me.meeshy.sdk.model.relation.RelationSettingsScope
 import me.meeshy.sdk.model.relation.RelationShareGrant
+import me.meeshy.sdk.model.relation.RelationSubscription
 import me.meeshy.sdk.relation.BringGateway
 import me.meeshy.sdk.relation.BringSendOutcome
 import org.junit.After
@@ -34,6 +38,7 @@ class CircleReceptionBlockViewModelTest {
         val writes = mutableListOf<Boolean>()
         val settings = mutableListOf<RelationReceptionSetting>()
         val grants = mutableListOf<RelationShareGrant>()
+        val subscriptions = mutableListOf<RelationSubscription>()
         override val outgoing: StateFlow<Map<String, BringSent>> = MutableStateFlow(emptyMap())
         override suspend fun availability(userId: String): BringAvailability? = null
         override suspend fun send(userId: String): BringSendOutcome = BringSendOutcome.Failed
@@ -64,6 +69,17 @@ class CircleReceptionBlockViewModelTest {
             val pending = answer ?: return RelationPersonSettings(userId, listeningCategoryShared = granted)
             return pending.await()
         }
+
+        override suspend fun setSubscribed(
+            userId: String,
+            subscription: RelationSubscription,
+            subscribed: Boolean,
+        ): RelationPersonSettings? {
+            writes += subscribed
+            subscriptions += subscription
+            val pending = answer ?: return RelationPersonSettings(userId, newsNotify = subscribed)
+            return pending.await()
+        }
     }
 
     private val listening = RelationPersonSwitch.Share(RelationShareGrant.LISTENING_CATEGORY)
@@ -71,8 +87,33 @@ class CircleReceptionBlockViewModelTest {
     private fun loaded(gateway: FakeGateway, setting: RelationReceptionSetting = RelationReceptionSetting.BRING) =
         loaded(gateway, RelationPersonSwitch.Reception(setting))
 
+    private val changes = MutableSharedFlow<RelationSettingsChangedEvent>(extraBufferCapacity = 8)
+
     private fun loaded(gateway: FakeGateway, personSwitch: RelationPersonSwitch) =
-        CircleReceptionBlockViewModel(gateway).also { it.load("u2", personSwitch) }
+        CircleReceptionBlockViewModel(gateway, changes).also { it.load("u2", personSwitch) }
+
+    @Test
+    fun `un reglage change sur un autre de mes appareils se relit sur la fiche ouverte`() {
+        val gateway = FakeGateway(served = RelationPersonSettings("u2", talkieBlocked = false))
+        val viewModel = loaded(gateway, RelationReceptionSetting.TALKIE)
+        gateway.served = RelationPersonSettings("u2", talkieBlocked = true)
+
+        changes.tryEmit(RelationSettingsChangedEvent("u2", RelationSettingsScope.PERSON))
+
+        assertThat(viewModel.state.value.isOn).isTrue()
+    }
+
+    @Test
+    fun `un changement d'une autre personne ou d'une autre famille ne relit rien`() {
+        val gateway = FakeGateway(served = RelationPersonSettings("u2", talkieBlocked = false))
+        val viewModel = loaded(gateway, RelationReceptionSetting.TALKIE)
+        gateway.served = RelationPersonSettings("u2", talkieBlocked = true)
+
+        changes.tryEmit(RelationSettingsChangedEvent("u3", RelationSettingsScope.PERSON))
+        changes.tryEmit(RelationSettingsChangedEvent("u2", RelationSettingsScope.BATTERY))
+
+        assertThat(viewModel.state.value.isOn).isFalse()
+    }
 
     @Test
     fun `le reglage servi est lu a l'ouverture`() {
@@ -176,5 +217,69 @@ class CircleReceptionBlockViewModelTest {
 
         assertThat(viewModel.state.value.isOn).isFalse()
         assertThat(viewModel.state.value.failed).isTrue()
+    }
+
+    private val news = RelationPersonSwitch.Subscription(RelationSubscription.NEWS)
+
+    @Test
+    fun `ses nouveautes ne sont offertes qu'une fois servies (#23464)`() {
+        val gateway = FakeGateway(served = null)
+        val viewModel = CircleReceptionBlockViewModel(gateway, changes)
+        viewModel.load("u2", news)
+        assertThat(viewModel.state.value.isServed).isFalse()
+
+        val older = loaded(FakeGateway(served = RelationPersonSettings("u2", bringBlocked = true)), news)
+        assertThat(older.state.value.isServed).isFalse()
+
+        val served = loaded(FakeGateway(served = RelationPersonSettings("u2", newsNotify = true)), news)
+        assertThat(served.state.value.isServed).isTrue()
+        assertThat(served.state.value.isOn).isTrue()
+    }
+
+    @Test
+    fun `un blocage reste offert avant meme sa lecture`() {
+        val viewModel = CircleReceptionBlockViewModel(FakeGateway(served = null), changes)
+        viewModel.load("u2", RelationPersonSwitch.Reception(RelationReceptionSetting.BRING))
+        assertThat(viewModel.state.value.isServed).isTrue()
+    }
+
+    @Test
+    fun `couper ses nouveautes bascule tout de suite et n'ecrit que l'abonnement`() {
+        val gateway = FakeGateway(served = RelationPersonSettings("u2", newsNotify = true)).apply { answer = CompletableDeferred() }
+        val viewModel = loaded(gateway, news)
+
+        viewModel.setOn(false)
+        assertThat(viewModel.state.value.isOn).isFalse()
+        assertThat(viewModel.state.value.isSaving).isTrue()
+
+        gateway.answer!!.complete(RelationPersonSettings("u2", newsNotify = false))
+        assertThat(viewModel.state.value.isOn).isFalse()
+        assertThat(gateway.subscriptions).containsExactly(RelationSubscription.NEWS)
+        assertThat(gateway.settings).isEmpty()
+        assertThat(gateway.grants).isEmpty()
+    }
+
+    @Test
+    fun `un refus sur ses nouveautes rend l'etat d'avant et le dit`() {
+        val gateway = FakeGateway(served = RelationPersonSettings("u2", newsNotify = true)).apply { answer = CompletableDeferred() }
+        val viewModel = loaded(gateway, news)
+
+        viewModel.setOn(false)
+        gateway.answer!!.complete(null)
+
+        assertThat(viewModel.state.value.isOn).isTrue()
+        assertThat(viewModel.state.value.failed).isTrue()
+    }
+
+    @Test
+    fun `ses nouveautes changees sur un autre de mes appareils se relisent`() {
+        val gateway = FakeGateway(served = RelationPersonSettings("u2", newsNotify = true))
+        val viewModel = loaded(gateway, news)
+        gateway.served = RelationPersonSettings("u2", newsNotify = false)
+
+        changes.tryEmit(RelationSettingsChangedEvent("u2", RelationSettingsScope.PERSON))
+
+        assertThat(viewModel.state.value.isOn).isFalse()
+        assertThat(viewModel.state.value.isServed).isTrue()
     }
 }

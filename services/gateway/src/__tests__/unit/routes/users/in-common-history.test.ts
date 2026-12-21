@@ -26,6 +26,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 
 import { getUserInCommon } from '../../../../routes/users/in-common';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 const V = '65a0000000000000000000a1';
 const T = '65a0000000000000000000b2';
@@ -43,7 +44,7 @@ const matches = (row: AnyRow | null | undefined, where: AnyRow | undefined): boo
     if (key === 'OR') return (cond as AnyRow[]).some((w) => matches(row, w));
     const value = row[key];
     if (cond === null) return key in row && value === null;
-    if (key === 'NOT') return Array.isArray(cond) ? !cond.some((w) => matches(row, w)) : !matches(row, cond);
+    if (key === 'NOT') return matchesNegation(row, cond, matches);
     if (cond instanceof Date) return value instanceof Date && value.getTime() === cond.getTime();
     if (typeof cond !== 'object') return value === cond;
     const ops = ['in', 'has', 'not', 'isSet'];

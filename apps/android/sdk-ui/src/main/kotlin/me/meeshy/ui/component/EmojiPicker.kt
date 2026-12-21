@@ -1,10 +1,12 @@
 package me.meeshy.ui.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +41,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +56,8 @@ import me.meeshy.ui.R
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.sdk.model.accessibility.MotionSpecs
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
@@ -101,66 +106,71 @@ fun EmojiQuickStrip(
     // Non-scrub callers (chat) keep the original clipped pill.
     val scrubMode = onTileBounds != null
     val pill = RoundedCornerShape(MeeshyRadius.pill)
-    Row(
-        modifier = modifier
-            .let { base ->
-                when {
-                    chrome == ReactionStripChrome.None -> base
-                    scrubMode -> base.background(MeeshyTheme.tokens.backgroundSecondary, pill)
-                    else -> base.clip(pill).background(MeeshyTheme.tokens.backgroundSecondary)
-                }
+    val strip: @Composable (Modifier) -> Unit = { base ->
+        Row(
+            modifier = base
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = MeeshySpacing.sm * scale, vertical = MeeshySpacing.xs * scale),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs * scale),
+        ) {
+            emojis.forEachIndexed { index, emoji ->
+                EmojiTile(
+                    emoji = emoji,
+                    isMine = emoji in ownReactions,
+                    isHighlighted = highlightedIndex == index,
+                    accentColor = accentColor,
+                    scale = scale,
+                    onClick = { haptics.light(); onReact(emoji) },
+                    onBounds = onTileBounds?.let { report -> { rect -> report(index, rect) } },
+                )
             }
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = MeeshySpacing.sm * scale, vertical = MeeshySpacing.xs * scale),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs * scale),
-    ) {
-        emojis.forEachIndexed { index, emoji ->
-            EmojiTile(
-                emoji = emoji,
-                isMine = emoji in ownReactions,
-                isHighlighted = highlightedIndex == index,
-                accentColor = accentColor,
-                scale = scale,
-                onClick = { haptics.light(); onReact(emoji) },
-                onBounds = onTileBounds?.let { report -> { rect -> report(index, rect) } },
-            )
-        }
-        if (onExpand != null) {
-            val expandLabel = stringResource(R.string.emoji_picker_expand)
-            val plusIndex = emojis.size
-            val reduceMotion = LocalReduceMotion.current
-            val plusScale by animateFloatAsState(
-                targetValue = MotionSpecs.pressScale(highlightedIndex == plusIndex, ReactionBarLaw.HOVER_SCALE, reduceMotion),
-                animationSpec = meeshySpec(reduceMotion, MeeshyMotion.bouncySpring()),
-                label = "emojiPlusScale",
-            )
-            Box(
-                modifier = Modifier
-                    .size(TileSize * scale)
-                    .let { base ->
-                        val report = onTileBounds
-                        if (report != null) {
-                            base.onGloballyPositioned { report(plusIndex, it.boundsInRoot()) }
-                        } else {
-                            base
-                        }
-                    }
-                    .graphicsLayer { scaleX = plusScale; scaleY = plusScale }
-                    .clip(CircleShape)
-                    .background(MeeshyTheme.tokens.backgroundTertiary)
-                    .clickable { haptics.light(); onExpand() }
-                    .semantics { contentDescription = expandLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = null,
-                    tint = MeeshyTheme.tokens.textSecondary,
-                    modifier = Modifier.size(18.dp * scale),
+            if (onExpand != null) {
+                ExpandTile(
+                    highlighted = highlightedIndex == emojis.size,
+                    scale = scale,
+                    onBounds = onTileBounds?.let { report -> { rect -> report(emojis.size, rect) } },
+                    onClick = { haptics.light(); onExpand() },
                 )
             }
         }
+    }
+    when {
+        chrome == ReactionStripChrome.None -> strip(modifier)
+        scrubMode -> Box(modifier) {
+            MeeshyGlass(Modifier.matchParentSize(), shape = pill) {}
+            strip(Modifier)
+        }
+        else -> MeeshyGlass(modifier = modifier, shape = pill) { strip(Modifier) }
+    }
+}
+
+@Composable
+private fun ExpandTile(highlighted: Boolean, scale: Float, onBounds: ((Rect) -> Unit)?, onClick: () -> Unit) {
+    val expandLabel = stringResource(R.string.emoji_picker_expand)
+    val reduceMotion = LocalReduceMotion.current
+    val plusScale by animateFloatAsState(
+        targetValue = MotionSpecs.pressScale(highlighted, ReactionBarLaw.HOVER_SCALE, reduceMotion),
+        animationSpec = meeshySpec(reduceMotion, MeeshyMotion.bouncySpring()),
+        label = "emojiPlusScale",
+    )
+    val source = remember { MutableInteractionSource() }
+    MeeshyGlass(
+        shape = CircleShape,
+        interactionSource = source,
+        modifier = Modifier
+            .size(TileSize * scale)
+            .let { base -> if (onBounds != null) base.onGloballyPositioned { onBounds(it.boundsInRoot()) } else base }
+            .graphicsLayer { scaleX = plusScale; scaleY = plusScale }
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = expandLabel },
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = null,
+            tint = MeeshyTheme.tokens.textSecondary,
+            modifier = Modifier.align(Alignment.Center).size(18.dp * scale),
+        )
     }
 }
 
@@ -183,6 +193,16 @@ private fun EmojiTile(
         animationSpec = meeshySpec(reduceMotion, MeeshyMotion.bouncySpring()),
         label = "emojiTileScale",
     )
+    val fill by animateColorAsState(
+        targetValue = if (isMine) accentColor.copy(alpha = 0.22f) else Color.Transparent,
+        animationSpec = meeshySpec(reduceMotion, MeeshyMotion.springBouncy()),
+        label = "emojiTileFill",
+    )
+    val ring by animateColorAsState(
+        targetValue = if (isMine) accentColor else Color.Transparent,
+        animationSpec = meeshySpec(reduceMotion, MeeshyMotion.springBouncy()),
+        label = "emojiTileRing",
+    )
     Box(
         modifier = Modifier
             .size(TileSize * scale)
@@ -190,12 +210,16 @@ private fun EmojiTile(
                 if (onBounds != null) base.onGloballyPositioned { onBounds(it.boundsInRoot()) } else base
             }
             .graphicsLayer { scaleX = hoverScale; scaleY = hoverScale }
+            .bounceOnTap()
             .clip(CircleShape)
-            .background(if (isMine) accentColor.copy(alpha = 0.22f) else Color.Transparent)
-            .let { base ->
-                if (isMine) base.border(1.dp, accentColor, CircleShape) else base
-            }
-            .clickable(onClick = onClick)
+            .background(fill)
+            .border(1.dp, ring, CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .semantics { contentDescription = reactLabel },
         contentAlignment = Alignment.Center,
     ) {

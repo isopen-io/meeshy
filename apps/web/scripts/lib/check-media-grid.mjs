@@ -26,6 +26,7 @@
  */
 import { requireRowSettled, waitForRowSettled } from './check-media.mjs';
 import { confinementDe } from './chrome-confinement.mjs';
+import { rememberReadingMode } from './reading-mode-choice.mjs';
 
 const QUAD_ID = 'media-13';
 const OVERFLOW_ID = 'media-14';
@@ -175,6 +176,8 @@ export const loin = (rgb, target) => Array.isArray(rgb) && !near(rgb, target);
 export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, skin, scheme }) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setScheme(context, scheme);
+  /* La peau Bulles est une PRÉMISSE, mémorisée avant le premier rendu (#24154, `reading-mode-choice.mjs`). */
+  if (skin === 'bulles') await rememberReadingMode(context, 'c-medias', 'bubbles');
   const page = await context.newPage();
   await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   await page.waitForSelector('[data-message]');
@@ -182,13 +185,6 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
   const scroller = page.locator('main#contenu');
   await scrollUntilMounted(page, scroller, QUAD_ID);
   await requireRowSettled(page, QUAD_ID, expect);
-
-  if (skin === 'bulles') {
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
-    await page.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await page.waitForTimeout(300);
-    await requireRowSettled(page, QUAD_ID, expect);
-  }
 
   const rowOf = (id) => page.locator(`[data-message="${id}"]`);
 
@@ -853,18 +849,13 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
    */
   const backContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setScheme(backContext, scheme);
+  if (skin === 'bulles') await rememberReadingMode(backContext, 'c-medias', 'bubbles');
   const backPage = await backContext.newPage();
   await backPage.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   await backPage.waitForSelector('[data-message]');
   const backScroller = backPage.locator('main#contenu');
   await scrollUntilMounted(backPage, backScroller, QUAD_ID);
   await requireRowSettled(backPage, QUAD_ID, expect);
-  if (skin === 'bulles') {
-    await backPage.getByRole('button', { name: /Mode de lecture/ }).click();
-    await backPage.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await backPage.waitForFunction(() => typeof window.history.state?.backDismiss !== 'string');
-    await requireRowSettled(backPage, QUAD_ID, expect);
-  }
   await backPage.locator(`[data-message="${QUAD_ID}"]`).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await requireRowSettled(backPage, QUAD_ID, expect);
   /**

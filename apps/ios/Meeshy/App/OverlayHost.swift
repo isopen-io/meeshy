@@ -12,6 +12,8 @@ struct OverlayHost: ViewModifier {
             .modifier(TogetherOverlay(center: .shared))
             .bringRingOverlay()
             .modifier(OwnFallBannerOverlay.live)
+            .modifier(BatteryAskOverlay(center: .live))
+            .modifier(LocationAskOverlay(center: .live))
             .onAppear {
                 ListeningCenter.start()
                 ListeningBroadcaster.start()

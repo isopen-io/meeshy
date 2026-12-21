@@ -92,11 +92,6 @@ struct ConversationView: View {
     /// décision attendait `onAppear`). `ReadingModeController` (F-080, GELÉ) porte
     /// la résolution (loi gelée + préférence collante), non dupliquée ici.
     @StateObject var readingModeController: ReadingModeController
-    /// Capacités résolues UNE SEULE FOIS dans `init`, aux côtés de
-    /// `readingModeController` (aucune seconde résolution). Alimente
-    /// `ReadingModeLensCatalog.rows` : la Rivière est TOUJOURS au catalogue,
-    /// grisée avec sa VRAIE raison quand indisponible (§7).
-    let readingModeCapabilities: ReadingModeOrchestrator.ReadingModeCapabilities
     /// Lot 3.2 — carte lieu de la rangée plate : plein écran (même patron
     /// que `BubbleFullscreenPlace` côté bulle).
     @State private var focalFullscreenPlace: FocalFullscreenPlace?
@@ -132,6 +127,8 @@ struct ConversationView: View {
     /// `.saveMedia` du menu appui-long (l'overlay n'est pas un cover, la
     /// sheet de destinations se présente sans conflit).
     @StateObject var mediaSaveCoordinator = MediaSaveCoordinator()
+    /// Les pièces de la zone qu'un appui long garde dans le Kernel (#23117) : la feuille G6 les prend.
+    @State var kernelKeepFiles: [KernelLocalFile]?
 
     @FocusState var isTyping: Bool
     @FocusState var isSearchFocused: Bool
@@ -162,10 +159,9 @@ struct ConversationView: View {
     // Scroll, Media & Swipe state
     @State var scrollState = ConversationScrollState()
     @State var composerHeight: CGFloat = 130
-    /// Hauteur de composer sur laquelle le bouton « redescendre en bas » est
-    /// ancré. FIGÉE tant qu'un message est en cours de rédaction : voir
-    /// `resolvedScrollButtonAnchor(current:composerHeight:isComposing:)`.
-    @State var composerScrollButtonAnchor: CGFloat = 130
+    /// La barre de saisie sur laquelle se pose la bulle « redescendre en bas »
+    /// (`ConversationViewRules.scrollButtonBottom`, #24961).
+    @State var scrollButtonAnchor = ConversationScrollButtonAnchor()
     /// La dernière animation ANNONCÉE par le clavier — hauteur d'arrivée,
     /// durée et courbe (`ConversationView+Keyboard`). Sa hauteur gèle la mesure
     /// du composeur ; sa courbe est celle sur laquelle le fil rejoint sa
@@ -193,17 +189,15 @@ struct ConversationView: View {
     private func updateComposerHeight(_ contentHeight: CGFloat) {
         // La marge basse de la fenêtre qui PORTE la conversation : en Split View / Stage Manager,
         // celle d'une AUTRE fenêtre (scène d'arrière-plan, puis fenêtre clé) dimensionnait le composer.
+        if scrollButtonAnchor.composerContentHeight != contentHeight {
+            scrollButtonAnchor.measure(contentHeight: contentHeight)
+        }
         guard let height = ConversationViewRules.resolvedComposerHeight(
             contentHeight: contentHeight,
             keyboardHeight: keyboardHeight,
             safeAreaBottom: windowInsets.bottom
         ) else { return }
         composerHeight = height
-        composerScrollButtonAnchor = ConversationViewRules.resolvedScrollButtonAnchor(
-            current: composerScrollButtonAnchor,
-            composerHeight: height,
-            isComposing: !composerText.text.isEmpty
-        )
     }
 
     // MARK: - Computed Properties
@@ -283,55 +277,15 @@ struct ConversationView: View {
         self.showsOwnConnectionBanner = showsOwnConnectionBanner
         self.onOpenFullConversation = onOpenFullConversation
         self.forcedReadingMode = forcedReadingMode
-        let vm = ConversationViewModel(
-            conversationId: conversation?.id ?? "",
-            unreadCount: conversation?.userState.unreadCount ?? 0,
-            isDirect: conversation?.type == .direct,
-            participantUserId: conversation?.participantUserId, encryptionMode: conversation?.encryptionMode,
-            memberJoinedAt: conversation?.currentUserJoinedAt,
-            // Frontière de lecture (#7198/#7222) — reprise SYNCHRONE de la
-            // ligne de liste qui ouvre ce fil, même idiome que
-            // `memberJoinedAt` juste au-dessus (voir le doc-comment de ces
-            // trois champs sur `ConversationViewModel`).
-            lastReadMessageId: conversation?.userState.lastReadMessageId,
-            lastReadAt: conversation?.userState.lastReadAt,
-            lastReadMessageCreatedAt: conversation?.userState.lastReadMessageCreatedAt,
-            closedAt: conversation?.closedAt,
-            anonymousSession: anonymousSession
-        )
-        _viewModel = StateObject(wrappedValue: ConversationMentionScope.applying(conversation, anonymousSession: anonymousSession, to: vm))
-
-        // WS-7 (F-086, A6) — décision de l'orchestrateur, ICI, UNE SEULE
-        // FOIS. `identity`/`capabilities`/`isFlagEnabled` sont les mêmes
-        // entrées que celles déjà lues plus haut pour `vm` — aucune seconde
-        // résolution invité/inscrit (§5.1 : `ConversationViewerIdentityResolver`
-        // est l'UNIQUE point de branchement).
-        let identity = ConversationViewerIdentityResolver.resolve(
-            authManager: AuthManager.shared,
-            anonymousSession: anonymousSession
-        )
-        let isFlagEnabled = MeeshyFeatureFlags.isReadingModesEnabled
-        let capabilities = ReadingModeOrchestrator.resolveCapabilities(.init(
-            identity: identity.readingModeIdentity,
-            isFlagEnabled: isFlagEnabled,
-            // Rivière iOS, lot 1 (2026-08-21) : le drapeau `riviere_mode` rend
-            // `.river` sélectionnable à l'ouverture du fil (`ConversationRiverLayer`).
-            isRiverFlagEnabled: LentilleFeatureFlag.isRiviereModeEnabled,
-            conversationType: ConversationViewRules.readingModeConversationType(for: conversation?.type),
-            activeParticipantCount: conversation?.memberCount ?? 0
+        _viewModel = StateObject(wrappedValue: ConversationScreenOwners.makeViewModel(conversation: conversation, anonymousSession: anonymousSession))
+        _readingModeController = StateObject(wrappedValue: ConversationScreenOwners.makeReadingModeOwner(
+            conversation: conversation, anonymousSession: anonymousSession,
+            forcedReadingMode: forcedReadingMode, landsOnMessage: landsOnMessage
         ))
-        _readingModeController = StateObject(wrappedValue: ReadingModeController(
-            conversationId: conversation?.id ?? "",
-            scope: identity.scope,
-            unreadCount: conversation?.userState.unreadCount ?? 0,
-            capabilities: capabilities,
-            isFlagEnabled: isFlagEnabled,
-            forcedMode: forcedReadingMode, landsOnMessage: landsOnMessage
-        ))
-        // Même `capabilities` locale que ci-dessus — pas de seconde résolution
-        // (§WS-7 travail 5, arbitrage F-086bis) : le catalogue de la feuille
-        // Lentille lit `readingModeCapabilities`, jamais un recalcul.
-        self.readingModeCapabilities = capabilities
+        // #24154 — le choix du mode a quitté l'en-tête pour la feuille de fond
+        // (`ConversationReadingModeSection`), qui lit les MÊMES capacités par
+        // `LentilleReadingModeContext.threadCapabilities` ; ce contrôleur relit
+        // la préférence qu'elle écrit (`ReadingModeSelectionChange`).
 
         // Écart #4 (accepté, arbitrage F-086bis) : ce chemin drapeau-ON de `init`
         // ne se prouve pas par construction directe en test (`ConversationViewModel.init`
@@ -366,10 +320,7 @@ struct ConversationView: View {
                 applyReplyContext: { applyPendingReplyContext() }))
             .modifier(ConversationDraftPersistenceWatch(
                 keys: draftKeys,
-                isNearBottom: scrollState.isNearBottom,
-                isTyping: isTyping,
-                persist: { persistDraft(text: composerText.text) },
-                closeEmojiPanel: { closeComposerEmojiPanel() }))
+                persist: { persistDraft(text: composerText.text) }))
             .modifier(ConversationBodyCovers(
                 viewModel: viewModel, composerState: $composerState, scrollState: $scrollState,
                 overlayState: $overlayState, conversation: conversation, accentColor: accentColor,
@@ -379,7 +330,7 @@ struct ConversationView: View {
             .modifier(ConversationBodySheets(
                 headerState: $headerState, overlayState: $overlayState, composerState: $composerState,
                 scrollState: $scrollState, conversation: liveConversation, accentColor: accentColor,
-                messages: viewModel.messages, router: router,
+                messages: viewModel.messages, router: router, fileDoorAllowance: guestAttachmentAllowance,
                 onConversationUpdated: { admitRepainted($0) },
                 onVoiceConsentAccept: {
                     viewModel.grantVoiceAutoTranslationConsent()
@@ -387,7 +338,11 @@ struct ConversationView: View {
                 },
                 onVoiceConsentLater: { sendMessageWithAttachments() },
                 deleteAnchor: { messageDeleteConfirmationAnchor },
-                forwardPicker: { forwardPicker(for: $0) }))
+                forwardPicker: { forwardPicker(for: $0) },
+                infoGallery: { ConversationMediaGalleryLayer(
+                    viewModel: viewModel, scrollState: $scrollState, composerState: $composerState, accentColor: accentColor,
+                    authority: menuAuthority, onReply: { triggerReply(for: $0) }, onImager: { messageActions.export($0, false) },
+                    start: $0, host: .infoSheet) }))
             .modifier(ConversationBodyOverlayMenu(
                 overlayState: $overlayState, focalFullscreenPlace: $focalFullscreenPlace,
                 focalShareFileItem: $focalShareFileItem, viewModel: viewModel, frameTracker: frameTracker,
@@ -445,6 +400,7 @@ struct ConversationView: View {
     /// ViewModels jetables que SwiftUI alloue à chaque reconstruction restent
     /// gratuits — voir `ConversationViewModel.start()`.
     private func runConversationStartup() async {
+        ConversationOpenTrace.shared.noteSeed(await ConversationOpeningSeed.seedAwaitingPreparation(conversation, into: viewModel), conversationId: viewModel.conversationId)
         restoreHeaderMemory()
         viewModel.start()
         viewModel.observeSync()
@@ -469,9 +425,7 @@ struct ConversationView: View {
         // débouncée 400 ms en milieu de mot) : elle vit sur le modèle isolé, la
         // racine ne se ré-évalue plus à la frappe. La closure capture une copie
         // de la vue mais lit les @State via leur stockage LIVE.
-        composerText.onPersistNeeded = { text in
-            persistDraft(text: text)
-        }
+        composerText.onPersistNeeded = { text in persistDraft(text: text) }
         if let restoration = draftCoordinator.restore(from: composerState, composerText: composerText) {
             composerState = restoration.composerState
             if let media = restoration.media {
@@ -487,6 +441,7 @@ struct ConversationView: View {
         composerText.flushPendingChange()
         if audioRecorder.isRecording { _ = stopRecordingToAttachment() } // iPad : panneau, fenêtre redimensionnée — le vocal rejoint le plateau, il n'est plus jeté
         persistDraftAttachmentsForBackground() // iPad : un panneau REMPLACE la vue, le plateau n'y survivait pas
+        composerState.discardKernelPieces() // #22449 — une pièce du Kernel ne survit pas à la sortie
         // #7500 — la sortie par NAVIGATION, jumelle de celle du passage en arrière-plan.
         leaveConversationByNavigation()
         // Rompt le cycle de rétention modèle → closure → copie de la vue → State
@@ -520,7 +475,6 @@ struct ConversationView: View {
             showOptions: composerState.showOptions,
             headerBand: headerState.bandHeight,
             hidesComposerChrome: hidesComposerChromeForScroll,
-            showTextEmojiPicker: composerState.showTextEmojiPicker,
             hasMentionQuery: viewModel.activeMentionQuery != nil,
             onDismissError: { viewModel.error = nil },
             onLeaveSummary: { viewModel.markCaughtUpFromSummaryOrRiver() },
@@ -560,7 +514,7 @@ struct ConversationView: View {
             scrollState: $scrollState,
             overlayState: $overlayState,
             showScript: { readingModeController.select(.script) },
-            reply: { triggerReply(for: $0) }, menuAuthority: { menuAuthority }, presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1.windowFrame, riverFace: $1.face) },
+            reply: { triggerReply(for: $0) }, menuAuthority: { menuAuthority }, presentMenu: { longPressDispatcher.handle($0, cellFrame: $1.windowFrame, pieceId: nil, riverFace: $1.face) },
             openViewOnce: { openViewOnce(messageId: $0) },
             openMedia: openMediaFullscreen
         )
@@ -568,15 +522,12 @@ struct ConversationView: View {
 
     private var scrollToBottomBranch: some View {
         ConversationScrollToBottomBranch(
-            isShown: Self.showsScrollToBottomButton(
-                isNearBottom: scrollState.isNearBottom,
-                isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
-                isInJumpedState: viewModel.isInJumpedState),
+            presence: viewModel.stateStore.bottomPresence,
+            facts: ScrollToBottomHostFacts(
+                unreadBelow: scrollState.unreadBadgeCount,
+                isDetachedFromPresent: viewModel.isSearchingQuotedMessage || viewModel.isInJumpedState),
             stateStore: viewModel.stateStore,
-            bottomAnchor: composerScrollButtonAnchor,
-            isNearBottom: scrollState.isNearBottom,
-            isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
-            isInJumpedState: viewModel.isInJumpedState
+            bottomAnchor: scrollButtonAnchor.bottom
         ) { typing in
             scrollToBottomButton(typing: typing)
         }
@@ -585,7 +536,7 @@ struct ConversationView: View {
     private var composerDock: some View {
         ConversationComposerDock(
             viewModel: viewModel, composerText: composerText, composerState: $composerState,
-            accentColor: accentColor, isDark: isDark, onHeightChange: updateComposerHeight
+            accentColor: accentColor, onHeightChange: updateComposerHeight
         ) {
             if overlayState.isSelectionModeActive {
                 selectionToolbar
@@ -595,6 +546,7 @@ struct ConversationView: View {
                 composerOrReadOnlyZone
             }
         }
+        .environment(\.composerHostHeader, headerState.composerHost(safeAreaTop: windowInsets.top, isPreview: previewMode))
     }
 
     /// **La couche de la liste de messages, SORTIE du cadre de la scène** (#6213 bis) :
@@ -624,7 +576,7 @@ struct ConversationView: View {
             messageActions: messageActions,
             actions: ConversationMessageListActions(
                 toggleSelection: { toggleMessageSelection($0) },
-                presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2) },
+                presentMenu: { longPressDispatcher.handle($0, cellFrame: $1, pieceId: $2, riverFace: nil) },
                 openMedia: openMediaFullscreen,
                 openViewOnce: { openViewOnce(messageId: $0) },
                 focalPlace: { makeFocalFullscreenPlace($0, messageId: $1) },
@@ -643,7 +595,9 @@ struct ConversationView: View {
             requestDelete: { requestDeleteMessage($0) },
             beginEdit: { beginEdit($0) },
             export: { beginMessageExport($0, quick: $1) },
-            compose: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) }
+            compose: { beginCardCompose($0) },
+            postIt: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) },
+            forward: { composerState.forward($0) }
         )
     }
 
@@ -664,7 +618,6 @@ struct ConversationView: View {
             usesFlatRow: readingModeController.mode.usesFlatRow,
             isScrollingList: scrollState.isScrollingActiveList,
             isSearchOpen: headerState.showSearch,
-            isEmojiPanelOpen: composerState.showTextEmojiPicker,
             hasMentionSuggestions: viewModel.activeMentionQuery != nil
         )
     }
@@ -692,8 +645,10 @@ struct ConversationView: View {
             typingBar: { typingHeaderBar },
             expandedBand: { expandedHeaderBand },
             searchBar: { searchBar },
-            onBandHeightChange: { headerState.bandHeight = $0 }
+            onBandHeightChange: { headerState.bandHeight = $0 },
+            onHangingBottomChange: { headerState.hangingBottom = $0 }
         ).modifier(ConversationActAdvanceAnchor(conversationId: isAnonymous ? nil : conversation?.id, below: headerState.bandHeight))
+        .modifier(ComposerPanelHeaderYield(cover: headerState.panelCover, travel: windowInsets.top + headerState.bandHeight, reduceMotion: reduceMotion))
     }
 
     private var anonymousHeaderBar: ConversationGuestHeaderBar {
@@ -718,7 +673,7 @@ struct ConversationView: View {
                     secondaryColor: secondaryColor,
                     compactMode: composerState.showOptions,
                     unreadCount: viewModel.otherConversationsUnread
-                ) { HapticFeedback.light(); router.pop() }
+                ) { router.pop() }
             },
             midContent: { expandedHeaderMidContent },
             avatar: { headerAvatarView },
@@ -735,16 +690,7 @@ struct ConversationView: View {
     var headerButtonsCluster: some View {
         ConversationHeaderActionsCluster(
             callButtons: { headerCallButtons },
-            searchButton: { headerSearchSlot },
-            readingModeCluster: { readingModeAffordanceCluster }
-        )
-    }
-
-    private var readingModeAffordanceCluster: ConversationReadingModeAffordance {
-        ConversationReadingModeAffordance(
-            controller: readingModeController,
-            capabilities: readingModeCapabilities,
-            accentColor: accentColor
+            searchButton: { headerSearchSlot }
         )
     }
 
@@ -771,5 +717,76 @@ struct ConversationView: View {
 
     private var expandedHeaderBackground: ConversationHeaderGlass {
         ConversationHeaderGlass(shape: headerLayout.glassShape, accentColor: accentColor, secondaryColor: secondaryColor)
+    }
+}
+
+/// Ce que l'écran de conversation installe, construit dans les autoclosures de `@StateObject` (#24171) :
+/// SwiftUI reconstruit `ConversationView` à chaque réévaluation de son parent, et seule l'instance que
+/// l'écran installe doit naître. Le ViewModel naît avec sa conversation et, si le toucher l'a préparée,
+/// avec la fenêtre de ses bulles.
+@MainActor
+enum ConversationScreenOwners {
+    #if DEBUG
+    static var viewModelsMadeForTesting = 0
+    static var readingModeOwnersMadeForTesting = 0
+    #endif
+
+    static func makeViewModel(conversation: Conversation?, anonymousSession: AnonymousSessionContext?) -> ConversationViewModel {
+        #if DEBUG
+        viewModelsMadeForTesting += 1
+        #endif
+        let vm = ConversationViewModel(
+            conversationId: conversation?.id ?? "",
+            unreadCount: conversation?.userState.unreadCount ?? 0,
+            isDirect: conversation?.type == .direct,
+            participantUserId: conversation?.participantUserId, encryptionMode: conversation?.encryptionMode,
+            memberJoinedAt: conversation?.currentUserJoinedAt,
+            // Frontière de lecture (#7198/#7222) — reprise SYNCHRONE de la
+            // ligne de liste qui ouvre ce fil, même idiome que
+            // `memberJoinedAt` juste au-dessus (voir le doc-comment de ces
+            // trois champs sur `ConversationViewModel`).
+            lastReadMessageId: conversation?.userState.lastReadMessageId,
+            lastReadAt: conversation?.userState.lastReadAt,
+            lastReadMessageCreatedAt: conversation?.userState.lastReadMessageCreatedAt,
+            closedAt: conversation?.closedAt,
+            anonymousSession: anonymousSession
+        )
+        ConversationOpenTrace.shared.noteSeed(ConversationOpeningSeed.seed(conversation, into: vm),
+                                              conversationId: vm.conversationId, phase: "init")
+        return ConversationMentionScope.applying(conversation, anonymousSession: anonymousSession, to: vm)
+    }
+
+    /// WS-7 (F-086, A6) — décision de l'orchestrateur, UNE SEULE FOIS, à l'installation de l'écran.
+    /// `identity`/`capabilities`/`isFlagEnabled` sont les mêmes entrées que celles du ViewModel ;
+    /// `ConversationViewerIdentityResolver` reste l'UNIQUE point de branchement invité/inscrit (§5.1).
+    static func makeReadingModeOwner(
+        conversation: Conversation?, anonymousSession: AnonymousSessionContext?,
+        forcedReadingMode: ReadingModeOrchestrator.ConversationReadingMode?, landsOnMessage: Bool
+    ) -> ReadingModeController {
+        #if DEBUG
+        readingModeOwnersMadeForTesting += 1
+        #endif
+        let identity = ConversationViewerIdentityResolver.resolve(
+            authManager: AuthManager.shared,
+            anonymousSession: anonymousSession
+        )
+        let isFlagEnabled = MeeshyFeatureFlags.isReadingModesEnabled
+        let capabilities = ReadingModeOrchestrator.resolveCapabilities(.init(
+            identity: identity.readingModeIdentity,
+            isFlagEnabled: isFlagEnabled,
+            // Rivière iOS, lot 1 (2026-08-21) : le drapeau `riviere_mode` rend
+            // `.river` sélectionnable à l'ouverture du fil (`ConversationRiverLayer`).
+            isRiverFlagEnabled: LentilleFeatureFlag.isRiviereModeEnabled,
+            conversationType: ConversationViewRules.readingModeConversationType(for: conversation?.type),
+            activeParticipantCount: conversation?.memberCount ?? 0
+        ))
+        return ReadingModeController(
+            conversationId: conversation?.id ?? "",
+            scope: identity.scope,
+            unreadCount: conversation?.userState.unreadCount ?? 0,
+            capabilities: capabilities,
+            isFlagEnabled: isFlagEnabled,
+            forcedMode: forcedReadingMode, landsOnMessage: landsOnMessage
+        )
     }
 }

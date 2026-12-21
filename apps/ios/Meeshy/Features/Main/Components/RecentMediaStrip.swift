@@ -18,398 +18,38 @@ enum RecentMediaPick {
     case video(URL)
 }
 
-/// Ferries a non-`Sendable` `UIImage` back across the PhotoKit completion
-/// boundary (callbacks run off the main actor). The image is only read on the
-/// main actor after the continuation resumes, so the unchecked conformance is
-/// safe.
-struct RecentMediaImageBox: @unchecked Sendable { let image: UIImage? }
-
-/// Same boundary-crossing pattern as `RecentMediaImageBox`, for the `AVPlayerItem`
-/// resolved for the long-press video preview.
-private struct PlayerItemBox: @unchecked Sendable { let item: AVPlayerItem? }
-
-/// Le gestionnaire PhotoKit, porté dans la fin d'un flux de vignettes pour
-/// annuler sa requête. `cancelImageRequest` est sûr depuis n'importe quel fil.
-private struct ImageManagerBox: @unchecked Sendable { let manager: PHImageManager }
-
 // ============================================================================
-// MARK: - RecentMediaSelection
+// MARK: - RecentMediaStripModelHolder
 // ============================================================================
 
-/// Ordered multi-selection state for the strip. Pure value type so the
-/// begin/toggle/clear semantics stay unit-testable outside SwiftUI.
-/// `nonisolated` opts out of the target's MainActor default isolation —
-/// without it the synchronous nonisolated tests can't touch the type (same
-/// precedent as `MeeshyVideoPlayer.ControlSet`).
-nonisolated struct RecentMediaSelection: Equatable {
-    private(set) var isActive = false
-    private(set) var ids: [String] = []
-
-    var count: Int { ids.count }
-    var isEmpty: Bool { ids.isEmpty }
-
-    func index(of id: String) -> Int? { ids.firstIndex(of: id) }
-
-    mutating func begin(with id: String) {
-        isActive = true
-        if !ids.contains(id) { ids.append(id) }
-    }
-
-    /// Le bouton « Sélectionner » de la grille : entrer en sélection sans
-    /// rien choisir encore (#9683) — l'appui long n'est plus le seul chemin.
-    mutating func activate() {
-        isActive = true
-    }
-
-    /// Les assets qui ont rejoint la zone d'attachement (par le sélecteur
-    /// système) quittent la sélection : ils ne se choisissent plus.
-    mutating func discard(_ attached: Set<String>) {
-        ids.removeAll { attached.contains($0) }
-    }
-
-    mutating func toggle(_ id: String) {
-        guard isActive else { return }
-        if let idx = ids.firstIndex(of: id) {
-            ids.remove(at: idx)
-        } else {
-            ids.append(id)
-        }
-    }
-
-    mutating func clear() {
-        isActive = false
-        ids = []
-    }
-}
-
-// ============================================================================
-// MARK: - RecentMediaStripModel
-// ============================================================================
-
-/// Fetches the most recent photos & videos from the photo library and resolves
-/// thumbnails / full assets on demand. Pure photo-library plumbing — no Meeshy
-/// state, so it stays app-side next to the composer that drives it.
-///
-/// `NSObject` subclass solely for `PHPhotoLibraryChangeObserver`: the strip
-/// refreshes live when the library changes (new capture, limited-access
-/// selection extended) instead of showing a stale grid.
+/// La boîte que la barre tient en `@StateObject` (#22104). Elle ne publie
+/// RIEN : la barre garde le modèle d'une ouverture de (+) à l'autre sans
+/// s'abonner à ses publications — seul le strip l'observe. Le modèle naît
+/// au premier accès, donc à la première ouverture du panneau.
 @MainActor
-final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
-    @Published private(set) var assets: [PHAsset] = []
-    @Published private(set) var status: PHAuthorizationStatus =
-        PHPhotoLibrary.authorizationStatus(for: .readWrite)
+final class RecentMediaStripModelHolder: ObservableObject {
+    private let make: () -> RecentMediaStripModel
+    private(set) lazy var model: RecentMediaStripModel = make()
+    /// La tête NON filtrée de Récents en sections (#22446), son propre modèle :
+    /// la puce choisie sur la grille de la Galerie ne la réécrit pas, et
+    /// chacune suit son propre cycle `load()` / `suspend()`.
+    private(set) lazy var head: RecentMediaStripModel = make()
+    /// Les collections et les repères de la Galerie (#22445), lus à part :
+    /// seul le panneau les observe (`ComposerGalleryObserving`).
+    private(set) lazy var gallery = ComposerGalleryIndex()
+    /// Les fichiers déjà passés par Meeshy (#22447) : seule la page Fichiers les observe.
+    private(set) lazy var files = ComposerRecentFilesModel()
+    /// La sélection, la densité et la recherche de la Galerie (#25154, #25156) :
+    /// la grille et la bande au-dessus des puces les partagent.
+    private(set) lazy var grid = RecentMediaGridSession()
+    /// La vidéo jouée en ligne à une image par rangée (#25156).
+    private(set) lazy var inline = RecentMediaInlinePlayer()
 
-    /// `PHCachingImageManager` (#9683) : les vignettes de la fenêtre qui va
-    /// défiler sont préparées d'avance (`startCachingImages`) et relâchées à
-    /// sa sortie — une cellule qui apparaît trouve son image déjà prête.
-    private let imageManager = PHCachingImageManager()
-    private var cachedIds: [String] = []
-    private var cachedPixelSide: CGFloat = 0
-
-    /// True once a fetch attempt has run, so the view never re-prompts.
-    private var didLoad = false
-    private var fetchLimit = RecentMediaStrip.headSampleCount
-    private let isObservingLibrary = OSAllocatedUnfairLock(initialState: false)
-
-    nonisolated deinit {
-        if isObservingLibrary.withLock({ $0 }) {
-            PHPhotoLibrary.shared().unregisterChangeObserver(self)
-        }
+    init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
+        self.make = make
     }
 
-    /// Charge la tête de photothèque SANS jamais déclencher de prompt.
-    ///
-    /// Le strip est monté dès l'ouverture du composer : demander ici revenait à
-    /// réclamer l'accès aux photos avant la moindre intention de l'utilisateur —
-    /// un prompt sans contexte, souvent refusé définitivement. Tant que l'accès
-    /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
-    /// appelle `requestAccess()`.
-    func load(limit: Int = RecentMediaStrip.headSampleCount) {
-        guard !didLoad else { return }
-        didLoad = true
-        fetchLimit = limit
-        guard status == .authorized || status == .limited else { return }
-        fetch(limit: limit)
-    }
-
-    /// Demande déclenchée par un geste explicite (tap sur la tuile d'accès).
-    /// `announcesRefusal: false` : la tuile explique déjà le refus sur place,
-    /// un toast en plus ferait doublon sur le même geste.
-    func requestAccess() async {
-        let granted = await MediaPermissionCoordinator.ensurePhotoLibraryRead(announcesRefusal: false)
-        status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        guard granted else { return }
-        fetch(limit: fetchLimit)
-    }
-
-    /// `true` tant que le strip n'a rien à montrer faute d'autorisation.
-    var needsAuthorization: Bool {
-        status != .authorized && status != .limited
-    }
-
-    var isAuthorizationRefused: Bool {
-        status == .denied || status == .restricted
-    }
-
-    private func fetch(limit: Int) {
-        let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = limit
-        options.predicate = NSPredicate(
-            format: "mediaType == %d OR mediaType == %d",
-            PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue
-        )
-        let result = PHAsset.fetchAssets(with: options)
-        var fetched: [PHAsset] = []
-        fetched.reserveCapacity(result.count)
-        result.enumerateObjects { asset, _, _ in fetched.append(asset) }
-        imageManager.stopCachingImagesForAllAssets()
-        cachedIds = []
-        assets = fetched
-        if !isObservingLibrary.withLock({ $0 }) {
-            isObservingLibrary.withLock { $0 = true }
-            PHPhotoLibrary.shared().register(self)
-        }
-    }
-
-    /// Any library change re-runs the tiny head fetch (≤ `fetchLimit` assets).
-    /// The `PHChange` payload is deliberately not diffed: it is non-Sendable
-    /// (this callback arrives off the main actor) and an unconditional refetch
-    /// of 40 records is cheaper than shipping change details across isolation.
-    nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {
-        Task { @MainActor [weak self] in
-            guard let self, self.status == .authorized || self.status == .limited else { return }
-            self.fetch(limit: self.fetchLimit)
-        }
-    }
-
-    // MARK: - PhotoKit request seam
-    //
-    // Every completion below is declared as an explicitly `@Sendable`-typed
-    // local instead of being written inline as a trailing closure. This is NOT
-    // stylistic.
-    //
-    // The target compiles under MainActor default isolation, so a closure
-    // literal written inside this `@MainActor` class inherits `@MainActor`.
-    // Swift 6 then emits a dynamic isolation assertion in the closure's
-    // PROLOGUE — `swift_task_isCurrentExecutor` — which traps the instant
-    // PhotoKit invokes it from its own queue, before the body runs. Wrapping
-    // the body in `Task { @MainActor in }` does not help: the trap happens at
-    // entry, so the Task is never reached.
-    //
-    // `PHImageManager.h` documents the video handlers verbatim as "The result
-    // handler is called on an arbitrary queue" — so `requestAVAsset` and
-    // `requestPlayerItem` trapped every single time. That is the crash in
-    // Meeshy--131634.ips (thread `com.apple.photos.requestAVAsset`,
-    // EXC_BREAKPOINT in `closure #1 in closure #1 in resolveVideo(_:)`), seen
-    // 7× across builds 1201→1235: tapping any video in the strip killed the app.
-    //
-    // The image handlers are documented as main-thread, so they never trapped —
-    // but they carry the same latent prologue, and one `.opportunistic`
-    // delivery mode (which the header says may call back "synchronously on the
-    // calling thread") would arm them. They go through the same seam so the
-    // whole file is queue-agnostic by construction.
-    //
-    // Same fix, same reason as `CallTranscriptionService.requestPermission()`.
-
-    /// Options des vignettes de la bande d'échantillons.
-    ///
-    /// `nonisolated static` pour être vérifiable telle quelle par un test, sans
-    /// photothèque ni contexte d'acteur : c'est le comportement des réglages qui
-    /// doit être verrouillé, pas leur présence dans le fichier.
-    ///
-    /// `.opportunistic` (#9683) : une version rapide d'abord — souvent tirée
-    /// du cache préparé par `startCachingImages` —, puis la version nette.
-    /// Jamais `.fastFormat`, qui livrait un rendu dégradé que PhotoKit ne
-    /// remplace JAMAIS : la bande restait floue pour toujours.
-    ///
-    /// Le rappel MULTIPLE d'`.opportunistic` interdisait autrefois ce mode,
-    /// parce que la vignette passait par `withCheckedContinuation`, qui plante
-    /// si on la reprend deux fois. Elle passe désormais par un `AsyncStream`
-    /// (`thumbnails(for:size:)`), fait pour recevoir plusieurs valeurs, et
-    /// dont la fin annule la requête.
-    ///
-    /// `.exact` et non `.fast` : `.fast` rend une taille seulement « proche de »
-    /// la cible, ce qui ajoute un rééchantillonnage par-dessus le rendu.
-    nonisolated static func thumbnailRequestOptions() -> PHImageRequestOptions {
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .opportunistic
-        options.resizeMode = .exact
-        options.isNetworkAccessAllowed = true
-        options.isSynchronous = false
-        return options
-    }
-
-    /// Square thumbnails for a cell — the fast version, then the sharp one.
-    /// La taille demandée est déjà en PIXELS (`cell * displayScale`, côté
-    /// `RecentMediaCell`) : demander des points rendrait une image au tiers de
-    /// la résolution sur un écran 3x.
-    ///
-    /// Le flux se termine à la version définitive (non dégradée) ; s'il est
-    /// abandonné avant — la cellule quitte l'écran, sa tâche est annulée —,
-    /// sa fin annule la requête PhotoKit (`cancelImageRequest`).
-    func thumbnails(for asset: PHAsset, size: CGSize) -> AsyncStream<RecentMediaImageBox> {
-        let options = Self.thumbnailRequestOptions()
-        let box = ImageManagerBox(manager: imageManager)
-        return AsyncStream { continuation in
-            let completion: @Sendable (UIImage?, [AnyHashable: Any]?) -> Void = { image, info in
-                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                if let image { continuation.yield(RecentMediaImageBox(image: image)) }
-                if !isDegraded { continuation.finish() }
-            }
-            let requestId = imageManager.requestImage(
-                for: asset, targetSize: size, contentMode: .aspectFill, options: options,
-                resultHandler: completion
-            )
-            let cancel: @Sendable (AsyncStream<RecentMediaImageBox>.Continuation.Termination) -> Void = { _ in
-                box.manager.cancelImageRequest(requestId)
-            }
-            continuation.onTermination = cancel
-        }
-    }
-
-    /// Fait glisser la fenêtre préparée autour de la cellule qui vient
-    /// d'apparaître : ce qui y entre est mis en cache, ce qui en sort relâché.
-    func cacheThumbnails(around assetId: String, pixelSide: CGFloat) {
-        guard pixelSide > 0 else { return }
-        if pixelSide != cachedPixelSide {
-            imageManager.stopCachingImagesForAllAssets()
-            cachedIds = []
-            cachedPixelSide = pixelSide
-        }
-        let ids = assets.map(\.localIdentifier)
-        let window = RecentMediaCachingWindow.ids(around: assetId, in: ids, columns: RecentMediaStrip.columnCount)
-        let delta = RecentMediaCachingWindow.delta(from: cachedIds, to: window)
-        cachedIds = window
-        let byId = Dictionary(assets.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
-        let size = CGSize(width: pixelSide, height: pixelSide)
-        let options = Self.thumbnailRequestOptions()
-        let started = delta.start.compactMap { byId[$0] }
-        let stopped = delta.stop.compactMap { byId[$0] }
-        if !started.isEmpty {
-            imageManager.startCachingImages(for: started, targetSize: size, contentMode: .aspectFill, options: options)
-        }
-        if !stopped.isEmpty {
-            imageManager.stopCachingImages(for: stopped, targetSize: size, contentMode: .aspectFill, options: options)
-        }
-    }
-
-    /// Larger aspect-fit image for the long-press quick-look preview. Reuses
-    /// `.highQualityFormat`, which is single-callback, so the continuation
-    /// resumes exactly once. Videos resolve to their poster frame.
-    func preview(for asset: PHAsset) async -> UIImage? {
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .highQualityFormat
-        options.resizeMode = .fast
-        options.isNetworkAccessAllowed = true
-        options.isSynchronous = false
-        return await withCheckedContinuation { (continuation: CheckedContinuation<RecentMediaImageBox, Never>) in
-            let completion: @Sendable (UIImage?, [AnyHashable: Any]?) -> Void = { image, _ in
-                continuation.resume(returning: RecentMediaImageBox(image: image))
-            }
-            imageManager.requestImage(
-                for: asset,
-                targetSize: CGSize(width: 1024, height: 1024),
-                contentMode: .aspectFit,
-                options: options,
-                resultHandler: completion
-            )
-        }.image
-    }
-
-    /// Streaming player item for the long-press preview of a video asset, so
-    /// the quick look plays the video instead of freezing on its poster frame.
-    /// `requestPlayerItem` is single-callback, so the continuation resumes once.
-    func videoPlayerItem(for asset: PHAsset) async -> AVPlayerItem? {
-        guard asset.mediaType == .video else { return nil }
-        let options = PHVideoRequestOptions()
-        options.deliveryMode = .automatic
-        options.isNetworkAccessAllowed = true
-        return await withCheckedContinuation { (continuation: CheckedContinuation<PlayerItemBox, Never>) in
-            let completion: @Sendable (AVPlayerItem?, [AnyHashable: Any]?) -> Void = { item, _ in
-                continuation.resume(returning: PlayerItemBox(item: item))
-            }
-            imageManager.requestPlayerItem(forVideo: asset, options: options, resultHandler: completion)
-        }.item
-    }
-
-    /// Resolves a tapped asset to a `RecentMediaPick`. `.highQualityFormat` /
-    /// `requestAVAsset` are single-callback, so each continuation resumes once.
-    func resolve(_ asset: PHAsset) async -> RecentMediaPick? {
-        if asset.mediaType == .video {
-            return await resolveVideo(asset)
-        }
-        return await resolveImage(asset)
-    }
-
-    /// Résout un asset pour la zone d'attachement liée (#9683) : il garde son
-    /// `localIdentifier`, et une photo part en OCTETS d'origine — aucune
-    /// `UIImage` 2048 n'est décodée ici, la préparation compresse depuis les
-    /// octets, comme pour le sélecteur système.
-    func resolveForAttachment(_ asset: PHAsset) async -> RecentMediaAsset? {
-        let assetId = asset.localIdentifier
-        if asset.mediaType == .video {
-            guard case .video(let url)? = await resolveVideo(asset) else { return nil }
-            return RecentMediaAsset(assetId: assetId, payload: .video(url))
-        }
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .highQualityFormat
-        options.version = .current
-        options.isNetworkAccessAllowed = true
-        options.isSynchronous = false
-        let data: Data? = await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
-            let completion: @Sendable (Data?, String?, CGImagePropertyOrientation, [AnyHashable: Any]?) -> Void = { data, _, _, _ in
-                continuation.resume(returning: data)
-            }
-            imageManager.requestImageDataAndOrientation(for: asset, options: options, resultHandler: completion)
-        }
-        return data.map { RecentMediaAsset(assetId: assetId, payload: .imageData($0)) }
-    }
-
-    private func resolveImage(_ asset: PHAsset) async -> RecentMediaPick? {
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .highQualityFormat
-        options.resizeMode = .exact
-        options.isNetworkAccessAllowed = true
-        options.isSynchronous = false
-        let box = await withCheckedContinuation { (continuation: CheckedContinuation<RecentMediaImageBox, Never>) in
-            let completion: @Sendable (UIImage?, [AnyHashable: Any]?) -> Void = { image, _ in
-                continuation.resume(returning: RecentMediaImageBox(image: image))
-            }
-            imageManager.requestImage(
-                for: asset,
-                targetSize: CGSize(width: 2048, height: 2048),
-                contentMode: .aspectFit,
-                options: options,
-                resultHandler: completion
-            )
-        }
-        return box.image.map { .image($0) }
-    }
-
-    private func resolveVideo(_ asset: PHAsset) async -> RecentMediaPick? {
-        let options = PHVideoRequestOptions()
-        options.deliveryMode = .highQualityFormat
-        options.isNetworkAccessAllowed = true
-        let url: URL? = await withCheckedContinuation { (continuation: CheckedContinuation<URL?, Never>) in
-            let completion: @Sendable (AVAsset?, AVAudioMix?, [AnyHashable: Any]?) -> Void = { avAsset, _, _ in
-                guard let urlAsset = avAsset as? AVURLAsset else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let dest = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("recent_\(UUID().uuidString).mov")
-                do {
-                    try FileManager.default.copyItem(at: urlAsset.url, to: dest)
-                    continuation.resume(returning: dest)
-                } catch {
-                    continuation.resume(returning: nil)
-                }
-            }
-            imageManager.requestAVAsset(forVideo: asset, options: options, resultHandler: completion)
-        }
-        return url.map { .video($0) }
-    }
+    nonisolated deinit {}
 }
 
 // ============================================================================
@@ -424,6 +64,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
 /// avant la première image : la sortie vers la photothèque complète doit être
 /// atteignable sans faire défiler l'échantillon jusqu'au bout.
 struct RecentMediaStrip: View {
+    /// Tenu par l'hôte, au-dessus du panneau (#22104) : un panneau rouvert
+    /// retrouve la dernière tête au lieu de relire PhotoKit à vide.
+    @ObservedObject var model: RecentMediaStripModel
     let accentColor: String
     /// Opens the full photo library. Receives the asset identifiers currently
     /// multi-selected in the strip (empty outside selection mode) so the host
@@ -443,88 +86,124 @@ struct RecentMediaStrip: View {
     /// Hôte à zone d'attachement LIÉE (#9683) : reçoit le média avec son
     /// `localIdentifier` (photo en octets d'origine) à la place d'`onSelect`.
     var onSelectAsset: ((RecentMediaAsset) -> Void)? = nil
-    /// Les assets déjà dans la zone d'attachement, DÉRIVÉS d'elle par l'hôte
-    /// (`RecentMediaAttachmentLink`) : leur tuile est marquée et refuse d'être
-    /// reprise ; retirer la pièce de la zone libère la tuile.
-    var attachedAssetIds: Set<String> = []
+    /// Les assets déjà dans la zone d'attachement, DANS SON ORDRE, dérivés
+    /// d'elle par l'hôte (`RecentMediaAttachmentLink`) : leur tuile porte son
+    /// rang et refuse d'être reprise ; retirer la pièce libère la tuile.
+    var attachedAssetIds: [String] = []
+    /// Le plafond de la graine de l'hôte (`ComposerAddPanelSeed.selection`).
+    var selectionCap: Int? = nil
+    /// Le filtre de la grille (puces du panneau, `RecentMediaFilter`).
+    var filter: RecentMediaFilter = .all
+    /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `filter`.
+    var collection: ComposerGalleryCollection? = nil
+    /// Le dernier mois tiré sur la poignée : la grille saute à son premier média.
+    var jump: RecentMediaJump? = nil
+    /// La date de la première rangée visible (le curseur de la poignée suit
+    /// la grille) ; `nil` : l'hôte n'a pas de poignée, rien n'est suivi.
+    var onTopDate: ((Date?) -> Void)? = nil
+    /// En feuille, la grille choisit d'emblée et le VERBE de l'hôte valide
+    /// (« Poser (n) ») : chaque nouvelle valeur de `commitRequest` le joue.
+    var confirmsWithHostVerb = false
+    var commitRequest = 0
+    /// La sélection, la densité et la recherche, partagées avec la bande du panneau (#25154, #25156).
+    @ObservedObject var session: RecentMediaGridSession
+    /// La vidéo jouée en ligne à une image par rangée (#25156) ; `nil`, pas de lecture en ligne.
+    var inline: RecentMediaInlinePlayer? = nil
+    /// Le panneau pose la bande au-dessus de ses puces : la grille ne rend plus sa barre de sélection.
+    var servesBand = false
+    /// La détente qu'une sélection demande au panneau (au moins 4/5 de la fenêtre, #25154).
+    var selectionDetent: ComposerPanelDetent? = nil
+    /// « Envoyer (n) » : la sélection jointe, l'hôte envoie le message ; `nil`, l'option est absente.
+    var onSendSelection: (() -> Void)? = nil
 
-    @StateObject private var model = RecentMediaStripModel()
     @State private var resolvingId: String?
-    @State private var selection = RecentMediaSelection()
-    @State private var isBatchResolving = false
+    @State private var pendingJump: RecentMediaJump?
+    @State private var pinchScale: CGFloat = 1
+    @State private var pinchAnchor: RecentMediaPinchAnchor?
+    @State private var rankFrames = RecentMediaRankFrames()
+    @Environment(\.composerPanelNeeds) private var panelNeeds
+    @State private var visible = RecentMediaVisibleWindowBox()
+    /// G5 (#22800) : les médias résolus que la feuille « Ajouter au Kernel » attend.
+    @State private var kernelPending: [RecentMediaAsset]?
+    @State private var kernelPresence = RecentMediaKernelKeepPresence()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
-    nonisolated static let columnCount = 4
-    private let columns = RecentMediaStrip.columnCount
+    /// La loi d'« Ajouter au Kernel » : un compte, un serveur qui sert le Kernel
+    /// et un build qui embarque son client. Sinon, l'action n'existe pas.
+    private var offersKernel: Bool {
+        KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
+    }
+
     private let spacing: CGFloat = 8
     private let hPadding: CGFloat = 12
+
+    /// La densité montrée : celle de la session, et pendant un pincement le palier sous les doigts (#25156).
+    private var columns: Int { RecentMediaDensity.columns(from: session.columns, scale: pinchScale) }
 
     /// Cells are sized from the REAL container width, never the window: the
     /// composer panel is inset from the window edges (and a comments sheet on
     /// iPad is far narrower), so window-sized cells overflowed the panel.
     private func cell(forContainerWidth width: CGFloat) -> CGFloat {
-        max(40, ((width - hPadding * 2) - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+        max(24, ((width - hPadding * 2) - spacing * CGFloat(columns - 1)) / CGFloat(columns))
     }
 
-    /// Échantillon de tête : TOUT ce que le modèle va chercher, 40 médias
-    /// (#8869). Le plafond de 19 masquait 21 médias déjà chargés, et la bande
-    /// horizontale de deux rangées n'en montrait que 7 sans défiler.
+    /// La tête que montre Récents en sections, section dépliée comprise :
+    /// 40 médias (#8869). La grille de la Galerie, elle, porte toute la
+    /// pellicule (#25155).
     ///
     /// `nonisolated static` pour être vérifiable telle quelle par un test, sans
     /// photothèque ni contexte d'acteur — même précédent que
     /// `RecentMediaStripModel.thumbnailRequestOptions()`.
     nonisolated static let headSampleCount = 40
 
-    private var samples: [PHAsset] { Array(model.assets.prefix(Self.headSampleCount)) }
+    /// Toute la pellicule de la portée (#25155) : la grille la porte en entier et ne lit que les rangs montrés.
+    private var samples: RecentMediaRoll { model.assets }
 
     var body: some View {
+        let kernel = offersKernel
         VStack(spacing: 0) {
-            if selection.isActive {
-                selectionBar
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else if !model.needsAuthorization && !model.assets.isEmpty {
-                selectButtonRow
-                    .transition(.opacity)
-            }
+            RecentMediaStripHeaderBar(
+                header: RecentMediaStripHeader.of(confirmsWithHostVerb: confirmsWithHostVerb,
+                                                  selectionActive: session.selection.isActive, servesBand: servesBand),
+                selectionBar: { selectionBar(offersKernel: kernel) }
+            )
             Group {
                 if model.needsAuthorization {
-                    authorizationTile
+                    VStack(alignment: .leading, spacing: 0) {
+                        authorizationTile
+                        if model.isAuthorizationRefused { pickWithoutAccessButton }
+                    }
                 } else {
-                    grid
+                    grid(offersKernel: kernel)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .task { model.load() }
-        .adaptiveOnChange(of: selection.ids) { _, ids in onSelectionChanged?(ids) }
-        .adaptiveOnChange(of: attachedAssetIds) { _, attached in selection.discard(attached) }
-    }
-
-    /// La sélection multiple se voit (#9683) : un « Sélectionner » à droite,
-    /// au-dessus de la grille — l'appui long n'en est plus le seul chemin.
-    private var selectButtonRow: some View {
-        HStack {
-            Spacer()
-            Button {
-                HapticFeedback.light()
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection.activate() }
-            } label: {
-                Label(
-                    String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main),
-                    systemImage: "checkmark.circle"
-                )
-                .font(.caption.weight(.semibold))
-                .foregroundColor(Color(hex: accentColor))
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .frame(minHeight: 32)
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .adaptiveGlass(in: Capsule(), interactive: true)
+        .task(id: RecentMediaScope.of(filter: filter, collection: collection)) {
+            model.load(scope: .of(filter: filter, collection: collection))
         }
-        .padding(.horizontal, hPadding)
-        .padding(.top, MeeshySpacing.sm)
-        .padding(.bottom, MeeshySpacing.xxs)
+        .onDisappear {
+            model.suspend()
+            inline?.stop()
+            kernelPresence.isShown = false
+        }
+        .onAppear {
+            kernelPresence.isShown = true
+            session.reset(cap: selectionCap, committed: attachedAssetIds, activated: confirmsWithHostVerb)
+        }
+        .adaptiveOnChange(of: session.request) { _, request in request.map { perform($0.option) } }
+        .adaptiveOnChange(of: session.columns) { _, columns in inline?.columnsChanged(to: columns) }
+        .adaptiveOnChange(of: session.selection.ids) { _, ids in onSelectionChanged?(ids) }
+        .adaptiveOnChange(of: attachedAssetIds) { _, attached in
+            session.selection.committed = attached
+            session.selection.discard(Set(attached))
+        }
+        .adaptiveOnChange(of: commitRequest) { _, _ in confirmSelection() }
+        .overlay {
+            if kernel { RecentMediaKernelKeepPort(pending: $kernelPending, presence: $kernelPresence) }
+        }
     }
 
     /// Remplace la grille tant que la photothèque n'est pas accessible.
@@ -534,7 +213,6 @@ struct RecentMediaStrip: View {
     /// Réglages — auparavant le strip restait simplement vide, sans un mot).
     private var authorizationTile: some View {
         Button {
-            HapticFeedback.light()
             if model.isAuthorizationRefused {
                 MediaPermissionCoordinator.openSettings()
             } else {
@@ -566,17 +244,34 @@ struct RecentMediaStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// **Un refus n'enferme pas** (#22454) : le sélecteur du système choisit
+    /// sans accès à la photothèque — la sortie qui existait avant la grille.
+    private var pickWithoutAccessButton: some View {
+        Button {
+            onOpenLibrary([])
+        } label: {
+            Label(String(localized: "composer.recent.accessDenied.pick", defaultValue: "Choisir quand même dans la photothèque", bundle: .main),
+                  systemImage: "photo.badge.plus")
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .foregroundStyle(Color(hex: accentColor))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, hPadding)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("composer.recent.pickWithoutAccess")
+    }
+
     /// Shown while multi-selecting: cancel on the left, a counting "Ajouter"
     /// confirm on the right that stages every selected item in tap order.
     /// iOS 26 renders both pills in native Liquid Glass (regular / tinted
     /// prominent) via the SDK Compatibility wrappers, grouped in a glass
     /// container so the adjacent shapes blend; earlier versions degrade to
     /// `.ultraThinMaterial` / solid accent — same layout, no behavior change.
-    private var selectionBar: some View {
+    private func selectionBar(offersKernel: Bool) -> some View {
         AdaptiveGlassContainer(spacing: 12) {
             HStack(spacing: MeeshySpacing.smPlus) {
                 Button {
-                    HapticFeedback.light()
                     exitSelection()
                 } label: {
                     Text(String(localized: "composer.recent.cancelSelection", defaultValue: "Annuler", bundle: .main))
@@ -591,11 +286,28 @@ struct RecentMediaStrip: View {
 
                 Spacer()
 
+                if offersKernel {
+                    Button {
+                        keepSelectionInKernel()
+                    } label: {
+                        Label(String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
+                              systemImage: MessageActionVerb.keepInKernel.symbol)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                            .padding(.horizontal, MeeshySpacing.md)
+                            .padding(.vertical, MeeshySpacing.xsPlus)
+                    }
+                    .buttonStyle(.plain)
+                    .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
+                    .disabled(session.selection.isEmpty || session.isBusy)
+                    .accessibilityLabel(String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main))
+                }
+
                 Button {
                     confirmSelection()
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {
-                        if isBatchResolving {
+                        if session.isBusy {
                             ProgressView()
                                 .tint(.white)
                                 .scaleEffect(0.7)
@@ -603,7 +315,7 @@ struct RecentMediaStrip: View {
                             Image(systemName: "plus.circle.fill")
                                 .font(.caption)
                         }
-                        Text(String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(selection.count))", bundle: .main))
+                        Text(String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(session.selection.count))", bundle: .main))
                             .font(.caption.weight(.bold))
                     }
                     .foregroundStyle(Color.white)
@@ -612,8 +324,8 @@ struct RecentMediaStrip: View {
                 }
                 .buttonStyle(.plain)
                 .adaptiveGlassProminent(in: Capsule(), tint: Color(hex: accentColor))
-                .disabled(selection.isEmpty || isBatchResolving)
-                .opacity(selection.isEmpty ? 0.5 : 1)
+                .disabled(session.selection.isEmpty || session.isBusy)
+                .opacity(session.selection.isEmpty ? 0.5 : 1)
                 .accessibilityLabel(String(localized: "composer.a11y.addSelection", defaultValue: "Ajouter la sélection", bundle: .main))
             }
             .padding(.horizontal, hPadding)
@@ -622,43 +334,142 @@ struct RecentMediaStrip: View {
         }
     }
 
-    /// One layout for every idiom (#8869): a four-column vertical grid sized to
-    /// the REAL container width and scrolling inside the height the panel
-    /// gives it. The former iPhone strip — two fixed rows scrolling sideways —
-    /// sat mid-panel with a void above and below, and showed 7 media.
-    private var grid: some View {
+    /// One layout for every idiom (#8869): a vertical grid sized to the REAL
+    /// container width and scrolling inside the height the panel gives it — de
+    /// 1 à 8 colonnes (#25156), sur TOUTE la pellicule (#25155) : chaque rang
+    /// est une tuile, et seuls les rangs montrés créent un média.
+    private func grid(offersKernel: Bool) -> some View {
         GeometryReader { geo in
             let c = cell(forContainerWidth: geo.size.width)
             let cols = Array(repeating: GridItem(.fixed(c), spacing: spacing), count: columns)
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
-                    openLibraryTile(c)
-                    ForEach(samples, id: \.localIdentifier) { asset in
-                        cellView(asset, size: c)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
+                        openLibraryTile(c)
+                        ForEach(0..<samples.count, id: \.self) { rank in
+                            tile(rank, size: c, viewport: geo.size.height, offersKernel: offersKernel)
+                        }
                     }
+                    .padding(.horizontal, hPadding)
+                    .padding(.vertical, MeeshySpacing.smPlus)
                 }
-                .padding(.horizontal, hPadding)
-                .padding(.vertical, MeeshySpacing.smPlus)
+                .coordinateSpace(name: Self.gridSpace)
+                .modifier(RecentMediaPinch(
+                    onStart: { pinchAnchor = anchor(at: $0, in: geo.size) },
+                    onScale: { pinchScale = $0 },
+                    onEnd: { final in commitPinch(final) }))
+                .adaptiveOnChange(of: columns) { _, _ in keepAnchor(proxy) }
+                .adaptiveOnChange(of: jump) { _, next in
+                    guard let next else { return }
+                    pendingJump = next
+                    land(proxy)
+                }
+                .adaptiveOnChange(of: samples.count) { _, _ in land(proxy) }
             }
         }
     }
 
-    private func cellView(_ asset: PHAsset, size: CGFloat) -> some View {
+    private func tile(_ rank: Int, size: CGFloat, viewport: CGFloat, offersKernel: Bool) -> some View {
+        let asset = samples[rank]
+        return cellView(asset, rank: rank, size: size, offersKernel: offersKernel)
+            .onGeometryChange(for: CGRect.self) { proxy in proxy.frame(in: .named(Self.gridSpace)) } action: { frame in
+                let shown = frame.maxY > 0 && frame.minY < viewport
+                rankFrames.set(rank, frame: shown ? frame : nil)
+                track(asset, shown: shown)
+            }
+            .onDisappear {
+                rankFrames.set(rank, frame: nil)
+                track(asset, shown: false)
+            }
+            .accessibilityAction(named: Text(RecentMediaGridBand.moreImagesLabel)) { session.showMoreImages() }
+            .accessibilityAction(named: Text(RecentMediaGridBand.fewerImagesLabel)) { session.showFewerImages() }
+    }
+
+    private static let gridSpace = "recentMedia.grid"
+
+    /// Une cellule entre dans la fenêtre de défilement ou en sort — par sa
+    /// géométrie tant que la grille la garde, par sa disparition quand la
+    /// grille paresseuse la retire (un saut ne la fait jamais repasser par
+    /// « hors champ ») : si la date du haut change, la poignée le suit.
+    private func track(_ asset: PHAsset, shown: Bool) {
+        guard let onTopDate else { return }
+        let changed = shown ? visible.appear(asset.localIdentifier, date: asset.creationDate)
+                            : visible.disappear(asset.localIdentifier)
+        if changed { onTopDate(visible.top) }
+    }
+
+    /// Le mois tiré se pose sur son premier média, trouvé par dichotomie dans
+    /// toute la pellicule : aucune fenêtre à relire, aucun média hors d'atteinte.
+    private func land(_ proxy: ScrollViewProxy) {
+        guard let target = pendingJump, let rank = samples.landing(for: target) else { return }
+        pendingJump = nil
+        proxy.scrollTo(rank, anchor: .top)
+    }
+
+    /// La tuile sous les doigts ; sans point (iOS 16), celle du milieu de la fenêtre.
+    private func anchor(at point: CGPoint?, in size: CGSize) -> RecentMediaPinchAnchor? {
+        RecentMediaPinchAnchor.at(point ?? CGPoint(x: size.width / 2, y: size.height / 2),
+                                  frames: rankFrames.frames, viewport: size.height)
+    }
+
+    /// Chaque palier franchi recompose la grille autour de la tuile visée, à la même hauteur.
+    private func keepAnchor(_ proxy: ScrollViewProxy) {
+        guard let pinchAnchor else { return }
+        proxy.scrollTo(pinchAnchor.rank, anchor: UnitPoint(x: 0.5, y: pinchAnchor.height))
+    }
+
+    private func commitPinch(_ final: CGFloat) {
+        let landed = RecentMediaDensity.columns(from: session.columns, scale: final)
+        session.setColumns(landed)
+        pinchScale = 1
+        pinchAnchor = nil
+    }
+
+    private func cellView(_ asset: PHAsset, rank: Int, size: CGFloat, offersKernel: Bool) -> some View {
         RecentMediaCell(
             asset: asset,
+            rank: rank,
+            columns: columns,
             model: model,
             cell: size,
             accentColor: accentColor,
             isResolving: resolvingId == asset.localIdentifier,
             isAttached: attachedAssetIds.contains(asset.localIdentifier),
-            isSelecting: selection.isActive,
-            selectionIndex: selection.index(of: asset.localIdentifier),
+            badge: RecentMediaBadge.of(asset.localIdentifier, attached: attachedAssetIds, selection: session.selection.ids),
             canEdit: onEdit != nil,
             onTap: { tap(asset) },
             onAdd: { addSingle(asset) },
             onToggleSelect: { toggleSelection(asset) },
-            onEditTap: { edit(asset) }
+            onEditTap: { edit(asset) },
+            onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil,
+            onCircle: confirmsWithHostVerb ? nil : { tapCircle(asset) },
+            inline: RecentMediaDensity.servesVideoControls(columns: columns, isVideo: asset.mediaType == .video) ? inline : nil
         )
+    }
+
+    /// **Le cercle sélectionne, il ne joint rien** (#25154) : il entre en
+    /// sélection avec ce média ou le bascule, et monte le panneau à au moins 4/5.
+    private func tapCircle(_ asset: PHAsset) {
+        guard !attachedAssetIds.contains(asset.localIdentifier) else { return refuseAttached() }
+        let entering = !session.selection.isActive
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+            if !session.selection.tapCircle(asset.localIdentifier) { HapticFeedback.warning() }
+        }
+        if entering, let selectionDetent { panelNeeds?(selectionDetent) }
+    }
+
+    /// Une option touchée dans la bande du panneau.
+    private func perform(_ option: RecentMediaSelectionOption) {
+        switch option {
+        case .send: confirmSelection(then: onSendSelection)
+        case .add: confirmSelection()
+        case .kernel: keepSelectionInKernel()
+        case .cancel: exitSelection()
+        }
+    }
+
+    private func keepSelectionInKernel() {
+        keepInKernel(session.selection.ids.compactMap { samples.asset(withId: $0) }, from: .selectionBar)
     }
 
     /// Plain tap: stages the media in normal mode, toggles membership while
@@ -668,10 +479,9 @@ struct RecentMediaStrip: View {
             refuseAttached()
             return
         }
-        if selection.isActive {
-            HapticFeedback.light()
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                selection.toggle(asset.localIdentifier)
+        if session.selection.isActive {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                if !session.selection.toggle(asset.localIdentifier) { HapticFeedback.warning() }
             }
             return
         }
@@ -706,25 +516,14 @@ struct RecentMediaStrip: View {
         HapticFeedback.warning()
     }
 
-    /// Resolves the asset and hands it to the host. A linked host
-    /// (`onSelectAsset`) receives it with its identifier, photo as original
-    /// bytes; the others keep the decoded `RecentMediaPick`.
     private func deliver(_ asset: PHAsset) async -> Bool {
-        if let onSelectAsset {
-            guard let resolved = await model.resolveForAttachment(asset) else { return false }
-            onSelectAsset(resolved)
-            return true
-        }
-        guard let pick = await model.resolve(asset) else { return false }
-        onSelect(pick)
-        return true
+        await model.deliver(asset, linked: onSelectAsset, plain: onSelect)
     }
 
     /// The "Ajouter" path.
     private func addSingle(_ asset: PHAsset) {
-        guard resolvingId == nil, !isBatchResolving,
+        guard resolvingId == nil, !session.isBusy,
               !attachedAssetIds.contains(asset.localIdentifier) else { return }
-        HapticFeedback.light()
         resolvingId = asset.localIdentifier
         Task {
             let delivered = await deliver(asset)
@@ -737,52 +536,81 @@ struct RecentMediaStrip: View {
     /// multi-selection with this asset; toggles it off when already selected.
     private func toggleSelection(_ asset: PHAsset) {
         guard !attachedAssetIds.contains(asset.localIdentifier) else { return refuseAttached() }
-        HapticFeedback.medium()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            if selection.isActive {
-                selection.toggle(asset.localIdentifier)
+            if session.selection.isActive {
+                session.selection.toggle(asset.localIdentifier)
             } else {
-                selection.begin(with: asset.localIdentifier)
+                session.selection.begin(with: asset.localIdentifier)
             }
         }
     }
 
     private func exitSelection() {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            selection.clear()
+            session.selection.clear()
         }
     }
 
     /// Stages every selected item in tap order, then leaves selection mode.
     /// Sequential resolution keeps `resolvingId` meaningful (the spinner walks
     /// through the cells as each one lands in the attachment tray).
-    private func confirmSelection() {
-        guard !selection.isEmpty, !isBatchResolving else { return }
-        HapticFeedback.medium()
-        isBatchResolving = true
-        let ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding: attachedAssetIds)
+    private func confirmSelection(then finish: (() -> Void)? = nil) {
+        guard !session.selection.isEmpty, !session.isBusy else { return }
+        session.isBusy = true
+        let ids = RecentMediaAttachmentLink.fresh(session.selection.ids, excluding: Set(attachedAssetIds))
         Task {
             var failures = 0
             for id in ids {
-                guard let asset = model.assets.first(where: { $0.localIdentifier == id }) else { continue }
+                guard let asset = samples.asset(withId: id) else { continue }
                 resolvingId = id
                 let delivered = await deliver(asset)
                 if !delivered { failures += 1 }
             }
             resolvingId = nil
-            isBatchResolving = false
+            session.isBusy = false
             exitSelection()
+            if confirmsWithHostVerb { session.selection.activate() }
             // Un seul message pour le lot : un toast par échec noierait les
             // médias qui, eux, sont bien arrivés dans la barre de pièces jointes.
             if failures > 0 { announceResolutionFailure(count: failures) }
+            finish?()
+        }
+    }
+
+    /// G5 (#22800) : les médias résolus en octets d'origine partent ensemble
+    /// vers la feuille « Ajouter au Kernel », tous ou aucun. Ce qu'il reste de
+    /// la sélection, `RecentMediaKernelKeepExit` le dit.
+    private func keepInKernel(_ assets: [PHAsset], from origin: RecentMediaKernelKeepExit.Origin) {
+        guard !assets.isEmpty, resolvingId == nil, !session.isBusy else { return }
+        session.isBusy = true
+        Task {
+            var resolved: [RecentMediaAsset] = []
+            for asset in assets {
+                resolvingId = asset.localIdentifier
+                if let media = await model.resolveForAttachment(asset) { resolved.append(media) }
+            }
+            resolvingId = nil
+            session.isBusy = false
+            let exit = RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb,
+                                                       succeeded: resolved.count == assets.count)
+            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { session.selection = exit.applied(to: session.selection) }
+            switch RecentMediaKernelKeepDelivery.after(resolved: resolved.count, requested: assets.count,
+                                                       stripShown: kernelPresence.isShown, portShown: kernelPresence.portIsShown) {
+            case .hand:
+                kernelPending = resolved
+            case .discard:
+                RecentMediaAsset.discardTemporaryCopies(resolved)
+            case .discardAndAnnounce(let missing):
+                RecentMediaAsset.discardTemporaryCopies(resolved)
+                announceResolutionFailure(count: missing)
+            }
         }
     }
 
     /// "Éditer" from the context menu: resolves the asset then hands it to the
     /// host's editor flow (only reachable when `onEdit` is wired).
     private func edit(_ asset: PHAsset) {
-        guard let onEdit, resolvingId == nil, !isBatchResolving else { return }
-        HapticFeedback.light()
+        guard let onEdit, resolvingId == nil, !session.isBusy else { return }
         resolvingId = asset.localIdentifier
         Task {
             let pick = await model.resolve(asset)
@@ -793,8 +621,7 @@ struct RecentMediaStrip: View {
 
     private func openLibraryTile(_ size: CGFloat) -> some View {
         Button {
-            HapticFeedback.light()
-            onOpenLibrary(selection.ids)
+            onOpenLibrary(session.selection.ids)
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
@@ -814,5 +641,22 @@ struct RecentMediaStrip: View {
             .frame(width: size, height: size)
         }
         .accessibilityLabel(String(localized: "composer.a11y.openFullLibrary", defaultValue: "Ouvrir toute la photothèque", bundle: .main))
+    }
+}
+
+/// L'en-tête de la grille : rend EXACTEMENT le cas que `RecentMediaStripHeader`
+/// a tranché — la barre de sélection, ou rien.
+struct RecentMediaStripHeaderBar<SelectionBar: View>: View {
+    let header: RecentMediaStripHeader
+    @ViewBuilder let selectionBar: () -> SelectionBar
+
+    var body: some View {
+        switch header {
+        case .selectionBar:
+            selectionBar()
+                .transition(.move(edge: .top).combined(with: .opacity))
+        case .none:
+            EmptyView()
+        }
     }
 }

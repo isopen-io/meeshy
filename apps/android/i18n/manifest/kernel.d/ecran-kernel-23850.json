@@ -1,0 +1,494 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.selection.count",
+          "status": "adopted",
+          "kind": "plurals",
+          "fillMissingQuantities": true
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.selection.deleteQuestion",
+          "status": "adopted",
+          "kind": "plurals",
+          "fillMissingQuantities": true
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.category.audio",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.category.document",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.category.empty",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.category.image",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.category.video",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.close",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.code.date",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.code.repeated",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.code.sequence",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.code.tooShort",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.created.locked",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.created.unconfirmed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.delete",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.body",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.confirm",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.incomplete",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.password",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.type",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.word",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroyed.failures",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroyed.recreate",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroyed.request",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroyed.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.error.categoryClosed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.error.destroyed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.error.generic",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.error.locked",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.error.password",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.error.unavailable",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.final.body",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.final.cancel",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.final.continue",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.final.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.home.chips",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.home.exit",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.home.recents",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.home.settings",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.loading",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pause.body",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pause.notMe",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pause.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pause.until",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.count",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.delete",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.placeholder",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.submit",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.tooShort",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.useAlphanumeric",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.useDigits",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.working",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.retry",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.selection.cancel",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.selection.empty",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.close",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.code.digitsHint",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.code.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.confirm.hint",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.confirm.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.consent.required",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.consent.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.continue",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.createMine",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.creating",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.forgot.detail",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.forgot.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.info.consent",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.interrupted.body",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.interrupted.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.mismatch",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.noRecovery",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.pause12h",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.pause1h",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.pause48h",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.promise.attempts",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.promise.attempts.detail",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.promise.device",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.promise.device.detail",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.promise.key",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.promise.key.detail",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.restart",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.retry",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.welcome.body",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.setup.welcome.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.unavailable",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.unlock.beforeDestroy",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.unlock.beforePause",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.unlock.category",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.unlock.prompt",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.unlock.title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.unlock.wrong",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.viewer.error",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.viewer.noPreview",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

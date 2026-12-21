@@ -5,7 +5,6 @@
     <string name="chat_attach_open">Ajouter une pièce jointe</string>
     <string name="chat_composer_read_only">Vous ne pouvez pas envoyer de messages dans cette conversation</string>
     <string name="chat_slow_mode_wait">Mode lent · attendez %1$ds</string>
-    <string name="chat_effect_ephemeral">Éphémère</string>
     <string name="chat_effect_duration_30s">30 s</string>
     <string name="chat_effect_duration_1h">1 h</string>
     <string name="chat_effect_duration_24h">24 h</string>
@@ -22,7 +21,6 @@
     <string name="chat_action_show_original">Voir l’original</string>
     <string name="chat_action_show_translation">Voir la traduction</string>
     <string name="chat_action_explore_languages">Explorer les langues</string>
-    <string name="chat_action_unstar">Ne plus enregistrer</string>
     <string name="chat_encryption_notice">Les messages dans cette conversation sont chiffrés de bout en bout. Personne, pas même Meeshy, ne peut les lire.</string>
     <string name="chat_date_day_before_yesterday">Avant-hier</string>
     <string name="chat_scroll_to_bottom">Aller au dernier message</string>

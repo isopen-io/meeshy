@@ -36,7 +36,6 @@ struct GamePhotoOfferView: View {
                 }
                 HStack(spacing: MeeshySpacing.sm) {
                     Button {
-                        HapticFeedback.light()
                         onStart(moment)
                     } label: {
                         Text(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main))
@@ -49,7 +48,6 @@ struct GamePhotoOfferView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("game.photo.offer.start")
                     Button {
-                        HapticFeedback.light()
                         onLater(moment)
                     } label: {
                         Text(String(localized: "game.photo.later", defaultValue: "Plus tard", bundle: .main))

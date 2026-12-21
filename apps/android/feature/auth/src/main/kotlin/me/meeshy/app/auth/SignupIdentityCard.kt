@@ -16,12 +16,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -39,11 +35,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.auth.R
 import me.meeshy.sdk.model.auth.AuthFieldBorder
@@ -63,14 +57,10 @@ internal const val SIGNUP_CARD_TAG: String = "signup.card"
 internal const val SIGNUP_DISPLAY_NAME_TAG: String = "signup.card.displayName"
 internal const val SIGNUP_USERNAME_TAG: String = "signup.card.username"
 internal const val SIGNUP_PASSWORD_TAG: String = "signup.card.password"
-internal const val SIGNUP_VALIDATE_NOW_TAG: String = "signup.card.validateNow"
 internal const val SIGNUP_FIREWORKS_TAG: String = "signup.card.fireworks"
 
 private val INPUT_MIN_HEIGHT = 48.dp
 private val TAP_TARGET = 48.dp
-private const val INACTIVE_ALPHA = 0.6f
-private const val VALIDATE_TINT = 0.12f
-private const val VALIDATE_STROKE = 0.4f
 
 /** Ce que la carte demande à son hôte — des rappels, jamais le ViewModel lui-même. */
 internal class SignupCardActions(
@@ -79,15 +69,15 @@ internal class SignupCardActions(
     val onSuggestionPicked: (String) -> Unit,
     val onPasswordChange: (String) -> Unit,
     val onSubmit: () -> Unit,
-    val onValidateNow: () -> Unit = {},
     val onSignIn: () -> Unit = {},
 )
 
 /**
- * La carte « Votre compte » (iOS `SignupView+Card.identityCard`) : une surface de verre au
- * liseré `inputBorder`, qui porte le nom affiché et le @pseudo pré-dérivés de l'adresse — tous
- * deux modifiables, le refus du pseudo dit EN DIRECT pendant la frappe — puis, une fois
- * l'identité définie, le mot de passe facultatif et son aide.
+ * L'édition de l'identité (iOS `SignupView+Card.identityCard`), REPLIÉE au repos derrière la puce `@pseudo`
+ * ([SignupIdentityChips], #23998) : une surface de verre au liseré `inputBorder`, qui porte le nom affiché et le
+ * @pseudo pré-dérivés de l'adresse — tous deux modifiables, le refus du pseudo dit EN DIRECT pendant la frappe —
+ * puis, une fois l'identité définie, le mot de passe facultatif. Après « Ce n'est pas moi », elle porte le code
+ * attendu puis le compte validé.
  */
 @Composable
 internal fun SignupIdentityCard(
@@ -115,7 +105,6 @@ internal fun SignupIdentityCard(
                         AnimatedVisibility(visible = state.passwordRevealed) {
                             SignupPasswordBlock(state, actions)
                         }
-                        ValidateNowButton(state, actions.onValidateNow)
                     }
                     is SignupCard.AwaitingCode -> codeStep(card.step)
                     is SignupCard.Verified -> SignupVerifiedStep(
@@ -129,45 +118,6 @@ internal fun SignupIdentityCard(
             if (celebrating) {
                 Box(Modifier.matchParentSize().testTag(SIGNUP_FIREWORKS_TAG)) { FireworksCanvas(clip = shape) }
             }
-        }
-    }
-}
-
-/** « Valider mon compte maintenant » : crée le compte en TENANT sa session et fait paraître le code dans la carte. */
-@Composable
-private fun ValidateNowButton(state: SignupUiState, onClick: () -> Unit) {
-    val tokens = MeeshyTheme.tokens
-    val title = stringResource(R.string.signup_validate_now)
-    val inProgress = stringResource(R.string.signup_submit_in_progress)
-    val shape = RoundedCornerShape(MeeshyRadius.md)
-    val ready = state.canSubmit
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = INPUT_MIN_HEIGHT)
-            .testTag(SIGNUP_VALIDATE_NOW_TAG)
-            .alpha(if (ready || state.isValidating) 1f else INACTIVE_ALPHA)
-            .background(MeeshyPalette.Indigo500.copy(alpha = VALIDATE_TINT), shape)
-            .border(BorderStroke(1.dp, MeeshyPalette.Indigo500.copy(alpha = VALIDATE_STROKE)), shape)
-            .clip(shape)
-            .clickable(enabled = !state.isValidating && !state.isSubmitting, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = title
-                if (state.isValidating) stateDescription = inProgress
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (state.isValidating) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MeeshyPalette.Indigo500)
-        } else {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = tokens.textPrimary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = MeeshySpacing.md),
-            )
         }
     }
 }
@@ -320,7 +270,8 @@ private fun UsernameSuggestions(candidates: List<String>, onPick: (String) -> Un
 
 /**
  * Le mot de passe, FACULTATIF : il paraît quand l'identité est définie et ne se referme
- * plus. Sa conséquence se lit sous le champ, au repos : sans mot de passe, la connexion passe par un lien reçu par e-mail.
+ * plus. Aucune note sous le champ (#23998) : sans mot de passe, la connexion passe par un code reçu par e-mail, et
+ * l'écran de connexion le propose de lui-même.
  */
 @Composable
 private fun SignupPasswordBlock(state: SignupUiState, actions: SignupCardActions) {
@@ -341,10 +292,5 @@ private fun SignupPasswordBlock(state: SignupUiState, actions: SignupCardActions
             modifier = Modifier.testTag(SIGNUP_PASSWORD_TAG),
         )
         ErrorHaptic(passwordError)
-        Text(
-            text = stringResource(R.string.signup_password_why_detail),
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textSecondary,
-        )
     }
 }

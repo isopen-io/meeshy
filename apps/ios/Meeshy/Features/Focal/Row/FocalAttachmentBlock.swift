@@ -297,12 +297,9 @@ struct FocalGridCell: View {
         // et seulement quand la pièce offre la réaction : une case seule ou
         // protégée garde un toucher immédiat.
         .modifier(FocalPieceDoubleTap(enabled: canReact) {
-            HapticFeedback.medium()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
         })
-        .onTapGesture(perform: handleTap)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { handleTap() }
+        .modifier(CardFrankTap(onOpen: handleTap))
         .task(id: isRevealed) { await reblurAfterVisibility() }
         .overlay { protectionOverlay }
         .overlay(alignment: downloadPlacement.alignment) {
@@ -318,8 +315,20 @@ struct FocalGridCell: View {
                 )
             }
         }
+        // #25138 — l'anneau d'ENVOI de cette pièce, le même qu'en Bulles.
+        .overlay(alignment: MediaTileDownloadPlacement.uploadAlignment(
+            surface: .focalGrid, overflowCount: slot.overflowCount,
+            hostsVideoPlayer: attachment.type == .video && videoPresentation.hostsPlayer)) {
+            PieceUploadBadge(
+                attachment: attachment,
+                accentColor: accentHex,
+                messageDeliveryStatus: messageDeliveryStatus,
+                layout: MediaTileDownloadPlacement.uploadLayout(overflowCount: slot.overflowCount)
+            )
+        }
         .overlay(alignment: .topTrailing) { viewOnceBadge }
         .overlay(alignment: .bottomLeading) { reactionsBadge }
+        .modifier(ElasticPress())
         .modifier(MessagePieceLongPress(attachmentId: attachment.id,
                                         enabled: !isSolo && !ComposableAttachment.isProtected(attachment)))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: accentHex))
@@ -336,10 +345,8 @@ struct FocalGridCell: View {
     private func handleTap() {
         switch FocalMediaProtection.tap(on: attachment, isRevealed: isRevealed, messageRevealed: messageRevealed) {
         case .reveal:
-            HapticFeedback.medium()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isRevealed = true }
         case .openFullscreen(let reblurs):
-            if protectionState != .none { HapticFeedback.medium() }
             if reblurs { isRevealed = false }
             onTap?(attachment)
         }
@@ -421,19 +428,21 @@ struct FocalGridCell: View {
             // #8231 — lecture inline à trois contrôles (son, lecture/pause,
             // plein écran) ; toucher la vidéo hors contrôles ouvre le plein
             // écran. Les gestes du lecteur passent avant celui de la cellule.
-            VideoAvailabilityResolver(attachment: attachment) { availability, onDownload in
-                MeeshyVideoPlayer(
-                    attachment: attachment,
-                    style: .inline,
-                    controls: .inlineMinimal,
-                    accentColor: accentHex,
-                    frame: .bubble,
-                    availability: availability,
-                    playButtonDiameter: 44,
-                    surfaceTapExpands: true,
-                    onDownload: onDownload,
-                    onExpand: { onTap?(attachment) }
-                )
+            CardBounceReader { bounce in
+                VideoAvailabilityResolver(attachment: attachment) { availability, onDownload in
+                    MeeshyVideoPlayer(
+                        attachment: attachment,
+                        style: .inline,
+                        controls: .inlineMinimal,
+                        accentColor: accentHex,
+                        frame: .bubble,
+                        availability: availability,
+                        playButtonDiameter: 44,
+                        surfaceTapExpands: true,
+                        onDownload: onDownload,
+                        onExpand: { CardBounceAction.perform({ onTap?(attachment) }, through: bounce) }
+                    )
+                }
             }
 
         default:
@@ -487,7 +496,7 @@ struct FocalGridCell: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture(perform: handleTap)
+            .modifier(CardFrankTap(onOpen: handleTap))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(isViewOnce
                 ? String(localized: "bubble.media.a11y.viewOnce", defaultValue: "Média à voir une fois", bundle: .main)

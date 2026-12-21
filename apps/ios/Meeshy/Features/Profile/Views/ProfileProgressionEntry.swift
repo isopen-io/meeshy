@@ -12,7 +12,6 @@ struct ProfileProgressionEntry: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {

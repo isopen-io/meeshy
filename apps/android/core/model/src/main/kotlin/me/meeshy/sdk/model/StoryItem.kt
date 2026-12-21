@@ -49,6 +49,10 @@ data class StoryItem(
     val repostCount: Int? = null,
     /** Emojis posés par le lecteur ; `null` = charge antérieure à l'enrichissement. */
     val currentUserReactions: List<String>? = null,
+    /** Le lecteur a mis la story dans ses favoris (#22636) ; `null` = la charge n'en disait rien. */
+    val isBookmarkedByMe: Boolean? = null,
+    /** Favoris servis de la story ; `null` = la charge n'en disait rien (jamais un zéro fabriqué). */
+    val bookmarkCount: Int? = null,
     /** Droit d'ouvrir cette story passé son `expiresAt` parce qu'on y est nommé — lu tel que servi, jamais recalculé. */
     val referenceAccess: ReferenceAccess? = null,
     /** Les personnes nommées ; `null` = la charge n'en disait rien (différent de `[]`). */

@@ -35,7 +35,7 @@ struct TalkieVoiceBubble: View {
     nonisolated private static let rayWidth: CGFloat = 1
     nonisolated private static let fillOpacity: Double = 0.18
     nonisolated private static let rayOpacity: Double = 0.6
-    nonisolated private static var spectrum: Gradient { TalkieSpectrumPalette.conic }
+    nonisolated private static let spectrum = VoiceSpectrumPalette.loop
 
     /// `direction` nil : les deux sens de la personne (le plus fort, bande par bande) ; sinon, ce sens seul.
     init(userId: String, geometry: TalkieBubbleGeometry, direction: TalkieVoiceDirection? = nil,
@@ -152,7 +152,7 @@ struct TalkieVoiceRibbon: View {
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     nonisolated private static let fillOpacity: Double = 0.35
-    nonisolated private static var spectrum: Gradient { TalkieSpectrumPalette.linear }
+    nonisolated private static let spectrum = VoiceSpectrumPalette.gradient
 
     init(userId: String, direction: TalkieVoiceDirection = .incoming, stage: any TalkieVoiceStageProviding = TalkieVoiceStage.shared) {
         self.userId = userId

@@ -153,7 +153,6 @@ struct ReelScrubBar: View {
                         guard manager.duration > 0, wasSeeking else { return }
                         let fraction = max(0, min(1, value.location.x / geo.size.width))
                         manager.seek(to: fraction * manager.duration)
-                        HapticFeedback.light()
                     }
             )
         }

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { isRingJoinOnly } from './ringJoin';
 
 export async function unrespondedParticipantUserIds(
   prisma: Pick<PrismaClient, 'callSession'>,
@@ -21,7 +22,10 @@ export async function unrespondedParticipantUserIds(
 
   if (!callSession) return [];
 
-  const joinedParticipantIds = new Set(callSession.participants.map((p) => p.participantId));
+  // #24453 — une ligne de SONNERIE seule n'est pas une réponse : son titulaire doit être prévenu.
+  const joinedParticipantIds = new Set(
+    callSession.participants.filter((p) => !isRingJoinOnly(p)).map((p) => p.participantId)
+  );
   const members = callSession.conversation.participants;
   const joinedUserIds = new Set(
     members.filter((m) => joinedParticipantIds.has(m.id)).map((m) => m.userId)

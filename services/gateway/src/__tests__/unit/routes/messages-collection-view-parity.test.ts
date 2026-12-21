@@ -85,6 +85,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 // ─── Import après les mocks ───────────────────────────────────────────────────
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
+import { matchesNegation } from '../../helpers/mongo-where';
 
 // ─── Le jeu de messages ───────────────────────────────────────────────────────
 
@@ -289,7 +290,7 @@ function correspond(row: Fixture, where: Record<string, unknown> | undefined): b
   for (const [cle, contrainte] of Object.entries(where)) {
     if (cle === 'AND') { if (!(contrainte as any[]).every((w) => correspond(row, w))) return false; continue; }
     if (cle === 'OR') { if (!(contrainte as any[]).some((w) => correspond(row, w))) return false; continue; }
-    if (cle === 'NOT') { if (correspond(row, contrainte as Record<string, unknown>)) return false; continue; }
+    if (cle === 'NOT') { if (!matchesNegation(row, contrainte, correspond)) return false; continue; }
     if (!champCorrespond(row[cle], contrainte)) return false;
   }
   return true;
@@ -498,7 +499,17 @@ describe('#8095 — `view=media` rend les messages porteurs de médias VISUELS, 
     attachments: pieces,
     ...extra,
   });
-  /** Un document d'AVANT le champ : ni le message ni sa pièce ne portent `isViewOnce`. */
+  /**
+   * Un document d'AVANT le champ : ni le message ni sa pièce ne portent
+   * `isViewOnce`. Une telle ligne n'est **pas** servie, et ce n'est pas un
+   * choix de la route : `NOT: { isViewOnce: true }` n'apparie jamais un
+   * document dont la clé manque (#8309), et aucune clause ne peut la nommer
+   * (`isSet` n'existe pas sur un `Boolean` non optionnel). Le doc-comment de
+   * `messages-media-kinds.ts` invoquait la migration 022 comme si la reprise
+   * était faite ; elle ne s'exécute pas (#23683). Le témoin ci-dessous fige la
+   * vérité MESURÉE et montre, à côté, que la clé POSÉE suffit — c'est-à-dire
+   * que la reprise est bien le remède.
+   */
   const sansDrapeau = (r: Fixture): Fixture => {
     const { isViewOnce: _m, ...reste } = r;
     const pieces = (reste.attachments as Fixture[]).map(({ isViewOnce: _p, ...p }) => p);
@@ -521,7 +532,7 @@ describe('#8095 — `view=media` rend les messages porteurs de médias VISUELS, 
     sansDrapeau(avec(M_ANCIEN, 13, [piece('607f1f77bcf86cd799439609', M_ANCIEN, 'image/heic')])),
     avec(M_TEXTE, 12, []),
   ];
-  const ATTENDUS = [M_IMAGE, M_VIDEO, M_MIXTE, M_ANCIEN];
+  const ATTENDUS = [M_IMAGE, M_VIDEO, M_MIXTE];
 
   it('rend les seuls porteurs d’image ou de vidéo non vue-unique, du plus récent au plus ancien', async () => {
     const { corps } = await lire(`/conversations/${CONV_ID}/messages?view=media`, { jeu: JEU_GALERIE });
@@ -552,6 +563,19 @@ describe('#8095 — `view=media` rend les messages porteurs de médias VISUELS, 
     const { corps } = await lire(`/conversations/${CONV_ID}/messages?view=media&replyToId=${PARENT_ID}`);
     expect(corps.success).toBe(false);
     expect(String(corps.error)).toMatch(/replyToId/);
+  });
+
+  it('un média d’AVANT le champ `isViewOnce` n’est PAS servi — et la clé posée à false suffit (#23683)', async () => {
+    const absente = await lire(`/conversations/${CONV_ID}/messages?view=media`, { jeu: JEU_GALERIE });
+    expect(ids(absente.corps)).not.toContain(M_ANCIEN);
+
+    const reprise = JEU_GALERIE.map((r) =>
+      r.id === M_ANCIEN
+        ? { ...r, isViewOnce: false, attachments: (r.attachments as Fixture[]).map((p) => ({ ...p, isViewOnce: false })) }
+        : r
+    );
+    const servi = await lire(`/conversations/${CONV_ID}/messages?view=media`, { jeu: reprise });
+    expect(ids(servi.corps)).toEqual([M_IMAGE, M_VIDEO, M_MIXTE, M_ANCIEN]);
   });
 
   it('ignore `around` : la fenêtre ne connaît pas le prédicat', async () => {

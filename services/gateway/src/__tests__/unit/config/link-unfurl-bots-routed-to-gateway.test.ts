@@ -51,6 +51,24 @@ const ROBOTS = [
   'Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5 skype-url-preview@microsoft.com',
 ] as const;
 
+/**
+ * #22422 — les MOTEURS de recherche. Seul le routeur des CONTENUS les prend : un contenu
+ * public s'indexe à son adresse (#21168). Invitation, lien suivi, affiliation et fiche
+ * leur restent fermés — ils y reçoivent l'application, comme un humain.
+ */
+const MOTEURS = [
+  'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+  'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+  'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)',
+  'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/116.0.1938.76 Safari/537.36',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.1.1 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)',
+  'DuckDuckBot/1.1; (+http://duckduckgo.com/duckduckbot.html)',
+  'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)',
+  'Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)',
+] as const;
+
+const MOTEURS_ROUTES = 'googlebot|google-inspectiontool|bingbot|applebot|duckduckbot|yandexbot|baiduspider';
+
 const HUMAINS = [
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
@@ -59,6 +77,11 @@ const HUMAINS = [
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 337.0.3.23.54',
   'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36 LinkedInApp/9.29',
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Telegram-iOS/10.14',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 YaBrowser/24.6.0.0 Safari/537.36',
+  'Mozilla/5.0 (Linux; arm_64; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 YaApp_Android/24.50 YaSearchBrowser/24.50 BroPP/1.0 SA/3 Mobile Safari/537.36',
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15',
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 GSA/15.26.33',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0',
 ] as const;
 
 const labelsOf = (source: string): readonly string[] =>
@@ -106,6 +129,11 @@ describe.each(DEPLOIEMENTS)('$compose — les robots d’aperçu de /chat/<lien>
   it('laisse les humains sur l’application — navigateurs et navigateurs intégrés compris', () => {
     const agent = goRegex(rule.match(/HeaderRegexp\(`User-Agent`, `([^`]+)`\)/)?.[1] ?? '$^');
     expect(HUMAINS.filter((ua) => agent.test(ua))).toEqual([]);
+  });
+
+  it('ne prend aucun moteur de recherche : une invitation ne s’indexe pas (#22422)', () => {
+    const agent = goRegex(rule.match(/HeaderRegexp\(`User-Agent`, `([^`]+)`\)/)?.[1] ?? '$^');
+    expect(MOTEURS.filter((ua) => agent.test(ua))).toEqual([]);
   });
 
   it('laisse sortir l’humain que le lien du corps de la page porte (`open=1`)', () => {
@@ -168,6 +196,7 @@ describe.each(SUIVIS)('$compose — les robots d’aperçu de /l/<jeton> vont à
     expect(rule.match(/HeaderRegexp\([^)]*\)/)?.[0]).toBe(chatRule.match(/HeaderRegexp\([^)]*\)/)?.[0]);
     expect(ROBOTS.filter((ua) => !agent.test(ua))).toEqual([]);
     expect(HUMAINS.filter((ua) => agent.test(ua))).toEqual([]);
+    expect(MOTEURS.filter((ua) => agent.test(ua))).toEqual([]);
   });
 
   it('ne capte que la forme d’un jeton que la passerelle accepte, jamais l’état « expiré »', () => {
@@ -226,6 +255,7 @@ describe.each(AFFILIATIONS)('$compose — les robots d’aperçu de /signup/affi
     expect(rule.match(/HeaderRegexp\([^)]*\)/)?.[0]).toBe(chatRule.match(/HeaderRegexp\([^)]*\)/)?.[0]);
     expect(ROBOTS.filter((ua) => !agent.test(ua))).toEqual([]);
     expect(HUMAINS.filter((ua) => agent.test(ua))).toEqual([]);
+    expect(MOTEURS.filter((ua) => agent.test(ua))).toEqual([]);
   });
 
   it('ne capte que la forme d’un jeton que la passerelle accepte, jamais l’inscription elle-même', () => {
@@ -285,6 +315,7 @@ describe.each(FICHES)('$compose — les robots d’aperçu de /u/<pseudo> et /@<
     expect(rule.match(/HeaderRegexp\([^)]*\)/)?.[0]).toBe(chatRule.match(/HeaderRegexp\([^)]*\)/)?.[0]);
     expect(ROBOTS.filter((ua) => !agent.test(ua))).toEqual([]);
     expect(HUMAINS.filter((ua) => agent.test(ua))).toEqual([]);
+    expect(MOTEURS.filter((ua) => agent.test(ua))).toEqual([]);
   });
 
   it('ne capte qu’un pseudo que la passerelle accepte — jamais un média hérité servi sous /u/', () => {
@@ -348,10 +379,13 @@ describe.each(CONTENUS)('$compose — les robots d’aperçu d’un post, d’un
   const pathPattern = goRegex(rule.match(/PathRegexp\(`([^`]+)`\)/)?.[1] ?? '$^');
   const agent = goRegex(rule.match(/HeaderRegexp\(`User-Agent`, `([^`]+)`\)/)?.[1] ?? '$^');
 
-  it('écoute le même hôte et les mêmes robots que /chat/<lien>', () => {
+  it('écoute le même hôte que /chat/<lien>, ses robots d’aperçu, et EN PLUS les moteurs de recherche (#22422)', () => {
+    const agents = (source: string): string => source.match(/HeaderRegexp\(`User-Agent`, `\(\?i\)\(([^`]+)\)`\)/)?.[1] ?? '';
     expect(rule.split(' && ')[0]).toBe(chatRule.split(' && ')[0]);
-    expect(rule.match(/HeaderRegexp\([^)]*\)/)?.[0]).toBe(chatRule.match(/HeaderRegexp\([^)]*\)/)?.[0]);
+    expect(agents(chatRule)).not.toBe('');
+    expect(agents(rule)).toBe(`${agents(chatRule)}|${MOTEURS_ROUTES}`);
     expect(ROBOTS.filter((ua) => !agent.test(ua))).toEqual([]);
+    expect(MOTEURS.filter((ua) => !agent.test(ua))).toEqual([]);
     expect(HUMAINS.filter((ua) => agent.test(ua))).toEqual([]);
   });
 

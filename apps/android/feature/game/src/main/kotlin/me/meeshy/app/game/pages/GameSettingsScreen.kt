@@ -42,12 +42,13 @@ import me.meeshy.ui.theme.MeeshyTheme
 @Composable
 fun GameSettingsScreen(
     onBack: () -> Unit,
+    onOpenRules: (() -> Unit)? = null,
     viewModel: GameSettingsViewModel = hiltViewModel(),
     arrangement: GameArrangementViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val writes by arrangement.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_settings_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_settings_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         CelebrationsCard(state.prefs.celebrations, viewModel::setCelebrations)
         HiddenCard(state, viewModel::setHidden)
         game.visibility?.let { VisibilityCard(it, writes, arrangement, hidden = state.prefs.hidden) }

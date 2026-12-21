@@ -231,25 +231,88 @@ const relever = (page, { controls, texts, porteeTextes }) =>
   );
 
 /**
- * UNE MODALE QUI ENTRE N'EST PAS AU REPOS (#18362) : la feuille monte du bas en 280 ms, la fenêtre
- * centrée entre en fondu, et le fantôme d'une modale fermée s'efface par-dessus l'écran. Relever
- * pendant ce temps rendrait « hors viewport » un contrôle qui est en chemin. On attend donc que plus
- * aucune animation ne joue sur un `<dialog>` et qu'aucun fantôme ne reste ; passé le délai, on relève
- * quand même, et le verdict dira ce qu'il voit.
+ * CE QUI ENTRE N'EST PAS AU REPOS — et « ce qui entre » est plus large qu'une
+ * modale (#18362, élargi par #24558).
+ *
+ * #18362 a posé la règle pour le `<dialog>` : la feuille monte du bas en 280 ms,
+ * la fenêtre centrée entre en fondu, et le fantôme d'une modale fermée s'efface
+ * par-dessus l'écran. Relever pendant ce temps rendrait « hors viewport » un
+ * contrôle qui est en chemin.
+ *
+ * **Le `<dialog>` n'est pas la seule chose qui entre.** `useLayerPresence` /
+ * `layerMotion` (#18327) montent en mouvement un menu ancré, un bandeau, un
+ * toast, une liste flottante — et une PASTILLE — en posant `data-layer-motion`
+ * sur l'élément animé. Ces couches ne sont pas des `<dialog>` : le sélecteur de
+ * #18362 ne les voyait pas.
+ *
+ * Ce que cela a coûté, et c'est MESURÉ (#24558) : `--layer-scale: 0.85` sur la
+ * pastille d'« Ajouter des membres » (#18318) fait rendre **37** à
+ * `getBoundingClientRect().height` d'un bouton qui déclare `minHeight: 44` et
+ * qui l'EST au repos — la boîte rendue est la boîte TRANSFORMÉE. Quatre
+ * invariants rompus sur `dev`, et le garde avait raison de mesurer : c'est le
+ * MOMENT de sa mesure qui était faux.
+ *
+ * > **Une règle écrite pour un sélecteur ne couvre pas la propriété.** « Ce qui
+ * > entre n'est pas au repos » est vrai de tout élément qui se déclare en
+ * > mouvement ; l'avoir écrit pour `dialog` l'a laissée fausse pour la seconde
+ * > famille d'éléments animés que le dépôt a introduite ensuite. C'est la leçon
+ * > 261 appliquée à un sélecteur de garde : il ferme la classe dans la langue où
+ * > on l'a énoncée.
+ *
+ * ── UNE ANIMATION INFINIE SE DEMANDE AU NAVIGATEUR, ELLE NE SE DEVINE PAS ────
+ *
+ * Ce paragraphe REMPLACE celui qui disait « le délai est la seule borne qui ne
+ * dépende pas de deviner lesquelles [des animations] sont infinies ». Il n'y a
+ * rien à deviner : `getComputedTiming()` rend `iterations: Infinity` et
+ * `endTime: Infinity`, et **deux gardes du dépôt le demandaient déjà** —
+ * `railButtonsSettled` (`check-calls-controls.mjs`) et le repos des scènes
+ * (`check-feed-scenes.mjs`). Le délai restait donc le seul mécanisme ICI, pas
+ * dans le dépôt.
+ *
+ * Ce que ce choix coûtait est mesurable : sur toute page portant une pulsation
+ * (point de présence, indicateur d'attente, anneau d'enregistrement), chaque
+ * appel attendait **3 000 ms pleines** puis relevait quand même. Le verdict
+ * était le bon ; le prix était une seconde de garde par mesure, et surtout un
+ * délai épuisé était INDISCERNABLE d'une animation réellement bloquée.
+ *
+ * Une pulsation est donc AU REPOS — elle ne finira pas, et un garde qui
+ * l'attend attend pour toujours. Le délai redevient ce qu'un délai doit être :
+ * un filet, pas le mécanisme.
+ *
+ * ── ET UNE TRANSITION CSS EN COURS N'EST PAS AU REPOS ────────────────────────
+ *
+ * Quatre copies de cette loi écartent les `CSSTransition`
+ * (`!(animation instanceof CSSTransition) || …`). C'est l'erreur exactement
+ * inverse : une transition est le mécanisme même par lequel une couche ENTRE —
+ * `--layer-scale: 0.85` ci-dessus est une transition. Les exclure rend le repos
+ * aveugle au seul mouvement que ce site existe pour attendre.
  */
-const modalesAuRepos = (page) =>
-  page
-    .waitForFunction(
-      () =>
-        document.querySelector('[data-dialog-ghost]') === null &&
-        document.getAnimations().every((animation) => {
-          const cible = animation.effect?.target;
-          return animation.playState !== 'running' || !(cible instanceof Element) || !cible.matches('dialog');
-        }),
-      null,
-      { timeout: 3000 },
-    )
-    .catch(() => undefined);
+export const EN_MOUVEMENT = 'dialog, [data-layer-motion]';
+
+/**
+ * LE PRÉDICAT DU REPOS, ET LE SEUL.
+ *
+ * Il s'exécute DANS la page, donc il ne lit que des globales — et c'est
+ * justement ce qui le rend jouable sur un `document` simulé, sans navigateur.
+ * C'est la raison de son export : la loi se teste, elle ne se relit pas.
+ */
+export const pageAuRepos = (selecteur) =>
+  document.querySelector('[data-dialog-ghost]') === null &&
+  document.getAnimations().every((animation) => {
+    if (animation.playState !== 'running') return true;
+    const timing = animation.effect?.getComputedTiming?.() ?? {};
+    if (timing.iterations === Infinity || timing.endTime === Infinity) return true;
+    const cible = animation.effect?.target;
+    return !(cible instanceof Element) || cible.closest(selecteur) === null;
+  });
+
+/**
+ * ATTENDRE LE REPOS. `selecteur` restreint ce qui compte comme « en mouvement »
+ * — un garde qui n'attend qu'une famille de couches (un rail, une scène) le dit
+ * ici plutôt que de réécrire le prédicat.
+ */
+export const auRepos = (page, { selecteur = EN_MOUVEMENT, timeout = 3000 } = {}) =>
+  page.waitForFunction(pageAuRepos, selecteur, { timeout }).catch(() => undefined);
 
 /**
  * AU REPOS : chaque contrôle et chaque texte, à son centre.
@@ -260,7 +323,7 @@ const modalesAuRepos = (page) =>
  * `exclus` porte ce qui a été écarté, et POURQUOI.
  */
 export const reachAtRest = async (page, { controls, texts, porteeTextes } = {}) => {
-  await modalesAuRepos(page);
+  await auRepos(page);
   const faits = await relever(page, { controls, texts, porteeTextes });
   const out = { controls: [], texts: [], exclus: [] };
   for (const [quoi, cle] of [
@@ -275,3 +338,100 @@ export const reachAtRest = async (page, { controls, texts, porteeTextes } = {}) 
   }
   return out;
 };
+
+/**
+ * LA LOI DES 44 PT PORTE SUR LA BOÎTE RENDUE — ET CELA SE DIT, PARCE QUE DEUX
+ * MESURES RÉPONDENT À DEUX QUESTIONS (#24563).
+ *
+ * #24558 a été corrigé en parallèle par deux sessions, et la correction gardée à
+ * la fusion remplace `getBoundingClientRect().height` par **`offsetHeight`**.
+ * Le choix est juste pour le défaut visé — une pastille qui ENTRE en `pop`
+ * (`--layer-scale: 0.85`, #18318) rend 37 pour une cible qui déclare 44 — mais
+ * il déplace ce que le garde peut VOIR, et l'arbitrage n'était écrit nulle part :
+ *
+ * | mesure | une cible qui ENTRE | une cible DURABLEMENT réduite |
+ * |---|---|---|
+ * | boîte rendue, sans attendre | **rougit à tort** | rougit |
+ * | `offsetHeight` | passe | **passe à tort** |
+ * | boîte rendue, APRÈS `auRepos` | passe | rougit |
+ *
+ * **La loi des 44 pt porte sur ce que le DOIGT atteint.** Un doigt ne touche pas
+ * une boîte de mise en page : il touche des pixels, et `transform: scale(.8)`
+ * posé en CSS permanent fait d'une cible qui déclare 44 une cible de 35 à
+ * l'écran, qu'`offsetHeight` continue de rapporter à 44. La question est donc
+ * « la cible RENDUE fait-elle 44 ? », et la troisième ligne du tableau est la
+ * seule qui la pose sans se tromper de moment. Les deux moitiés existaient déjà
+ * — `auRepos` ci-dessus et le rect — il n'y avait qu'à les composer, et à poser
+ * la composition À UN SEUL ENDROIT pour qu'aucun gate n'ait à s'en souvenir.
+ *
+ * ── CE QUE LA COMPOSITION DOIT PORTER, ET QU'UN GATE OUBLIE ──────────────────
+ *
+ * Elle ne porte pas que l'attente. **La boîte rendue d'une cible qui déclare
+ * exactement 44 FLAPPE sous le pixel**, et c'est mesuré : `min-h-11` vaut
+ * 2,75 rem, et le rect rend `44.000030517578125` en clair contre
+ * `43.999969482421875` en sombre, SUR LE MÊME ARBRE (#18607). Un `>= 44` nu
+ * rougit donc une passe sur deux, en accusant tantôt le thème clair tantôt le
+ * sombre. `offsetHeight`, qui arrondit, n'a jamais eu ce défaut — c'est le
+ * deuxième prix du passage au rect, et il se paie ici une fois pour toutes :
+ * une cible réellement trop petite l'est de plusieurs pixels, jamais de trois
+ * cent-millièmes.
+ *
+ * ── ET LE VERDICT NOMME LA CAUSE, PARCE QU'IL PEUT ──────────────────────────
+ *
+ * Relever les DEUX boîtes ne coûte rien et change ce que le gate sait dire. Une
+ * cible à 35 qui déclare 44 en mise en page n'est pas « trop courte » : elle est
+ * RÉDUITE, par une transformation que son auteur a posée. Les deux défauts se
+ * corrigent à des endroits différents — l'un dans la taille, l'autre dans le
+ * `transform` —, donc le garde les distingue plutôt que de rendre un nombre et
+ * de laisser chercher.
+ *
+ * Même raison d'être que `classerAtteinte` au-dessus : la page ne remonte que
+ * les deux FAITS, le verdict est pur, donc jouable sans navigateur.
+ */
+export const TAP_FLOOR = 44;
+
+/**
+ * La tolérance sous le pixel, et sa seule raison d'être : la boîte rendue d'une
+ * cible qui déclare exactement 44 tombe à ±0,00003 px selon la passe (#18607).
+ * Un demi-pixel sépare ce bruit d'un défaut — aucune cible trop petite ne l'est
+ * de moins.
+ */
+export const TOLERANCE_SOUS_PIXEL = 0.5;
+
+/**
+ * LE VERDICT D'UNE CIBLE — pur, sans DOM.
+ *
+ * `rendue` est la hauteur de la boîte RENDUE (ce que le doigt touche),
+ * `miseEnPage` celle de la boîte de MISE EN PAGE (`offsetHeight`, aveugle aux
+ * transformations). La seconde ne décide rien : elle ne sert qu'à NOMMER la
+ * cause quand la première est en défaut.
+ */
+export const classerCible = ({ nom, rendue, miseEnPage, plancher = TAP_FLOOR }) => {
+  if (rendue >= plancher - TOLERANCE_SOUS_PIXEL) return { nom, ok: true, rendue, miseEnPage, raison: 'atteinte' };
+  if (miseEnPage >= plancher) return { nom, ok: false, rendue, miseEnPage, raison: 'réduite par une transformation' };
+  return { nom, ok: false, rendue, miseEnPage, raison: 'trop courte' };
+};
+
+/**
+ * LES CIBLES D'UN SÉLECTEUR, MESURÉES AU REPOS.
+ *
+ * Rend un verdict par élément, dans l'ordre du document. Un sélecteur sans
+ * correspondance rend un tableau vide — c'est au gate de poser son plancher de
+ * comptage, comme il le fait déjà pour `reachAtRest` : **un relevé vide ne
+ * casse rien**, et c'est le silence, pas le filtre, qui a coûté #7040.
+ */
+export const ciblesAuRepos = async (page, selecteur, { plancher = TAP_FLOOR } = {}) => {
+  await auRepos(page);
+  const faits = await page.$$eval(selecteur, (els) =>
+    els.map((el) => ({
+      nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40),
+      rendue: el.getBoundingClientRect().height,
+      miseEnPage: el.offsetHeight,
+    })),
+  );
+  return faits.map((fait) => classerCible({ ...fait, plancher }));
+};
+
+/** Ce qu'un gate met dans son message : la hauteur rendue, et la cause si défaut. */
+export const resumeCibles = (cibles) =>
+  JSON.stringify(cibles.map((c) => (c.ok ? Math.round(c.rendue) : `${c.nom || '?'} : ${Math.round(c.rendue)} — ${c.raison}`)));

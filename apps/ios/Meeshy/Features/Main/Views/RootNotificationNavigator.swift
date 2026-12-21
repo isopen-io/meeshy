@@ -11,6 +11,12 @@ import MeeshyUI
 struct RootNotificationNavigator {
     let router: Router
     let conversationOpener: RootConversationOpener
+    /// « Tu as la charge ? » touchée dans la liste : la modale de réponse (ou « Cette demande n'existe plus »).
+    var openBatteryAsk: @MainActor (BatteryAsked) -> Void = { RootNotificationNavigator.openLiveBatteryAsk($0) }
+
+    static func openLiveBatteryAsk(_ ask: BatteryAsked) {
+        Task { await BatteryAskCenter.live.open(ask) }
+    }
 
     typealias NotificationNavContext = RootView.NotificationNavContext
 
@@ -110,7 +116,22 @@ struct RootNotificationNavigator {
         conversationOpener.navigateToConversationById(conversationId, highlightMessageId: ctx.messageId)
     }
 
+    /// Une demande de position (#24087) : la fiche du demandeur, où la feuille de partage s'ouvre sur la position exacte.
+    private func openPositionRequest(_ ctx: NotificationNavContext) -> Bool {
+        guard let requester = ctx.positionRequester else { return false }
+        SharedLocationRequestInbox.shared.note(requester)
+        router.presentProfileSheet(ProfileSheetUser(userId: requester, username: ctx.senderUsername ?? requester))
+        return true
+    }
+
+    private func openPersonNotification(_ ctx: NotificationNavContext) {
+        if let ask = ctx.batteryAsk { openBatteryAsk(ask) } else if let senderId = ctx.senderId {
+            router.presentProfileSheet(ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId))
+        }
+    }
+
     func navigateFromNotification(_ ctx: NotificationNavContext) {
+        if openPositionRequest(ctx) { return }
         switch ctx.type {
         case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,
@@ -121,11 +142,9 @@ struct RootNotificationNavigator {
 
         case .friendRequest, .contactRequest, .legacyFriendRequest,
              .friendAccepted, .contactAccepted, .legacyFriendAccepted,
-             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceUnreachable,
+             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
              .inactivityAlert, .legacyStatusUpdate:
-            if let senderId = ctx.senderId {
-                router.presentProfileSheet(ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId))
-            }
+            openPersonNotification(ctx)
 
         case .bloodProximity: if let personMap = ctx.personMap { router.presentPersonMap(personMap) } // Sa carte (#20540)
 

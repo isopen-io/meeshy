@@ -34,12 +34,24 @@ final class SettingsInterfaceFeatureTogglesSourceGuardTests: XCTestCase {
         try code("Features/Settings/Views/SettingsView.swift")
     }
 
-    // MARK: - La bêta a disparu
+    // MARK: - La bêta GLOBALE a disparu
 
-    func test_settings_hasNoBetaSectionLeft() throws {
+    /// #6482 a retiré la préférence UNIQUE « Activer les bêta », qui allumait
+    /// tout d'un coup. Le bloc « Bêta » du 2026-12-20 (#25116, D5) n'en était
+    /// pas le retour, et il est reparti avec sa seule rangée (#25301).
+    func test_settings_hasNoGlobalBetaPreferenceLeft() throws {
         let settings = try settingsCode()
-        for leftover in ["betaSection", "betaFeaturesList", "BetaFeaturesPreference", "settings.section.beta", "settings.beta."] {
-            XCTAssertFalse(settings.contains(leftover), "SettingsView contient encore « \(leftover) » — la section Bêta doit avoir disparu (#6482).")
+        for leftover in ["betaSection", "betaFeaturesList", "BetaFeaturesPreference", "beta_features_enabled"] {
+            XCTAssertFalse(settings.contains(leftover), "SettingsView contient encore « \(leftover) » — la préférence bêta globale doit avoir disparu (#6482).")
+        }
+    }
+
+    /// #25301 — un contrôle existe s'il a un effet : l'interrupteur des
+    /// gestes des messages n'en avait plus, sa rangée est partie.
+    func test_settings_carriesNoMessageGesturesToggle() throws {
+        let settings = try settingsCode()
+        for leftover in ["messageGestures", "MessageGestureBetaFlag", "settings.beta.message_gestures"] {
+            XCTAssertFalse(settings.contains(leftover), "SettingsView contient encore « \(leftover) » (#25301).")
         }
     }
 

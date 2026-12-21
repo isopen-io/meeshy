@@ -53,16 +53,16 @@ struct FocalMetaColumn: View, Equatable {
     /// Les deux gardes historiques sont portées ICI, pas laissées derrière :
     /// **jamais de drapeau en clair sur un message voilé** — révéler la langue d'origine d'un message
     ///   protégé fuiterait une information ;
-    /// - **un seul jeu de drapeaux par groupe, sur son DERNIER message**
-    /// (#3919).
+    /// - **un seul jeu de drapeaux par groupe, sur son DERNIER message
+    /// traduisible** (#3919, #24663).
     ///
     /// Les réactions, elles, restent **hors voile** (parité bulle historique) :
     /// un message protégé sur lequel on a réagi garde sa ligne.
     nonisolated static func mountsBottomLine(hasTranslation: Bool,
                                              isBlurred: Bool,
-                                             isLastInGroup: Bool,
+                                             carriesGroupFlags: Bool,
                                              hasReactions: Bool) -> Bool {
-        let showsFlags = hasTranslation && !isBlurred && isLastInGroup
+        let showsFlags = hasTranslation && !isBlurred && carriesGroupFlags
         return showsFlags || hasReactions
     }
 
@@ -90,6 +90,8 @@ struct FocalMetaColumn: View, Equatable {
     /// Relayés à `FocalMetaRow` : l'envoi d'une vue unique reste visible au repos (#16130).
     var pinsPendingDelivery: Bool = false
     var sendStartedAt: Date? = nil
+    /// Relayé à `FocalMetaRow` : le sablier hors ligne (cf. `BubbleFooter`).
+    var isOffline: Bool = false
 
     /// `==` MANUEL, pour la même raison que `FocalMetaRow` : `onShowReadStatus`
     /// est une closure, donc la synthèse automatique ne s'applique plus. Elle
@@ -107,6 +109,7 @@ struct FocalMetaColumn: View, Equatable {
             && lhs.hasEditHistory == rhs.hasEditHistory
             && lhs.pinsPendingDelivery == rhs.pinsPendingDelivery
             && lhs.sendStartedAt == rhs.sendStartedAt
+            && lhs.isOffline == rhs.isOffline
     }
 
     /// **Une largeur FIXE, jamais un minimum (#16672).** La grille d'une photo
@@ -138,7 +141,8 @@ struct FocalMetaColumn: View, Equatable {
             fillsWidth: false,
             pinsPendingDelivery: pinsPendingDelivery,
             sendStartedAt: sendStartedAt,
-            stacksDelivery: stacksDelivery
+            stacksDelivery: stacksDelivery,
+            isOffline: isOffline
         )
     }
 }

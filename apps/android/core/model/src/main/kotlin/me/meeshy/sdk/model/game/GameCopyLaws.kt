@@ -125,9 +125,11 @@ public object GameCopyLaws {
     public fun treasuryNext(missing: GameTextArg, tier: TreasuryTierKey): GameText =
         GameText.of(GameTextKey.TreasuryNext, missing, GameTextArg.Nested(treasuryName(tier)))
 
-    /** Avant le niveau 5 : où les missions s'ouvrent, et où l'on en est. */
-    public fun missionsLocked(level: Int): GameText =
-        GameText.of(GameTextKey.MissionsLocked, GameTextArg.Count(level))
+    /** Avant le niveau 5 : où le rêve s'ouvre. Le niveau du joueur se lit dans la pastille du seuil, juste dessous (#18179). */
+    public fun missionsLocked(): GameText = GameText.of(GameTextKey.MissionsLocked)
+
+    /** La porte du rêve, fermée, dit d'abord ce qu'il y a derrière (iOS `GameCopy.missionsLockedWhat`). */
+    public fun missionsLockedWhat(): GameText = GameText.of(GameTextKey.MissionsLockedWhat)
 
     /** « 624 étincelles jusqu'au niveau 4 ». */
     public fun levelToNext(remaining: Int, nextLevel: Int): GameText =

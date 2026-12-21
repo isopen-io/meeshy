@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Meeshy
 
 /// **Une seule feuille de stickers sert la conversation et la scène d'un post,
@@ -70,13 +71,34 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
                        "L'atelier du SDK ne monte plus de feuille : sa porte la demande à l'hôte.")
     }
 
+    /// **Une seule vue à plat** (#23116) : plus de seconde barre d'onglets dans la feuille, plus de puce
+    /// « Tous » qui ouvrait une feuille derrière les puces du panneau — l'onglet Stickers monte la même vue.
+    func test_laVueStickers_nAPlusDeSecondeBarreNiDeFeuilleTous() throws {
+        XCTAssertEqual(fichiers(contenant: "StickerSheetTabBar", sous: Self.racineSDK), [])
+        XCTAssertEqual(fichiers(contenant: "StickerSheetTabBar", sous: Self.racineApp), [])
+        XCTAssertEqual(fichiers(contenant: "ComposerStickerShelfPage(", sous: Self.racineApp), [])
+        let drawer = try source("ComposerDrawerPages.swift")
+        XCTAssertTrue(drawer.contains("MeeshyStickerSheet(destination: servedDestination"),
+                      "l'onglet Stickers du panneau monte la vue unique")
+        XCTAssertTrue(drawer.contains(".stickerFlatHostProvided(host)"),
+                      "la page remet à la vue l'hôte qu'on lui donne")
+        XCTAssertTrue(try source("ComposerAddPanelView.swift").contains("host: stickers?.host(accent:"),
+                      "les puces du panneau gouvernent la vue (#24574 : l'hôte se construit chez l'appelant)")
+    }
+
     /// **La moitié qui empêche de « réussir » en ne montant plus rien** : les
     /// deux destinations utilisent le composant.
     func test_laConversationEtLaScene_utilisentLeComposant() throws {
         XCTAssertTrue(try source("ConversationComposerLayers.swift").contains("MeeshyStickerSheet("),
                       "la conversation présente la feuille unique")
-        XCTAssertTrue(try source("MeeshyComposerHost+Pickers.swift").contains("MeeshyStickerSheet("),
-                      "la scène d'un post, d'un réel ou d'une story présente la feuille unique")
+        let scene = try source("MeeshyComposerHost+Pickers.swift")
+        XCTAssertTrue(scene.contains("ComposerAddPanelSheet(") && scene.contains("wiring: .scene(pose: { choisirDansLesStickers($0) }"),
+                      "la scène d'un post, d'un réel ou d'une story présente le panneau d'ajout en feuille (#22700), "
+                          + "dont l'onglet Stickers monte la feuille unique")
+        XCTAssertTrue(try source("ComposerAddPanelView.swift").contains("stickers: StickerSheetDestination(diesCut: false, posesSceneLinks: true)"),
+                      "la scène pose ses stickers nus, sans contour, et ses liens (#25072)")
+        XCTAssertTrue(try source("ComposerDrawerPages.swift").contains("MeeshyStickerSheet("),
+                      "l'onglet Stickers du panneau monte la feuille unique")
         XCTAssertTrue(try source("MeeshyComposerHost+Portals.swift").contains(".storyStickerSheetRequestProvided"),
                       "la porte « Stickers » de l'atelier demande la feuille au meuble")
     }
@@ -85,13 +107,19 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
 
     /// Tous les injecteurs et les deux détentes, posés UNE fois : chaque
     /// destination reçoit les mêmes onglets.
+    @MainActor
     func test_leComposant_porteTousLesInjecteursEtLesDeuxDetentes() throws {
         let feuille = try source("MeeshyStickerSheet.swift")
         for injecteur in [".storyPasteProvided()", ".storyStickerLibraryProvided()", ".stickerNearbyPlacesProvided()",
-                          ".stickerSheetDieCut(", ".meeStickersProvided", ".meeInstantsProvided",
-                          ".stickerPackShelfProvided(", ".storyLocationPickerProvided(",
-                          ".presentationDetents([.medium, .large])"] {
+                          ".stickerSheetDieCut(", ".meeStickersProvided", ".meeInstantsProvided", ".stickerVivantsProvided",
+                          ".stickerPackShelfProvided(", ".stickerCatalogueShelfProvided(", ".storyLocationPickerProvided(",
+                          ".stickerWeatherProvided(",
+                          ".modifier(StickerSheetDetents(detents: presentation.detents))"] {
             XCTAssertTrue(feuille.contains(injecteur), "sans `\(injecteur)`, une destination perd un onglet")
         }
+        // Présentée, elle a ses deux détentes ; posée dans le tiroir d'une
+        // barre (#22112), elle n'en impose aucune à la feuille hôte.
+        XCTAssertEqual(StickerSheetPresentation.sheet.detents, [.medium, .large])
+        XCTAssertNil(StickerSheetPresentation.embedded.detents)
     }
 }

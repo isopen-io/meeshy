@@ -49,7 +49,8 @@ struct ThreadView: View {
             MeeshyGlassButton(
                 systemImage: "xmark",
                 label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                size: .s36
+                size: .s36,
+                tone: .theme
             ) {
                 dismiss()
             }
@@ -243,9 +244,6 @@ struct ThreadView: View {
                 .accessibilityLabel(isSending
                     ? String(localized: "bubble.delivery.sending", defaultValue: "Envoi en cours", bundle: .main)
                     : String(localized: "composer.send.label", defaultValue: "Envoyer le message", bundle: .main))
-                .accessibilityHint(isSending
-                    ? Text("")
-                    : Text(String(localized: "composer.send.hint", defaultValue: "Envoie le texte saisi", bundle: .main)))
             }
             .padding(.horizontal, MeeshySpacing.lg)
         }

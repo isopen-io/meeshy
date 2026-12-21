@@ -2,6 +2,13 @@
 <resources>
     <string name="common_close">Chiudi</string>
     <string name="common_retry">Riprova</string>
+    <string name="location_ask_action">Dove sei?</string>
+    <string name="location_ask_failed">Richiesta non inviata, riprova</string>
+    <string name="location_ask_forbidden">Solo un amico può chiederlo</string>
+    <string name="location_ask_offline">Offline: riprova quando torna la rete</string>
+    <string name="location_ask_requested">Richiesta inviata</string>
+    <string name="location_ask_too_soon">Già chiesto meno di 30 minuti fa</string>
+    <string name="location_ask_unavailable">Richiesta non disponibile al momento</string>
     <string name="profile_action_accept_connection">Accetta la connessione</string>
     <string name="profile_action_block_user">Blocca questo utente</string>
     <string name="profile_action_call_audio">Chiamata vocale</string>
@@ -60,11 +67,14 @@
     <string name="profile_report_quick_reason_violence">Violenza</string>
     <string name="profile_save">Salva</string>
     <string name="profile_save_error">Errore durante il salvataggio</string>
+    <string name="profile_saved_content_bookmarks">Post salvati</string>
+    <string name="profile_saved_content_starred">Messaggi preferiti</string>
     <string name="profile_section_actions">Azioni</string>
     <string name="profile_section_contact">CONTATTO</string>
     <string name="profile_section_identity">IDENTITÀ</string>
     <string name="profile_section_member_since">MEMBRO DAL</string>
     <string name="profile_section_requests">RICHIESTE</string>
+    <string name="profile_section_saved_content">I MIEI CONTENUTI</string>
     <string name="profile_section_stats">STATISTICHE</string>
     <string name="profile_share_send">Condividi</string>
     <string name="profile_stat_conversations">Conversazioni</string>
@@ -88,7 +98,7 @@
     <string name="profile_username">Nome utente</string>
     <string name="profile_verified">Verificato</string>
     <string name="profile_view_posts">Post</string>
-    <string name="profile_where_hero_last_known">Ultima posizione</string>
+    <string name="profile_where_hero_last_known">ultima posizione nota</string>
     <string name="profile_where_own_title">La mia posizione</string>
     <string name="profile_where_stamp_at">alle %1$s</string>
     <string name="profile_where_stamp_just_now">proprio ora</string>

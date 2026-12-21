@@ -48,10 +48,12 @@ export function FriendGlass({
   banner,
   className,
   style,
+  rowRef,
   children,
   ...rest
 }: {
   readonly as?: 'li' | 'div';
+  readonly rowRef?: ((element: HTMLElement | null) => void) | undefined;
   readonly accent: string;
   readonly banner?: FriendBannerSource | undefined;
   readonly className?: string;
@@ -61,7 +63,7 @@ export function FriendGlass({
 }) {
   const vars = { '--friend-accent': accent, ...(banner === undefined ? {} : { '--friend-banner-h': `${banner.height}px` }) } as CSSProperties;
   return (
-    <Tag {...rest} data-friend-glass="" className={className === undefined ? 'friend-glass' : `friend-glass ${className}`} style={{ ...vars, ...style }}>
+    <Tag {...rest} ref={rowRef} data-friend-glass="" className={className === undefined ? 'friend-glass' : `friend-glass ${className}`} style={{ ...vars, ...style }}>
       <span aria-hidden="true" className="friend-glass__backdrop" />
       {banner === undefined ? null : <FriendBanner banner={banner} accent={accent} />}
       {/* Le verre du kit (ton `theme`, teinte `card` : la matière de `.glass .glass-card`), jamais imbriqué —

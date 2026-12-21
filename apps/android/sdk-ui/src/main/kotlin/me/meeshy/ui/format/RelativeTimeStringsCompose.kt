@@ -11,11 +11,12 @@ import me.meeshy.ui.R
  */
 @Composable
 fun rememberRelativeTimeStrings(): RelativeTimeStrings = RelativeTimeStrings(
-    now = stringResource(R.string.time_relative_now),
     secondsAgo = stringResource(R.string.time_relative_seconds),
     minutesAgo = stringResource(R.string.time_relative_minutes),
     hoursAgo = stringResource(R.string.time_relative_hours),
     daysAgo = stringResource(R.string.time_relative_days),
     weeksAgo = stringResource(R.string.time_relative_weeks),
     monthsAgo = stringResource(R.string.time_relative_months),
+    yearAgo = stringResource(R.string.time_relative_year),
+    yearsAgo = stringResource(R.string.time_relative_years),
 )

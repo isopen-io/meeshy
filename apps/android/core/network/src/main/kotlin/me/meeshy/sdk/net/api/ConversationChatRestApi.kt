@@ -109,7 +109,14 @@ interface ConversationChatRestApi {
         @Body body: ContentCaptureRequest,
     ): ApiResponse<ContentCaptureResult>
 
-    /** Lève le bannissement d'un membre. */
+    /**
+     * Les bannis de la conversation (#23697), modérateur et au-dessus, le plus récent d'abord. Lu en [JsonElement] et
+     * décodé ligne par ligne par `BannedParticipants.decode` : une ligne illisible tombe seule.
+     */
+    @GET(ApiRoutesConversations.BY_ID_PARTICIPANTS_BANNED)
+    suspend fun bannedParticipants(@Path("id") conversationId: String): ApiResponse<JsonElement>
+
+    /** Lève le bannissement d'un membre ; la clé est la ligne de participant ou le compte. Issue : `ParticipantUnbanOutcome.decode`. */
     @PATCH(ApiRoutesConversations.BY_ID_PARTICIPANTS_BY_USER_ID_UNBAN)
     suspend fun unban(
         @Path("id") conversationId: String,

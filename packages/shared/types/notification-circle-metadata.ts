@@ -38,7 +38,14 @@ export interface RelationAcquaintanceNotificationMetadata extends BaseNotificati
 export interface DeviceBatteryNotificationMetadata extends BaseNotificationMetadata {
   readonly action: 'view_profile';
   readonly userId: string;
-  readonly batteryKind: 'critical' | 'probably-off' | 'back-on' | 'charging' | 'recharged';
+  readonly batteryKind: 'critical' | 'probably-off' | 'back-on' | 'charging' | 'recharged' | 'ask' | 'answer';
+  /** « Tu as la charge ? » (`batteryKind: 'ask'`) : la demande à laquelle répondre (Oui / Non). */
+  readonly askId?: string;
+  /** `ask` : le niveau du DEMANDEUR, posé sur son avatar dans la modale. `answer` : celui du destinataire. */
+  readonly level?: number;
+  readonly charging?: boolean;
+  /** `answer` : ce que le destinataire a répondu. */
+  readonly answer?: 'yes' | 'no';
 }
 
 /**
@@ -92,6 +99,31 @@ export interface LocationShareRequestedNotificationMetadata extends BaseNotifica
   readonly action: 'view_profile';
   readonly userId: string;
   readonly requestKind: 'extend' | 'reask';
+}
+
+/**
+ * Metadata pour location_ask et location_ask_answered (#23174). `userId` est l'AUTRE personne (le
+ * demandeur, ou celui qui a répondu) ; `askId` est la cible des actions Oui / Non. Aucune coordonnée.
+ */
+export interface LocationAskNotificationMetadata extends BaseNotificationMetadata {
+  readonly action: 'view_profile';
+  readonly userId: string;
+  readonly askId?: string;
+  readonly answer?: 'yes' | 'no';
+}
+
+/**
+ * Metadata pour wellbeing_ask, wellbeing_answered, call_ask, call_ask_answered (#25268).
+ * `userId` est l'AUTRE personne : le toucher ouvre sa carte, « Appeler » l'appelle. `askId` sert
+ * aux actions de la notification de demande ; `via: 'bring'` dit qu'un Bring arrêté a répondu.
+ */
+export interface RelationCheckNotificationMetadata extends BaseNotificationMetadata {
+  readonly action: 'view_profile';
+  readonly userId: string;
+  readonly kind: 'wellbeing' | 'call';
+  readonly askId?: string;
+  readonly answer?: 'fine' | 'available' | 'not-now';
+  readonly via?: 'ask' | 'bring';
 }
 
 /**

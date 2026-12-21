@@ -1,13 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +55,12 @@ import me.meeshy.sdk.model.MessageSentimentTier
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.motion.staggeredAppear
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -97,14 +97,13 @@ internal fun MessageHistorySheet(
         if (revisions == null) return@Column
         MessageDetailBanner(
             icon = MeeshyIcons.History,
-            title = stringResource(if (history.isEmpty) R.string.message_detail_edits_none_title else R.string.message_detail_edits_history_title),
-            detail = if (history.isEmpty) {
-                ""
+            title = if (history.isEmpty) {
+                stringResource(R.string.message_detail_edits_none_title)
             } else {
                 stringResource(if (count == 1) R.string.message_detail_edits_previous_one else R.string.message_detail_edits_previous_other, count)
             },
+            detail = "",
             accent = accentColor,
-            count = count.takeIf { it > 0 }?.toString(),
         )
         if (history.isEmpty) return@Column
         LazyColumn(
@@ -123,7 +122,7 @@ internal fun MessageHistorySheet(
                     timestamp = hourMinute(row.timestampMillis),
                     accent = accentColor,
                     isCurrent = isCurrent,
-                    modifier = Modifier.animateItem().staggeredAppear(index),
+                    modifier = Modifier.animateItem().staggeredAppear(index.coerceAtMost(STAGGER_CAP)),
                 )
             }
         }
@@ -177,6 +176,7 @@ internal fun MessageSentimentSheet(bubble: BubbleContent, accentColor: Color, mo
     val gauge = remember(bubble.text) { MessageSentimentGauge.of(bubble.text) }
     val haptics = rememberMeeshyHaptics()
     LaunchedEffect(bubble.messageId) { haptics.light() }
+    val reduce = LocalReduceMotion.current
     val label = stringResource(gauge.tier.labelRes())
     val a11yValue = stringResource(R.string.message_detail_sentiment_a11y_value, label, gauge.score)
     val a11yLabel = stringResource(R.string.message_detail_sentiment_a11y_label)
@@ -199,8 +199,7 @@ internal fun MessageSentimentSheet(bubble: BubbleContent, accentColor: Color, mo
         AnimatedContent(
             targetState = gauge.tier,
             transitionSpec = {
-                (fadeIn() + scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), initialScale = 0.6f)) togetherWith
-                    (fadeOut() + scaleOut(targetScale = 0.6f))
+                meeshyPopIn(reduce, SENTIMENT_EMOJI_POP_SCALE) togetherWith meeshyPopOut(reduce, SENTIMENT_EMOJI_POP_SCALE)
             },
             label = "sentiment-emoji",
             modifier = Modifier.clearAndSetSemantics { },
@@ -218,7 +217,8 @@ internal fun MessageSentimentSheet(bubble: BubbleContent, accentColor: Color, mo
 
 @Composable
 private fun SentimentGaugeBar(position: Float, modifier: Modifier = Modifier) {
-    val animated by animateFloatAsState(position, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow), label = "sentiment-cursor")
+    val reduce = LocalReduceMotion.current
+    val animated by animateFloatAsState(position, meeshySpec(reduce, MeeshyMotion.springDefault()), label = "sentiment-cursor")
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val knob = 18.dp
@@ -237,3 +237,5 @@ private fun SentimentGaugeBar(position: Float, modifier: Modifier = Modifier) {
         )
     }
 }
+
+private const val SENTIMENT_EMOJI_POP_SCALE = 0.6f

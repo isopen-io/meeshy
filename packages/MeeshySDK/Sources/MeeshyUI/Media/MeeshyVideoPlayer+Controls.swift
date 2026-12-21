@@ -159,7 +159,6 @@ internal struct _InlineOverlayControls: View {
         case .expand:
             Button {
                 onExpand?()
-                HapticFeedback.light()
             } label: {
                 topBarGlyph("arrow.up.left.and.arrow.down.right")
             }
@@ -171,7 +170,6 @@ internal struct _InlineOverlayControls: View {
                 } else {
                     manager.startPip()
                 }
-                HapticFeedback.light()
             } label: {
                 topBarGlyph(manager.isPipActive ? "pip.exit" : "pip.enter")
             }
@@ -185,7 +183,6 @@ internal struct _InlineOverlayControls: View {
         case .speed:
             Button {
                 manager.cycleSpeed()
-                HapticFeedback.light()
             } label: {
                 Text(manager.playbackSpeed.label)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .monospaced))
@@ -199,7 +196,6 @@ internal struct _InlineOverlayControls: View {
             // `VideoTransportControls` — un seul jeu d'icônes, aucune clé neuve.
             Button {
                 manager.isMuted.toggle()
-                HapticFeedback.light()
             } label: {
                 topBarGlyph(manager.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }
@@ -245,7 +241,6 @@ internal struct _InlineOverlayControls: View {
     private func skipButton(systemName: String, seconds: Double) -> some View {
         Button {
             manager.skip(seconds: seconds)
-            HapticFeedback.light()
         } label: {
             Image(systemName: systemName)
                 .font(.system(size: MeeshyIconSize.lg, weight: .semibold))
@@ -260,7 +255,6 @@ internal struct _InlineOverlayControls: View {
     private var playPauseButton: some View {
         Button {
             manager.togglePlayPause()
-            HapticFeedback.light()
         } label: {
             playPauseIcon
                 .frame(width: 54, height: 54)

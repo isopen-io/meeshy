@@ -153,28 +153,32 @@ describe('emitMentionCreated — la porte des destinataires NOMMÉS', () => {
   });
 
   /**
-   * Portée `directory` (`public`, `global`, `broadcast`) : la validation à
-   * l'envoi accepte « tout compte existant », sans aucun filtre
-   * d'appartenance (#7852). Un nommé sans participation n'est donc pas un
-   * intrus — et l'exclure rendrait la mention entièrement inerte, la
-   * notification l'excluant déjà (#20100 bis). C'est une question de produit,
-   * laissée ouverte, et ce témoin gèle le régime d'avant le lot.
+   * #24377, décision porteur du 2026-12-18 (« ni le texte ni l'alerte ») : un
+   * salon de communauté OUVERTE accepte la mention d'un étranger, mais aucune
+   * conversation ne se lit sans y participer (`verdictAccesConversation`, tous
+   * types). Rien ne part donc vers un nommé sans participation vivante — le
+   * régime « annuaire » qui le servait en conversation publique est clos. Le
+   * verdict ne dépend que des participations, jamais du type : les trois cas
+   * partagent le même double.
    */
-  it('sert encore un nommé qui n’a AUCUNE participation vivante — portée annuaire, régime inchangé', async () => {
-    const { io, sent } = collectingIo();
-    const prisma = prismaWith([]);
+  it.each(['un salon de communauté ouverte', 'une conversation publique', 'la conversation globale'])(
+    'ne porte RIEN vers un nommé sans participation vivante — %s compris',
+    async () => {
+      const { io, sent } = collectingIo();
+      const prisma = prismaWith([{ id: 'p-carol', userId: 'u-carol' }]);
 
-    await emitMentionCreated({
-      ...baseParams,
-      io,
-      prisma,
-      now: NOW,
-      newlyMentionedUserIds: ['u-outsider'],
-      readership: { kind: 'room' },
-    });
+      await emitMentionCreated({
+        ...baseParams,
+        io,
+        prisma,
+        now: NOW,
+        newlyMentionedUserIds: ['u-outsider', 'u-carol'],
+        readership: { kind: 'room' },
+      });
 
-    expect(sent.map((entry) => entry.payload.mentionedUserId)).toEqual(['u-outsider']);
-  });
+      expect(sent.map((entry) => entry.payload.mentionedUserId)).toEqual(['u-carol']);
+    },
+  );
 
   it('se tait entièrement quand la lecture des participations tombe', async () => {
     const { io, sent } = collectingIo();

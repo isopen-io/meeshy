@@ -56,6 +56,16 @@
     <string name="mini_player_next">Suivant</string>
     <string name="push_action_comment">Commenter</string>
     <string name="push_action_comment_hint">Commenter…</string>
+    <string name="relation_check_answer_available">Oui, dispo</string>
+    <string name="relation_check_answer_call_back">Appeler</string>
+    <string name="relation_check_answer_fine">Je vais bien</string>
+    <string name="relation_check_answer_not_now">Pas maintenant</string>
+    <string name="relation_check_failed">Demande non envoyée, réessaie</string>
+    <string name="relation_check_forbidden">Demande impossible avec cette personne</string>
+    <string name="relation_check_offline">Hors ligne : réessaie au retour du réseau</string>
+    <string name="relation_check_requested">Demande envoyée</string>
+    <string name="relation_check_too_soon">Déjà demandé il y a moins de 10 minutes</string>
+    <string name="relation_check_unavailable">Demande indisponible pour le moment</string>
     <string name="root_pending_changes">Modifications en attente</string>
     <string name="root_sync_on_reconnect">Synchronisation au retour en ligne</string>
     <string name="route_title_affiliate">Parrainage</string>

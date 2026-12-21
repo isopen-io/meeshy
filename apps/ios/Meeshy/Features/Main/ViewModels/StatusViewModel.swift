@@ -40,6 +40,8 @@ class StatusViewModel: ObservableObject {
     private let authManager: AuthManaging
     private let offlineQueue: OfflineQueueing
     private let postService: PostServiceProviding
+    /// La ville d'où part un mood (spec « ville des publications » § 1) — la même règle que les posts.
+    private let originLocator: PublicationOriginLocating
     /// `@Sendable` depuis le lot 7.5 : ce prédicat est TRANSMIS à
     /// `RepostPublisher`, un écrivain `nonisolated` qui doit pouvoir le lire
     /// hors du main actor. Les quatre sites qui l'injectent passent des
@@ -76,8 +78,10 @@ class StatusViewModel: ObservableObject {
         offlineQueue: OfflineQueueing = OfflineQueue.shared,
         postService: PostServiceProviding = PostService.shared,
         isOffline: @escaping @Sendable () -> Bool = { NetworkMonitor.shared.isOffline },
-        moodImpressions: ReachImpressionRecording? = nil
+        moodImpressions: ReachImpressionRecording? = nil,
+        originLocator: PublicationOriginLocating? = nil
     ) {
+        self.originLocator = originLocator ?? PublicationOriginLocator.live
         if let moodImpressions {
             self.impressions = moodImpressions
         } else {
@@ -121,7 +125,8 @@ class StatusViewModel: ObservableObject {
         error = nil
 
         let cacheKey = "statuses_\(mode)"
-        let cached = await CacheCoordinator.shared.statuses.load(for: cacheKey)
+        let store = await CacheCoordinator.shared.statuses
+        let cached = await store.load(for: cacheKey)
 
         switch cached {
         case .fresh(let data, _):
@@ -137,12 +142,25 @@ class StatusViewModel: ObservableObject {
             }
             return
 
-        case .expired, .empty:
+        case .expired:
+            await paintKeptStatuses(from: store, cacheKey: cacheKey)
+            isLoading = statuses.isEmpty
+
+        case .empty:
             isLoading = statuses.isEmpty
         }
 
         await fetchStatusesFromNetwork(cacheKey: cacheKey)
         isLoading = false
+    }
+
+    /// Un cache expiré se peint encore pendant sa revalidation (#24850) : une humeur éteinte reste filtrée par
+    /// `statusForUser`, et une humeur vivante ne disparaît plus des avatars au démarrage à froid ni hors ligne.
+    private func paintKeptStatuses(from store: GRDBCacheStore<String, StatusEntry>, cacheKey: String) async {
+        guard statuses.isEmpty, let kept = await store.loadIgnoringExpiry(for: cacheKey) else { return }
+        statuses = kept.items
+        guard mode == .friends, let mine = statuses.first else { return }
+        myStatus = (mine.expiresAt ?? .distantFuture) > Date() ? mine : nil
     }
 
     private func fetchStatusesFromNetwork(cacheKey: String) async {
@@ -262,7 +280,7 @@ class StatusViewModel: ObservableObject {
                 audioUrl: audioUrl,
                 visibilityUserIds: visibilityUserIds,
                 mentions: (mentions?.isEmpty ?? true) ? nil : mentions,
-                repostOfId: repostOfId
+                repostOfId: repostOfId, originPosition: originLocator.cachedOrigin()
             )
             do {
                 try await offlineQueue.enqueue(.createPost, payload: payload, conversationId: nil)
@@ -274,7 +292,7 @@ class StatusViewModel: ObservableObject {
         }
 
         do {
-            let post = try await statusService.create(moodEmoji: emoji, content: content, originalLanguage: DefaultComposerLanguage.resolve(), visibility: visibility, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, repostOfId: repostOfId, mentions: mentions)
+            let post = try await statusService.create(moodEmoji: emoji, content: content, originalLanguage: DefaultComposerLanguage.resolve(), visibility: visibility, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, repostOfId: repostOfId, mentions: mentions, originPosition: await originLocator.origin())
 
             if let entry = post.toStatusEntry() {
                 myStatus = entry

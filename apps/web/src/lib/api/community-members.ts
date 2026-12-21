@@ -13,8 +13,8 @@ import type { ApiResult } from './http';
  * / `updateMemberRole` / `removeMember` (iOS) et `CommunityMembersScreen`.
  *
  * - `GET communities.byIdMembers?offset=&limit=` — actifs seulement, par ordre
- *   d'arrivée ; 403 pour une communauté privée dont le lecteur n'est pas
- *   membre (`services/gateway/src/routes/communities/members.ts`).
+ *   d'arrivée ; 404 pour une communauté privée dont le lecteur n'est pas
+ *   membre, comme pour une absente (#21978) (`services/gateway/src/routes/communities/members.ts`).
  * - `PATCH …/members/:memberId/role` — `memberId` est l'identifiant de LIGNE.
  * - `DELETE …/members/:memberId` — `memberId` est l'identifiant d'UTILISATEUR.
  *   Les deux adresses ne nomment pas la même chose : c'est la passerelle qui le
@@ -154,13 +154,18 @@ export function communityMembersQueryOptions(deps: CommunitiesDeps, communityId:
   };
 }
 
-export type CommunityMemberSection = { readonly role: CommunityMemberRole; readonly members: readonly CommunityMember[] };
+export type CommunityMemberSectionRole = CommunityMemberRole | 'creator';
 
-/** Miroir `CommunityMemberSection.sections(from:)` : par rôle, du plus haut au plus bas, sections vides tues. */
-export function memberSectionsOf(members: readonly CommunityMember[]): readonly CommunityMemberSection[] {
-  return MEMBER_ROLES.map((role) => ({ role, members: members.filter((member) => member.role === role) })).filter(
-    (section) => section.members.length > 0,
-  );
+export type CommunityMemberSection = { readonly role: CommunityMemberSectionRole; readonly members: readonly CommunityMember[] };
+
+/** Miroir `CommunityMemberSection.sections(from:)` : le créateur d'abord, dans sa section, puis par rôle du plus haut au plus bas, sections vides tues. */
+export function memberSectionsOf(members: readonly CommunityMember[], createdBy: string | null): readonly CommunityMemberSection[] {
+  const isCreator = (member: CommunityMember) => createdBy !== null && member.userId === createdBy;
+  const others = members.filter((member) => !isCreator(member));
+  return [
+    { role: 'creator' as const, members: members.filter(isCreator) },
+    ...MEMBER_ROLES.map((role) => ({ role, members: others.filter((member) => member.role === role) })),
+  ].filter((section) => section.members.length > 0);
 }
 
 export type MemberGestures = { readonly roles: readonly CommunityMemberRole[]; readonly canRemove: boolean };

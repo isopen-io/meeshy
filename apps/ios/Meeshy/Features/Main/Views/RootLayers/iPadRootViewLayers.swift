@@ -188,6 +188,7 @@ struct iPadSheetsLayer: ViewModifier {
                         }
                     }, dependencies: .live
                 )
+                .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
             }
             .sheet(isPresented: $showSharePicker) {
                 if let shared = router.pendingShareContent {
@@ -282,7 +283,7 @@ struct iPadCoversAndChromeLayer: ViewModifier {
             )
             .shareComposeCover(
                 consumer: ShareComposeHandoffConsumer.shared,
-                storyViewModel: storyViewModel
+                storyViewModel: storyViewModel, router: router
             )
             .fullScreenCover(item: $reelsPresenter.launch) { launch in
                 reelsPage(launch)

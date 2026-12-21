@@ -36,7 +36,7 @@ function deps(over: { io?: unknown } = {}) {
       getLatestMessageSummary: jest.fn<any>().mockResolvedValue({ lastMessageId: 'm1' }),
       measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 0, complete: true }),
     },
-    privacyPreferencesService: { shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false) },
+    privacyPreferencesService: { readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false) },
   } as any;
 }
 

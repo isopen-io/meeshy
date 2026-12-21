@@ -18,7 +18,6 @@ extension FeedPostCard {
     var commentsPreview: some View {
         Button {
             showCommentsSheet = true
-            HapticFeedback.light()
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 // Divider
@@ -100,13 +99,9 @@ extension FeedPostCard {
                     moodEmoji: commentMood?.emoji,
                     presenceState: PresenceManager.shared.knownPresenceState(for: comment.authorId),
                     ring: comment.authorRing,
+                    personId: comment.authorId,
                     onViewProfile: { selectedProfileUser = .from(feedComment: comment) },
-                    onMoodTap: commentMood?.tapHandler,
-                    contextMenuItems: [
-                        AvatarContextMenuItem(label: String(localized: "feed.post.view_profile", defaultValue: "Voir le profil", bundle: .main), icon: "person.fill") {
-                            selectedProfileUser = .from(feedComment: comment)
-                        }
-                    ]
+                    onMoodTap: commentMood?.tapHandler
                 ) }
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
@@ -161,7 +156,7 @@ extension FeedPostCard {
                         // du feed avec les MÊMES building blocks que la sheet. L'audio est
                         // ainsi lisible/arrêtable directement (le player porte son propre
                         // bouton, qui capte le tap sans ouvrir la sheet).
-                        if let media = comment.media.first {
+                        CommentStickerSlot(comment: comment, side: CommentStickerArtwork.previewSide, firstMediaOnly: true) { media in
                             CommentMediaView(
                                 media: media,
                                 accentColor: accentColor,
@@ -216,10 +211,10 @@ extension FeedPostCard {
 
                         Spacer()
 
-                        // Timestamp
                         Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
                             .font(.caption2)
                             .foregroundStyle(theme.textMuted)
+                            .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp))
                     }
                     .padding(.top, MeeshySpacing.xxs)
                 }

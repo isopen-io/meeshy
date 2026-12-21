@@ -1,6 +1,6 @@
 {
   "name": "@meeshy/agent",
-  "version": "1.0.78",
+  "version": "1.0.86",
   "description": "Autonomous conversation agent service for Meeshy",
   "private": true,
   "main": "dist/src/server.js",
@@ -38,7 +38,7 @@
     "@types/node": "^20.19.43",
     "jest": "^30.3.0",
     "prisma": "^6.19.3",
-    "ts-jest": "^29.4.9",
+    "ts-jest": "^29.4.15",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   }

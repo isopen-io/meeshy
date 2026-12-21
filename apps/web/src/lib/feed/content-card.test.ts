@@ -5,7 +5,7 @@ import { attachmentSrc } from '@/lib/api/media-url';
 
 import { publicationVisualSeed } from '@meeshy/shared/utils/publication-visual-seed';
 
-import { CONTENT_CARD_MEDIA_MAX_HEIGHT, CONTENT_CARD_PORTRAIT_MAX_HEIGHT, contentCardModelOf } from './content-card';
+import { CONTENT_CARD_MEDIA_MAX_HEIGHT, CONTENT_CARD_PORTRAIT_MAX_HEIGHT, contentCardModelOf, seesContentViews } from './content-card';
 
 /**
  * **CE QUE LA CARTE D'UN CONTENU MONTRE (#19334, parapluie #19331)** — la
@@ -117,6 +117,11 @@ describe('contentCardModelOf — le bloc média', () => {
     expect(portrait).toMatchObject({ aspectRatio: 9 / 16, maxHeight: CONTENT_CARD_PORTRAIT_MAX_HEIGHT });
   });
 
+  test('la carte s’allonge : un 4:5 entier à 280 de large, un 2:3 pour le portrait (#22421)', () => {
+    expect(CONTENT_CARD_MEDIA_MAX_HEIGHT).toBe(350);
+    expect(CONTENT_CARD_PORTRAIT_MAX_HEIGHT).toBe(420);
+  });
+
   test('sans média visuel (un vocal seul), aucun bloc média', () => {
     expect(contentCardModelOf(post({ media: [media({ mimeType: 'audio/mp4', thumbnailUrl: null })] }), params).media).toBeUndefined();
     expect(contentCardModelOf(post(), params).media).toBeUndefined();
@@ -195,5 +200,31 @@ describe('contentCardModelOf — une republication nue montre l’original', () 
     const quoted = contentCardModelOf({ ...repost, content: 'Regardez ça' }, params);
     expect(quoted.author.name).toBe('Amani Diallo');
     expect(quoted.text?.full).toBe('Regardez ça');
+  });
+});
+
+/**
+ * **LES VUES NE SE MONTRENT QU'À L'AUTEUR** (#24747, directive porteur du
+ * 2026-12-19) — la carte d'une story, d'un post ou d'un réel partagé ne
+ * montre son nombre de vues que si le lecteur en est l'auteur. Les autres
+ * compteurs restent.
+ */
+describe('seesContentViews — l’auteur seul lit le nombre de vues', () => {
+  test('le lecteur auteur le lit', () => {
+    expect(seesContentViews({ ownerId: 'u-amani' }, 'u-amani')).toBe(true);
+  });
+
+  test('un autre lecteur ne le lit pas', () => {
+    expect(seesContentViews({ ownerId: 'u-amani' }, 'u-kofi')).toBe(false);
+  });
+
+  test('un visiteur sans compte ne le lit pas', () => {
+    expect(seesContentViews({ ownerId: 'u-amani' }, null)).toBe(false);
+    expect(seesContentViews({ ownerId: 'u-amani' }, undefined)).toBe(false);
+  });
+
+  test('un auteur inconnu ne se devine pas : personne ne le lit — pas même un lecteur sans identité', () => {
+    expect(seesContentViews({}, 'u-amani')).toBe(false);
+    expect(seesContentViews({ ownerId: '' }, '')).toBe(false);
   });
 });

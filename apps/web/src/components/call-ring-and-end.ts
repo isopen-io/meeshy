@@ -5,5 +5,5 @@
  * quittent `call_overlay` ensemble, et partagent leur bouton rond sans qu'il
  * devienne un chunk de plus.
  */
-export { CallIncomingAnswer } from './call-incoming-answer';
+export { CallIncomingAnswer, CallIncomingNote } from './call-incoming-answer';
 export { CallEndedControls } from './call-ended-controls';

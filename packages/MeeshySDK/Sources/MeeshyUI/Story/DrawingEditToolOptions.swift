@@ -82,7 +82,6 @@ struct DrawingEditToolOptions: View {
                     if selectedStroke == nil {
                         viewModel.enterImmersiveDrawing()
                     }
-                    HapticFeedback.light()
                 } label: {
                     Image(systemName: Self.symbol(for: t))
                         .font(.system(size: 15, weight: .semibold))
@@ -110,7 +109,6 @@ struct DrawingEditToolOptions: View {
                     let isSel = currentColorHex.caseInsensitiveCompare(hex) == .orderedSame
                     Button {
                         applyColor(hex)
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 32)
                     }
@@ -157,7 +155,6 @@ struct DrawingEditToolOptions: View {
         let isSel = currentSmoothing == value
         return Button {
             applySmoothing(value)
-            HapticFeedback.light()
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .semibold))

@@ -137,7 +137,6 @@ struct iPadRightPanel: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        HapticFeedback.light()
                         onPop()
                     } label: {
                         Image(systemName: "chevron.backward")
@@ -267,8 +266,8 @@ struct iPadPanelDestination: View {
         case .progressionSection(let section):
             ProgressionSectionPage(section: section)
                 .navigationBarHidden(true)
-        case .progressionRules(let rule, let section):
-            GameRulesPage(focusedRule: rule, focusedSection: section)
+        case .progressionRules(let rule, let section, let concept):
+            GameRulesPage(focusedRule: rule, focusedSection: section, focusedConcept: concept)
                 .navigationBarHidden(true)
         case .progressionNotebook:
             GameNotebookPage()
@@ -285,7 +284,7 @@ struct iPadPanelDestination: View {
             DataExportView()
                                 .navigationBarHidden(true)
         case .postDetail(let postId, let initialPost, let showComments, let commentId, let parentCommentId):
-            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId)
+            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId).id(PostDetailSheetTarget(route)?.id)
         case .hashtagResults(let tag):
             HashtagResultsView(tag: tag)
         case .bookmarks:

@@ -1,17 +1,12 @@
 package me.meeshy.app.settings
 
 import me.meeshy.ui.icons.MeeshyIcons
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import me.meeshy.feature.settings.R
 import me.meeshy.sdk.model.settings.SettingsHubRow
 import me.meeshy.sdk.model.settings.SettingsHubRowId
-import me.meeshy.ui.component.settings.SettingsRow
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshyTheme
 
 /** Aide (iOS `helpSection`) : le centre d'aide. */
 @Composable
@@ -26,11 +21,10 @@ internal fun SettingsHelpSection(rows: List<SettingsHubRow>, onOpenSupport: () -
     }
 }
 
-/** À propos (iOS `aboutSection`) : liens légaux, diagnostics, puis la vraie version et son build. */
+/** À propos (iOS bloc `.about`, en annexe) : l'écran À propos (qui porte la version), les liens légaux, les diagnostics. */
 @Composable
 internal fun SettingsAboutSection(
     rows: List<SettingsHubRow>,
-    appVersion: String,
     onOpenAbout: () -> Unit,
     onOpenTerms: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
@@ -46,20 +40,6 @@ internal fun SettingsAboutSection(
                 SettingsHubRowId.PRIVACY_POLICY -> SettingsChevronRow(MeeshyIcons.PrivacyTip, stringResource(R.string.settings_privacy_policy), tint, onOpenPrivacyPolicy)
                 SettingsHubRowId.LICENSES -> SettingsChevronRow(MeeshyIcons.VerifiedFilled, stringResource(R.string.settings_open_source_licenses), tint, onOpenLicenses)
                 SettingsHubRowId.DIAGNOSTICS -> SettingsChevronRow(MeeshyIcons.BugReport, stringResource(R.string.settings_diagnostics), tint, onOpenDiagnostics)
-                SettingsHubRowId.VERSION -> SettingsRow(
-                    icon = MeeshyIcons.Sparkles,
-                    title = stringResource(R.string.settings_version_label),
-                    color = MeeshyPalette.Warning,
-                    value = appVersion,
-                    trailing = {
-                        Text(
-                            text = appVersion,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MeeshyTheme.tokens.textSecondary,
-                        )
-                    },
-                )
                 else -> Unit
             }
         }

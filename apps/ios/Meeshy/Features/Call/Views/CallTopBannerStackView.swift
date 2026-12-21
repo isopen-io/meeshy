@@ -24,7 +24,20 @@ struct CallTopBannerStackView<LiveFrameStatus: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// #24194 — la question d'accord et les avis d'enregistrement passent par la plaque de la barre du bas.
     var body: some View {
+        stack.modifier(CallRecordingPlaqueBridge(
+            consent: CallRecordingPlaques.consent(phase: recording.phase, kind: recording.kind, requesterName: recording.phase.requesterName(resolvedBy: participantName)),
+            waiting: CallRecordingPlaques.waiting(phase: recording.phase),
+            notice: recording.notice,
+            controls: CallControlsController.shared,
+            onAnswer: { _ = recording.answer(accepted: $0) },
+            onNoticeShown: recording.dismissNotice,
+            onCancel: { _ = recording.stop() }
+        ))
+    }
+
+    private var stack: some View {
         GeometryReader { geo in
             let span = CallTopBannerStack.span(window: geo.size, safeHorizontal: safeHorizontal, selfTile: selfTile)
             VStack(spacing: MeeshySpacing.sm) {
@@ -34,7 +47,7 @@ struct CallTopBannerStackView<LiveFrameStatus: View>: View {
                 }
             }
             .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: CallTopBannerStack.ordered(present))
-            .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: CallRecordingBannerStage.of(phase: recording.phase, notice: recording.notice))
+            .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: CallRecordingBannerStage.of(phase: recording.phase))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: captureJournal.alert)
             .frame(maxWidth: span.stackMaxWidth)
             .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: span)
@@ -46,7 +59,7 @@ struct CallTopBannerStackView<LiveFrameStatus: View>: View {
     private var present: Set<CallTopBanner> {
         CallTopBannerStack.present(
             isScreenShareShown: screenShare.isSharing || screenShare.isRemoteSharing,
-            isRecordingShown: recording.phase != .idle || recording.notice != nil,
+            isRecordingShown: recording.phase.showsTopCapsule,
             isCaptureAlertShown: captureJournal.alert != nil,
             isLiveFrameShown: hasLiveFrameStatus,
             service: servicePills.banners
@@ -63,7 +76,7 @@ struct CallTopBannerStackView<LiveFrameStatus: View>: View {
                 .modifier(CallEdgeStow(edge: .top, margin: topInset, isVisible: chrome.isVisible(.screenShareBanner), reduceMotion: reduceMotion))
                 .callChromeVisibility(chrome.isVisible(.screenShareBanner))
         case .recording:
-            CallRecordingOverlay(phase: recording.phase, notice: recording.notice, kind: recording.kind, requesterName: recording.phase.requesterName(resolvedBy: participantName), onAnswer: { _ = recording.answer(accepted: $0) }, onStop: { _ = recording.stop() }, onDismiss: recording.dismissNotice, showsStatus: chrome.isVisible(.recordingStatus), topInset: topInset)
+            CallRecordingOverlay(phase: recording.phase, onStop: { _ = recording.stop() }, showsStatus: chrome.isVisible(.recordingStatus), topInset: topInset)
                 .equatable()
         case .capture:
             CallCaptureAlertCapsule(alert: captureJournal.alert, onDismiss: captureJournal.dismissFlash)

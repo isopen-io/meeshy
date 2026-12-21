@@ -181,9 +181,11 @@ extension CommunityLinkDetailView {
                                meta: entry.username.map { "@\($0)" },
                                showsDivider: false,
                                label: [entry.name, status].joined(separator: ", ")) {
-            LivePresence { MeeshyAvatar(name: entry.name, context: .custom(36), avatarURL: entry.avatar,
-                         presenceState: PresenceManager.shared.knownPresenceState(for: entry.userId),
-                         enablePulse: false, isDark: isDark) }
+            MeeshyKnownIdentity(entry.userId) { ring in
+                LivePresence { MeeshyAvatar(name: entry.name, context: .custom(36), avatarURL: entry.avatar,
+                                            presenceState: PresenceManager.shared.knownPresenceState(for: entry.userId),
+                                            ring: ring, enablePulse: false, isDark: isDark) }
+            }
         }
     }
 }

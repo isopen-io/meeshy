@@ -572,7 +572,7 @@ describe('MessageMenu — les groupes (#11210)', () => {
   test('« Traduire sur l’appareil » DEMANDE la traduction (l’hôte agit) — jamais le sous-menu des langues présentes', () => {
     const actions: string[] = [];
     const items = messageMenuItems({
-      ...messageMenuContextOf(subject('u-autre'), { now: Date.now(), scope: menuScope({}, { encryptionMode: 'e2ee' }) }),
+      ...messageMenuContextOf(subject('u-autre'), { now: Date.now(), scope: { ...menuScope({}, { encryptionMode: 'e2ee' }), deviceTranslation: 'available' } }),
       piecesLabels: true,
       deviceTranslationWanted: true,
     });
@@ -630,10 +630,10 @@ describe('MessageMenu — les groupes (#11210)', () => {
   test('en bout en bout, la mention se lit en « Plus », sans être une entrée du menu', () => {
     open(moderated('e2ee'));
     const notice = document.querySelector('[data-message-menu-notice]');
-    expect(notice?.textContent).toBe('Chiffré de bout en bout : ni transcription ni analyse');
+    expect(notice?.textContent).toBe('Chiffré de bout en bout : ni réaction ni épingle ici, ni transcription ni analyse');
     expect(notice?.getAttribute('role')).toBeNull();
     expect(Array.from(document.querySelectorAll('.message-menu-list [role="menuitem"]')).map((b) => b.textContent)).not.toContain(
-      'Chiffré de bout en bout : ni transcription ni analyse',
+      'Chiffré de bout en bout : ni réaction ni épingle ici, ni transcription ni analyse',
     );
   });
 });

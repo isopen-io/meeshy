@@ -111,9 +111,11 @@ export default function ForgotPasswordScreen({
   const banner =
     outcome?.kind === 'offline'
       ? translate(language, 'verifyEmail.error.offline')
-      : outcome?.kind === 'failed'
-        ? outcome.message
-        : null;
+      : outcome?.kind === 'rate-limited'
+        ? translate(language, 'forgotPassword.error.rateLimited')
+        : outcome?.kind === 'failed'
+          ? translate(language, 'forgotPassword.error.generic', { code: outcome.code })
+          : null;
 
   return (
     <AuthColumn>

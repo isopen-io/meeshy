@@ -7,19 +7,30 @@ import UniformTypeIdentifiers
 
 /// N10 — visionneuse : image, vidéo, audio, PDF, texte. Rien n'est écrit en
 /// clair sur le disque : la vidéo et l'audio sont servis depuis la mémoire
-/// par un chargeur de ressources AVFoundation.
+/// par un chargeur de ressources AVFoundation. En mode choisir (#23117), c'est
+/// l'aperçu : « Envoyer » part sans confirmation (#23822) et remet le contenu
+/// déjà déchiffré, que l'envoi ne relit pas.
 struct KernelViewerView: View {
     @ObservedObject var model: KernelVaultModel
     let entry: KernelEntry
+    var onSend: ((Data?) -> Void)? = nil
     @State private var data: Data?
     @State private var failed = false
+    @State private var attempt = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
-                if let data { KernelContentView(data: data, manifest: entry.manifest) }
-                else if failed { MeeshyStateBlock(kind: .error, title: String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier")) }
+                if let data { KernelContentView(data: data, manifest: entry.manifest, onClose: { dismiss() }) }
+                else if failed {
+                    MeeshyStateBlock(kind: .error, title: String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier"),
+                                     primary: MeeshyStateBlockAction(title: String(localized: "kernel.retry", defaultValue: "Réessayer"),
+                                                                     systemImage: "arrow.clockwise") { attempt += 1 },
+                                     secondary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer"),
+                                                                       systemImage: "xmark") { dismiss() },
+                                     art: .none)
+                }
                 else { ProgressView() }
             }
             .navigationTitle(entry.manifest.name)
@@ -28,19 +39,33 @@ struct KernelViewerView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() }
                 }
+                if let onSend {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(KernelHomeCopy.send) { onSend(data) }
+                    }
+                }
             }
         }
-        .task {
-            do { data = try await model.content(of: entry) } catch { failed = true; model.handle(error) }
-        }
+        .task(id: attempt) { await load() }
         .onDisappear { data = nil }
         .modifier(KernelPrivacyShield())
+    }
+
+    /// Le déchiffrement du contenu ; « Réessayer » le rejoue en changeant `attempt`.
+    private func load() async {
+        failed = false
+        do { data = try await model.content(of: entry) } catch {
+            guard !Task.isCancelled else { return }
+            failed = true
+            model.handle(error)
+        }
     }
 }
 
 private struct KernelContentView: View {
     let data: Data
     let manifest: KernelManifest
+    let onClose: () -> Void
 
     var body: some View {
         let mime = manifest.mimeType
@@ -53,7 +78,10 @@ private struct KernelContentView: View {
         } else if mime.hasPrefix("text/"), let text = String(data: data, encoding: .utf8) {
             ScrollView { Text(text).font(.body.monospaced()).padding() }
         } else {
-            MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"))
+            MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"),
+                             primary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer"),
+                                                             systemImage: "xmark", perform: onClose),
+                             art: .none)
         }
     }
 }
@@ -80,8 +108,7 @@ private struct KernelMemoryPlayer: View {
         VideoPlayer(player: player)
             .onAppear {
                 let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType)
-                let asset = AVURLAsset(url: URL(string: "kernel-memory://item")!)
-                asset.resourceLoader.setDelegate(loader, queue: .main)
+                guard let asset = loader.asset(scheme: "kernel-memory") else { return }
                 self.loader = loader
                 let item = AVPlayerItem(asset: asset)
                 MediaPolicyMonitor.shared.adopt(item, role: .watched)
@@ -95,28 +122,3 @@ private struct KernelMemoryPlayer: View {
     }
 }
 
-nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
-    private let data: Data
-    private let contentType: String
-
-    init(data: Data, mimeType: String) {
-        self.data = data
-        self.contentType = UTType(mimeType: mimeType)?.identifier ?? UTType.data.identifier
-    }
-
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-        if let info = loadingRequest.contentInformationRequest {
-            info.contentType = contentType
-            info.contentLength = Int64(data.count)
-            info.isByteRangeAccessSupported = true
-        }
-        if let request = loadingRequest.dataRequest {
-            let start = Int(request.requestedOffset)
-            let length = request.requestsAllDataToEndOfResource ? data.count - start : request.requestedLength
-            let end = min(data.count, start + max(0, length))
-            if start < end { request.respond(with: data.subdata(in: start..<end)) }
-        }
-        loadingRequest.finishLoading()
-        return true
-    }
-}

@@ -411,4 +411,51 @@ class PublicationOutboxTest {
         assertThat(outbox.row("story-1")).isNotNull()
         assertThat(storyDrafts.load()?.isAwaitingPublication).isTrue()
     }
+
+    @Test
+    fun `the city of origin is attached when the post is queued`() = runTest {
+        val origin = me.meeshy.sdk.model.location.PostOriginPosition.of(48.8973, 2.2364, "Courbevoie", "FR")
+        val located = PublicationOutbox(
+            outbox, uploads, drafts, storyDrafts, MediaUploadProgressLedger(), OutboxOwnerSource { "me" },
+            origin = me.meeshy.sdk.location.PublicationOriginSource { origin },
+        )
+
+        val cmid = located.enqueuePost(CreatePostRequest(content = "d'ici"))
+
+        val queued = MeeshyApi.json.decodeFromString(CreatePostRequest.serializer(), outbox.row(cmid)!!.payload)
+        assertThat(queued.originPosition).isEqualTo(origin)
+        assertThat(queued.originPosition!!.latitude).isEqualTo(48.9)
+    }
+
+    @Test
+    fun `no city leaves the post as it was, and a failing source never blocks the publication`() = runTest {
+        val silent = PublicationOutbox(
+            outbox, uploads, drafts, storyDrafts, MediaUploadProgressLedger(), OutboxOwnerSource { "me" },
+            origin = me.meeshy.sdk.location.PublicationOriginSource { null },
+        )
+        val failing = PublicationOutbox(
+            outbox, uploads, drafts, storyDrafts, MediaUploadProgressLedger(), OutboxOwnerSource { "me" },
+            origin = me.meeshy.sdk.location.PublicationOriginSource { error("geocoder down") },
+        )
+
+        val plain = silent.enqueuePost(CreatePostRequest(content = "sans ville"))
+        val despite = failing.enqueuePost(CreatePostRequest(content = "malgré tout"))
+
+        assertThat(MeeshyApi.json.decodeFromString(CreatePostRequest.serializer(), outbox.row(plain)!!.payload).originPosition).isNull()
+        assertThat(MeeshyApi.json.decodeFromString(CreatePostRequest.serializer(), outbox.row(despite)!!.payload).content).isEqualTo("malgré tout")
+    }
+
+    @Test
+    fun `a replayed post keeps the city of its first publication`() = runTest {
+        val first = me.meeshy.sdk.model.location.PostOriginPosition.of(43.3, 5.4, "Marseille", "FR")
+        val now = me.meeshy.sdk.model.location.PostOriginPosition.of(48.9, 2.2, "Courbevoie", "FR")
+        val located = PublicationOutbox(
+            outbox, uploads, drafts, storyDrafts, MediaUploadProgressLedger(), OutboxOwnerSource { "me" },
+            origin = me.meeshy.sdk.location.PublicationOriginSource { now },
+        )
+
+        val cmid = located.enqueuePost(CreatePostRequest(content = "rejoué", originPosition = first))
+
+        assertThat(MeeshyApi.json.decodeFromString(CreatePostRequest.serializer(), outbox.row(cmid)!!.payload).originPosition).isEqualTo(first)
+    }
 }

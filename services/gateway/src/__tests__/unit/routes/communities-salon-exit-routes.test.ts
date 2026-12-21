@@ -142,7 +142,7 @@ describe('DELETE /communities/:id/members/:memberId — le retiré sort des salo
   it.each([
     ['simple membre', 'member', 403],
     ['modérateur', 'moderator', 403],
-    ['non-membre', null, 403],
+    ['non-membre', null, 404],
   ])('%s : refusé, et personne ne sort', async (_label, role, status) => {
     const server = await app(prismaDouble({ isPrivate: true, acteurRole: role }));
     const res = await server.inject({ method: 'DELETE', url: `/communities/${COMMUNITY}/members/${AUTRE}` });

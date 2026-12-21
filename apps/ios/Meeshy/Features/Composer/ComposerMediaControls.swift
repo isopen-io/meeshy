@@ -112,7 +112,6 @@ struct ComposerMediaActionRow: View {
                         perform: @escaping () -> Void) -> some View {
         Button {
             perform()
-            HapticFeedback.light()
         } label: {
             // **Tailles RELATIVES** (`FixedFontSizeGuardTests`) : la capsule
             // s'étire avec son contenu quand le corps de texte grandit.
@@ -177,7 +176,6 @@ struct ComposerMediaCropPads: View {
                     viewModel.setMediaCrop(id: media.id,
                                            crop: MediaCropRule.centered(ratio: ratio,
                                                                         sourceRatio: media.measuredAspectRatio ?? 0))
-                    HapticFeedback.light()
                 } label: {
                     Text(Self.label(ratio))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))

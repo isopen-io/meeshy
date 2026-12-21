@@ -143,7 +143,10 @@ class ComposerLabeledRailsTest {
 
     @Test
     fun `a tablet held sideways ranges the tools in a labelled rail left of the scene, publish under it`() {
-        showTablet(viewModel())
+        val vm = viewModel()
+        vm.onAddSticker("😀")
+        vm.onSceneBackgroundTap()
+        showTablet(vm)
 
         val scene = scene()
         listOf("Close", "Text", "Media", "Sticker", "Sound", "Draw", "Background").forEach { label ->

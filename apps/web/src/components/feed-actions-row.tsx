@@ -90,7 +90,7 @@ export function FeedActionsRow({
   const ink = tone === 'onDark' ? 'var(--color-on-media)' : 'var(--color-ios-ink-2)';
   const language = currentInterfaceLanguage();
   return (
-    <div className="flex items-center justify-between gap-2" data-feed-actions>
+    <div className="flex items-center justify-between gap-1" data-feed-actions>
       {STAT_ITEMS.map((item) => {
         const label = translate(language, item.labelKey);
         /* « Partager » est un geste PONCTUEL, pas une bascule : un bouton

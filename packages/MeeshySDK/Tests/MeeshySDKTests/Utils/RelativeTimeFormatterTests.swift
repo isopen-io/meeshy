@@ -15,43 +15,56 @@ struct RelativeTimeFormatterTests {
         cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
     }
 
-    // MARK: - Short
+    // MARK: - Short — 25sec / 43min / 12h / 2j / 12sem / 11mois / 1an (#24731)
 
-    @Test func short_underThirtySeconds_isJustNow() {
+    private func short(_ seconds: TimeInterval) -> String {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-20), now: now) == "maintenant")
+        return RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-seconds), now: now)
     }
 
     @Test func short_seconds() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-45), now: now) == "45s")
+        #expect(short(25) == "25sec")
+        #expect(short(59) == "59sec")
+    }
+
+    @Test func short_justPosted_neverReadsZero() {
+        #expect(short(0) == "1sec")
     }
 
     @Test func short_minutes() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-5 * 60), now: now) == "5 min")
+        #expect(short(60) == "1min")
+        #expect(short(43 * 60 + 12) == "43min")
     }
 
     @Test func short_hours() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-2 * 3_600), now: now) == "2h")
+        #expect(short(12 * 3_600) == "12h")
+        #expect(short(23 * 3_600 + 3_599) == "23h")
     }
 
     @Test func short_days() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-3 * 86_400), now: now) == "3j")
+        #expect(short(2 * 86_400) == "2j")
+        #expect(short(6 * 86_400) == "6j")
     }
 
-    @Test func short_weeks() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-10 * 86_400), now: now) == "1sem")
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-21 * 86_400), now: now) == "3sem")
+    @Test func short_weeks_runUntilThreeMonths() {
+        #expect(short(7 * 86_400) == "1sem")
+        #expect(short(89 * 86_400) == "12sem")
     }
 
-    @Test func short_months() {
+    @Test func short_months_runUntilAYear() {
+        #expect(short(90 * 86_400) == "3mois")
+        #expect(short(364 * 86_400) == "11mois")
+    }
+
+    @Test func short_years_agreeInNumber() {
+        #expect(short(365 * 86_400) == "1an")
+        #expect(short(800 * 86_400) == "2ans")
+    }
+
+    @Test func short_styleEntryPoint_matchesShortString() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-45 * 86_400), now: now) == "1 mois")
-        #expect(RelativeTimeFormatter.shortString(for: now.addingTimeInterval(-75 * 86_400), now: now) == "2 mois")
+        let date = now.addingTimeInterval(-2 * 86_400)
+        #expect(RelativeTimeFormatter.string(for: date, style: .short, now: now) == "2j")
     }
 
     // MARK: - Long
@@ -123,13 +136,13 @@ struct RelativeTimeFormatterTests {
         #expect(RelativeTimeFormatter.longString(for: old, now: now, calendar: cal).contains("2024"))
     }
 
-    // MARK: - Future / clock-drift guard (never crashes, treated as "just now")
+    // MARK: - Future / clock-drift guard (never crashes, never a negative count)
 
-    @Test func futureDate_isJustNow() {
+    @Test func futureDate_readsOneSecondShort_andJustNowLong() {
         let cal = utc()
         let now = at(2026, 6, 13, cal: cal)
         let future = now.addingTimeInterval(120)
-        #expect(RelativeTimeFormatter.shortString(for: future, now: now) == "maintenant")
+        #expect(RelativeTimeFormatter.shortString(for: future, now: now) == "1sec")
         #expect(RelativeTimeFormatter.longString(for: future, now: now, calendar: cal) == "maintenant")
     }
 

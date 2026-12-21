@@ -232,7 +232,6 @@ struct ComposerTrailingRail: View {
         Button {
             lastTapped = key
             action()
-            HapticFeedback.light()
         } label: {
             Image(meeshySymbol: symbol)
                 .font(.title3.weight(.semibold))
@@ -305,7 +304,6 @@ struct ComposerTrailingRail: View {
         Button {
             lastTapped = "slide.add"
             action()
-            HapticFeedback.light()
         } label: {
             Image(systemName: "plus.rectangle.on.rectangle")
                 .font(.title3)
@@ -323,7 +321,6 @@ struct ComposerTrailingRail: View {
         Button {
             lastTapped = String(describing: action)
             onAction?(action)
-            HapticFeedback.light()
         } label: {
             Image(systemName: action.systemImage)
                 .font(.title3)

@@ -95,13 +95,17 @@ public class MediaSaveLedger(
     public suspend fun saveOnce(
         fingerprint: String,
         entry: GalleryEntryName?,
+        request: GallerySaveRequest = GallerySaveRequest.IF_ABSENT,
         write: suspend () -> MediaStoreWrite,
     ): MediaSaveOutcome = mutex.withLock {
-        if (isAlreadyInGallery(fingerprint)) return@withLock MediaSaveOutcome.ALREADY_PRESENT
-        val known = entry?.let(::findQuietly)
-        if (known != null) {
-            store.record(fingerprint, known)
-            return@withLock MediaSaveOutcome.ALREADY_PRESENT
+        val copy = request == GallerySaveRequest.COPY
+        if (!copy) {
+            if (!GallerySaveLaw.mustWrite(isAlreadyInGallery(fingerprint), request)) return@withLock MediaSaveOutcome.ALREADY_PRESENT
+            val known = entry?.let(::findQuietly)
+            if (known != null) {
+                store.record(fingerprint, known)
+                return@withLock MediaSaveOutcome.ALREADY_PRESENT
+            }
         }
         val written = try {
             write()
@@ -112,10 +116,10 @@ public class MediaSaveLedger(
         }
         when (written) {
             is MediaStoreWrite.Written -> {
-                store.record(fingerprint, written.uri)
+                if (!copy || store.uriFor(fingerprint) == null) store.record(fingerprint, written.uri)
                 MediaSaveOutcome.SAVED
             }
-            MediaStoreWrite.NameTaken -> MediaSaveOutcome.ALREADY_PRESENT
+            MediaStoreWrite.NameTaken -> if (copy) MediaSaveOutcome.FAILED else MediaSaveOutcome.ALREADY_PRESENT
             MediaStoreWrite.Failed -> MediaSaveOutcome.FAILED
         }
     }
@@ -125,6 +129,10 @@ public class MediaSaveLedger(
     } catch (_: Exception) {
         null
     }
+
+    /** L'URI de l'entrée que la galerie garde pour cette empreinte, ou `null` si elle n'y est plus (le registre l'oublie). */
+    public fun existingUri(fingerprint: String): String? =
+        if (isAlreadyInGallery(fingerprint)) store.uriFor(fingerprint) else null
 
     /** L'empreinte désigne-t-elle une entrée de la galerie ? Sans rien écrire. */
     public fun isAlreadyInGallery(fingerprint: String): Boolean {

@@ -56,6 +56,16 @@
     <string name="mini_player_next">Avanti</string>
     <string name="push_action_comment">Commenta</string>
     <string name="push_action_comment_hint">Commenta…</string>
+    <string name="relation_check_answer_available">Sì, disponibile</string>
+    <string name="relation_check_answer_call_back">Chiama</string>
+    <string name="relation_check_answer_fine">Sto bene</string>
+    <string name="relation_check_answer_not_now">Non ora</string>
+    <string name="relation_check_failed">Richiesta non inviata, riprova</string>
+    <string name="relation_check_forbidden">Non puoi chiederlo a questa persona</string>
+    <string name="relation_check_offline">Offline: riprova quando torna la rete</string>
+    <string name="relation_check_requested">Richiesta inviata</string>
+    <string name="relation_check_too_soon">Già chiesto meno di 10 minuti fa</string>
+    <string name="relation_check_unavailable">Richiesta non disponibile al momento</string>
     <string name="root_pending_changes">Modifiche in sospeso</string>
     <string name="root_sync_on_reconnect">Sincronizzazione al ritorno online</string>
     <string name="route_title_affiliate">Referral</string>

@@ -15,31 +15,39 @@ final class ConversationSingleReturnToBottomTests: XCTestCase {
 
     // MARK: - Loi de visibilité de la bulle
 
-    func test_showsScrollToBottomButton_awayFromBottom_isTrue() {
-        XCTAssertTrue(ConversationView.showsScrollToBottomButton(
-            isNearBottom: false, isSearchingQuotedMessage: false, isInJumpedState: false
+    // Depuis #24961, la loi est `ScrollToBottomPresenceLaw` : hors du bas, la
+    // bulle paraît pendant un défilement franc (et non plus en permanence).
+    private func law(
+        distanceToBottom: CGFloat,
+        sinceLastFling: TimeInterval? = nil,
+        isDetachedFromPresent: Bool = false
+    ) -> Bool {
+        ScrollToBottomPresenceLaw.isVisible(ScrollToBottomPresenceLaw.Input(
+            distanceToBottom: distanceToBottom,
+            velocityAwayFromBottom: 0,
+            sinceLastFling: sinceLastFling,
+            unreadBelow: 0,
+            isDetachedFromPresent: isDetachedFromPresent
         ))
+    }
+
+    func test_showsScrollToBottomButton_awayFromBottomDuringAFling_isTrue() {
+        XCTAssertTrue(law(distanceToBottom: 1_000, sinceLastFling: 0))
     }
 
     func test_showsScrollToBottomButton_atBottomOfLatestWindow_isFalse() {
-        XCTAssertFalse(ConversationView.showsScrollToBottomButton(
-            isNearBottom: true, isSearchingQuotedMessage: false, isInJumpedState: false
-        ))
+        XCTAssertFalse(law(distanceToBottom: 0, sinceLastFling: 0))
     }
 
     func test_showsScrollToBottomButton_searchingQuotedMessage_isTrue() {
-        XCTAssertTrue(ConversationView.showsScrollToBottomButton(
-            isNearBottom: true, isSearchingQuotedMessage: true, isInJumpedState: false
-        ))
+        XCTAssertTrue(law(distanceToBottom: 0, isDetachedFromPresent: true))
     }
 
     /// Le bas d'une fenêtre SAUTÉE n'est pas le bas du fil : la capsule
     /// « Messages récents » y était le seul chemin vers le présent. Retirée,
-    /// c'est la bulle qui doit rester là.
+    /// c'est la bulle qui doit rester là — immobile compris.
     func test_showsScrollToBottomButton_atBottomOfJumpedWindow_isTrue() {
-        XCTAssertTrue(ConversationView.showsScrollToBottomButton(
-            isNearBottom: true, isSearchingQuotedMessage: false, isInJumpedState: true
-        ))
+        XCTAssertTrue(law(distanceToBottom: 0, isDetachedFromPresent: true))
     }
 
     // MARK: - Absence de la capsule « Messages récents »
@@ -81,7 +89,10 @@ final class ConversationSingleReturnToBottomTests: XCTestCase {
 
     func test_conversationView_gatesBubbleThroughVisibilityLaw() throws {
         let source = try conversationViewSources()
-        XCTAssertTrue(source.contains("Self.showsScrollToBottomButton("),
-                      "Le montage de la bulle passe par la loi testée, pas par une condition recopiée.")
+        XCTAssertTrue(source.contains("ConversationScrollToBottomBranch(") && source.contains("presence: viewModel.stateStore.bottomPresence"),
+                      "Le montage de la bulle passe par l'objet qui applique la loi testée, pas par une condition recopiée.")
+        let presence = try String(contentsOf: viewsDirectory().appendingPathComponent("ScrollToBottomPresence.swift"), encoding: .utf8)
+        XCTAssertTrue(presence.contains("ScrollToBottomPresenceLaw.isVisible("),
+                      "L'objet observé par la bulle décide par la loi testée (#24961).")
     }
 }

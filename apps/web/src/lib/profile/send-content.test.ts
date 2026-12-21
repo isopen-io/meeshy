@@ -159,7 +159,7 @@ describe('« Lui envoyer un contenu » : l envoi', () => {
     const [entry] = planned.entries;
     expect(entry?.target).toEqual({ kind: 'contact', userId: 'leo', label: 'Léo' });
     expect(entry?.steps[0]).toEqual({ kind: 'open-direct', userId: 'leo' });
-    expect(entry?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/feeds/post/p1' });
+    expect(entry?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/post/p1' });
     expect(planned.payload).toMatchObject({ kind: 'publication', postId: 'p1', postType: 'POST' });
   });
 

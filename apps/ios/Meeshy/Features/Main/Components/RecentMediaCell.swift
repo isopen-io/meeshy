@@ -6,29 +6,60 @@ import MeeshySDK
 import MeeshyUI
 
 // ============================================================================
+// MARK: - RecentMediaBadge
+// ============================================================================
+
+/// **Le cercle d'une tuile de la grille** (vue cible `Tiroir.png`) : toujours
+/// là. Vide, il invite à choisir ; plein, il porte le rang de la pièce DANS LA
+/// ZONE — une sélection en cours se numérote après les pièces déjà jointes,
+/// là où « Ajouter » la posera. Le numéro est celui du panneau d'ajout (K56,
+/// `MeeshyAddPanelSelection`) : une loi pour tout onglet qui choisit.
+nonisolated enum RecentMediaBadge: Equatable {
+    case open
+    case numbered(Int)
+
+    static func of(_ assetId: String, attached: [String], selection: [String]) -> RecentMediaBadge {
+        let number = MeeshyAddPanelSelection(committed: attached, picked: selection).number(of: assetId)
+        return number.map(RecentMediaBadge.numbered) ?? .open
+    }
+
+    var number: Int? {
+        if case .numbered(let number) = self { number } else { nil }
+    }
+}
+
+// ============================================================================
 // MARK: - RecentMediaCell
 // ============================================================================
 
 struct RecentMediaCell: View {
     let asset: PHAsset
+    /// Son rang dans la pellicule et la densité de la grille : la fenêtre de vignettes préparées se lit en rangs (#25155).
+    let rank: Int
+    let columns: Int
     let model: RecentMediaStripModel
     let cell: CGFloat
     let accentColor: String
     let isResolving: Bool
     let isAttached: Bool
-    let isSelecting: Bool
-    let selectionIndex: Int?
+    let badge: RecentMediaBadge
     let canEdit: Bool
     let onTap: () -> Void
     let onAdd: () -> Void
     let onToggleSelect: () -> Void
     let onEditTap: () -> Void
+    /// G5 (#22800) : « Ajouter au Kernel » sous la rangée compacte ; `nil` ⇒ absent.
+    var onKeepInKernel: (() -> Void)? = nil
+    /// Le cercle (o) SÉLECTIONNE sans joindre (#25154) ; `nil`, il n'est qu'un repère.
+    var onCircle: (() -> Void)? = nil
+    /// À une image par rangée, la vidéo se joue dans sa tuile (#25156) ; `nil`, pas de contrôles.
+    var inline: RecentMediaInlinePlayer? = nil
 
     @State private var thumbnail: UIImage?
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Button(action: onTap) {
+        CardBounceButton(action: onTap) {
             ZStack {
                 if let thumbnail {
                     Image(uiImage: thumbnail)
@@ -60,11 +91,7 @@ struct RecentMediaCell: View {
                     }
                 }
 
-                if isAttached {
-                    attachedBadge
-                } else if isSelecting {
-                    selectionBadge
-                }
+                selectionBadge
 
                 if isResolving {
                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
@@ -73,11 +100,10 @@ struct RecentMediaCell: View {
                 }
             }
             .frame(width: cell, height: cell)
-            .opacity(isAttached ? 0.45 : 1)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
             .overlay(
                 RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
-                    .stroke(Color(hex: accentColor), lineWidth: selectionIndex != nil ? 2 : 0)
+                    .stroke(Color(hex: accentColor), lineWidth: badge.number != nil ? 2 : 0)
             )
         }
         .buttonStyle(.plain)
@@ -85,17 +111,7 @@ struct RecentMediaCell: View {
             ? String(localized: "composer.a11y.recentVideo", defaultValue: "Vidéo récente", bundle: .main)
             : String(localized: "composer.a11y.recentPhoto", defaultValue: "Photo récente", bundle: .main))
         .accessibilityValue(accessibilityState)
-        .contextMenu {
-            // `.compactMenu` (iOS 16.4+) renders the three actions as the
-            // system horizontal medium-size row (the Messages/Photos pattern);
-            // 16.0–16.3 falls back to a plain ControlGroup (stacked items).
-            if #available(iOS 16.4, *) {
-                ControlGroup { contextActionButtons }
-                    .controlGroupStyle(.compactMenu)
-            } else {
-                ControlGroup { contextActionButtons }
-            }
-        } preview: {
+        .contextMenu { contextMenuItems } preview: {
             RecentMediaPreview(asset: asset, model: model)
         }
         // La tâche est annulée quand la cellule quitte l'écran : le flux se
@@ -106,32 +122,59 @@ struct RecentMediaCell: View {
                 thumbnail = box.image
             }
         }
-        .onAppear { model.cacheThumbnails(around: asset.localIdentifier, pixelSide: cell * displayScale) }
+        .overlay {
+            if let inline {
+                RecentMediaInlineVideo(asset: asset, model: model, player: inline)
+                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+            }
+        }
+        .overlay(alignment: .topTrailing) { circleButton }
+        .modifier(ElasticPress())
+        .onAppear { model.cacheThumbnails(aroundRank: rank, columns: columns, pixelSide: cell * displayScale) }
+    }
+
+    /// La cible du cercle : 44 pt dès que la tuile le permet, posée sur le cercle dessiné.
+    @ViewBuilder private var circleButton: some View {
+        if let onCircle, !isAttached {
+            let side = RecentMediaDensity.circleTarget(cell: cell)
+            CardBounceButton(action: onCircle) {
+                Color.clear
+                    .frame(width: side, height: side)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(badge.number != nil
+                ? String(localized: "composer.gallery.deselect", defaultValue: "Désélectionner", bundle: .main)
+                : String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main))
+            .accessibilityIdentifier("composer.gallery.circle")
+        }
     }
 
     private var accessibilityState: String {
         if isAttached {
             return String(localized: "composer.recent.alreadyAttached", defaultValue: "Déjà dans les pièces jointes", bundle: .main)
         }
-        return selectionIndex != nil
+        return badge.number != nil
             ? String(localized: "composer.a11y.selectedState", defaultValue: "Sélectionné", bundle: .main)
             : ""
     }
 
-    /// Une coche pleine, en haut à droite, sur une vignette voilée : la pièce
-    /// est déjà dans la zone d'attachement.
-    private var attachedBadge: some View {
-        VStack {
-            HStack {
-                Spacer()
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white, Color(hex: accentColor))
-                    .padding(MeeshySpacing.xs)
-            }
-            Spacer()
+    /// `.compactMenu` (iOS 16.4+) renders the three actions as the system
+    /// horizontal medium-size row (the Messages/Photos pattern); 16.0–16.3
+    /// falls back to a plain ControlGroup (stacked items). « Ajouter au Kernel »
+    /// se range dessous (G5).
+    @ViewBuilder private var contextMenuItems: some View {
+        if #available(iOS 16.4, *) {
+            ControlGroup { contextActionButtons }
+                .controlGroupStyle(.compactMenu)
+        } else {
+            ControlGroup { contextActionButtons }
         }
-        .accessibilityHidden(true)
+        if let onKeepInKernel {
+            Button(action: onKeepInKernel) {
+                Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+            }
+        }
     }
 
     /// The three context-menu actions: Ajouter / Sélectionner / Éditer.
@@ -147,7 +190,7 @@ struct RecentMediaCell: View {
         Button(action: onToggleSelect) {
             Label(
                 String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main),
-                systemImage: selectionIndex != nil ? "checkmark.circle.fill" : "checkmark.circle"
+                systemImage: badge.number != nil ? "checkmark.circle.fill" : "checkmark.circle"
             )
         }
         .disabled(isAttached)
@@ -161,19 +204,30 @@ struct RecentMediaCell: View {
         }
     }
 
-    /// Top-trailing selection indicator: hollow circle when unselected, an
-    /// accent-filled badge carrying the 1-based pick order when selected.
+    /// Le cercle, en haut à droite : vide, ou plein à l'accent avec son rang.
     private var selectionBadge: some View {
+        ComposerSelectionCircle(number: badge.number, tint: Color(hex: accentColor))
+    }
+}
+
+/// **Le cercle de sélection d'une tuile du panneau d'ajout**, en haut à droite :
+/// vide, il invite à choisir ; plein, il porte le rang de la pièce dans la zone.
+/// Récents et l'onglet Meeshy le partagent (#22448).
+struct ComposerSelectionCircle: View {
+    let number: Int?
+    let tint: Color
+
+    var body: some View {
         VStack {
             HStack {
                 Spacer()
                 ZStack {
                     Circle()
-                        .fill(selectionIndex != nil ? Color(hex: accentColor) : Color.black.opacity(0.25))
+                        .fill(number != nil ? tint : Color.black.opacity(0.25))
                         .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
                         .frame(width: 22, height: 22)
-                    if let selectionIndex {
-                        Text("\(selectionIndex + 1)")
+                    if let number {
+                        Text("\(number)")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Color.white)
                     }
@@ -182,5 +236,44 @@ struct RecentMediaCell: View {
             }
             Spacer()
         }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Le strip, et la feuille du Kernel qu'il monte, sont-ils encore là quand la
+/// résolution d'« Ajouter au Kernel » aboutit ? Un type valeur en `@State` :
+/// rien ne s'alloue au rendu, aucun corps ne le lit (la tâche le relit, la
+/// feuille l'écrit par sa liaison), donc il ne réévalue aucune vue.
+nonisolated struct RecentMediaKernelKeepPresence: Equatable {
+    var isShown = false
+    var portIsShown = false
+}
+
+/// **La feuille « Ajouter au Kernel » de la Galerie** (G5, #22800) : le
+/// coordinateur vit ici, jamais dans le strip, qui ne tient aucun objet observé.
+/// Le strip ne la monte que si le Kernel est offert ; refermée avant d'avoir
+/// pris des médias résolus, elle efface leurs copies vidéo.
+struct RecentMediaKernelKeepPort: View {
+    @Binding var pending: [RecentMediaAsset]?
+    @Binding var presence: RecentMediaKernelKeepPresence
+    @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .mediaSaveFlow(coordinator)
+            .adaptiveOnChange(of: pending?.map(\.assetId)) { _, ids in
+                guard ids != nil, let assets = pending else { return }
+                pending = nil
+                Task { await coordinator.keepInKernel(galleryAssets: assets) }
+            }
+            .onAppear { presence.portIsShown = true }
+            .onDisappear {
+                presence.portIsShown = false
+                guard let assets = pending else { return }
+                pending = nil
+                RecentMediaAsset.discardTemporaryCopies(assets)
+            }
     }
 }

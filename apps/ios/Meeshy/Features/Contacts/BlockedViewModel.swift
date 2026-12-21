@@ -55,7 +55,6 @@ final class BlockedViewModel: ObservableObject {
         let cmid = ClientMutationId.generate()
         blockedUsers.removeAll { $0.id == userId }
         blockService.setBlockedOptimistic(userId: userId, blocked: false)
-        HapticFeedback.medium()
         observeUnblockOutcome(cmid: cmid, userId: userId, snapshot: snapshot)
         let payload = UnblockUserPayload(clientMutationId: cmid, targetUserId: userId)
         do {
@@ -64,7 +63,6 @@ final class BlockedViewModel: ObservableObject {
         } catch {
             blockedUsers = snapshot
             blockService.setBlockedOptimistic(userId: userId, blocked: true)
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(String(localized: "contacts.blocked.unblock.error", defaultValue: "Impossible de débloquer", bundle: .main))
         }
     }
@@ -78,7 +76,6 @@ final class BlockedViewModel: ObservableObject {
                     self.blockedUsers = snapshot
                     self.blockService.setBlockedOptimistic(userId: userId, blocked: true)
                     FeedbackToastManager.shared.showError(String(localized: "contacts.blocked.unblock.error", defaultValue: "Impossible de débloquer", bundle: .main))
-                    HapticFeedback.error()
                 }
             }
         }

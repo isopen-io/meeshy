@@ -54,9 +54,30 @@ struct CallTranscriptTests {
     }
 
     @Test func captureKind_wireValues_areTheGatewayOnes() {
-        #expect(CallTranscriptCaptureKind.allCases.map(\.rawValue) == ["screenshot", "recording", "call-recording-started", "call-recording-stopped"])
+        #expect(CallTranscriptCaptureKind.allCases.map(\.rawValue) == [
+            "screenshot", "recording", "recording-stopped", "screen-share-started", "screen-share-stopped",
+            "call-recording-started", "call-recording-stopped", "audio-off", "audio-on", "video-off", "video-on",
+        ])
         #expect(CallTranscriptCaptureKind.screenshot.namesCapturer)
         #expect(!CallTranscriptCaptureKind.callRecordingStopped.namesCapturer)
+    }
+
+    /// #24130 — un micro, une caméra, un partage qui bascule nomment leur
+    /// auteur, mais seules la capture et l'enregistrement d'écran lèvent l'alerte.
+    @Test func newJournalKinds_nameTheirAuthor_withoutRaisingTheCaptureAlert() {
+        let journalOnly: [CallTranscriptCaptureKind] = [.recordingStopped, .screenShareStarted, .screenShareStopped, .audioOff, .audioOn, .videoOff, .videoOn]
+        #expect(journalOnly.allSatisfy { $0.namesCapturer })
+        #expect(journalOnly.allSatisfy { !$0.raisesCaptureAlert })
+        #expect(CallTranscriptCaptureKind.allCases.filter(\.raisesCaptureAlert) == [.screenshot, .recording])
+    }
+
+    /// Un journal gardé par une version plus récente (sorte inconnue) se relit
+    /// sans elle, ses autres lignes intactes.
+    @Test func decodes_anUnknownCaptureKind_byDroppingOnlyThatLine() throws {
+        let json = #"{"callId":"call-1","conversationId":"conv-1","callStartedAt":0,"segments":[],"captures":[{"id":"a","userId":"u","displayName":"Awa","kind":"audio-off","capturedAt":1},{"id":"b","userId":"u","displayName":"Awa","kind":"hologram","capturedAt":2},{"id":"c","userId":"u","displayName":"Awa","kind":"screen-share-started","capturedAt":3}]}"#
+        let decoded = try JSONDecoder().decode(CallTranscript.self, from: Data(json.utf8))
+        #expect(decoded.captures.map(\.id) == ["a", "c"])
+        #expect(decoded.captures.map(\.kind) == [.audioOff, .screenShareStarted])
     }
 
     @Test func segment_codable_roundTrips_withNilTranslation() throws {

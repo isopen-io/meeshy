@@ -24,6 +24,8 @@ import me.meeshy.sdk.composer.AttachmentThumbnail
 import me.meeshy.sdk.composer.IngestedFile
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.MessageRepository
+import me.meeshy.sdk.lang.LanguageIdentification
+import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.PendingMediaPreview
@@ -50,6 +52,10 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class ChatComposerTrayTest {
+
+    private companion object {
+        const val BEFORE_QUEUEING_INDEX = 19
+    }
 
     private val me = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
 
@@ -102,12 +108,27 @@ class ChatComposerTrayTest {
         val uploads: MediaUploadQueue,
         val flow: MutableStateFlow<ChatUiState>,
         val previews: Previews,
+        val events: MutableList<String>,
     )
 
-    private fun TestScope.rig(open: Boolean = true): Rig {
+    private fun TestScope.rig(
+        open: Boolean = true,
+        identifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+        events: MutableList<String> = mutableListOf(),
+    ): Rig {
         val flow = MutableStateFlow(ChatUiState(conversationId = "c1"))
         val repo = mockk<MessageRepository>(relaxed = true)
         coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
+        coEvery {
+            repo.sendOptimistic(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                origin = any(), beforeQueueing = any(),
+            )
+        } coAnswers {
+            events += "bubble"
+            arg<suspend () -> Unit>(BEFORE_QUEUEING_INDEX).invoke()
+            "cid_1"
+        }
         val session = mockk<SessionRepository>()
         every { session.currentUser } returns MutableStateFlow(me)
         val socket = mockk<MessageSocketManager>()
@@ -115,7 +136,7 @@ class ChatComposerTrayTest {
         justRun { socket.emitTypingStop(any()) }
         val uploads = mockk<MediaUploadQueue>(relaxed = true)
         var count = 0
-        coEvery { uploads.enqueue(any(), any(), any(), provenance = any()) } answers { "upload-${count++}" }
+        coEvery { uploads.enqueueAs(any(), any(), any(), any(), any(), any()) } coAnswers { events += "seal:${firstArg<String>()}" }
         val ingestor = Ingestor().also { if (!open) it.gate = CompletableDeferred() }
         val tray = ComposerTrayController(RuntimeEnvironment.getApplication(), ingestor)
         val previews = Previews()
@@ -138,8 +159,10 @@ class ChatComposerTrayTest {
             },
             pendingTray = { tray },
             pendingPreviews = previews,
+            languageIdentifier = identifier,
+            newUploadCmid = { "upload-${count++}" },
         )
-        return Rig(composer, tray, ingestor, repo, uploads, flow, previews)
+        return Rig(composer, tray, ingestor, repo, uploads, flow, previews, events)
     }
 
     @Test
@@ -150,8 +173,8 @@ class ChatComposerTrayTest {
         r.tray.stageBytes(byteArrayOf(2), "b.jpg", "image/jpeg")
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
+        coVerify(exactly = 0) { r.uploads.enqueueAs(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any(), clientMessageId = any(), beforeQueueing = any()) }
         assertThat(r.tray.state.value.items).hasSize(2)
     }
 
@@ -167,7 +190,7 @@ class ChatComposerTrayTest {
         advanceUntilIdle()
 
         val items = mutableListOf<MediaUploadItem>()
-        coVerify(exactly = 2) { r.uploads.enqueue(capture(items), any(), any(), provenance = any()) }
+        coVerify(exactly = 2) { r.uploads.enqueueAs(any(), capture(items), any(), any(), any(), any()) }
         assertThat(items.map { it.fileName }).containsExactly("a.jpg", "b.jpg").inOrder()
         val attachments = slot<List<ApiMessageAttachment>>()
         coVerify(exactly = 1) {
@@ -180,7 +203,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "image",
                 attachmentUploadCmids = listOf("upload-0", "upload-1"),
-                attachments = capture(attachments), origin = any(),
+                attachments = capture(attachments), origin = any(), clientMessageId = any(), beforeQueueing = any(),
             )
         }
         assertThat(attachments.captured.map { it.id }).containsExactly("upload-0", "upload-1").inOrder()
@@ -208,7 +231,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "audio",
                 attachmentUploadCmids = any(),
-                attachments = capture(attachments), origin = any(),
+                attachments = capture(attachments), origin = any(), clientMessageId = any(), beforeQueueing = any(),
             )
         }
         assertThat(attachments.captured.single().duration).isEqualTo(4_200)
@@ -235,7 +258,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "image",
                 attachmentUploadCmids = any(),
-                attachments = capture(attachments), origin = any(),
+                attachments = capture(attachments), origin = any(), clientMessageId = any(), beforeQueueing = any(),
             )
         }
         assertThat(attachments.captured.single().width).isEqualTo(1024)
@@ -261,7 +284,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "file",
                 attachmentUploadCmids = listOf("upload-0"),
-                attachments = any(), origin = any(),
+                attachments = any(), origin = any(), clientMessageId = any(), beforeQueueing = any(),
             )
         }
     }
@@ -286,7 +309,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "file",
                 attachmentUploadCmids = any(),
-                attachments = any(), origin = any(),
+                attachments = any(), origin = any(), clientMessageId = any(), beforeQueueing = any(),
             )
         }
     }
@@ -300,7 +323,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
+        coVerify(exactly = 0) { r.uploads.enqueueAs(any(), any(), any(), any(), any(), any()) }
         assertThat(r.tray.state.value.items).hasSize(1)
 
         r.ingestor.gate.complete(Unit)
@@ -308,7 +331,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
+        coVerify(exactly = 1) { r.uploads.enqueueAs(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -318,7 +341,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any(), clientMessageId = any(), beforeQueueing = any()) }
     }
 
     private fun Rig.sentAttachments(): List<ApiMessageAttachment> {
@@ -333,7 +356,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = any(),
                 attachmentUploadCmids = any(),
-                attachments = capture(attachments), origin = any(),
+                attachments = capture(attachments), origin = any(), clientMessageId = any(), beforeQueueing = any(),
             )
         }
         return attachments.captured
@@ -431,13 +454,13 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
         val provenances = mutableListOf<UploadProvenance>()
-        coVerify { r.uploads.enqueue(any(), any(), any(), provenance = capture(provenances)) }
+        coVerify { r.uploads.enqueueAs(any(), any(), any(), any(), any(), capture(provenances)) }
         val attachments = slot<List<ApiMessageAttachment>>()
         coVerify {
             r.repo.sendOptimistic(
                 conversationId = "c1", content = any(), originalLanguage = any(), sender = me, replyToId = any(),
                 effects = any(), messageType = any(), attachmentUploadCmids = any(), attachments = capture(attachments),
-                origin = any(),
+                origin = any(), clientMessageId = any(), beforeQueueing = any(),
             )
         }
         return attachments.captured to provenances
@@ -523,5 +546,68 @@ class ChatComposerTrayTest {
         val (attachments, _) = sentPieces(r)
 
         assertThat(attachments.map { it.audioKind }).containsExactly("file", null)
+    }
+
+    @Test
+    fun `the bubble is on screen before any piece is sealed into the upload queue`() = runTest {
+        val r = rig()
+        r.tray.stageBytes(byteArrayOf(1), "a.jpg", "image/jpeg")
+        r.tray.stageBytes(byteArrayOf(2), "b.jpg", "image/jpeg")
+        advanceUntilIdle()
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        assertThat(r.events).containsExactly("bubble", "seal:upload-0", "seal:upload-1").inOrder()
+    }
+
+    @Test
+    fun `pieces are sealed under the bubble they belong to`() = runTest {
+        val r = rig()
+        r.tray.stageBytes(byteArrayOf(1), "a.jpg", "image/jpeg")
+        advanceUntilIdle()
+        val bubble = slot<String>()
+        val messageCid = slot<String>()
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            r.repo.sendOptimistic(
+                conversationId = any(), content = any(), originalLanguage = any(), sender = any(), replyToId = any(),
+                effects = any(), messageType = any(), attachmentUploadCmids = any(), attachments = any(),
+                origin = any(), clientMessageId = capture(bubble), beforeQueueing = any(),
+            )
+        }
+        coVerify(exactly = 1) { r.uploads.enqueueAs(any(), any(), any(), any(), capture(messageCid), any()) }
+        assertThat(messageCid.captured).isEqualTo(bubble.captured)
+    }
+
+    @Test
+    fun `a piece without a caption does not wait for the language identifier`() = runTest {
+        val events = mutableListOf<String>()
+        val r = rig(identifier = LanguageIdentifying { events += "identify"; LanguageIdentification("en", 0.99) }, events = events)
+        r.tray.stageBytes(byteArrayOf(1), "a.jpg", "image/jpeg")
+        advanceUntilIdle()
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        assertThat(events).containsExactly("bubble", "seal:upload-0").inOrder()
+    }
+
+    @Test
+    fun `a failing seal cancels the pieces already queued and lets the failure reach the bubble`() = runTest {
+        val r = rig()
+        coEvery { r.uploads.enqueueAs(eq("upload-1"), any(), any(), any(), any(), any()) } throws IllegalStateException("disque plein")
+        r.tray.stageBytes(byteArrayOf(1), "a.jpg", "image/jpeg")
+        r.tray.stageBytes(byteArrayOf(2), "b.jpg", "image/jpeg")
+        advanceUntilIdle()
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.uploads.cancel("upload-0") }
+        coVerify(exactly = 0) { r.uploads.cancel("upload-1") }
     }
 }

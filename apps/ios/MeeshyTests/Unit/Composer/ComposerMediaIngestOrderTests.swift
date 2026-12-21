@@ -47,7 +47,7 @@ final class ComposerMediaIngestOrderTests: XCTestCase {
     /// `+Intake` ET `+Ingestion` : les feuilles d'ingestion sont sorties du
     /// premier pour le second (#9138) — l'écrivain unique, lui, est resté.
     private func intakeSource() throws -> String {
-        try ["MeeshyComposerHost+Intake.swift", "MeeshyComposerHost+Ingestion.swift"]
+        try ["MeeshyComposerHost+Intake.swift", "MeeshyComposerHost+Ingestion.swift", "MeeshyComposerHost+Viewfinder.swift"]
             .map { try String(contentsOf: Self.composerDirectory.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
     }

@@ -281,6 +281,25 @@ describe('la page d’accueil d’invitation (#7796) — dans l’ordre de la ma
     expect(order).toEqual(['data-invite-inviter', 'data-invite-group', 'data-invite-figures', 'data-invite-rights', 'data-invite-join']);
   });
 
+  test('l’invitation entre en scène une fois chargée, sans surgir', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    expect(el.querySelector('[data-invite-layout]')?.classList.contains('link-result')).toBe(true);
+  });
+
+  test('« Plus » des chiffres déplie la ventilation en place, et son chevron dit qu’il est ouvert', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    const more = el.querySelector<HTMLButtonElement>('[data-invite-figures-more]');
+    const panel = el.querySelector<HTMLElement>(`#${more?.getAttribute('aria-controls') ?? 'absent'}`);
+    expect(panel?.hidden).toBe(true);
+    expect(more?.querySelector('[data-invite-figures-chevron]')).not.toBeNull();
+    act(() => more?.click());
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.getAttribute('data-open')).toBe('');
+    expect(panel?.classList.contains('link-reveal')).toBe(true);
+  });
+
   test('un message d’invitation vide n’ouvre aucune bulle', async () => {
     const { deps } = depsWith(withInvitation({ message: null }));
     const el = await mount(deps);
@@ -335,12 +354,13 @@ describe('la page d’accueil d’invitation (#7796) — dans l’ordre de la ma
     const { deps } = depsWith();
     const el = await mount(deps);
     expect(text(el.querySelector('[data-invite-figures-line]'))).toBe('248 personnes · 2 langues parlées');
-    expect(el.querySelector('[data-language-share]')).toBeNull();
+    expect(el.querySelector('[data-language-share]')?.closest('[hidden]')).not.toBeNull();
     expect(el.querySelector('[data-invite-figures] h2')).toBeNull();
     const more = el.querySelector<HTMLButtonElement>('[data-invite-figures-more]');
     expect(more?.getAttribute('aria-expanded')).toBe('false');
     await click(more);
     expect(more?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[data-language-share]')?.closest('[hidden]')).toBeNull();
     expect(text(el.querySelector('[data-language-share="fr"]'))).toBe('Français 75 %');
     expect(text(el.querySelector('[data-language-share="es"]'))).toBe('Español 25 %');
   });
@@ -540,6 +560,20 @@ describe('un visiteur SANS session', () => {
     expect(nextOf(login)).toBe('/chat/mshy_equipe_7f3a');
     expect(nextOf(signup)).toBe('/chat/mshy_equipe_7f3a');
     expect(recorded.joins).toEqual([]);
+  });
+
+  test('« Se connecter » ne se dit qu’une fois : la barre d’en-tête le laisse aux sorties', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    const logins = [...el.querySelectorAll('a')].filter((a) => new URL(a.getAttribute('href') ?? '', 'http://localhost').pathname === '/login');
+    expect(logins).toHaveLength(1);
+    expect(el.querySelector('header a')).toBeNull();
+  });
+
+  test('un lien qui n’a pas pu se lire garde la connexion dans l’en-tête', async () => {
+    const { deps } = depsWith({ load: async () => ({ ok: false, status: 410, error: 'mort', code: 'LINK_EXPIRED' }) });
+    const el = await mount(deps);
+    expect(el.querySelector('header a')).not.toBeNull();
   });
 
   test('un lien aux caractères encodés revient à la MÊME adresse', async () => {

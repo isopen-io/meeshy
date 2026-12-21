@@ -12,6 +12,7 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.StoryApi
+import me.meeshy.sdk.net.api.StoryLikeRequest
 import me.meeshy.sdk.net.api.UpdateCommentRequest
 import org.junit.Test
 import java.io.IOException
@@ -86,14 +87,26 @@ class StoryCommentsRepositoryTest {
     }
 
     @Test
-    fun `like et unlike appellent les routes du coeur`() = runTest {
-        coEvery { api.likeComment("s1", "c1") } returns ApiResponse(success = true, data = Unit)
-        coEvery { api.unlikeComment("s1", "c1") } returns ApiResponse(success = true, data = Unit)
+    fun `like et unlike portent l'emoji, le coeur par defaut`() = runTest {
+        coEvery { api.likeComment("s1", "c1", any()) } returns ApiResponse(success = true, data = Unit)
+        coEvery { api.unlikeComment("s1", "c1", any()) } returns ApiResponse(success = true, data = Unit)
 
         assertThat(repository.like("s1", "c1")).isInstanceOf(NetworkResult.Success::class.java)
         assertThat(repository.unlike("s1", "c1")).isInstanceOf(NetworkResult.Success::class.java)
-        coVerify { api.likeComment("s1", "c1") }
-        coVerify { api.unlikeComment("s1", "c1") }
+        coVerify { api.likeComment("s1", "c1", StoryLikeRequest("❤️")) }
+        coVerify { api.unlikeComment("s1", "c1", StoryLikeRequest("❤️")) }
+    }
+
+    @Test
+    fun `une autre reaction part avec son emoji et se retire seule`() = runTest {
+        coEvery { api.likeComment("s1", "c1", any()) } returns ApiResponse(success = true, data = Unit)
+        coEvery { api.unlikeComment("s1", "c1", any()) } returns ApiResponse(success = true, data = Unit)
+
+        repository.like("s1", "c1", "\uD83D\uDC4D")
+        repository.unlike("s1", "c1", "\uD83D\uDC4E")
+
+        coVerify(exactly = 1) { api.likeComment("s1", "c1", StoryLikeRequest("\uD83D\uDC4D")) }
+        coVerify(exactly = 1) { api.unlikeComment("s1", "c1", StoryLikeRequest("\uD83D\uDC4E")) }
     }
 
     @Test

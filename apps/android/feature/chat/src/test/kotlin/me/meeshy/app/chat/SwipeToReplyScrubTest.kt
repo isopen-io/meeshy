@@ -40,6 +40,7 @@ class SwipeToReplyScrubTest {
                     isOutgoing = false,
                     createdAtIso = "2026-11-04T08:00:00Z",
                     resistance = SwipeResistance.Resistant,
+                    accentColor = Color(0xFF6366F1),
                     onReply = { replies++ },
                     onForward = null,
                 ) {

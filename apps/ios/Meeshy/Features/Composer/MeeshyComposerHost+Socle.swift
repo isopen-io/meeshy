@@ -143,7 +143,6 @@ extension MeeshyComposerHost {
     /// > que l'écran a à dire ; le choix lui-même tient en un mot.
     var audienceChip: some View {
         Button {
-            HapticFeedback.light()
             presentedPortal = .audience
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -340,7 +339,6 @@ extension MeeshyComposerHost {
     /// elle qui rend le trou visible dans le code comme à l'écran, et elle
     /// disparaîtra avec le canal du réel, pas avant.
     func refuseUnsupportedFormat() {
-        HapticFeedback.error()
         FeedbackToastManager.shared.showError(ComposerDocumentCopy.publishFormatUnsupported)
     }
 
@@ -717,7 +715,6 @@ extension MeeshyComposerHost {
         // perdue : il se dit.
         guard canPublishDocument(as: choice.format) else { return }
         guard let draft = documentDraft(for: choice) else {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(ComposerDocumentCopy.publishError)
             settled?(false)
             return

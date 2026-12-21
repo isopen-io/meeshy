@@ -1,8 +1,8 @@
 package me.meeshy.app.chat
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.zIndex
+import me.meeshy.ui.component.chrome.rememberReduceTransparency
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -79,6 +80,7 @@ import me.meeshy.ui.component.EmojiQuickStrip
 import me.meeshy.ui.component.ReactionStripChrome
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -135,8 +137,9 @@ internal fun MessageOverlaySurface(
     val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 520f)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, MeeshyMotion.messagePreviewSettle()) }
     val dark = isSystemInDarkTheme()
+    val matter = MessageOverlayMaterial.matter(Build.VERSION.SDK_INT, rememberReduceTransparency())
 
     Box(
         Modifier
@@ -168,7 +171,7 @@ internal fun MessageOverlaySurface(
             val menuMax = MessageOverlayLayout.menuMaxHeight(heightDp, safeTop, safeBottom, showsBar)
             val menuWidthPx = (MessageOverlayLayout.menuWidth(widthDp) * px).roundToInt()
             val menuPlaceable = subcompose("menu") {
-                Box(Modifier.testTag(MessageOverlayTags.MENU)) { MenuCard(maxHeightDp = menuMax, content = menu) }
+                Box(Modifier.testTag(MessageOverlayTags.MENU)) { MenuCard(maxHeightDp = menuMax, matter = matter, content = menu) }
             }.single().measure(Constraints.fixedWidth(menuWidthPx))
             val barWidthPx = (MessageOverlayLayout.emojiBarWidth(widthDp) * px).roundToInt()
             val barPlaceable = emojiBar?.let { bar ->
@@ -201,7 +204,7 @@ internal fun MessageOverlaySurface(
             } else {
                 null
             }
-            val veilPlaceable = subcompose("veil") { Veil(accentColor = accentColor, dark = dark, onDismiss = onDismiss) }
+            val veilPlaceable = subcompose("veil") { Veil(accentColor = accentColor, dark = dark, matter = matter, onDismiss = onDismiss) }
                 .single().measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
 
             layout(constraints.maxWidth, constraints.maxHeight) {
@@ -282,14 +285,20 @@ private fun HeroViewport(cluster: MessageOverlayCluster, sourceWidthPx: Int, con
     }
 }
 
-/** Le voile commun de l'appui long (iOS `LongPressVeil` + lueur de l'accent) : le toucher ferme ; TalkBack ferme par retour. */
+/**
+ * Le voile commun de l'appui long (iOS `LongPressVeil` + lueur de l'accent) : la matière de [MessageOverlayMaterial]
+ * sous un assombrissement de 30 %, qui couvre l'en-tête, le fil et la barre de saisie. Le toucher ferme ; TalkBack
+ * ferme par retour.
+ */
 @Composable
-private fun Veil(accentColor: Color, dark: Boolean, onDismiss: () -> Unit) {
+private fun Veil(accentColor: Color, dark: Boolean, matter: OverlayMatter, onDismiss: () -> Unit) {
+    val white = MessageOverlayMaterial.matterWhite(dark)
     Box(
         Modifier
             .fillMaxSize()
             .testTag(MessageOverlayTags.VEIL)
-            .background(Color.Black.copy(alpha = if (dark) 0.6f else 0.42f))
+            .background(Color(white, white, white, MessageOverlayMaterial.matterAlpha(matter)))
+            .background(Color.Black.copy(alpha = MessageOverlayMaterial.DIM))
             .drawWithContent {
                 drawContent()
                 drawRect(
@@ -305,14 +314,14 @@ private fun Veil(accentColor: Color, dark: Boolean, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun MenuCard(maxHeightDp: Float, content: @Composable () -> Unit) {
+private fun MenuCard(maxHeightDp: Float, matter: OverlayMatter, content: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     Column(
         Modifier
             .fillMaxWidth()
             .shadow(16.dp, RoundedCornerShape(MENU_RADIUS), clip = false)
             .clip(RoundedCornerShape(MENU_RADIUS))
-            .background(MeeshyTheme.tokens.backgroundPrimary.copy(alpha = 0.96f))
+            .background(MeeshyTheme.tokens.backgroundPrimary.copy(alpha = MessageOverlayMaterial.menuAlpha(matter)))
             .heightIn(max = maxHeightDp.dp)
             .verticalScroll(scroll)
             .padding(vertical = 6.dp),

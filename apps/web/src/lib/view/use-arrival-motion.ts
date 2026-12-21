@@ -39,7 +39,7 @@ import { ARRIVAL_MOTION_MS, animatedArrival, type ArrivalEntry } from './arrival
 
 const EMPTY: ReadonlySet<string> = new Set();
 
-export const threadRowKeyOf = (message: Message): string =>
+export const threadRowKeyOf = (message: Pick<Message, 'id'>): string =>
   'clientMessageId' in message && typeof message.clientMessageId === 'string' ? message.clientMessageId : message.id;
 
 const entryOf = (message: Message): ArrivalEntry => ({

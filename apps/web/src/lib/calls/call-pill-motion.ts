@@ -1,3 +1,5 @@
+import { MEESHY_MOTION_REDUCED_MS } from '@/components/kit/meeshy-motion';
+
 /**
  * **RIEN N'APPARAÎT NI NE DISPARAÎT D'UN COUP** (#17406, #17536 ; `CallChromeStow`
  * et `unfoldTransition` d'iOS, #17534) — les lois du mouvement du verre de la pilule.
@@ -21,8 +23,8 @@ export const MORPH_MS = 260;
 /** Ranger ou rendre les commandes : la durée de l'ancien fondu. */
 export const STOW_MS = 300;
 
-/** Sous « Réduire les animations » : un fondu court, sans déplacement. */
-export const STOW_REDUCED_MS = 150;
+/** Sous « Réduire les animations » : un fondu court, sans déplacement — celui du kit. */
+export const STOW_REDUCED_MS = MEESHY_MOTION_REDUCED_MS;
 
 /** En deçà, l'écart est un arrondi de mesure, pas un mouvement. */
 const EPSILON_PX = 0.5;

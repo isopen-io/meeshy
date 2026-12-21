@@ -40,10 +40,13 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
     /// `motion` (#19887), ADDITIF : servi au seul lecteur à la précision exacte. Absent, inconnu ou illisible : `nil`,
     /// et la position se lit quand même.
     public let motion: SharedLocationMotion?
+    /// `arrival` (#24706, lu sur iOS par #24806), ADDITIF : servi au seul lecteur exact. Absent ou illisible : `nil`, et
+    /// la position se lit quand même ; le direct REMPLACE la position entière, donc un envoi sans arrivée l'efface.
+    public let arrival: SharedLocationArrival?
 
     public init(userId: String, latitude: Double, longitude: Double, precision: SharedLocationPrecision,
                 radiusMeters: Double, updatedAt: Date, expiresAt: Date, circle: RelationLevel? = nil,
-                motion: SharedLocationMotion? = nil) {
+                motion: SharedLocationMotion? = nil, arrival: SharedLocationArrival? = nil) {
         self.userId = userId
         self.latitude = latitude
         self.longitude = longitude
@@ -53,6 +56,7 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
         self.expiresAt = expiresAt
         self.circle = circle.flatMap { SharedLocationCircle.served.contains($0) ? $0 : nil }
         self.motion = motion
+        self.arrival = arrival
     }
 
     /// La durée de vie servie, bornée par le contrat : une échéance absurde ne garde jamais une position affichée.
@@ -60,7 +64,7 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
         min(SharedLocationContract.maxLifetime, max(0, expiresAt.timeIntervalSince(updatedAt)))
     }
 
-    private enum CodingKeys: String, CodingKey { case userId, latitude, longitude, precision, radiusMeters, updatedAt, expiresAt, circle, motion }
+    private enum CodingKeys: String, CodingKey { case userId, latitude, longitude, precision, radiusMeters, updatedAt, expiresAt, circle, motion, arrival }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -89,8 +93,10 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
         }
         let circle = ((try? c.decodeIfPresent(String.self, forKey: .circle)) ?? nil).flatMap(RelationLevel.init(rawValue:))
         let motion = ((try? c.decodeIfPresent(String.self, forKey: .motion)) ?? nil).flatMap(SharedLocationMotion.init(rawValue:))
+        let arrival = (try? c.decodeIfPresent(SharedLocationArrival.self, forKey: .arrival)) ?? nil
         self.init(userId: userId, latitude: latitude, longitude: longitude, precision: precision,
-                  radiusMeters: radius, updatedAt: updatedAt, expiresAt: expiresAt, circle: circle, motion: motion)
+                  radiusMeters: radius, updatedAt: updatedAt, expiresAt: expiresAt, circle: circle, motion: motion,
+                  arrival: arrival)
     }
 }
 
@@ -100,12 +106,28 @@ public enum SharedLocationCircle {
 }
 
 /// `location:share-ended` — le partage de cette personne s'arrête chez moi (arrêt, baisse sous Ami, blocage, retrait).
+/// `reason` (#24976), ADDITIF : `.stopped` quand elle a ARRÊTÉ son partage, seule fin dont je garde le dernier point.
+/// Absente ou inconnue : `nil`, et rien n'est gardé.
 public struct SharedLocationEnded: Decodable, Sendable, Equatable {
     public let userId: String
+    public let reason: SharedLocationEndReason?
 
-    public init(userId: String) {
+    public init(userId: String, reason: SharedLocationEndReason? = nil) {
         self.userId = userId
+        self.reason = reason
     }
+
+    private enum CodingKeys: String, CodingKey { case userId, reason }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        reason = (try? c.decodeIfPresent(String.self, forKey: .reason)).flatMap(SharedLocationEndReason.init(rawValue:))
+    }
+}
+
+public enum SharedLocationEndReason: String, Sendable, Equatable {
+    case stopped
 }
 
 /// Une personne qui me partageait sa position et l'a mise EN PAUSE par son mode fantôme (#19562, chaîne serveur
@@ -147,19 +169,47 @@ public struct SharedLocationGhost: Decodable, Sendable, Equatable, Identifiable 
 public struct SharedLocationSnapshot: Decodable, Sendable, Equatable {
     public let items: [SharedLocationChanged]
     public let ghosts: [SharedLocationGhost]
+    /// `include=known` (« Tu es où ? », #23175) : la dernière position connue de chacun, sans celles des personnes
+    /// déjà servies en direct ou en fantôme. Vide quand la passerelle ne la sert pas (client ou serveur antérieur).
+    public let known: [LocationKnownPosition]
+    /// `include=forgotten` (#24979) : ce que j'ai à oublier de chacun (fantôme, blocage, baisse de cercle). Il n'efface
+    /// jamais `items` : une position servie en direct vient d'un partage postérieur. Vide d'un serveur antérieur.
+    public let forgotten: [SharedLocationForgotten]
 
-    public init(items: [SharedLocationChanged], ghosts: [SharedLocationGhost] = []) {
+    public init(items: [SharedLocationChanged], ghosts: [SharedLocationGhost] = [], known: [LocationKnownPosition] = [],
+                forgotten: [SharedLocationForgotten] = []) {
         let paused = Set(ghosts.map(\.userId))
         self.items = items.filter { !paused.contains($0.userId) }
         self.ghosts = ghosts
+        self.known = LocationKnownPosition.shown(known, excluding: paused.union(items.map(\.userId)))
+        self.forgotten = forgotten
     }
 
-    private enum CodingKeys: String, CodingKey { case items }
+    private enum CodingKeys: String, CodingKey { case items, known, forgotten }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let lenient = (try? c.decodeIfPresent([Lenient].self, forKey: .items)) ?? nil
-        self.init(items: (lenient ?? []).compactMap(\.position), ghosts: (lenient ?? []).compactMap(\.ghost))
+        let known = (try? c.decodeIfPresent([LenientKnown].self, forKey: .known)) ?? nil
+        let forgotten = (try? c.decodeIfPresent([LenientForgotten].self, forKey: .forgotten)) ?? nil
+        self.init(items: (lenient ?? []).compactMap(\.position), ghosts: (lenient ?? []).compactMap(\.ghost),
+                  known: (known ?? []).compactMap(\.position), forgotten: (forgotten ?? []).compactMap(\.entry))
+    }
+
+    private struct LenientForgotten: Decodable {
+        let entry: SharedLocationForgotten?
+
+        init(from decoder: Decoder) throws {
+            entry = try? SharedLocationForgotten(from: decoder)
+        }
+    }
+
+    private struct LenientKnown: Decodable {
+        let position: LocationKnownPosition?
+
+        init(from decoder: Decoder) throws {
+            position = try? LocationKnownPosition(from: decoder)
+        }
     }
 
     private struct Lenient: Decodable {
@@ -272,6 +322,9 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
     /// La passerelle accepte-t-elle qu'un démarrage nomme le partage qu'il remplace (`expectedStartedAt`, #20249) ?
     /// Absent ou autre chose qu'un booléen vrai : non — une passerelle d'avant refuserait la clé (`INVALID`).
     public let acceptsExpectedStart: Bool
+    /// La passerelle accepte-t-elle `position.arrival` (#24706) ? Absent ou autre chose qu'un booléen vrai : non — une
+    /// passerelle d'avant refuserait la clé (`INVALID`), et « Jusqu'à l'arrivée » n'est pas proposé.
+    public let acceptsArrival: Bool
 
     public init(
         recipients: [SharedLocationOwnRecipient],
@@ -280,8 +333,10 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
         acceptsUntilStopped: Bool = false,
         startedAt: String? = nil,
         source: SharedLocationPositionSource? = nil,
-        acceptsExpectedStart: Bool = false
+        acceptsExpectedStart: Bool = false,
+        acceptsArrival: Bool = false
     ) {
+        self.acceptsArrival = acceptsArrival
         self.source = source
         self.acceptsExpectedStart = acceptsExpectedStart
         self.recipients = recipients
@@ -291,7 +346,7 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
         self.startedAt = startedAt
     }
 
-    private enum CodingKeys: String, CodingKey { case recipients, shareBattery, acceptsManualSource, acceptsUntilStopped, startedAt, source, acceptsExpectedStart }
+    private enum CodingKeys: String, CodingKey { case recipients, shareBattery, acceptsManualSource, acceptsUntilStopped, startedAt, source, acceptsExpectedStart, acceptsArrival }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -302,6 +357,7 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
         startedAt = (try? c.decodeIfPresent(String.self, forKey: .startedAt)) ?? nil
         source = Self.servedSource(in: c)
         acceptsExpectedStart = ((try? c.decodeIfPresent(Bool.self, forKey: .acceptsExpectedStart)) ?? nil) ?? false
+        acceptsArrival = ((try? c.decodeIfPresent(Bool.self, forKey: .acceptsArrival)) ?? nil) ?? false
     }
 
     /// Une clé absente ou nulle ne dit rien ; une clé présente mais illisible (autre chaîne, autre type) dit un point

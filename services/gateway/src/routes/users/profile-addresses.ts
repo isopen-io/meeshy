@@ -42,6 +42,16 @@ export async function withServedAddresses<T extends { id: string }>(
   row: T,
   parts: AddressParts = ALL_PARTS,
 ): Promise<T & { addresses?: ServedAddress[]; lockedAddresses?: LockedAddressCount[] }> {
+  return withServedAddressesFor(fastify, profileViewerId(request), row, parts);
+}
+
+/** La même décision pour un lecteur NOMMÉ, hors requête (#24912) ; `undefined` = un lecteur sans compte. */
+export async function withServedAddressesFor<T extends { id: string }>(
+  fastify: FastifyInstance,
+  viewerId: string | undefined,
+  row: T,
+  parts: AddressParts = ALL_PARTS,
+): Promise<T & { addresses?: ServedAddress[]; lockedAddresses?: LockedAddressCount[] }> {
   if (!parts.addresses && !parts.lockedAddresses) return row;
   const targetId = String(row.id);
   const rows = (await fastify.prisma.profileAddress.findMany({
@@ -50,7 +60,6 @@ export async function withServedAddresses<T extends { id: string }>(
     take: ADDRESS_MAX_COUNT,
   })) as AddressColumns[];
   if (rows.length === 0) return row;
-  const viewerId = profileViewerId(request);
   const isSelf = viewerId !== undefined && viewerId === targetId;
   if (!isSelf && !(await ownerIsActive(fastify.prisma, targetId))) return row;
   const needsRelation = !isSelf && viewerId !== undefined && rows.some((r) => isAddressCircle(r.circle) && r.circle !== 'PUBLIC');

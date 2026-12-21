@@ -16,6 +16,9 @@ import {
   meeshyProgressRingPropsEqual,
   meeshyProgressRingRecipe,
 } from './meeshy-progress-ring';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 const { mount, render } = kitMount();
 

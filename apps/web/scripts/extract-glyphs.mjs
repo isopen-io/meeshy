@@ -103,6 +103,12 @@ const OVERRIDES = {
    * retirer », le CONTOUR (`star`) dit « ajouter ».
    */
   'star-fill': join(CORE, 'fill/star-fill.svg'),
+  /** `smiley-fill`, `thumbs-up-fill`, `thumbs-down-fill` (#24746) — les réactions d'un commentaire que le lecteur a POSÉES se peignent pleines, comme le cœur : le plein dit l'état que `aria-pressed` annonce. */
+  'smiley-fill': join(CORE, 'fill/smiley-fill.svg'),
+  'thumbs-up-fill': join(CORE, 'fill/thumbs-up-fill.svg'),
+  'thumbs-down-fill': join(CORE, 'fill/thumbs-down-fill.svg'),
+  /** `record-fill` (#24130) — « L'enregistrement de l'appel a commencé » dans le journal : le disque PLEIN, quand le contour (`record`) dit l'enregistrement d'ÉCRAN d'un participant. */
+  'record-fill': join(CORE, 'fill/record-fill.svg'),
 };
 
 /**
@@ -437,6 +443,54 @@ emit({
 });
 
 /**
+ * LE JEU DE LA BARRE SUR UNE LIGNE (#24424) — les portes du champ que la ligne montre au repos : la baguette, le (@),
+ * la photo et le sticker de droite. Charge avec le composeur, jamais dans le socle. Les icones des EFFETS vivent dans
+ * le jeu de la baguette ci-dessous, charge avec son menu.
+ */
+const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker'];
+
+emit({
+  ids: COMPOSER_LINE,
+  output: join(HERE, '../src/components/glyphs-composer-line.ts'),
+  constant: 'COMPOSER_LINE_GLYPHS',
+  type: 'ComposerLineGlyphName',
+  role: 'LE JEU de la barre sur une ligne (#24424) : les portes du champ, charge avec le composeur.',
+});
+
+/**
+ * LE JEU DU MENU DE LA BAGUETTE (#24424, § E2) — une icone par effet, le chevron des sous-menus, et la baguette
+ * elle-meme pour une combinaison recente sans effet nomme. Charge avec le MENU (`lazy()`), jamais avec le fil :
+ * quatorze icones que la ligne au repos ne montre pas. `timer`, `eye-slash` et `number-circle-one` sont aussi au
+ * socle ; la loi de la baguette nomme ses icones dans CE jeu seul, et leurs quelques centaines d'octets valent une
+ * seule table de noms.
+ */
+const COMPOSER_WAND = [
+  'magic-wand',
+  'timer',
+  'eye-slash',
+  'number-circle-one',
+  'vibrate',
+  'arrows-out-simple',
+  'lightning',
+  'confetti',
+  'shooting-star',
+  'star',
+  'sun',
+  'heartbeat',
+  'rainbow',
+  'sparkle',
+  'caret-right',
+];
+
+emit({
+  ids: COMPOSER_WAND,
+  output: join(HERE, '../src/components/glyphs-composer-wand.ts'),
+  constant: 'COMPOSER_WAND_GLYPHS',
+  type: 'ComposerWandGlyphName',
+  role: 'LE JEU du menu de la baguette (#24424) : une icone par effet, charge avec le menu.',
+});
+
+/**
  * LE JEU D'ECRAN DES PIECES JOINTES DU FIL (#5805) — `pause` (le widget
  * vocal bascule `fillPlay` (socle) ⇄ `pause` selon `AudioPlaybackStatus`,
  * `fill/pause-fill.svg`, meme dispositif que `fill-play`). Charge avec
@@ -580,6 +634,24 @@ emit({
   output: join(HERE, '../src/components/glyphs-feed.ts'),
   constant: 'FEED_GLYPHS',
   role: "LE JEU D'ECRAN du fil des publications (#5893) : les cinq statistiques de la carte de post, charge avec la route /feed, jamais dans le socle.",
+});
+
+/**
+ * LE JEU D'ECRAN DES REACTIONS D'UN COMMENTAIRE (#24746, directive porteur du
+ * 2026-12-19 : « des glyphes au lieu d'emojis ») — les quatre reactions de la
+ * rangee, chacune en contour (a poser) et en plein (posee), miroir des SF
+ * Symbols de `CommentReactionBar` (iOS) : `heart` pour ❤️, `smiley` pour 🤣,
+ * `thumbs-up` pour 👍, `thumbs-down` pour 👎. La valeur qui VOYAGE reste
+ * l'emoji (`reactionSummary`, `currentUserReactions`) : seul le dessin change.
+ * Charge avec la rangee de commentaire, jamais dans le socle.
+ */
+const COMMENT_REACTIONS = ['heart', 'heart-fill', 'smiley', 'smiley-fill', 'thumbs-up', 'thumbs-up-fill', 'thumbs-down', 'thumbs-down-fill'];
+
+emit({
+  ids: COMMENT_REACTIONS,
+  output: join(HERE, '../src/components/glyphs-comment-reactions.ts'),
+  constant: 'COMMENT_REACTION_GLYPHS',
+  role: "LE JEU D'ECRAN des reactions d'un commentaire (#24746) : quatre glyphes, contour et plein, charge avec la rangee de commentaire, jamais dans le socle.",
 });
 
 /**
@@ -832,7 +904,7 @@ emit({
  *
  * `lock`, `users`, `magnifyingGlass`, `caretLeft` et `warningCircle` restent au SOCLE.
  */
-const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right', 'clock'];
+const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right', 'clock', 'arrows-left-right', 'shield'];
 
 emit({
   ids: COMMUNITIES,
@@ -902,7 +974,7 @@ emit({
  *
  * `phone` et `microphone` restent au SOCLE. Charge avec l'ecran d'appel, jamais dans le socle.
  */
-const CALL_SCREEN = ['phone-disconnect', 'microphone-slash', 'video-camera', 'video-camera-slash', 'camera-rotate', 'arrows-in-simple', 'closed-captioning', 'cell-signal-low', 'monitor-arrow-up', 'chat-circle-text'];
+const CALL_SCREEN = ['phone-disconnect', 'microphone-slash', 'video-camera', 'video-camera-slash', 'camera-rotate', 'arrows-in-simple', 'closed-captioning', 'cell-signal-low', 'monitor-arrow-up', 'chat-circle-text', 'cloud-slash'];
 
 emit({
   ids: CALL_SCREEN,
@@ -913,12 +985,58 @@ emit({
 });
 
 /**
+ * LE JOURNAL D'UN APPEL DIT CHAQUE GESTE EN TEXTE ET EN ICONE (#24130, directive porteur du 2026-12-16) —
+ * une icone par sorte de `captures[].kind`, decorative (la ligne se lit par sa phrase) :
+ *
+ * | sorte | phosphor |
+ * |---|---|
+ * | `screenshot` (capture d'ecran) | `aperture` |
+ * | `recording` / `recording-stopped` (enregistrement d'ecran) | `record` / `stop-circle` |
+ * | `screen-share-started` / `-stopped` | `monitor-arrow-up` (le bouton Ecran) / `monitor` — phosphor ne publie aucun `monitor-slash` |
+ * | `call-recording-started` / `-stopped` (enregistrement consenti) | `record-fill` / `stop` (le PLEIN, voir `OVERRIDES`) |
+ * | `audio-off` / `audio-on` | `microphone-slash` / `microphone` |
+ * | `video-off` / `video-on` | `video-camera-slash` / `video-camera` |
+ *
+ * Un jeu a part, importe par `call-journal-note.tsx` : il se charge avec le Journal vivant, les
+ * sous-titres et la transcription d'apres l'appel, jamais dans le socle.
+ */
+emit({
+  ids: ['aperture', 'record', 'stop-circle', 'monitor-arrow-up', 'monitor', 'record-fill', 'stop', 'microphone-slash', 'microphone', 'video-camera-slash', 'video-camera'],
+  output: join(HERE, '../src/components/glyphs-call-journal.ts'),
+  constant: 'CALL_JOURNAL_GLYPHS',
+  role: "LE JOURNAL D'UN APPEL (#24130) : une icone par geste inscrit (captures, partage d'ecran, micro, camera), charge avec le journal, jamais dans le socle.",
+});
+
+/**
+ * LA VIGNETTE DE L'APPEL REDUIT (#24128, directive porteur du 2026-12-16) — des IMAGES seulement :
+ * l'icone de mon partage (dont le toucher propose de l'arreter) et UNE icone d'etat anormal.
+ *
+ * | etat | phosphor |
+ * |---|---|
+ * | mon partage d'ecran | `monitor-arrow-up` (le bouton Ecran) |
+ * | reconnexion | `arrows-clockwise` |
+ * | hors ligne | `wifi-slash` |
+ * | connexion instable | `cell-signal-low` (la pastille de l'ecran d'appel) |
+ * | l'autre en sourdine (je ne l'entends plus) | `speaker-slash` (la pastille de l'ecran d'appel) |
+ * | mon micro coupe | `microphone-slash` |
+ *
+ * Un jeu a part, importe par `call-bubble.tsx` seul : la bulle ne tire pas le jeu de l'ecran d'appel.
+ */
+emit({
+  ids: ['monitor-arrow-up', 'arrows-clockwise', 'wifi-slash', 'cell-signal-low', 'speaker-slash', 'microphone-slash'],
+  output: join(HERE, '../src/components/glyphs-call-bubble.ts'),
+  constant: 'CALL_BUBBLE_GLYPHS',
+  role: "LA VIGNETTE DE L'APPEL REDUIT (#24128) : mon partage et les etats anormaux, charge avec la bulle, jamais dans le socle.",
+});
+
+/**
  * CONTINUER A DISCUTER PENDANT L'APPEL (#8046) — miroir de `CallBubbleView.swift`
  * et `PiPCallController.swift` :
  *
  * | iOS | phosphor |
  * |---|---|
  * | `pip.enter` (image dans l'image) | `picture-in-picture` |
+ * | `pip.exit` (quitter l'image dans l'image) | `arrow-square-in` |
  * | `slider.horizontal.3` (peripheriques) | `sliders-horizontal` |
  * | `arrow.down.right` (replier la pastille en bulle) | `arrow-down-right` |
  *
@@ -926,7 +1044,7 @@ emit({
  * couche d'appel, comme lui, sans reecrire un fichier que d'autres lots touchent.
  */
 emit({
-  ids: ['picture-in-picture', 'sliders-horizontal', 'arrow-down-right'],
+  ids: ['picture-in-picture', 'arrow-square-in', 'sliders-horizontal', 'arrow-down-right'],
   output: join(HERE, '../src/components/glyphs-call-devices.ts'),
   constant: 'CALL_DEVICES_GLYPHS',
   role: "LE JEU DE LA BULLE, DE L'IMAGE DANS L'IMAGE ET DES PERIPHERIQUES (#8046), charge avec la couche d'appel, jamais dans le socle.",
@@ -1029,6 +1147,8 @@ const LINKS = [
   'heart',
   // « Sa fiche » de la fiche d'un autre : « Son QR » (`qrcode`, `ProfileActionsParts.swift`).
   'qr-code',
+  'pencil-simple',
+  'dots-three',
 ];
 
 emit({
@@ -1320,4 +1440,48 @@ emit({
   output: join(HERE, '../src/components/glyphs-pack-preview.ts'),
   constant: 'PACK_PREVIEW_GLYPHS',
   role: "LE JEU du plein ecran d'une decoration de la boutique (#16267) : zoom et element suivant, charge avec le plein ecran, jamais dans le socle.",
+});
+
+/**
+ * LE JEU DE LA CARTE UNIFIÉE (#22651, iso `UnifiedMapFloatingButtons` d'iOS) — chargé avec la carte, jamais dans le
+ * socle :
+ *
+ * | iOS | phosphor |
+ * |---|---|
+ * | affichage densité (`circle.hexagongrid.fill`) | `dots-nine` |
+ * | affichage épingles (`mappin`) | `map-pin` |
+ * | affichage liste (`list.bullet`) | `list-bullets` |
+ * | fond plan (`map`) | `map-trifold` |
+ * | fond satellite (`globe.europe.africa.fill`) | `globe-hemisphere-west` |
+ * | ma position (`location.fill`) | `navigation-arrow` |
+ */
+const UNIFIED_MAP = [
+  'dots-nine',
+  'map-pin',
+  'list-bullets',
+  'map-trifold',
+  'globe-hemisphere-west',
+  'navigation-arrow',
+  // La fiche d'une personne (#22652) : écrire (`bubble.left`), talkie (`dot.radiowaves`), Bring, ⋯, temps restant, déplacements.
+  'chat-circle',
+  'broadcast',
+  'bell-ringing',
+  'dots-three',
+  'hourglass',
+  'person-simple-walk',
+  'person-simple-run',
+  'bicycle',
+  'car',
+  // Ce que vit la personne (#25271, iso `UnifiedMapCardVital`) : pas du jour (`figure.walk`), dernière présence
+  // (`clock`), et le malaise sur l'épingle (`heart.fill`).
+  'footprints',
+  'clock',
+  'heart-fill',
+];
+
+emit({
+  ids: UNIFIED_MAP,
+  output: join(HERE, '../src/components/glyphs-unified-map.ts'),
+  constant: 'UNIFIED_MAP_GLYPHS',
+  role: 'LE JEU de la carte unifiee (#22651) : les boutons flottants, charge avec la carte, jamais dans le socle.',
 });

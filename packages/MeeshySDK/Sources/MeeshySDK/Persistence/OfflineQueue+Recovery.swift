@@ -79,6 +79,11 @@ extension OfflineQueue {
         do {
             report = try await pool.write { db in
                 var local = BootRecoveryReport()
+                // #24931 — en SQL BRUT et EN PREMIER : une ligne dont le `kind`
+                // est inconnu de ce build fait lever tout `fetchAll` de la
+                // file, y compris les deux de cette fonction. Purgée après, la
+                // purge serait protégée par le site qu'elle protège.
+                local.unknownKindDiscarded = try OutboxUnknownKindPurge.run(db, log: log).discarded
                 var inflightQuery = OutboxRecord
                     .filter(Column("status") == OutboxStatus.inflight.rawValue)
                 if warm {
@@ -104,56 +109,10 @@ extension OfflineQueue {
                     local.inflightReset += 1
                 }
 
-                // Missing-file sweep — audio AND visual media (R-OB4). Any
-                // referenced pending file gone on disk means the pre-crash copy
-                // never landed → the bytes are gone, the row can never succeed.
-                let pendingSends = try OutboxRecord
-                    .filter(Column("status") == OutboxStatus.pending.rawValue)
-                    .filter(Column("kind") == OutboxKind.sendMessage.rawValue)
-                    .fetchAll(db)
-                let fm = FileManager.default
-                for record in pendingSends {
-                    let item: OfflineQueueItem
-                    do {
-                        item = try dec.decode(OfflineQueueItem.self, from: record.payload)
-                    } catch {
-                        // Une ligne jamais décodable ne sera jamais marquée
-                        // `.exhausted` : elle reste `.pending` indéfiniment et
-                        // encombre l'outbox. La tracer permet de la cibler.
-                        log.error("bootRecovery: undecodable pending send \(record.id, privacy: .public) left stuck in the outbox: \(error.localizedDescription, privacy: .public)")
-                        continue
-                    }
-                    // Legacy single-track + multi-track audio AND visual media
-                    // paths are all checked. S6 — a row with any missing file is
-                    // marked `.exhausted` (terminal + GC-eligible via
-                    // purgeExhaustedOlderThan), NOT `.failed`, which the flusher
-                    // never picks up and the GC never reclaims, so it would leak
-                    // in the outbox + SyncPill across every session. Without the
-                    // media branch a pending photo/video send with vanished files
-                    // stayed `.pending` and burned 5 dispatcher upload attempts
-                    // (or sent a PARTIAL message if only some files survived).
-                    let audioPaths = ([item.localAudioPath].compactMap { $0 } + (item.localAudioPaths ?? []))
-                        .filter { !$0.isEmpty }
-                    let mediaPaths = (item.localMediaPaths ?? []).filter { !$0.isEmpty }
-                    guard !audioPaths.isEmpty || !mediaPaths.isEmpty else { continue }
-                    let audioMissing = audioPaths.contains { !fm.fileExists(atPath: Self.absoluteAudioPath(forStored: $0)) }
-                    let mediaMissing = mediaPaths.contains { !fm.fileExists(atPath: Self.absoluteMediaPath(forStored: $0)) }
-                    if audioMissing || mediaMissing {
-                        try db.execute(sql: """
-                            UPDATE outbox
-                            SET status = ?, lastError = ?, updatedAt = ?
-                            WHERE id = ?
-                            """, arguments: [
-                                OutboxStatus.exhausted.rawValue,
-                                audioMissing ? "Audio file missing after crash" : "Media file missing after crash",
-                                Date(),
-                                record.id
-                            ])
-                        log.warning("Pending file missing for OutboxRecord \(record.id, privacy: .public), marked .exhausted")
-                        if audioMissing { local.audioOrphanFailed += 1 }
-                        if mediaMissing { local.mediaOrphanFailed += 1 }
-                    }
-                }
+                let orphans = try OutboxMissingFileSweep.run(db, decoder: dec, log: log)
+                local.audioOrphanFailed = orphans.audioOrphans
+                local.mediaOrphanFailed = orphans.mediaOrphans
+
                 return local
             }
         } catch {
@@ -175,6 +134,10 @@ extension OfflineQueue {
         public var inflightReset: Int = 0
         public var audioOrphanFailed: Int = 0
         public var mediaOrphanFailed: Int = 0
+        /// Lignes jetées parce que leur `kind` n'est plus déclaré (#24931).
+        /// Non nul veut dire qu'une version antérieure avait gravé un genre
+        /// depuis retiré — et que la file était gelée jusqu'à ce démarrage.
+        public var unknownKindDiscarded: Int = 0
         public init() {}
     }
 }

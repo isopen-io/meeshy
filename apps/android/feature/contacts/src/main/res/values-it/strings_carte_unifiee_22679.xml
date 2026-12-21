@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un refus de « Redemander » se dit dans la carte, jamais dans un toast caché sous elle (#22679). -->
+<resources>
+    <string name="map_ask_already_asked">Gliel\'hai già chiesto poco fa.</string>
+    <string name="map_ask_unavailable">Questa richiesta non è ancora possibile.</string>
+    <string name="map_ask_offline">Nessuna connessione: la richiesta non è partita.</string>
+    <string name="map_ask_failed">La richiesta non è partita. Riprova.</string>
+</resources>

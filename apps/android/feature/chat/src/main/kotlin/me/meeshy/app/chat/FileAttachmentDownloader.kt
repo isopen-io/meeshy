@@ -5,12 +5,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import android.net.Uri
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,8 +21,15 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.last
 import javax.inject.Inject
 import javax.inject.Singleton
+import me.meeshy.sdk.media.MediaSaveLedgers
+import me.meeshy.sdk.model.GallerySaveRequest
+import me.meeshy.sdk.model.MediaFingerprint
+import me.meeshy.sdk.model.MediaSaveLedger
+import me.meeshy.sdk.model.MediaSaveOutcome
+import me.meeshy.sdk.model.MediaStoreWrite
 
 /**
  * Downloads one FILE attachment (document / code / archive) through the system
@@ -101,9 +110,14 @@ class FileAttachmentDownloader @Inject constructor(
      * `DownloadManager` (l'appelant a obtenu `WRITE_EXTERNAL_STORAGE` au geste). Toute impossibilité est un
      * [FileAttachmentDownloadFailure.SaveFailed] — jamais un succès annoncé.
      */
-    fun save(url: String, fileName: String, mimeType: String): Flow<FileAttachmentDownloadState> =
+    fun save(
+        url: String,
+        fileName: String,
+        mimeType: String,
+        request: GallerySaveRequest = GallerySaveRequest.IF_ABSENT,
+    ): Flow<FileAttachmentDownloadState> =
         when (PublicDownloadsRoute.of(Build.VERSION.SDK_INT)) {
-            PublicDownloadsRoute.SCOPED -> saveScoped(url, PublicDownloadName.safe(fileName, mimeType), mimeType)
+            PublicDownloadsRoute.SCOPED -> saveScoped(url, PublicDownloadName.safe(fileName, mimeType), mimeType, request)
             PublicDownloadsRoute.LEGACY -> saveLegacy(url, PublicDownloadName.safe(fileName, mimeType), mimeType)
         }
 
@@ -143,8 +157,61 @@ class FileAttachmentDownloader @Inject constructor(
         }
     }
 
-    private fun saveScoped(url: String, name: String, mimeType: String): Flow<FileAttachmentDownloadState> = flow {
+    /** Le registre d'empreintes de la galerie, partagé par tous les enregistrements (remplacé par les témoins). */
+    internal var ledger: () -> MediaSaveLedger = { MediaSaveLedgers.shared(context) }
+
+    /**
+     * **Un fichier n'entre qu'une fois dans les Téléchargements** (#25143) : les octets sont rapatriés dans un fichier
+     * temporaire, leur empreinte cherchée dans [ledger], et MediaStore n'est écrit que si le téléphone ne les a pas déjà.
+     * Déjà présents, rien n'est écrit : [FileAttachmentDownloadState.AlreadyPresent] porte la copie, que seule la demande
+     * explicite écrit ([GallerySaveRequest.COPY]) — jamais un « nom (1) » de plus.
+     */
+    private fun saveScoped(url: String, name: String, mimeType: String, request: GallerySaveRequest): Flow<FileAttachmentDownloadState> = flow {
         emit(FileAttachmentDownloadState.InProgress(progressPercent = null))
+        val staging = File(File(context.cacheDir, SAVE_STAGING_DIR).apply { mkdirs() }, UUID.randomUUID().toString())
+        val terminal = try {
+            stage(url, staging)
+            val fingerprint = staging.inputStream().use(MediaFingerprint::of)
+            val registry = ledger()
+            var written: Uri? = null
+            val outcome = registry.saveOnce(fingerprint, entry = null, request = request) {
+                val item = writeToDownloads(staging, name, mimeType)?.also { written = it }
+                if (item == null) MediaStoreWrite.Failed else MediaStoreWrite.Written(item.toString())
+            }
+            when (outcome) {
+                MediaSaveOutcome.SAVED -> FileAttachmentDownloadState.Completed(localUri = written.toString(), mimeType = mimeType)
+                MediaSaveOutcome.ALREADY_PRESENT -> FileAttachmentDownloadState.AlreadyPresent(
+                    existingUri = registry.existingUri(fingerprint),
+                    mimeType = mimeType,
+                    saveCopy = { save(url, name, mimeType, GallerySaveRequest.COPY).last() is FileAttachmentDownloadState.Completed },
+                )
+                MediaSaveOutcome.FAILED -> FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.SaveFailed)
+            }
+        } catch (t: kotlinx.coroutines.CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.SaveFailed)
+        } finally {
+            staging.delete()
+        }
+        emit(terminal)
+    }.flowOn(Dispatchers.IO)
+
+    private suspend fun stage(url: String, into: File) {
+        into.outputStream().use { sink ->
+            openStream(url).use { source ->
+                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = source.read(buffer)
+                    if (read < 0) break
+                    sink.write(buffer, 0, read)
+                }
+            }
+        }
+    }
+
+    private fun writeToDownloads(file: File, name: String, mimeType: String): Uri? {
         val resolver = context.contentResolver
         val pending = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -152,36 +219,17 @@ class FileAttachmentDownloader @Inject constructor(
             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val item = runCatching { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, pending) }.getOrNull()
-        if (item == null) {
-            emit(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.SaveFailed))
-            return@flow
-        }
-        var written = false
-        try {
+        val item = runCatching { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, pending) }.getOrNull() ?: return null
+        return try {
             val output = checkNotNull(resolver.openOutputStream(item)) { "stream" }
-            output.use { sink ->
-                openStream(url).use { source ->
-                    val buffer = ByteArray(COPY_BUFFER_BYTES)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = source.read(buffer)
-                        if (read < 0) break
-                        sink.write(buffer, 0, read)
-                    }
-                }
-            }
+            output.use { sink -> file.inputStream().use { it.copyTo(sink) } }
             resolver.update(item, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            written = true
-        } catch (t: kotlinx.coroutines.CancellationException) {
-            throw t
-        } catch (t: Throwable) {
-            emit(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.SaveFailed))
-        } finally {
-            if (!written) runCatching { resolver.delete(item, null, null) }
+            item
+        } catch (t: Exception) {
+            runCatching { resolver.delete(item, null, null) }
+            null
         }
-        if (written) emit(FileAttachmentDownloadState.Completed(localUri = item.toString(), mimeType = mimeType))
-    }.flowOn(Dispatchers.IO)
+    }
 
     private fun queryOnce(downloadId: Long, mimeType: String): FileAttachmentDownloadState {
         val query = DownloadManager.Query().setFilterById(downloadId)
@@ -221,5 +269,6 @@ class FileAttachmentDownloader @Inject constructor(
         const val POLL_INTERVAL_MS = 250L
         const val IO_TIMEOUT_MS = 15_000
         const val COPY_BUFFER_BYTES = 16 * 1024
+        const val SAVE_STAGING_DIR = "file-save"
     }
 }

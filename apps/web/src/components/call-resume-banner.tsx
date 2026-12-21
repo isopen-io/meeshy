@@ -15,9 +15,14 @@ import { callStore } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOptionalRoute } from '@/lib/router';
+import { impact } from '@/lib/view/haptics';
 import { reportCallResumeShown } from '@/lib/view/top-band';
 
+import '@/styles/call-dial.css';
+
+import { Arrives } from './call-arrives';
 import { Glyph, GlyphSvg } from './glyph';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { CALLS_GLYPHS } from './glyphs-calls';
 
 /**
@@ -93,33 +98,40 @@ export default function CallResumeBanner() {
     reportCallResumeShown(shown);
   }, [shown]);
   useEffect(() => () => reportCallResumeShown(false), []);
-  if (request === null) return null;
+  const last = useRef(request);
+  if (request !== null) last.current = request;
+  const held = last.current;
+  if (held === null) return null;
 
   return (
-    <div className="pointer-events-none flex w-full justify-center">
-      <button
+    <Arrives key={request === null ? 'leaving' : held.callId} leaving={request === null} className="pointer-events-none flex w-full justify-center">
+      <MeeshyGlass
+        as="button"
         type="button"
-        data-call-resume={request.callId}
-        aria-label={translate(language, 'callJoin.resume.named', { name: request.title === '' ? translate(language, 'calls.unknown') : request.title })}
-        onClick={() => callActions.join(request)}
-        className="pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-chip py-1.5 pe-1.5 ps-3.5 shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+        tone="theme"
+        data-call-resume={held.callId}
+        aria-label={translate(language, 'callJoin.resume.named', { name: held.title === '' ? translate(language, 'calls.unknown') : held.title })}
+        onClick={() => {
+          impact('medium');
+          callActions.join(held);
+        }}
+        className="call-press pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-chip py-1.5 pe-1.5 ps-3.5 focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
-          backgroundColor: 'var(--color-ios-card)',
           color: 'var(--color-ios-ink)',
           outlineColor: 'var(--color-success)',
-          boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-success) 45%, transparent), var(--shadow-lg)',
+          boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-success) 45%, transparent)',
         }}
       >
         <span aria-hidden="true" style={{ color: 'var(--color-success)' }}>
-          {request.media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={16} /> : <Glyph name="phone" size={16} />}
+          {held.media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={16} /> : <Glyph name="phone" size={16} />}
         </span>
         <span aria-hidden="true" className="grid min-w-0 text-start leading-tight">
           <span data-call-resume-title className="truncate text-check font-semibold" style={{ color: 'var(--color-success)' }}>
             {translate(language, 'callJoin.resume.title')}
           </span>
-          {request.title === '' ? null : (
+          {held.title === '' ? null : (
             <span data-call-resume-name className="truncate text-caption font-medium">
-              {request.title}
+              {held.title}
             </span>
           )}
         </span>
@@ -130,7 +142,7 @@ export default function CallResumeBanner() {
         >
           {translate(language, 'callJoin.resume.action')}
         </span>
-      </button>
-    </div>
+      </MeeshyGlass>
+    </Arrives>
   );
 }

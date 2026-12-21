@@ -114,7 +114,6 @@ struct ConversationHeaderCallButton: View {
             meeshyWithMotion(.travel, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
                 CallManagerHost.shared.require().displayMode = .fullScreen
             }
-            HapticFeedback.medium()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Circle()
@@ -147,7 +146,6 @@ struct ConversationHeaderCallButton: View {
                 remoteUsername: calleeName,
                 isVideo: activeCall.isVideo
             )
-            HapticFeedback.medium()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Circle()
@@ -234,6 +232,6 @@ private struct CallHeaderPillGlass: ViewModifier {
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)
             .overlay(Capsule().stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
-            .meeshyGlass(in: Capsule(), tint: MeeshyColors.success.opacity(MeeshyOpacity.light), isInteractive: true)
+            .meeshyGlass(in: Capsule(), tone: .theme, tint: MeeshyColors.success.opacity(MeeshyOpacity.light), isInteractive: true)
     }
 }

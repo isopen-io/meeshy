@@ -51,6 +51,7 @@ final class MediaSaveLabelGuardTests: XCTestCase {
 
     func test_postDetailView_saveMenuItem_usesDynamicLabelByMediaPresence() throws {
         let source = try sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView.swift")
+            + sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView+Actions.swift")
         XCTAssertTrue(source.contains(#"PostSaveAction.route(for: $0, coordinator: mediaSaveCoordinator) != .unavailable"#),
             "#9681 — la branche « Sauvegarder » du menu de PostDetailView est conditionnée par la règle UNIQUE PostSaveRoute")
         XCTAssertTrue(source.contains(#"String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main)"#),

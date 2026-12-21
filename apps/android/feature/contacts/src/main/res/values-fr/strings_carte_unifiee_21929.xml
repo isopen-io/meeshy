@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte unifiée pose ses puces de type et son rail de personnes comme iOS (#21929). -->
+<resources>
+    <string name="map_rail_label">Personnes sur la carte</string>
+    <string name="map_chip_on">Affiché sur la carte</string>
+    <string name="map_chip_off">Masqué</string>
+</resources>

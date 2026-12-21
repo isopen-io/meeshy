@@ -23,6 +23,7 @@ import {
   menuLadderFor,
   type FloatingDestination,
 } from '@/lib/view/floating-menu';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
 import { isContextMenuKey } from '@/lib/view/long-press';
 import { belowScreenTop } from '@/lib/view/safe-area';
 import {
@@ -255,11 +256,16 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
          que le chrome du Flux lit aussi — la feuille ne garde que le couloir
          bas, qu'aucun écran ne partage. Le couloir haut part de `--safe-top`, pas
          de `env()` : quand le bandeau du haut réserve sa place (#9536), l'en-tête
-         descend, et des disques restés à l'encoche recouvraient ses contrôles. */
+         descend, et des disques restés à l'encoche recouvraient ses contrôles.
+
+         Il descend aussi de la bande épinglée (#24573) : révélée, elle repousse
+         de sa hauteur l'en-tête de section collant, et un couloir resté à 126
+         posait un disque sur son libellé et son chevron. La hauteur est celle
+         que l'écran publie (`usePinnedBandInset`), zéro sans bande. */
       style={
         {
           '--float-side': `${FLOATING_SIDE}px`,
-          '--float-top': belowScreenTop(FLOATING_TOP),
+          '--float-top': `calc(${belowScreenTop(FLOATING_TOP)} + ${PINNED_BAND_INSET})`,
         } as React.CSSProperties
       }
     >

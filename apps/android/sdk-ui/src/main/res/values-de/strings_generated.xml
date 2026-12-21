@@ -73,6 +73,7 @@
     <string name="auth_password_strength_strong">Stark</string>
     <string name="auth_password_strength_veryWeak">Zu schwach</string>
     <string name="auth_password_strength_weak">Schwach</string>
+    <string name="avatar_a11y_circle">Kreis %1$s</string>
     <string name="avatar_a11y_mood">Stimmung %1$s</string>
     <string name="avatar_menu_view_profile">Profil ansehen</string>
     <string name="avatar_menu_view_story">Story ansehen</string>
@@ -105,6 +106,7 @@
     <string name="bubble_contact_card_on_meeshy">Auf Meeshy</string>
     <string name="bubble_contact_card_shared">Geteilter Kontakt</string>
     <string name="bubble_edited">bearbeitet</string>
+    <string name="bubble_ephemeral_expires_a11y">Kurzlebige Nachricht, verschwindet in %1$s</string>
     <string name="bubble_footer_translation_request">Übersetzung anfordern</string>
     <string name="bubble_forwarded">Weitergeleitet</string>
     <string name="bubble_forwarded_from">Weitergeleitet aus %1$s</string>
@@ -167,9 +169,20 @@
     <string name="common_done">Fertig</string>
     <string name="common_selected">Ausgewählt</string>
     <string name="components_characterCount_a11y">%1$d von %2$d Zeichen</string>
+    <string name="composer_attach_camera_tile">Kamera</string>
+    <string name="composer_attach_contact">Kontakt</string>
+    <string name="composer_attach_file_tile">Datei</string>
+    <string name="composer_attach_location">Standort</string>
+    <string name="composer_attach_photo">Fotos</string>
+    <string name="composer_attach_sticker_tile">Sticker</string>
     <string name="composer_recording_cancel">Aufnahme abbrechen</string>
+    <string name="composer_recording_in_progress">Aufnahme läuft</string>
     <string name="composer_recording_send">Sprachnachricht senden</string>
+    <string name="composer_recording_slide_to_cancel">Zum Abbrechen wischen</string>
+    <string name="composer_recording_slide_up_to_keep">Nach oben wischen zum Halten</string>
+    <string name="composer_recording_stop">Beenden und Sprachnachricht anhängen</string>
     <string name="composer_recording_stop_and_attach">Stoppen und zu den Anhängen hinzufügen</string>
+    <string name="composer_recording_stop_and_attach_hint">Fügt die Sprachnachricht den Anhängen hinzu, um sie vor dem Senden zu bearbeiten</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">Annehmen</string>
     <string name="connection_action_add">Hinzufügen</string>
@@ -241,12 +254,10 @@
     <string name="focal_call_audio_missed">Verpasster Sprachanruf</string>
     <string name="focal_call_audio_ongoing">Laufender Sprachanruf</string>
     <string name="focal_call_callback_action">Zurückrufen</string>
-    <string name="focal_call_callback_hint_double_tap">Zum Zurückrufen doppeltippen</string>
     <string name="focal_call_cancelled">Anruf abgebrochen</string>
     <string name="focal_call_details_action">Anrufdetails</string>
     <string name="focal_call_incoming">Eingehend</string>
     <string name="focal_call_incoming_suffix">eingehend</string>
-    <string name="focal_call_join_a11y_hint_double_tap">Zum Beitreten des Anrufs doppeltippen</string>
     <string name="focal_call_join_action">Anruf beitreten</string>
     <string name="focal_call_join_hint">Zum Beitreten tippen</string>
     <string name="focal_call_journal_hide">Transkript ausblenden</string>
@@ -276,6 +287,8 @@
     <string name="frame_usage_rankDivisionOnly">Nur Rang %1$s %2$s</string>
     <string name="frame_usage_rankOnly">Nur Rang %1$s</string>
     <string name="frame_usage_videoOnly">Nur Video</string>
+    <string name="friend_flame_days">Flamme seit %1$s Tagen</string>
+    <string name="friend_flame_days_one">Flamme seit %1$s Tag</string>
     <string name="fullscreen_back">Zurück</string>
     <string name="fullscreen_close">Schließen</string>
     <string name="fullscreen_pause">Pause</string>
@@ -309,6 +322,10 @@
     <string name="kit_progress_ring_countdown_over">beendet</string>
     <string name="language_strip_more">Weitere Sprachen</string>
     <string name="lentille_mode_menu_selected">ausgewählt</string>
+    <string name="listening_category_browsing">Surft</string>
+    <string name="listening_category_music">Hört Musik</string>
+    <string name="listening_category_video">Schaut ein Video</string>
+    <string name="listening_spoken">Gerade: %1$s</string>
     <string name="live_location_sharing_by">%1$s teilt seinen Standort</string>
     <string name="live_location_stop">Stopp</string>
     <string name="location_fullscreen_directions">Route</string>
@@ -594,6 +611,7 @@
     <string name="viewer_engagement_reposts_other">%1$d Reposts</string>
     <string name="viewer_engagement_shares_one">%1$d Mal geteilt</string>
     <string name="viewer_engagement_shares_other">%1$d Mal geteilt</string>
+    <string name="viewer_keep_in_kernel">Zum Kernel hinzufügen</string>
     <string name="viewer_media_unavailable">Dieses Medium ist nicht mehr verfügbar</string>
     <string name="viewer_more">Mehr</string>
     <string name="viewer_position">Medium %1$d von %2$d</string>

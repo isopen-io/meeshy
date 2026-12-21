@@ -496,6 +496,42 @@ final class ConversationCommandHandlerTests: XCTestCase {
         XCTAssertEqual(calls, [.markEditedLocally(localId: "m1", newContent: "nouveau")])
     }
 
+    /// #24359 (H2) — la langue se change EN MODIFIANT le message.
+    func test_editMessage_withDeclaredLanguage_sendsItToTheServer() async {
+        let rig = makeRig()
+
+        _ = await rig.sut.editMessage(
+            messageId: "m1", serverId: "s1", content: "Hola", originalContent: "Bonjour",
+            originalLanguage: "es", beforeOptimisticWrite: {}
+        )
+
+        XCTAssertEqual(rig.service.editCallCount, 1)
+        XCTAssertEqual(rig.service.lastEditOriginalLanguage, "es")
+    }
+
+    func test_editMessage_withoutDeclaredLanguage_leavesTheLanguageUntouched() async {
+        let rig = makeRig()
+
+        _ = await rig.sut.editMessage(
+            messageId: "m1", serverId: "s1", content: "Bonsoir", originalContent: "Bonjour", beforeOptimisticWrite: {}
+        )
+
+        XCTAssertEqual(rig.service.editCallCount, 1)
+        XCTAssertNil(rig.service.lastEditOriginalLanguage)
+    }
+
+    func test_editMessage_offline_queuesTheDeclaredLanguage() async {
+        let rig = makeRig(isOnline: false)
+
+        _ = await rig.sut.editMessage(
+            messageId: "m1", serverId: "s1", content: "Hola", originalContent: "Bonjour",
+            originalLanguage: "es", beforeOptimisticWrite: {}
+        )
+
+        let edits = await rig.queue.enqueuedEdits
+        XCTAssertEqual(edits.map(\.originalLanguage), ["es"])
+    }
+
     // MARK: - Réactions
 
     func test_reactionTokenBucket_allowsBurstOfTen_thenRefuses_thenRefillsAtThreePerSecond() {

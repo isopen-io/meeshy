@@ -44,4 +44,7 @@ internal interface E2eeRelayRoutes {
 
     @POST("conversations/{cid}/messages")
     suspend fun sendLibsignal(@Path("cid") conversationId: String, @Body body: RequestBody): Response<ResponseBody>
+
+    @POST("e2ee/conversations/{cid}/signals")
+    suspend fun sendSignal(@Path("cid") conversationId: String, @Body body: RequestBody): Response<ResponseBody>
 }

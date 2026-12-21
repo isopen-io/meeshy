@@ -421,12 +421,12 @@ struct iPadRootView: View {
                 forcedReadingMode: router.pendingForcedReadingMode,
                 landsOnMessage: router.landsOnMessage(in: conversation.id)
             )
-            .reportsConversationViewing(conversation.id)
-            .id(conversation.id)
+            .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
+            .id(conversation.id).avatarPersonIn(conversation: conversation)
             .navigationBarHidden(true)
             .onAppear {
-                router.pendingReplyContext = nil
-                router.pendingForcedReadingMode = nil
+                if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
+                if router.pendingForcedReadingMode != nil { router.pendingForcedReadingMode = nil }
             }
         case .panel(let route):
             // Vue NOMINALE (#5837) : `NavigationStack` + toolbar + destination

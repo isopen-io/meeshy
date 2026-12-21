@@ -42,6 +42,11 @@ describe('la teinte suit la phase servie', () => {
   test('un branchement pendant un épisode faible se peint en charge', () => {
     expect(batteryToneOf(state({ charging: true }))).toBe('charging');
   });
+
+  test('un niveau au-dessus de la clôture d’épisode (réponse à « Tu as la charge ? ») se dit suffisant, jamais faible', () => {
+    expect(batteryToneOf(state({ level: 80 }))).toBe('ok');
+    expect(batteryDetailOf(state({ level: 80 }), 'fr', Date.parse(state().measuredAt)).headline).toBe('Batterie suffisante');
+  });
 });
 
 describe('la phrase de la pastille', () => {

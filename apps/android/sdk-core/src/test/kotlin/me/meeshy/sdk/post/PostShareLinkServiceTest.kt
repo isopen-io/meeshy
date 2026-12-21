@@ -38,7 +38,7 @@ class PostShareLinkServiceTest {
 
         val link = PostShareLinkService(api).resolve("p1", "system")
 
-        assertThat(link).isEqualTo(PostShareTarget("https://meeshy.me/feeds/post/p1", tracked = false))
+        assertThat(link).isEqualTo(PostShareTarget("https://meeshy.me/post/p1", tracked = false))
     }
 
     @Test
@@ -52,7 +52,7 @@ class PostShareLinkServiceTest {
     fun `une limite de debit retombe sur l URL brute`() = runTest {
         coEvery { api.shareWithLink(any(), any()) } returns ApiResponse(success = false, error = "rate limited", code = "RATE_LIMITED")
 
-        assertThat(PostShareLinkService(api).resolve("p1", "copy").url).isEqualTo("https://meeshy.me/feeds/post/p1")
+        assertThat(PostShareLinkService(api).resolve("p1", "copy").url).isEqualTo("https://meeshy.me/post/p1")
     }
 
     @Test

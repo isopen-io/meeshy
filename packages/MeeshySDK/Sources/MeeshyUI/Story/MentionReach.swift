@@ -11,15 +11,20 @@ import Foundation
 /// | `public` · `global` · `broadcast` | `directory` | tout compte |
 ///
 /// Un type inconnu n'a aucune portée : personne n'est mentionnable.
+///
+/// **Le salon d'une communauté OUVERTE** (non privée et active, #24377) élargit
+/// la portée `members` à l'annuaire : `openCommunity`, servi par
+/// `GET /conversations/:id`. Seule `members` s'élargit ; absent, rien ne change
+/// (fail-closed sur les membres).
 public nonisolated enum MentionableScope: String, Sendable, Equatable {
     case interlocutor
     case members
     case directory
 
-    public init?(conversationType: String?) {
+    public init?(conversationType: String?, openCommunity: Bool? = nil) {
         switch conversationType {
         case "direct": self = .interlocutor
-        case "group": self = .members
+        case "group": self = openCommunity == true ? .directory : .members
         case "public", "global", "broadcast": self = .directory
         default: return nil
         }
@@ -39,10 +44,12 @@ public nonisolated struct MentionReach: Sendable, Equatable {
         self.memberIds = memberIds
     }
 
-    /// `isMember == false` (dit par le serveur) ferme toute portée ; absent, le type décide.
-    public init(conversationType: String?, isMember: Bool? = nil, memberIds: Set<String>) {
-        self.init(scope: isMember == false ? nil : MentionableScope(conversationType: conversationType),
-                  memberIds: memberIds)
+    /// `isMember == false` (dit par le serveur) ferme toute portée ; absent, le type
+    /// décide, élargi par l'ouverture de la communauté du salon.
+    public init(conversationType: String?, openCommunity: Bool? = nil, isMember: Bool? = nil,
+                memberIds: Set<String>) {
+        let scope = MentionableScope(conversationType: conversationType, openCommunity: openCommunity)
+        self.init(scope: isMember == false ? nil : scope, memberIds: memberIds)
     }
 
     /// Une mention de `candidateId` aurait-elle un effet ici ?

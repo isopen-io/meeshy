@@ -34,6 +34,13 @@ final class LinkCreationDraftTests: XCTestCase {
         XCTAssertEqual(request.targetId, "r1")
     }
 
+    func test_destination_isTheCanonicalAddressOfEachNature() {
+        XCTAssertEqual(TrackingLinkTarget.publication.destination(contentId: "c1"), "https://meeshy.me/post/c1")
+        XCTAssertEqual(TrackingLinkTarget.reel.destination(contentId: "c1"), "https://meeshy.me/reel/c1")
+        XCTAssertEqual(TrackingLinkTarget.story.destination(contentId: "c1"), "https://meeshy.me/story/c1")
+        XCTAssertEqual(TrackingLinkTarget.status.destination(contentId: "c1"), "https://meeshy.me/mood/c1")
+    }
+
     func test_request_whenAContentTargetHasNoContentYet_isNil() {
         var draft = TrackingLinkDraft()
         draft.choose(.story)

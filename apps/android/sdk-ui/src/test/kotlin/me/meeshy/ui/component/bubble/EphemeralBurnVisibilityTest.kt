@@ -39,7 +39,7 @@ class EphemeralBurnVisibilityTest {
 
     private var alive by mutableStateOf(true)
 
-    private fun show(initiallyAlive: Boolean = true, reduceMotion: Boolean = false) {
+    private fun show(initiallyAlive: Boolean = true, reduceMotion: Boolean = false, mortal: Boolean = true) {
         alive = initiallyAlive
         rule.setContent {
             MeeshyTheme {
@@ -50,6 +50,7 @@ class EphemeralBurnVisibilityTest {
                             isOutgoing = true,
                             seedKey = "m1",
                             modifier = Modifier.testTag("row"),
+                            mortal = mortal,
                         ) {
                             Text("Bonjour", modifier = Modifier.fillMaxWidth().height(40.dp))
                         }
@@ -102,6 +103,15 @@ class EphemeralBurnVisibilityTest {
         rule.onNodeWithText("Bonjour").assertExists()
         rule.mainClock.advanceTimeBy(EphemeralBurnLaw.FADE_MILLIS + 100)
         rule.onNodeWithText("Bonjour").assertDoesNotExist()
+    }
+
+    /** #22542 — une bulle sans échéance se peint telle quelle, à sa hauteur, sans composer la transition du feu. */
+    @Test
+    fun `une bulle sans echeance se peint telle quelle`() {
+        show(mortal = false)
+
+        rule.onNodeWithText("Bonjour").assertExists()
+        assertThat(rowHeight()).isEqualTo(with(rule.density) { 40.dp.roundToPx() })
     }
 
     @Test

@@ -6,6 +6,7 @@ import { rawAppearanceOf } from '@/lib/appearance/read';
 import { useAppearanceCatalog, useAppearanceSupported } from '@/lib/appearance/use-picker';
 import { appearanceText } from '@/lib/i18n-appearance-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { AppearanceReadingMode } from '@/lib/reading-mode/appearance-reading-mode';
 
 import { GlyphSvg } from './glyph';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
@@ -22,11 +23,13 @@ export function ConversationAppearanceEntry({
   accent,
   deps,
   language,
+  readingMode,
 }: {
   readonly conversation: Conversation;
   readonly accent: string;
   readonly deps: ConversationsDeps;
   readonly language: InterfaceLanguage;
+  readonly readingMode?: AppearanceReadingMode | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const labelReady = useAppearanceCatalog(language);
@@ -48,7 +51,7 @@ export function ConversationAppearanceEntry({
       </div>
       {open ? (
         <Suspense fallback={null}>
-          <ConversationAppearanceSheet conversation={conversation} accent={accent} deps={deps} onClose={() => setOpen(false)} />
+          <ConversationAppearanceSheet conversation={conversation} accent={accent} deps={deps} onClose={() => setOpen(false)} readingMode={readingMode} />
         </Suspense>
       ) : null}
     </>

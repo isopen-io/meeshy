@@ -15,6 +15,17 @@ import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@
 
 import { useMemberGestures, type MemberGesture } from './admin-member-gestures';
 import { MemberSection } from './admin-member-parts';
+import { AdminRateLimitReset, type RateLimitResetLabels } from './admin-rate-limit-reset';
+
+const RATE_LIMIT_LABELS: RateLimitResetLabels = {
+  button: 'admin.people.rateLimits.button',
+  title: 'admin.people.rateLimits.sheetTitle',
+  body: 'admin.people.rateLimits.body',
+  done: 'admin.people.rateLimits.done',
+  report: 'admin.people.rateLimits.report',
+  reportNone: 'admin.people.rateLimits.reportNone',
+  truncated: 'admin.people.rateLimits.truncated',
+};
 
 /**
  * **LA SÉCURITÉ D'UN MEMBRE** (#8289, #8004) — ce qui protège le compte, dit en mots,
@@ -29,7 +40,8 @@ import { MemberSection } from './admin-member-parts';
  *   `adminMetadata` est servi (sans lui on ignore l'état, donc l'effet) ;
  * - les CONSENTEMENTS : au rang souverain seulement, motif écrit d'au moins dix caractères —
  *   poser au nom d'autrui qu'il a consenti à l'usage de sa voix fabrique une pièce légale ;
- * - les SESSIONS : leur nombre, et l'onglet Sécurité qui les liste et les révoque une à une.
+ * - les SESSIONS : leur nombre, et l'onglet Sécurité qui les liste et les révoque une à une ;
+ * - les LIMITES DE DÉBIT : « Réinitialiser ses limites », au rang d'administration seul (#24173).
  *
  * Sans `canManageUsers`, aucun geste n'est dessiné (un 403 qui s'afficherait quand même se dit
  * comme un refus, jamais comme une panne). Hors ligne ils sont désactivés.
@@ -277,6 +289,16 @@ export function AdminMemberSecuritySection({
               {t('admin.people.consent.analyticsReadOnly')}
             </p>
           </div>
+        ) : null}
+
+        {reach.hasAdminRank ? (
+          <Row
+            anchor="rate-limits"
+            title={t('admin.people.rateLimits.title')}
+            state={null}
+            hint={t('admin.people.rateLimits.hint')}
+            action={<AdminRateLimitReset target={{ scope: 'user', userId: membre.id }} labels={RATE_LIMIT_LABELS} language={language} deps={deps} onAnnounce={onAnnounce} />}
+          />
         ) : null}
 
         <Row

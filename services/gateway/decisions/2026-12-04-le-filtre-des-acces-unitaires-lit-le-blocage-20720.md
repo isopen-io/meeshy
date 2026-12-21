@@ -85,8 +85,14 @@ des sites, pas un commentaire. Il a d'ailleurs nommé les deux sites à corriger
 ### Coût
 
 Deux lectures de plus dans un `Promise.all` qui en faisait déjà cinq : **la
-latence ne bouge pas**. Sur la voie de la référence, une lecture indexée de plus,
-et **aucune** quand le lecteur est l'auteur.
+latence ne bouge pas** — cela vaut de `viewerAudience.ts`, et de lui seul.
+Dans `resolveReferenceAccess`, la lecture de blocage était SÉRIELLE, et
+`getPostById` comme `recordView` la payaient même sur une publication que le
+filtre venait de rendre, donc d'un auteur déjà prouvé non séparé : un
+aller-retour de plus sur le chemin nominal. Corrigé par #21499
+(`separationCleared`) : seule la voie de la référence, relue sans filtre, lit
+le blocage — une lecture indexée de plus, et **aucune** quand le lecteur est
+l'auteur. Banc : `.amsf/benchmarks/gateway-ouverture-publication.md`.
 
 La clause que le filtre pose fait de surcroît ce qu'un contrôle d'auteur écrit à
 la main sur le chemin unitaire ne ferait pas : elle retire aussi la **COPIE** d'un

@@ -10,13 +10,10 @@ enum LocationMapCopy {
 
     static var close: String { String(localized: "locationMap.close", defaultValue: "Fermer la carte", bundle: .main) }
     static var back: String { String(localized: "locationMap.back", defaultValue: "Retour", bundle: .main) }
-    static var layers: String { String(localized: "locationMap.layers", defaultValue: "Changer le fond de carte", bundle: .main) }
-    static var recenter: String { String(localized: "locationMap.recenter", defaultValue: "Recentrer la carte", bundle: .main) }
     static var showAround: String { String(localized: "locationMap.nearby.showAround", defaultValue: "Voir qui est autour", bundle: .main) }
     static func showCard(name: String) -> String {
         String(localized: "locationMap.person.showCard", defaultValue: "Afficher \(name)", bundle: .main)
     }
-    static var northUp: String { String(localized: "locationMap.northUp", defaultValue: "Remettre le nord en haut", bundle: .main) }
     static var someone: String { String(localized: "circles.locations.someone", defaultValue: "Quelqu'un", bundle: .main) }
     static func myPosition(_ share: LocationMapOwnShare, name: String?) -> String {
         switch share {
@@ -72,7 +69,11 @@ enum LocationMapCopy {
     }
 
     static func remaining(_ window: SharedLocationWindow) -> String {
-        let minutes = window.remainingMinutes
+        remaining(minutes: window.remainingMinutes)
+    }
+
+    /// « encore 42 min », « encore 1 h 05 ».
+    static func remaining(minutes: Int) -> String {
         guard minutes >= 60 else {
             return String(format: String(localized: "locationMap.remaining.minutes", defaultValue: "encore %lld min", bundle: .main), minutes)
         }
@@ -82,12 +83,35 @@ enum LocationMapCopy {
 
     /// La durée restante, brève, en fin de rangée : « 42 min », « 7 h 05 ».
     static func remainingShort(_ window: SharedLocationWindow) -> String {
-        let minutes = window.remainingMinutes
+        minutesShort(window.remainingMinutes)
+    }
+
+    /// Une durée brève : « 12 min », « 1 h 05 ».
+    static func minutesShort(_ minutes: Int) -> String {
         guard minutes >= 60 else {
             return String(format: String(localized: "locationMap.remainingShort.minutes", defaultValue: "%lld min", bundle: .main), minutes)
         }
         return String(format: String(localized: "locationMap.remainingShort.hours", defaultValue: "%1$lld h %2$02lld", bundle: .main),
                       minutes / 60, minutes % 60)
+    }
+
+    /// Dans combien de temps un proche arrive (#24806, iso web #24711) : « Arrive dans 12 min · 2,4 km » ; l'heure
+    /// passée se dit « Arrive · 30 m », jamais un temps négatif.
+    static func arrival(_ arrival: SharedLocationShownArrival, locale: Locale) -> String {
+        let span = distance(Double(arrival.meters), locale: locale)
+        guard arrival.minutes > 0 else {
+            return String(format: String(localized: "locationMap.arrival.now", defaultValue: "Arrive · %@", bundle: .main), span)
+        }
+        return String(format: String(localized: "locationMap.arrival.in", defaultValue: "Arrive dans %1$@ · %2$@", bundle: .main),
+                      minutesShort(arrival.minutes), span)
+    }
+
+    /// La pastille courte de la fiche : « 12 min », ou « Arrive ».
+    static func arrivalShort(_ arrival: SharedLocationShownArrival) -> String {
+        guard arrival.minutes > 0 else {
+            return String(localized: "locationMap.arrival.nowShort", defaultValue: "Arrive", bundle: .main)
+        }
+        return minutesShort(arrival.minutes)
     }
 
     static func sharedFor(_ window: SharedLocationWindow) -> String {
@@ -183,10 +207,23 @@ enum LocationMapCopy {
     static var lastKnownPosition: String {
         String(localized: "locationMap.lastKnown", defaultValue: "dernière position connue", bundle: .main)
     }
+    /// Ce que le lecteur d'écran dit de l'âge d'une position : « dernière position connue · il y a 7 min ».
+    static func lastKnown(_ stamp: ProfileWhereStamp?, now: Date) -> String {
+        guard let stamp else { return lastKnownPosition }
+        return "\(lastKnownPosition) · \(stamp.text(now: now))"
+    }
     static var filtersLabel: String { String(localized: "locationMap.nearby.filters", defaultValue: "Cercles montrés", bundle: .main) }
     static var all: String { String(localized: "locationMap.nearby.all", defaultValue: "Tous", bundle: .main) }
     static var shareMyPosition: String { String(localized: "sharedLocation.share.action", defaultValue: "Partager ma position", bundle: .main) }
     static var nobodySeesMe: String { String(localized: "locationMap.nearby.nobody", defaultValue: "Tu n'es visible par personne", bundle: .main) }
+
+    /// La pastille d'un groupe de personnes (#22664) : « 12 personnes ici », et ce que la toucher fait.
+    static func groupLabel(_ count: Int) -> String {
+        String(format: String(localized: "locationMap.group.label", defaultValue: "%lld personnes ici", bundle: .main), count)
+    }
+    static var groupHint: String {
+        String(localized: "locationMap.group.hint", defaultValue: "Rapproche la carte", bundle: .main)
+    }
 
     static func seenBy(_ count: Int) -> String {
         String(format: String(localized: "locationMap.nearby.seenBy", defaultValue: "Visible par %lld personne(s)", bundle: .main), count)

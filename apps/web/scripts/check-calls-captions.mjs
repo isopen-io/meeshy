@@ -50,6 +50,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 const served = await startDistServer(DIST, { serviceWorker: false });
@@ -73,7 +74,7 @@ const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
 
-const appears = (page, selector, timeout = 8000) => page.waitForSelector(selector, { timeout }).then(() => true, () => false);
+const appears = (page, selector, timeout = 8000, state = 'visible') => page.waitForSelector(selector, { timeout, state }).then(() => true, () => false);
 const vanishes = (page, selector, timeout = 8000) => page.waitForSelector(selector, { state: 'detached', timeout }).then(() => true, () => false);
 const until = async (probe, timeout = 8000) => {
   const deadline = Date.now() + timeout;
@@ -148,7 +149,7 @@ const tapSize = async (locator) => {
 /** La bascule « Voir l'original » refond ses lignes (`useTranscriptSwapFade`) : la capture attend que ce fondu soit FINI, jamais un délai. */
 const swapSettled = (page) => page.waitForFunction(() => [...document.querySelectorAll('[data-call-transcript-swap]')].every((line) => line.getAnimations().every((animation) => animation.playState !== 'running')), undefined, { timeout: 3000 }).then(() => true, () => false);
 /** Les rails glissent (300 ms) : on mesure et on touche posés, jamais en route (#17327). */
-const railsSettled = (page) => page.waitForFunction(() => document.querySelector('[data-call-screen]')?.getAnimations({ subtree: true }).every((animation) => !(animation instanceof CSSTransition) || animation.playState !== 'running') ?? true, undefined, { timeout: 3000 }).then(() => true, () => false);
+const railsSettled = (page) => auRepos(page, { selecteur: '[data-call-screen]' });
 
 /**
  * Les actions vivent derrière le (…) de la pilule (#8391), qui les déplie.
@@ -379,7 +380,7 @@ try {
       await page.click('[data-call-control-pill] [data-call-more]');
       check(await appears(page, '[data-call-control-pill] [data-call-captions-panel]'), `${label} : refermer les actions les rend`);
       const reducedIn = await page.$eval('[data-call-control-pill] [data-call-pill-text^="captions"]', (element) => `${getComputedStyle(element).animationName} ${getComputedStyle(element).animationDuration}`).catch(() => null);
-      check(reducedIn === 'call-pill-text-in 0.15s', `${label} : et ils reviennent en fondu court de 150 ms, que la règle générale ne coupe plus (loi 17.10, ${reducedIn})`);
+      check(reducedIn === 'call-pill-text-in 0.16s', `${label} : et ils reviennent en fondu court de 160 ms, que la règle générale ne coupe plus (loi 17.10, ${reducedIn})`);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
 
       await openActions(page);
@@ -479,8 +480,8 @@ try {
 
       // ------------------------------------------------ 6 bis. la transcription dans la fiche d'un appel fini (#8579)
       await page.goto(`${BASE}/call/call-kwame-video`, { waitUntil: 'load' });
-      check(await appears(page, '[data-call-detail-transcript="call-kwame-video"] [data-call-transcript]'), `${label} : la fiche d'un appel fini relit sa transcription`);
-      check((await page.textContent('[data-call-detail-transcript] h3')) === 'Transcription de l’appel', `${label} : sous son titre`);
+      check(await appears(page, '[data-call-detail-transcript="call-kwame-video"] [data-call-transcript="empty"]', 8000, 'attached'), `${label} : la fiche d'un appel fini relit sa transcription`);
+      check(!(await page.isVisible('[data-call-detail-transcript] [data-call-transcript-section]')), `${label} : une transcription vide ne montre ni titre ni « Aucune transcription » (#21935)`);
       await page.goto(`${BASE}/call/call-amina-manque`, { waitUntil: 'load' });
       check(await appears(page, '[data-call-detail-status="missed"]'), `${label} : la fiche d'un appel manqué se lit`);
       check((await page.$('[data-call-detail-transcript]')) === null, `${label} : un appel manqué n'a pas de transcription`);

@@ -78,6 +78,23 @@ const de = {
   'conversationManage.header.muted': 'Benachrichtigungen aus',
   'conversationManage.pinned.title': 'Angeheftete Nachrichten',
   'conversationManage.pinned.see_all': 'Alle {count} angehefteten Nachrichten ansehen',
+  'conversationManage.banned.section': 'Gesperrt',
+  'conversationManage.banned.lift': 'Sperre aufheben',
+  'conversationManage.banned.lift_named': 'Sperre von {name} aufheben',
+  'conversationManage.banned.lifted': 'Sperre aufgehoben',
+  'conversationManage.banned.withheld.title': 'Sperre aufgehoben, ohne Rückkehr in die Unterhaltung',
+  'conversationManage.banned.withheld.conversation_closed': 'Diese Unterhaltung ist geschlossen: Die Person kehrt nicht zurück.',
+  'conversationManage.banned.withheld.conversation_unverifiable': 'Unterhaltung nicht geprüft: Die Person kehrt nicht zurück. Erneut versuchen.',
+  'conversationManage.banned.withheld.community_invite_forbidden': 'Nur Admins dieser privaten Community können jemanden zurückholen.',
+  'conversationManage.banned.withheld.community_not_addable': 'Diese Person kann der Community dieser Unterhaltung nicht mehr beitreten.',
+  'conversationManage.banned.withheld.community_budget': 'Zu viele neue Mitglieder zuletzt: Die Person kehrt noch nicht zurück.',
+  'conversationManage.banned.withheld.community_admission_failed': 'Beitritt fehlgeschlagen: Die Person ist nicht zurück. Erneut versuchen.',
+  'conversationManage.banned.withheld.community_withdrawn': 'Die Person wurde inzwischen aus der Community entfernt.',
+  'conversationManage.banned.withheld.community_unverifiable': 'Community-Mitgliedschaft nicht geprüft: Die Person kehrt nicht zurück.',
+  'conversationManage.banned.withheld.pair_full': 'Diese Unterhaltung bleibt zu zweit: Die Person kehrt nicht zurück.',
+  'conversationManage.banned.withheld.pair_superseded': 'Du hast eine neuere Unterhaltung mit dieser Person: Öffne diese.',
+  'conversationManage.banned.withheld.retry_after': 'Versuche es in {delay} erneut.',
+  'conversationManage.banned.withheld.open_conversation': 'Unterhaltung öffnen',
 } satisfies ConversationManageCatalog;
 
 export default de;

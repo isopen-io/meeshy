@@ -72,6 +72,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// (contrat §WS-6, travail 10 — nouvelles props AVANT les closures
     /// `on…`, contrainte d'ordre de l'init memberwise, `:382-387`).
     var readingMode: ConversationReadingMode = .bubbles
+    /// Une demande de descente du fil (#25182), exécutée une fois par jeton.
+    var contentNudge: MessageListContentNudge? = nil
     var onNewMessagesBadge: ((Int) -> Void)?
     var onScrollToMessage: ((String) -> Void)?
     /// Invoked when the user approaches the older-messages threshold. Wire to
@@ -100,6 +102,8 @@ struct MessageListView: UIViewControllerRepresentable {
     var onSwipeReply: ((String) -> Void)?
     /// Swipe-to-forward on a bubble. Argument is the swiped message id.
     var onSwipeForward: ((String) -> Void)?
+    /// L'écran de partage avec ces messages, dans l'ordre du fil (#24913).
+    var onForwardMessages: (([String]) -> Void)?
     /// Long-press on a bubble — opens the contextual options menu for that
     /// message (reply, forward, react, copy, delete, …). L'overlay rend le
     /// message NORMAL, dans tous les modes de lecture : la capture de la
@@ -138,9 +142,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// « Sélectionner » du menu Meeshy. Distinct de `onToggleSelection`,
     /// qui BASCULE une coche dans un mode déjà actif : le menu doit armer.
     var onSelectMessage: ((String) -> Void)?
-    var onComposeFromMessage: ((String) -> Void)?
-    /// « Imager » au double tap — remplace « Composer » en tête de barre.
-    var onImagineFromMessage: ((String) -> Void)?
+    /// Composer, Imager et Post it au double tap (#23013) — Imager en tête de barre.
+    var onCreateFromMessage: ((MessageCreation, String) -> Void)?
     /// « Plus… » ouvre le **GRAND** menu (`MessageMoreSheet`), pas l'overlay
     /// d'appui long — directive porteur : « le plus doit ouvrir le grand menu
     /// et non le menu longpress ». Les deux sont distincts : l'appui long
@@ -183,6 +186,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// Request an on-demand translation of a specific message into a target
     /// language (issues a socket `translation:request`).
     var onRequestTranslation: ((String, String) -> Void)?
+    /// La distance que le fil a RÉELLEMENT parcourue pour `contentNudge`.
+    var onContentNudged: ((CGFloat) -> Void)? = nil
     @Environment(\.meeshyRouter) private var meeshyRouter
 
     private var requiredRouter: Router {
@@ -197,6 +202,7 @@ struct MessageListView: UIViewControllerRepresentable {
     /// `typing:start` de n'importe quelle conversation.
     @Environment(\.meeshyConversationList) private var conversationListViewModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.liveSenderStates) private var liveSenderStates
 
     /// Porte aussi l'écoute des gestes du fil : un toucher n'importe
     /// où dans la liste — réagir, lancer un audio, ouvrir un menu — rend le
@@ -210,6 +216,7 @@ struct MessageListView: UIViewControllerRepresentable {
         var lastScrollToBottomTrigger: Int = 0
         var lastScrollToMessageTrigger: Int = 0
         var lastFlushSeenTrigger: Int = 0
+        var lastContentNudgeToken: Int?
         var wasSearchingQuotedMessage: Bool = false
 
         @MainActor @objc func threadTouched() {
@@ -220,7 +227,13 @@ struct MessageListView: UIViewControllerRepresentable {
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    /// Une conversation s'ouvre : la table des stickers à deux se relit si sa copie a vieilli (#22858), et la clé
+    /// KLIPY est lue une fois par lancement, pour que la puce GIF du panneau soit là à son ouverture (#22998).
+    func makeCoordinator() -> Coordinator {
+        StickerCombinationCenter.shared.revalidate()
+        Task { await KlipyAvailability.shared.refresh() }
+        return Coordinator()
+    }
 
     /// Le défilement du doigt relaie au parent ET au rapporteur de présence :
     /// défiler, c'est regarder.
@@ -264,46 +277,9 @@ struct MessageListView: UIViewControllerRepresentable {
         // pas sous un pane opaque. Posé dès le montage, sinon une ouverture
         // DIRECTE en Rivière rendrait le fil une fois pour rien.
         vc.view.isHidden = !MessageListViewController.rendersThread(readingMode)
-        vc.onMessagesSeen = onMessagesSeen
         // Le fil répond « qu'est-ce qui est à l'écran ? » à une capture.
         ContentCaptureReporter.shared.register(vc)
-        vc.onStoryReplyTap = onStoryReplyTap
-        vc.onViewSenderStory = onViewSenderStory
-        vc.onSwipeReply = onSwipeReply
-        vc.onSwipeForward = onSwipeForward
-        vc.onLongPress = onLongPress
-        vc.onLongPressPiece = onLongPressPiece
-        vc.overlaidMessageId = overlaidMessageId
-        // `didSet` gardés côté VC (même patron que `readingMode`).
-        vc.isSelectionModeActive = isSelectionModeActive
-        vc.selectedMessageIds = selectedMessageIds
-        vc.onToggleSelection = onToggleSelection
-        vc.onEditMessage = onEditMessage
-        vc.onSelectMessage = onSelectMessage
-        vc.onComposeFromMessage = onComposeFromMessage
-        vc.onImagineFromMessage = onImagineFromMessage
-        vc.onOpenMoreSheet = onOpenMoreSheet
-        vc.rowOffer = rowOffer
-        vc.onAddReaction = onAddReaction
-        vc.onToggleReaction = onToggleReaction
-        vc.onReactToAttachment = onReactToAttachment
-        vc.onOpenReactPicker = onOpenReactPicker
-        vc.onShowMessageInfo = onShowMessageInfo
-        vc.onShowReadStatus = onShowReadStatus
-        vc.onRetry = onRetry
-        vc.onShowReactions = onShowReactions
-        vc.onShowTranslationDetail = onShowTranslationDetail
-        vc.onFocalTapLocation = onFocalTapLocation
-        vc.onFocalShareFile = onFocalShareFile
-        vc.onMediaTap = onMediaTap
-        vc.onConsumeViewOnce = onConsumeViewOnce
-        vc.onRequestTranslation = onRequestTranslation
-        vc.onCallBack = { [weak conversationViewModel] summary in
-            conversationViewModel?.callBack(for: summary)
-        }
-        vc.onCallDetailRequest = onCallDetailRequest
-        vc.onGreetArrivals = onGreetArrivals
-        vc.conversationViewModel = conversationViewModel
+        bindCallbacks(to: vc)
         // Le MONTAGE reste sec : animer un inset depuis 0 sur un contrôleur
         // qui vient de naître ferait glisser le fil à chaque ouverture de
         // conversation. Seul `updateUIViewController` suit une courbe.
@@ -336,10 +312,7 @@ struct MessageListView: UIViewControllerRepresentable {
             context.coordinator.lastScrollToBottomTrigger = scrollToBottomTrigger
             vc.scrollToBottom(animated: true)
         }
-        if flushSeenTrigger != context.coordinator.lastFlushSeenTrigger {
-            context.coordinator.lastFlushSeenTrigger = flushSeenTrigger
-            vc.flushSeenNow()
-        }
+        applySeenFlushAndNudge(to: vc, coordinator: context.coordinator)
         // If the trigger changed, FAST scroll to the requested message
         // (this fires after jumpToQuotedMessage loaded the target from server).
         if scrollToMessageTrigger != context.coordinator.lastScrollToMessageTrigger {
@@ -385,11 +358,26 @@ struct MessageListView: UIViewControllerRepresentable {
         // qui distingue ces deux modes (elle gouverne le suivi de lecture).
         // Une seconde formulation divergerait.
         vc.view.isHidden = !MessageListViewController.rendersThread(readingMode)
+        bindCallbacks(to: vc)
+        // La réserve basse rejoint sa valeur SUR la courbe de ce qui
+        // l'a causée (le clavier qui monte ou descend), jamais en un pas sec.
+        // `transition == nil` retombe mot pour mot sur la pose sèche.
+        vc.applyBottomInset(bottomInset, transition: bottomInsetTransition)
+        vc.headerBandHeight = headerBandHeight
+        vc.applyTopInset(topInset)
+    }
+
+    /// Les rappels et l'état de sélection que le contrôleur reçoit — posés au montage ET à chaque mise à jour,
+    /// par ce seul site : un rappel ajouté d'un côté seulement serait périmé de l'autre.
+    private func bindCallbacks(to vc: MessageListViewController) {
+        vc.liveLocationBridge = MessageLiveLocationBridge(states: liveSenderStates,
+                                                          conversationId: conversationViewModel.conversationId)
         vc.onMessagesSeen = onMessagesSeen
         vc.onStoryReplyTap = onStoryReplyTap
         vc.onViewSenderStory = onViewSenderStory
         vc.onSwipeReply = onSwipeReply
         vc.onSwipeForward = onSwipeForward
+        vc.onForwardMessages = onForwardMessages
         vc.onLongPress = onLongPress
         vc.onLongPressPiece = onLongPressPiece
         vc.overlaidMessageId = overlaidMessageId
@@ -399,8 +387,7 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.onToggleSelection = onToggleSelection
         vc.onEditMessage = onEditMessage
         vc.onSelectMessage = onSelectMessage
-        vc.onComposeFromMessage = onComposeFromMessage
-        vc.onImagineFromMessage = onImagineFromMessage
+        vc.onCreateFromMessage = onCreateFromMessage
         vc.onOpenMoreSheet = onOpenMoreSheet
         vc.rowOffer = rowOffer
         vc.onAddReaction = onAddReaction
@@ -423,12 +410,6 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.onCallDetailRequest = onCallDetailRequest
         vc.onGreetArrivals = onGreetArrivals
         vc.conversationViewModel = conversationViewModel
-        // La réserve basse rejoint sa valeur SUR la courbe de ce qui
-        // l'a causée (le clavier qui monte ou descend), jamais en un pas sec.
-        // `transition == nil` retombe mot pour mot sur la pose sèche.
-        vc.applyBottomInset(bottomInset, transition: bottomInsetTransition)
-        vc.headerBandHeight = headerBandHeight
-        vc.applyTopInset(topInset)
     }
 
     // Filet de sécurité au démontage SwiftUI : coupe le CADisplayLink du
@@ -441,5 +422,21 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.flushSeenMessages()
         vc.stopSeenTracking()
         ContentCaptureReporter.shared.unregister(vc)
+    }
+}
+
+// MARK: - Deux ordres du fil : vider le suivi de lecture, descendre (#25182)
+
+extension MessageListView {
+    func applySeenFlushAndNudge(to vc: MessageListViewController, coordinator: Coordinator) {
+        if flushSeenTrigger != coordinator.lastFlushSeenTrigger {
+            coordinator.lastFlushSeenTrigger = flushSeenTrigger
+            vc.flushSeenNow()
+        }
+        guard let nudge = contentNudge, nudge.token != coordinator.lastContentNudgeToken else { return }
+        coordinator.lastContentNudgeToken = nudge.token
+        let applied = nudge.perform(on: vc)
+        let report = onContentNudged
+        Task { @MainActor in report?(applied) }
     }
 }

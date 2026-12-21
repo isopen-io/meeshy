@@ -78,6 +78,7 @@ const enStudioChrome = {
   'story.studio.camera.quick.video': 'Film',
   'story.studio.camera.title': 'Camera',
   'story.studio.background.cameraHold': 'Hold: open the camera',
+  'story.studio.add': 'Add to the scene',
   'story.studio.camera.close': 'Back to the scene',
   'story.studio.camera.flip': 'Switch camera',
   'story.studio.camera.frames': 'Frames',

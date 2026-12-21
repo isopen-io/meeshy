@@ -53,6 +53,6 @@ extension MessageListViewController {
             completion()
             return
         }
-        dataSource.apply(snapshot, animatingDifferences: false, completion: completion)
+        dataSource.apply(snapshot, animatingDifferences: false, completion: MessageGroupFlagHandoffPose(list: self).around(completion))
     }
 }

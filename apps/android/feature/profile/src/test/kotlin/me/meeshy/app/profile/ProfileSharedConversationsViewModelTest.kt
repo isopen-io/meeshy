@@ -9,6 +9,8 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -39,7 +41,7 @@ class ProfileSharedConversationsViewModelTest {
     private val repository: ConversationRepository = mockk()
     private val session: SessionRepository = mockk(relaxed = true) { every { currentUserId } returns "me" }
 
-    private fun viewModel() = ProfileSharedConversationsViewModel(repository, session)
+    private fun viewModel() = ProfileSharedConversationsViewModel(repository, session, work = Dispatchers.Main)
 
     private val group = ApiConversation(id = "g1", type = "group", title = "Equipe", avatar = "/g.webp")
     private val direct = ApiConversation(
@@ -145,6 +147,29 @@ class ProfileSharedConversationsViewModelTest {
         assertThat(vm.state.value.rows).isEmpty()
     }
 
+    @Test
+    fun `la liste n'est dite lue qu'apres une reponse du serveur`() = runTest {
+        val gate = CompletableDeferred<NetworkResult<List<ApiConversation>>>()
+        coEvery { repository.listSharedWith("u2", any()) } coAnswers { gate.await() }
+        val vm = viewModel()
+
+        vm.load("u2")
+        assertThat(vm.state.value.isLoaded).isFalse()
+
+        gate.complete(NetworkResult.Success(emptyList()))
+        assertThat(vm.state.value.isLoaded).isTrue()
+    }
+
+    @Test
+    fun `un echec ne dit pas la liste lue`() = runTest {
+        coEvery { repository.listSharedWith("u2", any()) } returns NetworkResult.Failure(ApiError("boom"))
+        val vm = viewModel()
+
+        vm.load("u2")
+
+        assertThat(vm.state.value.isLoaded).isFalse()
+    }
+
     // MARK: ce que l'onglet peint
 
     @Test
@@ -173,5 +198,35 @@ class ProfileSharedConversationsViewModelTest {
             .isEqualTo(ProfileConversationsView.Listing(interactionsDisabled = true, showsMessageButton = true))
         assertThat(ProfileConversationsView.of(hasRows = true, interactionsDisabled = false, canMessage = false))
             .isEqualTo(ProfileConversationsView.Listing(interactionsDisabled = false, showsMessageButton = false))
+    }
+
+    @Test
+    fun `rien en commun se dit a la place du vide des conversations, jamais sur une fiche bloquee`() {
+        assertThat(ProfileConversationsView.of(hasRows = false, interactionsDisabled = false, canMessage = true, isNothingInCommon = true))
+            .isEqualTo(ProfileConversationsView.Empty(interactionsDisabled = false, showsMessagePill = true, isNothingInCommon = true))
+        assertThat(ProfileConversationsView.of(hasRows = false, interactionsDisabled = true, canMessage = true, isNothingInCommon = true))
+            .isEqualTo(ProfileConversationsView.Empty(interactionsDisabled = true, showsMessagePill = false, isNothingInCommon = false))
+    }
+
+    @Test
+    fun `la lecture et la projection des rangees tournent hors du fil principal`() = runTest {
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "profil-travail") }
+        val readOn = mutableListOf<String>()
+        val reader: SessionRepository = mockk(relaxed = true) {
+            every { currentUserId } answers { readOn += Thread.currentThread().name.substringBefore(" @"); "me" }
+        }
+        coEvery { repository.listSharedWith("u2", any()) } coAnswers {
+            readOn += Thread.currentThread().name.substringBefore(" @")
+            NetworkResult.Success(listOf(group, direct))
+        }
+        val vm = ProfileSharedConversationsViewModel(repository, reader, work = worker.asCoroutineDispatcher())
+        try {
+            vm.load("u2")
+            vm.state.first { it.isLoaded }
+            assertThat(readOn).isNotEmpty()
+            assertThat(readOn.toSet()).containsExactly("profil-travail")
+        } finally {
+            worker.shutdownNow()
+        }
     }
 }

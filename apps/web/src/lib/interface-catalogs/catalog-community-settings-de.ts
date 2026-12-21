@@ -33,6 +33,8 @@ const deCommunitySettings = {
   'community.settings.error.gone': "Diese Community gibt es nicht mehr.",
   'community.settings.error.offline': "Offline: Nichts wurde gesendet.",
   'community.settings.error.default': "Fehlgeschlagen. Erneut versuchen.",
+  'community.settings.error.tooMany': "Höchstens {limit} Personen können einer Community auf einmal beitreten.",
+  'community.settings.error.throttled': "Gerade zu viele Hinzufügungen. Versuche es später erneut.",
   'community.settings.delete.label': "Community löschen",
   'community.settings.delete.confirm.title': "„{name}“ löschen?",
   'community.settings.delete.confirm.body': "Ihre Mitglieder verlassen sie und sie verschwindet. Ihre Unterhaltungen bleiben, außerhalb der Community. Das ist endgültig.",

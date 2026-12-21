@@ -301,10 +301,11 @@ public final class APIClient: APIClientProviding, @unchecked Sendable {
 
     /// **La seule entrée qui part encore d'une chaîne, et la seule qui doive.**
     ///
-    /// `SettingsActionQueue` persiste des actions hors-ligne et les rejoue à la
-    /// reconnexion. Le chemin qu'elle a stocké a été écrit par une version
+    /// Une file durable peut avoir persisté un CHEMIN, écrit par une version
     /// ANTÉRIEURE de l'app : aucun type ne lui survit, puisqu'un type n'existe
     /// qu'à la compilation et que l'enregistrement, lui, est sur le disque.
+    /// (`SettingsActionQueue` en était le cas d'usage ; #24933 l'a réunie dans
+    /// l'outbox typée, où le dispatcher porte l'adresse une fois.)
     ///
     /// Nommer l'exception vaut mieux que laisser un trou général. Qui appelle
     /// ceci pour une requête ordinaire lit, dans le nom, qu'il fait autre chose

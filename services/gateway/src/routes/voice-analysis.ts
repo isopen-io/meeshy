@@ -200,7 +200,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
       return sendSuccess(reply, result);
     } catch (error: any) {
       logError(fastify.log, '[VoiceAnalysis] Attachment analysis error', error);
-      return sendInternalError(reply, error.message || 'Voice analysis failed');
+      return sendInternalError(reply, 'Voice analysis failed');
     }
   });
 
@@ -333,7 +333,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
       });
     } catch (error: any) {
       logError(fastify.log, '[VoiceAnalysis] Batch analysis error', error);
-      return sendInternalError(reply, error.message || 'Batch voice analysis failed');
+      return sendInternalError(reply, 'Batch voice analysis failed');
     }
   });
 
@@ -390,7 +390,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
       return sendSuccess(reply, analysis ? { analysis } : null);
     } catch (error: any) {
       logError(fastify.log, '[VoiceAnalysis] Get attachment analysis error', error);
-      return sendInternalError(reply, error.message || 'Failed to retrieve analysis');
+      return sendInternalError(reply, 'Failed to retrieve analysis');
     }
   });
 
@@ -467,7 +467,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
       return sendSuccess(reply, result);
     } catch (error: any) {
       logError(fastify.log, '[VoiceAnalysis] Profile analysis error', error);
-      return sendInternalError(reply, error.message || 'Voice profile analysis failed');
+      return sendInternalError(reply, 'Voice profile analysis failed');
     }
   });
 
@@ -512,7 +512,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
       return sendSuccess(reply, analysis ? { analysis } : null);
     } catch (error: any) {
       logError(fastify.log, '[VoiceAnalysis] Get profile analysis error', error);
-      return sendInternalError(reply, error.message || 'Failed to retrieve profile analysis');
+      return sendInternalError(reply, 'Failed to retrieve profile analysis');
     }
   });
 }

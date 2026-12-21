@@ -50,29 +50,6 @@ import os
 // - un passage à la fois (`drainPasses`) : les rafales de changements du fil se
 //   fondent en un passage après un court délai de décantation.
 
-// MARK: - La source : ce que le coordinateur lit de la conversation
-
-/// La conversation vue par le coordinateur. Un protocole parce que le
-/// coordinateur n'a pas à connaître `ConversationViewModel` : il lit des
-/// messages, pose des traductions, et c'est tout.
-@MainActor
-protocol DeviceTranslationConversationSource: AnyObject {
-    /// L'identifiant de la conversation pour les requêtes REST.
-    var deviceTranslationConversationId: String { get }
-    var deviceTranslationMessages: [Message] { get }
-    /// Les langues du lecteur, DANS L'ORDRE du Prisme (`ReaderPrism.resolve`).
-    var deviceTranslationReaderLanguages: [String] { get }
-    /// Émet quand les messages ou leurs traductions changent — un signal, pas
-    /// une valeur : le coordinateur relit l'état après sa décantation.
-    var deviceTranslationTriggers: AnyPublisher<Void, Never> { get }
-    /// Les langues dans lesquelles le message est déjà traduit, telles que la
-    /// conversation les sert.
-    func deviceTranslatedLanguages(of messageId: String) -> [String]
-    /// Montre la traduction. `persisting: false` la garde en mémoire seulement —
-    /// la règle des conversations chiffrées de bout en bout.
-    func applyDeviceTranslation(_ translation: MessageTranslation, persisting: Bool)
-}
-
 // MARK: - La politique
 
 /// Les bornes du coordinateur, en un seul endroit.
@@ -109,7 +86,7 @@ nonisolated struct DeviceTranslationShare: Sendable {
 // MARK: - Le coordinateur
 
 @MainActor
-final class DeviceTranslationCoordinator: ObservableObject {
+final class DeviceTranslationCoordinator: ObservableObject, DeviceTranslationOnDemandRequesting {
     nonisolated deinit {}
 
     /// Le moteur de CETTE conversation : l'hôte qui le sert (`AppleTranslationHost`)
@@ -605,6 +582,62 @@ final class DeviceTranslationCoordinator: ObservableObject {
             ),
             persisting: persisting
         )
+    }
+
+    // MARK: - 2 bis. La demande d'un message (« Traduire », #12628)
+
+    /// Traduit CE message sur l'appareil, à la demande du lecteur, vers le rang le
+    /// plus haut du Prisme que le moteur sait faire (ou vers `language`). C'est le
+    /// même chemin que le passage automatique (`translate` → `deliver`) : la
+    /// disposition décide de tout, et une conversation chiffrée de bout en bout
+    /// reste EN MÉMOIRE (`persisting: false`), sans partage ni requête à la
+    /// passerelle. Rend la langue à afficher, ou `nil` si rien ne se montre.
+    @discardableResult
+    func translateOnDemand(messageId: String, to language: String? = nil) async -> String? {
+        guard let request = onDemandRequest(messageId: messageId, to: language) else { return nil }
+        let version = MessageVersion(request.message)
+        ledger[request.message.id] = LedgerEntry(version: version)
+        await translate(
+            [Plan(message: request.message, version: version, disposition: request.disposition)],
+            readers: request.readers,
+            generation: workerGeneration
+        )
+        return servedReaderLanguage(of: request.message, readers: request.readers)
+    }
+
+    /// Le menu ne montre « Traduire » que si la demande aboutirait : coordinateur
+    /// lancé, message éligible (pas le mien, déchiffré ICI, sans protection), et
+    /// une paire de langues que le moteur sait faire.
+    func offersOnDemand(messageId: String) -> Bool {
+        onDemandRequest(messageId: messageId, to: nil) != nil
+    }
+
+    private struct OnDemandRequest {
+        let message: Message
+        let readers: [String]
+        let disposition: DeviceTranslationDisposition
+    }
+
+    private func onDemandRequest(messageId: String, to language: String?) -> OnDemandRequest? {
+        guard isRunning, let source,
+              let message = source.deviceTranslationMessages.first(where: { $0.id == messageId })
+        else { return nil }
+        let readers = language.map { [$0] } ?? source.deviceTranslationReaderLanguages
+        let disposition = DeviceTranslationEligibility.disposition(
+            of: message, conversationEncryptionMode: encryptionMode
+        )
+        guard readers.contains(where: { !isBlank($0) }),
+              disposition != .skip,
+              message.content.utf16.count <= DeviceTranslationPolicy.maxSourceLength,
+              candidates(of: message, readers: readers) != nil
+        else { return nil }
+        return OnDemandRequest(message: message, readers: readers, disposition: disposition)
+    }
+
+    /// Le premier rang du lecteur que ce message sert maintenant en traduction.
+    private func servedReaderLanguage(of message: Message, readers: [String]) -> String? {
+        let served = Set(servedLanguages(of: message).map(MeeshyUser.normalizeLanguageForDedup))
+        return readers.first { served.contains(MeeshyUser.normalizeLanguageForDedup($0)) }
     }
 
     // MARK: - 3. Le partage

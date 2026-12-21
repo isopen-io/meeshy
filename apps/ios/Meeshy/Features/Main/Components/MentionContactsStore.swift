@@ -105,6 +105,10 @@ final class MentionContactsStore: MentionContactsProviding {
         return await fetchAndStore()
     }
 
+    /// `true` ⇔ la liste servie a été confirmée (cache frais ou réponse du serveur) : une liste vide
+    /// non confirmée vient d'un échec et ne se dit jamais « aucun ami ».
+    var isConfirmed: Bool { isFreshInMemory }
+
     private var isFreshInMemory: Bool {
         guard let freshAt else { return false }
         return now().timeIntervalSince(freshAt) < Self.memoryFreshness

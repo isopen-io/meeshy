@@ -27,7 +27,7 @@ final class VitrineSourceGuardTests: XCTestCase {
     func test_everyVitrineReference_outsideItsFolder_isInsideADebugBlock() throws {
         let fichiers = [
             "apps/ios/Meeshy/MeeshyApp+LaunchSequence.swift",
-            "apps/ios/Meeshy/Features/Main/Components/SyncPill.swift",
+            "apps/ios/Meeshy/Features/Main/Components/SyncPillEntry.swift",
             "apps/ios/Meeshy/Features/Main/ViewModels/ConversationViewModel.swift",
             "apps/ios/Meeshy/Features/Profile/Views/ProgressionView.swift",
             "apps/ios/Meeshy/Features/Game/ProgressionConceptPage.swift",

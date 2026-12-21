@@ -34,8 +34,7 @@ extension PostDetailView {
     /// contenu sous le canvas principal — IMG_1161).
     func storyRepostAttributionRow(_ repost: RepostContent) -> some View {
         Button {
-            HapticFeedback.light()
-            router.push(.postDetail(repost.id))
+            router.openReposted(id: repost.id, of: repost, from: .citation)
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 Image(systemName: "arrow.2.squarepath")
@@ -52,7 +51,7 @@ extension PostDetailView {
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.vertical, MeeshySpacing.smPlus)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(ElasticPressButtonStyle())
         .accessibilityLabel(String(format: String(localized: "a11y.post.repost_author", defaultValue: "Publication repartagée de %@", bundle: .main), repost.author))
         .accessibilityHint(String(localized: "a11y.post.repost_author.hint", defaultValue: "Ouvre la publication d'origine", bundle: .main))
     }
@@ -64,8 +63,7 @@ extension PostDetailView {
         VStack(alignment: .leading, spacing: 0) {
             // Author header — always tappable to navigate
             Button {
-                HapticFeedback.light()
-                router.push(.postDetail(repost.id))
+                router.openReposted(id: repost.id, of: repost, from: .citation)
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {
                     LivePresence { MeeshyAvatar(
@@ -95,7 +93,7 @@ extension PostDetailView {
                     Spacer()
                 }
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(ElasticPressButtonStyle())
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.top, MeeshySpacing.smPlus)
             .padding(.bottom, MeeshySpacing.xsPlus)

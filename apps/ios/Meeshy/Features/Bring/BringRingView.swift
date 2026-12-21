@@ -13,8 +13,10 @@ struct BringRingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsing = false
 
+    private var known: KnownPerson? { KnownPeopleCache.shared.person(for: incoming.ring.fromUserId) }
+
     private var name: String {
-        incoming.name ?? String(localized: "bring.incoming.someone", defaultValue: "Quelqu’un", bundle: .main)
+        incoming.name ?? known?.name ?? known?.username ?? String(localized: "bring.incoming.someone", defaultValue: "Quelqu’un", bundle: .main)
     }
 
     private var isDark: Bool { colorScheme == .dark }
@@ -22,15 +24,18 @@ struct BringRingView: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.lg) {
             Spacer(minLength: MeeshySpacing.xl)
-            LivePresence {
-                MeeshyAvatar(
-                    name: name,
-                    context: .profileSheet,
-                    accentColor: DynamicColorGenerator.colorForName(name),
-                    avatarURL: incoming.avatarURL,
-                    presenceState: PresenceManager.shared.knownPresenceState(for: incoming.ring.fromUserId),
-                    isDark: isDark
-                )
+            MeeshyKnownIdentity(incoming.ring.fromUserId) { ring in
+                LivePresence {
+                    MeeshyAvatar(
+                        name: name,
+                        context: .profileSheet,
+                        accentColor: DynamicColorGenerator.colorForName(name),
+                        avatarURL: incoming.avatarURL ?? known?.avatarURL,
+                        presenceState: PresenceManager.shared.knownPresenceState(for: incoming.ring.fromUserId),
+                        ring: ring,
+                        isDark: isDark
+                    )
+                }
             }
             .scaleEffect(pulsing ? 1.06 : 1)
             .accessibilityHidden(true)

@@ -385,6 +385,9 @@ final class StoryVideoExportServiceTests: XCTestCase {
             watermark: nil,
             intro: StoryExportIntroContent(displayName: "Alice", username: "alice",
                                            accentColorHex: "4ECDC4"),
+            // Depuis #22721, l'identité de la carte de fin se passe à part.
+            outro: StoryExportIntroContent(displayName: "Alice", username: "alice",
+                                           accentColorHex: "4ECDC4"),
             onProgress: nil,
             onPhaseChange: nil
         )
@@ -398,6 +401,36 @@ final class StoryVideoExportServiceTests: XCTestCase {
         let expected = StoryExportIntro.duration + Self.stubStoryDuration + Self.outroAuthorTail
         XCTAssertEqual(duration, expected, accuracy: 0.35,
                        "l'export doit porter l'interlude ET la carte de fin")
+    }
+
+    /// **Un réel, un post : pas d'interlude, mais le générique de l'auteur**
+    /// (#22721). L'identité passée en `outro` seule ferme en 2 temps — la carte
+    /// d'auteur rallonge la vidéo, et rien ne la précède.
+    func test_prepareExport_outroWithoutIntro_endsOnTheAuthorCard_withoutInterlude() async throws {
+        try XCTSkipIf(
+            ProcessInfo.processInfo.environment["MEESHY_SKIP_EXPORT_TESTS"] != nil,
+            "Export tests skipped via MEESHY_SKIP_EXPORT_TESTS env var"
+        )
+        let exporter = RealMP4StubExporter(duration: Self.stubStoryDuration)
+        let sut = StoryVideoExportService(exporter: exporter)
+
+        let produced = await sut.prepareExport(
+            slide: makeStaticSlide(),
+            languages: [],
+            watermark: nil,
+            intro: nil,
+            outro: StoryExportIntroContent(displayName: "Alice", username: "alice", accentColorHex: "4ECDC4"),
+            inputs: .none,
+            appendsBrandOutro: true,
+            onProgress: nil,
+            onPhaseChange: nil
+        )
+        let url = try XCTUnwrap(produced)
+        defer { sut.cleanupExport(at: url) }
+
+        let duration = CMTimeGetSeconds(try await AVURLAsset(url: url).load(.duration))
+        XCTAssertEqual(duration, Self.stubStoryDuration + Self.outroAuthorTail, accuracy: 0.35,
+                       "aucun interlude en tête, la carte d'AUTEUR en queue")
     }
 }
 

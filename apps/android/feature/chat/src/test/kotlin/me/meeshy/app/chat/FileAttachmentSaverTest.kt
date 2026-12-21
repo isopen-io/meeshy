@@ -19,6 +19,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.InMemoryMediaSaveLedgerStore
+import me.meeshy.sdk.model.MediaSaveLedger
+import me.meeshy.sdk.model.MediaStorePresence
+import me.meeshy.sdk.model.MediaStoreProbe
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -57,6 +61,8 @@ class FileAttachmentSaverTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
 
+    private fun freshLedger() = MediaSaveLedger(InMemoryMediaSaveLedgerStore(), MediaStoreProbe { MediaStorePresence.PRESENT })
+
     private fun provider(): FakeDownloadsProvider {
         sink = File.createTempFile("saved", ".bin")
         return Robolectric.buildContentProvider(FakeDownloadsProvider::class.java).create(MediaStore.AUTHORITY).get()
@@ -66,7 +72,10 @@ class FileAttachmentSaverTest {
     @Config(sdk = [29])
     fun `from android 10 a piece is written through MediaStore Downloads under a cleaned name and ends completed`() = runTest {
         val media = provider()
-        val downloader = FileAttachmentDownloader(context).apply { openStream = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) } }
+        val downloader = FileAttachmentDownloader(context).apply {
+            openStream = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+            ledger = { freshLedger() }
+        }
 
         val states = downloader.save("https://cdn/a1", "../../contrat‮.pdf", "application/pdf").toList()
 
@@ -85,13 +94,53 @@ class FileAttachmentSaverTest {
     @Config(sdk = [29])
     fun `a stream that breaks leaves no half entry and reports a failed save, never a completed one`() = runTest {
         val media = provider()
-        val downloader = FileAttachmentDownloader(context).apply { openStream = { error("connection reset") } }
+        val downloader = FileAttachmentDownloader(context).apply {
+            openStream = { error("connection reset") }
+            ledger = { freshLedger() }
+        }
 
         val states = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList()
 
         assertThat(states.last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.SaveFailed))
         assertThat(states.filterIsInstance<FileAttachmentDownloadState.Completed>()).isEmpty()
-        assertThat(media.deleted).isEqualTo(1)
+        assertThat(media.inserted).isEmpty()
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `a piece already in the phone is not written again and says so instead of a nom (1)`() = runTest {
+        val media = provider()
+        val ledger = freshLedger()
+        val downloader = FileAttachmentDownloader(context).apply {
+            openStream = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+            this.ledger = { ledger }
+        }
+
+        val first = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList().last()
+        val second = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList().last()
+
+        assertThat(first).isInstanceOf(FileAttachmentDownloadState.Completed::class.java)
+        val present = second as FileAttachmentDownloadState.AlreadyPresent
+        assertThat(present.existingUri).isEqualTo("content://media/external/downloads/7")
+        assertThat(media.inserted).hasSize(1)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `a copy asked for explicitly is the only way a duplicate is written`() = runTest {
+        val media = provider()
+        val ledger = freshLedger()
+        val downloader = FileAttachmentDownloader(context).apply {
+            openStream = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+            this.ledger = { ledger }
+        }
+        downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList()
+        val present = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList().last()
+            as FileAttachmentDownloadState.AlreadyPresent
+
+        assertThat(present.saveCopy()).isTrue()
+
+        assertThat(media.inserted).hasSize(2)
     }
 
     private fun TestScope.destinationOfSave(name: String): String {

@@ -1,5 +1,9 @@
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
+
+import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+
+import { dailyGestureLimitText } from './daily-gesture-limit';
 
 import { BOOKMARKS_QUERY_KEY } from './bookmarked-posts';
 import { FEED_QUERY_KEY } from './feed';
@@ -10,8 +14,10 @@ import { reelsQueryKey } from './reels';
 import {
   BOOKMARK_FAILED_MESSAGE,
   GESTURE_PENDING_MESSAGE,
+  LIKE_DAILY_LIMIT_MESSAGE,
   LIKE_FAILED_MESSAGE,
   performPostGesture,
+  postGestureRefusalText,
   type PostGestureDeps,
 } from './feed-gestures';
 
@@ -520,5 +526,64 @@ describe('performPostGesture — l’écran des enregistrées et le Flux, dans l
     expect(result).toEqual({ ok: true });
     expect(lineIn(queryClient)?.isLikedByMe).toBe(false);
     expect(queryClient.getQueryState(BOOKMARKS_QUERY_KEY)?.isInvalidated).toBe(true);
+  });
+});
+
+/**
+ * **LA LIMITE DU JOUR N'EST PAS UNE PANNE** (#22300, suite de #9670). La
+ * passerelle refuse « aimer » au-delà de la limite du jour par `429` +
+ * `DAILY_REACTION_LIMIT` + `resetAt`. `outcomeOf` lit le statut et classait ce
+ * refus « passager » : le cœur restait plein, annoncé « en attente », alors que
+ * rejouer avant `resetAt` rend le même refus. iOS (`DailyGestureLimitNotice`)
+ * et Android (`dailyGestureLimitMessage`) défont le cœur et disent la limite.
+ */
+describe('performPostGesture — la LIMITE DU JOUR défait le cœur et se dit (#22300)', () => {
+  beforeAll(async () => {
+    await loadInterfaceCatalog('fr');
+  });
+
+  const limitRefusal: ApiResult<unknown> = {
+    ok: false,
+    status: 429,
+    error: 'Vous avez fait toutes les réactions permises aujourd’hui.',
+    code: 'DAILY_REACTION_LIMIT',
+    resetAt: '2026-12-07T23:00:00.000Z',
+  };
+
+  test('429 `DAILY_REACTION_LIMIT` ⇒ l’optimiste est DÉFAIT, et le refus porte la limite et son heure', async () => {
+    const queryClient = seeded([post({ isLikedByMe: false, likeCount: 14 })]);
+    const { transport } = scripted(async () => limitRefusal);
+
+    const result = await performPostGesture({ postId: 'p1', kind: 'like', deps: gatewayDeps(queryClient, transport) });
+
+    expect(result).toEqual({
+      ok: false,
+      message: LIKE_DAILY_LIMIT_MESSAGE,
+      dailyLimit: { gesture: 'reaction', resetAt: '2026-12-07T23:00:00.000Z' },
+    });
+    expect(cachedPost(queryClient)?.isLikedByMe).toBe(false);
+    expect(cachedPost(queryClient)?.likeCount).toBe(14);
+  });
+
+  test('un 429 du limiteur GLOBAL (sans code) reste passager : le cœur reste, annoncé', async () => {
+    const queryClient = seeded([post({ isLikedByMe: false, likeCount: 1 })]);
+    const { transport } = scripted(async () => ({ ok: false, status: 429, error: 'rate limit' }));
+
+    const result = await performPostGesture({ postId: 'p1', kind: 'like', deps: gatewayDeps(queryClient, transport) });
+
+    expect(result).toEqual({ ok: true, notice: GESTURE_PENDING_MESSAGE });
+    expect(cachedPost(queryClient)?.isLikedByMe).toBe(true);
+  });
+
+  test('la clé seule dit déjà la limite (sans heure) — un hôte qui ne lit que `message` ne ment pas', () => {
+    expect(LIKE_DAILY_LIMIT_MESSAGE).toBe('post.daily_limit.reaction.untimed');
+  });
+
+  test('ce que l’hôte DIT : la limite avec son heure de reprise, sinon la phrase de la clé', () => {
+    const dailyLimit = { gesture: 'reaction', resetAt: '2026-12-07T23:00:00.000Z' } as const;
+    expect(postGestureRefusalText('fr', { ok: false, message: LIKE_DAILY_LIMIT_MESSAGE, dailyLimit })).toBe(
+      dailyGestureLimitText('fr', dailyLimit),
+    );
+    expect(postGestureRefusalText('fr', { ok: false, message: LIKE_FAILED_MESSAGE })).toBe(translate('fr', LIKE_FAILED_MESSAGE));
   });
 });

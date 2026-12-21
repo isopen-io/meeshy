@@ -454,7 +454,6 @@ struct BackgroundSoundMuteControl: View {
     var body: some View {
         if BackgroundSoundBadge.showsMuteButton(for: announcement) {
             Button {
-                HapticFeedback.light()
                 onToggle()
             } label: {
                 BackgroundSoundBadge(announcement: announcement, accentHex: accentHex, isMuted: isMuted)

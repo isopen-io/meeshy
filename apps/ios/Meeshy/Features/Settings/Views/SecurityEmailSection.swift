@@ -92,7 +92,6 @@ struct SecurityEmailSection: View {
     private var idleActions: some View {
         HStack(spacing: 0) {
             Button {
-                HapticFeedback.light()
                 animate {
                     isEditingEmail = true
                 }
@@ -110,7 +109,6 @@ struct SecurityEmailSection: View {
 
             if let email = user?.email, !email.isEmpty, user?.emailVerifiedAt == nil {
                 Button {
-                    HapticFeedback.light()
                     newEmail = email
                     submitEmailChange()
                 } label: {
@@ -150,7 +148,6 @@ struct SecurityEmailSection: View {
 
             HStack(spacing: MeeshySpacing.smPlus) {
                 Button {
-                    HapticFeedback.light()
                     animate { isEditingEmail = false; newEmail = ""; emailError = nil }
                 } label: {
                     Text(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main))
@@ -162,7 +159,6 @@ struct SecurityEmailSection: View {
                 }
 
                 Button {
-                    HapticFeedback.medium()
                     submitEmailChange()
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {
@@ -208,7 +204,6 @@ struct SecurityEmailSection: View {
             linkConfirmationRow
 
             Button {
-                HapticFeedback.light()
                 resendEmailVerification()
             } label: {
                 Text(resendCooldown > 0

@@ -67,21 +67,21 @@ final class ConversationEditDraftGuardTests: XCTestCase {
 
     func test_beginEdit_savesTheDraftAndPopulatesAllThreeFields() throws {
         let code = try source("Features/Main/Views/ConversationView.swift")
-        guard let fn = body(of: "func beginEdit(", in: code) else {
+        guard let fn = body(of: "func beginEdit(_ message: Message)", in: code),
+              let state = body(of: "mutating func beginEdit(", in: code) else {
             return XCTFail("`beginEdit` introuvable — la garde ne mesurerait rien.")
         }
+        // Depuis #24359, l'écran confie le brouillon à l'état du composer, qui le garde avec sa langue.
         XCTAssertTrue(
-            fn.contains("draftBeforeEdit"),
-            "`beginEdit` doit sauvegarder le brouillon courant dans `draftBeforeEdit` AVANT de l'écraser."
+            fn.contains("draft: composerText.text"),
+            "`beginEdit` doit remettre le brouillon courant à l'état AVANT de l'écraser."
         )
         XCTAssertTrue(
-            fn.contains("editingMessageId ="),
-            "`beginEdit` doit poser `editingMessageId`."
+            state.contains("draftBeforeEdit = draft"),
+            "l'état doit sauvegarder le brouillon courant dans `draftBeforeEdit`."
         )
-        XCTAssertTrue(
-            fn.contains("editingOriginalContent ="),
-            "`beginEdit` doit poser `editingOriginalContent`."
-        )
+        XCTAssertTrue(state.contains("editingMessageId ="), "l'état doit poser `editingMessageId`.")
+        XCTAssertTrue(state.contains("editingOriginalContent ="), "l'état doit poser `editingOriginalContent`.")
         XCTAssertTrue(
             fn.contains("composerText.text ="),
             "`beginEdit` doit charger le contenu du message dans `composerText.text` — c'est exactement "
@@ -89,11 +89,10 @@ final class ConversationEditDraftGuardTests: XCTestCase {
         )
     }
 
-    // MARK: - `cancelEdit` restitue le brouillon, ne le vide plus
-
     func test_cancelEdit_restoresTheSavedDraft_neverHardcodesEmpty() throws {
         let code = try source("Features/Main/Views/ConversationView.swift")
-        guard let fn = body(of: "func cancelEdit(", in: code) else {
+        guard let fn = body(of: "func cancelEdit(", in: code),
+              let end = body(of: "mutating func endEdit(", in: code) else {
             return XCTFail("`cancelEdit` introuvable — la garde ne mesurerait rien.")
         }
         XCTAssertFalse(
@@ -101,13 +100,13 @@ final class ConversationEditDraftGuardTests: XCTestCase {
             "`cancelEdit` ne doit plus vider inconditionnellement le champ — le brouillon d'origine doit "
                 + "être restitué, pas perdu."
         )
+        XCTAssertTrue(fn.contains("composerText.text = composerState.endEdit()"),
+                      "`cancelEdit` doit rendre au champ ce que l'état restitue.")
         XCTAssertTrue(
-            fn.contains("draftBeforeEdit"),
-            "`cancelEdit` doit lire `draftBeforeEdit` pour restituer le brouillon."
+            end.contains("draftBeforeEdit"),
+            "l'état doit lire `draftBeforeEdit` pour restituer le brouillon."
         )
     }
-
-    // MARK: - Les TROIS sites d'entrée en édition appellent le point d'entrée unique
 
     func test_allThreeEditEntryPoints_callBeginEdit() throws {
         let code = try source("Features/Main/Views/ConversationView.swift")

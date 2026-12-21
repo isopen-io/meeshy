@@ -14,7 +14,7 @@ import me.meeshy.sdk.model.exitOffer
 object MessagePieceTarget {
 
     /** Ce que le menu d'une pièce peut offrir. « Tout le message » ferme toujours la liste. */
-    enum class Action { REPLY, FORWARD, SAVE, COPY, DELETE, WHOLE_MESSAGE }
+    enum class Action { REPLY, FORWARD, SAVE, KEEP_IN_KERNEL, COPY, DELETE, WHOLE_MESSAGE }
 
     data class Size(val width: Float, val height: Float)
 
@@ -86,6 +86,8 @@ object MessagePieceTarget {
         val canReply: Boolean = true,
         val canReact: Boolean = true,
         val canCopy: Boolean = true,
+        /** Le Kernel est disponible et la pièce affichée a une adresse en clair (#24445) : sans lui, le verbe n'existe pas. */
+        val offersKernel: Boolean = false,
     )
 
     /** La bande de réactions : même verdict que celle du message ; une pièce protégée ne se réagit jamais. */
@@ -96,14 +98,18 @@ object MessagePieceTarget {
      *
      * - la citation suit le droit d'écrire ; une pièce protégée ne se cite, ne se transfère, ne s'enregistre ni ne se
      *   copie : sa forme se montre, jamais son contenu ;
-     * - transférer, enregistrer et copier suivent la loi de sortie du message ;
+     * - transférer, enregistrer et copier suivent la loi de sortie du message ; « Ajouter au Kernel » suit « Enregistrer »,
+     *   sous la même garde, et seulement quand le Kernel est là ;
      * - la suppression suit le droit de l'utilisateur, protégée ou non ;
      * - « Tout le message » ferme toujours la liste.
      */
     fun actions(ctx: MenuContext): List<Action> = buildList {
         if (!ctx.isProtected && ctx.canReply) add(Action.REPLY)
         if (!ctx.isProtected && ctx.canForward && ctx.exits.offers(MessageExit.FORWARD)) add(Action.FORWARD)
-        if (!ctx.isProtected && ctx.exits.offers(MessageExit.SAVE)) add(Action.SAVE)
+        if (!ctx.isProtected && ctx.exits.offers(MessageExit.SAVE)) {
+            add(Action.SAVE)
+            if (ctx.offersKernel) add(Action.KEEP_IN_KERNEL)
+        }
         if (!ctx.isProtected && ctx.canCopy && ctx.exits.offers(MessageExit.COPY)) add(Action.COPY)
         if (ctx.canDelete) add(Action.DELETE)
         add(Action.WHOLE_MESSAGE)

@@ -47,7 +47,9 @@ export type OutOfView = {
  * (`opacity: 0`, `aria-hidden`) pendant que la bande censée le remplacer ne
  * peignait rien non plus, faute de conversations — **un en-tête VIDE, sans
  * titre ni bande.** Mesuré sur le code livré : `pinned = true` après le
- * démontage de la cible.
+ * démontage de la cible. (Le titre ne s'efface plus depuis #24573 ; un
+ * `pinned` resté vrai sur un souvenir décalerait aujourd'hui les en-têtes de
+ * section de la hauteur d'une bande qui ne peint rien — la règle reste due.)
  *
  * (Le remontage, lui, se rattrapait par accident : les dépendances passaient
  * de `[ancienNœud, …]` au rendu du démontage à `[null, …]` à celui du

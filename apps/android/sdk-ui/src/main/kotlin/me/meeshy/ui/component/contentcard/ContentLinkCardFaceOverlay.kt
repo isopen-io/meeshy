@@ -41,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import me.meeshy.ui.R
@@ -53,6 +54,7 @@ import me.meeshy.ui.format.rememberReaderLocale
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyIconSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -70,8 +72,13 @@ internal object FaceLayout {
     /** Noir à 60 % en haut (5,7:1 au pire), à 64 % en bas (6,7:1) — jamais 50 %, qui tombe à 3,95:1. */
     const val TOP_VEIL_ALPHA: Float = 0.60f
     const val BOTTOM_VEIL_ALPHA: Float = 0.64f
-    val statGlyph: Dp = 17.dp
-    val ringGlyph: Dp = 22.dp
+    /**
+     * La rangée des compteurs est DISCRÈTE (#22629) : glyphe de 14 dp, liseré de 18 dp, chiffre en légende (10 sp) — la
+     * cible tactile, elle, reste [tapTarget].
+     */
+    val statGlyph: Dp = MeeshyIconSize.sm
+    val ringGlyph: Dp = MeeshyIconSize.lg
+    val countSize: TextUnit = MeeshyFontSize.caption
     val tapTarget: Dp = 48.dp
     val avatar: Dp = 20.dp
     /** L'impulsion qui lève le doute : 1 → 1,18 → 1 en 180 ms. */
@@ -142,14 +149,15 @@ internal fun ContentLinkCardAuthorBand(card: ContentCard, date: String?, onOpenP
 }
 
 /**
- * 👁 vues · ♥ j'aime · Envoyer · 🔖 favori (#21338, iOS #21306), chacun dans une cible de 48 × 48 ; Envoyer, juste avant
+ * 👁 vues · ♥ j'aime · Envoyer · 🔖 favori (#21338, iOS #21306) — 👁 absent ([views] nul) quand le lecteur n'est pas
+ * l'auteur (#24747), chacun dans une cible de 48 × 48 ; Envoyer, juste avant
  * le favori, ouvre la vue d'envoi Meeshy — d'où l'on partage aussi hors de Meeshy, enregistre et copie. Mon état se lit au LISERÉ [ring] (l'accent de la
  * conversation assombri à 3:1, `AccentOnMedia`) autour du glyphe blanc : il change la forme du glyphe, pas seulement sa
  * couleur, et le chiffre ne prend aucune couleur. Plus de compteur de commentaires (décision du porteur).
  */
 @Composable
 internal fun ContentLinkCardStatsBand(
-    views: Int,
+    views: Int?,
     isViewed: Boolean,
     engagement: ContentLinkCardEngagement,
     ring: Color,
@@ -166,12 +174,14 @@ internal fun ContentLinkCardStatsBand(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().height(FaceLayout.bandHeight).padding(horizontal = MeeshySpacing.xxs),
     ) {
-        val viewsFigure = Modifier.sizeIn(minWidth = FaceLayout.tapTarget, minHeight = FaceLayout.tapTarget).testTag(ViewsTag)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = if (onOpenViewers != null) viewsFigure.clearAndSetSemantics {}.clickable(onClick = onOpenViewers) else viewsFigure.clearAndSetSemantics {},
-        ) {
-            StatFigure(MeeshyIcons.Eye, views, isOn = isViewed, ring = ring, scale = 1f, tag = "views")
+        if (views != null) {
+            val viewsFigure = Modifier.sizeIn(minWidth = FaceLayout.tapTarget, minHeight = FaceLayout.tapTarget).testTag(ViewsTag)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = if (onOpenViewers != null) viewsFigure.clearAndSetSemantics {}.clickable(onClick = onOpenViewers) else viewsFigure.clearAndSetSemantics {},
+            ) {
+                StatFigure(MeeshyIcons.Eye, views, isOn = isViewed, ring = ring, scale = 1f, tag = "views")
+            }
         }
         ToggleStat(MeeshyIcons.HeartFilled, engagement.likes, engagement.isLiked, ring, likeLabel, LikeTag, onToggleLike)
         Spacer(Modifier.weight(1f))
@@ -258,7 +268,7 @@ private fun StatFigure(icon: ImageVector, count: Int, isOn: Boolean, ring: Color
             CompactCountFormat.text(count, locale),
             style = TextStyle(shadow = InkShadow),
             color = MeeshyPalette.White,
-            fontSize = MeeshyFontSize.small,
+            fontSize = FaceLayout.countSize,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )

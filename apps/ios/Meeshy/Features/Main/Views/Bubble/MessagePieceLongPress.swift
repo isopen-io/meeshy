@@ -53,7 +53,7 @@ struct MessagePieceLongPress: ViewModifier {
                     }
                 )
                 .accessibilityAction(named: Text(String(localized: "message.piece.a11y.options", defaultValue: "Options de cette pièce", bundle: .main))) {
-                    open(attachmentId)
+                    MessagePressIntent.openMenu { open(attachmentId) }
                 }
         } else {
             content
@@ -84,6 +84,8 @@ enum MessagePressClaim {
     enum Claimant {
         case piece
         case avatar
+        /// La baguette en face de l'auteur (Focal, #24725) : son menu est l'effet.
+        case wand
     }
 
     static func claim(_ claimant: Claimant = .piece, at now: Date = Date()) {
@@ -105,12 +107,14 @@ enum MessagePressClaim {
 /// rien ne réclame : la pression revient à la rangée.
 struct MessageAvatarPressClaim: ViewModifier {
     let hasMenu: Bool
+    /// Qui réclame : l'avatar du pied, ou la baguette de l'en-tête Focal (#24725).
+    var claimant: MessagePressClaim.Claimant = .avatar
 
     func body(content: Content) -> some View {
         if hasMenu {
             content.simultaneousGesture(
                 LongPressGesture(minimumDuration: MessagePressClaim.pieceMinimumDuration)
-                    .onEnded { _ in MessagePressClaim.claim(.avatar) }
+                    .onEnded { _ in MessagePressClaim.claim(claimant) }
             )
         } else {
             content

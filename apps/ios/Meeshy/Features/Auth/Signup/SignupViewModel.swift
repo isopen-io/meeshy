@@ -256,6 +256,19 @@ final class SignupViewModel: ObservableObject {
         form.isEmailValid ? form.email.trimmingCharacters(in: .whitespacesAndNewlines) : nil
     }
 
+    // MARK: - L'identité, repliée derrière sa puce (#23998)
+
+    /// L'identité déduite DEMANDE la main : un refus du serveur la vise (pseudo
+    /// pris, et ses pseudos de rechange), ou ce qui y est saisi sort de ses
+    /// bornes. L'écran déplie alors le nom affiché, le pseudo et le mot de
+    /// passe sans attendre qu'on touche la puce — un bouton éteint par un champ
+    /// replié serait un mur.
+    var identityNeedsAttention: Bool {
+        if !usernameSuggestions.isEmpty { return true }
+        if form.usernameRefusal != nil || !form.isDisplayNameValid || !form.isPasswordValid { return true }
+        return [SignupField.username, .displayName, .password].contains { fieldErrors[$0] != nil }
+    }
+
     // MARK: - « Ce n'est pas moi »
 
     /// Renvoie la MÊME inscription en REVENDIQUANT l'adresse : la passerelle
@@ -433,6 +446,11 @@ final class SignupViewModel: ObservableObject {
 
     /// « Valider mon compte maintenant » : crée le compte en TENANT sa session,
     /// et fait paraître le code dans la carte. `true` quand le compte existe.
+    ///
+    /// PLUS AUCUN ÉCRAN NE L'APPELLE depuis #23998 : le bouton a quitté
+    /// l'inscription, la preuve de l'adresse se fait après l'entrée (carte
+    /// e-mail de l'accueil, invitation à valider). Le chemin reste le temps de
+    /// son décommissionnement, qui emporte aussi `registerHoldingSession`.
     @discardableResult
     func validateNow() async -> Bool {
         if refuseWithoutPhone() { return false }

@@ -230,7 +230,6 @@ public struct MediaTrimStrip: View {
                 .contentShape(Rectangle())
                 .gesture(SpatialTapGesture(count: 1, coordinateSpace: .local).onEnded { toucher in
                     guard let chercher = controls.onSeek else { return }
-                    HapticFeedback.light()
                     chercher(MediaTrimPlayhead.time(atX: toucher.location.x, width: largeur,
                                                     sourceDuration: sourceDuration))
                 })
@@ -307,7 +306,6 @@ public struct MediaTrimStrip: View {
     private func boutonLecture(_ basculer: @escaping () -> Void) -> some View {
         Button {
             basculer()
-            HapticFeedback.light()
         } label: {
             Image(systemName: controls.isPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: MeeshyIconSize.md, weight: .bold))
@@ -612,7 +610,6 @@ public struct MediaVolumeSlider: View {
 
     private func reset() {
         value = neutral
-        HapticFeedback.light()
     }
 
     /// « 140 % » — arrondi au pour-cent, comme partout où un volume s'écrit.
@@ -632,7 +629,6 @@ struct MediaTrimChip: View {
     var body: some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 Image(systemName: symbol).font(MeeshyFont.relative(13, weight: .semibold))

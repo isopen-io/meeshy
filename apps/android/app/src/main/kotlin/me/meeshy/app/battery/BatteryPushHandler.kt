@@ -11,9 +11,12 @@ import javax.inject.Singleton
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.app.push.IncomingPush
+import me.meeshy.sdk.battery.BatteryAskGateway
 import me.meeshy.sdk.battery.BatteryForegroundNotice
 import me.meeshy.sdk.battery.BatteryForegroundNotices
 import me.meeshy.sdk.battery.BatteryReporting
+import me.meeshy.sdk.model.battery.BatteryAskContract
+import me.meeshy.sdk.model.battery.BatteryAskPush
 import me.meeshy.sdk.model.battery.BatteryContract
 import me.meeshy.sdk.model.battery.BatteryReportTrigger
 
@@ -31,13 +34,16 @@ fun interface BatteryPullRunner {
  * Les deux pushes de la batterie (#14147), avant le chemin des messages qui en ferait une bannière ordinaire :
  * - `battery_pull` (silencieux) : relever maintenant ;
  * - `device_battery` app OUVERTE : la SyncPill défile l'annonce À LA PLACE de la bannière, jamais les deux. App fermée,
- *   ou aucune pastille montée, la bannière part comme tout push.
+ *   ou aucune pastille montée, la bannière part comme tout push ;
+ * - `device_battery_ask` app OUVERTE : la modale « X demande si tu as la charge » à la place de la bannière ; app
+ *   fermée, la bannière part avec ses actions Oui / Non ([BatteryAskActionProvider]).
  */
 @Singleton
 class BatteryPushHandler @Inject constructor(
     private val notices: BatteryForegroundNotices,
     private val foreground: ForegroundProbe,
     private val pullRunner: BatteryPullRunner,
+    private val asks: BatteryAskGateway? = null,
 ) {
     /** `true` quand le push est traité ici ; `false` laisse passer le chemin suivant. */
     fun handle(push: IncomingPush): Boolean = when (push.payload.type ?: push.data["type"]) {
@@ -46,7 +52,16 @@ class BatteryPushHandler @Inject constructor(
             true
         }
         BatteryContract.NOTIFICATION_TYPE -> foreground.isForeground() && announce(push)
+        BatteryAskContract.NOTIFICATION_TYPE -> foreground.isForeground() && askInApp(push)
         else -> false
+    }
+
+    /** « Tu as la charge ? » app OUVERTE : la modale À LA PLACE de la bannière ; app fermée, la bannière Oui / Non. */
+    private fun askInApp(push: IncomingPush): Boolean {
+        val gateway = asks ?: return false
+        val ask = BatteryAskPush.from(push.data) ?: return false
+        gateway.offer(ask)
+        return true
     }
 
     private fun announce(push: IncomingPush): Boolean {

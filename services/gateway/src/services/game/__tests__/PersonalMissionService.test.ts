@@ -12,6 +12,7 @@ import { MissionService, READ_ONLY_CREDIT } from '../MissionService';
 import { PersonalMissionService } from '../PersonalMissionService';
 import type { GameNotificationEvent, GameNotifyResult } from '../GameNotifier';
 import { fakeGameDb, seedUser, USER, type FakeGameDb } from './fakeGameDb';
+import { gravedGameRevision } from '../GameRevision';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -290,5 +291,41 @@ describe('PersonalMissionService.notifyDue — l’annonce du début de plage', 
 
     expect(result.sent).toBe(2);
     expect(notify).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('PersonalMissionService.ensure — la révision de l’état du jeu (#22730, #10918)', () => {
+  const AHEAD = Date.UTC(2030, 0, 1);
+
+  it('la mission tirée change le bloc servi : la révision du compte monte au-dessus de celle de la journée lue', async () => {
+    const { db, service, missions } = setup({ gameRevision: BigInt(AHEAD) });
+    const day = await missions.ensureToday(USER, MORNING);
+    const before = await gravedGameRevision(db.prisma, USER);
+
+    const row = await service.ensure(USER, MORNING, day);
+
+    expect(row).not.toBeNull();
+    expect(await gravedGameRevision(db.prisma, USER)).toBe((before ?? AHEAD) + 1);
+  });
+
+  it('un second accès qui rend la même ligne n’écrit rien, donc ne grave rien', async () => {
+    const { db, service, missions } = setup({ gameRevision: BigInt(AHEAD) });
+    const day = await missions.ensureToday(USER, MORNING);
+    await service.ensure(USER, MORNING, day);
+    const drawn = await gravedGameRevision(db.prisma, USER);
+
+    await service.ensure(USER, new Date('2026-10-06T07:00:00Z'), day);
+
+    expect(await gravedGameRevision(db.prisma, USER)).toBe(drawn);
+  });
+
+  it('sans mission personnelle tirée (niveau 4, premier Rêve seul), elle ne grave rien de plus que la journée lue', async () => {
+    const { db, service, missions } = setup({ engagementScore: 10 * 4 * 4, levelRecord: 4, gameRevision: BigInt(AHEAD) });
+    const day = await missions.ensureToday(USER, MORNING);
+    const before = await gravedGameRevision(db.prisma, USER);
+
+    expect(await service.ensure(USER, MORNING, day)).toBeNull();
+
+    expect(await gravedGameRevision(db.prisma, USER)).toBe(before);
   });
 });

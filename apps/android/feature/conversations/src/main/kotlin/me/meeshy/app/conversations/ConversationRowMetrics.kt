@@ -1,7 +1,9 @@
 package me.meeshy.app.conversations
 
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.meeshy.ui.theme.LentilleMetrics
 import kotlin.math.roundToInt
 
@@ -26,5 +28,24 @@ internal object ConversationRowMetrics {
     fun height(fontScale: Float): Dp {
         val factor = fontScale.coerceIn(1f, LentilleMetrics.Row.maxScale)
         return (LentilleMetrics.Row.height.value * factor).roundToInt().dp
+    }
+
+    /**
+     * Les hauteurs de ligne des trois lignes, celles du texte iOS (Nunito a sa hauteur naturelle) : le nom et la date
+     * heritaient de la hauteur du corps Material (24 sp), et la rangee debordait ses 84 dp (#21994).
+     */
+    val nameLineHeight: TextUnit = 20.sp
+    val line2LineHeight: TextUnit = 18.sp
+    val timeLineHeight: TextUnit = 16.sp
+
+    /**
+     * La premiere conversation AFFICHEE (#22018) : la premiere de la premiere section ouverte. Avec la tete, c'est la
+     * zone que les disques laissent libre au repos ; `null` quand toutes les sections sont repliees.
+     */
+    fun firstShownRowId(sections: List<ConversationSection>, expandedSections: Set<String>): String? {
+        val showsHeaders = ConversationSections.showsHeaders(sections)
+        return sections
+            .firstOrNull { (!showsHeaders || it.sectionId in expandedSections) && it.items.isNotEmpty() }
+            ?.items?.first()?.id
     }
 }

@@ -1,0 +1,40 @@
+import type { ApiFailure, ApiResult, HttpRequest, HttpTransport } from './http';
+
+/** Le refus d'une requête qu'une opération liée à un compte aurait émise sous un autre. */
+export const IDENTITY_CHANGED = 'IDENTITY_CHANGED';
+
+export type BoundTransport = HttpTransport & {
+  /** Le compte qui a lancé l'opération est-il toujours, sans interruption, le compte courant ? */
+  readonly held: () => boolean;
+};
+
+const changed: ApiFailure = { ok: false, status: 0, error: 'Le compte a changé', code: IDENTITY_CHANGED };
+
+/**
+ * **UNE OPÉRATION EN PLUSIEURS REQUÊTES APPARTIENT AU COMPTE QUI L'A LANCÉE** (#19492).
+ *
+ * Le transport relit l'identité au départ et à l'arrivée de CHAQUE requête
+ * (#8674) ; il ne sait rien d'une opération qui en enchaîne plusieurs, séparées
+ * par des `await` sans réseau (recompresser une image, puis la téléverser, puis
+ * la poser). Lié ici au compte courant, le transport refuse d'émettre dès que le
+ * compte a changé une seule fois, même s'il est revenu depuis : la suite d'une
+ * opération d'Ada ne part jamais sous le jeton de Bob.
+ *
+ * Un transport qui ne dit pas son identité (témoin, fixtures) est rendu tel quel.
+ */
+export function boundToIdentity(transport: HttpTransport): BoundTransport {
+  const identity = transport.identity;
+  if (identity === undefined) {
+    return Object.assign((req: HttpRequest) => transport.request(req), { request: transport.request, held: () => true }) as BoundTransport;
+  }
+  const owner = identity();
+  const state = { lost: false };
+  const held = (): boolean => {
+    if (!state.lost && identity() !== owner) state.lost = true;
+    return !state.lost;
+  };
+  async function request<T>(req: HttpRequest): Promise<ApiResult<T>> {
+    return held() ? transport.request<T>(req) : changed;
+  }
+  return Object.assign((req: HttpRequest) => request(req), { request, identity, held }) as BoundTransport;
+}

@@ -19,6 +19,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useParams } from '@/lib/router';
 import { coldStateOf } from '@/lib/view/cold-state';
 import { useMinute } from '@/lib/view/use-minute';
+import { useOnline } from '@/lib/net/online';
 import { CallDetailCard, CallDetailHeader, CallDetailSkeleton, CallDetailState, CallJoinPrompt } from '@/routes/call-detail-parts';
 import { href, navigate } from '@/routes/route-table';
 
@@ -44,6 +45,7 @@ export default function CallDetailScreen() {
   const signedIn = session.status === 'authenticated' || apiDeps.source === 'fixtures';
   const minute = useMinute();
   const now = useMemo(() => new Date(), [minute]);
+  const online = useOnline();
 
   const cached = useMemo(
     () =>
@@ -97,7 +99,7 @@ export default function CallDetailScreen() {
     ) : plan === 'not-found' ? (
       <CallDetailState language={language} kind="not-found" />
     ) : detail !== null ? (
-      <CallDetailCard language={language} detail={detail} now={now} onCall={onCall} viewerId={viewerId} />
+      <CallDetailCard language={language} detail={detail} now={now} onCall={onCall} viewerId={viewerId} online={online} />
     ) : cold === 'error' ? (
       <CallDetailState language={language} kind="error" onRetry={() => void served.refetch()} />
     ) : cold === 'offline' ? (

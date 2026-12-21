@@ -174,8 +174,7 @@ const threadMessageSelect = {
   },
   _count: {
     select: {
-      reactions: true,
-      statusEntries: true
+      reactions: true
     }
   }
 };

@@ -104,7 +104,14 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 187 le 2026-12-04 : `kernel:state` (#21480, PR #21482), iOS lit l'état du coffre My Kernel.
 // 189 le 2026-12-04 : `activity:updated` et `activity:cleared` (#18750), iOS lit les pas du jour d'un Sang.
 // 191 le 2026-12-04 : `call-availability:updated` et `call-availability:cleared` (#18743), iOS lit « dispo pour un appel ».
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 191;
+// 193 le 2026-12-05 : `poll:voted` et `poll:closed` (#12640), iOS lit les résultats d'un sondage en direct.
+// 194 le 2026-12-06 : `relation:settings-changed` (#22123), la fiche iOS relit un réglage changé sur un autre de mes appareils.
+// 196 le 2026-12-06 : `battery:asked` et `battery:ask-answered` (« Tu as la charge ? »), iOS lit la demande et la réponse.
+// 198 le 2026-12-10 : `location:asked` et `location:ask-answered` (« Tu es où ? », #23175), iOS lit la demande et la réponse.
+// 199 le 2026-12-11 : `user:identity-updated` (#23310), iOS relit l'identité d'un interlocuteur à sa nouvelle version.
+// 200 le 2026-12-19 : `location:share-forgotten` (#24979), iOS oublie la position d'une personne passée en fantôme, bloquée ou baissée.
+// 201 le 2026-12-19 : `e2ee:live-location-point` (#24660, lot 3b-2), le SDK iOS lit le point scellé par Sender Key.
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 201;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

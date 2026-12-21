@@ -102,7 +102,7 @@ export function CallScreenHeader({ call, language, joined, prominent }: HeaderPr
             <CallButton
               key={action}
               label={translate(language, pipActive ? 'call.pip.exit' : 'call.pip.enter')}
-              glyph={<GlyphSvg glyph={CALL_DEVICES_GLYPHS.pictureInPicture} size={20} />}
+              glyph={<GlyphSvg glyph={pipActive ? CALL_DEVICES_GLYPHS.arrowSquareIn : CALL_DEVICES_GLYPHS.pictureInPicture} size={20} />}
               onPress={pipActive ? requestCallPipExit : requestCallPip}
               tone="glass"
               prominent={prominent}
@@ -126,7 +126,7 @@ export function CallScreenHeader({ call, language, joined, prominent }: HeaderPr
       {/* LA CAPSULE ENTRE ET SORT PAR UNE MISE À L'ÉCHELLE ANCRÉE À DROITE (P9.8, #17509) : celle que
           décide `call-header.ts` reste à sa place le temps de son départ, inerte, puis se démonte. */}
       <HeldSwap value={capsule} data-call-capsule="">
-        {(held) => <CallQualityChip capsule={held} clock={clock} quality={call.quality} language={language} prominent={prominent} />}
+        {(held) => <CallQualityChip capsule={held} clock={clock} reconnecting={call.phase.kind === 'reconnecting'} quality={call.quality} language={language} prominent={prominent} />}
       </HeldSwap>
     </div>
   );

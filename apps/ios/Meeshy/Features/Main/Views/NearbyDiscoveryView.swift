@@ -86,7 +86,15 @@ struct NearbyDiscoveryView: View {
 
     private var theme: ThemeManager { ThemeManager.shared }
 
-    init(initialCoordinate: CLLocationCoordinate2D? = nil) {
+    /// La carte unifiée qui l'ouvre en outil staff (#24112) y revient par la flèche, et quitte son plein écran avant
+    /// d'ouvrir une publication. Sans eux, la route se dépile et la publication se pousse.
+    private let onBack: (() -> Void)?
+    private let onOpenPost: ((FeedPost) -> Void)?
+
+    init(initialCoordinate: CLLocationCoordinate2D? = nil, onBack: (() -> Void)? = nil,
+         onOpenPost: ((FeedPost) -> Void)? = nil) {
+        self.onBack = onBack
+        self.onOpenPost = onOpenPost
         _viewModel = StateObject(
             wrappedValue: NearbyDiscoveryViewModel(initialCoordinate: initialCoordinate)
         )
@@ -184,7 +192,6 @@ struct NearbyDiscoveryView: View {
                 radiusKm: viewModel.radiusKm,
                 onSelectPost: { selectedPostId = $0 },
                 onSelectCell: { cell in
-                    HapticFeedback.light()
                     Task { await viewModel.focus(on: cell) }
                 },
                 onRecenter: { coordinate in
@@ -207,8 +214,7 @@ struct NearbyDiscoveryView: View {
                             post: post,
                             distanceMeters: viewModel.distanceMeters(for: post.id)
                         ) {
-                            HapticFeedback.light()
-                            router.openPostDetail(post, from: .nearby)
+                            open(post)
                         }
                         .countsListedImpression(of: post.id, isVideo: post.isReel, in: impressions) {
                             viewModel.posts.firstIndex { $0.id == post.id }
@@ -234,7 +240,7 @@ struct NearbyDiscoveryView: View {
     private var headerBar: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Button {
-                router.pop()
+                if let onBack { onBack() } else { router.pop() }
             } label: {
                 Image(systemName: "chevron.backward")
                     .font(MeeshyFont.relative(15, weight: .bold))
@@ -257,7 +263,6 @@ struct NearbyDiscoveryView: View {
             // échec de rafraîchissement ne pouvait se lever qu'en quittant
             // l'écran.
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise")
@@ -404,7 +409,6 @@ struct NearbyDiscoveryView: View {
     private func radiusChip(_ km: Double) -> some View {
         let isSelected = viewModel.radiusKm == km
         return Button {
-            HapticFeedback.light()
             Task { await viewModel.setRadius(kilometers: km) }
         } label: {
             Text(String(format: "%.0f km", km))
@@ -420,12 +424,15 @@ struct NearbyDiscoveryView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
+    private func open(_ post: FeedPost) {
+        if let onOpenPost { onOpenPost(post) } else { router.openPostDetail(post, from: .nearby) }
+    }
+
     // MARK: - Carte du post sélectionné
 
     private func selectedPostCard(_ post: FeedPost) -> some View {
         Button {
-            HapticFeedback.light()
-            router.openPostDetail(post, from: .nearby)
+            open(post)
         } label: {
             HStack(spacing: MeeshySpacing.md) {
                 MeeshyAvatar(

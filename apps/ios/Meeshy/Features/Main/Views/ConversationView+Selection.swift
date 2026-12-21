@@ -44,18 +44,15 @@ extension ConversationView {
     func toggleMessageSelection(_ messageId: String) {
         if overlayState.selectedMessageIds.contains(messageId) {
             overlayState.selectedMessageIds.remove(messageId)
-            HapticFeedback.light()
             return
         }
         guard overlayState.selectedMessageIds.count < ConversationOverlayState.selectionCap else {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "conversation.selection.capReached", defaultValue: "Maximum 100 messages", bundle: .main)
             )
             return
         }
         overlayState.selectedMessageIds.insert(messageId)
-        HapticFeedback.light()
     }
 
     /// La sélection dans l'ORDRE du fil, jamais l'ordre de tap : un transfert groupé garde l'ordre de lecture.
@@ -106,10 +103,7 @@ extension ConversationView {
             onCancel: { endSelectionMode() },
             onDelete: { overlayState.deleteConfirmSelectionActive = true },
             onForward: {
-                let selected = selectedMessagesInThreadOrder
-                guard let first = selected.first, MessageExitOffer.selectionOffersForward(selected) else { return }
-                composerState.forwardMessage = first
-                composerState.forwardAdditionalMessages = Array(selected.dropFirst())
+                guard composerState.forward(selectedMessagesInThreadOrder) else { return }
                 endSelectionMode()
             }
         )

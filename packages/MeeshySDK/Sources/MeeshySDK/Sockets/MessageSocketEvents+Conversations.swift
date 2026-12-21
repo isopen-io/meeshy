@@ -163,6 +163,8 @@ public struct UserUpdatedEvent: Decodable, Sendable {
     public let banner: OptionalMediaChange
     /// L'accent choisi de la vitrine (#19201) : clé absente = inchangé, `null` = revenu à l'automatique.
     public let profileAccentColor: ProfileAccentChange
+    /// La fiche servie à CE lecteur (#24912), présente quand la passerelle la pousse : `nil` = rien de la fiche ne bouge.
+    public let fiche: ProfileFicheChange?
 
     /// Clé absente vs clé à `null` — même distinction que
     /// `LastMessagePreviewTranslations`, pour la même raison.
@@ -201,6 +203,20 @@ public struct UserUpdatedEvent: Decodable, Sendable {
             self.banner = .unchanged
         }
         self.profileAccentColor = ProfileAccentChange.decode(from: changes, forKey: .profileAccentColor)
+        self.fiche = try ProfileFicheChange.decodeIfPresent(from: root.superDecoder(forKey: .changes))
+    }
+}
+
+/// `user:identity-updated` (#23310) — l'identité d'un contact (pseudo, nom, avatar, contour) a changé, et
+/// `identityVersion` est la version que `GET /users/identities` sert désormais. Aucun champ d'identité ne voyage :
+/// le client compare à la version qu'il garde et relit par lot ce qui diffère.
+public struct UserIdentityUpdatedEvent: Decodable, Sendable, Equatable {
+    public let userId: String
+    public let identityVersion: String
+
+    public init(userId: String, identityVersion: String) {
+        self.userId = userId
+        self.identityVersion = identityVersion
     }
 }
 

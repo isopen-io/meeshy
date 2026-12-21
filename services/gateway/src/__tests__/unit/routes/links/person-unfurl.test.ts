@@ -160,7 +160,7 @@ describe('Par défaut, un profil ne se montre pas hors de Meeshy (#10205) : l’
 });
 
 describe('Drapeau allumé : une fiche vivante se déplie en carte de profil au niveau Public', () => {
-  it('nomme la personne, montre sa bannière et sa bio, et ouvre /u/<pseudo>', async () => {
+  it('nomme la personne, montre son image composée et sa bio, et ouvre /u/<pseudo>', async () => {
     const { reponse } = await page();
     const html = reponse.body;
 
@@ -169,19 +169,15 @@ describe('Drapeau allumé : une fiche vivante se déplie en carte de profil au n
     expect(meta(html, 'og:title')).toBe('Amani Diallo (@amani) sur Meeshy');
     expect(meta(html, 'og:description')).toContain('Je traduis des poèmes wolof.');
     expect(meta(html, 'og:url')).toBe(`${ORIGIN}/u/amani`);
-    expect(meta(html, 'og:image')).toContain('banniere.jpg');
+    expect(meta(html, 'og:image')).toContain('/api/v1/people/amani/og.png?v=');
     expect(meta(html, 'twitter:card')).toBe('summary_large_image');
   });
 
-  it('montre l’avatar en carte carrée quand il n’y a pas de bannière', async () => {
+  it('l’image est composée par la passerelle (#19396) : la bannière et l’avatar ne sont plus l’image de la carte', async () => {
     const { reponse } = await page(fiche({ banner: null }));
-    expect(meta(reponse.body, 'og:image')).toBe(AVATAR_URL);
-    expect(meta(reponse.body, 'twitter:card')).toBe('summary');
-  });
-
-  it('retombe sur l’image de marque sans bannière ni avatar', async () => {
-    const { reponse } = await page(fiche({ banner: null, avatar: null }));
-    expect(meta(reponse.body, 'og:image')).toBe(IMAGE_DE_MARQUE);
+    expect(meta(reponse.body, 'og:image')).toContain('/api/v1/people/amani/og.png?v=');
+    expect(meta(reponse.body, 'twitter:card')).toBe('summary_large_image');
+    expect(reponse.body).not.toContain('avatar.png');
   });
 
   it('sert la ville seulement quand son cercle est PUBLIC', async () => {

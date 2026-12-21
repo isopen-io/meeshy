@@ -185,7 +185,7 @@ final class EpureFeedStoriesTests: XCTestCase {
     }
 
     func test_myStoriesDraftsEmpty_isTheTitleAlone() throws {
-        let mine = try code(Self.stories + "MyStoriesView.swift")
+        let mine = try code(Self.stories + "MyStoriesView+Tabs.swift")
         XCTAssertTrue(mine.contains("story.mine.drafts.empty.title"))
         XCTAssertFalse(mine.contains("story.mine.drafts.empty.subtitle"))
     }
@@ -263,6 +263,7 @@ final class EpureFeedStoriesTests: XCTestCase {
         XCTAssertTrue(rail.contains("defaultValue: \"Repartager\""))
         XCTAssertFalse(rail.contains("defaultValue: \"Republi"), "plus aucun libellé « Republi… » sur le lecteur de stories")
         XCTAssertFalse(try code(Self.stories + "MyStoriesView.swift").contains("defaultValue: \"Republi"))
+        XCTAssertFalse(try code(Self.stories + "MyStoriesView+Tabs.swift").contains("defaultValue: \"Republi"))
         let english = try app()["story.viewer.action.repost"]?["en"]
         XCTAssertEqual(english, try app()["feed.post.repost"]?["en"], "le rail dit le mot du fil")
     }

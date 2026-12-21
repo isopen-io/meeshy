@@ -9,11 +9,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.MessageRepository
+import me.meeshy.sdk.e2ee.libsignal.EndToEndGesture
+import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.sdk.model.EmojiUsageRanker
 import me.meeshy.sdk.model.ReactionAnimationGate
 import me.meeshy.sdk.model.ReactionLedger
 import me.meeshy.sdk.model.ReactionUpdateEvent
+import me.meeshy.sdk.model.ServedSignalAdmission
 import me.meeshy.sdk.model.isOwnEcho
 import me.meeshy.sdk.outbox.OutboxFlushWorker
 import me.meeshy.sdk.reaction.EmojiUsageStore
@@ -47,6 +50,7 @@ internal class ChatReactionController(
     private val ownReactionWithdrawals: OwnReactionWithdrawals,
     private val animationGate: ReactionAnimationGate = ReactionAnimationGate.Shared,
     private val rowStore: ReactionRowStore? = null,
+    private val endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
 ) {
 
     private val mutableOwnReactions = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -100,9 +104,13 @@ internal class ChatReactionController(
      * The echo lands in the persisted rows first (who reacted, offline): my own add already has its optimistic row,
      * so it never counts twice; the same echo coming from ANOTHER device of mine finds no row and moves the summary
      * once. A peer's echo moves the summary as before.
+     *
+     * A reaction announced in clear never reaches an end-to-end row, nor any row of an end-to-end thread (#24341): there
+     * a reaction only comes as an encrypted signal, so the gateway would have made this one up.
      */
     private suspend fun applyPeerReactionEvent(event: ReactionUpdateEvent, delta: Int) {
         if (event.conversationId != conversationId) return
+        if (!admitsServedEcho(event.messageId)) return
         val me = sessionRepository.currentUser.value?.id
         val rowsMoved = rowStore?.record(
             messageId = event.messageId,
@@ -121,6 +129,11 @@ internal class ChatReactionController(
         messageRepository.applyReactionDelta(event.messageId, event.emoji, delta)
     }
 
+    private suspend fun admitsServedEcho(messageId: String): Boolean {
+        val sealed = state.value.isEndToEnd
+        return rowStore?.admitsServedEcho(messageId, sealed) ?: ServedSignalAdmission.applies(sealed, row = null)
+    }
+
     /**
      * Refreshes the viewer's own reactions on [messageId] from the server detail —
      * run when its action sheet opens so the quick bar lights the right chips. A failed
@@ -128,14 +141,24 @@ internal class ChatReactionController(
      */
     fun refreshOwnReactions(messageId: String) {
         scope.launch {
+            if (state.value.isEndToEnd) return@launch readOwnReactionsFromRows(messageId)
             val details = reactionRepository.fetchDetails(messageId).getOrNull() ?: return@launch
             mutableOwnReactions.update { it + (messageId to details.userReactions.toSet()) }
         }
     }
 
-    /** #13790 — an end-to-end conversation carries reactions as encrypted signals this device cannot seal: no picker opens. */
+    /** The gateway knows nothing of an end-to-end reaction (#14618): the viewer's own marks are the persisted rows'. */
+    private suspend fun readOwnReactionsFromRows(messageId: String) {
+        val me = sessionRepository.currentUser.value?.id
+        val mine = rowStore?.rows(messageId).orEmpty().filter { me != null && it.participantId == me }.map { it.emoji }.toSet()
+        mutableOwnReactions.update { it + (messageId to mine) }
+    }
+
+    /** Whether a reaction may leave this thread: in clear, or sealed by this device. An end-to-end group cannot yet. */
+    private val mayReact: Boolean get() = !state.value.isEndToEnd || state.value.endToEndTextOpen
+
     fun openEmojiPicker(messageId: String) {
-        val picked = messageId.takeUnless { state.value.isEndToEnd }
+        val picked = messageId.takeIf { mayReact }
         state.update { it.copy(emojiPickerMessageId = picked, actionMessageId = null) }
     }
 
@@ -152,16 +175,26 @@ internal class ChatReactionController(
      * One toggle per `message + emoji` is in flight at a time: a second tap while the first
      * is still being persisted is inert, so a burst of taps can never send two mutations
      * that race each other's rollback snapshot. Either way the action sheet and the
-     * picker close. In an end-to-end conversation (#13790) the toggle has no effect at all:
-     * the reaction would leave in clear, which the gateway refuses.
+     * picker close. In an end-to-end conversation the reaction leaves as an encrypted signal
+     * (#14618); where this device cannot seal one, the toggle has no effect at all.
      */
     fun toggle(messageId: String, emoji: String) {
         val key = "$messageId|$emoji"
-        if (state.value.isEndToEnd || !togglesInFlight.add(key)) {
+        if (!mayReact || !togglesInFlight.add(key)) {
             state.update { it.copy(actionMessageId = null, emojiPickerMessageId = null) }
             return
         }
-        val mine = mutableOwnReactions.value[messageId] ?: emptySet()
+        val known = mutableOwnReactions.value[messageId]
+        if (known == null && state.value.isEndToEnd) {
+            // Rien ne dit encore si j'ai déjà réagi : mes marques persistées d'abord, sinon « retirer » partirait « ajouter ».
+            togglesInFlight.remove(key)
+            scope.launch {
+                readOwnReactionsFromRows(messageId)
+                toggle(messageId, emoji)
+            }
+            return
+        }
+        val mine = known ?: emptySet()
         val isAdding = emoji !in mine
         if (isAdding) {
             emojiUsageStore.record(emoji)
@@ -172,9 +205,7 @@ internal class ChatReactionController(
         state.update { it.copy(actionMessageId = null, emojiPickerMessageId = null) }
         scope.launch {
             try {
-                if (messageRepository.toggleReactionOptimistic(messageId, emoji, isAdding)) {
-                    workManager.enqueue(OutboxFlushWorker.buildRequest())
-                } else {
+                if (!persist(messageId, emoji, isAdding)) {
                     mutableOwnReactions.update { it + (messageId to mine) }
                     applySelfToOpenDetails(messageId, emoji, present = !isAdding)
                 }
@@ -188,6 +219,18 @@ internal class ChatReactionController(
                 togglesInFlight.remove(key)
             }
         }
+    }
+
+    /** `false`: the toggle was not taken, and the caller rolls the chip back. */
+    private suspend fun persist(messageId: String, emoji: String, isAdding: Boolean): Boolean {
+        val screen = state.value
+        if (screen.isEndToEnd) {
+            val peer = screen.directPeerUserId ?: return false
+            return endToEnd.perform(conversationId, peer, EndToEndGesture.React(messageId, emoji, isAdding)).await()
+        }
+        val queued = messageRepository.toggleReactionOptimistic(messageId, emoji, isAdding)
+        if (queued) workManager.enqueue(OutboxFlushWorker.buildRequest())
+        return queued
     }
 
     /**
@@ -241,7 +284,7 @@ internal class ChatReactionController(
             val persisted = rowStore?.rows(messageId)?.takeIf { it.isNotEmpty() }
                 ?.let { ReactionBreakdown.fromRows(it, currentUser) }
             if (persisted != null) showPersisted(messageId, persisted)
-            val details = reactionRepository.fetchDetails(messageId).getOrNull()
+            val details = if (state.value.isEndToEnd) null else reactionRepository.fetchDetails(messageId).getOrNull()
             if (details != null) {
                 mutableOwnReactions.update { it + (messageId to details.userReactions.toSet()) }
             }

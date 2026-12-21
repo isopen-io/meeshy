@@ -2,6 +2,7 @@ package me.meeshy.ui.component.bubble
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.model.media.MediaAvailabilityState
@@ -37,6 +38,21 @@ class BubbleAudioKindTest {
         assertThat(audio("talkie").fileName).isNull()
         assertThat(audio(null).fileName).isNull()
         assertThat(audio("file", name = "   ").fileName).isNull()
+    }
+
+    @Test
+    fun `la voix d'origine garde son adresse quand la bulle joue une piste traduite`() {
+        val translated = BubbleAttachmentBuilder.buildAudio(
+            ApiMessageAttachment(
+                id = "a1", mimeType = "audio/mp4", fileUrl = "https://cdn.meeshy.me/a1.m4a",
+                translations = mapOf("fr" to ApiAttachmentTranslation(transcription = "Bonjour", url = "https://cdn.meeshy.me/a1-fr.mp3")),
+            ),
+            prefs,
+            mediaBaseUrl = null,
+        )
+
+        assertThat(translated.url).isEqualTo("https://cdn.meeshy.me/a1-fr.mp3")
+        assertThat(translated.originalUrl).isEqualTo("https://cdn.meeshy.me/a1.m4a")
     }
 
     @Test

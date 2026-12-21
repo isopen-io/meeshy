@@ -159,6 +159,17 @@ const ACTION_FILL: Readonly<Record<ActionTone, CSSProperties>> = {
   },
 };
 
+/** Le libellé d'attente d'un bouton qui envoie : l'anneau du kit devant le mot, en couleur du texte. */
+export function PendingLabel({ pending, children }: { readonly pending: boolean; readonly children: ReactNode }) {
+  if (!pending) return <>{children}</>;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <MeeshyProgressRing progress={null} label={null} diameter={18} tint={{ solid: 'currentColor' }} />
+      {children}
+    </span>
+  );
+}
+
 export function ActionButton({
   tone = 'primary',
   type = 'button',

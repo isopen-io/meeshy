@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.game.GamePageScaffold
+import me.meeshy.app.game.pages.GameRulesDoor
 import me.meeshy.app.game.pages.rememberGameHidden
 import me.meeshy.feature.game.R
 import me.meeshy.sdk.model.game.engagement.EngagementProgress
@@ -56,13 +57,15 @@ data class SectionCount(val done: Int, val total: Int)
  * sa propre progression, cache d'abord, et n'ajoute aucun spinner. La valeur de l'en-tête, à la teinte de la section,
  * dit ce qui est obtenu sur ce qui peut l'être ; une médaille ou un défi touché ouvre sa feuille de précisions, un haut
  * fait sa révélation en consultation.
- * « Comprendre les badges » mène au carnet des règles ([onOpenBadgesGuide]).
+ * « Comprendre les badges » mène au carnet des règles ([onOpenBadgesGuide]) ; Défis et Hauts faits y mènent par
+ * « Comment ça marche », après le contenu ([onOpenRules], #22070, iOS `GameNavigationMap.rulesEntry(of: section)`).
  */
 @Composable
 fun ProgressionSectionScreen(
     section: ProgressionSection,
     onBack: () -> Unit,
     onOpenBadgesGuide: () -> Unit = {},
+    onOpenRules: (() -> Unit)? = null,
     viewModel: ProgressionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -100,6 +103,7 @@ fun ProgressionSectionScreen(
                 ProgressionSection.Defis -> ChallengesSection(snapshot.progress)
                 ProgressionSection.Succes -> AchievementList(snapshot.progress, snapshot.game, hidden.hidden)
             }
+            onOpenRules?.let { GameRulesDoor(onOpen = it) }
         }
     }
 }

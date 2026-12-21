@@ -161,7 +161,7 @@ class RequestsViewModel @Inject constructor(
         if (userId.isBlank()) return
         ownCacheChange {
             if (friendshipCache.status(userId) !is FriendshipStatus.PendingReceived) {
-                friendshipCache.didReceiveRequest(userId, request.id)
+                friendshipCache.didReceiveRequest(userId, request.id, request.targetLevel)
             }
         }
         removalsByUser[userId] = removal

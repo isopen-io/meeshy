@@ -62,7 +62,7 @@ const signIn = () =>
 
 const here = () => `${window.location.pathname}${window.location.search}`;
 const text = (el: Element) => (el.textContent ?? '').replace(/\s+/gu, ' ');
-const signInLink = (el: HTMLElement) => [...el.querySelectorAll('a')].find((a) => text(a).includes('Déjà un compte')) ?? null;
+const signInLink = (el: HTMLElement) => [...el.querySelectorAll('a')].find((a) => text(a).includes('J’ai déjà un compte')) ?? null;
 
 describe('/signup?next= — un compte DÉJÀ connecté repart vers `next`', () => {
   test('`next` interne : l’invitation, pas la liste', () => {
@@ -78,7 +78,7 @@ describe('/signup?next= — un compte DÉJÀ connecté repart vers `next`', () =
   });
 });
 
-describe('/signup?next= — « Déjà un compte ? Se connecter » garde l’invitation', () => {
+describe('/signup?next= — « J’ai déjà un compte » garde l’invitation', () => {
   test('le lien vers la connexion porte le même `next`', () => {
     const el = mountAt('/signup?next=%2Fchat%2Fmshy_equipe_7f3a');
     const href = signInLink(el)?.getAttribute('href') ?? '';

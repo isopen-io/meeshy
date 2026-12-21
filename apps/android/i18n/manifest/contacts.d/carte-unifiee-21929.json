@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "map_rail_label",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_chip_on",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_chip_off",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

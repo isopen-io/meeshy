@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="composer_plus_badge_count">
+        <item quantity="one">%1$d angehängt</item>
+        <item quantity="other">%1$d angehängt</item>
+    </plurals>
+</resources>

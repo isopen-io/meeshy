@@ -275,7 +275,6 @@ struct ComposerMediaAdjustPanel: View {
             if let only { return resetOne(only) }
             viewModel.applyMediaObjectAdjustments(id: mediaId,
                                                   Self.reset(viewModel.mediaObjectAdjustments(id: mediaId), family: family))
-            HapticFeedback.light()
         } label: {
             capsule(ComposerAdjustCopy.reset, symbol: "arrow.uturn.backward", isOn: false, titled: titled)
         }
@@ -332,7 +331,6 @@ struct ComposerMediaAdjustPanel: View {
 
     private func resetOne(_ kind: AdjustmentKind) {
         viewModel.setMediaObjectAdjustment(id: mediaId, kind, to: kind.neutralValue)
-        HapticFeedback.light()
     }
 
     // MARK: La rangée des réglages
@@ -359,7 +357,6 @@ struct ComposerMediaAdjustPanel: View {
     private func kindChip(_ kind: AdjustmentKind, isChosen: Bool, isAdjusted: Bool, value: Int) -> some View {
         Button {
             chosen = kind
-            HapticFeedback.light()
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: kind.icon)

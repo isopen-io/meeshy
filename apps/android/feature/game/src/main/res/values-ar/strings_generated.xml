@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">إرسال %1$s مقطع فيديو</string>
     <string name="achievement_voice_send_count">إرسال %1$s رسالة صوتية</string>
     <string name="achievement_voice_send_count_one">إرسال %1$s رسالة صوتية</string>
+    <string name="game2_atlas_empty">لا أختام بعد: اكتب بلغة أخرى.</string>
     <string name="game2_atlas_intro">ختم لكل لغة تبادلت بها الرسائل فعلًا: رسالة مرسلة ورسالة مستلمة.</string>
     <string name="game2_atlas_pending">تبادلات غير مكتملة</string>
     <string name="game2_atlas_pending_received">مستلم — تنقص رسالة مرسلة</string>
@@ -186,6 +187,7 @@
     <string name="game2_league_friends_title">مبارزة الأصدقاء</string>
     <string name="game2_league_friends_unknown">صديق</string>
     <string name="game2_league_in_promotion">سترتقي إلى الحلقة التالية إن حافظت على مركزك.</string>
+    <string name="game2_league_locked_what">كل أسبوع تقيس نفسك مع 29 بطلًا بنور متقارب.</string>
     <string name="game2_league_me">أنت</string>
     <string name="game2_league_minor">المبارزة العامة غير مفتوحة لحسابك. أما مبارزة الأصدقاء فمفتوحة دائمًا.</string>
     <string name="game2_league_name_ambre">عنبر</string>
@@ -257,6 +259,7 @@
     <string name="game2_season_to_next">%1$s حتى المحطة التالية</string>
     <string name="game2_season_upcoming">تنطلق الرحلة ⁦%1$s⁩ في ⁦%2$s⁩.</string>
     <string name="game2_settings_celebrations_body">تظهر بطاقات مي وميو في التقدّم</string>
+    <string name="game2_settings_celebrations_switch">علامات الأسلاف</string>
     <string name="game2_settings_celebrations_title">مي وميو</string>
     <string name="game2_settings_friends_league_switch">الانسحاب</string>
     <string name="game2_settings_friends_league_title">مبارزة الأصدقاء</string>
@@ -275,6 +278,7 @@
     <string name="game2_showcase_move_up">رفع: %1$s</string>
     <string name="game2_showcase_title">كؤوسك</string>
     <string name="game2_showcase_visibility">من يرى كؤوسك</string>
+    <string name="game2_showcase_visibility_hint">يرى الزائر شهر الحصول فقط، لا التاريخ الدقيق أبدًا.</string>
     <string name="game2_trophy_flame">كأس اللهب، %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — مبارزة %2$s، أسبوع %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — مبارزة %2$s، %3$s</string>
@@ -419,6 +423,7 @@
     <string name="game_concept_fact_rank">الرتبة</string>
     <string name="game_concept_fact_record">الذروة</string>
     <string name="game_concept_fact_remaining">لم تُنل بعد</string>
+    <string name="game_concept_fact_required">المطلوب</string>
     <string name="game_concept_fact_seal">الختم</string>
     <string name="game_concept_fact_state">الحالة</string>
     <string name="game_concept_fact_tier">حالة نورك</string>
@@ -445,6 +450,7 @@
     <string name="game_concept_level_tip_1">حقّق حلم كل ليلة: فصوله تُطلق شرارات كثيرة.</string>
     <string name="game_concept_level_tip_2">أبقِ لهبك مشتعلًا: فهو يغذّي أحلامك.</string>
     <string name="game_concept_level_use">نورك يفتح الحلم عند المستوى 5، والمبارزة عند 10، والتحالف عند 20، والانبعاث عند 100.</string>
+    <string name="game_concept_level_what">مستواك هو الرقم في وسط حلقتك: يُقرأ من نورك.</string>
     <string name="game_concept_link_atlas">عرض أختامي</string>
     <string name="game_concept_link_badges">كل الأوسمة</string>
     <string name="game_concept_link_defis">كل التحديات</string>
@@ -923,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">راسل شخصًا لأول مرة</string>
     <string name="game_mission_write_someone_new_other">راسل %1$s أشخاص لأول مرة</string>
     <string name="game_missions_full_dream_in">يصل حلمك الكامل الأول بعد %1$s.</string>
-    <string name="game_missions_locked">يُفتح الحلم عند المستوى 5 · أنت في المستوى %1$s.</string>
+    <string name="game_missions_locked">يُفتح الحلم عند المستوى 5.</string>
+    <string name="game_missions_locked_what">كل ليلة يرسل إليك أجدادك حلمًا من ثلاثة فصول، وعطيّة.</string>
     <string name="game_missions_prism_day">يوم المنشور: أحد الفصول يُؤدّى بلغة غير لغتك.</string>
     <string name="game_missions_prism_hour">ساعة المنشور: %1$s – %2$s — كل فصل يُحتسب مضاعفًا.</string>
     <string name="game_missions_title">حلم هذه الليلة</string>
@@ -1044,6 +1051,12 @@
     <string name="game_rules_concept_treasury_name">الإرث</string>
     <string name="game_rules_page_title">كيف تعمل اللعبة</string>
     <string name="game_rules_section_steps">المراحل السبع</string>
+    <string name="game_rules_toc_atlas">بالصور</string>
+    <string name="game_rules_toc_badges">الأوسمة</string>
+    <string name="game_rules_toc_concepts">المفاهيم</string>
+    <string name="game_rules_toc_etapes">سبع بطاقات</string>
+    <string name="game_rules_toc_label">المحتويات</string>
+    <string name="game_rules_toc_regles">القواعد</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="zero">%1$d شرارة من نورك</item>
         <item quantity="one">شرارة واحدة من نورك</item>
@@ -1060,6 +1073,7 @@
         <item quantity="many">%1$d شرارةً</item>
         <item quantity="other">%1$d شرارة</item>
     </plurals>
+    <string name="game_sparks_cumul_record">⁦%1$s⁩ في هذا العصر · ⁦%2$s⁩ في المجموع</string>
     <string name="game_sparks_debt">ظلّ على ⁦%1$s⁩ شرارة</string>
     <string name="game_sparks_level_label">المستوى الحالي</string>
     <string name="game_sparks_level_max_label">الذروة</string>

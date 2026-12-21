@@ -6,15 +6,17 @@ import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline'
 import { checkStatusOf, isMineOf, servedRowLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import type { LocalDelivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
+import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { badgesOf, editedByModeratorOf, editedOf, systemRowOf } from '@/lib/view/message-badges';
 import { bodyKindOf, moodCitationOf, placeOf, storyCitationOf } from '@/lib/view/message-body';
-import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
+import { initialsOf } from '@/lib/view/conversation';
+import { focalSenderOf } from '@/lib/view/focal-sender';
 import { usePresence } from '@/lib/view/use-presence';
 import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { prismFor, served } from '@/lib/api/prism';
 import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { mediaCarrierOf } from '@/lib/view/media';
-import type { PlacedMessage } from '@/lib/grouping';
+import { carriesGroupFlags, type PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
 import { time } from '@/lib/grouping';
 import type { FlatRowMode } from '@/lib/reading-mode/decision';
@@ -36,7 +38,6 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { hereKeyOf } from '@/lib/view/use-conversation-viewing';
-import { authorInkStyle } from '@/lib/view/author-ink';
 import { authorLanguageChip } from '@/lib/view/author-language-chip';
 import '@/styles/conversation-look.css';
 import { AuthorAvatar } from './author-avatar';
@@ -44,11 +45,12 @@ import { PersonName } from './person-name';
 import { Attachments } from './attachment-blocks';
 import { FocusCard, FocusIdentity, FocusStamp, FocusStrip } from './focal-focus-overlays';
 import { FocalBottomLine } from './focal-bottom-line';
+import { FocalDeletedRow } from './focal-deleted-row';
 import { GlyphSvg } from './glyph';
 import { THREAD_IDENTITY_GLYPHS } from './glyphs-thread-identity';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
 import { PollSlot } from './poll-slot';
-import { ProtectedContent, ProtectionNotice } from './protected-content';
+import { ProtectedContent } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
 import { MessageEmbeddedLinkText, MessageLinkCards } from './message-link-cards';
@@ -57,6 +59,7 @@ import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
 import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, RowQuote } from './message-blocks';
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
+import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import { FailedSendBand } from './failed-send-band';
 
 const defaultNow = (): number => Date.now();
@@ -104,8 +107,8 @@ const defaultNow = (): number => Date.now();
  *
  * LA PROTECTION (D-23, #5676) — le dispatch par `kind`
  * (`protectionOf(message, now)`) : `deleted` SEUL rend un TOMBSTONE PLAT
- * (`ProtectionNotice surface="row"`, aucun avatar, aucune identité, aucune
- * colonne méta — `FocalRow.swift:66-67 systemBody`) ; `expired` ne rend RIEN
+ * (`FocalDeletedRow`, aucune colonne méta, l'identité seulement en TÊTE de
+ * suite, #24664 — `FocalRow.swift:66-67 systemBody`) ; `expired` ne rend RIEN
  * (`EmptyView`, `FocalRow.swift:63-73`) ; `veiled` ET `burned` gardent la
  * grille ENTIÈRE (identité et méta restent lisibles,
  * `FocalProtectedContent.swift:18-19`) et enveloppent SEULEMENT
@@ -143,6 +146,8 @@ export const FocalRow = memo(function FocalRow({
   now = defaultNow,
   displayLanguage,
   onPickLanguage,
+  onPickGroupLanguage,
+  flagMotion,
   myReactions,
   onReact,
   onOpenDetail,
@@ -171,6 +176,11 @@ export const FocalRow = memo(function FocalRow({
    * fournit TOUJOURS en production.
    */
   onPickLanguage?: (code: string) => void;
+  /** LE PIED DU PORTEUR CHOISIT POUR SA SUITE (#24663, iOS `onSetActiveDisplayLanguageForGroup`) —
+   * la loupe (`FocusStrip`) et le menu restent à CE message. Absent ⇒ `onPickLanguage`. */
+  onPickGroupLanguage?: (code: string) => void;
+  /** Le passage des drapeaux de la suite (#25180, `lib/view/flag-handoff.ts`). */
+  flagMotion?: FlagMotionKind;
   /** Les emojis que CE lecteur a posés sur CE message (`reaction-store.ts`)
    * — marque `ReactionChip mine` (#5814, T12). */
   myReactions?: readonly string[];
@@ -256,7 +266,7 @@ export const FocalRow = memo(function FocalRow({
    */
   senderStoryRing?: AuthorStoryRing;
 }) {
-  const { message, head, tail } = place;
+  const { message, head } = place;
   const nowMs = now();
   /* LA PRÉSENCE VIVANTE DE L'EXPÉDITEUR (#10571) — avant tout retour anticipé. */
   const senderPresence = usePresence(message.sender, { now });
@@ -306,9 +316,10 @@ export const FocalRow = memo(function FocalRow({
   }
 
   /**
-   * `deleted` SEUL prend le TOMBSTONE PLAT (ni avatar, ni identité, ni
-   * colonne méta, `FocalRow.swift:66-67`) : un message supprimé n'a JAMAIS
-   * eu de fenêtre à ouvrir. `burned` N'EST PAS traité ici — et c'est un
+   * `deleted` SEUL prend le TOMBSTONE PLAT (`FocalDeletedRow`, ni colonne
+   * méta ni geste, `FocalRow.swift:66-67`) : un message supprimé n'a JAMAIS
+   * eu de fenêtre à ouvrir — mais en TÊTE de suite il garde l'identité de
+   * la suite (#24664). `burned` N'EST PAS traité ici — et c'est un
    * ÉCART ASSUMÉ avec `FocalRow.swift:66` (qui bascule sur `systemBody` dès
    * que `kind === .burned`, donc dès que la consommation aboutit) : le web
    * garde le comportement de la BULLE (D-23 §1.4 point 4, question 3) —
@@ -323,22 +334,16 @@ export const FocalRow = memo(function FocalRow({
    */
   if (kind === 'deleted') {
     return (
-      <div
-        data-reading-mode={mode}
-        data-message={message.id}
-        className="grid"
-        style={{
-          gridTemplateColumns: `${TEXT_INDENT}px 1fr`,
-          paddingInline: ROW_PADDING_HORIZONTAL,
-          paddingBlockStart: head ? GROUP_TOP_PADDING : ROW_PADDING_VERTICAL,
-          paddingBlockEnd: ROW_PADDING_VERTICAL,
-        }}
-      >
-        <div aria-hidden />
-        <div data-row-content>
-          <ProtectionNotice kind={kind} surface="row" />
-        </div>
-      </div>
+      <FocalDeletedRow
+        mode={mode}
+        message={message}
+        head={head}
+        isMine={isMine}
+        group={group}
+        selecting={selected !== undefined}
+        senderStoryRing={senderStoryRing}
+        presence={senderPresence}
+      />
     );
   }
 
@@ -409,63 +414,18 @@ export const FocalRow = memo(function FocalRow({
     servedLanguage: activeLanguage,
   });
 
-  /* DEUX NOMS, PAS UN (revue #5935) — miroir `FocalIdentityHeader.swift:87-92` :
-   * iOS passe `senderDisplayName` à l'AVATAR (ses initiales restent celles de
-   * la personne) et n'échange que le TEXTE contre le littéral de soi
-   * (`focal.row.you`). Un seul nom ici faisait, sur la donnée RÉELLE de la
-   * passerelle, afficher au lecteur son PROPRE nom là où iOS écrit « soi » —
-   * invisible sur fixture (`viewer.displayName === 'Vous'`), visible dès que
-   * VITE_DATA_SOURCE=gateway. Le viewer n'a pas toujours de `sender` peuplé
-   * sur ses propres messages (fixture, charge socket allégée) : le repli
-   * comble l'identité, jamais un nom vide en tête de groupe. */
-  const senderAvatarName = message.sender?.displayName ?? (isMine ? 'Vous' : '');
-  /* LA PHOTO DE L'EXPÉDITEUR (#6975) — `message.sender` est un `Participant`
-     complet (c'est déjà lui que `usePresence` reçoit plus haut),
-     donc les DEUX rangs de la loi partagée sont là : avatar local, puis
-     avatar du compte. La rangée de message est le mode de lecture PAR DÉFAUT
-     (D-7) : elle est vue à chaque message de chaque conversation. */
-  const senderPhoto = participantAvatarOf(message.sender);
-  const senderName = isMine ? 'Vous' : senderAvatarName;
-  /* LE PSEUDO DE L'EXPÉDITEUR (#7241) — sous `sender.user.username` ; la liste REST
-     le sert à la racine, et `withSenderAccount` (`lib/api/sender-account.ts`,
-     #7991) l'y replie à la frontière. `undefined` sur soi : on n'ouvre pas SON profil
-     depuis son propre message, la fiche de soi n'offre aucun geste relationnel
-     (`user-profile.tsx`, `isSelf`). */
-  const senderHandle = isMine ? undefined : message.sender?.user?.username;
-  const senderRing = isMine ? undefined : senderStoryRing;
-  const identityOpens = (typeof senderHandle === 'string' && senderHandle !== '') || senderRing !== undefined;
-  /* LA COULEUR DU NOM DE SOI — un jeton GÉNÉRÉ, pas l'encre primaire
-   * (revue #5935, défaut majeur 2, SOLDÉ). `FocalIdentityHeader.swift:90-92`
-   * peint le nom de SOI en `MeeshyColors.indigo500` ; servi TEL QUEL sur la
-   * ligne d'identité de 13 px, il MESURE 4,47:1 en clair et 4,45:1 en sombre
-   * (Chromium, `lib/contrast.mjs` sur `/c/c-deploiement`) — sous la barre AA
-   * de 4,5:1, et le gras 800 n'ouvre pas l'exemption « grand texte »
-   * (13 px < 18,5 px). D-4 interdit d'inventer une couleur ici : l'encre
-   * primaire tenait AA (15,99:1 / 17,79:1) mais rendait la tête d'un message
-   * à SOI indiscernable de celle d'un autre — la distinction que la cible
-   * iOS porte. `--color-self-name-ink` (méthode D-18/#5625,
-   * `packages/design-tokens/scripts/generate-from-ios.mjs`) sert désormais
-   * le cran suivant qui PASSE — indigo700 en clair, indigo200 en sombre
-   * (7,90:1 / 13,34:1), la MÊME paire que `--color-day-ink` mais nommée pour
-   * SA fonction : un séparateur de jour et un nom de soi ne sont pas la
-   * même chose, même si leur cran de contraste coïncide aujourd'hui.
-   * **iOS lui-même reste sous AA sur ce point précis** — un défaut de la
-   * CIBLE (famille #5681-#5683), pas une dérivation qui invente une
-   * couleur : issue compagnon ouverte côté iOS, pas ici. */
-  const senderNameColor = isMine ? 'var(--color-self-name-ink)' : 'var(--color-ios-ink)';
-  /* LE NOM TEINTÉ PAR PERSONNE, EN GROUPE (#10004) — l'identifiant d'abord,
-     le nom en repli (`authorAccentColor`) ; la feuille choisit le schéma. */
-  const tintsName = group && !isMine;
-  const senderNameStyle = tintsName
-    ? authorInkStyle({ authorId: message.sender?.userId ?? message.senderId, name: senderAvatarName })
-    : { color: senderNameColor };
-  /* SANS COMPTE (#5774, travail 2/3 ; glyphe #5935) — miroir
-   * `FocalIdentityHeader.swift:99-161` : un visiteur entré par lien porte un
-   * marqueur AVANT son nom. Le fantôme `theatermasks.fill` d'iOS est
-   * ICONOGRAPHIQUE ici (`mask-happy`, `scripts/extract-glyphs.mjs`), pas un
-   * badge textuel — l'écart avec le tracé exact d'iOS (Phosphor ne publie
-   * pas `theatermasks`) est assumé, D-32. */
-  const isAnonymousSender = message.sender?.type === 'anonymous';
+  /* L'IDENTITÉ DE L'AUTEUR — `focalSenderOf` (`lib/view/focal-sender.ts`), partagée avec la tête supprimée (#24664). */
+  const {
+    avatarName: senderAvatarName,
+    photo: senderPhoto,
+    name: senderName,
+    handle: senderHandle,
+    ring: senderRing,
+    opens: identityOpens,
+    tintsName,
+    nameStyle: senderNameStyle,
+    isAnonymous: isAnonymousSender,
+  } = focalSenderOf({ message, isMine, group, senderStoryRing });
   /* Les adresses d'un anonyme restent du texte (#10286) — la décision de la bulle. */
   const links = linkRenderingOf(message);
   const reactions = reactionEntries(message.reactionSummary);
@@ -487,7 +447,7 @@ export const FocalRow = memo(function FocalRow({
   const showsBottomLine = mountsBottomLine({
     hasTranslation: translatedLanguages.length > 0,
     isVeiled: isProtected,
-    isLastInGroup: tail,
+    isLastInGroup: carriesGroupFlags(place),
     hasReactions: reactions.length > 0,
   });
 
@@ -578,7 +538,7 @@ export const FocalRow = memo(function FocalRow({
       {sharedPlace !== null ? <LocationCard place={sharedPlace} accent="var(--accent)" language={currentInterfaceLanguage()} /> : null}
 
       {body.kind === 'sticker' ? (
-        <StickerArtwork sticker={body.sticker} picture={body.picture} side={STICKER_SIDE} senderName={message.sender?.displayName} />
+        <StickerArtwork sticker={body.sticker} picture={body.picture} side={STICKER_SIDE} senderName={message.sender?.displayName} fusion={place.fusion} />
       ) : body.kind === 'emoji-only' ? (
         <EmojiOnly text={body.text} fontSize={body.fontSize} />
       ) : rendered.text ? (
@@ -614,7 +574,7 @@ export const FocalRow = memo(function FocalRow({
               text={text}
               lang={rendered.language}
               className="text-bubble leading-[1.35] whitespace-pre-wrap"
-              style={{ color: 'var(--color-ios-ink)' }}
+              style={{ color: 'var(--color-ios-ink)', ...messageTextScaleStyle(message.effectFlags) }}
               mentions={message.validatedMentions}
               trackingLinks={message.trackingLinks}
               links={links}
@@ -903,7 +863,8 @@ export const FocalRow = memo(function FocalRow({
               footerLanguages={footerLanguages}
               reactions={reactions}
               {...(myReactions === undefined ? {} : { myReactions })}
-              {...(onPickLanguage === undefined ? {} : { onPickLanguage })}
+              {...(onPickLanguage === undefined ? {} : { onPickLanguage: onPickGroupLanguage ?? onPickLanguage })}
+              {...(flagMotion === undefined ? {} : { flagMotion })}
               {...(onReact === undefined ? {} : { onReact, reactorsFor: message.id })}
             />
           </div>

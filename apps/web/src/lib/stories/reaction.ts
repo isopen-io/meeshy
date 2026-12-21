@@ -70,6 +70,20 @@ export function toggleStoryReaction<T extends StoryReactionSubject>(
   return { ...story, currentUserReactions: next, reactionCount: shifted(story.reactionCount, change.plan === 'add' ? 1 : -1) };
 }
 
+/**
+ * LE J'AIME BINAIRE D'UNE STORY (#22630) — ce que la CARTE d'une story (la
+ * forme du Flux : `isLikedByMe`) sait dire au lecteur. Aimé : la liste garde
+ * ses emojis, ou prend le cœur par défaut si elle était vide. Retiré : la
+ * liste se vide, comme le `DELETE` sans emoji de la passerelle retire la
+ * réaction du lecteur. Rien à changer rend la MÊME story.
+ */
+export function withStoryLiked<T extends StoryReactionSubject>(story: T, change: { readonly storyId: string; readonly on: boolean }): T {
+  if (story.id !== change.storyId) return story;
+  const mine = story.currentUserReactions ?? [];
+  if ((mine.length > 0) === change.on) return story;
+  return { ...story, currentUserReactions: change.on ? [STORY_DEFAULT_REACTION] : [], reactionCount: shifted(story.reactionCount, change.on ? 1 : -1) };
+}
+
 /** Le corpus entier, une story touchée. Rend la MÊME liste quand rien ne
  * change — le lecteur ne se re-rend pas pour une story qu'il ne regarde pas. */
 export function applyStoryReaction<T extends StoryReactionSubject>(

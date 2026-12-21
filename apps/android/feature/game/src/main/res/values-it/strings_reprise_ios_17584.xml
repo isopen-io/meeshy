@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game2_duo_no_friends">Ti serve un amico accettato per stringere un’alleanza.</string>
-    <string name="game2_league_locked">Il torneo si apre al livello %1$s · sei al livello %2$s</string>
     <string name="game2_settings_hidden_card">Il gioco è nascosto su questo dispositivo.</string>
     <string name="game_atlas_tiers_prestige">La rinascita si offre al livello %1$s: è facoltativa, la tua luce può anche continuare a crescere.</string>
     <string name="game_concept_atlas_tip_2">Aspetta la risposta: serve un messaggio in ogni direzione.</string>

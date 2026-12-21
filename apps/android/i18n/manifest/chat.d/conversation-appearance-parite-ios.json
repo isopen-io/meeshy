@@ -90,6 +90,30 @@
         },
         {
           "catalog": "app",
+          "iosKey": "conversation.appearance.section.display",
+          "androidName": "conversation_appearance_section_display",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.appearance.preview.a11y",
+          "androidName": "conversation_appearance_preview_a11y",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.appearance.preview.incoming",
+          "androidName": "conversation_appearance_preview_incoming",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.appearance.preview.outgoing",
+          "androidName": "conversation_appearance_preview_outgoing",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "common.done",
           "androidName": "common_done",
           "status": "adopted"

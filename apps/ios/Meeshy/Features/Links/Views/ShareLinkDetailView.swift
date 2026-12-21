@@ -257,24 +257,19 @@ struct ShareLinkDetailView: View {
     }
 
     private func save() {
-        HapticFeedback.light()
         Task {
             if await viewModel.save() {
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(ShareLinkDetailCopy.saved)
                 isEditing = false
             } else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.saveFailed)
             }
         }
     }
 
     private func toggleActive() {
-        HapticFeedback.light()
         Task {
             guard await viewModel.toggleActive() else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }
@@ -282,23 +277,18 @@ struct ShareLinkDetailView: View {
     }
 
     private func resetUses() {
-        HapticFeedback.light()
         Task {
             guard await viewModel.resetUses() else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(ShareLinkDetailCopy.resetUsesDone)
         }
     }
 
     private func removeArrival(_ arrival: ShareLinkArrivalStats.Arrival) {
-        HapticFeedback.light()
         Task {
             guard await viewModel.removeArrival(participantId: arrival.participantId) else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }
@@ -308,7 +298,6 @@ struct ShareLinkDetailView: View {
     private func deleteLink() {
         Task {
             guard await viewModel.delete() else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }

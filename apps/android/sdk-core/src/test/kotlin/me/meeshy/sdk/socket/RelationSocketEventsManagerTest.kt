@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationRitualStage
+import me.meeshy.sdk.model.relation.RelationSettingsScope
 import me.meeshy.sdk.model.relation.SharedLocationCircle
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.TalkieEvent
@@ -39,7 +40,7 @@ class RelationSocketEventsManagerTest {
     }
 
     @Test
-    fun `les quatre evenements du lien sont ecoutes, et aucun de baisse`() {
+    fun `les evenements du lien sont ecoutes, et aucun de baisse`() {
         val (_, handlers) = wired()
 
         assertThat(handlers.keys).containsAtLeast(
@@ -47,8 +48,22 @@ class RelationSocketEventsManagerTest {
             SocketEventNames.RELATION_RITUAL_STARTED,
             SocketEventNames.RELATION_RITUAL_PROGRESS,
             SocketEventNames.RELATION_RITUAL_COMPLETED,
+            SocketEventNames.RELATION_SETTINGS_CHANGED,
         )
-        assertThat(handlers.keys.filter { it.startsWith("relation:") }).hasSize(4)
+        assertThat(handlers.keys.filter { it.startsWith("relation:") }).hasSize(5)
+    }
+
+    @Test
+    fun `un reglage change sur un autre appareil atteint son flux, une famille inconnue non`() = runTest {
+        val (manager, handlers) = wired()
+        manager.settingsChanged.test {
+            handlers.deliver(SocketEventNames.RELATION_SETTINGS_CHANGED, """{"userId":"u2","scope":"moonwalk","at":"2026-12-06T01:00:00Z"}""")
+            handlers.deliver(SocketEventNames.RELATION_SETTINGS_CHANGED, """{"userId":"u2","scope":"phone-reachability","at":"2026-12-06T01:00:00Z"}""")
+            val event = awaitItem()
+            assertThat(event.userId).isEqualTo("u2")
+            assertThat(event.scope).isEqualTo(RelationSettingsScope.PHONE_REACHABILITY)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

@@ -27,11 +27,12 @@ const PROFILE_LABEL = {
   wifi: 'call.quality.profile.wifi',
   cellular: 'call.quality.profile.cellular',
   economy: 'call.quality.profile.economy',
+  degraded: 'call.quality.profile.degraded',
 } as const;
 
 type DetailProps = { readonly quality: CallQuality; readonly language: InterfaceLanguage; readonly onClose: () => void; readonly profile?: DataProfile };
 
-export function CallQualityDetail({ quality, language, onClose, profile = dataProfileOf(browserConnection()) }: DetailProps) {
+export function CallQualityDetail({ quality, language, onClose, profile = quality.profile ?? dataProfileOf(browserConnection()) }: DetailProps) {
   const kbps = (bits: number): string => measure(language, bits / 1000, { style: 'unit', unit: 'kilobit-per-second' });
   const rows: readonly (readonly [key: InterfaceCatalogKey, value: string, grade?: MetricGrade])[] = [
     ['call.quality.loss', measure(language, quality.packetLoss / 100, { style: 'percent', maximumFractionDigits: 1 }), metricGrade('packetLoss', quality.packetLoss)],
@@ -40,7 +41,7 @@ export function CallQualityDetail({ quality, language, onClose, profile = dataPr
     ['call.quality.audioRate', measure(language, quality.audioKbps, { style: 'unit', unit: 'kilobit-per-second' })],
     ['call.quality.videoRate', measure(language, quality.videoKbps, { style: 'unit', unit: 'kilobit-per-second' })],
     ['call.quality.profile', translate(language, PROFILE_LABEL[profile])],
-    ['call.quality.audioCap', kbps(audioBitrateFor(profile, quality.level))],
+    ['call.quality.audioCap', kbps(quality.audioBitrate ?? audioBitrateFor(profile, quality))],
     ['call.quality.videoCap', kbps(DATA_PROFILES[profile].videoBitrate)],
   ];
   return (

@@ -110,7 +110,7 @@ final class NearbyPostAnnotation: NSObject, MKAnnotation {
         self.postId = pin.post.id
         self.coordinate = pin.coordinate
         self.title = pin.post.author
-        self.subtitle = pin.post.location.flatMap { $0.name ?? $0.address }
+        self.subtitle = pin.originCity ?? pin.post.location.flatMap { $0.name ?? $0.address }
     }
 }
 

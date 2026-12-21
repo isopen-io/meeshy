@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import ImageIO
+import UniformTypeIdentifiers
 import MeeshySDK
 @testable import Meeshy
 
@@ -141,6 +142,24 @@ final class CommentAttachmentIntakeTests: XCTestCase {
         XCTAssertNil(CommentAttachmentIntake.normalized(piece("lieu", .location, file: nil)))
     }
 
+    /// Recette du 2026-12-06 : dans un fil de commentaires, la tuile Fichier
+    /// laissait choisir un PDF, que la zone refusait ensuite — rien n'apparaissait.
+    /// La porte ne propose que ce qu'un commentaire porte.
+    func test_theFileDoor_offersOnlyWhatACommentCarries() {
+        let offered = CommentAttachmentIntake.pickableContentTypes
+        func isOffered(_ ext: String) -> Bool {
+            guard let type = UTType(filenameExtension: ext) else { return false }
+            return offered.contains { type.conforms(to: $0) }
+        }
+        for ext in ["jpg", "png", "heic", "gif", "mov", "mp4", "m4a", "mp3", "wav"] {
+            XCTAssertTrue(isOffered(ext), "\(ext) : un commentaire le porte, la porte doit le proposer")
+            XCTAssertNotNil(CommentAttachmentIntake.mediaType(of: url("x.\(ext)")), ext)
+        }
+        for ext in ["pdf", "zip", "txt", "docx", "pages"] {
+            XCTAssertFalse(isOffered(ext), "\(ext) : un commentaire ne le porte pas, la porte ne doit pas le proposer")
+        }
+    }
+
     func test_filling_givesThePieceItsFile_inPlace() throws {
         let zone = [piece("a", .image, file: "a.jpg"), piece("b", .image, file: nil)]
         let filled = try XCTUnwrap(CommentAttachmentIntake.filling(zone, id: "b", url: url("b.jpg"), size: 12))
@@ -256,7 +275,7 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8)
+        let text = try AppSourceGuard.text(at: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"))
         return AppSourceGuard.stripComments(text)
     }
 
@@ -270,6 +289,31 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         for shared in ["ComposerAttachmentZone(", "ComposerAttachmentTile(", "ComposerPlaceTile("] {
             XCTAssertTrue(message.contains(shared), "Le message ne monte plus \(shared)")
             XCTAssertTrue(tray.contains(shared), "La zone des commentaires ne monte pas \(shared) : c'est une copie.")
+        }
+    }
+
+    func test_everyCommentFileDoor_filtersWithTheIntakeTypes() throws {
+        let hosts = [
+            "Views/FeedCommentsSheet.swift",
+            "Views/PostDetailView+CommentComposer.swift",
+            "../Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+        ]
+        for host in hosts {
+            let code = try source(host)
+            XCTAssertTrue(code.contains("allowedContentTypes: CommentAttachmentIntake.pickableContentTypes"),
+                          "\(host) : la porte Fichier propose ce que le commentaire refusera")
+        }
+    }
+
+    /// Recette du 2026-12-06 : le tiroir d'un fil de commentaires ouvert depuis
+    /// un lien (`PostDetailView`) n'avait pas d'onglet Récents — l'hôte ne
+    /// câblait pas la grille, et une porte non câblée n'a pas d'onglet.
+    func test_everyCommentHostShowingSeveralPieces_offersTheRecentsTab() throws {
+        for host in ["Views/FeedCommentsSheet.swift", "Views/PostDetailView+CommentComposer.swift"] {
+            let code = try source(host)
+            XCTAssertTrue(code.contains("onRecentMediaSelected:"), "\(host) : le tiroir n'a pas d'onglet Récents")
+            XCTAssertTrue(code.contains("onRecentLibraryAssetSelected:"), "\(host) : la grille ne pose pas l'asset lié")
+            XCTAssertTrue(code.contains("recentAttachedAssetIds:"), "\(host) : la grille ne marque pas ce qui est joint")
         }
     }
 
@@ -294,11 +338,14 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         let several = ["Views/FeedCommentsSheet.swift", "Views/PostDetailView+CommentComposer.swift"]
         for host in several {
             let code = try source(host)
-            XCTAssertTrue(code.contains("CommentComposerStaging.pendingMedia(in:"), "\(host) n'envoie pas toute la zone.")
+            XCTAssertTrue(code.contains("CommentStickerWire.outgoing(zone:"), "\(host) n'envoie pas toute la zone.")
             XCTAssertFalse(code.contains("firstPendingMedia"), "\(host) montre plusieurs pièces et n'en envoie qu'une.")
         }
+        let wire = try source("Views/CommentStickerWire.swift")
+        XCTAssertTrue(wire.contains("CommentComposerStaging.pendingMedia(in: plan.pieces)"),
+                      "Le site unique envoie toutes les pièces de la zone.")
         let story = try source("../Stories/Views/StoryViewerView+CanvasComposerBar.swift")
-        XCTAssertTrue(story.contains("firstPendingMedia"))
+        XCTAssertTrue(story.contains("outgoing.media.first"))
         XCTAssertTrue(story.contains("static let mediaLimit = 1"),
                       "La story n'envoie qu'un média : sa zone ne doit en montrer qu'un.")
     }
@@ -308,9 +355,30 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         XCTAssertTrue(sheet.contains("onRecentLibraryAssetSelected:"),
                       "La galerie des commentaires garde l'ancien chemin sans identifiant d'asset.")
         XCTAssertTrue(sheet.contains("recentAttachedAssetIds:"), "La grille ne sait pas ce qui est déjà joint.")
-        let attachments = try source("Views/FeedCommentsSheet+Attachments.swift")
-        XCTAssertTrue(attachments.contains("commentLibrary.deselected("),
+        let door = try source("Views/CommentLibraryDoor.swift")
+        XCTAssertTrue(door.contains("library.deselected("),
                       "Décocher une image jointe dans la photothèque ne la retire pas de la zone.")
+    }
+
+    /// #23055 : le fil et le détail d'une publication ouvrent la photothèque par la MÊME porte — présélection de la
+    /// grille, photothèque partagée, écho d'amorçage avalé, pièces neuves liées à leur asset. Le détail n'avait ni
+    /// présélection ni `.shared()` : « Toute la photothèque » y perdait la sélection.
+    func test_bothCommentHosts_openThePhotoLibraryByTheSameDoor_keepingTheSelection() throws {
+        let mount = ".modifier(CommentLibraryDoor(opening: $commentLibraryOpening, attachments: $commentAttachments, library: $commentLibrary))"
+        for host in ["Views/FeedCommentsSheet+Composer.swift", "Views/PostDetailView+CommentComposer.swift"] {
+            let code = try source(host)
+            XCTAssertTrue(code.contains(mount), "\(host) n'ouvre pas la photothèque par la porte commune.")
+            XCTAssertTrue(code.contains("onPhotoLibraryPreselecting: {"), "\(host) perd la sélection de la grille.")
+            XCTAssertTrue(code.contains("onRecentMediaEdit: {"), "\(host) n'offre pas « Éditer » sur un média récent.")
+            XCTAssertTrue(code.contains(".commentRecentMediaScene(editing: $commentRecentEdit"),
+                          "\(host) n'ouvre pas la scène sur le média à retoucher.")
+            XCTAssertFalse(code.contains(".photosPicker("), "\(host) garde un sélecteur à lui, à côté de la porte.")
+        }
+        let door = try source("Views/CommentLibraryDoor.swift")
+        XCTAssertTrue(door.contains("photoLibrary: .shared()"), "Sans la photothèque partagée, la présélection ne retrouve rien.")
+        XCTAssertTrue(door.contains("RecentMediaAttachmentLink.pickerPreselection("), "La grille n'arrive pas cochée.")
+        XCTAssertTrue(door.contains("priming = false"), "L'écho de l'amorçage passerait pour une confirmation.")
+        XCTAssertTrue(door.contains("library.link(assetId, to: attachmentId"), "Les pièces neuves ne marquent pas leur tuile.")
     }
 }
 
@@ -351,8 +419,8 @@ final class CommentSheetFitTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let sheet = AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8))
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.text(
+            at: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")))
         XCTAssertTrue(sheet.contains(".keepsComposerBelowSheetHeader(detent: $sheetDetent)"),
                       "Le composeur n'est plus sondé : il peut repasser sous l'en-tête.")
         XCTAssertTrue(sheet.contains(".commentSheetContent()"),
@@ -363,8 +431,12 @@ final class CommentSheetFitTests: XCTestCase {
                       "Ouvrir le panneau des pièces ne demande plus la grande détente.")
         let bar = AppSourceGuard.stripComments(try String(
             contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"), encoding: .utf8))
-        XCTAssertTrue(bar.contains(".modifier(ComposerPanelFrame(resting: attachmentPanelHeight, yields: panelYieldsToHost))"),
+        XCTAssertTrue(bar.contains(".modifier(ComposerPanelKeyboardSizedFrame(") && bar.contains("yields: panelYieldsToHost,"),
                       "Le panneau de la barre ne cède plus dans une feuille : il repousse la zone d'aperçu sous l'en-tête.")
+        let frame = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/ComposerPanelGrabHandle.swift"), encoding: .utf8))
+        XCTAssertTrue(frame.contains("content.modifier(ComposerPanelSizedFrame(") && frame.contains("yields: yields,"),
+                      "Le cadre clavier relaie la cession de l'hôte au cadre du panneau, sans la perdre.")
         XCTAssertTrue(fit.contains("self.frame(width: area.size.width, height: area.size.height, alignment: .bottom)"),
                       "La zone de contenu doit avoir la taille PROPOSÉE : posée sur un conteneur qui grandit avec le débordement, la sonde ne voit rien.")
         XCTAssertTrue(sheet.contains(".presentationDetents([.large, .medium], selection: $sheetDetent)"),
@@ -543,8 +615,8 @@ final class CommentCameraDoorMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.text(
+            at: root.appendingPathComponent("Meeshy/Features/Main/\(relative)")))
     }
 
     func test_everyCommentHost_offersTheCamera() throws {
@@ -556,17 +628,33 @@ final class CommentCameraDoorMountingGuardTests: XCTestCase {
         }
     }
 
+    /// UN chemin d'envoi d'un sticker en commentaire, le même sur les trois surfaces (#23744) : la zone d'envoi.
+    /// Aucun hôte ne branche un envoi immédiat à part.
+    func test_everyCommentHost_postsItsStickerThroughTheZone_only() throws {
+        for host in ["Views/FeedCommentsSheet+Composer.swift",
+                     "Views/PostDetailView+CommentComposer.swift",
+                     "../Stories/Views/StoryViewerView+CanvasComposerBar.swift"] {
+            let text = try source(host)
+            XCTAssertFalse(text.contains("onReference:"), "\(host) envoie un sticker hors de la zone.")
+            XCTAssertFalse(text.contains("sendStickerComment("), "\(host) envoie un sticker hors de la zone.")
+        }
+        XCTAssertFalse(try source("Components/CommentCameraDoor.swift").contains("onReference:"),
+                       "La porte des commentaires ne reçoit plus d'envoi immédiat.")
+    }
+
     func test_theStory_keepsItsSinglePieceCeiling_forACapture() throws {
         XCTAssertTrue(try source("../Stories/Views/StoryViewerView+CanvasComposerBar.swift")
             .contains(".commentMediaDoors(attachments: $commentAttachments, limit: Self.mediaLimit"))
     }
 
     func test_theDoor_isTheMessageBarsOwn_notACopy() throws {
-        let toolbar = try source("Components/UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(toolbar.contains("offersCamera: resolvedOnCamera != nil"),
+        // Sur une ligne (#24353), la caméra est la porte photo du champ et l'appui long sur (+).
+        let line = try source("Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("camera: resolvedOnCamera != nil"),
                       "La porte caméra de la barre ne lit plus ce que l'hôte lui confie par l'environnement.")
-        XCTAssertTrue(toolbar.contains("if let openCamera = resolvedOnCamera"))
-        XCTAssertTrue(toolbar.contains("\"composer.attach.camera\""), "La porte se nomme « Caméra » pour VoiceOver.")
+        XCTAssertTrue(line.contains("} else if let openCamera = resolvedOnCamera {"))
+        XCTAssertTrue(line.contains("onHold: resolvedOnCamera.map"))
+        XCTAssertTrue(line.contains("\"composer.attach.camera\""), "La porte se nomme « Caméra » pour VoiceOver.")
         XCTAssertTrue(try source("Components/UniversalComposerBar.swift")
             .contains("onCamera ?? environmentCameraDoor?.open"))
     }
@@ -644,15 +732,15 @@ final class CommentStickerDoorMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.text(
+            at: root.appendingPathComponent("Meeshy/Features/Main/\(relative)")))
     }
 
     func test_theBar_readsTheStickerDoorFromTheEnvironment() throws {
         XCTAssertTrue(try source("Components/UniversalComposerBar.swift")
             .contains("onRequestStickerPicker ?? environmentStickerDoor?.open"))
-        XCTAssertTrue(try source("Components/UniversalComposerBar+Toolbar.swift")
-            .contains("if let openStickers = resolvedOnStickerPicker {"))
+        XCTAssertTrue(try source("Components/UniversalComposerBar+OneLine.swift")
+            .contains("resolvedOnStickerPicker?()"))
     }
 
     func test_theDoors_poseTheCameraAndTheSticker_andTheStickerLandsInTheZone() throws {

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.recording.placeholder", "androidName": "composer_recording_placeholder", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.recording.addImage", "androidName": "composer_recording_add_image", "status": "adopted" }
+      ]
+    }
+  }
+}

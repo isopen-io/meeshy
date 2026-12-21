@@ -14,7 +14,8 @@ extension UserProfileDependencies {
         acquaintance: LiveProfileAcquaintance(),
         pendingQueue: LiveProfilePendingQueue(),
         reportMessages: LiveProfileReportMessages(),
-        directUnread: LiveProfileDirectUnread()
+        directUnread: LiveProfileDirectUnread(),
+        moods: LiveProfileMoods.shared
     )
 }
 
@@ -125,40 +126,39 @@ final class LiveProfileInCommonLoading: ProfileInCommonLoading {
         try await service.inCommon(with: userId, mediaKind: mediaKind)
     }
 
+    /// La page suivante d'un type (#25225) : jamais gravée, comme toute page d'un seul type.
+    func fetchInCommonMedia(with userId: String, kind: InCommonMediaKind, cursor: String) async throws -> UserInCommon {
+        try await service.inCommon(with: userId, mediaKind: kind, cursor: cursor)
+    }
+
     func storeInCommon(_ inCommon: UserInCommon) async {
         await bestEffort("profileInCommon.save", category: .cache) {
             try await CacheCoordinator.shared.profileInCommon.save([inCommon], for: inCommon.id)
         }
     }
+
+    /// La loi des bulles (#25225) : la tuile de la fiche lit la même présence locale que la conversation, hors du fil
+    /// principal (#25254).
+    nonisolated var imageOnDeviceProbe: @Sendable (String) -> Bool {
+        { BubbleImageSourceLaw.isOnDevice($0) }
+    }
 }
 
-/// « Faire connaissance » (#19456) : le verdict vient du lien servi (`GET /relations/:userId`, PUBLIC pour un inconnu),
-/// la demande part par le chemin unique du partage — directe créée à l'envoi, file durable hors ligne, et rien en clair
-/// vers une directe chiffrée (fail-closed). La passerelle range ce premier message dans ses demandes.
+/// « Faire connaissance » (#19456) : le verdict vient du lien servi (`GET /relations/:userId`, PUBLIC pour un inconnu).
+/// Écrire se fait dans la zone d'écriture de la fiche (`ProfileQuickComposer`, #21921, #21940).
 @MainActor
 final class LiveProfileAcquaintance: ProfileAcquaintanceProviding {
     nonisolated deinit {}
 
     private let relations: RelationsProviding
-    private let dispatcher: () -> ShareDispatching
 
-    init(relations: RelationsProviding = RelationsService.shared,
-         dispatcher: @escaping () -> ShareDispatching = { LiveShareDispatcher() }) {
+    init(relations: RelationsProviding = RelationsService.shared) {
         self.relations = relations
-        self.dispatcher = dispatcher
     }
 
     func writesARequest(to userId: String) async -> Bool? {
         guard let served = try? await relations.link(userId: userId),
               served.userId.lowercased() == userId.lowercased() else { return nil }
         return ProfileRelationAction.writesARequest(at: served.toolLevel)
-    }
-
-    func sendMessageRequest(to userId: String, text: String) async -> Bool {
-        let request = ShareSendRequest(subject: .text(text), keptMessageIds: [], caption: "", captionPlacement: nil,
-                                       grouping: .together, chosenDurationSeconds: nil, copyOnDevice: false)
-        let recipient = ShareRecipient(id: "user:\(userId)", kind: .person, conversationId: nil, userId: userId,
-                                       title: "", detail: .direct, avatarURL: nil)
-        return await dispatcher().deliver(request, to: recipient).conversationId != nil
     }
 }

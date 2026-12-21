@@ -39,6 +39,9 @@ public data class GalleryPage(
      * captures et ne copie rien dans le cache disque d'images tant qu'elle la montre.
      */
     val shieldsCapture: Boolean = false,
+    /** Le message qui porte la pièce et la pièce elle-même : les actions du plein écran s'y appliquent (#21926). */
+    val messageId: String? = null,
+    val attachmentId: String? = null,
 )
 
 /**
@@ -101,6 +104,12 @@ public data class ConversationGallery(
 
     /** True when the conversation carries no showable image — nothing to open. */
     val isEmpty: Boolean get() = pages.isEmpty()
+
+    public companion object {
+        /** Une page seule, celle d'une pièce ouverte hors de la galerie (la vidéo du fil) : ses actions visent cette pièce. */
+        public fun ofPiece(url: String, messageId: String, attachmentId: String): ConversationGallery =
+            ConversationGallery(pages = listOf(GalleryPage(url = url, messageId = messageId, attachmentId = attachmentId)), startIndex = 0)
+    }
 }
 
 /**
@@ -173,6 +182,8 @@ public object ConversationMediaGallery {
                         alt = it.alt,
                         isProtected = isProtected || !message.exitOffer.offers(MessageExit.SAVE),
                         shieldsCapture = isProtected || message.exitOffer.capture.shieldsCapture(),
+                        messageId = message.messageId,
+                        attachmentId = it.attachmentId,
                     ),
                 )
             }

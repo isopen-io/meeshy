@@ -62,6 +62,28 @@ final class RouterCommandsTests: XCTestCase {
         XCTAssertEqual(router.pendingHighlightConversationId, conversation.id)
     }
 
+    func test_navigateToConversation_opening_armsTheDoorForThatConversationOnly() {
+        let router = makeRouter()
+        let conversation = makeConversation()
+
+        router.commands.navigateToConversation(conversation, opening: .camera)
+
+        XCTAssertEqual(router.path, [.conversation(conversation)])
+        XCTAssertNil(router.commands.consumePendingComposerDoor(for: "000000000000000000000002"), "une autre conversation ne la ramasse pas")
+        XCTAssertEqual(router.commands.consumePendingComposerDoor(for: conversation.id), .camera)
+        XCTAssertNil(router.commands.consumePendingComposerDoor(for: conversation.id), "ramassée une seule fois")
+    }
+
+    func test_navigateToConversation_withoutDoor_forgetsAnEarlierDoor() {
+        let router = makeRouter()
+        let conversation = makeConversation()
+        router.pendingComposerDoor = ConversationComposerDoorRequest(conversationId: conversation.id, door: .attachments)
+
+        router.commands.navigateToConversation(conversation, opening: nil)
+
+        XCTAssertNil(router.pendingComposerDoor)
+    }
+
     func test_openGame_relaysToRouter() {
         let router = makeRouter()
         let expected = makeRouter()

@@ -1,0 +1,1077 @@
+{
+  "$format": {
+    "source": "écrits à la main d'après les règles du README de ce dossier, jamais obtenus en exécutant le code TS ; chaque manifeste passe d'abord readStickerPackRevision",
+    "lexicons": "par langue, les 29 humeurs { label, words } d'un document de langue : ce qu'aucun manifeste ne porte",
+    "manifests": "des manifestes valides, par nom ; un cas cite un manifeste par son nom, ou par { manifest, rev, combinations? } : une copie dont changent la version et, si elles sont données, les combinaisons",
+    "refs": "{ _label, manifest, item, expected, identity } : la référence de l'item et son identité",
+    "current": "{ _label, manifests, expected } : les versions qui restent, écrites <pack>@<rev>",
+    "catalogue": "{ _label, manifests, lexicons, expected: { core, docs } } ; un document attendu omet moods, qui est celui du lexique",
+    "ids": "{ _label, manifests, expected } : les identités des entrées, dans l'ordre",
+    "categories": "{ _label, manifests, lexicons, expected: { of, labels } } : la catégorie de chaque entrée, puis la table categories de chaque document",
+    "combinations": "{ _label, manifests, expected } : ce que lit stickerCombinationTable, qui n'en refuse aucune",
+    "halves": "{ manifests, cases: [{ _label, ref, expected }] } : les versions qu'on a, puis les moitiés d'une référence, lues dans la version qu'elle cite",
+    "pairing": "{ manifests, cases: [{ _label, messages: [{ id, senderId, replyToId, ref | null }], expected, fusions? }] } : l'appariement de chaque message, puis la référence du sticker entier qu'affiche chaque fusion (absent : aucune)",
+    "fusion": "{ manifests, cases: [{ _label, ref, key, expected }] } : la référence du sticker entier qu'affiche la combinaison key, lue dans la version que cite ref, ou null",
+    "moment": "{ manifests, cases: [{ _label, reading, expected }] } : les identités que stickerMomentNow rend sur les entrées",
+    "search": "[{ _label, manifests, lexicons, cases }] : un cas fait suggest (packs : les packs installés), search, ou semantics { id, lang } ; expected : les identités rendues, ou la fiche"
+  },
+  "lexicons": {
+    "fr": {
+      "joie": { "label": "Joie", "words": ["content"] },
+      "rire": { "label": "Rire", "words": ["mdr"] },
+      "fete": { "label": "Fête", "words": ["anniversaire"] },
+      "amour": { "label": "Amour", "words": ["je t'aime"] },
+      "tendresse": { "label": "Tendresse", "words": ["douceur"] },
+      "coquin": { "label": "Coquin", "words": ["oh la la"] },
+      "cool": { "label": "Cool", "words": ["tranquille"] },
+      "fierte": { "label": "Fierté", "words": ["fier"] },
+      "surprise": { "label": "Surprise", "words": ["incroyable"] },
+      "peur": { "label": "Peur", "words": ["effrayé"] },
+      "stress": { "label": "Stress", "words": ["stressé"] },
+      "rage": { "label": "Rage", "words": ["énervé"] },
+      "agacement": { "label": "Agacement", "words": ["agacé"] },
+      "refus": { "label": "Refus", "words": ["non merci"] },
+      "boude": { "label": "Boude", "words": ["vexé"] },
+      "jalousie": { "label": "Jalousie", "words": ["jaloux"] },
+      "tristesse": { "label": "Tristesse", "words": ["triste"] },
+      "coeur-brise": { "label": "Cœur brisé", "words": ["rupture"] },
+      "morose": { "label": "Morose", "words": ["bof"] },
+      "nostalgie": { "label": "Nostalgie", "words": ["souvenir"] },
+      "fatigue": { "label": "Fatigue", "words": ["épuisé"] },
+      "douleur": { "label": "Douleur", "words": ["aïe"] },
+      "gene": { "label": "Gêne", "words": ["gênant"] },
+      "faim": { "label": "Faim", "words": ["miam"] },
+      "salut": { "label": "Salut", "words": ["hello"] },
+      "soutien": { "label": "Soutien", "words": ["courage"] },
+      "defi": { "label": "Défi", "words": ["même pas peur"] },
+      "morbide": { "label": "Morbide", "words": ["crâne"] },
+      "quotidien": { "label": "Quotidien", "words": ["boulot"] }
+    },
+    "en": {
+      "joie": { "label": "Joy", "words": ["happy"] },
+      "rire": { "label": "Laugh", "words": ["lol"] },
+      "fete": { "label": "Party", "words": ["birthday"] },
+      "amour": { "label": "Love", "words": ["love you"] },
+      "tendresse": { "label": "Tenderness", "words": ["sweet"] },
+      "coquin": { "label": "Naughty", "words": ["wink"] },
+      "cool": { "label": "Cool", "words": ["chill"] },
+      "fierte": { "label": "Pride", "words": ["proud"] },
+      "surprise": { "label": "Surprise", "words": ["wow"] },
+      "peur": { "label": "Fear", "words": ["scared"] },
+      "stress": { "label": "Stress", "words": ["stressed"] },
+      "rage": { "label": "Rage", "words": ["furious"] },
+      "agacement": { "label": "Annoyance", "words": ["annoyed"] },
+      "refus": { "label": "Refusal", "words": ["no thanks"] },
+      "boude": { "label": "Sulk", "words": ["sulking"] },
+      "jalousie": { "label": "Jealousy", "words": ["jealous"] },
+      "tristesse": { "label": "Sadness", "words": ["sad"] },
+      "coeur-brise": { "label": "Heartbreak", "words": ["heartbroken"] },
+      "morose": { "label": "Gloom", "words": ["meh"] },
+      "nostalgie": { "label": "Nostalgia", "words": ["memories"] },
+      "fatigue": { "label": "Tiredness", "words": ["exhausted"] },
+      "douleur": { "label": "Pain", "words": ["ouch"] },
+      "gene": { "label": "Embarrassment", "words": ["awkward"] },
+      "faim": { "label": "Hunger", "words": ["yummy"] },
+      "salut": { "label": "Hello", "words": ["hi"] },
+      "soutien": { "label": "Support", "words": ["hang in there"] },
+      "defi": { "label": "Challenge", "words": ["bring it on"] },
+      "morbide": { "label": "Morbid", "words": ["skull"] },
+      "quotidien": { "label": "Everyday", "words": ["work"] }
+    }
+  },
+  "manifests": {
+    "chats-mignons": {
+      "pack": "chats-mignons",
+      "rev": 3,
+      "publisher": { "slug": "atelier-mia", "name": "Atelier Mia", "verified": true, "official": false },
+      "names": {
+        "fr": { "name": "Chats mignons", "description": "Des chats pour tout dire." },
+        "en": { "name": "Cute cats", "description": "Cats for every mood." }
+      },
+      "categories": [
+        { "key": "chats", "labels": { "fr": "Chats", "en": "Cats" } },
+        { "key": "nuit", "labels": { "fr": "La nuit", "en": "Night" } }
+      ],
+      "items": [
+        {
+          "key": "miaou",
+          "titles": { "fr": "Miaou", "en": "Meow" },
+          "alt": "🐱",
+          "meaning": { "category": "chats", "mood": "joie", "keywords": { "fr": ["chat", "miaou"], "en": ["cat"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "319ecaad3bf241ddd27186f4435a4f8b249a61969320b09072acb1911e2807cf", "bytes": 6144 }]
+        },
+        {
+          "key": "bonne-nuit",
+          "titles": { "fr": "Bonne nuit", "en": "Good night" },
+          "alt": "🌙",
+          "meaning": { "category": "nuit", "mood": "tendresse", "keywords": { "fr": ["dodo"] }, "moment": { "moment": "nuit" } },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "5760fd8c45c7577219b3396b390763d066224a6c5517db3eb394905e3aef62cf", "bytes": 28672 }]
+        },
+        {
+          "key": "carte",
+          "titles": { "fr": "Carte", "en": "Card" },
+          "alt": "💌",
+          "meaning": { "keywords": { "fr": ["invitation"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "543c1f7d302309817b0d93c87f8907b34850920af133ae3a9d6ce883a2650be9", "bytes": 9216 }],
+          "zones": [
+            {
+              "slot": "prenom",
+              "label": "Prénom",
+              "box": { "x": 64, "y": 352, "width": 384, "height": 96 },
+              "defaultText": "Mia",
+              "maxLength": 12,
+              "maxLines": 1,
+              "minFontSize": 20,
+              "maxFontSize": 64,
+              "color": "#1c1941",
+              "weight": "black",
+              "align": "center"
+            }
+          ]
+        }
+      ],
+      "combinations": [{ "key": "calin", "a": "miaou", "b": "miaou", "fusion": "bonne-nuit" }]
+    },
+    "chiens-fous": {
+      "pack": "chiens-fous",
+      "rev": 1,
+      "publisher": { "slug": "atelier-mia", "name": "Atelier Mia", "verified": true, "official": false },
+      "names": {
+        "fr": { "name": "Chiens fous", "description": "Des chiens partout." },
+        "en": { "name": "Crazy dogs", "description": "Dogs everywhere." }
+      },
+      "categories": [
+        { "key": "amour", "labels": { "fr": "Amour", "en": "Love" } },
+        { "key": "chats", "labels": { "fr": "Chats", "en": "Cats" } },
+        { "key": "nuit", "labels": { "fr": "Nuit", "en": "Night" } }
+      ],
+      "items": [
+        {
+          "key": "wouf",
+          "titles": { "fr": "Wouf", "en": "Woof" },
+          "alt": "🐶",
+          "meaning": { "category": "amour", "mood": "joie", "keywords": { "fr": ["chien"] } },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "aa893f3dc96faea95563c9368b1b0fa46d5e9ab1d9176fb2fc4c73d6f6b7c16a", "bytes": 20480 }]
+        },
+        {
+          "key": "ennemi",
+          "titles": { "fr": "Ennemi juré", "en": "Sworn enemy" },
+          "alt": "🙀",
+          "meaning": { "category": "chats", "mood": "rage", "keywords": { "fr": ["chat"] } },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "f3e723424d35fbd482307c712e6ff0b90569a0549e5fb66fbfa100072a713008", "bytes": 20480 }]
+        },
+        {
+          "key": "lune",
+          "titles": { "fr": "Lune", "en": "Moon" },
+          "alt": "🌕",
+          "meaning": { "category": "nuit", "keywords": { "fr": ["lune"] } },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "c81521159386b723861b6b758361266b484bbc6892e267eddf4a86056c38fa1d", "bytes": 20480 }]
+        }
+      ],
+      "combinations": [{ "key": "calin", "a": "wouf", "b": "ennemi", "fusion": "lune" }]
+    },
+    "mee": {
+      "pack": "mee",
+      "rev": 1,
+      "publisher": { "slug": "meeshy", "name": "Meeshy", "verified": true, "official": true },
+      "names": {
+        "fr": { "name": "Mee", "description": "Le petit personnage de Meeshy." },
+        "en": { "name": "Mee", "description": "Meeshy's little character." }
+      },
+      "categories": [
+        { "key": "amour", "labels": { "fr": "Amour", "en": "Love" } },
+        { "key": "salut", "labels": { "fr": "Salut", "en": "Hello" } }
+      ],
+      "items": [
+        {
+          "key": "coeur",
+          "titles": { "fr": "Cœur", "en": "Heart" },
+          "alt": "💖",
+          "meaning": { "category": "amour", "mood": "amour", "keywords": { "fr": ["coeur", "amoureux"], "en": ["heart"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "3226e8992fbfed6eeaaa82dd255387548914a7c5924671c9da985d9611ac06c5", "bytes": 6144 }]
+        },
+        {
+          "key": "coucou",
+          "titles": { "fr": "Coucou", "en": "Hi there" },
+          "alt": "👋",
+          "meaning": { "category": "salut", "mood": "salut", "keywords": { "fr": ["coucou", "bonjour"], "en": ["hello"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "62a54e16c1ff6ff84ef11d5f534aa2339e7fd951526150fe8598b9a12f1cd8f2", "bytes": 6144 }]
+        },
+        {
+          "key": "dodo",
+          "titles": { "fr": "Dodo", "en": "Sleepy" },
+          "alt": "😴",
+          "meaning": { "mood": "fatigue", "keywords": { "fr": ["dodo", "sommeil"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "fdab3816bbad5e8aa193734c0d37497564b22a0bee4e3e8ecbdfcc0c0e8c2c0a", "bytes": 6144 }]
+        }
+      ]
+    },
+    "mee-et-meo": {
+      "pack": "mee-et-meo",
+      "rev": 1,
+      "publisher": { "slug": "meeshy", "name": "Meeshy", "verified": true, "official": true },
+      "names": {
+        "fr": { "name": "Mee & Meo", "description": "Mee et Meo ensemble." },
+        "en": { "name": "Mee & Meo", "description": "Mee and Meo together." }
+      },
+      "categories": [{ "key": "amour", "labels": { "fr": "Amour", "en": "Love" } }],
+      "items": [
+        {
+          "key": "calin",
+          "titles": { "fr": "Câlin", "en": "Hug" },
+          "alt": "🤗",
+          "meaning": { "category": "amour", "mood": "tendresse", "keywords": { "fr": ["câlin"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "42c1be0b51758ed02d7c8df77552d97a48c42033386e2f4736649bdb147ee1d0", "bytes": 6144 }]
+        },
+        {
+          "key": "bisou",
+          "titles": { "fr": "Bisou", "en": "Kiss" },
+          "alt": "😘",
+          "meaning": { "category": "amour", "mood": "amour", "keywords": { "fr": ["bisou"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "88da7a592824d70ecc14b31aca4470b3cc46344b22a799ed6589f7d1a4295399", "bytes": 6144 }]
+        },
+        {
+          "key": "main",
+          "titles": { "fr": "Main dans la main", "en": "Hand in hand" },
+          "alt": "🤝",
+          "meaning": { "category": "amour", "mood": "amour", "keywords": { "fr": ["ensemble"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "7dbd776e03e0cd0e9ce99a44cba13a19837780df3e1be2d55b47a12f8bc8d1ea", "bytes": 6144 }]
+        }
+      ]
+    },
+    "meeshy-fait-main": {
+      "pack": "meeshy-fait-main",
+      "rev": 1,
+      "publisher": { "slug": "meeshy", "name": "Meeshy", "verified": true, "official": true },
+      "names": { "fr": { "name": "Fait main", "description": "Des dessins à la main." } },
+      "categories": [
+        { "key": "amour", "labels": { "fr": "Amour fou", "en": "Crazy love" } },
+        { "key": "salut", "labels": { "fr": "Coucou" } },
+        { "key": "tag", "labels": { "fr": "Tags" } }
+      ],
+      "items": [
+        {
+          "key": "plume",
+          "titles": { "fr": "Cœur à la plume" },
+          "alt": "💗",
+          "meaning": { "category": "amour", "mood": "amour", "keywords": { "fr": ["plume"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "220e213c90d8a7d065fa553fb8c27fee08d62a9985d1b01b9d8c0d0018579df7", "bytes": 6144 }]
+        },
+        {
+          "key": "tag",
+          "titles": { "fr": "Tag" },
+          "alt": "🎨",
+          "meaning": { "category": "tag", "mood": "cool" },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "400f770f219371d361969889e196aafc1fec6aa7233cb738924251e368d15820", "bytes": 6144 }]
+        },
+        {
+          "key": "gribouille",
+          "titles": { "fr": "Gribouille" },
+          "alt": "📝",
+          "meaning": { "mood": "quotidien", "keywords": { "fr": ["dessin"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "15bd01856b924216d4abc7a0a57713596b75e1255faf1351a31d0f47f38eab53", "bytes": 6144 }]
+        }
+      ]
+    },
+    "fetes-a": {
+      "pack": "fetes-a",
+      "rev": 1,
+      "publisher": { "slug": "atelier-zoe", "name": "Atelier Zoé", "verified": false, "official": false },
+      "names": { "fr": { "name": "Fêtes A", "description": "Des fêtes." } },
+      "categories": [{ "key": "fete", "labels": { "fr": "F\u00eate", "en": "Party" } }],
+      "items": [
+        { "key": "gateau", "titles": { "fr": "Gâteau" }, "alt": "🎂", "meaning": { "category": "fete", "mood": "fete", "keywords": { "fr": ["gâteau"] } },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "646b9fb1e229db8a4233862d72d0e1374d25984d991fd34a6c4114d999d158c8", "bytes": 20480 }] },
+        { "key": "bougie", "titles": { "fr": "Bougie" }, "alt": "🕯", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "b1f58e0eb437d5f04e3c070d6148fee0d03156e7a43fd208eba20a77f1c59c9c", "bytes": 20480 }] },
+        { "key": "cadeau", "titles": { "fr": "Cadeau" }, "alt": "🎁", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "049944b5d379dcab9706bc44a743de1dd7ac24b2fbfee04163367740b561e225", "bytes": 20480 }] }
+      ]
+    },
+    "fetes-b": {
+      "pack": "fetes-b",
+      "rev": 1,
+      "publisher": { "slug": "atelier-zoe", "name": "Atelier Zoé", "verified": false, "official": false },
+      "names": { "fr": { "name": "Fêtes B", "description": "D'autres fêtes." } },
+      "categories": [{ "key": "fete", "labels": { "fr": "F\u00eate" } }],
+      "items": [
+        { "key": "part", "titles": { "fr": "Part de gâteau" }, "alt": "🍰", "meaning": { "category": "fete", "mood": "fete", "keywords": { "fr": ["part"] } },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "00d4245a8ad434dc6677fa31bc8433fff47cbe0b70112780b423250a3b3a00a1", "bytes": 20480 }] },
+        { "key": "confetti", "titles": { "fr": "Confetti" }, "alt": "🎊", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "de24fbf87fa1a776e7100cc8d70e8668217733ef5bfdedadf30a4442d7f11c2f", "bytes": 20480 }] },
+        { "key": "chapeau", "titles": { "fr": "Chapeau" }, "alt": "🥳", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "d9d9864810ab3b165cf387c4bdd5c715bbdf2e1bf763ea72299807ec383ad864", "bytes": 20480 }] }
+      ]
+    },
+    "fetes-c": {
+      "pack": "fetes-c",
+      "rev": 1,
+      "publisher": { "slug": "atelier-zoe", "name": "Atelier Zoé", "verified": false, "official": false },
+      "names": { "fr": { "name": "Fêtes C", "description": "Encore des fêtes." } },
+      "categories": [{ "key": "fete", "labels": { "fr": "Fe\u0302te", "en": "Party" } }],
+      "items": [
+        { "key": "ballon", "titles": { "fr": "Ballon" }, "alt": "🎈", "meaning": { "category": "fete", "mood": "fete", "keywords": { "fr": ["ballon"] } },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "d40fc18b333eaf47bf260585bfc574d128480f37a3e0d6da8adc80ffd6983785", "bytes": 20480 }] },
+        { "key": "guirlande", "titles": { "fr": "Guirlande" }, "alt": "🎉", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "2b6b90524e8f95f4abff91170cf9dc61f58794eeb66bf0215c4fb0d83d068a9e", "bytes": 20480 }] },
+        { "key": "fanfare", "titles": { "fr": "Fanfare" }, "alt": "🎺", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "94342f13fcdb5d9a8752f4c0db7502f945ab8d90018b422ce20479f49e4a8fec", "bytes": 20480 }] }
+      ]
+    },
+    "fetes-d": {
+      "pack": "fetes-d",
+      "rev": 1,
+      "publisher": { "slug": "atelier-zoe", "name": "Atelier Zoé", "verified": false, "official": false },
+      "names": { "fr": { "name": "Fêtes D", "description": "Toujours des fêtes." } },
+      "categories": [{ "key": "fete", "labels": { "fr": "F\u00eate", "en": "F\u00eate" } }],
+      "items": [
+        { "key": "sifflet", "titles": { "fr": "Sifflet" }, "alt": "📯", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "1d9da13ee610694f0e20d2d746eb8597b7341321867ce64701c074440d2dc23f", "bytes": 20480 }] },
+        { "key": "masque", "titles": { "fr": "Masque" }, "alt": "🎭", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "7399c1ecfc0536c9119e9b70d04cfd6b4292e91f1a132c3b2004b6d90cbf3bbc", "bytes": 20480 }] },
+        { "key": "lampion", "titles": { "fr": "Lampion" }, "alt": "🏮", "meaning": { "category": "fete" },
+          "variants": [{ "lang": "*", "format": "webp", "sha256": "31099175deb3d140eeef754b04a65bdda31710d11fdac6e45cc3b0661af30b7b", "bytes": 20480 }] }
+      ]
+    },
+    "constructor": {
+      "pack": "constructor",
+      "rev": 1,
+      "publisher": { "slug": "meeshy", "name": "Meeshy", "verified": true, "official": true },
+      "names": {
+        "fr": { "name": "Prototype", "description": "Des clés qui sont des mots du langage." },
+        "en": { "name": "Prototype", "description": "Keys that are words of the language." }
+      },
+      "categories": [{ "key": "constructor", "labels": { "fr": "Constructeur", "en": "Builder" } }],
+      "items": [
+        {
+          "key": "constructor",
+          "titles": { "fr": "Constructeur", "en": "Builder" },
+          "alt": "🧱",
+          "meaning": {
+            "category": "constructor",
+            "mood": "cool",
+            "keywords": { "fr": ["constructor", "__proto__", "toString", "hasOwnProperty"], "en": ["builder"] }
+          },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "5c81cc87f4e79250bb43f9b3de6053bafc0cbf065c41b6a52798c9b6a03c9129", "bytes": 6144 }]
+        },
+        {
+          "key": "valeur",
+          "titles": { "fr": "Valeur" },
+          "alt": "💎",
+          "meaning": { "category": "constructor", "mood": "fierte", "keywords": { "fr": ["valueOf"] } },
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "f6417913066aacb14c02ef9f5bfa6edab3e99a666e39138b2725e6a556fc9222", "bytes": 6144 }]
+        },
+        {
+          "key": "vide",
+          "titles": { "fr": "Vide" },
+          "alt": "🫙",
+          "meaning": {},
+          "variants": [{ "lang": "*", "format": "lottie", "sha256": "ed6363104fe8f3cb2a5f8523e07df87d0fca7bfa98b7bc7781da35ebe05b707d", "bytes": 6144 }]
+        }
+      ]
+    }
+  },
+  "refs": [
+    {
+      "_label": "la référence d'un item : son pack, sa version, sa clé et son repli, sans variante ni texte",
+      "manifest": "chats-mignons",
+      "item": "carte",
+      "expected": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "carte", "alt": "💌" },
+      "identity": "chats-mignons/carte"
+    },
+    {
+      "_label": "une autre version du pack ne change que rev, pas l'identité",
+      "manifest": { "manifest": "chats-mignons", "rev": 2 },
+      "item": "miaou",
+      "expected": { "kind": "pack", "pack": "chats-mignons", "rev": 2, "key": "miaou", "alt": "🐱" },
+      "identity": "chats-mignons/miaou"
+    }
+  ],
+  "current": [
+    {
+      "_label": "la version la plus haute d'un pack reste, à sa place",
+      "manifests": [{ "manifest": "chats-mignons", "rev": 2 }, "mee", "chats-mignons"],
+      "expected": ["mee@1", "chats-mignons@3"]
+    },
+    {
+      "_label": "à version égale, la première reste",
+      "manifests": ["chats-mignons", "mee", { "manifest": "chats-mignons", "rev": 3 }],
+      "expected": ["chats-mignons@3", "mee@1"]
+    },
+    {
+      "_label": "une version plus basse venue après ne déloge pas la plus haute",
+      "manifests": ["chats-mignons", { "manifest": "chats-mignons", "rev": 2 }],
+      "expected": ["chats-mignons@3"]
+    },
+    {
+      "_label": "aucune version, aucune entrée",
+      "manifests": [],
+      "expected": []
+    }
+  ],
+  "catalogue": [
+    {
+      "_label": "un pack de tiers de trois items : un qui se combine à lui-même, sa fusion, un à zones sans humeur ni catégorie",
+      "manifests": ["chats-mignons"],
+      "lexicons": ["fr", "en"],
+      "expected": {
+        "core": {
+          "version": 1,
+          "count": 3,
+          "moods": ["joie", "tendresse"],
+          "stickers": [
+            {
+              "id": "chats-mignons/miaou",
+              "f": "chats-mignons",
+              "t": "Miaou",
+              "m": "joie",
+              "c": "atelier-mia/chats",
+              "k": ["chat", "miaou"],
+              "e": "🐱",
+              "u": { "key": "chats-mignons.calin", "role": "a" },
+              "r": "svg"
+            },
+            {
+              "id": "chats-mignons/bonne-nuit",
+              "f": "chats-mignons",
+              "t": "Bonne nuit",
+              "m": "tendresse",
+              "c": "atelier-mia/nuit",
+              "k": ["dodo"],
+              "q": { "moment": "nuit" },
+              "e": "🌙",
+              "u": { "key": "chats-mignons.calin", "role": "fusion" },
+              "r": "svg"
+            },
+            {
+              "id": "chats-mignons/carte",
+              "f": "chats-mignons",
+              "t": "Carte",
+              "m": "chats-mignons/carte",
+              "c": "#chats-mignons",
+              "k": ["invitation"],
+              "e": "💌",
+              "r": "svg"
+            }
+          ]
+        },
+        "docs": [
+          {
+            "lang": "fr",
+            "categories": { "atelier-mia/chats": "Chats", "atelier-mia/nuit": "La nuit", "#chats-mignons": "Chats mignons" },
+            "packs": { "chats-mignons": { "name": "Chats mignons", "description": "Des chats pour tout dire." } },
+            "titles": {},
+            "keywords": {}
+          },
+          {
+            "lang": "en",
+            "categories": { "atelier-mia/chats": "Cats", "atelier-mia/nuit": "Night", "#chats-mignons": "Cute cats" },
+            "packs": { "chats-mignons": { "name": "Cute cats", "description": "Cats for every mood." } },
+            "titles": { "chats-mignons/miaou": "Meow", "chats-mignons/bonne-nuit": "Good night", "chats-mignons/carte": "Card" },
+            "keywords": {}
+          }
+        ]
+      }
+    },
+    {
+      "_label": "deux packs Meeshy partagent la catégorie d'aujourd'hui, et Mee & Meo ne se combine pas",
+      "manifests": ["mee", "mee-et-meo"],
+      "lexicons": ["fr", "en"],
+      "expected": {
+        "core": {
+          "version": 1,
+          "count": 6,
+          "moods": ["amour", "tendresse", "fatigue", "salut"],
+          "stickers": [
+            { "id": "mee/coeur", "f": "mee", "t": "Cœur", "m": "amour", "c": "amour", "k": ["coeur", "amoureux"], "e": "💖", "r": "svg" },
+            { "id": "mee/coucou", "f": "mee", "t": "Coucou", "m": "salut", "c": "salut", "k": ["coucou", "bonjour"], "e": "👋", "r": "svg" },
+            { "id": "mee/dodo", "f": "mee", "t": "Dodo", "m": "fatigue", "c": "#mee", "k": ["dodo", "sommeil"], "e": "😴", "r": "svg" },
+            { "id": "mee-et-meo/calin", "f": "mee-et-meo", "t": "Câlin", "m": "tendresse", "c": "amour", "k": ["câlin"], "e": "🤗", "r": "svg" },
+            { "id": "mee-et-meo/bisou", "f": "mee-et-meo", "t": "Bisou", "m": "amour", "c": "amour", "k": ["bisou"], "e": "😘", "r": "svg" },
+            { "id": "mee-et-meo/main", "f": "mee-et-meo", "t": "Main dans la main", "m": "amour", "c": "amour", "k": ["ensemble"], "e": "🤝", "r": "svg" }
+          ]
+        },
+        "docs": [
+          {
+            "lang": "fr",
+            "categories": { "amour": "Amour", "salut": "Salut", "#mee": "Mee" },
+            "packs": {
+              "mee": { "name": "Mee", "description": "Le petit personnage de Meeshy." },
+              "mee-et-meo": { "name": "Mee & Meo", "description": "Mee et Meo ensemble." }
+            },
+            "titles": {},
+            "keywords": {}
+          },
+          {
+            "lang": "en",
+            "categories": { "amour": "Love", "salut": "Hello", "#mee": "Mee" },
+            "packs": {
+              "mee": { "name": "Mee", "description": "Meeshy's little character." },
+              "mee-et-meo": { "name": "Mee & Meo", "description": "Mee and Meo together." }
+            },
+            "titles": {
+              "mee/coeur": "Heart",
+              "mee/coucou": "Hi there",
+              "mee/dodo": "Sleepy",
+              "mee-et-meo/calin": "Hug",
+              "mee-et-meo/bisou": "Kiss",
+              "mee-et-meo/main": "Hand in hand"
+            },
+            "keywords": {}
+          }
+        ]
+      }
+    },
+    {
+      "_label": "deux versions qui diffèrent : le catalogue lit la plus haute, ici sans « calin », donc sans u",
+      "manifests": ["chats-mignons", { "manifest": "chats-mignons", "rev": 4, "combinations": [] }],
+      "lexicons": [],
+      "expected": {
+        "core": {
+          "version": 1,
+          "count": 3,
+          "moods": ["joie", "tendresse"],
+          "stickers": [
+            { "id": "chats-mignons/miaou", "f": "chats-mignons", "t": "Miaou", "m": "joie", "c": "atelier-mia/chats", "k": ["chat", "miaou"], "e": "🐱", "r": "svg" },
+            { "id": "chats-mignons/bonne-nuit", "f": "chats-mignons", "t": "Bonne nuit", "m": "tendresse", "c": "atelier-mia/nuit", "k": ["dodo"], "q": { "moment": "nuit" }, "e": "🌙", "r": "svg" },
+            { "id": "chats-mignons/carte", "f": "chats-mignons", "t": "Carte", "m": "chats-mignons/carte", "c": "#chats-mignons", "k": ["invitation"], "e": "💌", "r": "svg" }
+          ]
+        },
+        "docs": []
+      }
+    },
+    {
+      "_label": "aucune version : un cœur vide, et un document par lexique",
+      "manifests": [],
+      "lexicons": ["en"],
+      "expected": {
+        "core": { "version": 1, "count": 0, "moods": [], "stickers": [] },
+        "docs": [{ "lang": "en", "categories": {}, "packs": {}, "titles": {}, "keywords": {} }]
+      }
+    }
+  ],
+  "ids": [
+    {
+      "_label": "deux versions du même pack ne donnent ses items qu'une fois",
+      "manifests": [{ "manifest": "chats-mignons", "rev": 2 }, "chats-mignons"],
+      "expected": ["chats-mignons/miaou", "chats-mignons/bonne-nuit", "chats-mignons/carte"]
+    },
+    {
+      "_label": "les entrées suivent l'ordre des versions, puis celui des items",
+      "manifests": ["mee-et-meo", "chats-mignons", "mee"],
+      "expected": [
+        "mee-et-meo/calin",
+        "mee-et-meo/bisou",
+        "mee-et-meo/main",
+        "chats-mignons/miaou",
+        "chats-mignons/bonne-nuit",
+        "chats-mignons/carte",
+        "mee/coeur",
+        "mee/coucou",
+        "mee/dodo"
+      ]
+    }
+  ],
+  "categories": [
+    {
+      "_label": "un éditeur partage ses catégories de mêmes libellés, garde chacune de libellés différents, et ne touche pas celles de Meeshy",
+      "manifests": ["mee", "chats-mignons", "chiens-fous"],
+      "lexicons": ["fr", "en"],
+      "expected": {
+        "of": {
+          "mee/coeur": "amour",
+          "mee/coucou": "salut",
+          "mee/dodo": "#mee",
+          "chats-mignons/miaou": "atelier-mia/chats",
+          "chats-mignons/bonne-nuit": "atelier-mia/nuit#chats-mignons",
+          "chats-mignons/carte": "#chats-mignons",
+          "chiens-fous/wouf": "atelier-mia/amour",
+          "chiens-fous/ennemi": "atelier-mia/chats",
+          "chiens-fous/lune": "atelier-mia/nuit#chiens-fous"
+        },
+        "labels": {
+          "fr": {
+            "amour": "Amour",
+            "salut": "Salut",
+            "#mee": "Mee",
+            "atelier-mia/chats": "Chats",
+            "atelier-mia/nuit#chats-mignons": "La nuit",
+            "#chats-mignons": "Chats mignons",
+            "atelier-mia/amour": "Amour",
+            "atelier-mia/nuit#chiens-fous": "Nuit"
+          },
+          "en": {
+            "amour": "Love",
+            "salut": "Hello",
+            "#mee": "Mee",
+            "atelier-mia/chats": "Cats",
+            "atelier-mia/nuit#chats-mignons": "Night",
+            "#chats-mignons": "Cute cats",
+            "atelier-mia/amour": "Love",
+            "atelier-mia/nuit#chiens-fous": "Night"
+          }
+        }
+      }
+    },
+    {
+      "_label": "deux packs Meeshy libellent « amour » de deux façons : chacun garde la sienne ; une catégorie qu'aucun item ne nomme ne compte pas ; un libellé absent se lit en français",
+      "manifests": ["mee", "meeshy-fait-main"],
+      "lexicons": ["fr", "en"],
+      "expected": {
+        "of": {
+          "mee/coeur": "amour#mee",
+          "mee/coucou": "salut",
+          "mee/dodo": "#mee",
+          "meeshy-fait-main/plume": "amour#meeshy-fait-main",
+          "meeshy-fait-main/tag": "tag",
+          "meeshy-fait-main/gribouille": "#meeshy-fait-main"
+        },
+        "labels": {
+          "fr": {
+            "amour#mee": "Amour",
+            "salut": "Salut",
+            "#mee": "Mee",
+            "amour#meeshy-fait-main": "Amour fou",
+            "tag": "Tags",
+            "#meeshy-fait-main": "Fait main"
+          },
+          "en": {
+            "amour#mee": "Love",
+            "salut": "Hello",
+            "#mee": "Mee",
+            "amour#meeshy-fait-main": "Crazy love",
+            "tag": "Tags",
+            "#meeshy-fait-main": "Fait main"
+          }
+        }
+      }
+    },
+    {
+      "_label": "deux packs qui libellent « amour » pareil la partagent encore quand un troisième la libelle autrement : elle prend le plus petit slug de son groupe",
+      "manifests": ["meeshy-fait-main", "mee-et-meo", "mee"],
+      "lexicons": ["fr", "en"],
+      "expected": {
+        "of": {
+          "meeshy-fait-main/plume": "amour#meeshy-fait-main",
+          "meeshy-fait-main/tag": "tag",
+          "meeshy-fait-main/gribouille": "#meeshy-fait-main",
+          "mee-et-meo/calin": "amour#mee",
+          "mee-et-meo/bisou": "amour#mee",
+          "mee-et-meo/main": "amour#mee",
+          "mee/coeur": "amour#mee",
+          "mee/coucou": "salut",
+          "mee/dodo": "#mee"
+        },
+        "labels": {
+          "fr": {
+            "amour#meeshy-fait-main": "Amour fou",
+            "tag": "Tags",
+            "#meeshy-fait-main": "Fait main",
+            "amour#mee": "Amour",
+            "salut": "Salut",
+            "#mee": "Mee"
+          },
+          "en": {
+            "amour#meeshy-fait-main": "Crazy love",
+            "tag": "Tags",
+            "#meeshy-fait-main": "Fait main",
+            "amour#mee": "Love",
+            "salut": "Hello",
+            "#mee": "Mee"
+          }
+        }
+      }
+    },
+    {
+      "_label": "les libellés se comparent tels qu'ils s'affichent dans les sept langues, unité UTF-16 par unité UTF-16 : un anglais différent, ou « Fête » écrit en deux encodages, séparent ; un anglais absent qui se lit « Fête » comme l'anglais « Fête » d'un autre pack ne sépare pas",
+      "manifests": ["fetes-d", "fetes-c", "fetes-b", "fetes-a"],
+      "lexicons": ["fr", "en"],
+      "expected": {
+        "of": {
+          "fetes-d/sifflet": "atelier-zoe/fete#fetes-b",
+          "fetes-d/masque": "atelier-zoe/fete#fetes-b",
+          "fetes-d/lampion": "atelier-zoe/fete#fetes-b",
+          "fetes-c/ballon": "atelier-zoe/fete#fetes-c",
+          "fetes-c/guirlande": "atelier-zoe/fete#fetes-c",
+          "fetes-c/fanfare": "atelier-zoe/fete#fetes-c",
+          "fetes-b/part": "atelier-zoe/fete#fetes-b",
+          "fetes-b/confetti": "atelier-zoe/fete#fetes-b",
+          "fetes-b/chapeau": "atelier-zoe/fete#fetes-b",
+          "fetes-a/gateau": "atelier-zoe/fete#fetes-a",
+          "fetes-a/bougie": "atelier-zoe/fete#fetes-a",
+          "fetes-a/cadeau": "atelier-zoe/fete#fetes-a"
+        },
+        "labels": {
+          "fr": {
+            "atelier-zoe/fete#fetes-b": "F\u00eate",
+            "atelier-zoe/fete#fetes-c": "Fe\u0302te",
+            "atelier-zoe/fete#fetes-a": "F\u00eate"
+          },
+          "en": {
+            "atelier-zoe/fete#fetes-b": "F\u00eate",
+            "atelier-zoe/fete#fetes-c": "Party",
+            "atelier-zoe/fete#fetes-a": "Party"
+          }
+        }
+      }
+    }
+  ],
+  "combinations": [
+    {
+      "_label": "chaque combinaison porte la clé de son pack et nomme ses items par leur identité ; deux packs peuvent nommer « calin »",
+      "manifests": ["chats-mignons", "chiens-fous", "mee-et-meo"],
+      "expected": [
+        { "key": "chats-mignons.calin", "a": "chats-mignons/miaou", "b": "chats-mignons/miaou", "fusion": "chats-mignons/bonne-nuit" },
+        { "key": "chiens-fous.calin", "a": "chiens-fous/wouf", "b": "chiens-fous/ennemi", "fusion": "chiens-fous/lune" }
+      ]
+    },
+    {
+      "_label": "deux versions du même pack ne déclarent ses combinaisons qu'une fois",
+      "manifests": [{ "manifest": "chats-mignons", "rev": 2 }, "chats-mignons"],
+      "expected": [
+        { "key": "chats-mignons.calin", "a": "chats-mignons/miaou", "b": "chats-mignons/miaou", "fusion": "chats-mignons/bonne-nuit" }
+      ]
+    },
+    {
+      "_label": "des packs sans combinaison n'en déclarent aucune",
+      "manifests": ["mee", "mee-et-meo"],
+      "expected": []
+    },
+    {
+      "_label": "la version courante dit ce qui se combine aujourd'hui : une version plus récente sans « calin » n'en déclare plus",
+      "manifests": ["chats-mignons", { "manifest": "chats-mignons", "rev": 4, "combinations": [] }],
+      "expected": []
+    }
+  ],
+  "halves": {
+    "manifests": [
+      "chats-mignons",
+      { "manifest": "chats-mignons", "rev": 2 },
+      { "manifest": "chats-mignons", "rev": 4, "combinations": [] },
+      "chiens-fous",
+      "mee-et-meo"
+    ],
+    "cases": [
+      {
+        "_label": "un item qui se combine à lui-même tient les deux moitiés",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" },
+        "expected": [
+          { "key": "chats-mignons.calin", "role": "a" },
+          { "key": "chats-mignons.calin", "role": "b" }
+        ]
+      },
+      {
+        "_label": "une version plus ancienne que le message cite, et qui déclare la même combinaison : les mêmes moitiés",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 2, "key": "miaou", "alt": "🐱" },
+        "expected": [
+          { "key": "chats-mignons.calin", "role": "a" },
+          { "key": "chats-mignons.calin", "role": "b" }
+        ]
+      },
+      {
+        "_label": "la version que le message cite ne déclare plus « calin » : aucune moitié, même si une autre version la déclare",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 4, "key": "miaou", "alt": "🐱" },
+        "expected": []
+      },
+      {
+        "_label": "une version qu'on n'a pas : aucune moitié, jusqu'à ce que son manifeste arrive",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 1, "key": "miaou", "alt": "🐱" },
+        "expected": []
+      },
+      {
+        "_label": "la moitié qui ouvre",
+        "ref": { "kind": "pack", "pack": "chiens-fous", "rev": 1, "key": "wouf", "alt": "🐶" },
+        "expected": [{ "key": "chiens-fous.calin", "role": "a" }]
+      },
+      {
+        "_label": "la moitié qui complète",
+        "ref": { "kind": "pack", "pack": "chiens-fous", "rev": 1, "key": "ennemi", "alt": "🙀" },
+        "expected": [{ "key": "chiens-fous.calin", "role": "b" }]
+      },
+      {
+        "_label": "une fusion n'est pas une moitié",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "bonne-nuit", "alt": "🌙" },
+        "expected": []
+      },
+      {
+        "_label": "un item à zones qui ne se combine pas",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "carte", "alt": "💌", "slots": { "prenom": "Léa" } },
+        "expected": []
+      },
+      {
+        "_label": "Mee & Meo est un sticker normal",
+        "ref": { "kind": "pack", "pack": "mee-et-meo", "rev": 1, "key": "calin", "alt": "🤗" },
+        "expected": []
+      },
+      {
+        "_label": "un pack absent de la table",
+        "ref": { "kind": "pack", "pack": "chats-perdus", "rev": 1, "key": "miaou", "alt": "🐱" },
+        "expected": []
+      },
+      {
+        "_label": "un emoji",
+        "ref": { "kind": "emoji", "key": "1f431" },
+        "expected": []
+      },
+      {
+        "_label": "un sticker de bibliothèque",
+        "ref": { "kind": "user", "id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0", "alt": "🐱" },
+        "expected": []
+      },
+      {
+        "_label": "un média KLIPY",
+        "ref": { "kind": "provider", "provider": "klipy", "media": "sticker", "slug": "chat-qui-danse", "title": "Chat qui danse", "width": 200, "height": 200 },
+        "expected": []
+      }
+    ]
+  },
+  "pairing": {
+    "manifests": [
+      "chats-mignons",
+      { "manifest": "chats-mignons", "rev": 2 },
+      { "manifest": "chats-mignons", "rev": 4, "combinations": [] },
+      "chiens-fous",
+      "mee-et-meo"
+    ],
+    "cases": [
+      {
+        "_label": "deux personnes envoient Miaou, qui se combine à lui-même : la seconde complète la première, et la fusion vient de la version qu'elle cite",
+        "messages": [
+          { "id": "m1", "senderId": "alice", "replyToId": null, "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" } },
+          { "id": "m2", "senderId": "bob", "replyToId": null, "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 2, "key": "miaou", "alt": "🐱" } }
+        ],
+        "expected": [
+          { "kind": "absorbed", "intoId": "m2" },
+          { "kind": "fusion", "key": "chats-mignons.calin", "withId": "m1", "authorA": "alice", "authorB": "bob" }
+        ],
+        "fusions": {
+          "m2": { "kind": "pack", "pack": "chats-mignons", "rev": 2, "key": "bonne-nuit", "alt": "🌙" }
+        }
+      },
+      {
+        "_label": "une version plus récente qui retire « calin » ne réécrit pas la conversation : le Miaou qui la cite ne complète rien",
+        "messages": [
+          { "id": "m1", "senderId": "alice", "replyToId": null, "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" } },
+          { "id": "m2", "senderId": "bob", "replyToId": null, "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 4, "key": "miaou", "alt": "🐱" } }
+        ],
+        "expected": [
+          { "kind": "open", "awaits": [{ "key": "chats-mignons.calin", "role": "a" }, { "key": "chats-mignons.calin", "role": "b" }] },
+          { "kind": "none" }
+        ]
+      },
+      {
+        "_label": "la même personne envoie Miaou deux fois : rien ne se complète",
+        "messages": [
+          { "id": "m1", "senderId": "alice", "replyToId": null, "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" } },
+          { "id": "m2", "senderId": "alice", "replyToId": null, "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" } }
+        ],
+        "expected": [
+          { "kind": "open", "awaits": [{ "key": "chats-mignons.calin", "role": "a" }, { "key": "chats-mignons.calin", "role": "b" }] },
+          { "kind": "open", "awaits": [{ "key": "chats-mignons.calin", "role": "a" }, { "key": "chats-mignons.calin", "role": "b" }] }
+        ]
+      },
+      {
+        "_label": "Mee & Meo ne s'apparie pas : un sticker normal",
+        "messages": [
+          { "id": "m1", "senderId": "alice", "replyToId": null, "ref": { "kind": "pack", "pack": "mee-et-meo", "rev": 1, "key": "calin", "alt": "🤗" } },
+          { "id": "m2", "senderId": "bob", "replyToId": null, "ref": { "kind": "pack", "pack": "mee-et-meo", "rev": 1, "key": "calin", "alt": "🤗" } }
+        ],
+        "expected": [{ "kind": "none" }, { "kind": "none" }]
+      },
+      {
+        "_label": "la moitié d'un pack ne complète pas celle d'un autre, même pour une clé de même nom",
+        "messages": [
+          { "id": "m1", "senderId": "alice", "replyToId": null, "ref": { "kind": "pack", "pack": "chiens-fous", "rev": 1, "key": "wouf", "alt": "🐶" } },
+          { "id": "m2", "senderId": "bob", "replyToId": null, "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" } }
+        ],
+        "expected": [
+          { "kind": "open", "awaits": [{ "key": "chiens-fous.calin", "role": "b" }] },
+          { "kind": "open", "awaits": [{ "key": "chats-mignons.calin", "role": "a" }, { "key": "chats-mignons.calin", "role": "b" }] }
+        ]
+      },
+      {
+        "_label": "Wouf, un message sans sticker, puis Ennemi juré en réponse : la fusion, et la moitié complétée plus loin",
+        "messages": [
+          { "id": "m1", "senderId": "alice", "replyToId": null, "ref": { "kind": "pack", "pack": "chiens-fous", "rev": 1, "key": "wouf", "alt": "🐶" } },
+          { "id": "m2", "senderId": "carol", "replyToId": null, "ref": null },
+          { "id": "m3", "senderId": "bob", "replyToId": "m1", "ref": { "kind": "pack", "pack": "chiens-fous", "rev": 1, "key": "ennemi", "alt": "🙀" } }
+        ],
+        "expected": [
+          { "kind": "completed", "byId": "m3" },
+          { "kind": "none" },
+          { "kind": "fusion", "key": "chiens-fous.calin", "withId": "m1", "authorA": "alice", "authorB": "bob" }
+        ],
+        "fusions": {
+          "m3": { "kind": "pack", "pack": "chiens-fous", "rev": 1, "key": "lune", "alt": "🌕" }
+        }
+      }
+    ]
+  },
+  "fusion": {
+    "manifests": [
+      "chats-mignons",
+      { "manifest": "chats-mignons", "rev": 4, "combinations": [] },
+      "chiens-fous"
+    ],
+    "cases": [
+      {
+        "_label": "la fusion d'une combinaison, dans la version que cite le message qui complète",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" },
+        "key": "chats-mignons.calin",
+        "expected": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "bonne-nuit", "alt": "🌙" }
+      },
+      {
+        "_label": "une version qui ne déclare pas la combinaison n'a pas sa fusion",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 4, "key": "miaou", "alt": "🐱" },
+        "key": "chats-mignons.calin",
+        "expected": null
+      },
+      {
+        "_label": "la combinaison d'un autre pack n'a pas sa fusion dans celui-ci",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 3, "key": "miaou", "alt": "🐱" },
+        "key": "chiens-fous.calin",
+        "expected": null
+      },
+      {
+        "_label": "une version qu'on n'a pas",
+        "ref": { "kind": "pack", "pack": "chats-mignons", "rev": 1, "key": "miaou", "alt": "🐱" },
+        "key": "chats-mignons.calin",
+        "expected": null
+      },
+      {
+        "_label": "un emoji",
+        "ref": { "kind": "emoji", "key": "1f431" },
+        "key": "chats-mignons.calin",
+        "expected": null
+      }
+    ]
+  },
+  "moment": {
+    "manifests": ["chats-mignons", "mee"],
+    "cases": [
+      {
+        "_label": "la nuit, l'item dont le moment est la nuit",
+        "reading": { "jour": 5, "heure": 23, "moment": "nuit", "mois": 12, "saison": "hiver", "fete": "12-11", "meteo": null },
+        "expected": ["chats-mignons/bonne-nuit"]
+      },
+      {
+        "_label": "le matin, aucun",
+        "reading": { "jour": 2, "heure": 8, "moment": "matin", "mois": 12, "saison": "hiver", "fete": "12-08", "meteo": null },
+        "expected": []
+      }
+    ]
+  },
+  "search": [
+    {
+      "_label": "un pack de tiers et deux packs Meeshy",
+      "manifests": ["chats-mignons", "mee", "mee-et-meo"],
+      "lexicons": ["fr", "en"],
+      "cases": [
+        { "_label": "le titre anglais d'un item se cherche", "search": "meow", "expected": ["chats-mignons/miaou"] },
+        {
+          "_label": "un mot-clé anglais du manifeste ne se cherche pas tant que la loi lit un lexique partagé (#23236)",
+          "search": "cat",
+          "expected": []
+        },
+        { "_label": "un item sans humeur se trouve par son mot-clé", "suggest": "une invitation", "expected": ["chats-mignons/carte"] },
+        {
+          "_label": "le dernier mot compte double, et le titre s'y ajoute",
+          "suggest": "allez au dodo",
+          "expected": ["mee/dodo", "chats-mignons/bonne-nuit"]
+        },
+        {
+          "_label": "les packs Meeshy partagent leurs catégories : deux « Amour » au plus, d'un pack à l'autre",
+          "suggest": "je t'aime fort",
+          "expected": ["mee/coeur", "mee-et-meo/bisou"]
+        },
+        {
+          "_label": "seuls les packs installés",
+          "suggest": "je t'aime fort",
+          "packs": ["mee-et-meo"],
+          "expected": ["mee-et-meo/bisou", "mee-et-meo/main"]
+        },
+        {
+          "_label": "la fiche d'un item sans humeur ni catégorie",
+          "semantics": { "id": "chats-mignons/carte", "lang": "fr" },
+          "expected": {
+            "title": "Carte",
+            "mood": "chats-mignons/carte",
+            "moodLabel": "chats-mignons/carte",
+            "category": "#chats-mignons",
+            "categoryLabel": "Chats mignons",
+            "keywords": ["invitation"]
+          }
+        },
+        {
+          "_label": "la fiche anglaise d'un item de tiers : son titre, son humeur et sa catégorie, sans mot-clé (#23236)",
+          "semantics": { "id": "chats-mignons/miaou", "lang": "en" },
+          "expected": {
+            "title": "Meow",
+            "mood": "joie",
+            "moodLabel": "Joy",
+            "category": "atelier-mia/chats",
+            "categoryLabel": "Cats",
+            "keywords": []
+          }
+        },
+        {
+          "_label": "la fiche d'un item Meeshy garde la catégorie d'aujourd'hui",
+          "semantics": { "id": "mee/coeur", "lang": "fr" },
+          "expected": {
+            "title": "Cœur",
+            "mood": "amour",
+            "moodLabel": "Amour",
+            "category": "amour",
+            "categoryLabel": "Amour",
+            "keywords": ["coeur", "amoureux"]
+          }
+        }
+      ]
+    },
+    {
+      "_label": "des clés et des mots-clés qui sont des mots du langage",
+      "manifests": ["constructor"],
+      "lexicons": ["fr", "en"],
+      "cases": [
+        { "_label": "un mot-clé « __proto__ » se cherche comme un autre", "search": "proto", "expected": ["constructor/constructor"] },
+        { "_label": "un mot-clé « valueOf » se cherche comme un autre", "search": "valueof", "expected": ["constructor/valeur"] },
+        {
+          "_label": "la catégorie « constructor » a le libellé que son pack lui donne",
+          "semantics": { "id": "constructor/constructor", "lang": "fr" },
+          "expected": {
+            "title": "Constructeur",
+            "mood": "cool",
+            "moodLabel": "Cool",
+            "category": "constructor",
+            "categoryLabel": "Constructeur",
+            "keywords": ["constructor", "__proto__", "toString", "hasOwnProperty"]
+          }
+        },
+        {
+          "_label": "en anglais, aucun mot-clé ne sort du prototype d'une table",
+          "semantics": { "id": "constructor/constructor", "lang": "en" },
+          "expected": {
+            "title": "Builder",
+            "mood": "cool",
+            "moodLabel": "Cool",
+            "category": "constructor",
+            "categoryLabel": "Builder",
+            "keywords": []
+          }
+        },
+        {
+          "_label": "un titre absent dans la langue se lit en français",
+          "semantics": { "id": "constructor/vide", "lang": "en" },
+          "expected": {
+            "title": "Vide",
+            "mood": "constructor/vide",
+            "moodLabel": "constructor/vide",
+            "category": "#constructor",
+            "categoryLabel": "Prototype",
+            "keywords": []
+          }
+        }
+      ]
+    }
+  ]
+}

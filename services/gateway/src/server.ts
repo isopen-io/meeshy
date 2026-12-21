@@ -25,6 +25,7 @@ import { configureAtRestFileAccess } from './services/attachments/atRest/atRestF
 import { atRestFileAccessFor } from './services/attachments/atRest/atRestFileAccessFor';
 import { startTranslatorForget } from './services/translatorForgetBootstrap';
 import { startAtRestFileSweep } from './jobs/at-rest-file-sweep';
+import { startBioTranslation } from './services/profile/BioTranslationService';
 import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 // Extrait dans `./gateway-logger` pour que `route-registration.ts` puisse
@@ -594,11 +595,20 @@ class MeeshyServer {
         });
       }
 
-      // Default error handling
+      // Default error handling.
+      //
+      // Le texte de l'exception NE SORT PAS, pas même en développement (#24770).
+      // `logger.error('Uncaught error in request handler')`, posé quelques
+      // lignes plus haut, en garde le message, la pile et le nom : le
+      // développeur les lit là, et l'échange `config.isDev` n'ajoutait rien
+      // pour lui tout en faisant dépendre d'une variable d'environnement la
+      // non-publication des chemins disque, des contraintes Prisma et des
+      // phrases de bibliothèque. C'est le repli de TOUTE requête non
+      // rattrapée : le site le plus exposé de la famille.
       const statusCode = (err && err.statusCode) || 500;
       return reply.code(statusCode).send({
         error: 'Internal Server Error',
-        message: config.isDev ? (err && err.message) : 'An unexpected error occurred'
+        message: 'An unexpected error occurred'
       });
     });
 
@@ -940,6 +950,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       await this.translationService.initialize();
       startTranslatorForget({ zmq: this.translationService.getZmqClient(), redis: getCacheStore().getNativeClient() as never }); // #13102
       startAtRestFileSweep(this.prisma); // #13100
+      startBioTranslation(this.server, this.prisma); // #19395 — l'écouteur de la bio traduite
       startFriendRequestMessageTranslation(this.server, this.prisma); // #19361 — l'écouteur du mot d'une demande, avant tout retour
       const isHealthy = await this.translationService.healthCheck();
       if (isHealthy) {
@@ -1110,6 +1121,23 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
         cleanupManager.getCallService().setParticipantLeftBroadcaster(
           (_callId, event) =>
             callEventsHandler.broadcastParticipantLeftForRest(cleanupManager.getIO(), event)
+        );
+        // #23568 — jumeau EXACT de la ligne `setMissedCallNotificationCallback`
+        // de CallCleanupService, plus bas, et pour la même raison : les
+        // écrivains terminaux non-socket n'avaient aucun pont vers la
+        // notification « appel manqué ». Mesuré :
+        // `grep -rln handleMissedCall services/gateway/src/routes` ne rendait
+        // RIEN, donc une fin d'appel par REST écrivant `missed` ne prévenait
+        // personne — le téléphone de l'appelé cessait de sonner (la poussée
+        // d'annulation, elle, passait déjà par `broadcastCallEndedForTerminatedCall`)
+        // sans qu'il apprenne jamais qu'on l'avait appelé.
+        // `createMissedCallNotifications` et NON `handleMissedCall` : l'écriture
+        // terminale `missed` a déjà eu lieu, donc rejouer `markCallAsMissed`
+        // serait redondant. La dédup par `callId` de `missedCallNotifiedAt`
+        // (TTL 10 min) interdit la double notification quand le client émet
+        // aussi l'événement socket.
+        cleanupManager.getCallService().setMissedCallNotifier(
+          (callId) => callEventsHandler.createMissedCallNotifications(callId)
         );
         // Bug fix (2026-08-01) — initiateCall's own GC sweeps (phantom stale
         // participations, zombie active call) write `CallParticipant.leftAt`

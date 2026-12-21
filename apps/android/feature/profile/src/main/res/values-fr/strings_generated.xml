@@ -2,6 +2,13 @@
 <resources>
     <string name="common_close">Fermer</string>
     <string name="common_retry">Réessayer</string>
+    <string name="location_ask_action">Tu es où ?</string>
+    <string name="location_ask_failed">Demande non envoyée, réessaie</string>
+    <string name="location_ask_forbidden">Seul un ami peut le demander</string>
+    <string name="location_ask_offline">Hors ligne : réessaie au retour du réseau</string>
+    <string name="location_ask_requested">Demande envoyée</string>
+    <string name="location_ask_too_soon">Déjà demandé il y a moins de 30 minutes</string>
+    <string name="location_ask_unavailable">Demande indisponible pour le moment</string>
     <string name="profile_action_accept_connection">Accepter la connexion</string>
     <string name="profile_action_block_user">Bloquer cet utilisateur</string>
     <string name="profile_action_call_audio">Appel vocal</string>
@@ -60,11 +67,14 @@
     <string name="profile_report_quick_reason_violence">Violence</string>
     <string name="profile_save">Enregistrer</string>
     <string name="profile_save_error">Erreur lors de l\'enregistrement</string>
+    <string name="profile_saved_content_bookmarks">Publications enregistrées</string>
+    <string name="profile_saved_content_starred">Messages favoris</string>
     <string name="profile_section_actions">Actions</string>
     <string name="profile_section_contact">CONTACT</string>
     <string name="profile_section_identity">IDENTITÉ</string>
     <string name="profile_section_member_since">MEMBRE DEPUIS</string>
     <string name="profile_section_requests">DEMANDES</string>
+    <string name="profile_section_saved_content">MES CONTENUS</string>
     <string name="profile_section_stats">STATISTIQUES</string>
     <string name="profile_share_send">Partager</string>
     <string name="profile_stat_conversations">Conversations</string>
@@ -88,7 +98,7 @@
     <string name="profile_username">Pseudo</string>
     <string name="profile_verified">Vérifié</string>
     <string name="profile_view_posts">Publications</string>
-    <string name="profile_where_hero_last_known">Dernière position</string>
+    <string name="profile_where_hero_last_known">dernière position connue</string>
     <string name="profile_where_own_title">Ma position</string>
     <string name="profile_where_stamp_at">à %1$s</string>
     <string name="profile_where_stamp_just_now">à l\'instant</string>

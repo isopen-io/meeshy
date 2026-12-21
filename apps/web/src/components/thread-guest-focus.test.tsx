@@ -99,11 +99,8 @@ const header = (extra: { readonly onOpenDetails?: () => void; readonly conversat
     otherUnread={0}
     expanded={extra.expanded ?? false}
     onToggleExpanded={() => {}}
-    currentRowTitle=""
-    isAuto
     readingMenuRows={[]}
     onSelectReadingMode={() => {}}
-    onResetReadingModeToAuto={() => {}}
   />
 );
 

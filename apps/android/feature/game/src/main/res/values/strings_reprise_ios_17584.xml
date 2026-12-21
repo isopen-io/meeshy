@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game2_duo_no_friends">You need an accepted friend to form an alliance.</string>
-    <string name="game2_league_locked">The joust opens at level %1$s · you are at level %2$s</string>
     <string name="game2_settings_hidden_card">The game is hidden on this device.</string>
     <string name="game_atlas_tiers_prestige">Rebirth opens at level %1$s: it’s optional, your light can also keep growing.</string>
     <string name="game_concept_atlas_tip_2">Wait for the reply: it takes a message each way.</string>

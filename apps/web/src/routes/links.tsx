@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { communityLinksQueryOptions, summarizeCommunityLinks } from '@/lib/api/community-links';
 import { apiDeps } from '@/lib/api/deps';
 import { shareLinksQueryOptions } from '@/lib/api/links';
@@ -19,7 +20,7 @@ import { profileSendRequest } from '@/lib/view/profile-share';
 import { HUB_FAMILIES, LinkFamilyCard, type LinkFamily } from '@/routes/link-families-parts';
 import { LinksAddresses } from '@/routes/links-addresses';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
-import { LINKS_HUB_TOP_RESERVE, LinksAnnouncement, LinksHeader } from '@/routes/links-parts';
+import { LINKS_HUB_TOP_RESERVE, LinksHeader } from '@/routes/links-parts';
 import { LinksProfileTicket } from '@/routes/links-profile-ticket';
 
 const isCounted = (family: LinkFamily): family is CountedFamily => family !== 'affiliate';
@@ -67,7 +68,7 @@ export default function LinksScreen() {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <LinksHeader language={language} back="list" backLabel={translate(language, 'pending.back')} title={translate(language, 'root.menu.links')} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-4 pb-24" style={{ paddingTop: LINKS_HUB_TOP_RESERVE }}>
@@ -87,7 +88,7 @@ export default function LinksScreen() {
         </div>
       </main>
       {user !== null && codeOpen ? <LinksCodeSheet language={language} url={profileShareUrl(user.username)} onClose={closeCode} /> : null}
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </div>
   );
 }

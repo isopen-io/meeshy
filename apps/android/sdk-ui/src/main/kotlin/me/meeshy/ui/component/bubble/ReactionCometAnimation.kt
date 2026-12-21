@@ -2,8 +2,6 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +16,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.theme.MeeshyMotion
 
 private const val COMET_SCALE = 2.6f
 private const val COMET_DROP_DP = 18f
@@ -25,6 +24,8 @@ private const val COMET_IMPACT_DELAY_MILLIS = 180L
 private const val COMET_SHAKE_MILLIS = 420
 private const val COMET_SHAKE_DEGREES = 9f
 private const val COMET_SHAKE_DP = 3f
+private const val COMET_RESPONSE = 0.32f
+private const val COMET_DAMPING = 0.55f
 
 /**
  * L'entrée « comète » d'une pastille neuve (iOS `CometPillModifier`) : zoom 2,6x et chute de 18 dp
@@ -47,7 +48,7 @@ internal fun Modifier.reactionComet(isNew: Boolean): Modifier {
         started[0] = true
         haptics.light()
         if (reduce) return@LaunchedEffect
-        scope.launch { progress.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) }
+        scope.launch { progress.animateTo(1f, MeeshyMotion.springFor(COMET_RESPONSE, COMET_DAMPING)) }
         delay(COMET_IMPACT_DELAY_MILLIS)
         shake.snapTo(1f)
         wobble.snapTo(0f)

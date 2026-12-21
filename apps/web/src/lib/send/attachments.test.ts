@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_ATTACHMENTS_PER_MESSAGE, SMALL_FILE_THRESHOLD } from '@meeshy/shared/types/attachment';
 import { DEFAULT_USER_PERMISSIONS } from '@meeshy/shared/types/participant';
 
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { previewUrlFor, releasePreviewUrl } from './attachment-preview-url';
 import {
@@ -390,5 +391,31 @@ describe('acceptPendingFiles — un invité restreint à .txt et audio', () => {
     const outcome = acceptPendingFiles({ current: [], files: [typed('voix.mp3', 'audio/mpeg'), typed('plage.jpg', 'image/jpeg')], guest });
     expect(outcome.list).toHaveLength(0);
     expect(outcome.refusal).toContain('plage.jpg');
+  });
+});
+
+describe('acceptPendingFiles — un refus traduit (#22103)', () => {
+  beforeAll(async () => {
+    await Promise.all((['en', 'de', 'es'] as const).map((language) => loadInterfaceCatalog(language)));
+  });
+
+  test('le refus se dit dans la langue de l’interface (#22103) — jamais en français en dur', () => {
+    const heavy = file('film.mov', 'video/quicktime');
+    Object.defineProperty(heavy, 'size', { value: SMALL_FILE_THRESHOLD + 1, configurable: true });
+    const tooLarge = acceptPendingFiles({ current: [], files: [heavy], language: 'en' });
+    const denied = acceptPendingFiles({
+      current: [],
+      files: [file('plage.jpg', 'image/jpeg')],
+      rights: { ...DEFAULT_USER_PERMISSIONS, canSendImages: false },
+      language: 'de',
+    });
+    const full = Array.from({ length: MAX_ATTACHMENTS_PER_MESSAGE }, (_, i) => pendingAttachmentOf(file(`p${i}.png`, 'image/png')));
+    const capped = acceptPendingFiles({ current: full, files: [file('un-de-trop.png', 'image/png')], language: 'es' });
+
+    expect(tooLarge.refusal).toBe('“film.mov” is over 50 MB, too heavy to send');
+    expect(denied.refusal).toContain('plage.jpg');
+    expect(denied.refusal).not.toContain('autorisé');
+    expect(capped.refusal).toContain(String(MAX_ATTACHMENTS_PER_MESSAGE));
+    expect(capped.refusal).not.toContain('pièces jointes');
   });
 });

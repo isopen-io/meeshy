@@ -13,7 +13,7 @@ export function openPushTapInBrowser(tap: { readonly recipientUserId: string; re
       vault: accountVault,
       switcher: accountSwitcher,
       navigate: openNotificationTarget,
-      signInHref: (username, next) => href('login', undefined, { methode: 'password', email: username, next }),
+      signInHref: (username, next) => href('login', undefined, { email: username, next }),
       homeHref: href('list'),
     },
     tap,

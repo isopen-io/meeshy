@@ -34,7 +34,7 @@ export function AdminSortControl({
   const current = translateAdmin(language, order === 'asc' ? 'admin.kit.sort.ascending' : 'admin.kit.sort.descending');
 
   return (
-    <div data-admin-sort-control className="flex items-end gap-2 @3xl:hidden">
+    <div data-admin-sort-control className="flex flex-wrap items-end gap-2 @3xl:hidden">
       <label className="grid min-w-0 flex-1 gap-1">
         <span className="text-caption" style={{ color: INK2 }}>
           {translateAdmin(language, 'admin.kit.sort.label')}

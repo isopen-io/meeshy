@@ -33,10 +33,20 @@ enum PreparationTracking {
                                                   in: attachments.wrappedValue, selectedBefore: selectedBefore)
                 HapticFeedback.success()
             case .failure(.preparationFailed(let message)):
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(message)
             }
             preparing.wrappedValue.removeAll { $0.id == prep.id }
+        }
+    }
+
+    /// **Attendre ce qui se prépare** (#25154, « Envoyer (n) » de la Galerie) : chaque
+    /// pièce finit — prête ou en échec — et quitte la liste ; le message part ensuite
+    /// avec tout ce qui a été choisi. `track` retire chaque pièce juste après sa fin,
+    /// d'où le passage de main entre deux attentes.
+    static func awaitAll(_ preparing: Binding<[PreparingAttachment]>) async {
+        while let next = preparing.wrappedValue.first {
+            _ = await next.awaitCompletion()
+            await Task.yield()
         }
     }
 

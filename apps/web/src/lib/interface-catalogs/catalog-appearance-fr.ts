@@ -7,7 +7,9 @@
  */
 const fr = {
   'appearance.title': 'Fond et couleur',
-  'appearance.preview': 'Aperçu',
+  'appearance.display': 'Affichage des messages',
+  'appearance.preview_incoming': 'Salut ! Tu as vu le nouveau fond ?',
+  'appearance.preview_outgoing': 'Oui, il est parfait 😍',
   'appearance.background': 'Fond',
   'appearance.signature': 'Signature',
   'appearance.solid': 'Couleur unie',

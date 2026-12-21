@@ -18,13 +18,14 @@
     <string name="bubble_burned_a11y">Nachricht gesehen und gelöscht</string>
     <string name="emoji_react_with">Mit %1$s reagieren</string>
     <string name="language_strip_select">Lesen in %1$s</string>
-    <string name="time_relative_now">jetzt</string>
-    <string name="time_relative_seconds">%1$d s</string>
-    <string name="time_relative_minutes">%1$d Min.</string>
-    <string name="time_relative_hours">%1$d Std.</string>
-    <string name="time_relative_days">%1$d T</string>
-    <string name="time_relative_weeks">%1$d Wo.</string>
-    <string name="time_relative_months">%1$d Mon.</string>
+    <string name="time_relative_seconds">%1$dSek</string>
+    <string name="time_relative_minutes">%1$dMin</string>
+    <string name="time_relative_hours">%1$dStd</string>
+    <string name="time_relative_days">%1$dT</string>
+    <string name="time_relative_weeks">%1$dWo</string>
+    <string name="time_relative_months">%1$dMon</string>
+    <string name="time_relative_year">%1$dJ</string>
+    <string name="time_relative_years">%1$dJ</string>
     <string name="time_relative_long_now">gerade eben</string>
     <string name="time_relative_long_yesterday">gestern</string>
     <string name="time_relative_long_seconds">vor %1$d s</string>
@@ -41,4 +42,5 @@
     <string name="skeleton_link_row_loading">Ein Link wird geladen</string>
     <string name="talkie_send_voice">Das Walkie-Talkie kommt gerade nicht durch: Sende stattdessen eine Sprachnachricht.</string>
     <string name="use_this_phone_number">Nummer dieses Telefons verwenden</string>
+    <string name="viewer_keep_in_kernel_audio_hint">Bewahrt eine verschlüsselte Kopie dieses Tons im Kernel auf, ohne Transkription.</string>
 </resources>

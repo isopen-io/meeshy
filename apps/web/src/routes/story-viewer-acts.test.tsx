@@ -165,9 +165,15 @@ describe('/story/:id — la session plein écran', () => {
     expect(header()?.getAttribute('data-chrome-yields')).toBe('hidden');
   });
 
-  test('quitter le plein écran par le menu ramène la barre haute (iOS `setFullscreenSession(false)` ⇒ chrome visible)', async () => {
+  /* Directive porteur du 2026-12-05 (#21966) : en plein écran, RIEN ne révèle
+     le chrome — l'appui long y fige sans le rendre (il le rendait, et le menu
+     servait de sortie). On en sort par le glisser vers le bas, Échap, ou la
+     sortie offerte au clavier et au lecteur d'écran (miroir de
+     `StoryFullscreenExitAction` d'iOS). */
+  test('en plein écran un appui long ne ramène pas la barre haute ; la sortie accessible la ramène', async () => {
     const host = await mountAt('/story/st-amie-1');
     const header = () => host.querySelector('[data-story-header]');
+    expect(host.querySelector('[data-story-fullscreen-exit]')).toBeNull();
     await openMenu(host);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="fullscreen"]')?.click());
     await tick();
@@ -179,9 +185,20 @@ describe('/story/:id — la session plein écran', () => {
       scene?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: 195, clientY: 400 }));
     });
     await tick();
-    expect(header()?.getAttribute('data-chrome-yields')).not.toBe('hidden');
-    await openMenu(host);
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="fullscreen"]')?.click());
+    expect(header()?.getAttribute('data-chrome-yields')).toBe('hidden');
+    expect(scene?.getAttribute('data-story-hold')).toBe('pause');
+    const exit = host.querySelector<HTMLButtonElement>('[data-story-fullscreen-exit]');
+    expect(exit?.textContent).toBe('Quitter le plein écran');
+    await act(async () => exit?.click());
+    await tick();
+    expect(scene?.getAttribute('data-story-fullscreen')).toBeNull();
+    expect(host.querySelector('[data-story-fullscreen-exit]')).toBeNull();
+    expect(header()?.getAttribute('data-chrome-yields')).toBe('hidden');
+    await act(async () => {
+      scene?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 195, clientY: 400 }));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      scene?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: 195, clientY: 400 }));
+    });
     await tick();
     expect(header()?.getAttribute('data-chrome-yields')).not.toBe('hidden');
   });

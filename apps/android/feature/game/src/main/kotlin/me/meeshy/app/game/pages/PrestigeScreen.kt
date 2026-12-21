@@ -57,9 +57,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * d'idempotence) ; le niveau et les étincelles affichés ensuite sont ceux qu'elle sert, jamais un calcul d'ici.
  */
 @Composable
-fun PrestigeScreen(onBack: () -> Unit, gestures: GameGesturesViewModel = hiltViewModel()) {
+fun PrestigeScreen(onBack: () -> Unit, onOpenRules: (() -> Unit)? = null, gestures: GameGesturesViewModel = hiltViewModel()) {
     val state by gestures.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_prestige_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_prestige_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         PrestigeContent(game, state, onPass = gestures::passPrestige)
     }
 }

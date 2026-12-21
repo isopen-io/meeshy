@@ -64,7 +64,12 @@ struct FocalNonMediaBlock: View, Equatable {
     var isMe: Bool = false
     var contactCardScope: ContactCardResolutionScope = .unknown
     var onTapLocation: ((SharedPlace) -> Void)? = nil
+    /// Qui a posé le lieu, et quand : avec les deux, la carte du fil porte son visage et son pied (#25010).
+    var locationSender: BubbleLocationSender? = nil
+    var sentAt: Date? = nil
     var onShareFile: ((URL) -> Void)? = nil
+    /// L'accusé de la rangée : une pièce encore locale dit sur elle-même qu'elle monte ou a échoué (#25138).
+    var messageDeliveryStatus: Message.DeliveryStatus = .sent
 
     /// Présence d'un lieu, quel que soit le canal (nouveau `location` ou
     /// label de transition `hasSharedPlace` du site d'appel historique).
@@ -73,6 +78,8 @@ struct FocalNonMediaBlock: View, Equatable {
     static func == (lhs: FocalNonMediaBlock, rhs: FocalNonMediaBlock) -> Bool {
         lhs.showsPlace == rhs.showsPlace
             && lhs.items.map(\.id) == rhs.items.map(\.id)
+            && lhs.items.map(\.fileUrl) == rhs.items.map(\.fileUrl)
+            && lhs.messageDeliveryStatus == rhs.messageDeliveryStatus
             && lhs.isDark == rhs.isDark
             && lhs.contactCardScope == rhs.contactCardScope
             && lhs.accentHex == rhs.accentHex
@@ -88,12 +95,16 @@ struct FocalNonMediaBlock: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let place = location {
+            if let place = location, let locationSender, let sentAt {
+                BubbleLocationCard(place: place, sender: locationSender, sentAt: sentAt, isMe: isMe,
+                                   accentColor: accentHex, onOpen: { onTapLocation?($0) })
+            } else if let place = location {
                 LocationMessageView(
                     place: place,
                     accentColor: accentHex,
                     onTapFullscreen: { onTapLocation?(place) }
                 )
+                .modifier(OpensLocationCard { onTapLocation?(place) })
                 .accessibilityLabel(locationLabel)
             } else if hasSharedPlace {
                 Text(locationLabel)
@@ -116,7 +127,8 @@ struct FocalNonMediaBlock: View, Equatable {
                             name: tapped.originalName.isEmpty ? nil : tapped.originalName
                         ))
                     },
-                    contactCardScope: contactCardScope
+                    contactCardScope: contactCardScope,
+                    messageDeliveryStatus: messageDeliveryStatus
                 )
             }
         }

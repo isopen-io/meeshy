@@ -22,16 +22,6 @@ jest.mock('../../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: (...args: any[]) => mockInvalidateParticipantLookup(...args),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_LEFT: 'conversation:participant-left',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerLeaveRoutes } from '../../../../routes/conversations/leave';

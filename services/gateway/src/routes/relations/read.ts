@@ -11,11 +11,13 @@ import { sendSuccess, sendInternalError } from '../../utils/response';
 import { logError } from '../../utils/logger';
 import { listRelationLinks } from '../../services/relations/relationLinks';
 import { summarizeRelationCircles } from '../../services/relations/circlesSummary';
+import { parseTokenSet } from '../../utils/sparse-fieldset';
 import { sendWithETag } from '../../utils/etag';
 import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { bringServiceEnabled } from '../../services/bring/bringPush';
 import { bloodLocationEnabledFor } from '../../services/bloodLocation/bloodLocationFlag';
-import { errorResponses, relationLimiter, relationLinkSchema } from './shared';
+import { withRelationIdentities } from '../../services/relations/relationIdentities';
+import { errorResponses, relationLimiter, relationListLinkSchema } from './shared';
 
 const configView = (viewerId: string) => ({
   levels: RELATION_LEVELS.map((level) => ({
@@ -30,6 +32,8 @@ const configView = (viewerId: string) => ({
   // La position du Sang est-elle ouverte à CE compte (#13937 : drapeau ET liste blanche) ? Faux ⇒ aucun écran.
   services: { bring: bringServiceEnabled(), bloodLocation: bloodLocationEnabledFor(viewerId) },
 });
+
+const EXPANDABLE = ['identity'] as const;
 
 const countSchema = { type: 'integer', minimum: 0 } as const;
 
@@ -88,15 +92,19 @@ export function registerRelationReads(fastify: FastifyInstance): void {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, reads.middleware()],
     schema: {
-      description: 'My circles: every link of at least Acquaintance, with the effective level, what I grant, the progress and the eligibility.',
+      description: 'My circles: every link of at least Acquaintance, with the effective level, what I grant, the progress and the eligibility. `?expand=identity` adds, to each link, the public identity (username, displayName, avatar, avatarRing) — never presence.',
       tags: ['relations'],
       summary: 'My circles',
-      response: { 200: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'array', items: relationLinkSchema } } }, ...errorResponses },
+      querystring: { type: 'object', properties: { expand: { type: 'string', maxLength: 64 } } },
+      response: { 200: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'array', items: relationListLinkSchema } } }, ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
-  }, async (request: FastifyRequest, reply: FastifyReply) => {
+  }, async (request: FastifyRequest<{ Querystring: { expand?: string } }>, reply: FastifyReply) => {
     try {
-      return sendSuccess(reply, await listRelationLinks(fastify.prisma, { viewerId: request.user!.userId, now: new Date() }));
+      const links = await listRelationLinks(fastify.prisma, { viewerId: request.user!.userId, now: new Date() });
+      const served = parseTokenSet(request.query.expand, EXPANDABLE).has('identity') ? await withRelationIdentities(fastify.prisma, links) : links;
+      if (sendWithETag(request, reply, served)) return reply;
+      return sendSuccess(reply, served);
     } catch (error) {
       logError(fastify.log, 'List relations error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

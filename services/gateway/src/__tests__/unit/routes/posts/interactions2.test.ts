@@ -138,7 +138,7 @@ function makePrisma() {
       create: jest.fn<any>().mockResolvedValue({}),
       createMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
-    user: noBlockUserDelegate(), // Blocage : #14242 au partage, #20717 à la consommation — aucun ici.
+    user: noBlockUserDelegate(), userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) }, userPreference: { findMany: jest.fn<any>().mockResolvedValue([]) }, // Blocage : #14242/#20717 — aucun ; préférences de trace (#25120) : défaut.
     post: {
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),

@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
+import { useAvatarCircle } from '@/lib/relations/avatar-circle';
 import { usePresenceOfUser } from '@/lib/view/use-presence';
 
 import { Avatar } from './avatar';
@@ -23,12 +24,18 @@ import { Avatar } from './avatar';
  * hôtes passent la personne, jamais le dessin. Un `ring` déjà résolu par
  * l'hôte prime. Sans contour, l'avatar d'avant, à l'octet.
  *
+ * **SON CERCLE** (spec 2026-12-06 § 3) — le niveau servi de mon lien avec la
+ * personne, lu dans le cache de « Mes cercles » : la pastille en bas à gauche.
+ * Un `circle` déjà posé par l'hôte prime.
+ *
  * Un RELAIS au sens de `check-avatar-src` : il répand ce que l'hôte lui donne,
- * la photo comprise, et ne choisit que la présence et le contour.
+ * la photo comprise, et ne choisit que la présence, le contour et le cercle.
  */
 export function PeerAvatar({ presenceKey, ...props }: ComponentProps<typeof RingedAvatar> & { readonly presenceKey: string | undefined }) {
   const presence = usePresenceOfUser(presenceKey);
-  return <RingedAvatar {...props} presence={presence} />;
+  const circle = useAvatarCircle(presenceKey);
+  const shown = props.circle ?? circle;
+  return <RingedAvatar {...props} presence={presence} {...(shown === undefined ? {} : { circle: shown })} />;
 }
 
 /**

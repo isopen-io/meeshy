@@ -20,6 +20,9 @@ public struct DocumentViewerView: View {
     /// destinataire. Défaut `false` — comportement historique inchangé pour
     /// les appelants qui ne connaissent pas encore la propriété (aperçus).
     public var isMe: Bool = false
+    /// La porte de l'ouverture, posée par l'hôte : elle reçoit l'ouverture et la lance quand elle veut (après le
+    /// rebond de la carte, #25231). `nil` : la carte s'ouvre aussitôt.
+    public var openGate: ((@escaping () -> Void) -> Void)? = nil
 
     // Leaf view rendered per-bubble — do not @ObservedObject the ThemeManager
     // singleton (Zero Unnecessary Re-render). Dark/light comes reactively
@@ -36,16 +39,18 @@ public struct DocumentViewerView: View {
 
     public init(attachment: MeeshyMessageAttachment, context: MediaPlayerContext,
                 accentColor: String = MeeshyColors.brandPrimaryHex, onDelete: (() -> Void)? = nil,
-                onSaveRequested: (() -> Void)? = nil, isMe: Bool = false) {
+                onSaveRequested: (() -> Void)? = nil, isMe: Bool = false,
+                openGate: ((@escaping () -> Void) -> Void)? = nil) {
         self.attachment = attachment; self.context = context
         self.accentColor = accentColor; self.onDelete = onDelete
         self.onSaveRequested = onSaveRequested
         self.isMe = isMe
+        self.openGate = openGate
     }
 
     // MARK: - Body
     public var body: some View {
-        Button { showFullViewer = true; HapticFeedback.light() } label: {
+        Button(action: open) {
             if context == .composerAttachment {
                 compactCard
             } else {
@@ -64,6 +69,11 @@ public struct DocumentViewerView: View {
             .contentExitGate(exitGate)
             .captureShield(isCaptureShielded)
         }
+    }
+
+    private func open() {
+        guard let openGate else { return showFullViewer = true }
+        openGate { showFullViewer = true }
     }
 
     // MARK: - Compact Card (composer attachment)
@@ -86,7 +96,7 @@ public struct DocumentViewerView: View {
             }
             .overlay(alignment: .topTrailing) {
                 if let onDelete = onDelete {
-                    Button { onDelete(); HapticFeedback.light() } label: {
+                    Button { onDelete() } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: MeeshyIconSize.sm))
                             .foregroundStyle(MeeshyColors.error)
@@ -162,7 +172,7 @@ public struct DocumentViewerView: View {
                 .foregroundColor(isDark ? .white.opacity(0.25) : .black.opacity(0.18))
 
             if context.showsDeleteButton, let onDelete = onDelete {
-                Button { onDelete(); HapticFeedback.light() } label: {
+                Button { onDelete() } label: {
                     Image(systemName: "xmark.circle.fill")
                         .meeshyScaledFont(MeeshyIconSize.sm)
                         .foregroundStyle(MeeshyColors.error)
@@ -291,7 +301,6 @@ public struct DocumentFullSheet: View {
         guard exitGate.mayLeave(attachment.id), !attachment.fileUrl.isEmpty,
               let resolved = MeeshyConfig.resolveMediaURL(attachment.fileUrl) else { return }
         saveState = .saving
-        HapticFeedback.light()
         Task {
             do {
                 let (tempURL, _) = try await URLSession.shared.download(from: resolved)

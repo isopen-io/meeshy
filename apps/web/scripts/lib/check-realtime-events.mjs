@@ -47,6 +47,7 @@ import { conversationPreviewString } from '@meeshy/shared/utils/conversation-pre
 import { contrastOf } from './contrast.mjs';
 import { INSTANT } from './instant.mjs';
 import { pausedChronology } from './paused-chronology.mjs';
+import { chronologyUntil, closeReadingModeChoices, openReadingModeChoices, readingModeChoice } from './reading-mode-choice.mjs';
 
 const textOf = (page, id) => page.locator(`[data-message="${id}"] p`).first().innerText();
 const langOf = (page, id) => page.locator(`[data-message="${id}"] p`).first().getAttribute('lang');
@@ -163,6 +164,15 @@ const MONOTONE_FACT_BUDGET_MS = 5_000;
  * suivant de la chronologie.
  */
 const MODE_SWITCH_FACT_BUDGET_MS = 250;
+
+/**
+ * LE PLAFOND D'UN PAS DE FEUILLE (#24154) — ouvrir les détails, puis « Fond et
+ * couleur », puis les refermer : un rendu et un `showModal`, des micro-tâches
+ * comme une bascule. Même nature que `MODE_SWITCH_FACT_BUDGET_MS`, un PLAFOND
+ * anti-blocage relatif, jamais une attente : un pas qui le consommerait en
+ * entier lirait encore le roster d'avant le `typing:start` de 10 500 ms.
+ */
+const SHEET_FACT_BUDGET_MS = 250;
 
 /**
  * LE PREMIER FAIT DE LA CHRONOLOGIE, en millisecondes SIMULÉES depuis
@@ -454,13 +464,25 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
    * n'est qu'un PLAFOND anti-blocage RELATIF (revue-correction #7054,
    * défaut majeur 3 — voir le doc-comment de la constante : une borne
    * ABSOLUE partagée entre les quatre appels laissait le budget de la
-   * dernière être ce que les premières avaient laissé) : le rendu d'un clic
-   * de menu est une micro-tâche, `factBefore` y consomme donc 0 pas en
-   * pratique.
+   * dernière être ce que les premières avaient laissé) : le rendu d'un choix
+   * est une micro-tâche, `factBefore` y consomme donc 0 pas en pratique.
+   *
+   * LE MODE SE CHOISIT AVEC LE FOND (#24154) : la puce a quitté l'en-tête. Les
+   * quatre bascules se font dans « Fond et couleur », ouverte UNE fois depuis
+   * les détails du fil et refermée après — le fil derrière la feuille change
+   * à chaque choix, c'est ce que la feuille promet, et c'est sa cellule de
+   * frappe qu'on lit. Ouvrir et refermer les feuilles avancent la MÊME
+   * chronologie (`chronologyUntil`), jamais le temps mural.
    */
+  const sheetUntil = chronologyUntil(page, chrono, SHEET_FACT_BUDGET_MS);
+  const choices = await openReadingModeChoices(page, { until: sheetUntil });
+  expect(choices !== null, `${label} « Fond et couleur » offre le choix du mode depuis les détails du fil (#24154)`);
+  if (choices === null) {
+    await context.close();
+    return;
+  }
   // Ce contexte est `en-US` par construction (prémisse ci-dessus) : depuis #10645 l'interface y parle anglais.
-  const modeChip = page.getByRole('button', { name: /Mode de lecture|Reading mode/ });
-  const menuItem = (name) => page.getByRole('menuitemradio', { name });
+  const choose = (name) => readingModeChoice(page, name).click();
   /**
    * `.rounded-chip` N'EST PAS LE BON SIGNAL — `Avatar` l'emploie DÉJÀ pour la
    * forme de son insigne d'initiales, DANS LES DEUX TENUES (même défaut que
@@ -471,24 +493,21 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
   const hasCapsule = () =>
     page.evaluate(() => document.querySelector('main [data-typing-cell] .text-time') !== null);
 
-  await modeChip.click();
-  await menuItem(/^Focal/).click();
+  await choose(/^Focal/);
   const focalFlat = await chrono.factBefore(chrono.now() + MODE_SWITCH_FACT_BUDGET_MS, async () => (await hasCapsule()) === false);
   expect(focalFlat, `${label} mode Focal (défaut D-7) : la cellule n'a AUCUNE capsule (pastille + points seuls)`);
 
-  await modeChip.click();
-  await menuItem(/^Script/).click();
+  await choose(/^Script/);
   const scriptFlat = await chrono.factBefore(chrono.now() + MODE_SWITCH_FACT_BUDGET_MS, async () => (await hasCapsule()) === false);
   expect(scriptFlat, `${label} mode Script : la cellule n'a AUCUNE capsule, même tenue que Focal`);
 
-  await modeChip.click();
-  await menuItem(/^(Bulles|Bubbles)/).click();
+  await choose(/^(Bulles|Bubbles)/);
   const bubblesCapsule = await chrono.factBefore(chrono.now() + MODE_SWITCH_FACT_BUDGET_MS, async () => (await hasCapsule()) === true);
   expect(bubblesCapsule, `${label} mode Bulles : la capsule à libellé reste la tenue du mode bulles`);
 
-  await modeChip.click();
-  await menuItem(/^Focal/).click();
+  await choose(/^Focal/);
   await chrono.factBefore(chrono.now() + MODE_SWITCH_FACT_BUDGET_MS, async () => (await hasCapsule()) === false);
+  expect(await closeReadingModeChoices(page, { until: sheetUntil }), `${label} les feuilles du choix se referment, le fil reprend la main`);
 
   await chrono.advanceTo(origin + 13300); // T+13,3 s — Fatou s'arrête à 13 000 ms.
   await chrono.factBefore(origin + 14000, async () => (await typingCellText(page)) === 'Kwame Mensah is typing');

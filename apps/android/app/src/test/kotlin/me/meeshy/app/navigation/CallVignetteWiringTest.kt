@@ -7,7 +7,8 @@ import org.junit.Test
 
 /**
  * #19701 — l'appel réduit a UNE forme flottante, la vignette, et deux pas : la capsule puis la vignette. La vignette se
- * monte APRÈS la navigation et les bannières (donc au-dessus de ce qui se voit) et ne porte aucun bouton (#19696).
+ * monte APRÈS la navigation et les bannières (donc au-dessus de ce qui se voit) et ne porte aucun bouton d'appel (#19696),
+ * ni texte (#24128).
  */
 class CallVignetteWiringTest {
     private fun source(path: String): String = File(path).readText()
@@ -29,11 +30,51 @@ class CallVignetteWiringTest {
     }
 
     @Test
-    fun `the vignette carries no control, only the person and name with duration`() {
+    fun `the vignette carries no call control and no text, only images and icons (#24128)`() {
         listOf("onToggleMute", "onToggleSpeaker", "onHangUp", "IconButton").forEach {
             assertWithMessage("aucun bouton : $it").that(vignette).doesNotContain(it)
         }
-        assertThat(vignette).contains("CallReducedCaption.caption(title, pillStatusLine(state))")
+        assertWithMessage("ni nom ni durée écrits").that(vignette).doesNotContain("pillStatusLine(")
+        assertWithMessage("ni nom ni durée écrits").that(vignette).doesNotContain("CallReducedCaption.caption(")
+        assertThat(vignette).contains("CallReducedFrame.resolve(")
         assertThat(vignette).contains("CallVignetteGlide.landing(")
+    }
+
+    @Test
+    fun `the vignette host hands over my camera and the stop of my share, the pill's own (#24128)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(host).contains("selfVideo = localTrack?.let")
+        assertThat(host).contains("isSharingScreen = share.phase == CallScreenSharePhase.Sharing")
+        assertThat(host).contains("onStopScreenShare = screenShare::stop")
+        assertThat(vignette).contains("R.string.call_reduced_stop_share")
+        assertThat(vignette).contains("R.string.call_reduced_sharing_a11y")
+    }
+
+    @Test
+    fun `the vignette is resizable by pinch and by a TalkBack action (#24472)`() {
+        val gestures = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteGestures.kt")
+        val sizeUi = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteSizeUi.kt")
+        assertThat(gestures).contains("calculateZoom()")
+        assertThat(vignette).contains("CallVignetteSize.nextTier(")
+        assertThat(vignette).contains("customActions = sizeActions")
+        assertThat(sizeUi).contains("CustomAccessibilityAction(")
+        assertThat(vignette).doesNotContain("VIGNETTE_WIDTH")
+    }
+
+    @Test
+    fun `the pinch is never restarted by the size it changes (#24472)`() {
+        assertWithMessage("le détecteur ne se relance pas à chaque taille interpolée").that(vignette).contains(".pointerInput(Unit)")
+        assertThat(vignette).doesNotContain("pointerInput(bounds")
+    }
+
+    @Test
+    fun `the chosen size holds for the whole call, across a reopen (#24472)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(app).contains("callVignetteTier by rememberSaveable { mutableStateOf(CallVignetteTier.SMALL) }")
+        assertThat(app).contains("MinimizedCallVignette(callViewModel, navController, callVignetteTier, onTierChange = { callVignetteTier = it })")
+        assertThat(host).contains("sizeTier = sizeTier")
+        assertThat(host).contains("onSizeTierChange = onTierChange")
+        assertWithMessage("la taille ne vit pas dans la vignette, qui quitte la composition à la réouverture")
+            .that(vignette).doesNotContain("var tierIndex")
     }
 }

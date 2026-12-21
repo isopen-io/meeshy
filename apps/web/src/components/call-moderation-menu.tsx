@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -129,7 +130,7 @@ export function CallModerationMenu({
           setPlacement(menuPlacement(trigger(), align));
           setOpen((value) => !value);
         }}
-        className={`${prominent ? 'glass-call-prominent' : 'glass-call'} grid size-11 shrink-0 place-items-center rounded-full text-on-media transition-transform active:scale-95 motion-reduce:transition-none`}
+        className={`${prominent ? 'glass-call-prominent' : 'glass-call'} grid size-11 shrink-0 place-items-center rounded-full text-on-media call-button-press`}
         data-call-moderate={member.userId}
       >
         {glyphs.more}

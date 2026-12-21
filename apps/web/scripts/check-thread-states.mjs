@@ -3,7 +3,7 @@
  * VÉRIFIE LES ÉTATS DU FIL — ceux qu'on oublie parce qu'ils ne sont pas le cas
  * nominal, et qui sont pourtant le cas NOMINAL du réseau visé.
  *
- * LES ÉTATS 1-4 (vide, coupure, échec d'envoi, reprise honnête) SONT DANS
+ * LES ÉTATS 1-4 (vide, coupure, envoi en attente, retour du réseau) SONT DANS
  * `lib/check-offline-states.mjs` ET LE § 5 (la protection) DANS
  * `lib/check-protection-states.mjs` DEPUIS #7054 (l'hôte était hors du budget
  * de 1000-1200 lignes, § Code Style du `CLAUDE.md` — extrait AVANT
@@ -37,6 +37,7 @@ import {
   checkProtectionStates,
 } from './lib/check-protection-states.mjs';
 import { reportFailures } from './lib/ci-annotation.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = join(fileURLToPath(new URL('..', import.meta.url)), 'dist');
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -76,7 +77,7 @@ const setScheme = (context, scheme) =>
 /** La barre AA (#5625) — la MÊME que `check-reading-mode.mjs`. */
 const AA_THRESHOLD = 4.5;
 
-// 1-4 — vide, coupure, échec d'envoi, reprise honnête : `lib/check-offline-
+// 1-4 — vide, coupure, envoi en attente, retour du réseau : `lib/check-offline-
 // states.mjs` (l'hôte était hors budget : on extrait AVANT d'ajouter, § Code
 // Style du CLAUDE.md — #7054, qui y a aussi remplacé chaque délai fixe par
 // une attente de fait, `await-fact.mjs`).
@@ -836,6 +837,7 @@ await checkLocationCard({ browser, BASE, expect });
   expect(inertOpen.length === 0, `0 contrôle du composeur sans gestionnaire, tiroir OUVERT (${inertOpen.join(', ')})`);
 
   // Les tuiles portent une cible d'au moins 44 px (dimension 5).
+  await auRepos(composerPage);
   const smallTargets = await composerPage.evaluate(() => {
     const panel = document.querySelector('[data-composer-panel]');
     if (panel === null) return ['aucun panneau'];
@@ -937,4 +939,4 @@ if (failures.length > 0) {
   console.error('');
   process.exit(1);
 }
-console.log('\n  Les états du fil tiennent : vide dessiné, coupure annoncée sans bloquer, échec attaché à sa bulle et reprise honnête,\n  et la protection (flou, vue unique, éphémère, supprimé) ne fuit jamais sur les deux peaux —\n  et une image s’affiche, un vocal se joue dans la langue du lecteur, un seul à la fois.\n');
+console.log('\n  Les états du fil tiennent : vide dessiné, coupure annoncée sans bloquer, envoi hors ligne en attente (sans faux échec) puis parti seul,\n  et la protection (flou, vue unique, éphémère, supprimé) ne fuit jamais sur les deux peaux —\n  et une image s’affiche, un vocal se joue dans la langue du lecteur, un seul à la fois.\n');

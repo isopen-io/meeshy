@@ -132,9 +132,7 @@ extension MessageCardExportSheet {
     /// L'échelle d'une partie, multipliée — bornée par la carte et aimantée par
     /// `MessageCardScales` ; la partie devient la partie désignée, et son onglet s'ouvre.
     func rescale(_ part: MessageCardPartID, by factor: Double) {
-        let before = format.disposition.scales[part]
         format.disposition.scales[part] = format.disposition.scales.pinched(part, by: factor, limit: scaleLimit(of: part))
-        if format.disposition.scales[part] != before { HapticFeedback.light() }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
             touched = true
             focus = part
@@ -306,7 +304,6 @@ struct MessageCardCompositionBar: View {
 
     private func chip(_ title: String, systemImage: String?, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -356,7 +353,6 @@ struct MessageCardHeadMediaPicker: View {
                 ForEach(Array(media.enumerated()), id: \.element.media.id) { index, item in
                     let isSelected = item.media.id == selected
                     Button {
-                        HapticFeedback.light()
                         choose(item.media.id)
                     } label: {
                         tile(item)

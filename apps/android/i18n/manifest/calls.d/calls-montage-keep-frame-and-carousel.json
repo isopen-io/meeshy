@@ -38,7 +38,7 @@
           "catalog": "app",
           "iosKey": "call.mode.quit.montage.hint",
           "androidName": "call_mode_quit_montage_hint",
-          "status": "adopted"
+          "status": "disabled"
         },
         {
           "catalog": "app",

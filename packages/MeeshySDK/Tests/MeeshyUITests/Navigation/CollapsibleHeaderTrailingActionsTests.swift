@@ -5,13 +5,15 @@ import XCTest
 /// (map) des feed sortent du viewport… il faut les décaler vers la gauche pour
 /// être totalement visibles ».
 ///
-/// Les DEUX écrans concernés sont exactement les deux qui posent un
-/// `titleAccessory` (la trail de story compacte). Ce n'est pas une
-/// coïncidence : la fente du titre réclame `maxWidth: .infinity` AVEC une
-/// priorité de layout, donc elle était servie AVANT les boutons, qui
-/// débordaient de la barre par la droite. Les actions sont du chrome de
-/// taille fixe — c'est à elles d'être servies en premier, et à la trail,
-/// élastique, de prendre ce qui reste.
+/// Les DEUX écrans concernés étaient exactement les deux qui posaient la bande
+/// de stories dans la fente du titre. Ce n'était pas une coïncidence : cette
+/// fente réclamait `maxWidth: .infinity` AVEC une priorité de layout, donc
+/// elle était servie AVANT les boutons, qui débordaient de la barre par la
+/// droite. Les actions sont du chrome de taille fixe — c'est à elles d'être
+/// servies en premier.
+///
+/// La fente est partie depuis (#24573 : la bande a sa rangée sous la barre),
+/// mais la règle tient pour le titre lui-même, qui reste élastique.
 final class CollapsibleHeaderTrailingActionsTests: XCTestCase {
 
     private func headerSource() throws -> String {

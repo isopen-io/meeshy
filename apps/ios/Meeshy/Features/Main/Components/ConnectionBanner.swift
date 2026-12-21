@@ -20,8 +20,12 @@ import MeeshyUI
 ///   5. Each pending outbox item — one entry per item, label = the concrete
 ///      French operation (`Envoi d'audio`, `Envoi d'image`, …), carries
 ///      `source` so taps route to the conversation / post / story.
-///   6. Chaque conversation NON ouverte où quelqu'un écrit — `@pseudo` +
-///      points animés, tap pour l'ouvrir.
+///   6. Les annonces passagères (#25336) : proches (batterie, appel en cours,
+///      téléphone injoignable…), acte du Jeu ; une alerte de sécurité passe en
+///      tête de rotation (`SyncPillFilter`).
+///   7. Chaque conversation NON ouverte où quelqu'un écrit — `@pseudo` +
+///      points animés, tap pour l'ouvrir — selon la destination réglée
+///      (Inbox par défaut, groupes et communautés sur option).
 ///
 /// The pill collapses to `EmptyView` automatically when every signal
 /// clears — there is no 3-cycle auto-hide; the rotation runs as long as
@@ -34,26 +38,16 @@ struct ConnectionBanner: View {
     /// la même question, que la règle `SyncPillVisibility` vient justement de
     /// rassembler.
     @ObservedObject private var inAppNotices: NotificationToastManager
-    /// Les annonces de batterie des proches (#14147) : des ÉVÉNEMENTS qui passent dans la rotation puis
-    /// s'éteignent d'eux-mêmes (`BatteryAnnouncementFeed.lifetime`) ; un nouvel événement les ramène.
-    @ObservedObject private var batteryAnnouncements: BatteryAnnouncementFeed
-    /// Le téléphone injoignable d'un proche (#18737) : même nature, même rotation, même extinction.
-    @ObservedObject private var phoneAnnouncements: PhoneReachabilityAnnouncementFeed
-    /// L'alerte d'inactivité d'un Sang et son retour (#18738) : même nature, même rotation, même extinction.
-    @ObservedObject private var inactivityAnnouncements: InactivityAnnouncementFeed
-    /// « En appel » d'un Sang et sa fin (#18753) : même nature, même rotation, même extinction.
-    @ObservedObject private var phoneCallAnnouncements: PhoneCallAnnouncementFeed
-    /// Le fuseau d'un Ami qui change (#18739) : même nature, même rotation, même extinction.
-    @ObservedObject private var localTimeAnnouncements: LocalTimeAnnouncementFeed
-    /// Le réveil d'un Proche qui me partage son sommeil (#18740) : même nature, même rotation, même extinction.
-    @ObservedObject private var sleepAnnouncements: SleepAnnouncementFeed
-    /// La chute détectée d'un Sang et son retour (#18748) : même nature, même rotation, même extinction.
-    @ObservedObject private var fallAnnouncements: FallAnnouncementFeed
-    /// « Awa ne se sent pas bien » (#18749) : même nature, même rotation, même extinction ; rien pour « Ça va mieux ».
-    @ObservedObject private var unwellAnnouncements: UnwellAnnouncementFeed
-    @ObservedObject private var callAvailabilityAnnouncements: CallAvailabilityAnnouncementFeed
     @StateObject private var statusVM = ConnectionStatusViewModel()
     @StateObject private var syncPillVM = SyncPillViewModel()
+    /// Les annonces passagères (proches, alertes, acte du Jeu) — #25336.
+    @ObservedObject private var announcements: SyncPillAnnouncements
+    /// Ce que l'utilisateur a choisi de voir (#25336).
+    @ObservedObject private var pillPreferences: SyncPillPreferencesStore
+    /// La destination d'une conversation où quelqu'un écrit (Inbox, groupe,
+    /// communauté), lue À LA DEMANDE dans la liste : une recherche, jamais un
+    /// abonnement — la bannière ne se ré-évalue pas pour le churn de la liste.
+    private let typingDestination: (String) -> SyncPillTypingDestination
     /// Source des frappes hors conversation. Injectée EXPLICITEMENT par
     /// l'appelant (point de montage unique par plateforme), JAMAIS via
     /// `@EnvironmentObject` : un `.overlay` posé sur la même chaîne de
@@ -158,26 +152,17 @@ struct ConnectionBanner: View {
         onItemTap: ((OutboxUIItem.Source) -> Bool)? = nil,
         activeConversationId: (() -> String?)? = nil,
         inAppNotices: NotificationToastManager = .shared,
-        batteryAnnouncements: BatteryAnnouncementFeed = .shared,
-        phoneAnnouncements: PhoneReachabilityAnnouncementFeed = .shared,
-        inactivityAnnouncements: InactivityAnnouncementFeed = .shared,
-        phoneCallAnnouncements: PhoneCallAnnouncementFeed = .shared,
-        localTimeAnnouncements: LocalTimeAnnouncementFeed = .shared,
-        sleepAnnouncements: SleepAnnouncementFeed = .shared,
-        fallAnnouncements: FallAnnouncementFeed = .shared,
-        unwellAnnouncements: UnwellAnnouncementFeed = .shared,
-        callAvailabilityAnnouncements: CallAvailabilityAnnouncementFeed = .shared
+        announcements: SyncPillAnnouncements = .shared,
+        pillPreferences: SyncPillPreferencesStore = .shared
     ) {
         self.inAppNotices = inAppNotices
-        self.batteryAnnouncements = batteryAnnouncements
-        self.phoneAnnouncements = phoneAnnouncements
-        self.inactivityAnnouncements = inactivityAnnouncements
-        self.phoneCallAnnouncements = phoneCallAnnouncements
-        self.localTimeAnnouncements = localTimeAnnouncements
-        self.sleepAnnouncements = sleepAnnouncements
-        self.fallAnnouncements = fallAnnouncements
-        self.unwellAnnouncements = unwellAnnouncements
-        self.callAvailabilityAnnouncements = callAvailabilityAnnouncements
+        self.announcements = announcements
+        self.pillPreferences = pillPreferences
+        self.typingDestination = { [weak conversationListViewModel] conversationId in
+            SyncPillTypingDestination.of(
+                conversationListViewModel?.conversations.first { $0.id == conversationId }?.type
+            )
+        }
         self.isStoryViewerPresenting = isStoryViewerPresenting
         self.onItemTap = onItemTap
         self.activeConversationId = activeConversationId
@@ -203,9 +188,20 @@ struct ConnectionBanner: View {
         syncPillVM.state.items
     }
 
+    /// Ce que la pastille montre : toutes les familles, triées par les
+    /// réglages de l'utilisateur, les alertes en tête (#25336).
+    private var entries: [SyncPillEntry] {
+        let typingIds = typingSource.typingUsers.keys
+        return SyncPillFilter.visible(
+            allEntries,
+            preferences: pillPreferences.preferences,
+            typingDestinations: Dictionary(uniqueKeysWithValues: typingIds.map { ($0, typingDestination($0)) })
+        )
+    }
+
     /// Compose the unified rotation list. Empty when there is nothing to
     /// surface — the pill collapses to `EmptyView` automatically.
-    private var entries: [SyncPillEntry] {
+    private var allEntries: [SyncPillEntry] {
         var result: [SyncPillEntry] = []
 
         if isOffline {
@@ -268,15 +264,7 @@ struct ConnectionBanner: View {
             ))
         }
 
-        result.append(contentsOf: fallAnnouncements.entries)
-        result.append(contentsOf: unwellAnnouncements.entries)
-        result.append(contentsOf: callAvailabilityAnnouncements.entries)
-        result.append(contentsOf: batteryAnnouncements.entries)
-        result.append(contentsOf: phoneAnnouncements.entries)
-        result.append(contentsOf: inactivityAnnouncements.entries)
-        result.append(contentsOf: phoneCallAnnouncements.entries)
-        result.append(contentsOf: localTimeAnnouncements.entries)
-        result.append(contentsOf: sleepAnnouncements.entries)
+        result.append(contentsOf: announcements.current.map { $0.entry })
 
         result.append(contentsOf: Self.typingEntries(
             typingUsers: typingSource.typingUsers,
@@ -326,7 +314,8 @@ struct ConnectionBanner: View {
             SyncPill(entries: entries,
                      onTap: onItemTap,
                      onRetry: { StuckPublicationRetry.retry(outboxId: $0) },
-                     onCancelPublication: { PendingPublicationCancel.start($0) })
+                     onCancelPublication: { PendingPublicationCancel.start($0) },
+                     onOpenAnnouncement: { announcements.open(id: $0) })
                 .adaptiveOnChange(of: statusVM.status) { oldValue, newValue in
                     handleStatusTransition(from: oldValue, to: newValue)
                 }

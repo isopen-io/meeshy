@@ -9,6 +9,7 @@ import { NO_LIVE_FRAME } from '@/lib/calls/call-live-frame-store';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import CallScreenShareBanner from './call-share-banner';
@@ -71,11 +72,11 @@ const mount = (sharing: boolean, hidden = false) => {
 };
 
 describe('le bandeau de partage', () => {
-  test('un verre teinté de rouge : l’icône d’écran, « Vous partagez votre écran », et Arrêter en bouton de 44 px au moins', () => {
+  test('un verre teinté de rouge : l’icône d’écran, « Écran partagé », et Arrêter en bouton de 44 px au moins', () => {
     const view = mount(true);
     const banner = view.find('[data-call-screen-share-banner] [role="status"]');
     expect(banner?.className.split(' ')).toContain('glass-call-danger');
-    expect(banner?.textContent).toBe('Vous partagez votre écranArrêter');
+    expect(banner?.textContent).toBe('Écran partagéArrêter');
     expect(banner?.querySelector('svg')).not.toBeNull();
     const stop = view.find('[data-call-screen-share-stop]');
     expect(stop?.getAttribute('aria-label')).toBe('Arrêter le partage d’écran');
@@ -83,13 +84,18 @@ describe('le bandeau de partage', () => {
     view.done();
   });
 
-  test('Arrêter arrête le partage', () => {
+  test('Arrêter arrête le partage, s’enfonce sur le ressort de la pilule et vibre franchement', () => {
     const original = callActions.toggleScreen;
     const taps: number[] = [];
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
     callActions.toggleScreen = () => void taps.push(1);
     const view = mount(true);
+    expect(view.find('[data-call-screen-share-stop]')?.className.split(' ')).toContain('call-button-press');
     act(() => view.find('[data-call-screen-share-stop]')?.click());
     expect(taps).toHaveLength(1);
+    expect(cues).toEqual(['medium']);
+    installHapticsDriver(null);
     view.done();
     callActions.toggleScreen = original;
   });
@@ -283,7 +289,7 @@ describe('la capsule de capture et la case de la carte d’accord', () => {
     expect(view.host.querySelector('[data-call-capture-slot]')).toBeNull();
     await view.render(true);
     const slot = view.host.querySelector('[data-call-capture-slot]');
-    expect(slot?.textContent).toContain('Karim capture l’écran de l’appel');
+    expect(slot?.textContent).toContain('Karim enregistre l’écran');
     expect(motion.played.find((move) => move.element === slot)?.frames).toEqual([
       { opacity: 0, transform: 'translateY(-100%)' },
       { opacity: 1, transform: 'translateY(0)' },

@@ -17,6 +17,7 @@ import {
   type MeeshyGlassButtonSize,
 } from './meeshy-glass-button-recipe';
 import { meeshyGlassRecipe, useMeeshyGlassHost, type MeeshyGlassTint, type MeeshyGlassTone } from './meeshy-glass-tone';
+import { MeeshyProgressRing } from './meeshy-progress-ring';
 
 export {
   MEESHY_GLASS_BUTTON_KINDS,
@@ -194,6 +195,7 @@ export function MeeshyGlassButton({
   };
 
   const activate = (): void => {
+    if (busy) return;
     if (longFired.current) {
       longFired.current = false;
       return;
@@ -278,7 +280,7 @@ export function MeeshyGlassButton({
       glyphTint={glyphTint}
       enabled={enabled}
       pressed={false}
-      glyph={glyph}
+      glyph={busy ? <MeeshyProgressRing progress={null} label={null} diameter={Math.round(size * 0.42)} tint={{ solid: 'currentColor' }} /> : glyph}
       badge={badge}
       className={className}
       attributes={attributes}

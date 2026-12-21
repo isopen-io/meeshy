@@ -171,7 +171,6 @@ struct SupportView: View {
 
     private func supportButton(icon: String, title: String, color: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.md) {

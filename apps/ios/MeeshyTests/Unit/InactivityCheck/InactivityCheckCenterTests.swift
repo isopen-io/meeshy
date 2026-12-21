@@ -13,17 +13,17 @@ final class InactivityCheckCenterTests: XCTestCase {
     private struct Rig {
         let sut: InactivityCheckCenter
         let store: InactivityAlertStateStore
-        let feed: InactivityAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let service: MockInactivityCheckService
     }
 
     private func makeSUT(viewer: String = "me", names: [String: String] = ["peer": "Jacques"]) -> Rig {
         let clock = since.addingTimeInterval(43_200)
         let store = InactivityAlertStateStore(persistence: MemoryInactivityAlertStatePersistence(), now: { clock })
-        let feed = InactivityAnnouncementFeed(now: { clock })
+        let feed = CloseOneAnnouncerSpy()
         let service = MockInactivityCheckService()
         let sut = InactivityCheckCenter(
-            store: store, feed: feed, service: service,
+            store: store, announcer: feed, service: service,
             viewerId: { viewer },
             displayName: { names[$0] },
             now: { clock },
@@ -52,29 +52,28 @@ final class InactivityCheckCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(alert(announced: false))
         XCTAssertEqual(rig.store.state(for: "peer")?.lastBattery?.level, 9)
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_receiveAlert_withAnnouncement_saysWhoDidNotAnswer_inTheSyncPill() async {
         let rig = makeSUT()
         await rig.sut.receive(alert(announced: true))
-        XCTAssertEqual(rig.feed.current.first?.kind, .alert)
-        XCTAssertEqual(rig.feed.current.first?.label, InactivityCheckWording.pillLabel(kind: .alert, name: "Jacques"))
-        XCTAssertEqual(rig.feed.entries.first?.id, "inactivity.peer")
-        XCTAssertEqual(rig.feed.entries.first?.dotStyle, .error)
+        XCTAssertEqual(rig.feed.toasts.first?.isAlert, true)
+        XCTAssertEqual(rig.feed.toasts.first?.label, InactivityCheckWording.pillLabel(kind: .alert, name: "Jacques"))
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .map)
     }
 
     func test_receiveAlert_unknownName_saysSomeoneClose() async {
         let rig = makeSUT(names: [:])
         await rig.sut.receive(alert(announced: true))
-        XCTAssertEqual(rig.feed.current.first?.label, InactivityCheckWording.pillLabel(kind: .alert, name: nil))
+        XCTAssertEqual(rig.feed.toasts.first?.label, InactivityCheckWording.pillLabel(kind: .alert, name: nil))
     }
 
     func test_myOwnAlert_isNeverShownToMe() async {
         let rig = makeSUT(viewer: "me")
         await rig.sut.receive(alert("me", announced: true))
         XCTAssertNil(rig.store.state(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_receiveCleared_erasesTheState_andSaysThePersonIsFine_onlyWhenServed() async {
@@ -82,26 +81,13 @@ final class InactivityCheckCenterTests: XCTestCase {
         await rig.sut.receive(alert(announced: false))
         await rig.sut.receive(InactivityAlertCleared(userId: "peer"))
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
 
         await rig.sut.receive(InactivityAlertCleared(
             userId: "peer", announcement: InactivityAnnouncement(kind: .responded, inactiveSince: since, at: since)
         ))
-        XCTAssertEqual(rig.feed.current.first?.kind, .responded)
-        XCTAssertEqual(rig.feed.current.first?.label, InactivityCheckWording.pillLabel(kind: .responded, name: "Jacques"))
-        XCTAssertEqual(rig.feed.entries.first?.dotStyle, .success)
-    }
-
-    func test_theSyncPillAnnouncement_goesOutAfterItsLifetime_neverPersists() {
-        var clock = since
-        let feed = InactivityAnnouncementFeed(now: { clock })
-        feed.post(userId: "peer", kind: .alert, label: "Jacques")
-        clock = since.addingTimeInterval(InactivityAnnouncementFeed.lifetime - 1)
-        feed.expireDue()
-        XCTAssertEqual(feed.current.count, 1)
-        clock = since.addingTimeInterval(InactivityAnnouncementFeed.lifetime + 1)
-        feed.expireDue()
-        XCTAssertTrue(feed.current.isEmpty)
+        XCTAssertEqual(rig.feed.toasts.first?.isAlert, false)
+        XCTAssertEqual(rig.feed.toasts.first?.label, InactivityCheckWording.pillLabel(kind: .responded, name: "Jacques"))
     }
 
     func test_catchUp_theSnapshotIsTheTruth_withoutMyOwnState() async {
@@ -148,6 +134,5 @@ final class InactivityCheckCenterTests: XCTestCase {
         await rig.sut.receive(alert(announced: true))
         rig.sut.accountChanged(to: nil)
         XCTAssertTrue(rig.store.states.isEmpty)
-        XCTAssertTrue(rig.feed.current.isEmpty)
     }
 }

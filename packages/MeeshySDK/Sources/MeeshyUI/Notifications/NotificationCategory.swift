@@ -124,7 +124,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
             return [
                 .friendRequest, .contactRequest, .legacyFriendRequest,
                 .friendAccepted, .contactAccepted, .legacyFriendAccepted,
-                .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceUnreachable,
+                .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
                 .inactivityAlert, .bloodProximity, .legacyStatusUpdate
             ]
         case .groups:

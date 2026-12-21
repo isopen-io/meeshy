@@ -37,7 +37,7 @@ final class FallDetectionCenterTests: XCTestCase {
         let sut: FallDetectionCenter
         let store: FallStateStore
         let persistence: MemoryFallStatePersistence
-        let feed: FallAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let service: MockFallDetectionService
         let source: FakeFallSampleSource
         let session: Session
@@ -49,14 +49,14 @@ final class FallDetectionCenterTests: XCTestCase {
         let clock = self.clock
         let persistence = MemoryFallStatePersistence()
         let store = FallStateStore(persistence: persistence, now: { clock }, sleep: { _ in })
-        let feed = FallAnnouncementFeed(now: { clock })
+        let feed = CloseOneAnnouncerSpy()
         let service = MockFallDetectionService()
         let source = FakeFallSampleSource()
         let session = Session(viewer: viewer)
         let connected = PassthroughSubject<Bool, Never>()
         let nameHook = NameHook()
         let sut = FallDetectionCenter(
-            store: store, feed: feed, service: service, source: source,
+            store: store, announcer: feed, service: service, source: source,
             viewerId: { session.viewer },
             displayName: { [nameHook] userId in
                 await nameHook.fire()
@@ -89,15 +89,16 @@ final class FallDetectionCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(detected(announced: true))
         XCTAssertEqual(rig.store.state(for: "peer")?.lastBattery?.level, 41)
-        XCTAssertEqual(rig.feed.current.first?.label, FallDetectionWording.pillLabel(kind: .detected, name: "Awa"))
-        XCTAssertEqual(rig.feed.entries.first?.id, "fall.peer")
+        XCTAssertEqual(rig.feed.toasts.first?.label, FallDetectionWording.pillLabel(kind: .detected, name: "Awa"))
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .map)
+        XCTAssertEqual(rig.feed.toasts.first?.isAlert, true)
     }
 
     func test_receiveDetected_withoutAnnouncement_isSilent() async {
         let rig = makeSUT()
         await rig.sut.receive(detected(announced: false))
         XCTAssertNotNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_thePositionStaysInMemory_andIsNeverWrittenToDisk() async {
@@ -113,7 +114,8 @@ final class FallDetectionCenterTests: XCTestCase {
         await rig.sut.receive(detected(announced: false))
         await rig.sut.receive(FallCleared(userId: "peer", reason: .responded))
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertEqual(rig.feed.current.first?.kind, .responded)
+        XCTAssertEqual(rig.feed.toasts.first?.label, FallDetectionWording.pillLabel(kind: .responded, name: "Awa"))
+        XCTAssertEqual(rig.feed.toasts.first?.isAlert, false)
     }
 
     func test_receiveCleared_expiredOrWithdrawn_removesTheState_silently() async {
@@ -121,7 +123,7 @@ final class FallDetectionCenterTests: XCTestCase {
         await rig.sut.receive(detected(announced: false))
         await rig.sut.receive(FallCleared(userId: "peer", reason: .withdrawn))
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_aPushedClearing_removesTheStateLikeFallCleared() async {
@@ -135,7 +137,7 @@ final class FallDetectionCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(detected("me", announced: true))
         XCTAssertNil(rig.store.state(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_catchUp_theSnapshotIsAuthoritative_withoutMe() async {
@@ -164,7 +166,7 @@ final class FallDetectionCenterTests: XCTestCase {
             rig.sut.accountChanged(to: "other")
         }
         await rig.sut.receive(detected(announced: true))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_accountChange_theFirstAccountOfTheLaunch_stopsNothingBeforeReadingItsConsent() async {

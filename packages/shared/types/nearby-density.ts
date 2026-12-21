@@ -4,7 +4,8 @@
  * Une cellule porte toujours `cellLat`, `cellLng` et un `count` entier : c'est ce qu'un
  * ancien client décode. Au seuil d'effectif et au-dessus, elle porte en plus `byType`.
  * Sous le seuil, `byType` manque et `count` vaut {@link NEARBY_DENSITY_MASKED_COUNT} :
- * une présence, ni un type ni un compte exact. Le seuil se juge sur les types peints.
+ * une présence, ni un type ni un compte exact. Le seuil se juge sur les types peints
+ * ({@link NEARBY_DENSITY_TYPES}) ; `byType` compte en plus les STATUS (#24047).
  */
 
 /**
@@ -18,10 +19,25 @@ export const NEARBY_DENSITY_MIN_CELL_COUNT = 1;
 /** Le `count` d'une cellule sous le seuil : « il y a quelque chose ici », jamais un compte. */
 export const NEARBY_DENSITY_MASKED_COUNT = 1;
 
-/** Les types que la carte peint. Un STATUS compte dans `count`, jamais dans `byType`. */
+/**
+ * Les types qui décident du SEUIL et que la carte de densité peint depuis #21321. Un STATUS
+ * n'en fait pas partie : il ne fait pas franchir le seuil à une cellule.
+ */
 export const NEARBY_DENSITY_TYPES = ['POST', 'REEL', 'STORY'] as const;
 export type NearbyDensityType = (typeof NEARBY_DENSITY_TYPES)[number];
-export type NearbyDensityByType = Readonly<Record<NearbyDensityType, number>>;
+
+/**
+ * Les types que `byType` COMPTE (#24047) : les trois peints, puis STATUS. La clé `STATUS` est
+ * un AJOUT — absente d'une passerelle antérieure, ignorée d'un client antérieur — et elle ne
+ * change ni le seuil ni `count`, qui comptait déjà les STATUS.
+ */
+export const NEARBY_DENSITY_COUNTED_TYPES = [...NEARBY_DENSITY_TYPES, 'STATUS'] as const;
+export type NearbyDensityCountedType = (typeof NEARBY_DENSITY_COUNTED_TYPES)[number];
+
+export type NearbyDensityByType = Readonly<Record<NearbyDensityType, number>> & {
+  /** Absent d'une passerelle antérieure à #24047 : se lit « inconnu », pas zéro. */
+  readonly STATUS?: number;
+};
 
 export type NearbyDensityCell = {
   readonly cellLat: number;
@@ -43,6 +59,7 @@ export const nearbyDensityCellSchema = {
         POST: { type: 'integer' },
         REEL: { type: 'integer' },
         STORY: { type: 'integer' },
+        STATUS: { type: 'integer' },
       },
     },
   },

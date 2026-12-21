@@ -83,6 +83,30 @@ nonisolated enum HeaderFlameVisibility {
     }
 }
 
+// MARK: - Ce que la flamme occupe sous la bande (#25194)
+
+/// **La flamme pend SOUS l'avatar replié, donc sous la bande mesurée** : la bande ne la compte pas, et le panneau
+/// d'ajout, qui monte la zone jusqu'au bas déclaré de l'en-tête, la recouvrait. La flamme publie le bas qu'elle
+/// atteint dans l'espace de la bande (`space`) ; l'en-tête déclare à la barre le plus bas des deux.
+nonisolated enum HeaderFlameHanging {
+    static let space = "conversation.header.band"
+    static let gapUnderAvatar: CGFloat = 4
+
+    /// Le bas atteint par la flamme, sous l'avatar de `gapUnderAvatar` ; 0 sans flamme.
+    static func bottom(avatarBottom: CGFloat, flameHeight: CGFloat?) -> CGFloat {
+        guard let flameHeight else { return 0 }
+        return avatarBottom + gapUnderAvatar + flameHeight
+    }
+}
+
+/// Le bas le plus bas qu'une décoration de l'en-tête atteint dans l'espace de la bande.
+struct HeaderHangingBottomKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 // MARK: - La lueur qui allume la flamme (#9031, #9044)
 
 /// Loi PURE de l'effet, phase `0 → 1` :
@@ -347,8 +371,8 @@ struct HeaderFlameDecoration: ViewModifier {
     @State private var replayCount = 0
     /// La carte de la série, ouverte par le toucher sur la flamme (#17770).
     @State private var isCardOpen = false
-
-    private static let gapUnderAvatar: CGFloat = 4
+    /// La hauteur de mise en page de la flamme, sans les transformations de son apparition (#25194).
+    @State private var flameHeight: CGFloat = 0
 
     init(conversationId: String, seed: ConversationEngagementSnapshot?, headerExpanded: Bool, dismissed: Bool,
          avatarDiameter: CGFloat, onDismiss: @escaping () -> Void, onOpenGame: @escaping () -> Void,
@@ -385,9 +409,17 @@ struct HeaderFlameDecoration: ViewModifier {
                         .overlay(alignment: .top) {
                             flameButton(shown)
                                 .fixedSize()
-                                .padding(.top, Self.gapUnderAvatar)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { flameHeight = $0 }
+                                .padding(.top, HeaderFlameHanging.gapUnderAvatar)
                         }
                         .meeshyPopTransition(scale: 0.4)
+                }
+            }
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: HeaderHangingBottomKey.self, value: HeaderFlameHanging.bottom(
+                        avatarBottom: proxy.frame(in: .named(HeaderFlameHanging.space)).maxY,
+                        flameHeight: shown == nil || flameHeight == 0 ? nil : flameHeight))
                 }
             }
             .meeshyMotion(.rise, value: shown != nil)
@@ -400,7 +432,6 @@ struct HeaderFlameDecoration: ViewModifier {
 
     private func flameButton(_ shown: ConversationEngagementSnapshot) -> some View {
         Button {
-            HapticFeedback.light()
             isCardOpen.toggle()
         } label: {
             HStack(alignment: .center, spacing: 2) {
@@ -703,35 +734,20 @@ final class ConversationActAdvanceWatch: ObservableObject {
     }
 }
 
-/// La pastille « Acte II · 3 sur 5 », posée sous l'en-tête de la conversation : capsule de verre neutre, jamais sur la
-/// zone de saisie ni à la couleur d'accent, insensible au toucher. VoiceOver l'annonce une fois sans voler le focus de
-/// la saisie. Elle ne se rend qu'à l'envoi et à l'avancée : la frappe ne la touche pas. Miroir d'`ActAdvancePill` (web).
+/// L'acte du Rêve qui avance, dit par la PASTILLE DE SYNCHRONISATION (#25336) : « Acte II · 3 sur 5 » y passe en taille
+/// compacte, famille « Acte du Jeu », et se règle muet comme les autres familles. Cette vue n'est plus qu'une ancre
+/// invisible et insensible au toucher : elle tient le guet et son abonnement au signal d'envoi, rien ne s'y peint.
+/// VoiceOver l'annonce une fois, par la pastille, sans voler le focus de la saisie. Miroir d'`ActAdvancePill` (web).
 struct ConversationActAdvancePill: View {
     let conversationId: String
 
     @StateObject private var watch = ConversationActAdvanceWatch()
 
     var body: some View {
-        // Une ancre d'un point : la capsule y pend par le haut sans jamais agrandir l'hôte, et l'abonnement au signal
-        // d'envoi vit même quand rien ne se montre.
         Color.clear
             .frame(width: 1, height: 1)
-            .overlay(alignment: .top) {
-                if let shown = watch.shown {
-                    Text(verbatim: Self.label(for: shown))
-                        .font(.footnote.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .meeshyGlass(in: Capsule())
-                        .fixedSize()
-                        .accessibilityIdentifier("conversation.act.advance")
-                        .meeshyTransition(.opacity.combined(with: .scale(scale: 0.9)))
-                }
-            }
             .allowsHitTesting(false)
-            .meeshyMotion(.rise, value: watch.shown)
+            .accessibilityHidden(true)
             .onReceive(HeaderFlameReplay.sent.receive(on: DispatchQueue.main)) { sentIn in
                 guard sentIn == conversationId else { return }
                 Task { await watch.arm() }
@@ -745,8 +761,13 @@ struct ConversationActAdvancePill: View {
         )
     }
 
+    /// Une seule ligne d'acte à la fois : la suivante remplace la précédente.
+    static func announcement(for advance: GameActAdvance) -> SyncPillAnnouncement {
+        SyncPillAnnouncement(id: "game.actAdvance", category: .game, label: label(for: advance), iconName: "flame.fill")
+    }
+
     static func announce(_ advance: GameActAdvance) {
-        UIAccessibility.post(notification: .announcement, argument: label(for: advance))
+        SyncPillAnnouncements.shared.post(announcement(for: advance), open: nil)
     }
 }
 

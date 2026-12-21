@@ -328,7 +328,6 @@ final class CirclesViewModel: ObservableObject {
         outgoingRaises.removeAll { $0.id == request.id }
         do {
             try await friendService.deleteRequest(requestId: request.id)
-            HapticFeedback.light()
         } catch {
             outgoingRaises = snapshot
             notice = String(localized: "circles.notice.cancelFailed", defaultValue: "Impossible d'annuler la demande", bundle: .main)

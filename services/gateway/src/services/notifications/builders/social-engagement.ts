@@ -25,12 +25,13 @@
  * `.gitignore` documente lui-même le piège et tient une liste d'exceptions ;
  * un nom qui ne le déclenche pas coûte moins qu'une ligne de plus dessus.
  */
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { Notification } from '@meeshy/shared/types/notification';
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
 import { buildOwnerSubtitleWithDetail, targetPreviewBody } from '../notification-preview';
 import { resolvePostMedia } from '../post-media-thumbnail';
 import { loadServedPostExcerpt } from '../served-post-excerpt';
-import { textSynthesis } from '../content-synthesis';
+import { commentContentSynthesis, textSynthesis } from '../content-synthesis';
 import type { NotificationBuilderDependencies } from './dependencies';
 import { relayActivityToEntourage, relayRepostToEntourage } from '../fanout/activity-relay';
 
@@ -145,6 +146,8 @@ export async function createPostCommentNotification(
     postAuthorId: string;
     commentId: string;
     commentPreview: string;
+    /** #23325 — le sticker du commentaire : la bannière dit « Sticker ». */
+    commentSticker?: MessageSticker | null;
     /** Type du post commenté — pilote le wording du subtitle. Défaut POST. */
     postType?: 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL';
     /** Date de publication ISO du post (le client en dérive « du JJ/MM/AAAA HH:MM »). */
@@ -179,7 +182,7 @@ export async function createPostCommentNotification(
     userId: params.postAuthorId,
     type: 'post_comment',
     priority: 'normal',
-    content: textSynthesis(lang, params.commentPreview),
+    content: commentContentSynthesis(lang, params.commentPreview, params.commentSticker),
     subtitle,
     lang,
 
@@ -203,7 +206,7 @@ export async function createPostCommentNotification(
       action: 'view_post',
       postId: params.postId,
       commentId: params.commentId,
-      commentPreview: textSynthesis(lang, params.commentPreview),
+      commentPreview: commentContentSynthesis(lang, params.commentPreview, params.commentSticker),
       postType: params.postType ?? 'POST',
       ...postPreviewField(lang, trimmedPostPreview),
       ...(media ? { mediaType: media.mediaType } : {}),
@@ -327,6 +330,8 @@ export async function createCommentReplyNotification(
      *  parent puis de défiler/surligner la réponse (`commentId`). */
     parentCommentId?: string;
     replyPreview: string;
+    /** #23325 — le sticker de la réponse : la bannière dit « Sticker ». */
+    commentSticker?: MessageSticker | null;
     /** Extrait du commentaire parent — identifie À QUOI on répond. */
     parentCommentPreview?: string;
     /** Type du contenu portant le commentaire — précise « sur votre story/réel ». Défaut POST. */
@@ -364,7 +369,7 @@ export async function createCommentReplyNotification(
     userId: params.commentAuthorId,
     type: 'comment_reply',
     priority: 'normal',
-    content: textSynthesis(lang, params.replyPreview),
+    content: commentContentSynthesis(lang, params.replyPreview, params.commentSticker),
     subtitle,
     lang,
 
@@ -391,7 +396,7 @@ export async function createCommentReplyNotification(
       postId: params.postId,
       commentId: params.commentId,
       ...(params.parentCommentId ? { parentCommentId: params.parentCommentId } : {}),
-      commentPreview: textSynthesis(lang, params.replyPreview),
+      commentPreview: commentContentSynthesis(lang, params.replyPreview, params.commentSticker),
       postType: params.postType ?? 'POST',
       ...(trimmedParent !== ''
         ? { parentCommentPreview: textSynthesis(lang, trimmedParent) }
@@ -417,6 +422,8 @@ export async function createCommentLikeNotification(
     emoji: string;
     /** Extrait du commentaire liké — identifie QUEL commentaire reçoit la réaction. */
     commentPreview?: string;
+    /** #23325 — le sticker RANGÉ du commentaire liké : sa synthèse le dit. */
+    commentSticker?: MessageSticker | null;
     /**
      * Type de l'entité PORTANT le commentaire liké. Sans lui, le client ne peut
      * pas choisir la bonne surface (lecteur de réel / viewer éphémère / détail
@@ -444,7 +451,7 @@ export async function createCommentLikeNotification(
   // La cible est LE COMMENTAIRE : sa SYNTHÈSE est ce que le corps dit (#14318),
   // la phrase d'action étant déjà portée par le titre et la bannière. Sans
   // texte, le corps nomme l'entité.
-  const commentSynthesis = textSynthesis(lang, trimmedPreview);
+  const commentSynthesis = commentContentSynthesis(lang, trimmedPreview, params.commentSticker);
   const commentBody = commentSynthesis || notificationString(lang, 'comment.reply');
 
   return deps.createNotification({
@@ -524,6 +531,8 @@ export async function createCommentReactionNotification(
   commentPreview?: string;
   /** Display name (fallback: username) of the post/story author. */
   postAuthorName?: string;
+  /** #23325 — le sticker RANGÉ du commentaire réagi : sa synthèse le dit. */
+  commentSticker?: MessageSticker | null;
   /**
    * Type d'entité portant le commentaire réagi. Mirror du sibling
    * `createPostLikeNotification` : un REEL/STATUS ne s'effondre plus vers 'POST'
@@ -554,7 +563,7 @@ export async function createCommentReactionNotification(
   // commentaire qui a reçu la réaction (#14318), jamais son texte. Calculée
   // une fois : elle sert au sous-titre ET, en métadonnée, de clé de
   // réécriture quand le commentaire est édité.
-  const commentSynthesis = textSynthesis(lang, params.commentPreview);
+  const commentSynthesis = commentContentSynthesis(lang, params.commentPreview, params.commentSticker);
   const subtitle = commentSynthesis !== '' ? commentSynthesis : undefined;
 
   // Le CORPS dit ce qui a été visé, jamais la phrase d'action (#9049) : le

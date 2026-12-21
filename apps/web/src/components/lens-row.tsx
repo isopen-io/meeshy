@@ -437,7 +437,7 @@ function LensRowImpl({
      quand SA pastille change — un `user:status`, ou un seuil 1/3/5 franchi. */
   const peerPresence = usePresence(group ? undefined : peerOf(conversation, viewerId), now === undefined ? undefined : { now });
   /* CE QU'ÉCOUTE LE PAIR, au détail que son cercle ouvre (#16733) — iso
-     `ConversationRowAvatar` : le bandeau de l'en-tête, sur la rangée. */
+     `ConversationRowAvatar` : l'orbite de l'en-tête, sur la rangée. */
   const peerListening = useListeningBand(group ? undefined : listeningKeyOf(peerOf(conversation, viewerId)), labelLanguage);
   const peerBattery = useBatteryBadge(group ? undefined : listeningKeyOf(peerOf(conversation, viewerId)), labelLanguage);
   const peerUnreachable = usePhoneUnreachableBadge(group ? undefined : listeningKeyOf(peerOf(conversation, viewerId)), labelLanguage);
@@ -703,8 +703,8 @@ function LensRowImpl({
             >
               {title}
             </span>
-            {/* L'ÉCOUTE DU PAIR SE DIT DANS LA LIGNE (#16733) — le bandeau de
-                l'avatar est décoratif ; c'est ce lien, arrêt de tabulation de
+            {/* L'ÉCOUTE DU PAIR SE DIT DANS LA LIGNE (#16733) — l'orbite de
+                l'avatar est décorative ; c'est ce lien, arrêt de tabulation de
                 la rangée, qui la porte au lecteur d'écran. */}
             {peerListening === undefined ? null : (
               <span data-listening-spoken="" className="sr-only">

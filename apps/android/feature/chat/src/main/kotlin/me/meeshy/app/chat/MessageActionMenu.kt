@@ -43,6 +43,8 @@ enum class MessageAction {
     Sentiment,
     /** Opens the map fiche — only for a message carrying a shared place. */
     Map,
+    /** Opens the live results of a poll message (#21277, shared law `viewResults`). */
+    PollResults,
     /** Enters multi-select mode starting from this message. */
     Select,
     /** Exports the message as a shareable card. */
@@ -57,6 +59,8 @@ enum class MessageAction {
     Translate,
     /** Saves the message's only photo or video to the gallery (iOS `.saveMedia`). */
     SaveMedia,
+    /** Keeps the message's only piece in the Kernel, re-encrypted on the device (#24445, iOS `.keepInKernel`). */
+    KeepInKernel,
     /** Hands the message's text, or its only photo or sound, to the system share sheet (iOS `.share`). */
     Share,
     /** Opens the transcription fiche of an audio or video message (iOS `.transcription`). */
@@ -88,7 +92,7 @@ data class MessageActionContext(
     val hasOpenableFile: Boolean = false,
     /** The message was edited after being sent (gates [MessageAction.History]). */
     val isEdited: Boolean = false,
-    /** The message carries a non-blank text body (gates sentiment and card export). */
+    /** The message carries a non-blank text body (gates edit, copy, sentiment and card export — iOS `ctx.hasText`). */
     val hasText: Boolean = false,
     /** A photo or a video the card can paint (iOS `hasPaintableMedia`, #14330): « Imager » is offered without text. */
     val hasPaintableMedia: Boolean = false,
@@ -174,6 +178,7 @@ object MessageActionMenu {
         if (ctx.offersReply) add(MessageAction.Reply)
         addEntry(MessageAction.OpenLink)
         addEntry(MessageAction.CopyLink)
+        addEntry(MessageAction.PollResults)
         if (ctx.offersForward) add(MessageAction.Forward)
         addEntry(MessageAction.Thread)
         if (ctx.isTranslated) {
@@ -181,10 +186,11 @@ object MessageActionMenu {
             add(MessageAction.ExploreLanguages)
         }
         addEntry(MessageAction.Translate)
-        if (!ctx.isDeleted && !ctx.isEndToEndSealed && ctx.exitOffer.offers(MessageExit.COPY)) {
+        if (ctx.hasText && !ctx.isDeleted && !ctx.isEndToEndSealed && ctx.exitOffer.offers(MessageExit.COPY)) {
             add(MessageAction.Copy)
         }
         addEntry(MessageAction.SaveMedia)
+        addEntry(MessageAction.KeepInKernel)
         addEntry(MessageAction.Share)
         if (ctx.hasOpenableFile && ctx.exitOffer.offers(MessageExit.SHARE)) {
             add(MessageAction.OpenFile)
@@ -204,7 +210,7 @@ object MessageActionMenu {
         if (ctx.isActionable) {
             add(if (ctx.isStarred) MessageAction.Unstar else MessageAction.Star)
         }
-        if (ctx.isOutgoing && ctx.isActionable && ctx.canEdit) {
+        if (ctx.isOutgoing && ctx.isActionable && ctx.canEdit && ctx.hasText) {
             add(MessageAction.Edit)
         }
         if (ctx.isOutgoing && ctx.isActionable && ctx.canDeleteForEveryone && ctx.offersPlainErasure) {
@@ -233,9 +239,11 @@ object MessageActionMenu {
     private val ENTRY_OF: Map<MessageAction, MessageMenuEntries.Entry> = mapOf(
         MessageAction.OpenLink to MessageMenuEntries.Entry.OPEN_LINK,
         MessageAction.CopyLink to MessageMenuEntries.Entry.COPY_LINK,
+        MessageAction.PollResults to MessageMenuEntries.Entry.VIEW_RESULTS,
         MessageAction.Thread to MessageMenuEntries.Entry.THREAD,
         MessageAction.Translate to MessageMenuEntries.Entry.TRANSLATE,
         MessageAction.SaveMedia to MessageMenuEntries.Entry.SAVE_MEDIA,
+        MessageAction.KeepInKernel to MessageMenuEntries.Entry.KEEP_IN_KERNEL,
         MessageAction.Share to MessageMenuEntries.Entry.SHARE,
         MessageAction.Transcription to MessageMenuEntries.Entry.TRANSCRIPTION,
         MessageAction.Reactions to MessageMenuEntries.Entry.REACTIONS,

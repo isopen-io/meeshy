@@ -65,6 +65,11 @@ async function glisser(surface: Element, path: readonly (readonly [number, numbe
   await act(async () => surface.dispatchEvent(pointer('pointerup', last[0], last[1], pointerType)));
 }
 
+const transitionEnd = (propertyName: string): Event =>
+  Object.defineProperty(new Event('transitionend', { bubbles: true }), 'propertyName', { value: propertyName });
+
+const sortieFinie = () => container?.querySelector('[data-notification-swipe-content]')?.dispatchEvent(transitionEnd('transform'));
+
 describe('NotificationSwipe', () => {
   test('au-delà de 66 px vers la gauche, relâcher SUPPRIME — une fois', async () => {
     let deleted = 0;
@@ -73,8 +78,60 @@ describe('NotificationSwipe', () => {
     await act(async () => surface.dispatchEvent(pointer('pointermove', 120, 12)));
     expect(container?.querySelector('[data-notification-swipe-indicator]')?.getAttribute('data-notification-swipe-indicator')).toBe('armed');
     await act(async () => surface.dispatchEvent(pointer('pointerup', 120, 12)));
+    await act(async () => sortieFinie());
     expect(deleted).toBe(1);
-    expect(container?.querySelector('[data-notification-swipe-indicator]')).toBeNull();
+  });
+
+  test('au lâcher armé, la rangée part hors champ en fondu et n’est supprimée qu’à la fin de sa sortie', async () => {
+    let deleted = 0;
+    const surface = await monter(() => (deleted += 1));
+    await glisser(surface, [[200, 10], [120, 12]]);
+    const content = container?.querySelector<HTMLElement>('[data-notification-swipe-content]');
+    expect(deleted).toBe(0);
+    expect(content?.hasAttribute('data-notification-swipe-leaving')).toBe(true);
+    expect(content?.style.transform).toContain('100%');
+    expect(content?.style.opacity).toBe('0');
+    await act(async () => content?.dispatchEvent(transitionEnd('opacity')));
+    expect(deleted).toBe(0);
+    await act(async () => sortieFinie());
+    expect(deleted).toBe(1);
+  });
+
+  test('un second glissé pendant la sortie ne l’interrompt pas : la rangée part et n’est supprimée qu’une fois', async () => {
+    let deleted = 0;
+    const surface = await monter(() => (deleted += 1));
+    await glisser(surface, [[200, 10], [120, 12]]);
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 200, 10)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 150, 12)));
+    const content = container?.querySelector<HTMLElement>('[data-notification-swipe-content]');
+    expect(content?.hasAttribute('data-notification-swipe-leaving')).toBe(true);
+    expect(content?.style.transition).toContain('var(--motion-rise)');
+    await act(async () => surface.dispatchEvent(pointer('pointerup', 150, 12)));
+    await act(async () => sortieFinie());
+    expect(deleted).toBe(1);
+  });
+
+  test('le retour élastique cite le ressort du kit, jamais une courbe écrite à la main', async () => {
+    const surface = await monter(() => undefined);
+    await glisser(surface, [[200, 10], [160, 10]]);
+    const transition = container?.querySelector<HTMLElement>('[data-notification-swipe-content]')?.style.transition ?? '';
+    expect(transition).toContain('var(--motion-morph)');
+    expect(transition).not.toContain('cubic-bezier');
+  });
+
+  test('la corbeille se révèle sans changer de géométrie : pleine largeur, seule l’opacité suit le doigt', async () => {
+    const surface = await monter(() => undefined);
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 200, 10)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 170, 10)));
+    const first = container?.querySelector<HTMLElement>('[data-notification-swipe-indicator]');
+    const widthBefore = first?.style.width;
+    const sizeBefore = first?.style.inlineSize;
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 130, 10)));
+    const second = container?.querySelector<HTMLElement>('[data-notification-swipe-indicator]');
+    expect(second?.style.width).toBe(widthBefore ?? '');
+    expect(second?.style.width).toBe('');
+    expect(second?.style.inlineSize).toBe(sizeBefore ?? '');
+    expect(second?.style.inlineSize).toBe('100%');
   });
 
   test('relâché avant le seuil, rien n’est supprimé et la rangée revient au repos', async () => {

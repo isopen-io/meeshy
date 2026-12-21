@@ -1,5 +1,6 @@
 package me.meeshy.sdk.story
 
+import me.meeshy.sdk.location.originFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -67,6 +68,8 @@ class StoryRepository @Inject constructor(
     private val fence: me.meeshy.sdk.session.AccountFence? = null,
     private val postCache: StoryPostCache = StoryPostCache(),
     private val session: me.meeshy.sdk.session.SessionRepository? = null,
+    /** La ville d'où part la story (`originPosition`), jointe à la mise en file ; absente, rien n'est joint. */
+    private val origin: me.meeshy.sdk.location.PublicationOriginSource? = null,
 ) {
     private val cacheSource = StoryCacheSource(
         database = database,
@@ -432,7 +435,8 @@ class StoryRepository @Inject constructor(
      *   gate the publish on multiple offline uploads at once.
      * @return the queued row's `cmid` (drives optimistic-rollback observation).
      */
-    suspend fun enqueuePublish(request: CreateStoryRequest, dependsOn: List<String> = emptyList()): String? {
+    suspend fun enqueuePublish(original: CreateStoryRequest, dependsOn: List<String> = emptyList()): String? {
+        val request = origin.originFor(original.originPosition)?.let { original.copy(originPosition = it) } ?: original
         // A story reopened from « Publications non envoyées » (#13500) waits on the uploads of its first
         // publication: one that gave up is revived — the author publishes again — never sent a second time.
         dependsOn.filter { outboxRepository.stateOf(it) == OutboxState.EXHAUSTED }.forEach { outboxRepository.retry(it) }

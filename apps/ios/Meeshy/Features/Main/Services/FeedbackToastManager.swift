@@ -40,8 +40,7 @@ final class FeedbackToastManager: ObservableObject {
             .store(in: &cancellables)
     }
 
-    /// Q1 — purge tout toast pending + son tap handler. Plus large que
-    /// `dismiss()` qui ne touche pas `onTapAction`.
+    /// Q1 — purge tout toast pending + son tap handler.
     func clearAll() {
         dismissTask?.cancel()
         currentToast = nil
@@ -49,12 +48,10 @@ final class FeedbackToastManager: ObservableObject {
     }
 
     func show(_ message: String, type: FeedbackToastType = .success) {
-        HapticFeedback.light()
         present(FeedbackToast(message: message, type: type))
     }
 
     func show(_ message: String, type: FeedbackToastType = .success, tapAction: @escaping () -> Void) {
-        HapticFeedback.light()
         present(FeedbackToast(message: message, type: type, isTappable: true), tapAction: tapAction)
     }
 
@@ -66,6 +63,12 @@ final class FeedbackToastManager: ObservableObject {
     func showError(_ message: String, tapAction: @escaping () -> Void) {
         HapticFeedback.error()
         present(FeedbackToast(message: message, type: .error, isTappable: true), tapAction: tapAction)
+    }
+
+    /// Un échec qui se reprend : le toast porte son verbe (« Réessayer »).
+    func showError(_ toast: FeedbackToast, tapAction: @escaping () -> Void) {
+        HapticFeedback.error()
+        present(toast, tapAction: tapAction)
     }
 
     /// Un AVERTISSEMENT bref — une limite atteinte n'est pas une erreur : la
@@ -80,9 +83,17 @@ final class FeedbackToastManager: ObservableObject {
         present(FeedbackToast(message: message, type: .success))
     }
 
+    /// Un succès qui mène quelque part : le toast porte son verbe (« Ouvrir »).
+    func showSuccess(_ toast: FeedbackToast, tapAction: @escaping () -> Void) {
+        HapticFeedback.success()
+        present(toast, tapAction: tapAction)
+    }
+
+    /// Le toast parti emporte son geste : une fermeture capturée (des médias en clair, #23671) ne lui survit pas.
     func dismiss() {
         dismissTask?.cancel()
         currentToast = nil
+        onTapAction = nil
     }
 
     /// Single funnel for surfacing a toast: cancels any pending dismiss, stores
@@ -94,7 +105,7 @@ final class FeedbackToastManager: ObservableObject {
         onTapAction = tapAction
         currentToast = toast
         let priority: AdaptiveAccessibility.AnnouncementPriority = toast.type == .error ? .high : .normal
-        AdaptiveAccessibility.announce(toast.message, priority: priority)
+        AdaptiveAccessibility.announce(toast.spokenLabel, priority: priority)
         scheduleDismiss(duration: Self.dismissDelay(
             isTappable: toast.isTappable,
             voiceOverRunning: UIAccessibility.isVoiceOverRunning

@@ -168,7 +168,6 @@ extension AudioFullscreenPage {
     func runLocalTranscription() {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
-        HapticFeedback.light()
         Task {
             do {
                 guard await EdgeTranscriptionService.shared.requestAuthorization() else {
@@ -214,7 +213,6 @@ extension AudioFullscreenPage {
     func requestServerTranscription() {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
-        HapticFeedback.light()
         let requestedAt = Date()
         Task {
             do {
@@ -274,7 +272,6 @@ extension AudioFullscreenPage {
         )
         if !extraTranslatedAudios.contains(where: { $0.targetLanguage.lowercased() == audio.targetLanguage.lowercased() }) {
             extraTranslatedAudios.append(audio)
-            HapticFeedback.light()
         }
     }
 
@@ -290,7 +287,6 @@ extension AudioFullscreenPage {
             playThroughCoordinator(urlString: audio.url)
         }
         loadWaveform()
-        HapticFeedback.light()
     }
 
     // MARK: - Les langues
@@ -313,7 +309,6 @@ extension AudioFullscreenPage {
             Button {
                 onChromeInteraction()
                 showTranslationSheet = true
-                HapticFeedback.light()
             } label: {
                 // Le disque partagé du chrome (36 pt visibles, cible de 44) :
                 // le cercle de 26 pt et son glyphe de 12 se perdaient au pied
@@ -413,7 +408,6 @@ extension AudioFullscreenPage {
     private func requestSave() {
         saveCoordinator.exitGate = exitGate
         guard exitGate.mayLeave(attachment.id) else { return }
-        HapticFeedback.light()
         saveCoordinator.requestSave(MediaSaveRequest(
             kind: .audio,
             origin: .transmitted,

@@ -6,7 +6,9 @@ import Foundation
 // `GET /publishers/:slug/page` (`services/gateway/src/routes/pack-publishers.ts`).
 
 /// Ce que la boutique sert d'un éditeur : son adresse et son nom de boutique.
-public struct PackPublisherRef: Codable, Hashable, Sendable {
+public struct PackPublisherRef: Codable, Hashable, Sendable, Identifiable {
+    public var id: String { slug }
+
     public let slug: String
     public let name: String
     public let verified: Bool

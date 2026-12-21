@@ -1,11 +1,7 @@
 package me.meeshy.ui.component.talkie
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +35,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.sdk.model.relation.TalkieHeaderBarLook
 import me.meeshy.sdk.model.relation.TalkieHeaderBarMotif
 import me.meeshy.sdk.model.relation.TalkieHeaderChrome
@@ -119,7 +120,7 @@ public fun TalkieHeaderLiveBar(
 private fun Modifier.talkieGlow(glow: Color, radiusDp: Float): Modifier =
     shadow(radiusDp.dp, CircleShape, clip = false, ambientColor = glow, spotColor = glow)
 
-/** Le spectre en direct, la bande hors ligne ; le passage de l'un à l'autre se voit, sauf animations réduites. */
+/** Le spectre en direct, la bande hors ligne ; le passage de l'un à l'autre rebondit, en fondu court sous animations réduites. */
 @Composable
 private fun TalkieBarMotif(motif: TalkieHeaderBarMotif, meter: TalkieLevelReading, modifier: Modifier) {
     val reduceMotion = LocalReduceMotion.current
@@ -127,10 +128,14 @@ private fun TalkieBarMotif(motif: TalkieHeaderBarMotif, meter: TalkieLevelReadin
         targetState = motif,
         modifier = modifier,
         transitionSpec = {
-            when {
-                reduceMotion -> EnterTransition.None togetherWith ExitTransition.None
-                targetState == TalkieHeaderBarMotif.SPECTRUM -> (fadeIn() + scaleIn(initialScale = 0.6f)) togetherWith fadeOut()
-                else -> (fadeIn() + slideInHorizontally { it }) togetherWith fadeOut()
+            if (targetState == TalkieHeaderBarMotif.SPECTRUM) {
+                meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion, initialScale = 0.6f) togetherWith meeshyPopOut(reduceMotion))
+            } else {
+                meeshyContentTransform(
+                    reduceMotion,
+                    meeshyEnter(reduceMotion, slideInHorizontally(MeeshyMotion.springDefault()) { it } + fadeIn(MeeshyMotion.springFast())) togetherWith
+                        meeshyPopOut(reduceMotion),
+                )
             }
         },
         label = "talkie-motif",

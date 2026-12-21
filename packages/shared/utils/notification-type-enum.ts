@@ -64,11 +64,18 @@ export const notificationTypeEnum = z.enum([
   'contact_recently_active', // Un ami ou contact du carnet est revenu sur Meeshy (#8285)
   'relation_acquaintance', // La Connaissance est née toute seule entre deux personnes qui échangent (#13932)
   'device_battery',       // La batterie d'un Proche ou d'un Sang l'empêchera bientôt de répondre (#14147)
+  'device_battery_ask',   // « Tu as la charge ? » : Oui / Non envoie mon niveau une fois
   'device_unreachable',   // Le téléphone d'un Proche ou d'un Sang est injoignable, ou répond de nouveau (#18737)
   'wellness_check',       // « Tout va bien ? » : mon téléphone est resté inactif au-delà de mon délai (#18738)
   'inactivity_alert',     // Un Sang n'a pas répondu à « Tout va bien ? », ou vient de répondre (#18738)
   'location_share_started',   // Un lien me partage sa position et m'en prévient (#19204)
   'location_share_requested', // Un destinataire demande de prolonger ou de refaire mon partage (#19204)
+  'location_ask',             // « Tu es où ? » : un ami demande ma position, Oui l'envoie une fois (#23174)
+  'location_ask_answered',    // La réponse à « Tu es où ? », au demandeur (#23174)
+  'wellbeing_ask',            // « Tu vas bien ? » : un ami demande, « Je vais bien » répond (#25268)
+  'wellbeing_answered',       // « Je vais bien », au demandeur ou à qui a sonné un Bring arrêté (#25268)
+  'call_ask',                 // « Dispo pour un appel ? » : Oui, Appeler ou Pas maintenant (#25268)
+  'call_ask_answered',        // La réponse à « Dispo pour un appel ? », au demandeur (#25268)
   'blood_proximity',          // Un Sang s'approche : son nom et une distance arrondie, jamais une coordonnée (#20540)
 
   // ===== INTERACTION EVENTS =====

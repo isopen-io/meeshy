@@ -1,6 +1,8 @@
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import type { PostVisibility } from '@meeshy/shared/types/post';
 
+import { publicationOrigin, type OriginResolver } from '@/lib/location/publication-origin';
+
 import { newClientMessageId } from './client-message-id';
 import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
@@ -102,9 +104,12 @@ export async function createTextPost(
     readonly type: PublishFormat;
     readonly content: string;
     readonly visibility?: PostVisibility;
+    /** La ville d'origine (spec 2026-12-06 § 1), arrondie, ou rien. */
+    readonly origin?: OriginResolver;
   },
 ): Promise<ApiResult<PublishedPost>> {
   if (__FIXTURES__ && params.source === 'fixtures') return fixtureOutcome('fx-text-post');
+  const origin = await (params.origin ?? publicationOrigin)();
   const result = await params.transport.request<unknown>({
     method: 'POST',
     path: postsEndpoints.root,
@@ -112,6 +117,7 @@ export async function createTextPost(
       type: params.type,
       content: params.content,
       ...(params.visibility === undefined ? {} : { visibility: params.visibility }),
+      ...origin,
     },
   });
   return publishedOf(result);

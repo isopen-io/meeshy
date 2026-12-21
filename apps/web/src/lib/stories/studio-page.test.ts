@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { SCENE_OBJECT_MIN_RENDERED_SIDE } from '@meeshy/shared/utils/scene-object-scale';
+
 import {
   emptyStudioPage,
   pageWithBackgroundCrop,
@@ -31,6 +33,7 @@ import {
   studioSoundFileOf,
   type StudioPage,
 } from './studio-page';
+import { STUDIO_TEXT_UNIT_SIDE, studioMediaUnitSide } from './studio-object-side';
 import { IDENTITY_POSE } from './studio-pose';
 
 /**
@@ -197,9 +200,58 @@ describe('LA LÉGENDE d’un média (#6944) — un TROISIÈME contenu, jamais Po
 });
 
 describe('pageWithVisualPose — le CALQUE se déplace, s’agrandit et tourne, DANS ses bornes', () => {
-  test('la pose est bornée à l’écriture, jamais au rendu', () => {
+  test('la pose est bornée à l’écriture, jamais au rendu — l’ancre et la rotation ; l’échelle n’a aucun plafond (#22967)', () => {
     const posed = pageWithVisualPose(pageWithVisual(page(), 'overlay', visualAsset()), 'overlay', { x: 3, y: -1, scale: 99, rotation: 540 });
-    expect(posed.overlay?.pose).toEqual({ x: 1, y: 0, scale: 4, rotation: 180 });
+    expect(posed.overlay?.pose).toEqual({ x: 1, y: 0, scale: 99, rotation: 180 });
+  });
+
+  test('réduire le calque s’arrête quand son plus petit côté RENDU vaut 5 px de la scène de référence', () => {
+    const portrait = pageWithVisual(page(), 'overlay', { ...visualAsset(), aspectRatio: 9 / 16 });
+    const posed = pageWithVisualPose(portrait, 'overlay', { ...IDENTITY_POSE, scale: 0.0001 });
+    expect(posed.overlay?.pose.scale).toBe(SCENE_OBJECT_MIN_RENDERED_SIDE / studioMediaUnitSide(9 / 16));
+  });
+
+  test('un calque dont le rapport n’est pas encore mesuré prend le plancher du côté que le rendu lui donne', () => {
+    const posed = pageWithVisualPose(pageWithVisual(page(), 'overlay', visualAsset()), 'overlay', { ...IDENTITY_POSE, scale: 0 });
+    expect(posed.overlay?.pose.scale).toBe(SCENE_OBJECT_MIN_RENDERED_SIDE / studioMediaUnitSide(undefined));
+  });
+
+  test('sous l’ancien plancher de 0,3, au-dessus de 5 px rendus : l’échelle demandée est retenue', () => {
+    const posed = pageWithVisualPose(pageWithVisual(page(), 'overlay', visualAsset()), 'overlay', { ...IDENTITY_POSE, scale: 0.05 });
+    expect(posed.overlay?.pose.scale).toBe(0.05);
+  });
+});
+
+describe('pageWithTextLayer — la taille d’un texte suit la loi de taille partagée (#22967)', () => {
+  const withTinyText = (scale: number): StudioPage => {
+    const p = typed('Bonjour');
+    return { ...p, texts: p.texts.map((layer) => ({ ...layer, pose: { ...layer.pose, scale } })) };
+  };
+
+  test('agrandir un texte n’a aucun plafond', () => {
+    const p = typed('Bonjour');
+    const grown = pageWithTextLayer(p, seedId(p), (layer) => ({ ...layer, pose: { ...layer.pose, scale: 25 } }));
+    expect(grown.texts[0]!.pose.scale).toBe(25);
+  });
+
+  test('réduire un texte s’arrête quand sa police RENDUE vaut 5 px de la scène de référence', () => {
+    const p = typed('Bonjour');
+    const shrunk = pageWithTextLayer(p, seedId(p), (layer) => ({ ...layer, pose: { ...layer.pose, scale: 0.001 } }));
+    expect(shrunk.texts[0]!.pose.scale).toBe(SCENE_OBJECT_MIN_RENDERED_SIDE / STUDIO_TEXT_UNIT_SIDE);
+  });
+
+  test('changer autre chose que la taille ne relève pas un texte écrit sous le plancher, et ne touche pas à sa pose', () => {
+    const p = withTinyText(0.01);
+    const before = p.texts[0]!.pose;
+    const colored = pageWithTextLayer(p, seedId(p), (layer) => ({ ...layer, color: '000000' }));
+    expect(colored.texts[0]!.pose).toBe(before);
+    expect(colored.texts[0]!.color).toBe('000000');
+  });
+
+  test('déplacer un texte écrit sous le plancher le déplace sans le faire grandir', () => {
+    const p = withTinyText(0.01);
+    const moved = pageWithTextLayer(p, seedId(p), (layer) => ({ ...layer, pose: { ...layer.pose, x: 0.2 } }));
+    expect(moved.texts[0]!.pose).toEqual({ x: 0.2, y: 0.5, scale: 0.01, rotation: 0 });
   });
 });
 

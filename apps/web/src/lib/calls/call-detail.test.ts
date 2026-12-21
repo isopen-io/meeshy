@@ -89,10 +89,13 @@ describe('une fiche depuis le journal en cache', () => {
 
   test('un appel de groupe nomme ses participants dans la fiche (#8066)', () => {
     const people = [
-      { participantId: 'p-ada', username: 'ada', displayName: 'Ada', avatar: null },
+      { participantId: 'p-ada', username: 'ada', displayName: 'Ada', avatar: 'ada.jpg' },
       { participantId: 'p-bruno', username: null, displayName: 'Bruno', avatar: null },
     ];
-    expect(callDetailFromRecord(record({ peer: null, conversationType: 'group', conversationTitle: 'Équipe', participants: people }), 'Inconnu').participants).toEqual(['Ada', 'Bruno']);
+    expect(callDetailFromRecord(record({ peer: null, conversationType: 'group', conversationTitle: 'Équipe', participants: people }), 'Inconnu').participants).toEqual([
+      { name: 'Ada', avatar: 'ada.jpg' },
+      { name: 'Bruno', avatar: null },
+    ]);
   });
 
   test('le journal en cache se lit sur ses deux filtres', () => {
@@ -126,12 +129,15 @@ describe('une fiche depuis la passerelle (lien profond sans cache)', () => {
   test('un appel de groupe servi nomme les autres participants ; un appel à deux, personne de plus', () => {
     const group = session({
       participants: [
-        { userId: 'u-ada', name: 'Ada', avatar: null },
+        { userId: 'u-ada', name: 'Ada', avatar: 'ada.jpg' },
         { userId: 'u-bruno', name: 'Bruno', avatar: null },
         { userId: 'u-me', name: 'Moi', avatar: null },
       ],
     });
-    expect(callDetailFromSession(group, { viewerId: 'u-me', unknown: 'Inconnu' }).participants).toEqual(['Ada', 'Bruno']);
+    expect(callDetailFromSession(group, { viewerId: 'u-me', unknown: 'Inconnu' }).participants).toEqual([
+      { name: 'Ada', avatar: 'ada.jpg' },
+      { name: 'Bruno', avatar: null },
+    ]);
     expect(callDetailFromSession(session(), { viewerId: 'u-me', unknown: 'Inconnu' }).participants).toEqual([]);
   });
 

@@ -1,7 +1,9 @@
 package me.meeshy.app.game.progression
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,15 +18,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
@@ -47,10 +53,18 @@ import me.meeshy.sdk.model.game.engagement.BadgeGuideFamilyGroup
 import me.meeshy.sdk.model.game.engagement.BadgeGuideResolver
 import me.meeshy.sdk.model.game.engagement.GameBadgeTiers
 import me.meeshy.sdk.model.game.rules.GameRulesFocus
+import me.meeshy.sdk.model.game.rules.GameRulesLanding
+import me.meeshy.sdk.model.game.rules.GlossaryKey
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.component.MeeshyInfoNoted
+import me.meeshy.ui.component.kit.MeeshyChip
+import me.meeshy.ui.component.kit.MeeshyChipRow
+import me.meeshy.ui.component.kit.MeeshyChipRowLayout
+import me.meeshy.ui.component.kit.MeeshyChipRowMode
+import me.meeshy.ui.component.kit.MeeshyChipRowSurface
 import me.meeshy.ui.component.game.GameMedalFamily
 import me.meeshy.ui.component.game.GameMedalGlyph
 import me.meeshy.ui.component.game.GameMedalView
@@ -59,9 +73,16 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** Les sections du carnet des règles qu'une entrée peut viser (iOS `GameRulesSection`) ; sans section, il s'ouvre en haut. */
-enum class GameRulesSection(val wire: String) {
-    Badges("badges"),
+/**
+ * Les sections du carnet des règles, dans l'ordre de la page : celles que le sommaire nomme et qu'une entrée peut viser
+ * (iOS `GameRulesSection`, web `RULES_SECTIONS` — mêmes valeurs) ; sans section, il s'ouvre en haut.
+ */
+enum class GameRulesSection(val wire: String, @StringRes val tocTitle: Int) {
+    Regles("regles", R.string.game_rules_toc_regles),
+    Concepts("concepts", R.string.game_rules_toc_concepts),
+    Badges("badges", R.string.game_rules_toc_badges),
+    Atlas("atlas", R.string.game_rules_toc_atlas),
+    Etapes("etapes", R.string.game_rules_toc_etapes),
     ;
 
     companion object {
@@ -74,36 +95,76 @@ enum class GameRulesSection(val wire: String) {
  * clair, les médailles, l'atlas illustré (paliers, Meesh, trésor, blasons, Flammes, ligues, médailles, trophées, raretés),
  * puis les sept étapes de l'intégration. Une page qui EXPLIQUE, sans geste ni lecture réseau :
  * elle s'ouvre instantanément, hors ligne comme en ligne, et ne se tire pas pour rafraîchir. Ouverte à une section
- * ([focused]), elle y défile ; sans section, elle s'ouvre en haut.
+ * ([focused]), elle y défile ; sans section, elle s'ouvre en haut. Ouverte à une règle ([focusedRule]) ou à l'entrée
+ * d'un concept du glossaire ([focusedConcept], « Comment ça marche » de sa fiche — iOS `focusedConcept`, #22031),
+ * elle la pose sous l'en-tête et la teinte un instant.
+ *
+ * TalkBack suit (#22085, iOS #22021) : une ouverture à une section, une règle ou un concept pose le lecteur d'écran sur
+ * son titre, une seule fois ([GameRulesLanding]) — revenir au carnet ne la rejoue pas ; une entrée du sommaire touchée
+ * l'y pose aussi.
  */
 @Composable
-fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focusedRule: Int? = null) {
+fun GameRulesScreen(
+    onBack: () -> Unit,
+    focused: GameRulesSection? = null,
+    focusedRule: Int? = null,
+    focusedConcept: GlossaryKey? = null,
+) {
     val scroll = rememberScrollState()
     val reduceMotion = LocalReduceMotion.current
     val density = LocalDensity.current
     val viewportPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     var topY by remember { mutableStateOf<Float?>(null) }
-    var badgesY by remember { mutableStateOf<Float?>(null) }
-    var rulesY by remember { mutableStateOf<Float?>(null) }
+    val sectionYs = remember { mutableStateMapOf<GameRulesSection, Float>() }
+    val rulesY = sectionYs[GameRulesSection.Regles]
     val ruleYs = remember { mutableStateMapOf<Int, Float>() }
     var highlighted by remember { mutableStateOf<Int?>(null) }
-    var focusDone by remember { mutableStateOf(false) }
+    val conceptsY = sectionYs[GameRulesSection.Concepts]
+    val conceptYs = remember { mutableStateMapOf<GlossaryKey, Float>() }
+    var highlightedConcept by remember { mutableStateOf<GlossaryKey?>(null) }
+    var landed by rememberSaveable { mutableStateOf(false) }
+    var arrived by remember { mutableStateOf<GameRulesLanding<GameRulesSection>?>(null) }
+    val landers = remember { RulesLanders() }
     val anchorPx = viewportPx * GameRulesFocus.ANCHOR
-    LaunchedEffect(focused, focusedRule, topY, badgesY, rulesY, ruleYs.size) {
-        if (focusDone) return@LaunchedEffect
+    val scope = rememberCoroutineScope()
+    val jump: (GameRulesSection) -> Unit = { section ->
+        val top = topY
+        val target = sectionYs[section]
+        if (top != null && target != null) {
+            val offset = (target - top - anchorPx).toInt().coerceAtLeast(0)
+            scope.launch {
+                if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS))
+                landers.land(GameRulesLanding.Section(section))
+            }
+        }
+    }
+    LaunchedEffect(focused, focusedRule, focusedConcept, topY, sectionYs.size, ruleYs.size, conceptYs.size) {
+        val target = GameRulesLanding.onOpening(rule = focusedRule, section = focused, concept = focusedConcept, landed = landed)
+            ?: return@LaunchedEffect
         val top = topY ?: return@LaunchedEffect
-        val target = when {
-            focused == GameRulesSection.Badges -> badgesY
-            focusedRule != null -> rulesY?.let { list -> ruleYs[focusedRule]?.let { list + it } }
-            else -> null
+        val y = when (target) {
+            is GameRulesLanding.Section -> sectionYs[target.section]
+            is GameRulesLanding.Concept -> conceptsY?.let { list -> conceptYs[target.key]?.let { list + it } }
+            is GameRulesLanding.Rule -> rulesY?.let { list -> ruleYs[target.index]?.let { list + it } }
         } ?: return@LaunchedEffect
-        focusDone = true
-        val offset = (target - top - anchorPx).toInt().coerceAtLeast(0)
-        if (focused == null && focusedRule != null) highlighted = focusedRule
+        landed = true
+        val offset = (y - top - anchorPx).toInt().coerceAtLeast(0)
+        when (target) {
+            is GameRulesLanding.Rule -> highlighted = target.index
+            is GameRulesLanding.Concept -> highlightedConcept = target.key
+            is GameRulesLanding.Section -> Unit
+        }
+        arrived = target
         if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS))
-        if (highlighted != null) {
-            delay(GameRulesFocus.HOLD_MILLIS.toLong())
+    }
+    LaunchedEffect(arrived) {
+        val target = arrived ?: return@LaunchedEffect
+        delay(GameRulesLanding.AFTER_SCROLL_MILLIS.toLong())
+        landers.land(target)
+        if (target.tinted) {
+            delay((GameRulesFocus.HOLD_MILLIS - GameRulesLanding.AFTER_SCROLL_MILLIS).toLong())
             highlighted = null
+            highlightedConcept = null
         }
     }
     GamePageScaffold(
@@ -113,20 +174,49 @@ fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focus
         onRefresh = null,
         scroll = scroll,
     ) {
+        val placed: (GameRulesSection) -> Modifier = { section ->
+            Modifier.padding(top = MeeshySpacing.md).onGloballyPositioned { sectionYs[section] = it.positionInParent().y }
+        }
         RulesIntro(Modifier.onGloballyPositioned { topY = it.positionInParent().y })
+        RulesTableOfContents(onSelect = jump, modifier = Modifier.padding(top = MeeshySpacing.md))
         RulesList(
-            Modifier.padding(top = MeeshySpacing.md).onGloballyPositioned { rulesY = it.positionInParent().y },
+            placed(GameRulesSection.Regles),
             highlighted = highlighted,
             reduceMotion = reduceMotion,
             onRulePositioned = { index, y -> ruleYs[index] = y },
+            landers = landers,
         )
-        RulesGlossary(Modifier.padding(top = MeeshySpacing.md))
-        Box(Modifier.padding(top = MeeshySpacing.md).onGloballyPositioned { badgesY = it.positionInParent().y }) {
-            RulesBadgesSection()
-        }
-        RulesAtlas(Modifier.padding(top = MeeshySpacing.md))
-        RulesSteps(Modifier.padding(top = MeeshySpacing.md))
+        RulesGlossary(
+            placed(GameRulesSection.Concepts),
+            highlighted = highlightedConcept,
+            reduceMotion = reduceMotion,
+            onEntryPositioned = { key, y -> conceptYs[key] = y },
+            landers = landers,
+        )
+        Box(placed(GameRulesSection.Badges)) { RulesBadgesSection(landers) }
+        RulesAtlas(placed(GameRulesSection.Atlas), landers)
+        RulesSteps(placed(GameRulesSection.Etapes), landers)
     }
+}
+
+/**
+ * LE SOMMAIRE DU CARNET (iOS `GameRulesTableOfContents`, web `nav data-rules-toc`, #18425) — une entrée par section, dans
+ * l'ordre de la page, nommée d'un mot court. Toucher une entrée la pose à l'écran : la rangée ne garde aucune sélection, ce
+ * sont des actions.
+ */
+@Composable
+internal fun RulesTableOfContents(onSelect: (GameRulesSection) -> Unit, modifier: Modifier = Modifier) {
+    MeeshyChipRow(
+        chips = GameRulesSection.entries.map { MeeshyChip(id = it, title = stringResource(it.tocTitle)) },
+        selection = emptySet(),
+        label = stringResource(R.string.game_rules_toc_label),
+        onChange = { _, _ -> },
+        modifier = modifier.fillMaxWidth().testTag(RULES_TOC_TAG),
+        mode = MeeshyChipRowMode.Actions,
+        layout = MeeshyChipRowLayout.Wrap,
+        surface = MeeshyChipRowSurface.Theme,
+        onAction = onSelect,
+    )
 }
 
 /**
@@ -135,13 +225,13 @@ fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focus
  * chacune avec SON pictogramme et ce qui compte pour elle — tirés de la loi partagée, jamais recopiés.
  */
 @Composable
-internal fun RulesBadgesSection() {
+internal fun RulesBadgesSection(landers: RulesLanders? = null) {
     val tokens = MeeshyTheme.tokens
     var openRibbon by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().testTag(RULES_BADGES_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         Text(
             stringResource(R.string.game_rules_badges_title),
-            Modifier.semantics { heading() },
+            Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Badges)).semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = tokens.textPrimary,
@@ -243,4 +333,24 @@ private fun RulesFamily(group: BadgeGuideFamilyGroup) {
     }
 }
 
+/**
+ * Les titres où TalkBack peut se poser dans le carnet (iOS `@AccessibilityFocusState landing`) : chacun porte son
+ * demandeur de focus, et [land] y pose le lecteur d'écran — un titre absent de la page ne pose rien.
+ */
+@Stable
+internal class RulesLanders {
+    private val requesters = HashMap<GameRulesLanding<GameRulesSection>, FocusRequester>()
+
+    fun at(target: GameRulesLanding<GameRulesSection>): Modifier =
+        Modifier.focusRequester(requesters.getOrPut(target) { FocusRequester() }).focusable()
+
+    fun land(target: GameRulesLanding<GameRulesSection>): Boolean =
+        requesters[target]?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
+}
+
+/** Un titre du carnet où TalkBack peut se poser ; sans [landers] (un hôte qui ne pose rien), le modificateur est neutre. */
+internal fun Modifier.landingAt(landers: RulesLanders?, target: GameRulesLanding<GameRulesSection>): Modifier =
+    if (landers == null) this else this.then(landers.at(target))
+
 internal const val RULES_BADGES_TAG = "game.rules.badges"
+internal const val RULES_TOC_TAG = "game.rules.toc"

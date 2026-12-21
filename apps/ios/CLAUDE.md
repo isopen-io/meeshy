@@ -112,6 +112,38 @@ $R stop
 - **iPhone relié en Wi-Fi** (`devicectl device info details` → `Transport Type: localNetwork`) : `iproxy` ne passe que par USB. Viser le tunnel CoreDevice avec `IPHONE_REMOTE_HOST=<Tunnel IP Address>` (l'adresse change à chaque reconnexion).
 - **Meeshy s'anime sans cesse**, donc XCUITest attend en vain qu'elle soit « au repos » avant chaque geste. Lancer le serveur avec `TEST_RUNNER_IPHONE_REMOTE_SPRINGBOARD=1` : les touchers passent par le tremplin, par coordonnées (`xy`, `dxy`, `press`, `swipe`). Dans ce mode, `url` fait tomber le serveur : ouvrir les liens avec `xcrun devicectl device process launch --payload-url <lien> me.meeshy.app`, et capturer l'écran avec `xcrun devicectl device capture screenshot`.
 
+### Recette d'appel avec de vrais flux vidéo, seul ou en groupe (#24166)
+
+**Deux outils existent. On ne les recrée pas : on les lance.** Aucun des deux n'entre dans une application livrée.
+
+**1. Les pairs Chromium : `apps/web/scripts/recette/appel-pairs.mjs`.** C'est l'outil des recettes de #9084, #9085 et #11468, désormais versionné. Chaque compte staging nommé ouvre le web dans son contexte Chromium, avec la caméra et le micro simulés (mire animée 1280×720, ou `--video fichier.y4m`). Le premier compte lance l'appel, et tous décrochent seuls ce qui leur sonne. L'appareil recetté (simulateur, iPhone, S8) reçoit ainsi un appel 1:1 ou de groupe avec une vraie vidéo : la sonnerie, l'aperçu avant décroché, la vignette, le bandeau, le plein écran et le groupe se jugent sans second téléphone.
+
+```bash
+# depuis la racine du dépôt : Playwright se résout depuis le dossier du script, donc des dépendances d'apps/web
+MEESHY_RECETTE_MDP_FICHIER=<fichier du mot de passe, droits 600> node apps/web/scripts/recette/appel-pairs.mjs \
+  --comptes talkiedeux --conversation 6af0bdf3a7ca0d49bb91c78e --appeler video --duree 300
+# groupe : --comptes talkiedeux,talkietrois,talkiequatre --conversation <id du groupe> --appeler video
+# --raccrocher 40 (le premier raccroche), --captures <dossier> (une capture par pair toutes les 15 s)
+```
+
+Le journal dit, pour chaque pair, quand il décroche et quelles vidéos jouent vraiment (une image décodée et un temps qui avance). La production est refusée. Les comptes sont ceux de la mémoire de recette staging (talkieun, talkiedeux, talkietrois, talkiequatre…).
+
+**2. La caméra de recette du simulateur : `-MeeshyCaptureFixture`.** Un simulateur n'a pas de caméra : l'iOS 27 n'expose aucun `AVCaptureDevice` (mesuré le 2026-12-16, même sous Xcode 27.1). La caméra du Mac ne lui parvient pas, et sans rien de plus il envoie l'appel en audio seul. Lancée avec cet argument, l'app nourrit la caméra de l'appel avec la mire du composer (`CameraModel+Fixture.swift`, #9351, et `P2PWebRTCClient+CaptureFixture.swift`), filtres compris. Tout cela n'existe qu'en DEBUG et au simulateur. Il sert quand c'est le SIMULATEUR qui doit émettre : `xcrun simctl launch <udid> me.meeshy.app -MeeshyCaptureFixture`, ou `TEST_RUNNER_IPHONE_REMOTE_LAUNCH_ARGUMENTS=-MeeshyCaptureFixture` devant la télécommande.
+
+**Piloter le simulateur** se fait avec la télécommande XCUITest, une par simulateur, chacune sur son port. Deux simulateurs au plus, toutes sessions confondues.
+
+```bash
+xcrun simctl privacy <udid> grant camera me.meeshy.app; xcrun simctl privacy <udid> grant microphone me.meeshy.app
+TEST_RUNNER_IPHONE_REMOTE_PORT=8101 xcodebuild test-without-building -project apps/ios/Meeshy.xcodeproj \
+  -scheme MeeshyDeviceMetrics -destination "platform=iOS Simulator,id=<udid>" -derivedDataPath apps/ios/Build \
+  -only-testing:MeeshyUIDeviceTests/DeviceRemoteTests/test_serve &
+IPHONE_REMOTE_PORT=8101 python3 apps/ios/scripts/iphone-remote/remote.py tree   # puis tap "<libellé>", xy x y, drag x1 y1 x2 y2 s
+```
+
+- **Une animation se juge en vidéo**, jamais en capture : `xcrun simctl io <udid> recordVideo --codec h264 f.mp4`, puis une planche d'images par ffmpeg. La télécommande fige les animations le temps de son instantané.
+- `type` sans champ focalisé fait tomber la télécommande. Les alertes système (micro, caméra) se touchent par coordonnées.
+- **Le PiP, l'audio réel et la caméra réelle exigent un iPhone** : voir les deux sections voisines. Les pairs Chromium marchent aussi face à l'iPhone.
+
 ### Recettes caméra et appel sur iPhone réel (#21767)
 
 Les recettes laissées ouvertes par OPUS-3 se lancent d'une commande depuis le Mac, iPhone branché en USB ou relié en Wi-Fi. Chaque passe écrit `apps/ios/test-results/recette/<date>-<recette>/rapport.md` (ignoré par git), prêt à coller en commentaire d'issue avec le modèle, l'iOS et le commit testé, plus le journal et les captures.
@@ -935,6 +967,28 @@ MUST NOT have `@ObservedObject` on global singletons.
 Pass `isDark: Bool`, `accentColor: String` as `let` parameters.
 Alternative: `@Environment(\.colorScheme)` for simple dark/light checks.
 
+## Loi d'apparence — ce qu'un avatar porte (#22622)
+
+Aucun écran ne garde de taille ni de place de badge à lui : il lit la projection de la loi, ou la garde rougit. Règle de génération : `packages/shared/CLAUDE.md` § « Lois d'apparence ».
+
+- **Tout badge d'avatar** (présence, « ici », humeur, pastille de cercle, batterie, glyphes d'état, orbite « en écoute ») lit `AvatarBadgeLayout(footprint:outerRadius:)` (`MeeshyUI/Primitives/AvatarBadgeLayout.swift`), la projection en points de la loi générée `AvatarAdornments`. L'EMPREINTE est la taille que l'hôte demande ; `AvatarContext.badgeLayout` la donne pour un contexte.
+- **`MeeshyAvatar` pose lui-même** le point, l'humeur et la pastille de cercle, au-dessus du visage et de sa décoration. Un hôte qui ajoute un badge le pose par `.avatarBadge(in:of:)` (un coin, avec `AvatarCornerDisc` ou `AvatarBatteryBadge`) ou `.avatarBadge(centeredAt:footprint:)`, dans un `.overlay { }` de l'avatar.
+- **Seule l'orbite s'écarte de la décoration** : elle reçoit `outerRadius` (`MeeshyAvatar.paintedOuterRadius(ring:footprint:)`).
+- **Sous un seuil de la loi, le badge ne se dessine pas mais se dit** à VoiceOver (`AvatarUndrawnBadge`). Hors d'un avatar (carte de détail), lire `AvatarBadgeLayout.legend`.
+- **Le rail de stories** suit la même loi : la pastille d'humeur d'une tuile et le « + » de « Moi » lisent `StoryEntryMetrics.badges`. Les cibles tactiles restent de 44 pt.
+- **`AvatarAdornments.swift` est GÉNÉRÉ** depuis `packages/shared/utils/avatar-adornments.ts` : ne jamais l'éditer.
+- **Garde** : `AvatarBadgeLawSourceGuardTests` (`packages/MeeshySDK/Tests/MeeshySDKTests/Guards`) dérive ses hôtes par ce qu'ils posent. Une exemption s'inscrit ligne par ligne avec sa raison, et une exemption morte rougit. Décision : `packages/MeeshySDK/decisions/2026-12-07-ce-que-porte-un-avatar-se-projette-de-la-loi-generee.md`.
+
+## Loi d'apparence — la bannière d'une entité (#22624)
+
+Aucun écran ne garde de hauteur de bannière ni de morsure d'avatar à lui : il déclare sa SURFACE, ou la garde rougit. Règle de génération : `packages/shared/CLAUDE.md` § « Lois d'apparence ».
+
+- **La bannière d'une personne, d'une communauté ou d'une conversation** déclare sa surface par `.entityBanner(.card)` (`MeeshyUI/Primitives/EntityBannerLayout.swift`) : hauteur = largeur ÷ 3, bornée par la surface (`ribbon`, `strip`, `link`, `card`, `hero`). Une image de bannière la déclare à l'atome : `CachedBannerImage(…, surface: .card)`.
+- **L'avatar qui chevauche une bannière y mord de la moitié de son empreinte** : `EntityBannerLayout.avatarOverlap(footprint:)`, jamais un décalage chiffré.
+- **Une cote tirée d'une bannière se lit dans la loi** : `EntityBannerLayout.height(_:width:)`, `minHeight(_:)`, `maxHeight(_:)`, et `aspect` pour une vignette de l'art d'une bannière. Le héros repliable K28 lit `maxHeight(.hero)` dans son plan (`ProfileHeroPlan`, `ProfileOwnHeroPlan`) ; les hauteurs nommées du kit K27 (`MeeshyLivingBannerHeight`) sont des points de la loi, prouvés par `EntityBannerLayoutTests`.
+- **`EntityBanner.swift` est GÉNÉRÉ** depuis `packages/shared/utils/entity-banner.ts` : ne jamais l'éditer. `EntityBannerLayout` est son seul appelant.
+- **Garde** : `EntityBannerSourceGuardTests` (`packages/MeeshySDK/Tests/MeeshyUITests/Guards`) dérive ses hôtes par ce qu'ils peignent (une image de bannière, un bloc `…Banner(`, le modificateur de la loi). Ce qui n'est pas la bannière d'une entité (fond plein écran, bandeau d'état, bandeau du Jeu) s'inscrit avec sa raison, et une exemption périmée rougit.
+
 ## Notifications In-App — Architecture a deux etages (NON NEGOTIABLE)
 
 Meeshy a **deux** systemes de toasts in-app, separes par **source d'evenement**. Ils ne doivent JAMAIS s'afficher en meme temps pour le meme evenement.
@@ -952,6 +1006,11 @@ Meeshy a **deux** systemes de toasts in-app, separes par **source d'evenement**.
 2. Tout feedback **resultat d'une action utilisateur locale** (login OK, erreur reseau au like, story publiee, etc.) -> `FeedbackToastManager.shared.showSuccess/.showError/.show`. JAMAIS via `NotificationToastManager`.
 3. Les deux ne **doivent jamais** s'afficher en meme temps pour le meme evenement. Si un evenement declenche les deux, c'est une violation des regles 1 ou 2.
 4. **Aucun appel cross-domain** : un ViewModel n'appelle JAMAIS `NotificationToastManager`, un socket listener n'appelle JAMAIS `FeedbackToastManager`.
+5. **Une annonce de proche SANS entité Notification passe par la PASTILLE DE SYNCHRONISATION** (#25336, qui retourne le toast d'une ligne de #21977 et #22045), derrière ses coutures : `PhoneReachabilityAnnouncing` pour le téléphone injoignable ou de nouveau joignable, `CloseOneAnnouncing` (`apps/ios/Meeshy/Features/CloseOnes/CloseOneToast.swift`) pour la batterie, l'appel en cours, le sommeil, l'heure locale, la disponibilité aux appels, la position, le malaise, l'inactivité et la chute. Les deux écrivent dans `SyncPillAnnouncements` (famille « Mes proches », ou « alerte » pour chute, malaise et inactivité : jamais muette, en tête de rotation). Le toucher mène là où l'on agit : la fiche, la carte de la personne (chute, inactivité) ou notre conversation (malaise, disponibilité aux appels) — `CloseOneToastDestination`. C'est la seule exception à la règle 1.
+
+### La pastille de synchronisation porte SEULE les signaux d'état (#25336)
+
+`ConnectionBanner` → `SyncPill` est le seul porteur des signaux dynamiques à l'écran : frappe, connexion, envois, annonces des proches, acte du Jeu (`ConversationActAdvancePill` n'est plus qu'une ancre invisible). Chaque entrée a une famille (`SyncPillCategory`) et la loi `SyncPillFilter` trie selon les réglages locaux (`SyncPillPreferencesStore`, section « Pastille de synchronisation » des Notifications) : connexion, envois, proches, Jeu, et la frappe par destination (Inbox par défaut, groupes et communautés sur option, `SyncPillTypingDestination`). Les envois échoués et les alertes ne se règlent pas muets. Une seule taille au repos ; la grande est réservée à la frappe (`SyncPillMetrics`). Aucune nouvelle capsule d'état ne se pose ailleurs : une famille de plus entre dans `SyncPillCategory`.
 
 ### Ce qui N'est PAS de ce perimetre (gestion de l'entite Notification)
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'aperçu d'un ami au long press et son menu (vue Amis v2, B1–B2, #22466) : android-only tant que friends.preview.* n'est pas au catalogue iOS de dev. -->
+<resources>
+    <string name="contacts_preview_a11y">Aperçu</string>
+    <string name="contacts_preview_profile">Voir le profil</string>
+    <string name="contacts_preview_circle">Voir notre cercle</string>
+    <string name="contacts_block_action">Bloquer</string>
+    <string name="contacts_block_confirm_title">Bloquer cet utilisateur</string>
+    <string name="contacts_block_confirm_message">Plus aucun message de %1$s ; débloquable dans les réglages.</string>
+    <string name="contacts_block_fallback_name">cette personne</string>
+    <string name="contacts_block_cancel">Annuler</string>
+    <string name="contacts_block_done">Utilisateur bloqué</string>
+    <string name="contacts_block_failed">Impossible de bloquer</string>
+</resources>

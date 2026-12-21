@@ -89,6 +89,34 @@ final class MentionContactsStoreTests: XCTestCase {
         XCTAssertEqual(served.map(\.username), ["zoe"], "un échec réseau n'efface pas le cache")
     }
 
+    func test_isConfirmed_emptyServerAnswer_isConfirmed() async {
+        let (sut, spy) = makeSUT()
+        spy.fetchResult = .success([])
+
+        _ = await sut.refreshIfNeeded()
+
+        XCTAssertTrue(sut.isConfirmed, "une liste vide rendue par le serveur est un vrai « aucun ami »")
+    }
+
+    func test_isConfirmed_emptyCacheAndNetworkFailure_isNotConfirmed() async {
+        let (sut, spy) = makeSUT()
+        spy.fetchResult = .failure(NSError(domain: "test", code: 503))
+
+        _ = await sut.refreshIfNeeded()
+
+        XCTAssertFalse(sut.isConfirmed, "un échec ne se lit pas comme une liste vide")
+    }
+
+    func test_isConfirmed_freshCache_isConfirmedWithoutNetwork() async {
+        let (sut, spy) = makeSUT()
+        spy.cache = .fresh([], age: 1)
+
+        _ = await sut.refreshIfNeeded()
+
+        XCTAssertTrue(sut.isConfirmed)
+        XCTAssertEqual(spy.fetchCount, 0)
+    }
+
     func test_refreshIfNeeded_afterAFailure_doesNotRetryImmediately() async {
         let (sut, spy) = makeSUT()
         spy.fetchResult = .failure(NSError(domain: "test", code: 404))

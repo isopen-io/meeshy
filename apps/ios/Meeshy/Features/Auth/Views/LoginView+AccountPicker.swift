@@ -59,7 +59,6 @@ extension LoginView {
             isPreserved: authManager.hasPreservedSession(for: account.id)
         )
         return Button {
-            HapticFeedback.light()
             // #8286 — un compte GARDÉ s'ouvre sans mot de passe.
             if status.opensWithoutPassword {
                 Task { await authManager.switchAccount(to: account.id) }
@@ -113,7 +112,6 @@ extension LoginView {
             // Back + selected account header
             HStack(spacing: MeeshySpacing.md) {
                 Button {
-                    HapticFeedback.light()
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                         selectedAccount = nil
                         accountPassword = ""

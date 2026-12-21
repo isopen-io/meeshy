@@ -34,6 +34,9 @@ class CallEndReconciler @Inject constructor(
     private val lock = Any()
     private var emission = CallEndEmission()
 
+    /** La portée des vols de signalisation qui survivent à l'écran (#22400) : un accusé tardif y est encore lu. */
+    internal val survivor: CoroutineScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+
     /** Les fins encore en attente d'un rejeu (lecture pour les témoins). */
     val pending: List<CallPendingEnd> get() = synchronized(lock) { emission.ledger.pending }
 

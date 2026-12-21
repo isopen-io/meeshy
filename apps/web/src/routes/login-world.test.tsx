@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { sessionStore } from '@/lib/api/session';
 import { INTERFACE_LANGUAGE_KEY } from '@/lib/inline-interface-language-bootstrap.js';
 import { setInterfaceLanguage } from '@/lib/interface-language';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import SignupScreen from '@/routes/signup';
 import { href } from '@/routes/route-table';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -76,21 +76,19 @@ async function choose(select: HTMLSelectElement, language: string): Promise<void
 }
 
 describe('/login ne propose plus World Wide (#10784)', () => {
-  for (const method of ['lien', 'password'] as const) {
-    test(`porte « ${method} » : ni carte World Wide, ni séparateur, ni lien vers /world — l’écran s’ouvre sur la connexion`, async () => {
-      const el = await mount(<LoginDoors method={method} />);
-      expect(el.querySelector('[data-login-world]')).toBeNull();
-      expect(el.querySelector('[data-login-world-separator]')).toBeNull();
-      expect(el.querySelector(`a[href="${href('world')}"]`)).toBeNull();
-      expect(text(el)).not.toContain('World Wide');
-      expect(el.querySelector(method === 'lien' ? '#magic-link-email' : '#login-username')).not.toBeNull();
-    });
-  }
+  test('ni carte World Wide, ni séparateur, ni lien vers /world — l’écran s’ouvre sur la connexion', async () => {
+    const el = await mount(<LoginForm />);
+    expect(el.querySelector('[data-login-world]')).toBeNull();
+    expect(el.querySelector('[data-login-world-separator]')).toBeNull();
+    expect(el.querySelector(`a[href="${href('world')}"]`)).toBeNull();
+    expect(text(el)).not.toContain('World Wide');
+    expect(el.querySelector('#login-username')).not.toBeNull();
+  });
 });
 
 describe('l’en-tête public change la langue d’interface (#10007)', () => {
   test('la connexion porte le sélecteur des sept langues, chacune dans sa propre langue — et pas l’icône d’application', async () => {
-    const el = await mount(<LoginDoors method="lien" />);
+    const el = await mount(<LoginForm />);
     const header = el.querySelector('[data-auth-header]');
     expect(header).not.toBeNull();
     expect(el.innerHTML).not.toContain('/brand/logo.png');
@@ -112,19 +110,19 @@ describe('l’en-tête public change la langue d’interface (#10007)', () => {
   });
 
   test('choisir « English » retient le choix et relit l’écran en anglais, sans rechargement', async () => {
-    const el = await mount(<LoginDoors method="lien" />);
+    const el = await mount(<LoginForm />);
     const select = el.querySelector('select[data-interface-language]') as HTMLSelectElement;
     await choose(select, 'en');
 
     expect(document.documentElement.lang).toBe('en');
     expect(localStorage.getItem(INTERFACE_LANGUAGE_KEY)).toBe('en');
-    expect(text(el)).toContain('Your email address');
+    expect(text(el)).toContain('Email, phone or username');
     expect(text(el)).not.toContain('Votre adresse e-mail');
     expect((el.querySelector('select[data-interface-language]') as HTMLSelectElement).value).toBe('en');
   });
 
   test('le sélecteur montre le choix TOUT DE SUITE, pendant que le catalogue de la langue se charge', async () => {
-    const el = await mount(<LoginDoors method="lien" />);
+    const el = await mount(<LoginForm />);
     const select = el.querySelector('select[data-interface-language]') as HTMLSelectElement;
     act(() => {
       select.value = 'de';
@@ -139,7 +137,7 @@ describe('l’en-tête public change la langue d’interface (#10007)', () => {
   });
 
   test('l’arabe retourne la page : `dir="rtl"` posé avec la langue', async () => {
-    const el = await mount(<LoginDoors method="password" />);
+    const el = await mount(<LoginForm />);
     const select = el.querySelector('select[data-interface-language]') as HTMLSelectElement;
     await choose(select, 'ar');
     expect(document.documentElement.lang).toBe('ar');
@@ -154,9 +152,13 @@ describe('l’en-tête public change la langue d’interface (#10007)', () => {
     const header = el.querySelector('[data-auth-header]');
     expect(header).not.toBeNull();
     expect(header?.querySelector('select[data-interface-language]')).not.toBeNull();
-    const home = header?.querySelector('a[data-auth-home]');
+    const blazon = header?.nextElementSibling;
+    expect(blazon?.hasAttribute('data-auth-blazon')).toBe(true);
+    expect(el.querySelectorAll('a[data-auth-home]')).toHaveLength(1);
+    const home = blazon?.querySelector('a[data-auth-home]');
     expect(home?.getAttribute('href')).toBe('/');
     expect(home?.querySelectorAll('line')).toHaveLength(3);
+    expect(blazon?.querySelector('[data-auth-stores]')).not.toBeNull();
     expect(header?.querySelector('a[aria-label="Retour"]')?.getAttribute('href')).toBe(href('login'));
   });
 });
@@ -187,7 +189,7 @@ describe('sur un téléphone court, la porte du mot de passe tient dans la vue (
 
   test('à 667 px de haut, le blason cède la place aux champs', async () => {
     await withViewportHeight(667, async () => {
-      const el = await mount(<LoginDoors method="password" />);
+      const el = await mount(<LoginForm />);
       expect([...el.querySelectorAll('h1')].map((title) => text(title))).toEqual(['Connexion']);
       expect(el.querySelector('#login-username')).not.toBeNull();
     });
@@ -195,7 +197,7 @@ describe('sur un téléphone court, la porte du mot de passe tient dans la vue (
 
   test('à 844 px de haut, le blason reste', async () => {
     await withViewportHeight(844, async () => {
-      const el = await mount(<LoginDoors method="password" />);
+      const el = await mount(<LoginForm />);
       expect(text(el.querySelector('h1'))).toBe('Meeshy');
     });
   });
@@ -206,7 +208,7 @@ describe('sur un téléphone court, la porte du mot de passe tient dans la vue (
       twoFactorToken: 'jeton-2fa',
     });
     await withViewportHeight(667, async () => {
-      const el = await mount(<LoginDoors method="password" />);
+      const el = await mount(<LoginForm />);
       expect(text(el.querySelector('h1'))).toBe('Meeshy');
     });
   });

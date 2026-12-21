@@ -96,6 +96,16 @@ export async function acquireCamera(options: CameraRequest): Promise<MediaStream
   return track;
 }
 
+/**
+ * Le premier paquet reçu sur l'une de ces pistes distantes (#12236). `ontrack` ne le dit pas : il part dès la
+ * description appliquée, y compris pour une ligne réservée qui ne recevra rien. Une piste distante naît
+ * `muted` et passe `unmute` à son premier paquet RTP (W3C mediacapture-main) : c'est cet instant qu'on lit.
+ */
+export function whenMediaFlows(tracks: readonly MediaStreamTrack[], flowing: () => void): void {
+  if (tracks.some((track) => track.muted !== true)) return flowing();
+  for (const track of tracks) track.addEventListener('unmute', flowing, { once: true });
+}
+
 export function stopStream(stream: MediaStream | null): void {
   for (const track of stream?.getTracks() ?? []) track.stop();
 }

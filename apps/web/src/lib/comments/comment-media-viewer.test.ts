@@ -26,6 +26,15 @@ describe('le plein écran d’un média de commentaire (#13881)', () => {
     expect(attachment.isViewOnce || attachment.isBlurred || attachment.isEncrypted).toBe(false);
   });
 
+  test('un son garde sa transcription et ses versions traduites : le plein écran les lit, sauts au segment compris (#24125)', () => {
+    const transcription = { text: 'Hola a todos', language: 'es', segments: [{ startMs: 0, endMs: 900, text: 'Hola a todos' }] };
+    const translations = { en: { type: 'audio', transcription: 'Hello everyone', url: '/voice-en.m4a' } };
+    const attachment = commentMediaAttachment(piece({ mimeType: 'audio/mp4', transcription, translations } as unknown as Partial<FeedMedia>), 'c-1');
+    expect(attachment.transcription as unknown).toEqual(transcription);
+    expect(attachment.translations as unknown).toEqual(translations);
+    expect('transcription' in commentMediaAttachment(piece({ transcription: null } as unknown as Partial<FeedMedia>), 'c-1')).toBe(false);
+  });
+
   test('la page offre Partager ET Imager ; Imager remet CETTE pièce à l’atelier de carte (#16393)', () => {
     const imaged: FeedMedia[] = [];
     const page = commentMediaPage({ piece: piece(), commentId: 'c-1', imager: (chosen) => imaged.push(chosen) });

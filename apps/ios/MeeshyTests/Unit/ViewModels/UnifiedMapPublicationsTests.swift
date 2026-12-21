@@ -113,6 +113,39 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(UnifiedMapPublicationPin(base)).haloRadiusMeters)
     }
 
+    // MARK: - La ville d'origine (spec « ville des publications » § 1)
+
+    func test_pin_originSource_isACityZone_withItsName() throws {
+        let base = served("p1", consented: (48.9, 2.3))
+        let origin = NearbyPost(post: base.post, distanceMeters: nil, geoPoint: base.geoPoint, geoPrecision: nil,
+                                geoSource: .origin, originCity: "Courbevoie", originCountryCode: "FR")
+
+        let pin = try XCTUnwrap(UnifiedMapPublicationPin(origin))
+
+        XCTAssertTrue(pin.isOrigin)
+        XCTAssertEqual(pin.cityLabel, "Courbevoie")
+        XCTAssertEqual(pin.haloRadiusMeters, DiscoverabilityPrecision.city.haloRadiusMeters,
+                       "une ville d'origine se dessine comme une zone, même quand le grain n'est pas servi")
+    }
+
+    func test_pin_placeSource_isAPreciseMarker_withoutCityLabel() throws {
+        let base = served("p1")
+        let place = NearbyPost(post: base.post, distanceMeters: nil, geoPoint: base.geoPoint, geoPrecision: .exact,
+                               geoSource: .place, originCity: "Courbevoie")
+
+        let pin = try XCTUnwrap(UnifiedMapPublicationPin(place))
+
+        XCTAssertFalse(pin.isOrigin)
+        XCTAssertNil(pin.cityLabel)
+        XCTAssertNil(pin.haloRadiusMeters)
+    }
+
+    func test_originZoneLabel_namesTheCity_andCountsAGroup() {
+        XCTAssertEqual(UnifiedMapOriginZoneCopy.label(city: "Lyon", count: 1), "Lyon")
+        XCTAssertEqual(UnifiedMapOriginZoneCopy.label(city: "Lyon", count: 3), "Lyon · 3")
+        XCTAssertEqual(UnifiedMapOriginZoneCopy.label(city: nil, count: 1), UnifiedMapOriginZoneCopy.unnamedCity)
+    }
+
     func test_areStacked_pinsOnTheSameQuantizedPoint_cannotBeSpreadByZooming() {
         let here = UnifiedMapPoint(latitude: 10.01, longitude: 2)
         let there = UnifiedMapPoint(latitude: 10.02, longitude: 2)

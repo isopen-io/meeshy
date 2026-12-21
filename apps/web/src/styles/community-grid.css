@@ -1,0 +1,32 @@
+[data-community-card-enter] {
+  animation: community-card-rise var(--motion-rise-duration) var(--motion-rise) both;
+  animation-delay: calc(min(var(--community-card-rank, 0), 5) * var(--motion-rise-step));
+}
+
+@keyframes community-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes community-card-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-community-card-enter] {
+    animation-name: community-card-fade;
+  }
+}

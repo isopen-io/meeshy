@@ -80,7 +80,6 @@ struct ComposerSceneFrise: View {
     private var transport: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Button {
-                HapticFeedback.light()
                 timeline.togglePlayback()
             } label: {
                 Image(systemName: timeline.isPlaying ? "pause.fill" : "play.fill")
@@ -105,7 +104,6 @@ struct ComposerSceneFrise: View {
 
             if fullScreen == nil {
                 glyphe("arrow.up.left.and.arrow.down.right", libelle: ComposerTimeCopy.expand) {
-                    HapticFeedback.light()
                     repereDOuverture = TimelineUndoMark.taken(on: timeline)
                     pleinEcran = true
                 }
@@ -125,7 +123,6 @@ struct ComposerSceneFrise: View {
                 couper(choisi)
                 if let onDuplicate, ComposerSceneFriseMetrics.canDuplicate(choisi) {
                     glyphe("plus.square.on.square", libelle: ComposerSelectionCopy.label(.duplicate)) {
-                        HapticFeedback.light()
                         onDuplicate(choisi.id)
                     }
                 }
@@ -152,7 +149,6 @@ struct ComposerSceneFrise: View {
     /// pas d'annulation, sans quitter la frise.
     private func retirer(_ piste: SceneFriseTrack) -> some View {
         glyphe("trash", libelle: ComposerSelectionCopy.label(.remove)) {
-            HapticFeedback.medium()
             timeline.deleteClip(id: piste.id)
             onWindowEdited()
         }
@@ -174,7 +170,6 @@ struct ComposerSceneFrise: View {
 
     private func jeton(_ titre: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Text(titre)
@@ -427,7 +422,6 @@ struct ComposerSceneFrise: View {
         DragGesture(minimumDistance: 2)
             .onChanged { valeur in
                 if enCours == nil {
-                    HapticFeedback.light()
                     timeline.selectClip(id: piste.id)
                 }
                 let delta = largeur > 0 ? Float(valeur.translation.width / largeur) * visible.span : 0
@@ -473,7 +467,6 @@ struct ComposerSceneFrise: View {
     }
 
     private func choisir(_ piste: SceneFriseTrack, a secondes: Float) {
-        HapticFeedback.light()
         timeline.selectClip(id: piste.id)
         timeline.scrub(to: secondes)
     }
@@ -555,13 +548,11 @@ struct ComposerSceneFrise: View {
                            onDuplicate: onDuplicate,
                            fullScreen: ComposerSceneFriseFullScreen(
                             onQuit: {
-                                HapticFeedback.light()
                                 repereDOuverture?.rewind(timeline)
                                 onWindowEdited()
                                 pleinEcran = false
                             },
                             onValidate: {
-                                HapticFeedback.light()
                                 onWindowEdited()
                                 pleinEcran = false
                             }))

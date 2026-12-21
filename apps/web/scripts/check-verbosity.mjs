@@ -5,8 +5,14 @@
  * Confronte le relevé de `capture-verbosity.mjs` (`render/verbosity-measure.json`)
  * aux budgets de `verbosity-budgets.json`, et ces budgets à ceux de la base
  * (`origin/dev`, ou `VERBOSITY_BASE_REF`). Rouge si une vue dépasse son budget,
- * si un budget MONTE, si une vue listée n'a ni budget ni mention « non
- * couverte », ou si une vue couverte ne s'ouvre plus.
+ * si un budget MONTE, si un budget dépasse son PLAFOND, si une vue listée n'a
+ * ni budget ni mention « non couverte », ou si une vue couverte ne s'ouvre plus.
+ *
+ * LE PLAFOND EST UN INVARIANT D'ÉTAT (#22433) : `budget <= verbosity-socle.json`
+ * se vérifie à CHAQUE run, indépendamment de la base. Il était interrogé au seul
+ * franchissement, donc jamais sur une poussée vers `dev` où la base EST la tête —
+ * trois vues y dormaient au-dessus du leur, gate vert. Une vue postérieure à
+ * l'épure n'a pas de plafond connu et n'en reçoit pas.
  *
  * RELÈVEMENT MOTIVÉ (#17641) : un budget ne monte que par une entrée `releves["<vue>"] = { de, a, motif, issue }` de
  * `verbosity-budgets.json`, où `de` est le budget de la base et `a` le budget inscrit, sans dépasser `verbosity-socle.json` (l'avant-épure).

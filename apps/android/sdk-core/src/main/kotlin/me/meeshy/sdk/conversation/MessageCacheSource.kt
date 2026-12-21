@@ -22,7 +22,6 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.SwrCacheSource
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
-import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.model.isoToEpochMillis
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.sync.LiveReceiptsContinuity
@@ -66,7 +65,7 @@ internal class MessageCacheSource(
     private val regime: EndToEndRegimeKeeper? = null,
     /** Les événements arrivés avant leur message, rejoués à l'ingestion. */
     private val events: MessageEventBuffer? = null,
-    /** #14655 — un message chiffré que la page dit parti, ou qu'elle ne sert plus, inscrit son effacement. */
+    /** #24341 — plus lu ici : une page qui ne sert plus un message chiffré ne fait pas effacer son clair. */
     private val erasures: PlaintextErasureLedger? = null,
     /** Les traductions déjà reçues, superposées aux messages servis. */
     private val translations: TranslationLayer? = null,
@@ -206,7 +205,9 @@ internal class MessageCacheSource(
      *   undo (#18915);
      * - [upTo] and [contiguity]: where the sweep starts, and whether a validator may be sent (#19046 F12);
      * - [receiptsEpoch] and [receiptsLive]: the socket connection the read starts under, and whether the receipts held
-     *   are live enough for a 304 to keep them (#19049).
+     *   are live enough for a 304 to keep them (#19049);
+     * - [threadKnown]: whether the thread existed on the device (its sync key or its conversation row) — what tells,
+     *   at write time, a thread purged during the flight from one never cached (audit A2).
      */
     private class HeldBefore(
         val upTo: Long?,
@@ -216,6 +217,7 @@ internal class MessageCacheSource(
         val versions: HeldRowVersions,
         val receiptsEpoch: Long,
         val receiptsLive: Boolean,
+        val threadKnown: Boolean,
     )
 
     private suspend fun heldBefore(): HeldBefore {
@@ -228,43 +230,24 @@ internal class MessageCacheSource(
             versions = HeldRowVersions.of(messageDao.recentVersions(conversationId, HELD_VERSIONS), HELD_VERSIONS),
             receiptsEpoch = receiptsEpoch,
             receiptsLive = receipts?.mayRevalidateConditionally(conversationId) ?: true,
+            threadKnown = syncMetaDao.lastSyncedAt(resourceKey) != null || database.conversationDao().find(conversationId) != null,
         )
     }
 
     /**
-     * The recent window as the server served it, and the validator to keep with it. [reachesOldest] — the page proves no
-     * older message remains ([servesWholeHistory] and [nothingOlderThan], #19423).
+     * Audit A2 — the revalidation runs in a job of its own ([ThreadRevalidations]), out of reach of the screen that asked
+     * for it: a thread purged during its flight (« Supprimer pour moi », « Quitter », a conversation deleted) must not come
+     * back from its page — up to the whole sweep, and its keys. Known before the request and known by neither its sync
+     * key nor its conversation row at write time, it was purged: nothing lands. Read inside the write's transaction.
      */
-    private class ServedWindow(val messages: List<ApiMessage>, val etag: String?, val reachesOldest: Boolean)
+    private suspend fun purgedDuringFlight(held: HeldBefore): Boolean =
+        held.threadKnown && syncMetaDao.lastSyncedAt(resourceKey) == null && database.conversationDao().find(conversationId) == null
 
     /**
-     * #19423 — the window serves the WHOLE history only when the page says so (`hasMore == false` with its `total`) AND
-     * is shorter than its `limit`. The gateway counts `total` and reads the page in two queries without a shared
-     * snapshot: a message written between them lets a FULL page claim `hasMore == false` while an older message still
-     * exists behind it. A page that did not reach its limit is the read's own proof. An absent or partial pagination
-     * proves nothing, and counts as « more remain » — `hasMore` DECODES to `false` when left out, so the page must also
-     * serve its own `total`: one that counts more messages than it serves has older ones behind it, whatever it says.
+     * The recent window as the server served it, and the validator to keep with it. Nothing in it says the history below
+     * it is deleted (#22313): neither its pagination nor a read before it, both bounded by the reader's history floor.
      */
-    private fun servesWholeHistory(served: Int, pagination: Pagination?): Boolean {
-        if (pagination == null) return false
-        val limit = pagination.limit ?: return false
-        val total = pagination.total ?: return false
-        return !pagination.hasMore && served in total until limit
-    }
-
-    /**
-     * #19423 — the page's own counts are not proof enough: the gateway counts and reads without a shared snapshot, and it
-     * withdraws from the page the ephemeral messages due for this reader after having counted them, so a page shorter than
-     * its `limit` can still have cut a live message. The plaintext of a sealed message pruned wrongly is lost for good, so
-     * the claim is confirmed by a read that cannot be cut: one message BEFORE the oldest served (a cursor read measures
-     * `hasMore` with its own `limit + 1` row, no count). Anything but a clean empty answer proves nothing.
-     */
-    private suspend fun nothingOlderThan(served: List<ApiMessage>): Boolean {
-        val oldest = served.minByOrNull { isoToEpochMillisOrNull(it.createdAt) ?: return false } ?: return true
-        val probe = rawApiCall { messageApi.list(conversationId, limit = 1, before = oldest.id) }
-        val body = (probe as? NetworkResult.Success)?.data ?: return false
-        return body.success && body.data?.isEmpty() == true
-    }
+    private class ServedWindow(val messages: List<ApiMessage>, val etag: String?)
 
     /** The messages read beyond the window, and how far that read went. */
     private class GapRead(val messages: List<ApiMessage>, val sweep: Sweep)
@@ -354,15 +337,14 @@ internal class MessageCacheSource(
                     )
                 }
                 fence.commitOrWrite(ticket) {
-                    syncMetaDao.upsert(SyncMetaEntity(resourceKey, clock.nowMillis(), held.contiguity.watermark, validator, null))
+                    database.withTransaction {
+                        if (purgedDuringFlight(held)) return@withTransaction
+                        syncMetaDao.upsert(SyncMetaEntity(resourceKey, clock.nowMillis(), held.contiguity.watermark, validator, null))
+                    }
                 }
                 null
             }
-            is ConditionalResult.Fresh -> ServedWindow(
-                result.data,
-                result.etag,
-                reachesOldest = servesWholeHistory(result.data.size, result.pagination) && nothingOlderThan(result.data),
-            )
+            is ConditionalResult.Fresh -> ServedWindow(result.data, result.etag)
             is ConditionalResult.Failure -> throw MessageSyncException(result.error.message)
         }
     }
@@ -382,8 +364,9 @@ internal class MessageCacheSource(
         val contiguity = provedBy(window.messages, gap, held)
         val settlements = media?.let { mutableListOf<MessageIngestPipeline.LocalFilesSettlement>() }
         database.withTransaction {
+            if (purgedDuringFlight(held)) return@withTransaction
             val merged = ingestion.mergeInTransaction(window.messages + gap.messages, now, conversationId, settlements, held.versions)
-            prune(window, held.ids)
+            prune(window.messages, held.ids)
             syncMetaDao.upsert(
                 SyncMetaEntity(resourceKey, now, contiguity.watermark, window.etag.takeUnless { merged.disavowedServed }, null),
             )
@@ -404,25 +387,29 @@ internal class MessageCacheSource(
      * BEFORE the request (by identity — a row written during the flight, dated ahead or not, is unknown to the page), that
      * rank above the page's cut in the gateway's total order `(createdAt desc, id desc)` — a row of the same millisecond as
      * the oldest served, with a lower id, may be the one the limit cut, alive — and that the page serves under none of
-     * their keys — or, when the window serves the WHOLE history ([ServedWindow.reachesOldest], #19423), that rank below it
-     * too: nothing older exists on the server. A served date that cannot be read proves nothing: nothing is pruned
-     * (fail-closed). The vault being the
-     * only copy of a sealed message's plaintext, each pruned row records its erasure (#14655): the same rule governs the
-     * row and its plaintext, so no deleted message leaves its plaintext behind, and no live one loses it.
+     * their keys. A served date that cannot be read proves nothing: nothing is pruned (fail-closed).
+     *
+     * #22313 — nothing below the cut, and nothing on an empty page, which has none. The gateway stops SERVING live messages
+     * when the reader's history floor moves up (`historyVisibleFrom`), and the same floor bounds the page's count and every
+     * read before it: no longer served is not deleted, and nothing the client reads can tell the two apart. Those rows keep
+     * their plaintext until the gateway serves a positive proof of deletion (#19423) — a message deleted elsewhere whose
+     * event this device missed lingers until then: a lingering plaintext is better than a live one lost for good.
+     *
+     * A pruned row records NO erasure (#24341): a page that stops serving a sealed message is the gateway's word, and the
+     * vault is the only copy of its plaintext. The row leaves; the plaintext stays until an authenticated signal or a
+     * gesture of this device takes it.
      */
-    private suspend fun prune(window: ServedWindow, heldBefore: Set<String>) {
-        val served = window.messages.map { RecentWindowPrune.Served(it.id, it.clientMessageId, isoToEpochMillisOrNull(it.createdAt)) }
-        val from = if (window.reachesOldest) Long.MIN_VALUE else served.mapNotNull { it.createdAt }.minOrNull() ?: Long.MIN_VALUE
+    private suspend fun prune(window: List<ApiMessage>, heldBefore: Set<String>) {
+        val served = window.map { RecentWindowPrune.Served(it.id, it.clientMessageId, isoToEpochMillisOrNull(it.createdAt)) }
+        val from = served.mapNotNull { it.createdAt }.minOrNull() ?: return
         val candidates = messageDao.syncedSince(conversationId, from)
         val gone = RecentWindowPrune.gone(
             held = candidates.map { RecentWindowPrune.Held(it.id, it.serverId, it.createdAt) },
             heldBefore = heldBefore,
             page = served,
-            reachesOldest = window.reachesOldest,
         ).toHashSet()
         if (gone.isEmpty()) return
         val removed = candidates.filter { it.id in gone }
-        erasures?.recordRemovedRows(removed)
         MessageChildRows.delete(database, removed.map { MessageKeys(it.id, it.serverId, it.conversationId) })
         gone.chunked(DELETE_CHUNK).forEach { messageDao.deleteByIds(it) }
     }

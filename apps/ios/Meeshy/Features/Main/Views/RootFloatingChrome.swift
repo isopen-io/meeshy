@@ -111,7 +111,6 @@ struct RootFloatingChrome: View {
             leftA11yLabel: String(localized: "a11y.floating.feed", defaultValue: "Flux", bundle: .main),
             rightA11yLabel: String(localized: "a11y.floating.menu", defaultValue: "Menu", bundle: .main),
             onLeftTap: {
-                HapticFeedback.light()
                 // Le tap ouvre l'overlay Feed (sa vocation : l'icône est le Feed).
                 // L'ouverture des Reels n'est PLUS déclenchée ici — elle se fait
                 // désormais via le bouton Réels du header « Meeshy Feed ».
@@ -120,7 +119,6 @@ struct RootFloatingChrome: View {
                 }
             },
             onRightTap: {
-                HapticFeedback.light()
                 // Le bouton porte l'avatar de l'utilisateur. 1er tap = déplie le
                 // menu ; 2e tap (menu déjà ouvert) = ouvre la page profil dans les
                 // réglages et referme le menu, comme n'importe quel autre item.
@@ -378,5 +376,19 @@ private struct MenuRungAnimation: ViewModifier {
 extension View {
     func menuAnimation(showMenu: Bool, delay: Double) -> some View {
         modifier(MenuRungAnimation(isOpen: showMenu, delay: delay))
+    }
+}
+
+/// Les disques cèdent la place à une liste défilée sous eux (#22115) : ils s'effacent, ne captent plus
+/// aucun toucher, et reviennent quand la liste revient en haut, où sa réserve la fait commencer sous eux.
+struct YieldsToScrolledList: ViewModifier {
+    @ObservedObject var signal: FloatingDiscsYield
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(signal.isYielding ? 0 : 1)
+            .allowsHitTesting(!signal.isYielding)
+            .accessibilityHidden(signal.isYielding)
+            .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: signal.isYielding)
     }
 }

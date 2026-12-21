@@ -1,17 +1,22 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { memo } from 'react';
+import '@/styles/call-dial.css';
+import { memo, useRef, useState } from 'react';
 
+import { CallDialButton } from '@/components/call-dial-button';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALLS_GLYPHS, type CallsGlyphName } from '@/components/glyphs-calls';
 import { CALL_HISTORY_FILTERS, type CallDirection, type CallHistoryFilter, type CallRecord } from '@/lib/api/calls';
 import { callActions } from '@/lib/calls/call-actions';
+import { playCallRowExit } from '@/lib/calls/call-row-exit';
 import { callAvatarOf, callDisplayNameOf, callDurationLabel, callParticipantNames } from '@/lib/calls/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
+import { impact } from '@/lib/view/haptics';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { Link } from '@/routes/route-table';
 
@@ -82,8 +87,11 @@ export function CallsHeader({ language, edit }: { readonly language: InterfaceLa
           type="button"
           data-calls-edit
           aria-pressed={edit.editing}
-          onClick={edit.onToggle}
-          className="grid shrink-0 place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          onClick={() => {
+            impact('light');
+            edit.onToggle();
+          }}
+          className="call-press grid shrink-0 place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
         >
           {translate(language, edit.editing ? 'calls.editDone' : 'calls.edit')}
@@ -108,25 +116,40 @@ export function CallsHeader({ language, edit }: { readonly language: InterfaceLa
 }
 
 /**
- * Les deux capsules de `CallsTab.filterChips` : pleine quand choisie, cerclée
+ * Les trois capsules de `CallsTab.filterChips` : pleine quand choisie, cerclée
  * sinon. La capsule pleine est l'indigo 600 et non le 500 d'iOS : un texte blanc
  * sur l'indigo 500 descend à 4,47:1, sous AA.
  */
 export type CallsSearch = { readonly value: string; readonly onChange: (value: string) => void };
-/** « Vidéo seulement » (#8203) — un interrupteur à côté des capsules, pas une troisième capsule : il se combine à « Manqués ». */
+/** « Vidéo » (#8203) — la troisième capsule d'iOS ; indépendante, elle se combine à « Tous » comme à « Manqués ». */
 export type CallsVideoToggle = { readonly pressed: boolean; readonly onToggle: () => void };
+
+function FilterCapsule({ pressed, label }: { readonly pressed: boolean; readonly label: string }) {
+  return (
+    <span
+      className={`grid place-items-center rounded-chip px-3.5 text-caption font-semibold ${pressed ? '' : BRAND_INK}`}
+      style={
+        pressed
+          ? { height: 30, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--ios-indigo-600)' }
+          : { height: 30, boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--ios-indigo-600) 35%, transparent)' }
+      }
+    >
+      {label}
+    </span>
+  );
+}
+
+const CAPSULE_HIT = 'call-press grid shrink-0 place-items-center rounded-chip focus-visible:outline-2';
 
 export function CallFilterRail({
   language,
   selected,
   onSelect,
-  search,
   video,
 }: {
   readonly language: InterfaceLanguage;
   readonly selected: CallHistoryFilter;
   readonly onSelect: (filter: CallHistoryFilter) => void;
-  readonly search?: CallsSearch;
   readonly video?: CallsVideoToggle;
 }) {
   return (
@@ -136,96 +159,79 @@ export function CallFilterRail({
       className="flex shrink-0 items-center gap-2 px-4"
       style={{ height: CALLS_RAIL_HEIGHT }}
     >
-      {CALL_HISTORY_FILTERS.map((filter) => {
-        const pressed = filter === selected;
-        return (
-          <button
-            key={filter}
-            type="button"
-            data-call-filter={filter}
-            aria-pressed={pressed}
-            onClick={() => onSelect(filter)}
-            className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-            style={{ minHeight: 44, outlineColor: BRAND }}
-          >
-            <span
-              className={`grid place-items-center rounded-chip px-3.5 text-caption font-semibold ${pressed ? '' : BRAND_INK}`}
-              style={
-                pressed
-                  ? { height: 30, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--ios-indigo-600)' }
-                  : { height: 30, boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--ios-indigo-600) 35%, transparent)' }
-              }
-            >
-              {translate(language, filter === 'all' ? 'calls.filter.all' : 'calls.filter.missed')}
-            </span>
-          </button>
-        );
-      })}
+      {CALL_HISTORY_FILTERS.map((filter) => (
+        <button
+          key={filter}
+          type="button"
+          data-call-filter={filter}
+          aria-pressed={filter === selected}
+          onClick={() => {
+            impact('light');
+            onSelect(filter);
+          }}
+          className={CAPSULE_HIT}
+          style={{ minHeight: 44, outlineColor: BRAND }}
+        >
+          <FilterCapsule pressed={filter === selected} label={translate(language, filter === 'all' ? 'calls.filter.all' : 'calls.filter.missed')} />
+        </button>
+      ))}
       {video === undefined ? null : (
         <button
           type="button"
           data-call-type-video
           aria-pressed={video.pressed}
-          aria-label={translate(language, 'calls.filter.videoOnly')}
-          onClick={video.onToggle}
-          className={`grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 ${video.pressed ? '' : BRAND_INK}`}
-          style={{ outlineColor: BRAND }}
+          onClick={() => {
+            impact('light');
+            video.onToggle();
+          }}
+          className={CAPSULE_HIT}
+          style={{ minHeight: 44, outlineColor: BRAND }}
         >
-          <span
-            className="grid place-items-center rounded-full"
-            style={
-              video.pressed
-                ? { width: 30, height: 30, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--ios-indigo-600)' }
-                : { width: 30, height: 30, boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--ios-indigo-600) 35%, transparent)' }
-            }
-          >
-            <CallGlyph name="videoCamera" size={15} />
-          </span>
+          <FilterCapsule pressed={video.pressed} label={translate(language, 'calls.filter.video')} />
         </button>
       )}
-      {search === undefined ? null : <CallsSearchField language={language} search={search} />}
     </div>
   );
 }
 
 /**
- * LA RECHERCHE (#8066) — le `.searchable` d'iOS, posé au bout du rail plutôt
- * que sur une rangée de plus : le couloir des disques flottants
+ * LA RECHERCHE (#8066) — le `ContactsSearchField` d'iOS : sa propre rangée,
+ * pleine largeur, en tête de la liste. Le couloir des disques flottants
  * (`CALLS_TOP_RESERVE`) reste mesuré au même endroit.
  */
-function CallsSearchField({ language, search }: { readonly language: InterfaceLanguage; readonly search: CallsSearch }) {
+export function CallsSearchRow({ language, search }: { readonly language: InterfaceLanguage; readonly search: CallsSearch }) {
   return (
-    <span
-      className="flex min-w-0 flex-1 items-center gap-1.5 rounded-chip ps-2.5"
-      style={{ height: 32, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)', color: INK_2 }}
-    >
-      <Glyph name="magnifyingGlass" size={14} />
-      <input
-        type="search"
-        data-calls-search
-        value={search.value}
-        onInput={(event) => search.onChange(event.currentTarget.value)}
-        aria-label={translate(language, 'calls.search')}
-        placeholder={translate(language, 'calls.search.placeholder')}
-        enterKeyHint="search"
-        // 44 px au moins (#10645) : à 320 px de large, les capsules en français laissaient au champ 40 px — sous
-        // la cible d'un doigt. La rangée prend ces quelques pixels dans sa marge, jamais au-delà de l'écran.
-        className="w-0 min-w-11 flex-1 bg-transparent text-input outline-none"
-        style={{ color: INK }}
-      />
-      {search.value === '' ? null : (
-        <button
-          type="button"
-          data-calls-search-clear
-          aria-label={translate(language, 'calls.search.clear')}
-          onClick={() => search.onChange('')}
-          className="grid size-8 shrink-0 place-items-center rounded-full focus-visible:outline-2"
-          style={{ outlineColor: BRAND }}
-        >
-          <CallGlyph name="xCircle" size={16} />
-        </button>
-      )}
-    </span>
+    <li role="presentation" data-calls-search-row className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: CALLS_TOP_RESERVE, backgroundColor: 'var(--color-ios-surface)' }}>
+      <span
+        className="flex min-w-0 items-center gap-1.5 rounded-chip ps-3"
+        style={{ height: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)', color: INK_2 }}
+      >
+        <Glyph name="magnifyingGlass" size={16} />
+        <input
+          type="search"
+          data-calls-search
+          value={search.value}
+          onInput={(event) => search.onChange(event.currentTarget.value)}
+          aria-label={translate(language, 'calls.search')}
+          placeholder={translate(language, 'calls.search.placeholder')}
+          enterKeyHint="search"
+          className="h-full w-0 min-w-0 flex-1 bg-transparent text-input outline-none"
+          style={{ color: INK }}
+        />
+        {search.value === '' ? null : (
+          <button
+            type="button"
+            data-calls-search-clear
+            aria-label={translate(language, 'calls.search.clear')}
+            onClick={() => search.onChange('')}
+            className="grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2"
+            style={{ outlineColor: BRAND }}
+          >
+            <CallGlyph name="xCircle" size={16} />
+          </button>
+        )}
+      </span>
+    </li>
   );
 }
 
@@ -252,19 +258,21 @@ const DIRECTION_A11Y = {
 
 /**
  * UNE LIGNE — `CallJournalRow`. Elle est un LIEN vers la FICHE de son appel
- * (`/call/:callId`, #6383 — la feuille `CallDetailSheet` d'iOS) ; le RAPPEL (le geste de la feuille de détail d'iOS) est le bouton à sa
- * droite, du même type que l'appel d'origine (#6382). Son `aria-label` recompose TOUT ce que la ligne montre, comme
+ * (`/call/:callId`, #6383 — la feuille `CallDetailSheet` d'iOS) ; le RAPPEL est le bouton à sa
+ * droite, à l'icône de l'appel d'origine, qui ouvre le choix vocal / vidéo (#6382, `CallRowDialButton`). Son `aria-label` recompose TOUT ce que la ligne montre, comme
  * `rowAccessibilityLabel` d'iOS : nom, direction, type, heure, durée.
  */
 export const CallRow = memo(function CallRow({
   language,
   record,
   now,
+  online = true,
   onHide,
 }: {
   readonly language: InterfaceLanguage;
   readonly record: CallRecord;
   readonly now: Date;
+  readonly online?: boolean;
   /** Posé en MODE ÉDITION (#8066) : le bouton de bout de ligne efface au lieu de rappeler. */
   readonly onHide?: (callId: string) => void;
 }) {
@@ -282,9 +290,22 @@ export const CallRow = memo(function CallRow({
     time,
     ...(duration === '' ? [] : [translate(language, 'calls.duration', { duration })]),
   ].join(', ');
+  const self = useRef<HTMLLIElement | null>(null);
+  const leaving = useRef(false);
+  const [exiting, setExiting] = useState(false);
+  const redial = record.conversationType === 'direct' && record.peer !== null;
+  const hide = (callId: string, done: (callId: string) => void) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setExiting(true);
+    impact('medium');
+    const row = self.current;
+    const rtl = row !== null && typeof getComputedStyle === 'function' && getComputedStyle(row).direction === 'rtl';
+    void playCallRowExit(row, { rtl, reduced: prefersReducedMotion() }).then(() => done(callId));
+  };
 
   return (
-    <li data-call={record.callId} className="flex items-center" style={{ borderBottom: EDGE }}>
+    <li ref={self} data-call={record.callId} className="flex items-center" style={{ borderBottom: EDGE }}>
       <Link
         to="call"
         params={{ callId: record.callId }}
@@ -328,33 +349,34 @@ export const CallRow = memo(function CallRow({
           </span>
         </span>
       </Link>
-      {onHide === undefined ? (
-      <button
-        type="button"
-        data-call-back={record.isVideo ? 'video' : 'audio'}
-        aria-label={translate(language, 'call.callBack.named', { name })}
-        onClick={() =>
-          callActions.start({
-            conversationId: record.conversationId,
-            media: record.isVideo ? 'video' : 'audio',
-            title: name,
-            avatar,
-            isGroup: record.conversationType !== 'direct',
-            peerKey: record.peer?.userId ?? null,
-          })
-        }
-        className="me-3 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: BRAND, outlineColor: BRAND }}
-      >
-        {record.isVideo ? <CallGlyph name="videoCamera" size={20} /> : <Glyph name="phone" size={20} />}
-      </button>
+      {onHide === undefined && !redial ? (
+        <span aria-hidden className="me-3 size-11 shrink-0" />
+      ) : onHide === undefined ? (
+        <CallDialButton
+          language={language}
+          disabled={!online}
+          media={record.isVideo ? 'video' : 'audio'}
+          label={translate(language, 'call.callBack.named', { name })}
+          triggerData={{ 'data-call-back': record.isVideo ? 'video' : 'audio' }}
+          onDial={(media) =>
+            callActions.start({
+              conversationId: record.conversationId,
+              media,
+              title: name,
+              avatar,
+              isGroup: record.conversationType !== 'direct',
+              peerKey: record.peer?.userId ?? null,
+            })
+          }
+        />
       ) : (
         <button
           type="button"
           data-call-hide
           aria-label={translate(language, 'calls.hide.named', { name })}
-          onClick={() => onHide(record.callId)}
-          className="me-3 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          disabled={exiting}
+          onClick={() => hide(record.callId, onHide)}
+          className="call-rise-in call-press me-3 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ color: MISSED_INK, outlineColor: MISSED_INK }}
         >
           <CallGlyph name="trash" size={20} />
@@ -399,7 +421,7 @@ export function CallsClearAll({
   const action = 'grid place-items-center rounded-chip px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2';
   if (!confirming) {
     return (
-      <li className="flex justify-end px-4 py-1.5" style={{ borderBottom: EDGE }}>
+      <li className="call-rise-in flex justify-end px-4 py-1.5" style={{ borderBottom: EDGE }}>
         <button type="button" data-calls-clear="ask" onClick={onAsk} className={action} style={{ minHeight: 44, color: MISSED_INK, outlineColor: MISSED_INK }}>
           {translate(language, 'calls.clearAll')}
         </button>
@@ -434,12 +456,22 @@ export function CallsClearAll({
   );
 }
 
-/** Un effacement refusé : la ligne est revenue, l'annonce dit pourquoi. */
-export function CallsEraseFailed({ language }: { readonly language: InterfaceLanguage }) {
+/** Un effacement refusé : la ligne est revenue, l'annonce dit pourquoi, et le ✕ la retire (`dismissEraseFailure` d'iOS). */
+export function CallsEraseFailed({ language, onDismiss }: { readonly language: InterfaceLanguage; readonly onDismiss: () => void }) {
   return (
-    <li role="alert" data-calls-erase-failed className="flex items-center gap-3 px-5 py-3" style={{ borderBottom: EDGE, color: MISSED_INK }}>
+    <li role="alert" data-calls-erase-failed className="flex items-center gap-3 py-1 ps-5 pe-2" style={{ borderBottom: EDGE, color: MISSED_INK }}>
       <Glyph name="warningCircle" size={18} />
-      <span className="text-caption font-semibold">{translate(language, 'calls.erase.failed')}</span>
+      <span className="min-w-0 flex-1 text-caption font-semibold">{translate(language, 'calls.erase.failed')}</span>
+      <button
+        type="button"
+        data-calls-erase-dismiss
+        aria-label={translate(language, 'common.close')}
+        onClick={onDismiss}
+        className="ms-auto grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2"
+        style={{ outlineColor: MISSED_INK }}
+      >
+        <Glyph name="x" size={16} />
+      </button>
     </li>
   );
 }

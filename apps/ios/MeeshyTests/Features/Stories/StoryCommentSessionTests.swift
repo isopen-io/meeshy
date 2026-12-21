@@ -25,7 +25,7 @@ final class StoryCommentSessionTests: XCTestCase {
             store: CommentThreadStore(load: { fakes.cached[$0] ?? .empty }, save: { _, _ in }),
             transport: transport,
             preferredLanguages: { ["fr"] },
-            deliverHeart: { wasLiked, commentId, postId in
+            deliverHeart: { wasLiked, commentId, postId, _ in
                 fakes.hearts.append((wasLiked, commentId, postId))
                 return fakes.heartDelivered
             },
@@ -212,7 +212,10 @@ final class StoryCommentSessionTests: XCTestCase {
         XCTAssertEqual(sut.thread.replies["c1"]?.first?.likes, 5)
     }
 
-    func test_applyReaction_anotherEmoji_isIgnored() {
+    /// Un commentaire porte plusieurs réactions depuis #24713 : un autre emoji
+    /// que le cœur se compte SOUS SON NOM, sans toucher au compte du cœur, et
+    /// `likes` reste la somme du résumé (#24792).
+    func test_applyReaction_anotherEmoji_isCountedUnderItsOwnEmoji_leavingTheHeartAlone() {
         let (sut, _, fakes) = makeSUT()
         sut.begin(storyId: "s1", payloadCount: 1, viewing: { fakes.viewed })
         sut.thread.roots = [Self.comment("c1", likes: 1)]
@@ -222,7 +225,10 @@ final class StoryCommentSessionTests: XCTestCase {
 
         sut.applyReaction(event)
 
-        XCTAssertEqual(sut.thread.roots.first?.likes, 1)
+        let root = sut.thread.roots.first
+        XCTAssertEqual(root?.reactionSummary?[StoryViewerView.heartEmoji], 1)
+        XCTAssertEqual(root?.reactionSummary?["🔥"], 3)
+        XCTAssertEqual(root?.likes, 4)
     }
 
     // MARK: - Hearts
@@ -368,6 +374,30 @@ final class StoryCommentSessionTests: XCTestCase {
         XCTAssertEqual(sut.thread.roots.map(\.id), ["c-new"])
         XCTAssertEqual(sut.thread.roots.first?.likes, 2)
         XCTAssertEqual(sut.count, 2)
+    }
+
+    func test_observeRealtime_aVoiceNoteOfTheViewedStoryReceivesItsTranscription() async {
+        let (sut, _, fakes) = makeSUT()
+        let socket = MockSocialSocket()
+        sut.begin(storyId: "s1", payloadCount: 1, viewing: { fakes.viewed })
+        sut.observeRealtime(socket: socket, languages: { ["fr"] })
+        sut.thread.roots = [Self.comment("c1")]
+        let enriched: SocketCommentMediaUpdatedData = JSONStub.decode("""
+        {"postId":"s1","commentId":"c1","comment":{"id":"c1","content":"","createdAt":"2026-01-15T12:00:00.000Z","author":{"id":"other","username":"other"},"media":[{"id":"m1","fileUrl":"https://cdn/audio.m4a","mimeType":"audio/m4a","transcription":{"text":"salut","language":"fr"}}]}}
+        """)
+        let elsewhere: SocketCommentMediaUpdatedData = JSONStub.decode("""
+        {"postId":"s2","commentId":"c1","comment":{"id":"c1","content":"","createdAt":"2026-01-15T12:00:00.000Z","author":{"id":"other","username":"other"},"media":[{"id":"m1","fileUrl":"https://cdn/other.m4a","mimeType":"audio/m4a","transcription":{"text":"autre","language":"fr"}}]}}
+        """)
+
+        socket.commentMediaUpdated.send(enriched)
+        await settle()
+        XCTAssertEqual(sut.thread.roots.first?.media.first?.transcription?.text, "salut",
+                       "a voice note opened in a story must get its transcript live (#24125)")
+
+        socket.commentMediaUpdated.send(elsewhere)
+        await settle()
+        XCTAssertEqual(sut.thread.roots.first?.media.first?.transcription?.text, "salut",
+                       "another story's event writes nothing here")
     }
 
     func test_end_dropsTheSocketSubscriptions_andAnAppearanceReArmsThem() async {

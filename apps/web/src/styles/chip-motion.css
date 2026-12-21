@@ -1,0 +1,55 @@
+/*
+ * LE MOUVEMENT DES PUCES DE FILTRE (#21704, #21983) — partagé par le rail de la liste
+ * (`list-filter-chips.tsx`) et celui de la cloche (`routes/notifications.tsx`).
+ *
+ * La puce qu'on allume rebondit sur le ressort `morph` du kit ; les puces que « Plus » révèle
+ * montent en décalé (`--motion-rise-step`). Seuls `transform` et `opacity` s'animent ; sous
+ * mouvement réduit, il ne reste que des fondus.
+ */
+:is(.list-chip, .chip-pop)[data-popped] {
+  animation: list-chip-pop var(--motion-morph-duration) var(--motion-morph);
+}
+
+:is(.list-chip-rise, .chip-rise) {
+  animation: list-chip-rise var(--motion-rise-duration) var(--motion-rise) both;
+  animation-delay: calc(var(--list-chip-rank, 0) * var(--motion-rise-step));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.list-chip, .chip-pop)[data-popped] {
+    animation: none;
+  }
+
+  :is(.list-chip-rise, .chip-rise) {
+    animation-name: list-chip-fade;
+  }
+}
+
+@keyframes list-chip-pop {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes list-chip-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes list-chip-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

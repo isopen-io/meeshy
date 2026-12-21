@@ -119,15 +119,93 @@ final class UnifiedMapCardRowModelTests: XCTestCase {
         XCTAssertTrue(UnifiedMapCardRow.mounted(around: "a", in: []).isEmpty)
     }
 
-    // MARK: - Tirer vers le bas
+    // MARK: - Un glissement suit le doigt et s'annule jusqu'aux trois quarts (directive gestes progressifs)
 
-    func test_dismisses_mostlyDownwardPull_isADismissal() {
-        XCTAssertTrue(UnifiedMapCardRow.dismisses(translationX: 10, translationY: 90))
+    func test_pull_followsTheFingerDownward() {
+        XCTAssertEqual(UnifiedMapPull.offset(translationX: 4, translationY: 30), 30)
     }
 
-    func test_dismisses_horizontalSwipe_isNot() {
-        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 120, translationY: 70))
-        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: 20))
-        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: -90))
+    func test_pull_horizontalOrUpward_doesNotMove() {
+        XCTAssertEqual(UnifiedMapPull.offset(translationX: 120, translationY: 40), 0, "un balayage de la rangée")
+        XCTAssertEqual(UnifiedMapPull.offset(translationX: 0, translationY: -40), 0)
+    }
+
+    func test_pull_releasedBeforeThreeQuarters_isCancelled() {
+        XCTAssertFalse(UnifiedMapPull.commits(offset: UnifiedMapPull.travel * 0.7))
+    }
+
+    func test_pull_releasedPastThreeQuarters_commits() {
+        XCTAssertTrue(UnifiedMapPull.commits(offset: UnifiedMapPull.travel * 0.8))
+    }
+
+    func test_pull_progress_isBoundedBetweenNothingAndAll() {
+        XCTAssertEqual(UnifiedMapPull.progress(offset: 0), 0)
+        XCTAssertEqual(UnifiedMapPull.progress(offset: UnifiedMapPull.travel * 3), 1)
+    }
+
+    // MARK: - Ma fiche en tête de la rangée (#24116)
+
+    private let me = UnifiedMapRailModel.meId
+
+    func test_pages_myCardLeads_thenThePeopleInRailOrder() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: ["awa", "lina"]), [me, "awa", "lina"])
+    }
+
+    func test_pages_nobodyLocated_myCardAlone() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: []), [me])
+    }
+
+    func test_centered_isTheChosenPerson_elseMyCard() {
+        let pages = UnifiedMapCardPages.ids(people: ["awa"])
+
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: "awa", in: pages), "awa")
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: nil, in: pages), me)
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: "gone", in: pages), me, "une personne sans fiche")
+    }
+
+    func test_settled_onMyCard_opensIt_onAPerson_choosesHer() {
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: me), .me)
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: "awa"), .person("awa"))
+    }
+
+    /// Balayer tout à gauche, au-delà du premier ami : il n'y a plus personne, ma fiche s'affiche.
+    func test_swipingPastTheFirstFriend_landsOnMyCard() {
+        let pages = UnifiedMapCardPages.ids(people: ["awa", "lina"])
+
+        XCTAssertEqual(UnifiedMapCardRow.settledId(scrolled: -60, metrics: metrics, rail: pages), me)
+        XCTAssertEqual(UnifiedMapCardRow.settledId(scrolled: stride, metrics: metrics, rail: pages), "awa")
+    }
+
+    func test_followedPeople_areTheMountedPersonPages_neverMyCard() {
+        XCTAssertEqual(UnifiedMapCardPages.people(in: [me, "awa", "lina"]), ["awa", "lina"])
+    }
+
+    // MARK: - Les amis dont je connais la dernière position ont leur page (#25070)
+
+    func test_pages_knownFriendsFollowTheLocatedOnes_inRailOrder() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: ["awa"], known: ["noe", "ines"]), [me, "awa", "noe", "ines"])
+    }
+
+    /// Depuis ma fiche, glisser à gauche mène à l'ami suivant du rail, même s'il n'est pas localisé en direct.
+    func test_swipingLeftFromMyCard_reachesAKnownFriend_whenNobodyIsLive() {
+        let pages = UnifiedMapCardPages.ids(people: [], known: ["noe"])
+
+        XCTAssertEqual(UnifiedMapCardRow.settledId(scrolled: stride, metrics: metrics, rail: pages), "noe")
+    }
+
+    func test_pages_aFriendLiveAndKnown_hasOnePage_andMyIdNeverRepeats() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: ["awa"], known: ["awa", me, "noe", "noe"]), [me, "awa", "noe"])
+    }
+
+    func test_settled_onAKnownFriend_asksForHisLastPosition() {
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: "noe", known: ["noe"]), .known("noe"))
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: "awa", known: ["noe"]), .person("awa"))
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: me, known: ["noe"]), .me)
+    }
+
+    func test_centered_aKnownFriendShownInTheRow_staysCentered() {
+        let pages = UnifiedMapCardPages.ids(people: ["awa"], known: ["noe"])
+
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: "noe", in: pages), "noe")
     }
 }

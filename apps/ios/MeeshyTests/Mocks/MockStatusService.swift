@@ -37,6 +37,8 @@ final class MockStatusService: StatusServiceProviding, @unchecked Sendable {
     /// Références DÉCLARÉES du dernier mood publié. `nil` = aucune, ce qui
     /// n'est PAS `[]`.
     var lastCreateMentions: [PostMentionInput]?
+    /// La ville jointe au dernier mood publié — `nil` : aucune.
+    var lastCreateOriginPosition: PostOriginPosition?
 
     var deleteCallCount = 0
     var lastDeleteStatusId: String?
@@ -59,8 +61,10 @@ final class MockStatusService: StatusServiceProviding, @unchecked Sendable {
                 visibility: String,
                 visibilityUserIds: [String]?,
                 audioUrl: String? = nil, repostOfId: String? = nil,
-                mentions: [PostMentionInput]? = nil) async throws -> APIPost {
+                mentions: [PostMentionInput]? = nil,
+                originPosition: PostOriginPosition? = nil) async throws -> APIPost {
         lastCreateMentions = mentions
+        lastCreateOriginPosition = originPosition
         createCallCount += 1
         lastCreateMoodEmoji = moodEmoji
         lastCreateContent = content
@@ -108,6 +112,7 @@ final class MockStatusService: StatusServiceProviding, @unchecked Sendable {
         lastCreateVisibilityUserIds = nil
         lastCreateAudioUrl = nil
         lastCreateRepostOfId = nil
+        lastCreateOriginPosition = nil
 
         deleteResult = .success(())
         deleteCallCount = 0

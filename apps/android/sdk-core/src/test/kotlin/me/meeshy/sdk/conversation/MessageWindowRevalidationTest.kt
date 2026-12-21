@@ -676,11 +676,11 @@ class MessageWindowRevalidationTest {
 
     /**
      * #19046 (F12) — m2 arrived after the stored page, then was deleted elsewhere, its event missed: the window was the
-     * stored one again, the 304 kept m2, and its plaintext with it. No validator leaves while a row is held beyond the
-     * page it describes.
+     * stored one again, the 304 kept m2. No validator leaves while a row is held beyond the page it describes. #24341 — the
+     * row leaves, the plaintext does not: a page that stops serving a sealed message proves no deletion.
      */
     @Test
-    fun `a message that arrived after the stored page and was deleted elsewhere leaves the thread, its plaintext with it`() =
+    fun `a message that arrived after the stored page and was deleted elsewhere leaves the thread, its plaintext stays in the vault`() =
         runHarnessTest { harness ->
             val erasures = PlaintextErasureLedger(harness.database, harness.clock) { "me" }
             val gateway = GatewayMessageHistory(served = listOf(sealed("m1", T1)))
@@ -692,7 +692,7 @@ class MessageWindowRevalidationTest {
 
             assertThat(gateway.validators.last()).isNull()
             assertThat(harness.database.messageDao().find("m2")).isNull()
-            assertThat(erasures.pending("me", 100).flatMap { it.messageKeys("me") }).containsExactly("m2")
+            assertThat(erasures.pending("me", 100)).isEmpty()
         }
 
     /**

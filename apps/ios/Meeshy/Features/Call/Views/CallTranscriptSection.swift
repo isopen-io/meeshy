@@ -379,6 +379,7 @@ struct CallTranscriptSection: View {
         let name = capture.kind.namesCapturer ? CallCaptureJournalCopy.who(capturer) : ""
         let phrase = CallCaptureJournalCopy.phrase(capture.kind)
         return HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.xsPlus) {
+            CallJournalLineIcon(symbol: CallCaptureJournalCopy.symbol(capture.kind), color: theme.textSecondary)
             CallCaptureSentence.text(name: name, nameColor: authorColor(capture.userId), tail: phrase, tailColor: theme.textSecondary)
             Spacer()
             Text(elapsedLabel)

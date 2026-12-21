@@ -31,23 +31,38 @@ final class ProfileActionsFaceTests: XCTestCase {
 
     // MARK: - Ma position
 
-    func test_positionSubtitle_notShared_saysNobodySeesMe_andOffersToShare() {
-        XCTAssertEqual(ProfileActionsCopy.positionSubtitle(recipients: 0, isGhost: false), served("profile.actions.position.off"))
+    func test_positionStatus_notShared_showsNobody_saysNobodySeesMe_andOffersToShare() {
+        let status = ProfileActionsCopy.positionStatus(recipients: 0, isGhost: false)
+        XCTAssertEqual(status.systemImage, "eye.slash")
+        XCTAssertEqual(status.text, served("profile.actions.position.off"))
+        XCTAssertEqual(status.spoken, served("locationMap.nearby.nobody"), "la phrase reste à VoiceOver")
         XCTAssertTrue(ProfileActionsCopy.positionOffersShare(recipients: 0, isGhost: false))
     }
 
-    func test_positionSubtitle_shared_saysHowManySeeMe_andLeadsToTheMapWithoutShare() {
-        let subtitle = ProfileActionsCopy.positionSubtitle(recipients: 3, isGhost: false)
-        XCTAssertTrue(subtitle.contains("3"), "le nombre de personnes qui me voient")
-        XCTAssertNotEqual(subtitle, served("profile.actions.position.off"))
+    func test_positionStatus_shared_showsTheCountAlone_saysHowManySeeMe_andLeadsToTheMapWithoutShare() {
+        let status = ProfileActionsCopy.positionStatus(recipients: 3, isGhost: false, locale: Locale(identifier: "fr_FR"))
+        XCTAssertEqual(status.systemImage, "eye")
+        XCTAssertEqual(status.text, "3", "l'œil dit « visible par », le chiffre dit combien")
+        XCTAssertEqual(status.spoken, String(format: served("locationMap.nearby.seenBy"), 3))
         XCTAssertFalse(ProfileActionsCopy.positionOffersShare(recipients: 3, isGhost: false))
     }
 
-    func test_positionSubtitle_underTheGhost_isPaused_evenWhenShared_andNeverOffersToShare() {
+    func test_positionStatus_underTheGhost_isPaused_evenWhenShared_andNeverOffersToShare() {
         let paused = served("profile.actions.position.ghost")
-        XCTAssertEqual(ProfileActionsCopy.positionSubtitle(recipients: 0, isGhost: true), paused)
-        XCTAssertEqual(ProfileActionsCopy.positionSubtitle(recipients: 2, isGhost: true), paused)
+        let alone = ProfileActionsCopy.positionStatus(recipients: 0, isGhost: true)
+        XCTAssertEqual(alone.systemImage, "theatermasks")
+        XCTAssertEqual(alone.text, paused)
+        XCTAssertTrue(alone.spoken.contains(served("bloodLocation.ghost")), "VoiceOver dit pourquoi : le mode fantôme")
+        XCTAssertEqual(ProfileActionsCopy.positionStatus(recipients: 2, isGhost: true), alone)
         XCTAssertFalse(ProfileActionsCopy.positionOffersShare(recipients: 0, isGhost: true))
+    }
+
+    /// #24049 — l'état de ma position est une icône et un mot derrière le titre, plus une phrase en sous-titre.
+    func test_positionRow_showsItsStatusAsAGlyphAndAWord_andSpeaksTheSentence() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertTrue(face.contains("ProfilePositionStatusTag(status: status)"))
+        XCTAssertTrue(face.contains("titleAccessoryLabel: status.spoken"))
+        XCTAssertFalse(face.contains("positionSubtitle"))
     }
 
     // MARK: - Le fantôme global

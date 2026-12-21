@@ -51,14 +51,11 @@ class EpureLienPartageChampsTest {
         MeeshyTheme {
             ShareLinkEditForm(
                 draft = ShareLinkEditDraft.from(MyShareLink(id = "link-1", name = "Invitation")),
-                isActive = true,
                 canSave = false,
                 isSaving = false,
                 nowMillis = 0L,
                 onDraftChange = {},
                 onSave = {},
-                onToggleActive = {},
-                onDelete = {},
             )
         }
     }

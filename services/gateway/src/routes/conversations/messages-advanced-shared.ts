@@ -112,6 +112,29 @@ const editedMessageDataSchema = {
   properties: {
     ...messageSchema.properties,
     sender: editedMessageSenderSchema,
+    /**
+     * « JE N'AI PAS PU ÉTABLIR LES MENTIONS » (#23795, après #23781).
+     *
+     * Déclaré ICI, et pas dans chacune des deux enveloppes, parce que les deux
+     * en dérivent : un champ d'accusé d'édition ne peut pas diverger entre le
+     * transport `PUT` et le transport `PATCH` si les deux le tiennent du même
+     * site.
+     *
+     * **Sans cette déclaration, le champ ne serait pas servi du tout.**
+     * `fast-json-stringify` applique `additionalProperties: false` par défaut,
+     * donc poser le marqueur au gestionnaire sans le déclarer ici le
+     * supprimerait en silence — la forme 1 de la famille « réponse vidée »
+     * (§ « Un schéma de réponse sans `properties` EFFACE »). C'est la
+     * différence avec `PUT /messages/:messageId` (#23781), qui ne déclare
+     * AUCUN `response:` et où le champ traverse par une ABSENCE de
+     * déclaration : là-bas la garde est un témoin de PORTE, ici un témoin de
+     * VALEUR suffit, et il tombe si quelqu'un retire cette ligne.
+     *
+     * Le champ n'est posé que par `mentionsResolutionField()`, et seulement
+     * quand la résolution n'a RIEN pu établir : son ABSENCE reste muette, ce
+     * qui est le comportement de tout serveur d'avant ce lot.
+     */
+    mentionsUnresolved: { type: 'boolean', description: 'Present and true only when the mentions of the edited text could not be resolved' },
   },
 } as const;
 

@@ -106,6 +106,10 @@ struct MessageMoreSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.backgroundPrimary)
+        // Le verre de la feuille suit le thème (#25193) : au ton par défaut
+        // (`deep`), le Liquid Glass se rend en sombre et posait un voile gris,
+        // libellés compris, sur une feuille claire.
+        .meeshyGlassTone(.theme)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .onAppear {
@@ -278,7 +282,6 @@ struct MessageMoreSheet: View {
     /// le callback + ferme la feuille.
     private func handleMoreItemTap(_ item: MoreItem) {
         if isExploration(item) {
-            HapticFeedback.light()
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 selectedItem = (selectedItem == item) ? nil : item
             }
@@ -286,17 +289,14 @@ struct MessageMoreSheet: View {
             // L'atelier se présente APRÈS la fermeture de cette feuille : présenté
             // pendant, il serait emporté avec elle (`MessageCardExportPresenter`
             // attend la fin d'une fermeture en cours).
-            HapticFeedback.medium()
             let open = onImagine
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open?() }
         } else if item == .media {
             // Ouvre le sous-menu média (enregistrer / transférer / supprimer) —
             // jamais de suppression directe (feedback device 2026-07-14).
-            HapticFeedback.medium()
             showDeleteMediaConfirm = true
         } else {
-            HapticFeedback.medium()
             switch item {
             case .reply: onReply?()
             case .forward: onForward?()

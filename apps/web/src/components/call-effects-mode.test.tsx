@@ -14,6 +14,7 @@ import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
 import { patchPrototypes, stubPrototype } from '@/test-support/prototype-patch';
 
 import type { EffectsCompanion } from './call-effects-companions';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 import { CallEffectsMode, companionsOf, type CallOthers, type FrameGrab } from './call-effects-mode';
 
 /**
@@ -356,7 +357,7 @@ describe('CallEffectsMode', () => {
       const view = mount({ blur: true });
       view.press('[data-call-effects-settings-toggle]');
       const entries = played.filter((entry) => entry.what !== 'other' && entry.what !== 'layer');
-      expect(entries.map((entry) => entry.duration)).toEqual([150, 150, 150]);
+      expect(entries.map((entry) => entry.duration)).toEqual([STOW_REDUCED_MS, STOW_REDUCED_MS, STOW_REDUCED_MS]);
       expect(entries.every((entry) => entry.keyframes.every((frame) => frame.transform === undefined))).toBe(true);
       view.done();
     });
@@ -486,13 +487,19 @@ describe('CallEffectsMode', () => {
     const block = view.find('[data-call-effects-companions]') as HTMLElement;
     expect(block.getAttribute('data-call-effects-companions-corner')).toBe('top-trailing');
     const pointer = (type: string, clientX: number, clientY = 40) => act(() => void block.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX, clientY, button: 0, pointerType: 'touch' })));
+    expect(block.style.left).toBe('0px');
+    const resting = block.style.transform;
+    const x = Number(/^translate\((-?[\d.]+)px, 0px\)$/.exec(resting)?.[1]);
+    expect(Number.isFinite(x)).toBe(true);
+    expect(block.style.transition).toBe('transform var(--motion-morph-duration) var(--motion-morph)');
     pointer('pointerdown', 900);
     pointer('pointermove', 700, 60);
-    expect(block.style.transform).toBe('translate(-200px, 20px)');
+    expect(block.style.transform).toBe(`translate(${x - 200}px, 20px)`);
+    expect(block.style.transition).toBe('');
     expect(block.className).not.toContain('transition-');
     pointer('pointerup', 700, 60);
     expect(block.getAttribute('data-call-effects-companions-corner')).toBe('top-trailing');
-    expect(block.style.transform).toBe('');
+    expect(block.style.transform).toBe(resting);
     pointer('pointerdown', 900);
     pointer('pointermove', 100);
     pointer('pointerup', 100);

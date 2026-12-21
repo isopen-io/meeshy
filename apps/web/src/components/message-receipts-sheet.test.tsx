@@ -15,6 +15,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MessageReceiptsSheet } from './message-receipts-sheet';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LA FICHE « INFOS DU MESSAGE » (#7226, W7) — sous fixtures (source par

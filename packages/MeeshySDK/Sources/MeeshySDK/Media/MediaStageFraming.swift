@@ -251,6 +251,12 @@ public nonisolated enum MediaStageFraming {
     /// touche pas, sans quoi une fonction nommée « couvrir » rouvrirait les
     /// bandes qu'elle ferme. Cote nulle ⇒ identité : un `scaleEffect` infini ne
     /// fait pas rougir un témoin, il fait disparaître l'écran.
+    ///
+    /// **#21966 : le lecteur de stories ne
+    /// l'appelle PLUS.** Sa session plein écran ajuste la scène au lieu de la
+    /// couvrir (`StoryCanvasFraming.resolve`) ; la directive citée ci-dessus est
+    /// supplantée pour lui. La fonction reste la loi de couverture du module,
+    /// sans consommateur de production à cette date.
     public static func coverScale(frame: CGSize, media: CGSize) -> CGFloat {
         guard media.width > 0, media.height > 0,
               frame.width > 0, frame.height > 0 else { return 1 }

@@ -14,6 +14,7 @@ const deVerifyEmail = {
   'verifyEmail.error.invalid': 'Ungültiger oder abgelaufener Code',
   'verifyEmail.error.offline': 'Keine Verbindung. Prüfe dein Netzwerk und versuche es erneut.',
   'verifyEmail.error.rateLimited': 'Zu viele Versuche – versuche es in ein paar Minuten erneut.',
+  'verifyEmail.error.generic': 'Verifizierung fehlgeschlagen – versuche es gleich erneut. ({code})',
   'verifyEmail.link.checking': 'Link wird geprüft…',
   'verifyEmail.proven': 'Adresse bestätigt ✓ — gib den erhaltenen Code ein, um dich hier anzumelden.',
   'emailSent.codeOrLink': 'Gib den 6-stelligen Code ein, der an {email} gesendet wurde, oder öffne den Link in derselben E-Mail.',

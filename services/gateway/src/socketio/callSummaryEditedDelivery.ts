@@ -147,5 +147,10 @@ export async function deliverCallSummaryEdit(params: {
     atRest: isServerAtRestMode(message.encryptionMode),
     ...(blocked.size > 0 ? { excludedQueueKeys: blocked } : {}),
     ...queueSigningFields(signed),
+    // #23892 — `readershipAudienceRooms` rend la room du fil PLUS la room
+    // personnelle de chaque participant admis, et la branche par lecteur
+    // n'adresse que des rooms personnelles : un pair connecté qui a fermé le fil
+    // reçoit le résumé en direct.
+    liveAudience: 'participant-rooms',
   });
 }

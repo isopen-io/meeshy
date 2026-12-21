@@ -48,6 +48,9 @@ class FeedViewModel: ObservableObject {
     var socketCancellables = Set<AnyCancellable>()
     let socialSocket: SocialSocketProviding
     let postService: PostServiceProviding
+    /// #23301 — la page du fil annonce `identity-ref-feed` et complète ses auteurs réduits avant toute conversion.
+    var feedPages: FeedPageReader { FeedPageReader(api: api) }
+    let originLocator: PublicationOriginLocating
     private let languageProvider: LanguageProviding
     var isFeedLoadInProgress = false
     /// Avance quand la liste repart de la page 1 (tirer pour rafraîchir,
@@ -84,8 +87,9 @@ class FeedViewModel: ObservableObject {
         postService: PostServiceProviding = PostService.shared,
         languageProvider: LanguageProviding = AuthManagerLanguageProvider(),
         offlineQueue: OfflineQueueing = OfflineQueue.shared,
-        feedCache: any FeedCacheStoring = SharedFeedCache()
+        feedCache: any FeedCacheStoring = SharedFeedCache(), originLocator: PublicationOriginLocating? = nil
     ) {
+        self.originLocator = originLocator ?? PublicationOriginLocator.live
         self.api = api
         self.socialSocket = socialSocket
         self.postService = postService

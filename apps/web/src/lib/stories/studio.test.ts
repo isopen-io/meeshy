@@ -341,6 +341,15 @@ describe('studioSnapshotOf / studioDraftFromSnapshot — les PAGES font l’alle
     expect(restored.currentPage).toBe('page-1');
   });
 
+  test('une échelle écrite se relit TELLE QUELLE — l’ancien plafond de 4 ne rognait que la lecture (#22967)', () => {
+    const restored = studioDraftFromSnapshot(
+      { schema: 2, pages: [{ id: 'page-1', texts: [{ id: 'text-1', text: 'a', pose: { x: 0.5, y: 0.5, scale: 12, rotation: 0 } }] }] },
+      (u) => u,
+      'fr',
+    );
+    expect(currentStudioPage(restored).texts[0]!.pose.scale).toBe(12);
+  });
+
   test('aucun brouillon ⇒ un plateau vide, dans la langue demandée', () => {
     const restored = studioDraftFromSnapshot(null, (u) => u, 'pt');
     expect(isStudioDraftEmpty(restored)).toBe(true);

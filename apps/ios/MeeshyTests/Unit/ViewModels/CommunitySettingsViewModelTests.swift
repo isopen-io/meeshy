@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 @MainActor
@@ -47,6 +48,37 @@ final class CommunitySettingsViewModelTests: XCTestCase {
         XCTAssertNil(updated)
         XCTAssertTrue(sut.showError)
         XCTAssertFalse(sut.isSaving)
+    }
+
+    // MARK: - Passer en privée au-delà du plafond se dit avec le plafond servi (#22208)
+
+    func test_save_refusTropDEntrants_ditLePlafondServi() async {
+        let service = MockCommunityService()
+        service.updateResult = .failure(MeeshyError.rejected(APIRejection(
+            statusCode: 409, code: CommunityAdditionBudget.tooManyCode, message: "Un même geste…", limit: 30
+        )))
+        let sut = makeSUT(service: service, isPrivate: false)
+        sut.isPrivate = true
+
+        let updated = await sut.save()
+
+        XCTAssertNil(updated)
+        XCTAssertTrue(sut.showError)
+        XCTAssertEqual(sut.errorMessage, CommunityAdditionBudget.Refusal.tooMany(limit: 30).text)
+        XCTAssertTrue(sut.errorMessage?.contains("30") == true)
+    }
+
+    func test_save_budgetEpuise_ditReessayerPlusTard() async {
+        let service = MockCommunityService()
+        service.updateResult = .failure(MeeshyError.rejected(APIRejection(
+            statusCode: 429, code: CommunityAdditionBudget.refusalCode, message: "Trop"
+        )))
+        let sut = makeSUT(service: service, isPrivate: false)
+        sut.isPrivate = true
+
+        _ = await sut.save()
+
+        XCTAssertEqual(sut.errorMessage, CommunityAdditionBudget.Refusal.throttled.text)
     }
 
     // MARK: - Rendre la communauté privée se confirme (#16787)

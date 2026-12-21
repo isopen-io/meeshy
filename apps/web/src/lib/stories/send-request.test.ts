@@ -19,8 +19,8 @@ describe('storySendRequest', () => {
   test('une story est une publication STORY, partagée, avec son adresse pour le partage système', () => {
     const request = storySendRequest(story());
     expect(request.intent).toBe('share');
-    expect(request.payload).toMatchObject({ kind: 'publication', postId: 'st-1', postType: 'STORY', url: 'https://meeshy.me/feeds/post/st-1' });
-    expect(request.moreOptions).toEqual({ url: 'https://meeshy.me/feeds/post/st-1' });
+    expect(request.payload).toMatchObject({ kind: 'publication', postId: 'st-1', postType: 'STORY', url: 'https://meeshy.me/story/st-1' });
+    expect(request.moreOptions).toEqual({ url: 'https://meeshy.me/story/st-1' });
   });
 
   test('l’aperçu porte la vignette du média (vignette d’abord, fichier sinon) et le texte de la story', () => {

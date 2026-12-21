@@ -167,6 +167,10 @@ public struct AudioPlayerView: View {
     /// `private`) because that computed property now lives in the sibling
     /// extension file AudioPlayerView+Transcription.swift.
     @State internal var isTranscribing = false
+    /// Le début du segment TOUCHÉ avant que la piste ne soit chargée (#24125).
+    /// `seekToTime` est muet sans moteur chargé : le toucher lance la lecture
+    /// et la position s'applique quand la lecture part.
+    @State private var pendingSegmentStart: Double?
     /// Tenue CARTE seule : la transcription longue est-elle dépliée ? Le
     /// chevron la bascule sur place, la bulle ayant la place de s'étendre.
     /// Internal — read by `body` (`.animation(value:)`) here AND by
@@ -413,6 +417,23 @@ public struct AudioPlayerView: View {
         guard playing else { return }
         loadWaveformSamples()
         player.meteringEnabled = animatesWaveWithLevel
+        if let start = pendingSegmentStart {
+            pendingSegmentStart = nil
+            player.seekToTime(start)
+        }
+    }
+
+    /// Toucher un segment de la transcription : si la piste de CE vocal est
+    /// chargée, on s'y place ; sinon le toucher LANCE la lecture, par le même
+    /// chemin que le bouton play, et la position s'applique au départ (#24125).
+    /// Avant, un segment touché avant le premier play ne faisait rien.
+    func playFromSegment(_ start: Double) {
+        if player.hasLoadedPlayer, player.attachmentId == attachment.id {
+            player.seekToTime(start)
+            return
+        }
+        pendingSegmentStart = start
+        handlePlayTap()
     }
 
     private func switchToLanguage(_ code: String) {
@@ -546,7 +567,7 @@ public struct AudioPlayerView: View {
             anchorAttachmentId: attachment.id,
             onPlay: { handlePlayTap() },
             onDownload: onDownload.map { download in
-                { download(); HapticFeedback.light() }
+                { download() }
             },
             onOpenFullscreen: openFullscreen,
             belowClearance: belowClearance
@@ -557,7 +578,7 @@ public struct AudioPlayerView: View {
     /// d'un fichier son (#21694).
     private var openFullscreen: (() -> Void)? {
         onFullscreen.map { open in
-            { HapticFeedback.light(); open() }
+            { open() }
         }
     }
 
@@ -600,7 +621,6 @@ public struct AudioPlayerView: View {
             bubbleAttachmentId: attachment.id
         ) {
             onPlayRequest()
-            HapticFeedback.light()
             return
         }
         if player.isPlaying || player.progress > 0 {
@@ -614,7 +634,6 @@ public struct AudioPlayerView: View {
         } else {
             player.play(urlString: currentAudioUrl)
         }
-        HapticFeedback.light()
     }
 
     // MARK: - Waveform Progress
@@ -705,7 +724,6 @@ public struct AudioPlayerView: View {
                             .onEnded { value in
                                 player.seek(to: AudioProgressCapsuleGeometry.scrubFraction(
                                     locationX: value.location.x, width: geo.size.width, isRightToLeft: isRightToLeft))
-                                HapticFeedback.light()
                             }
                     )
             }
@@ -745,43 +763,6 @@ public struct AudioPlayerView: View {
         .equatable()
     }
 
-    // MARK: - Speed Chip
-    private var speedChip: some View {
-        AudioPlayerSpeedChip(
-            speed: player.speed,
-            isCompact: context.isCompact,
-            isDark: isDark,
-            accent: accent,
-            onCycleSpeed: { player.cycleSpeed() }
-        )
-    }
-
-    // MARK: - Context Actions
-    @ViewBuilder
-    private var contextActions: some View {
-        if context == .composerAttachment {
-            HStack(spacing: MeeshySpacing.xs) {
-                if let onEdit = onEdit {
-                    Button { onEdit() } label: {
-                        Image(systemName: "waveform.and.magnifyingglass")
-                            .font(.system(size: MeeshyIconSize.xs))
-                            .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-                            .frame(width: 26, height: 26)
-                    }
-                    .accessibilityLabel(String(localized: "media.audio.edit", bundle: .module))
-                }
-                if let onDelete = onDelete {
-                    Button { onDelete() } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .meeshyScaledFont(MeeshyIconSize.sm)
-                            .foregroundStyle(MeeshyColors.error)
-                    }
-                    .accessibilityLabel(String(localized: "common.delete", bundle: .module))
-                }
-            }
-        }
-    }
-
     // MARK: - Language Selector
     private var languageSelector: some View {
         AudioLanguageStrip(
@@ -792,21 +773,11 @@ public struct AudioPlayerView: View {
             onSelect: { code in
                 switchToLanguage(code)
                 externalLanguage?.wrappedValue = code == "orig" ? nil : code
-                HapticFeedback.light()
             }
         )
     }
 
     // MARK: - Helpers
-    private var playerBackground: some View {
-        RoundedRectangle(cornerRadius: context.cornerRadius)
-            .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
-            .overlay(
-                RoundedRectangle(cornerRadius: context.cornerRadius)
-                    .stroke(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05), lineWidth: MeeshyBorder.hairline)
-            )
-    }
-
     /// Bar heights in points, by `AudioWaveformStripLayout` (#18526) : the
     /// normalized amplitude climbs a pronounced perceptual curve so quiet
     /// passages stay visible next to a few loud peaks. Falls back to the law's

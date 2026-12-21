@@ -116,7 +116,7 @@ class CallPillControlsTest {
         show(connected(), sharing = true)
 
         rule.onNodeWithText("Alice · 01:05").assertExists()
-        rule.onNodeWithText("You're sharing your screen").assertDoesNotExist()
+        rule.onNodeWithText("Screen shared").assertDoesNotExist()
     }
 
     @Test

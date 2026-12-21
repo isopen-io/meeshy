@@ -36,6 +36,35 @@ prisma/
 
 **Absent vs `null` trap**: this field was added by migration and never backfilled — every `Conversation` document created before 2026-08-10 has the field **ABSENT**, not `null`. On the MongoDB connector, Prisma's `{ firstMessageSentAt: null }` matches ONLY documents where the field is present-and-null; it does NOT match documents where the field is absent. Crucially, negating it does not fix this: `NOT: { firstMessageSentAt: null }` ALSO excludes absent-field documents on this connector (Prisma wraps scalar filters, negated or not, so absent-field documents never match either form) — it only matches documents where the field is explicitly present-and-non-null. A query deciding DM visibility therefore MUST be written as an OR of both cases: `OR: [{ NOT: { firstMessageSentAt: null } }, { firstMessageSentAt: { isSet: false } }]` (already-set ⇒ visible OR absent-legacy ⇒ visible) — same idiom as `deletedForMe` in `services/gateway/src/routes/conversations/core.ts`. A bare positive `firstMessageSentAt: null` check alone would incorrectly hide every pre-migration conversation, and a bare `NOT: { firstMessageSentAt: null }` alone would incorrectly hide them too (this was a real pre-merge bug, corrected 2026-08-10). The guarded writes that flip the field on first message (the null-guard CAS pattern) correctly use the positive form instead, since they intentionally target ONLY conversations that had the field explicitly initialized to `null` at creation time — a legacy conversation with the field absent is not a candidate for the flip and does not need one (it's already visible via the OR-based read-side check above).
 
+### `@default([])` sur une liste scalaire ne dit RIEN de l'existant (#23627)
+
+Un défaut de schéma s'applique à l'ÉCRITURE d'une ligne neuve. Il ne pose rien
+sur les lignes qui PRÉCÈDENT la colonne — mesuré : **796 des 1 214 `CallSession`
+n'avaient pas `invitedUserIds`** malgré son `@default([])` (#22268). Ce schéma
+l'écrit lui-même d'une autre liste : `GameSeason.creditedSteps` est « absent
+d'une saison d'avant le sceau ».
+
+Conséquence, et c'est la seule qui compte : **une négation (`NOT`) sur une liste
+scalaire écarte ces lignes en silence**, et il n'existe **aucun remède au niveau
+de la clause** — `isSet` n'existe pas sur une liste scalaire, `equals: []`
+n'apparie que la liste PRÉSENTE et vide, et `isEmpty` devient un `$size` que
+MongoDB REFUSE quand la clé manque (`P2010`, #23626). Les deux seuls remèdes
+sont un AVAL qui reprend l'absence (relecture positive, lecture-écriture en
+transaction) ou une REPRISE des lignes — portée par
+`scripts/migrations/mongodb/022_backfill_fields_read_under_negation.js`, qui est
+le site UNIQUE de ces reprises (le dépôt a DEUX répertoires de migrations, et
+#23627 a écrit un doublon pour n'avoir regardé que l'autre). **Cette migration
+ne s'exécutait pas** : sa première instruction ombrait le global `db` et jetait
+avant toute écriture, et le lanceur ne la listait même pas — réparé par #23683,
+mais son EXÉCUTION reste à faire.
+
+Chaque négation de liste de la passerelle porte donc son VERDICT écrit, par site,
+dans `services/gateway/src/__tests__/negated-filter-on-absent-field-guard.test.ts`
+(`NEGATIONS_DE_LISTE`) : `voulue` quand écarter l'absence est juste — la raison
+disant si c'est l'absence qui le veut ou un aval qui la reprend — et `reprise`
+quand c'est un défaut qu'aucune clause ne ferme, avec son issue. `@default([])`
+y est relevé et confronté au schéma, mais il n'absout plus aucun site.
+
 ## Socket.IO Event Convention
 **Format**: `entity:action-word` (colons + hyphens, NEVER underscores)
 
@@ -253,6 +282,22 @@ Deux points de forme, parce qu'ils ont été payés en écrivant la garde :
   d'abord été mesuré sur le relevé LIÉ : ajouter un observateur au web laissait
   le témoin VERT, l'occurrence neuve n'étant rattachée à aucune route. Le second
   sens du cliquet ne pouvait pas tomber dans le sens qu'il nommait.
+
+## Lois d'apparence — ce qu'un avatar porte, la bannière d'une entité (#22621, #22624)
+
+Deux lois dimensionnent ce que les trois clients peignent autour d'une identité. **Aucun écran ne garde de cote à lui** : il lit la loi, ou sa garde rougit.
+
+| loi | source | ce qu'elle rend |
+|---|---|---|
+| `resolveAvatarAdornments({ nominal, outerRadius?, here? })` | `utils/avatar-adornments.ts` (`AVATAR_ADORNMENT_LAW`) | liseré, point de présence, humeur, pastille de cercle, batterie et son niveau, téléphone injoignable, orbite « en écoute » — taille, seuil d'apparition et ancre, mesurés sur l'EMPREINTE de l'avatar, jamais sur le visage peint |
+| `resolveEntityBanner({ surface, width, avatar? })` | `utils/entity-banner.ts` (`ENTITY_BANNER_LAW`) | la hauteur d'une bannière (largeur ÷ 3, bornée par `ribbon` / `strip` / `link` / `card` / `hero`) et la morsure de l'avatar qui la chevauche (moitié de son empreinte) |
+
+- **Changer une taille = changer la loi, puis régénérer** : `bun run avatar-adornments:generate`, `bun run entity-banner:generate`. Les miroirs Swift (`packages/MeeshySDK/Sources/MeeshySDK/Appearance/`), Kotlin (`apps/android/core/model/…/{avatar,banner}/`) et les cas de référence (`design/appearance/*-fixtures.json`) portent « GÉNÉRÉ » en tête : **ils ne s'éditent jamais à la main**, et `__tests__/*-mirrors.test.ts` rougit sur tout écart avec le rendu (`…:check` fait de même hors vitest).
+- **Un générateur ne peut pas oublier une constante** : `scripts/law-mirror-kit.ts` lit l'objet de la loi et refuse un gabarit qui cite une constante inconnue ou en omet une. Ajouter une constante à la loi sans l'employer dans les gabarits rougit à la génération.
+- **Les trois clients rejouent le même fichier de cas** (vitest ici, Swift Testing dans `MeeshySDKTests/Appearance/`, JUnit dans `:core:model`). Un cas ajouté au générateur est rejoué partout sans rien écrire d'autre.
+- **Une fixture qui change rejoue les miroirs natifs** : `__tests__/ci/appearance-fixtures-native-triggers.test.ts` lit le dossier `design/appearance/` et exige que `sdk-tests.yml` et `android.yml` se déclenchent sur chacune de ses fixtures (`push` et `pull_request`). Côté Swift, un test lit une fixture par le littéral `"packages/shared/…"` : c'est ce que reconnaît `sdk-tests-shared-inputs.test.ts`.
+- **Un nouvel écran entre seul dans la garde** : sur chaque client, la garde de source dérive ses hôtes par ce qu'ils RENDENT (un badge sur un avatar, une bannière peinte), pas par une liste. Ce qui ressemble à une bannière sans en être une s'inscrit au registre d'exemptions avec sa raison, et une exemption périmée rougit.
+- **Une nouvelle loi d'apparence suit le même moule** : objet de constantes + fonction pure + générateur sur le kit + deux rejeux natifs. Décision : `decisions/2026-12-07-une-loi-d-apparence-vit-dans-shared-et-ses-miroirs-natifs-sont-generes-22621.md` ; planche : `docs/product/avatar-ornements-tailles.md`.
 
 ## Build
 ```bash

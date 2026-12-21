@@ -16,7 +16,7 @@ import MeeshyUI
 struct GameSettingsPage: View {
     var body: some View {
         GamePageShell(title: GameText.settingsTitle, identifier: "game.settings.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.settings)) { model, game in
                 GameSettingsScreen(model: model, game: game)
             }
         }

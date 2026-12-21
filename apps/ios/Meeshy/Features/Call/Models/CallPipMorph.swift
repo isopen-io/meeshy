@@ -17,11 +17,11 @@ enum CallPipMorph {
     private static var isCollapsePending = false
 
     /// Ce que fait le lancement d'un partage : plein écran ⇒ se contracter vers
-    /// la capsule ; déjà réduit, capsule ou bulle ⇒ être la capsule (P18.10).
+    /// la capsule ; déjà réduit, capsule, bulle ou bannière ⇒ être la capsule (P18.10).
     static func shareStartStep(from mode: CallDisplayMode) -> CallShareStartStep {
         switch mode {
         case .fullScreen: return .contract
-        case .pip, .bubble: return .capsule
+        case .pip, .bubble, .banner: return .capsule
         }
     }
 
@@ -52,9 +52,10 @@ enum CallPipMorph {
     private static var contraction: Task<Void, Never>?
     private static let expansionSpring = Animation.spring(response: 0.45, dampingFraction: 0.82)
 
-    static func contract(into manager: CallManager, reduceMotion: Bool, progress: Binding<CGFloat>) {
+    /// #24156 — `mode` : la forme réduite d'arrivée, bandeau (audio) ou vignette (vidéo).
+    static func contract(into manager: CallManager, mode: CallDisplayMode = .pip, reduceMotion: Bool, progress: Binding<CGFloat>) {
         guard !reduceMotion else {
-            manager.displayMode = .pip
+            manager.displayMode = mode
             return
         }
         contraction?.cancel()
@@ -66,7 +67,7 @@ enum CallPipMorph {
             contraction = nil
             var swap = Transaction()
             swap.disablesAnimations = true
-            withTransaction(swap) { manager.displayMode = .pip }
+            withTransaction(swap) { manager.displayMode = mode }
             progress.wrappedValue = 0
         }
     }
@@ -86,12 +87,20 @@ enum CallPipMorph {
     /// est présenté SANS animation système et `CallView` joue le déploiement
     /// depuis `origin`, là où l'appel réduit flotte. « Réduire les animations » :
     /// bascule directe, que la fenêtre d'appel adoucit par son fondu court.
+    ///
+    /// #23183 — un appel ENTRANT qui sonne encore revient dans sa bannière, là où l'on décroche.
     static func expand(_ manager: CallManager, from origin: CallWindowMotion, reduceMotion: Bool) {
+        guard CallInAppBannerRule.expansionTarget(callState: manager.callState) == .fullScreen else {
+            manager.displayMode = .banner
+            return
+        }
         guard !reduceMotion else {
             manager.displayMode = .fullScreen
             return
         }
         manager.requestPipExpansionMorph(from: origin)
+        isFormHandoffPending = origin.form != nil
+        if origin.form != nil { CallFormHandoff.shared.begin(from: .vignette) }
         var swap = Transaction()
         swap.disablesAnimations = true
         withTransaction(swap) {
@@ -99,25 +108,50 @@ enum CallPipMorph {
         }
     }
 
+    /// #24303 — décrocher en tirant la bannière : l'écran d'appel partira de la bannière étirée, là où le doigt l'a
+    /// laissée. Posé AVANT le décroché, qui bascule lui-même la forme.
+    static func handOff(_ manager: CallManager, from form: CallForm, reduceMotion: Bool) {
+        let origin = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form)
+        guard origin.form != nil else { return }
+        manager.requestPipExpansionMorph(from: origin)
+        isFormHandoffPending = true
+        CallFormHandoff.shared.begin(from: .banner)
+    }
+
+    /// La fenêtre d'appel qui se monte prend-elle le relais d'une forme à l'écran ? Lu une fois, à la montée.
+    private static var isFormHandoffPending = false
+
+    static func consumeFormHandoff() -> Bool {
+        defer { isFormHandoffPending = false }
+        return isFormHandoffPending
+    }
+
     /// Mouvement inverse de `contract` : le contenu démarre contracté vers
     /// l'appel réduit, là où il flottait (`origin`, l'indice consommé), puis
     /// s'étire en plein écran. Sans indice, ou sous Réduire les animations, rien.
     static func playExpansion(from origin: CallWindowMotion?, reduceMotion: Bool, target: Binding<CallWindowMotion>, progress: Binding<CGFloat>) {
-        guard let origin, !reduceMotion else { return }
+        guard let origin, !reduceMotion else {
+            CallFormHandoff.shared.end()
+            return
+        }
         target.wrappedValue = origin
         progress.wrappedValue = 1
-        withAnimation(expansionSpring) {
-            progress.wrappedValue = 0
+        Task { @MainActor in
+            withAnimation(expansionSpring) {
+                progress.wrappedValue = 0
+            }
+            CallFormHandoff.shared.end()
         }
     }
 }
 
-/// P18.4 · P18.8 — le morph de l'écran d'appel : transformation et opacité
-/// seulement, vers `target` (l'appel réduit) et depuis lui. La découpe droite,
-/// constante, précède l'échelle — aucun rayon de coins animé. Pendant la
-/// contraction seulement, un toucher sur l'appel qui rétrécit l'interrompt et le
-/// rend au plein écran ; il suit l'appel puisqu'il est posé avant l'échelle, et
-/// reste invisible pour VoiceOver : il ne vit que le temps du mouvement.
+/// P18.4 · P18.8 · #24303 — le morph de l'écran d'appel, vers `target` (l'appel
+/// réduit) et depuis lui. Avec une forme, l'écran DEVIENT cette forme : cadre,
+/// rayon et contenu sur la même progression (`CallFormMorph`) ; sans forme,
+/// l'échelle vers le pivot. Pendant la contraction seulement, un toucher sur
+/// l'appel qui rétrécit l'interrompt et le rend au plein écran ; il suit l'appel
+/// puisqu'il est posé avant la forme, et reste invisible pour VoiceOver : il ne
+/// vit que le temps du mouvement.
 struct CallPipMorphEffect: ViewModifier {
     let target: CallWindowMotion
     @Binding var progress: CGFloat
@@ -126,8 +160,7 @@ struct CallPipMorphEffect: ViewModifier {
         content
             .overlay { contractionCatcher }
             .clipped()
-            .scaleEffect(target.scale(at: progress), anchor: target.anchor)
-            .opacity(1 - 0.55 * Double(progress))
+            .modifier(CallFormMorphShaping(target: target, progress: progress))
     }
 
     @ViewBuilder private var contractionCatcher: some View {
@@ -144,4 +177,24 @@ struct CallPipMorphEffect: ViewModifier {
 nonisolated enum CallShareStartStep: Equatable, Sendable {
     case contract
     case capsule
+}
+
+/// La loi de forme appliquée image par image : la progression s'interpole, la forme se recalcule à chaque image.
+struct CallFormMorphShaping: ViewModifier, Animatable {
+    let target: CallWindowMotion
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let shape = CallFormMorph.shape(of: target, progress: progress)
+        content
+            .scaleEffect(shape.scale, anchor: shape.anchor)
+            .offset(shape.offset)
+            .clipShape(CallFormClip(frame: shape.clip, cornerRadius: shape.cornerRadius))
+            .opacity(shape.opacity)
+    }
 }

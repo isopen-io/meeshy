@@ -8,6 +8,9 @@ import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 
 import { AdminReportActBar } from './admin-report-acts';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /** UN SIGNALEMENT SE TRAITE EN UN GESTE (#10394) — l'acte et la clôture partent ensemble, en deux gestes au plus. */
 const { mount, mounter } = setupAdminKitTests({ languages: ['fr'] });

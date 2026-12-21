@@ -27,7 +27,7 @@ struct ProfileAddressesRail: View {
 
     private var manage: some View {
         MeeshyGlassButton(systemImage: "slider.horizontal.3", label: ProfileLinksCopy.manageAddresses, size: .s36,
-                          glyphTint: accent, action: onManage)
+                          tone: .theme, glyphTint: accent, action: onManage)
     }
 
     @ViewBuilder
@@ -119,7 +119,7 @@ struct ProfileCreatedLinks: View {
                     .foregroundStyle(ThemeManager.shared.textMuted)
             }
             MeeshyGlassButton(systemImage: "plus", label: ProfileLinksCopy.createLink, size: .s36,
-                              glyphTint: accent, action: onCreate)
+                              tone: .theme, glyphTint: accent, action: onCreate)
         }
     }
 
@@ -177,7 +177,6 @@ struct ProfileCreatedLinks: View {
         Task {
             let accepted = await model.setActive(isActive, ticketId: ticketId)
             if accepted { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(ProfileLinksCopy.switchRefused)
         }
     }

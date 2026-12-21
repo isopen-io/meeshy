@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import arComposerAttach from './catalog-ar-composer-attach';
+import arComposerLine from './catalog-ar-composer-line';
 import arIdentity from './catalog-ar-identity';
 import arMediaHub from './catalog-ar-media-hub';
 import arMediaViewer from './catalog-ar-media-viewer';
@@ -32,6 +33,7 @@ import arShellLabels from './catalog-ar-shell-labels';
 import arStudioChrome from './catalog-ar-studio-chrome';
 import arEphemeral from './catalog-ar-ephemeral';
 import arWriteRestriction from './catalog-ar-write-restriction';
+import arDailyLimit from './catalog-ar-daily-limit';
 import arConversationCard from './catalog-ar-conversation-card';
 import arContentCard from './catalog-ar-content-card';
 import arContentOrigin from './catalog-ar-content-origin';
@@ -614,7 +616,6 @@ const ar = {
   'discover.connection.blocked': 'محظور',
   'discover.connection.acceptLabel': 'قبول طلب {name}',
   'discover.connection.rejectLabel': 'رفض طلب {name}',
-  'discover.requests.cancel': 'إلغاء',
   'discover.blocked.unblock': 'إلغاء الحظر',
   'discover.blocked.unblockLabel': 'إلغاء حظر {name}',
   'discover.blocked.confirm.title': 'إلغاء الحظر؟',
@@ -882,6 +883,9 @@ const ar = {
   'story.action.views': 'المشاهدات',
   'story.action.share': 'إرسال',
   'story.action.save': 'حفظ',
+  'story.action.bookmark': 'المفضلة',
+  'story.viewer.fullscreen.enter': 'ملء الشاشة',
+  'story.viewer.fullscreen.exit': 'الخروج من ملء الشاشة',
   'story.action.comments': 'التعليقات',
   'story.action.translations': 'الترجمات',
   'story.language.bar': 'اللغات المتاحة',
@@ -978,9 +982,8 @@ const ar = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...arComposerAttach,
-  'composer.viewOnce.activate': 'تفعيل وضع المشاهدة لمرة واحدة',
+  ...arComposerLine,
   'composer.viewOnce.active': 'وضع المشاهدة لمرة واحدة نشط',
-  'composer.viewOnce.label': 'مشاهدة لمرة واحدة',
   'conversation.composer.fold': 'طيّ شريط الرسائل',
   'conversation.composer.unfold': 'إظهار شريط الرسائل',
   'composer.protection.ephemeral.state': 'الوضع المؤقت مفعّل',
@@ -1002,6 +1005,11 @@ const ar = {
   'send.failure.offline': 'الشبكة غير متاحة',
   'send.failure.timeout': 'لم يستجب الخادم',
   'send.failure.uploadPartial': 'تعذّر رفع أحد المرفقات',
+  'send.failure.cancelled': 'أُلغي الإرسال',
+  'transfer.upload.cancel': 'إلغاء الإرسال',
+  'transfer.download.label': 'جارٍ الحفظ',
+  'transfer.download.cancel': 'إلغاء الحفظ',
+  'media.viewer.save_cancelled': 'أُلغي الحفظ',
   'send.failure.newcomerSlowMode': 'مرحبًا! يمكن للحسابات الجديدة إرسال رسالة واحدة كل 30 ث — أعد المحاولة بعد {seconds} ث',
   'send.failure.newcomerSlowMode.soon': 'مرحبًا! يمكن للحسابات الجديدة إرسال رسالة واحدة كل 30 ث — أعد المحاولة بعد لحظات',
   'send.failure.sessionExpired': 'انتهت الجلسة — سجّل الدخول مجددًا',
@@ -1068,6 +1076,7 @@ const ar = {
   ...arStudioChrome,
   ...arEphemeral,
   ...arWriteRestriction,
+  ...arDailyLimit,
   ...arGallery,
   ...arMessageCard,
   ...arConversationCard,

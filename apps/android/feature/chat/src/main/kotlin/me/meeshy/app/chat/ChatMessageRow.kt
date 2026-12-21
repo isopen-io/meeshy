@@ -64,6 +64,8 @@ internal class ChatMessageRowActions(
     val onLocationClick: (messageId: String, location: me.meeshy.ui.component.bubble.BubbleLocation) -> Unit = { _, _ -> },
     val onReplyPreviewClick: (messageId: String) -> Unit = {},
     val onFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
+    /** Un drapeau de la ligne basse d'une rangée plate (#24663) : la langue vaut pour toute la suite du message. */
+    val onGroupFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
     /** Le drapeau d'une langue de PISTE d'un vocal (jamais un texte à traduire) : voix, texte et karaoké suivent. */
     val onAudioLanguage: (messageId: String, code: String) -> Unit = { _, _ -> },
     val onReplyCountTap: (messageId: String) -> Unit = {},
@@ -193,6 +195,11 @@ internal fun ChatMessageRow(
                     }
                 }
             },
+            onGroupFlagTap = { code ->
+                flagHaptics.light()
+                val voiceTrack = bubble.voiceFlagTrack(code)
+                if (voiceTrack != null) actions.onAudioLanguage(messageId, voiceTrack) else actions.onGroupFlagTap(messageId, code)
+            },
             onTranslate = { actions.onTranslationDetail(messageId) },
             onShowReadStatus = { actions.onLongPress(messageId) },
             onRetry = { actions.onRetry(messageId) },
@@ -303,6 +310,14 @@ internal fun ChatMessageRow(
             )
         }
     }
+    // Un sondage (#21277) pose sa carte sous sa question, à la place d'un aperçu de lien : la loi du genre n'offre pas
+    // le lien d'un sondage. Hors d'un fil (aperçus, rendus de test) il n'y a pas de sondage à lire, donc pas de carte.
+    val polls = LocalChatPolls.current
+    val bodyAccessory: (@Composable (Color) -> Unit)? = if (bubble.isPoll && !bubble.isDeleted && polls != null) {
+        { ink -> PollCardSlot(polls = polls, messageId = messageId, ink = ink) }
+    } else {
+        linkAccessory
+    }
     SelectableRowFrame(
         selecting = selecting,
         selected = selected,
@@ -316,6 +331,7 @@ internal fun ChatMessageRow(
         isOutgoing = bubble.isOutgoing,
         createdAtIso = bubble.createdAtIso,
         resistance = swipeResistance,
+        accentColor = accentColor,
         hiddenForOverlay = hiddenForOverlay,
         onReply = onSwipeReply.takeUnless { selecting },
         onForward = onSwipeForward.takeUnless { selecting },
@@ -332,7 +348,7 @@ internal fun ChatMessageRow(
             audioPlayback = audioPlayback,
             mentionDisplayNames = mentionNames,
             highlightTerm = highlightTerm,
-            linkAccessory = linkAccessory,
+            linkAccessory = bodyAccessory,
             metaAlpha = metaAlpha,
             focus = if (focalElected) rememberFlatRowFocus(bubble, focalScale, actions) else null,
         )

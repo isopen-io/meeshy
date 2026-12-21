@@ -4,6 +4,9 @@ import type { CommentRowCatalogSlice } from './catalog-fr-comment-row';
 const arCommentRow = {
   'comments.action.like': 'أعجبني',
   'comments.action.unlike': 'لم يعد يعجبني',
+  'comments.reaction.laugh': 'يضحكني',
+  'comments.reaction.thumbs_up': 'إعجاب',
+  'comments.reaction.thumbs_down': 'عدم إعجاب',
   'comments.action.edit': 'تعديل',
   'comments.action.delete': 'حذف',
   'comments.edit.label': 'تعديل التعليق',

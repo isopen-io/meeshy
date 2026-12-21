@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -31,9 +33,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.profile.R
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.ProvideMeeshyGlassTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.pressable
@@ -52,52 +57,75 @@ private const val DISABLED_ALPHA = 0.35f
 private val DIVIDER_INSET = 64.dp
 private val AVATAR_SIZE = 44.dp
 
+/** Au-delà d'un écran de rangées, l'entrée n'attend plus : une rangée atteinte en défilant paraît aussitôt. */
+private const val STAGGER_CAP = 8
+
 /**
- * L'onglet Conversations (miroir de `conversationsTab` iOS) : sans conversation commune, l'icône bulles
- * (interdit si bloqué), la pilule Message et le texte ; sinon le bouton Message pleine largeur puis les
- * rangées (avatar à l'accent de la conversation, nom sur une ligne, chevron) séparées par un trait inset
- * de 64 dp. Toucher une rangée appelle [onOpen] avec une haptique légère ; bloqué, plus rien ne répond.
+ * L'onglet Conversations (miroir de `conversationsTab` iOS), émis dans le défilement de la fiche : sans conversation
+ * commune, l'icône bulles (interdit si bloqué), la pilule Message et le texte ; sinon le bouton Message pleine largeur
+ * puis les rangées (avatar à l'accent de la conversation, nom sur une ligne, chevron) séparées par un trait inset de
+ * 64 dp. Chaque rangée est UN élément paresseux (#25254) : la passerelle en sert jusqu'à 50, et seules les visibles
+ * se composent. Toucher une rangée appelle [onOpen] avec une haptique légère ; bloqué, plus rien ne répond.
  */
-@Composable
-internal fun ProfileConversationsTab(
+internal fun LazyListScope.profileConversationsTab(
     view: ProfileConversationsView,
     rows: List<SharedConversationRow>,
     isOpeningConversation: Boolean,
     onOpen: (conversationId: String) -> Unit,
     onSendMessage: () -> Unit,
+    horizontalPadding: Dp = 0.dp,
 ) {
     when (view) {
-        is ProfileConversationsView.Empty -> ProfileConversationsEmpty(
-            interactionsDisabled = view.interactionsDisabled,
-            showsMessagePill = view.showsMessagePill,
-            isOpeningConversation = isOpeningConversation,
-            onSendMessage = onSendMessage,
-        )
-        is ProfileConversationsView.Listing -> Column(Modifier.fillMaxWidth()) {
+        is ProfileConversationsView.Empty -> item(key = "conversations-empty", contentType = "conversations-empty") {
+            ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+                ProfileConversationsEmpty(
+                    interactionsDisabled = view.interactionsDisabled,
+                    isNothingInCommon = view.isNothingInCommon,
+                    showsMessagePill = view.showsMessagePill,
+                    isOpeningConversation = isOpeningConversation,
+                    onSendMessage = onSendMessage,
+                    modifier = Modifier.padding(horizontal = horizontalPadding),
+                )
+            }
+        }
+        is ProfileConversationsView.Listing -> {
             if (view.showsMessageButton) {
-                Column(
-                    Modifier
-                        .padding(top = MeeshySpacing.sm, bottom = MeeshySpacing.lg)
-                        .alpha(if (view.interactionsDisabled) DISABLED_ALPHA else 1f),
-                ) {
-                    SendMessageButton(
-                        isOpening = isOpeningConversation,
-                        onClick = if (view.interactionsDisabled) ({}) else onSendMessage,
-                    )
+                item(key = "conversations-message", contentType = "conversations-message") {
+                    ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+                        Column(
+                            Modifier
+                                .padding(horizontal = horizontalPadding)
+                                .padding(top = MeeshySpacing.sm, bottom = MeeshySpacing.lg)
+                                .alpha(if (view.interactionsDisabled) DISABLED_ALPHA else 1f),
+                        ) {
+                            SendMessageButton(
+                                isOpening = isOpeningConversation,
+                                onClick = if (view.interactionsDisabled) ({}) else onSendMessage,
+                            )
+                        }
+                    }
                 }
             }
-            rows.forEachIndexed { index, row ->
-                SharedConversationRowItem(
-                    row = row,
-                    index = index,
-                    enabled = !view.interactionsDisabled,
-                    onClick = { onOpen(row.id) },
-                )
-                if (index < rows.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = DIVIDER_INSET),
-                        color = MeeshyTheme.tokens.textMuted.copy(alpha = MeeshyOpacity.light),
-                    )
+            itemsIndexed(
+                items = rows,
+                key = { _, row -> PROFILE_SHARED_ROW_TAG_PREFIX + row.id },
+                contentType = { _, _ -> "shared-conversation" },
+            ) { index, row ->
+                ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)) {
+                        SharedConversationRowItem(
+                            row = row,
+                            index = index,
+                            enabled = !view.interactionsDisabled,
+                            onClick = { onOpen(row.id) },
+                        )
+                        if (index < rows.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = DIVIDER_INSET),
+                                color = MeeshyTheme.tokens.textMuted.copy(alpha = MeeshyOpacity.light),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -110,7 +138,7 @@ private fun SharedConversationRowItem(row: SharedConversationRow, index: Int, en
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .staggeredAppear(index)
+            .staggeredAppear(index.coerceAtMost(STAGGER_CAP))
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .heightIn(min = 48.dp)
             .clickable(enabled = enabled, role = Role.Button) {
@@ -149,12 +177,14 @@ private fun SharedConversationRowItem(row: SharedConversationRow, index: Int, en
 @Composable
 private fun ProfileConversationsEmpty(
     interactionsDisabled: Boolean,
+    isNothingInCommon: Boolean,
     showsMessagePill: Boolean,
     isOpeningConversation: Boolean,
     onSendMessage: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.xxl),
+        modifier = modifier.fillMaxWidth().padding(vertical = MeeshySpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus),
     ) {
@@ -167,7 +197,11 @@ private fun ProfileConversationsEmpty(
         if (showsMessagePill) SendMessagePill(isOpening = isOpeningConversation, onClick = onSendMessage)
         Text(
             text = stringResource(
-                if (interactionsDisabled) R.string.profile_conversations_interactionsDisabled else R.string.profile_conversations_noShared,
+                when {
+                    interactionsDisabled -> R.string.profile_conversations_interactionsDisabled
+                    isNothingInCommon -> R.string.profile_incommon_empty
+                    else -> R.string.profile_conversations_noShared
+                },
             ),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,

@@ -59,6 +59,57 @@ final class SocialEventsV2SurfacesTests: XCTestCase {
         XCTAssertEqual(slow.map(\.action), ["tap_forward"])
     }
 
+    /// #21966 — l'appui long qui fige dit `hold_pause`, avec la position de
+    /// la story figée ; une story en attente ne dit rien.
+    func test_theHoldPause_emitsHoldPause_withTheSlidePosition() throws {
+        let events = StoryNavigationTelemetry.holdPause(position: position(slide: 2, of: 5, fraction: 0.5))
+        XCTAssertEqual(events.map(\.action), ["hold_pause"])
+        guard case .story(let story) = try XCTUnwrap(events.first).payload else { return XCTFail("pas une story") }
+        XCTAssertEqual(story.action, .holdPause)
+        XCTAssertEqual(story.slideIndex, 2)
+        XCTAssertEqual(story.slideCount, 5)
+        XCTAssertEqual(story.elapsedMs, 3_000)
+        XCTAssertTrue(StoryNavigationTelemetry.holdPause(position: nil).isEmpty)
+    }
+
+    /// #21966 — le cube horizontal vers l'auteur suivant dit
+    /// `swipe_next_author`, avec la position de la story QUITTÉE.
+    func test_theCubeToTheNextAuthor_emitsSwipeNextAuthor() throws {
+        let events = StoryNavigationTelemetry.swipeNextAuthor(position: position(slide: 1, of: 3, fraction: 0.25))
+        XCTAssertEqual(events.map(\.action), ["swipe_next_author"])
+        guard case .story(let story) = try XCTUnwrap(events.first).payload else { return XCTFail("pas une story") }
+        XCTAssertEqual(story.action, .swipeNextAuthor)
+        XCTAssertEqual(story.slideIndex, 1)
+        XCTAssertEqual(story.elapsedMs, 1_500)
+        XCTAssertTrue(StoryNavigationTelemetry.swipeNextAuthor(position: nil).isEmpty)
+    }
+
+    /// #21966 — les deux événements sont ÉMIS, chacun à son seul site : le gel
+    /// de l'appui long, et le cube validé vers l'auteur suivant (pas le cube
+    /// annulé, pas le retour à l'auteur précédent).
+    func test_holdPauseAndSwipeNextAuthor_areEmittedAtTheirGestureSite() throws {
+        let gestures = AppSourceGuard.stripComments(try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()   // SocialEvents
+                .deletingLastPathComponent()   // Unit
+                .deletingLastPathComponent()   // MeeshyTests
+                .deletingLastPathComponent()   // ios
+                .appendingPathComponent("Meeshy/Features/Stories/Views/StoryViewerView+Content+Gestures.swift"),
+            encoding: .utf8))
+        let hold = "reportStoryNavigation(StoryNavigationTelemetry.holdPause(position: storyTelemetryPosition))"
+        let swipe = "reportStoryNavigation(StoryNavigationTelemetry.swipeNextAuthor(position: storyTelemetryPosition))"
+        XCTAssertEqual(gestures.components(separatedBy: hold).count - 1, 1)
+        XCTAssertEqual(gestures.components(separatedBy: swipe).count - 1, 1)
+
+        let freeze = try XCTUnwrap(gestures.range(of: "func noteLongPressFreeze() {"))
+        XCTAssertTrue(gestures[freeze.upperBound...].prefix(260).contains(hold),
+                      "`hold_pause` part du gel de l'appui long")
+        let next = try XCTUnwrap(gestures.range(of: "case .next:"))
+        let previous = try XCTUnwrap(gestures.range(of: "case .previous:", range: next.upperBound..<gestures.endIndex))
+        XCTAssertTrue(gestures[next.upperBound..<previous.lowerBound].contains(swipe),
+                      "`swipe_next_author` part du cube validé vers l'auteur SUIVANT, avant l'atterrissage")
+    }
+
     // MARK: - Défilement du fil
 
     func test_aThousandOffsets_giveOneListingEventAtTheEnd() throws {

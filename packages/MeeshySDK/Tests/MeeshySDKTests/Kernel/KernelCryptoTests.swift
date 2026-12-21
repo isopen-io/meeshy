@@ -76,4 +76,35 @@ struct KernelCryptoTests {
         #expect(!encoded.contains("=") && !encoded.contains("+") && !encoded.contains("/"))
         #expect(Data(base64URLKernel: encoded) == data)
     }
+
+    /// Une part se scelle SEULE, sans le reste du contenu : la suite des parts
+    /// scellées une à une s'ouvre en l'original, comme celle de `sealParts`.
+    @Test func sealPart_oneByOne_opensLikeSealParts() throws {
+        let dek = KernelCrypto.randomKey()
+        let plain = Data((0..<(KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart + 5)).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        let count = KernelCrypto.partCount(plainSize: plain.count)
+        #expect(count == 2)
+        let parts = try (0..<count).map { try KernelCrypto.sealPart(plain, part: $0, dek: dek) }
+        #expect(parts.map(\.count) == [KernelCrypto.segmentsPerPart * KernelCrypto.sealedSegmentSize, 5 + KernelCrypto.sealOverhead])
+        #expect(try KernelCrypto.openParts(parts, dek: dek) == plain)
+        #expect(try KernelCrypto.openParts(try KernelCrypto.sealParts(plain, dek: dek), dek: dek) == plain)
+    }
+
+    @Test func sealPart_ofAnEmptyContent_isOneSealedEmptySegment() throws {
+        let dek = KernelCrypto.randomKey()
+        let part = try KernelCrypto.sealPart(Data(), part: 0, dek: dek)
+        #expect(try KernelCrypto.openParts([part], dek: dek) == Data())
+    }
+
+    @Test func sealPart_outOfRange_throws() {
+        let dek = KernelCrypto.randomKey()
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.sealPart(Data([1]), part: 1, dek: dek) }
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.sealPart(Data([1]), part: -1, dek: dek) }
+    }
+
+    @Test func maxPlainSize_isWhatTheGatewayParts_canHold() {
+        #expect(KernelCrypto.maxParts == 512)
+        #expect(KernelCrypto.partCount(plainSize: KernelCrypto.maxPlainSize) == KernelCrypto.maxParts)
+        #expect(KernelCrypto.partCount(plainSize: KernelCrypto.maxPlainSize + 1) == KernelCrypto.maxParts + 1)
+    }
 }

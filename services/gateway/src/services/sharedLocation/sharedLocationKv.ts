@@ -58,6 +58,29 @@ export type SharedLocationKv = {
   markSeen(key: string, members: readonly string[], ttlSeconds: number): Promise<void>;
   seenAmong(key: string, members: readonly string[]): Promise<readonly boolean[]>;
   unmarkSeen(key: string, members: readonly string[]): Promise<void>;
+  /** Tous les membres d'un ensemble. */
+  members(key: string): Promise<readonly string[]>;
+  /**
+   * Un ensemble TRIÉ par instant : chaque membre prend son `at` pour note s'il dépasse la sienne,
+   * ceux notés avant `keptFrom` sortent, et la clé prend `ttlSeconds` — tout en un bloc.
+   */
+  hold(key: string, entries: readonly { readonly member: string; readonly at: number }[], args: { readonly keptFrom: number; readonly ttlSeconds: number }): Promise<void>;
+  /** La note de chaque membre, `null` pour un absent. */
+  heldAt(key: string, members: readonly string[]): Promise<readonly (number | null)[]>;
+  /** Retire des membres d'un ensemble trié. */
+  unhold(key: string, members: readonly string[]): Promise<void>;
+  /**
+   * La COMPARAISON-ÉCRITURE (#25016) : si la valeur rangée vaut exactement `expected` (`null` : clé absente),
+   * range `next` (ou efface la clé si `next` vaut `null`) et rend `true` ; sinon ne touche à rien et rend `false`.
+   * Avec `barredBy` (#25076), une clé du même créneau dont la seule PRÉSENCE refuse l'écriture : la pierre tombale
+   * qu'une purge pose avant d'effacer.
+   */
+  swap(
+    key: string,
+    expected: string | null,
+    next: { readonly value: string; readonly ttlSeconds: number } | null,
+    options?: { readonly barredBy?: string },
+  ): Promise<boolean>;
 };
 
 const CLAIM = `
@@ -87,6 +110,21 @@ if previous ~= '' then
   redis.call('EXPIRE', KEYS[3], ARGV[1])
 end
 return previous`;
+
+const SWAP = `
+if KEYS[2] and redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+local current = redis.call('GET', KEYS[1])
+if ARGV[1] == '1' then
+  if current ~= ARGV[2] then return 0 end
+elseif current then
+  return 0
+end
+if ARGV[3] == '1' then
+  redis.call('SET', KEYS[1], ARGV[4], 'EX', ARGV[5])
+else
+  redis.call('DEL', KEYS[1])
+end
+return 1`;
 
 /** Le plus long partage (8 h) : une session à retirer n'a plus rien à dire au-delà. */
 export const RETIRING_TTL_SECONDS = 8 * 3600;
@@ -135,6 +173,28 @@ export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
     unmarkSeen: async (key, members) => {
       if (members.length > 0) await redis.srem(key, ...members);
     },
+    members: (key) => redis.smembers(key),
+    hold: async (key, entries, args) => {
+      if (entries.length === 0) return;
+      const scored = entries.flatMap((entry) => [entry.at, entry.member]);
+      const result = await redis.multi().zadd(key, 'GT', ...scored).zremrangebyscore(key, '-inf', `(${args.keptFrom}`).expire(key, args.ttlSeconds).exec();
+      const failure = result?.find(([error]) => error !== null)?.[0];
+      if (!result || failure) throw failure ?? new Error('shared location held set not written');
+    },
+    heldAt: async (key, members) => {
+      if (members.length === 0) return [];
+      const scores = await redis.zmscore(key, ...members);
+      return scores.map((score) => (score === null ? null : Number(score)));
+    },
+    unhold: async (key, members) => {
+      if (members.length > 0) await redis.zrem(key, ...members);
+    },
+    swap: async (key, expected, next, options) => {
+      const expecting = expected === null ? ['0', ''] : ['1', expected];
+      const writing = next === null ? ['0', '', '0'] : ['1', next.value, String(next.ttlSeconds)];
+      const keys = options?.barredBy === undefined ? [key] : [key, options.barredBy];
+      return (await redis.eval(SWAP, keys.length, ...keys, ...expecting, ...writing)) === 1;
+    },
   };
 }
 
@@ -153,4 +213,9 @@ export const UNAVAILABLE_SHARED_LOCATION_KV: SharedLocationKv = {
   markSeen: () => Promise.reject(new Error('shared location store unavailable')),
   seenAmong: () => Promise.reject(new Error('shared location store unavailable')),
   unmarkSeen: () => Promise.reject(new Error('shared location store unavailable')),
+  members: () => Promise.reject(new Error('shared location store unavailable')),
+  hold: () => Promise.reject(new Error('shared location store unavailable')),
+  heldAt: () => Promise.reject(new Error('shared location store unavailable')),
+  unhold: () => Promise.reject(new Error('shared location store unavailable')),
+  swap: () => Promise.reject(new Error('shared location store unavailable')),
 };

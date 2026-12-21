@@ -17,6 +17,8 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
 import me.meeshy.sdk.media.InMemoryCaptureSavePolicyStore
+import me.meeshy.sdk.media.InMemoryGalleryAutoSaveStore
+import me.meeshy.sdk.model.GalleryAutoSaveSettings
 import me.meeshy.sdk.media.InMemoryOutgoingPhotoLocationStore
 import me.meeshy.sdk.media.MediaDownloadPreferencesStore
 import me.meeshy.sdk.model.AutoDownloadPolicy
@@ -237,5 +239,52 @@ class MediaDownloadViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 0) { sync.enqueueSync(any()) }
+    }
+
+    private fun withAutoSave(auto: InMemoryGalleryAutoSaveStore, privacy: InMemoryPrivacyPreferencesStore = InMemoryPrivacyPreferencesStore()) =
+        MediaDownloadViewModel(
+            RecordingStore(), InMemoryCaptureSavePolicyStore(), InMemoryOutgoingPhotoLocationStore(),
+            gallery(privacy = privacy), auto,
+        )
+
+    @Test
+    fun `l enregistrement automatique est coupé par défaut pour les photos et pour les vidéos`() = runTest {
+        val vm = withAutoSave(InMemoryGalleryAutoSaveStore())
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.autoSave).isEqualTo(GalleryAutoSaveSettings(photos = false, videos = false))
+    }
+
+    @Test
+    fun `chaque type a son interrupteur, et l interrupteur serveur suit l un des deux`() = runTest {
+        val auto = InMemoryGalleryAutoSaveStore()
+        val privacy = InMemoryPrivacyPreferencesStore()
+        val vm = withAutoSave(auto, privacy)
+        advanceUntilIdle()
+
+        vm.setAutoSave(MediaKind.VIDEO, true)
+        advanceUntilIdle()
+
+        assertThat(auto.settings.value).isEqualTo(GalleryAutoSaveSettings(photos = false, videos = true))
+        assertThat(vm.state.value.autoSave.videos).isTrue()
+        assertThat(vm.state.value.autoSave.photos).isFalse()
+        assertThat(privacy.preferences.value.saveMediaToGallery).isTrue()
+
+        vm.setAutoSave(MediaKind.VIDEO, false)
+        advanceUntilIdle()
+
+        assertThat(auto.settings.value).isEqualTo(GalleryAutoSaveSettings())
+        assertThat(privacy.preferences.value.saveMediaToGallery).isFalse()
+    }
+
+    @Test
+    fun `avant tout choix par type, l ancien interrupteur serveur vaut pour les deux types`() = runTest {
+        val vm = withAutoSave(
+            InMemoryGalleryAutoSaveStore(),
+            InMemoryPrivacyPreferencesStore(PrivacyPreferences(saveMediaToGallery = true)),
+        )
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.autoSave).isEqualTo(GalleryAutoSaveSettings(photos = true, videos = true))
     }
 }

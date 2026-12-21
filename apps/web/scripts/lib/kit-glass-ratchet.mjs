@@ -1,7 +1,8 @@
 export const KIT_GLASS_CLASSES = ['glass', 'glass-prominent', 'glass-card', 'glass-accent', 'glass-call', 'glass-call-prominent'];
 
 const ROUND_CLASSES = ['rounded-full', 'glass-call-disc'];
-const TOUCH_RESPONSE = (token) => /(^|-)active:|:active\]/.test(token) || token === 'glass-call-disc';
+const PRESS_TOKENS = ['glass-call-disc', 'call-button-press', 'call-press'];
+const TOUCH_RESPONSE = (token) => /(^|-)active:|:active\]/.test(token) || PRESS_TOKENS.includes(token);
 const LITERAL = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/gs;
 
 const stripComments = (text) =>

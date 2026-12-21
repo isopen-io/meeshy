@@ -216,7 +216,7 @@ struct AudioKindFormsTests {
         #expect(TalkieSpectrumPalette.conic.stops.count == TalkieSpectrumPalette.stops.count + 1)
         let stopsLiteral = "MeeshyColors.orange500, MeeshyColors.amber500, MeeshyColors.info, MeeshyColors.blue500"
         let consumers = [
-            "apps/ios/Meeshy/Features/Talkie/TalkieVoiceBubble.swift",
+            "apps/ios/Meeshy/Features/Talkie/TalkieBubbleLaw.swift",
             "packages/MeeshySDK/Sources/MeeshyUI/Media/AudioSpectrumTrack.swift",
         ]
         for path in consumers {

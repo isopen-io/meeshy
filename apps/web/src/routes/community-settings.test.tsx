@@ -5,7 +5,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { loadCommunitySettingsCatalog } from '@/lib/i18n-community-settings-catalog';
 
-import { CommunitySettingsLink } from './community-members-parts';
+import { CommunityActionTiles } from './community-detail-parts';
 import { SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton } from './community-settings-parts';
 
 /**
@@ -29,14 +29,39 @@ describe('les réglages d’une communauté', () => {
     expect(html).toContain(' disabled="');
   });
 
+  test('« Enregistrer » est un bouton texte d’en-tête qui soumet le formulaire de loin : 44 px, encre de marque quand il agit, grise sinon', () => {
+    const active = renderToStaticMarkup(<SettingsSaveButton language="fr" saving={false} disabled={false} />);
+    expect(active).toContain('form="community-settings-form"');
+    expect(active).toContain('min-height:44px');
+    expect(active).toContain('min-width:44px');
+    expect(active).toContain('color:var(--color-ios-brand)');
+    expect(active).not.toContain('background-color');
+    expect(active).not.toContain('w-full');
+    const idle = renderToStaticMarkup(<SettingsSaveButton language="fr" saving={false} disabled />);
+    expect(idle).toContain('color:var(--color-ios-ink-3)');
+  });
+
   test('pendant l’envoi, le bouton le dit', () => {
     const html = renderToStaticMarkup(<SettingsSaveButton language="fr" saving disabled />);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Enregistrement…');
+    expect(html).toContain('data-kit-progress-ring');
+    expect(renderToStaticMarkup(<SettingsSaveButton language="fr" saving={false} disabled={false} />)).not.toContain('data-kit-progress-ring');
+  });
+
+  test('pendant la suppression, « Supprimer » le dit : occupé, l’anneau à la place de la croix, à pleine encre', () => {
+    const html = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled deleting onDelete={noop} />);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('data-kit-progress-ring');
+    expect(html).toContain('opacity:1');
+    const idle = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled deleting={false} onDelete={noop} />);
+    expect(idle).not.toContain('data-kit-progress-ring');
+    expect(idle).toContain('opacity:0.55');
+    expect(idle).toContain('transition:transform 100ms ease-out, opacity var(--motion-reduced-duration) var(--motion-reduced)');
   });
 
   test('la zone dangereuse est une section nommée, et « Supprimer » n’est pas un envoi', () => {
-    const html = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled={false} onDelete={noop} />);
+    const html = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled={false} deleting={false} onDelete={noop} />);
     expect(html).toContain('aria-labelledby="community-settings-danger"');
     expect(html).toContain('Zone dangereuse');
     expect(html).toContain('type="button"');
@@ -50,7 +75,7 @@ describe('les réglages d’une communauté', () => {
   });
 
   test('l’entrée « Réglages » du détail mène à l’écran des réglages', () => {
-    const html = renderToStaticMarkup(<CommunitySettingsLink language="fr" communityId="m-club" />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={null} canEditSettings />);
     expect(html).toContain('href="/communities/m-club/settings"');
     expect(html).toContain('Réglages');
   });
@@ -83,5 +108,24 @@ describe('les réglages d’une communauté', () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Envoi de l’image…');
     expect(html.match(/data-community-settings-uploading/g)?.length).toBe(1);
+  });
+
+  test('la capsule « Modifier » posée sur la bannière est le verre du kit', () => {
+    const html = renderToStaticMarkup(
+      <SettingsImages language="fr" name="Club" shown={{ avatar: null, banner: null }} uploading={{}} disabled={false} onPick={noop} />,
+    );
+    const pick = html.slice(html.indexOf('data-community-settings-pick="banner"'), html.indexOf('</button>', html.indexOf('data-community-settings-pick="banner"')));
+    expect(pick).toContain('glass-tone');
+    expect(pick).not.toContain('--color-scrim-strong');
+  });
+
+  test('pendant l’envoi d’une image, le voile montre l’anneau indéterminé du kit', () => {
+    const html = renderToStaticMarkup(
+      <SettingsImages language="fr" name="Club" shown={{ avatar: null, banner: null }} uploading={{ banner: true }} disabled={false} onPick={noop} />,
+    );
+    const veil = html.slice(html.indexOf('data-community-settings-uploading'));
+    expect(veil).toContain('data-kit-progress-ring');
+    expect(veil).toContain('data-form="indeterminate"');
+    expect(html).toContain('Envoi de l’image…');
   });
 });

@@ -79,6 +79,13 @@ extension RootView {
         ReelsCover.isCovered(hasLaunch: reelsPresenter.launch != nil, revealCompleted: reelsRevealCompleted)
     }
 
+    /// La liste se fige sous les réels, sous toute route poussée par-dessus elle (#24171) et sous la
+    /// feuille d'un post (#24213).
+    var conversationListIsCovered: Bool {
+        ConversationListCover.isCovered(reelsCoverScreen: reelsCoverScreen, routeIsEmpty: router.path.isEmpty,
+                                        postSheetIsPresented: router.presentedPost != nil)
+    }
+
     /// Closes the reels overlay with the reverse wave: pause the reel, re-apply
     /// the mask, shrink the disc back toward the feed button (1→0), THEN dismiss.
     /// Reduce Motion cross-fades.
@@ -95,7 +102,6 @@ extension RootView {
         // ne le stoppent. `stopAllAudio()` coupe les players audio/externes en
         // laissant le moteur vidéo (repris par la surface de fond du feed).
         PlaybackCoordinator.shared.stopAllAudio()
-        HapticFeedback.light()
         let duration = ReelsRevealMotion.duration(opening: false, reduceMotion: reduceMotionEnabled)
         ReelsRevealMotion.animate(opening: false, reduceMotion: reduceMotionEnabled) {
             reelsRevealProgress = 0

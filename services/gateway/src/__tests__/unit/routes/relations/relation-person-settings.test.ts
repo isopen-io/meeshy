@@ -60,7 +60,7 @@ import { freezeClock, thawClock } from '../../../helpers/relation-app';
 import { AUTRE, MOI, NOW, buildBringApp, lien, type BringAppOptions, type BringTestApp } from '../../../helpers/bring-app';
 
 // #20361 : la catégorie d'écoute arrive ACTIVE dès Proche ; les partages du rituel attendent l'accord au palier.
-const AUCUN_PARTAGE = { bloodLocationMuted: false, listeningCategoryShared: true, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false };
+const AUCUN_PARTAGE = { newsNotify: true, bloodLocationMuted: false, listeningCategoryShared: true, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false };
 
 const appli = (options: BringAppOptions = { liens: [lien('CLOSE', 'CLOSE')] }): Promise<BringTestApp> =>
   buildBringApp(async (a) => { await a.register(relationsRoutes, { prefix: '/api/v1/relations' }); }, options);
@@ -279,7 +279,7 @@ describe('#20361 — de Sang à Sang, rien ne se coupe après l\'accord au palie
     const res = await lire(app);
     await app.close();
 
-    expect(res.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, lockedByLevel: true, bloodBundleAccepted: true, ritualSharesLocked: true });
+    expect(res.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, newsNotify: true, lockedByLevel: true, bloodBundleAccepted: true, ritualSharesLocked: true });
   });
 
   it('sans l\'accord au palier (décision B), ou à une version périmée, la coupure reste possible', async () => {
@@ -382,6 +382,23 @@ describe('#20542 — retirer la proximité efface chez l\'autre les alertes qui 
 
     expect(res.body.data).toMatchObject({ proximityShared: false });
     expect(retraits).toEqual([{ kind: 'at', ownerId: AUTRE, readerId: MOI }]);
+  });
+
+  it('#20697 : couper la RÉCEPTION de la position d\'un Sang retire chez moi les alertes « tout près » qui le nomment', async () => {
+    const app = await appli({ liens: [lien('BLOOD', 'BLOOD')] });
+    const res = await regler(app, { bloodLocationMuted: true });
+    await app.close();
+
+    expect(res.status).toBe(200);
+    expect(retraits).toEqual([{ kind: 'at', ownerId: MOI, readerId: AUTRE }]);
+  });
+
+  it('#20697 : rouvrir la réception ne retire rien', async () => {
+    const app = await appli({ liens: [lien('BLOOD', 'BLOOD')] });
+    await regler(app, { bloodLocationMuted: false });
+    await app.close();
+
+    expect(retraits).toEqual([]);
   });
 
   it('un autre retrait (position, historique) ou un blocage ne touche pas aux alertes', async () => {

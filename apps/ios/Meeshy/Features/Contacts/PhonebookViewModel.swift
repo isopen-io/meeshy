@@ -34,6 +34,9 @@ final class PhonebookViewModel: ObservableObject {
     /// l'annuaire.
     @Published private(set) var visibleContacts: [DirectoryContact] = []
     @Published private(set) var meeshyCount = 0
+    /// Hors recherche, le carnet visible rangé par lettre — « Sur Meeshy » puis « À inviter » (vue Amis v2, E2) ;
+    /// `nil` pendant une recherche, où la liste garde l'ordre servi. Recalculé avec les autres dérivés, jamais au rendu.
+    @Published private(set) var letters: PhonebookLetters?
 
     private let directoryService: ContactDirectoryServiceProviding
     private let contactSync: ContactSyncProviding
@@ -90,10 +93,12 @@ final class PhonebookViewModel: ObservableObject {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else {
             visibleContacts = result
+            letters = PhonebookLetters(result)
             return
         }
 
         visibleContacts = result.filter { Self.matches($0, query: query) }
+        letters = nil
     }
 
     /// Un contact répond à une requête déjà normalisée (sans blancs, en minuscules) : par son nom,
@@ -111,6 +116,9 @@ final class PhonebookViewModel: ObservableObject {
     }
 
     var isEmpty: Bool { contacts.isEmpty }
+
+    /// Une recherche est en cours : la liste garde l'ordre servi, sans lettres ni index (vue Amis v2, E2).
+    var isSearching: Bool { !normalizedQuery.isEmpty }
 
     /// Requête normalisée. Sous 2 caractères, une recherche plateforme
     /// ramènerait la moitié de l'annuaire — on ne relaie pas.
@@ -200,7 +208,6 @@ final class PhonebookViewModel: ObservableObject {
             let result = try await contactSync.syncDirectory(mode: .replace)
             await refreshFromNetwork()
             guard !silent else { return }
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(
                 String(
                     format: String(localized: "contacts.phonebook.sync-done", defaultValue: "%d contacts synchronisés, %d sur Meeshy", bundle: .main),
@@ -210,11 +217,9 @@ final class PhonebookViewModel: ObservableObject {
             )
         } catch let error as ContactSyncError {
             guard !silent else { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(error.localizedDescription)
         } catch {
             guard !silent else { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "contacts.phonebook.sync-error", defaultValue: "Impossible de synchroniser le répertoire", bundle: .main)
             )
@@ -277,7 +282,6 @@ final class PhonebookViewModel: ObservableObject {
 
     func setFilter(_ filter: DirectoryFilter) {
         activeFilter = filter
-        HapticFeedback.light()
     }
 
     /// Message d'invitation pour un contact hors plateforme, avec le lien de parrainage du compte.

@@ -186,7 +186,6 @@ struct ConversationListQuickActions: View, Equatable {
     /// Gros bouton pleine largeur, dégradé du Dashboard, texte blanc.
     private func hero(_ action: Action) -> some View {
         Button {
-            HapticFeedback.medium()
             onAction(action)
         } label: {
             HStack(spacing: MeeshySpacing.md) {
@@ -224,7 +223,6 @@ struct ConversationListQuickActions: View, Equatable {
 
     private func tile(_ action: Action) -> some View {
         Button {
-            HapticFeedback.light()
             onAction(action)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {

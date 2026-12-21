@@ -18,6 +18,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }) },
@@ -160,6 +161,7 @@ function buildApp(contentRows: Row[], translationRows: Row[] = [], ancestry: Anc
   };
 
   registerMessagesRoutes(app, prisma, {} as any, authMiddleware, authMiddleware);
+  (app as any).prismaDouble = prisma;
   return app;
 }
 
@@ -297,5 +299,55 @@ describe('la vue de recherche de la collection applique la même loi (#10429)', 
     const flamme = messageRow(FLAMME, { effectFlags: EPHEMERAL | EPHEMERAL_AFTER_READ, expiresAt: new Date(Date.now() + 7 * 24 * 3600_000) });
     const ancestry = { rows: [flamme], readerDeadlines: { [FLAMME]: new Date(Date.now() - 10 * 60_000) } };
     expect(await viewIds([messageRow(ORDINAIRE), messageRow(SUSPECT, { replyToId: FLAMME })], [], ancestry)).toEqual([ORDINAIRE]);
+  });
+});
+
+describe('la recherche trouve un message par le NOM de sa pièce jointe (#25192)', () => {
+  beforeEach(() => {
+    mockResolveConversationId.mockResolvedValue(CONV_ID);
+    mockCanAccessConversation.mockResolvedValue(true);
+  });
+
+  const contentWherePosedBy = async (url: string): Promise<Row> => {
+    const app = buildApp([]);
+    await app.ready();
+    try {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
+      const calls = ((app as any).prismaDouble.message.findMany as jest.Mock).mock.calls as Array<[{ where: Row }]>;
+      const content = calls
+        .map(([args]) => args.where)
+        .find((where) => JSON.stringify(where).includes('"contains":"pdf"') && !JSON.stringify(where).includes('"NOT"'));
+      expect(content).toBeDefined();
+      return content as Row;
+    } finally {
+      await app.close();
+    }
+  };
+
+  const recette = (over: Row = {}): Row => ({
+    conversationId: CONV_ID,
+    deletedAt: null,
+    createdAt: new Date(Date.now() - 60_000),
+    content: 'voici le document',
+    attachments: [{ originalName: 'recette.pdf' }],
+    ...over,
+  });
+
+  it.each([
+    ['la route dédiée', `/conversations/${CONV_ID}/messages/search?q=pdf`],
+    ['la vue de la collection', `/conversations/${CONV_ID}/messages?view=search&q=pdf`],
+  ])('%s apparie « recette.pdf » en cherchant « pdf »', async (_surface, url) => {
+    const where = await contentWherePosedBy(url);
+    expect(matchesMongoWhere(recette(), where)).toBe(true);
+    expect(matchesMongoWhere(recette({ attachments: [{ originalName: 'facture.png' }] }), where)).toBe(false);
+  });
+
+  it.each([
+    ['la route dédiée', `/conversations/${CONV_ID}/messages/search?q=pdf`],
+    ['la vue de la collection', `/conversations/${CONV_ID}/messages?view=search&q=pdf`],
+  ])('%s ne cherche pas le nom d’une pièce d’un message chiffré de bout en bout', async (_surface, url) => {
+    const where = await contentWherePosedBy(url);
+    expect(matchesMongoWhere(recette({ encryptionMode: 'e2ee' }), where)).toBe(false);
   });
 });

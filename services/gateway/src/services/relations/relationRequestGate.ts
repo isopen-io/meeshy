@@ -11,11 +11,11 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { relationLevelIfAtLeast, relationPairKey, relationRungAfter, type RelationLevel, type RelationRequestLevel } from '@meeshy/shared/types/relation';
-import { relationThresholdsFor } from '@meeshy/shared/utils/relation-levels';
 import { evaluateRelationRequest, type RelationRequestRefusalCode } from '@meeshy/shared/utils/relation-request';
 import { niveauEffectif } from '../friendship';
 import { cooldownUntilOf, type UserRelationRow } from './userRelationWriter';
 import { loadRelationProgress } from './relationProgress';
+import { relationThresholdsNow } from './relationThresholdsNow';
 
 export type RelationRequestGateDb = Pick<PrismaClient, 'friendRequest' | 'userRelation' | 'pairInteractionDay'>;
 
@@ -25,7 +25,7 @@ export type RelationRequestJudgement =
 
 const COOLDOWN_SELECT = { id: true, userLowId: true, userHighId: true, levelSince: true, cooldownLowUntil: true, cooldownHighUntil: true } as const;
 
-export const thresholdsNow = () => relationThresholdsFor(process.env.DEPLOY_ENV ?? process.env.NODE_ENV);
+export const thresholdsNow = relationThresholdsNow;
 
 export async function judgeRelationRequest(
   prisma: RelationRequestGateDb,

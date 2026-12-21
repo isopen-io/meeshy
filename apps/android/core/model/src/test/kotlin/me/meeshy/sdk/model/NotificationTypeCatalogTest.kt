@@ -77,9 +77,13 @@ class NotificationTypeCatalogTest {
             .first { it.category == NotificationCategory.CALLS }
             .items.map { it.type }
 
-        // iOS orders callsEnabled ahead of missedCallEnabled ; « Messagerie » se réveille avec #21180.
+        // iOS orders callsEnabled ahead of missedCallEnabled ; « Bring » (#18834) puis « Recevoir le talkie »
+        // (#20707) et « ensemble » (#17989) suivent les appels entrants ; « Messagerie » se réveille avec #21180.
         assertThat(calls).containsExactly(
             NotificationType.INCOMING_CALL,
+            NotificationType.BRING,
+            NotificationType.TALKIE,
+            NotificationType.TOGETHER,
             NotificationType.MISSED_CALL,
             NotificationType.VOICEMAIL,
         ).inOrder()

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:stories": {
+      "resDir": "feature/stories/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "composer.attach.camera",
+          "androidName": "composer_rail_camera",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "a11y.status.publish.in-progress",
+          "androidName": "composer_socle_publish_in_progress",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

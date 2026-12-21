@@ -5,6 +5,7 @@ import { decodeFriendRequest, decodePerson, type FriendRequestRecord, type Perso
 import type { Relationship } from '@/lib/discover/view';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
+import { FriendRequestRow, type RequestRowHandlers } from './friend-request-row';
 import {
   BlockedPersonRow,
   ConnectionAction,
@@ -13,8 +14,6 @@ import {
   FriendsSection,
   InviteCard,
   PersonResultRow,
-  ReceivedRequestRow,
-  SentRequestRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
 } from './discover-parts';
@@ -34,6 +33,7 @@ beforeAll(async () => {
 const noop = () => undefined;
 const NOW = new Date('2026-09-13T12:00:00.000Z');
 const handlers: ConnectionHandlers = { onAdd: noop, onCancel: noop, onAccept: noop, onReject: noop };
+const rowHandlers: RequestRowHandlers = { onAccept: noop, onReject: noop, onCancel: noop };
 
 /** Une charge de passerelle qui PORTE la présence d'un inconnu — ce que la loi interdit de peindre. */
 const wirePerson = (overrides: Readonly<Record<string, unknown>> = {}) => ({
@@ -67,9 +67,9 @@ const action = (relationship: Relationship) =>
 describe('aucune pastille de présence, même quand la charge en porte une', () => {
   test('une personne de la recherche, une demande reçue, une envoyée, un bloqué : aucun point', () => {
     const rows = [
-      renderToStaticMarkup(<PersonResultRow language="fr" person={ada} relationship={{ kind: 'none' }} handlers={handlers} />),
-      renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />),
-      renderToStaticMarkup(<SentRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-ada', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson() })} now={NOW} onCancel={noop} />),
+      renderToStaticMarkup(<PersonResultRow language="fr" person={ada} relationship={{ kind: 'none' }} handlers={handlers} onOpenProfile={noop} />),
+      renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />),
+      renderToStaticMarkup(<FriendRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-ada', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson() })} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />),
       renderToStaticMarkup(<BlockedPersonRow language="fr" person={ada} onUnblock={noop} />),
     ];
     rows.forEach((html) => {
@@ -117,22 +117,22 @@ describe('l’en-tête de la vue Amis (#21317)', () => {
     expect(html).not.toContain('role="tablist"');
   });
 
-  test('« Bloqués » reste atteignable par un lien nommé, cible 44, à son adresse d’avant ; « Cercles » a quitté l’en-tête pour sa tuile (#21589)', () => {
+  test('au repos, l’en-tête porte le retour, le titre, « Cercles » puis ⋯ ; « Bloqués » est derrière (#22495, G1)', () => {
     const html = renderToStaticMarkup(<DiscoverHeader language="fr" />);
-    const links = [...html.matchAll(/<a [^>]*data-friends-list="(\w+)"[^>]*>/g)];
-    expect(links.map((m) => m[1])).toEqual(['blocked']);
-    expect(links.map((m) => /href="([^"]+)"/.exec(m[0])?.[1])).toEqual(['/discover?onglet=blocked']);
-    links.forEach((m) => expect(m[0]).toContain('min-height:44px'));
-    expect(html).toContain('Bloqués');
-    expect(html).not.toContain('onglet=circles');
-    expect(html).not.toContain('Cercles');
+    expect(html).toContain('data-friends-more');
+    expect(html).toMatch(/<button[^>]*aria-label="Plus"[^>]*>/);
+    expect(html).not.toContain('data-friends-list=');
+    expect(html).not.toContain('Bloqués');
+    expect(html).toMatch(/<button[^>]*aria-label="Cercles"[^>]*>/);
+    expect(html.indexOf('data-friends-circles')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-friends-circles')).toBeLessThan(html.indexOf('data-friends-more'));
   });
 
   test('« Mes amis » porte son propre titre et revient à la vue Amis', () => {
     const html = renderToStaticMarkup(<DiscoverHeader language="fr" title="Mes amis" />);
     expect(html).toMatch(/<h1[^>]*>Mes amis<\/h1>/);
     expect(html.match(/<a [^>]*data-discover-back[^>]*>/)?.[0] ?? '').toContain('href="/discover"');
-    expect(html).not.toContain('data-friends-lists');
+    expect(html).not.toContain('data-friends-more');
   });
 
   test('depuis une liste à part, le titre est le sien et le retour ramène à la vue Amis', () => {
@@ -141,7 +141,8 @@ describe('l’en-tête de la vue Amis (#21317)', () => {
     const back = html.match(/<a [^>]*data-discover-back[^>]*>/)?.[0] ?? '';
     expect(back).toContain('href="/discover"');
     expect(back).toContain('aria-label="Revenir aux amis"');
-    expect(html).not.toContain('data-friends-lists');
+    expect(html).not.toContain('data-friends-more');
+    expect(html).not.toContain('data-friends-circles');
   });
 });
 
@@ -153,12 +154,29 @@ describe('une section et une suggestion de la vue Amis (#21317)', () => {
       </FriendsSection>,
     );
     expect(html).toMatch(/<section[^>]*data-friends-section="received"[^>]*aria-labelledby="friends-section-received"/);
-    expect(html).toMatch(/<h2[^>]*id="friends-section-received"[^>]*>À répondre<\/h2>/);
+    expect(html).toMatch(/id="friends-section-received"[\s\S]*role="heading" aria-level="2"[\s\S]*À répondre/);
+  });
+
+  test('son titre est l’en-tête de section du kit, compté comme sur iOS ; « Suggestions » ne compte pas', () => {
+    const counted = renderToStaticMarkup(
+      <FriendsSection name="received" title="À répondre" count={3}>
+        <ul />
+      </FriendsSection>,
+    );
+    expect(counted).toContain('data-kit-section-title');
+    expect(counted).toMatch(/data-kit-section-count="">3</);
+    const uncounted = renderToStaticMarkup(
+      <FriendsSection name="suggestions" title="Suggestions">
+        <ul />
+      </FriendsSection>,
+    );
+    expect(uncounted).toContain('data-kit-section-title');
+    expect(uncounted).not.toContain('data-kit-section-count');
   });
 
   const suggestion = (relationship: Relationship) =>
     renderToStaticMarkup(
-      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" relationship={relationship} handlers={handlers} onMessage={noop} onDismiss={noop} />,
+      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" relationship={relationship} handlers={handlers} onMessage={noop} onDismiss={noop} onOpenProfile={noop} writingId={null} />,
     );
 
   test('une suggestion dit sa raison et offre Ajouter, Écrire et écarter, trois gestes nommés', () => {
@@ -168,6 +186,15 @@ describe('une section et une suggestion de la vue Amis (#21317)', () => {
     expect(html).toContain('aria-label="Écrire à Ada Lovelace"');
     expect(html).toContain('aria-label="Ne plus suggérer Ada Lovelace"');
     expect(html).not.toContain('data-presence');
+  });
+
+  test('« Écrire » précède « Ajouter », poussés au bord de fin comme sur iOS : le geste primaire tombe sous le pouce', () => {
+    const html = suggestion({ kind: 'none' });
+    expect(html.indexOf('data-suggestion-message')).toBeLessThan(html.indexOf('aria-label="Ajouter Ada Lovelace"'));
+    const button = html.lastIndexOf('<button', html.indexOf('data-suggestion-message'));
+    const gestures = html.slice(html.lastIndexOf('<span class="', button), button);
+    expect(gestures).toContain('justify-end');
+    expect(gestures).not.toContain('ps-14');
   });
 
   test('une fois ajoutée, elle reste à sa place et dit « En attente »', () => {
@@ -188,7 +215,7 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
   };
   const row = (look?: typeof LOOK) =>
     renderToStaticMarkup(
-      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" look={look} relationship={{ kind: 'none' }} handlers={handlers} onMessage={noop} onDismiss={noop} />,
+      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" look={look} relationship={{ kind: 'none' }} handlers={handlers} onMessage={noop} onDismiss={noop} onOpenProfile={noop} writingId={null} />,
     );
 
   test('une suggestion : verre teinté par l’accent servi, bannière, drapeau nommé, deux puces et « +1 », la raison toujours là', () => {
@@ -213,15 +240,15 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
     expect(html).not.toContain('data-person-marks');
   });
 
-  test('une demande reçue ou envoyée : le même verre, à l’accent de la personne, et rien que sa charge ne serve', () => {
-    const received = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
+  test('une demande reçue ou envoyée : la ligne PLATE d’un ami, sans verre ni rien que sa charge ne serve (#22118)', () => {
+    const received = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
     const sent = renderToStaticMarkup(
-      <SentRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) })} now={NOW} onCancel={noop} />,
+      <FriendRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) })} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />,
     );
     [received, sent].forEach((html) => {
-      expect(html).toMatch(/<li [^>]*data-friend-glass[^>]*class="friend-glass /);
-      expect(html).toContain('glass-tone glass glass-card friend-glass__pane');
-      expect(html).toMatch(/--friend-accent:#[0-9A-F]{6}/i);
+      expect(html).toMatch(/^<li [^>]*data-request=/);
+      expect(html).not.toContain('data-friend-glass');
+      expect(html).not.toContain('friend-glass__pane');
       expect(html).not.toContain('data-friend-banner');
       expect(html).not.toContain('data-person-marks');
       expect(html).not.toContain('data-presence');
@@ -231,18 +258,18 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
 
 describe('les lignes de demandes et de bloqués', () => {
   test('une demande reçue sans message ne redit pas l’intention (le panneau la porte), et porte son heure', () => {
-    const html = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
+    const html = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(html).not.toContain('Souhaite entrer en contact avec vous');
     expect(html).not.toContain('data-request-message');
     expect(html).toMatch(/datetime="2026-09-13T09:00:00.000Z"/i);
-    const withMessage = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request({ message: 'On se connaît !' })} now={NOW} onAccept={noop} onReject={noop} />);
+    const withMessage = renderToStaticMarkup(<FriendRequestRow language="fr" request={request({ message: 'On se connaît !' })} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(withMessage).toContain('On se connaît !');
     expect(withMessage).not.toContain('Souhaite entrer en contact');
   });
 
   test('une demande envoyée montre le DESTINATAIRE et son annulation nommée', () => {
     const sent = request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me', displayName: 'Moi' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) });
-    const html = renderToStaticMarkup(<SentRequestRow language="fr" request={sent} now={NOW} onCancel={noop} />);
+    const html = renderToStaticMarkup(<FriendRequestRow language="fr" request={sent} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(html).toContain('Grace Hopper');
     expect(html).not.toContain('>Moi<');
     expect(html).toContain('aria-label="Annuler la demande envoyée à Grace Hopper"');

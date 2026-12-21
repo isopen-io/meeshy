@@ -136,6 +136,16 @@ final class ConversationHeaderFlameTests: XCTestCase {
                                        streakDays: streak, day: "2026-10-01")
     }
 
+    // MARK: - Ce que la flamme occupe sous la bande (#25194)
+
+    func test_hangingBottom_shownFlame_endsBelowTheAvatarByItsGapAndHeight() {
+        XCTAssertEqual(HeaderFlameHanging.bottom(avatarBottom: 60, flameHeight: 14), 60 + HeaderFlameHanging.gapUnderAvatar + 14)
+    }
+
+    func test_hangingBottom_noFlame_hangsNothing() {
+        XCTAssertEqual(HeaderFlameHanging.bottom(avatarBottom: 60, flameHeight: nil), 0)
+    }
+
     func test_headerFlame_withoutARunningStreak_showsNothing() {
         XCTAssertTrue(HeaderFlameVisibility.hasRunningStreak(engagement()))
         XCTAssertFalse(HeaderFlameVisibility.hasRunningStreak(engagement(streak: 0)))
@@ -249,11 +259,14 @@ final class ConversationHeaderFlameTests: XCTestCase {
         let send = try String(contentsOf: Self.appFile("Meeshy/Features/Main/ViewModels/ConversationViewModel+Send.swift"), encoding: .utf8)
         let code = AppSourceGuard.stripComments(send)
         guard let guardRange = code.range(of: "guard SendEligibility.canSend("),
-              let replayRange = code.range(of: "HeaderFlameReplay.messageSent(in: conversationId)") else {
-            return XCTFail("l'envoi doit signaler la flamme de sa conversation")
+              let departureRange = code.range(of: "MessageDeparture().mark(outgoing, in: conversationId)") else {
+            return XCTFail("l'envoi doit marquer son départ, qui signale la flamme de sa conversation")
         }
-        XCTAssertLessThan(guardRange.lowerBound, replayRange.lowerBound,
+        XCTAssertLessThan(guardRange.lowerBound, departureRange.lowerBound,
                           "un envoi refusé par la garde ne fait pas jouer la flamme")
+        let departure = AppSourceGuard.stripComments(try String(contentsOf: Self.appFile("Meeshy/Features/Main/ViewModels/Conversation/MessageDeparture.swift"), encoding: .utf8))
+        XCTAssertTrue(departure.contains("HeaderFlameReplay.messageSent(in: conversationId)"),
+                      "le départ d'un message fait jouer la flamme de sa conversation")
     }
 
     func test_replaySignal_carriesTheConversationId() {

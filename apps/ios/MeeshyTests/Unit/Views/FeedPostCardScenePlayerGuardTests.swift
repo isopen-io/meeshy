@@ -54,6 +54,7 @@ final class FeedPostCardScenePlayerGuardTests: XCTestCase {
     /// (le player lui-même).
     private func hostSource() throws -> String {
         try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard.swift")
+            + "\n" + MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard+Scene.swift")
     }
 
     private func sceneSource() throws -> String {

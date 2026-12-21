@@ -6,6 +6,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { loadStageFlip, useStageFlip } from './use-stage-flip';
+import { STOW_REDUCED_MS } from './call-pill-motion';
 
 /**
  * **CHAQUE VIGNETTE PASSE DE SA CASE À LA SUIVANTE** (P14.10) — le crochet mesure l’ancienne scène au rendu qui
@@ -131,7 +132,7 @@ describe('useStageFlip', () => {
     const view = mount('grid');
     view.show('spot');
     expect(runs.map((run) => run.frames)).toEqual([[{ opacity: 0 }, { opacity: 1 }], [{ opacity: 0 }, { opacity: 1 }]]);
-    expect(runs.every((run) => run.duration === 150)).toBe(true);
+    expect(runs.every((run) => run.duration === STOW_REDUCED_MS)).toBe(true);
     view.done();
   });
 });

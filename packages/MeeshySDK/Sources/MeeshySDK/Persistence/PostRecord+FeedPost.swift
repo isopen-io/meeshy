@@ -53,6 +53,11 @@ public extension PostRecord {
         feedPost.visibility = visibility
         feedPost.visibilityUserIds = visibilityUserIds
         feedPost.authorRing = authorRing
+        let scene = storyEffectsServing
+        feedPost.storyEffects = scene.effects
+        feedPost.storyEffectsUndecodable = scene.undecodable
+        feedPost.isRepostSourceUnavailable = apiRepost == nil && !(repostOfId ?? "").isEmpty
+        feedPost.copiesEphemeralSource = copiesEphemeralSource ?? true
         return feedPost
     }
 }

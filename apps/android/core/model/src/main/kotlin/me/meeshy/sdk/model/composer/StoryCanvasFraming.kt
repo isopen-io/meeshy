@@ -8,6 +8,9 @@ import kotlin.math.min
  * ses bornes 9:16 intrinsèques (l'ajustement du viewport entier) ; ce solveur rend l'`échelle`,
  * le décalage vertical et le rayon d'angle qu'un conteneur applique pour le poser dans la région
  * libre `[headerInset … viewportHeight - bottomInset]`. Pur : aucune dépendance Android.
+ *
+ * La scène n'est JAMAIS agrandie en couverture (directive porteur 2026-12-05, #21966) : `IMMERSIVE`
+ * et `FREE` rendent le même cadre ajusté, coins droits. Seule `CARDED` réduit et arrondit.
  */
 object StoryCanvasFraming {
     const val PORTRAIT_RATIO: Float = 9f / 16f
@@ -71,12 +74,8 @@ object StoryCanvasFraming {
 
     fun resolve(input: Input): Result {
         val (iw, ih) = aspectFit(input.viewportWidth, input.viewportHeight, input.canvasRatio)
-        if (input.presentation == Presentation.FREE) return Result.IDENTITY
+        if (input.presentation != Presentation.CARDED) return Result.IDENTITY
         if (!(iw > 0f && ih > 0f)) return Result.IDENTITY
-        if (input.presentation == Presentation.IMMERSIVE) {
-            val cover = max(input.viewportWidth / iw, input.viewportHeight / ih)
-            return Result(scale = cover, offsetY = 0f, cornerRadius = 0f)
-        }
         val regionTop = max(0f, input.headerInset)
         val regionBottom = max(regionTop, input.viewportHeight - max(0f, input.bottomInset))
         val regionHeight = regionBottom - regionTop

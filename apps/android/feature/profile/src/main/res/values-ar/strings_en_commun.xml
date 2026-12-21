@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_incommon_title">المشترك</string>
+    <string name="profile_incommon_communities">المجتمعات</string>
+    <string name="profile_incommon_friends">الأصدقاء المشتركون</string>
+    <string name="profile_incommon_media">الوسائط المشتركة</string>
+    <string name="profile_incommon_friend_pair">%1$s و%2$s</string>
+    <string name="profile_incommon_media_filters">نوع الوسائط</string>
+    <string name="profile_incommon_filter_image">الصور</string>
+    <string name="profile_incommon_filter_video">الفيديوهات</string>
+    <string name="profile_incommon_filter_audio">الصوتيات</string>
+    <string name="profile_incommon_filter_link">الروابط</string>
+    <string name="profile_incommon_filter_file">الملفات</string>
+    <string name="profile_incommon_empty">ليس بينكما أي شيء مشترك بعد</string>
+    <string name="profile_incommon_open_media">فتح %1$s</string>
+    <string name="profile_incommon_friend_circle">%1$s، %2$s</string>
+    <plurals name="profile_incommon_summary_conversations">
+        <item quantity="zero">لا محادثات</item>
+        <item quantity="one">محادثة واحدة</item>
+        <item quantity="two">محادثتان</item>
+        <item quantity="few">%1$d محادثات</item>
+        <item quantity="many">%1$d محادثة</item>
+        <item quantity="other">%1$d محادثة</item>
+    </plurals>
+    <plurals name="profile_incommon_summary_communities">
+        <item quantity="zero">لا مجتمعات</item>
+        <item quantity="one">مجتمع واحد</item>
+        <item quantity="two">مجتمعان</item>
+        <item quantity="few">%1$d مجتمعات</item>
+        <item quantity="many">%1$d مجتمعًا</item>
+        <item quantity="other">%1$d مجتمع</item>
+    </plurals>
+    <plurals name="profile_incommon_summary_friends">
+        <item quantity="zero">لا أصدقاء</item>
+        <item quantity="one">صديق واحد</item>
+        <item quantity="two">صديقان</item>
+        <item quantity="few">%1$d أصدقاء</item>
+        <item quantity="many">%1$d صديقًا</item>
+        <item quantity="other">%1$d صديق</item>
+    </plurals>
+    <plurals name="profile_incommon_members">
+        <item quantity="zero">لا أعضاء</item>
+        <item quantity="one">عضو واحد</item>
+        <item quantity="two">عضوان</item>
+        <item quantity="few">%1$d أعضاء</item>
+        <item quantity="many">%1$d عضوًا</item>
+        <item quantity="other">%1$d عضو</item>
+    </plurals>
+    <plurals name="profile_incommon_friend_lead">
+        <item quantity="zero">%1$s و%2$d آخرون</item>
+        <item quantity="one">%1$s وآخر واحد</item>
+        <item quantity="two">%1$s وآخران</item>
+        <item quantity="few">%1$s و%2$d آخرين</item>
+        <item quantity="many">%1$s و%2$d آخرًا</item>
+        <item quantity="other">%1$s و%2$d آخر</item>
+    </plurals>
+</resources>

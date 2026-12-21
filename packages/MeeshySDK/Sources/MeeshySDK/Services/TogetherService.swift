@@ -109,7 +109,11 @@ public final class TogetherService: TogetherProviding {
             ConversationsEndpoint.byConversationIdAttachments(conversationId: conversationId),
             method: "GET",
             body: nil,
-            queryItems: [URLQueryItem(name: "type", value: type.rawValue), URLQueryItem(name: "limit", value: "\(TogetherPieces.shown)")]
+            queryItems: [
+                URLQueryItem(name: "type", value: type.rawValue),
+                URLQueryItem(name: "limit", value: "\(TogetherPieces.shown)"),
+                URLQueryItem(name: "together", value: "true")
+            ]
         )
         return response?.data.attachments.compactMap(\.value) ?? []
     }

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.caption.MediaCaptionLaw
+import me.meeshy.ui.component.contentcard.CaptionContentCardScope
 import me.meeshy.ui.component.viewer.MediaCaptionOverlay
 import androidx.compose.ui.unit.Dp
 import me.meeshy.ui.theme.MeeshyPalette
@@ -45,7 +46,9 @@ private val CAPTION_SHADOW = Shadow(color = Color.Black.copy(alpha = 0.65f), off
  * défilante (ressort 0,38 / 0,82) dont le tap hors du texte referme sans changer de story. Elle laisse la bande du rail
  * libre ([railClearance]) et se pose sur le compositeur épinglé ([bottomInset], hauteur mesurée). Dépliée, la zone au-dessus
  * du texte ramène celui-ci à son premier mot sans fermer l'en-tête ni le rail. L'état déplié est HISSÉ : le lecteur
- * le lit (boucle, estompe de la scène, repli au changement de slide).
+ * le lit (boucle, estompe de la scène, repli au changement de slide). Le premier lien de contenu de la légende se
+ * montre en carte compacte sous elle (#19363, décision porteur #21305) ; [storyId] : la story elle-même, dont la carte ne
+ * se montre jamais ; [linkSource] : la légende d'origine quand [text] est une traduction.
  */
 @Composable
 internal fun StoryCaptionOverlay(
@@ -58,6 +61,8 @@ internal fun StoryCaptionOverlay(
     bottomInset: Dp = 0.dp,
     topChromeReserve: Dp = 0.dp,
     railClearance: Dp = StoryCaptionPlacement.RAIL_BAND_DP.dp,
+    storyId: String? = null,
+    linkSource: String? = null,
 ) {
     var scrollToTop by remember { mutableIntStateOf(0) }
     val folded = remember(text) { MediaCaptionLaw.collapse(text) }
@@ -87,6 +92,7 @@ internal fun StoryCaptionOverlay(
         dimsBackgroundWhenExpanded = false,
         scrollToTopToken = scrollToTop,
         expandSpec = spec,
+        contentCard = CaptionContentCardScope(ownerPostId = storyId, linkSource = linkSource),
     )
     if (expanded && folded.isTruncated) {
         Box(

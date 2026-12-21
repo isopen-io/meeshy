@@ -516,8 +516,10 @@ final class ProgressionConceptModelTests: XCTestCase {
 
         let early = GameFixture.game(score: 400, missions: [])
         XCTAssertFalse(early.missions.unlocked, "le témoin veut un jeu d'avant le niveau 5")
-        XCTAssertEqual(state(.missions, early), GameCopy.missionsLocked(level: n(early.level.shown.level)),
+        XCTAssertEqual(state(.missions, early), GameCopy.missionsLocked,
                        "devant un serveur antérieur (aucun acte servi), le rêve dit encore où il s'ouvre")
+        XCTAssertFalse(state(.missions, early)?.contains(n(early.level.shown.level)) ?? true,
+                       "le niveau du joueur se lit dans le fait touchable, la phrase ne le redit pas (#18179)")
     }
 
     func test_state_missions_theFirstDream_saysWhereItIs_beforeLevelFive() {

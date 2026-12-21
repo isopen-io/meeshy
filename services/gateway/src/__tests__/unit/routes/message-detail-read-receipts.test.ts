@@ -103,9 +103,10 @@ type BuildOptions = {
   optedOutUserIds?: string[];
   /** Simule une panne du service d'accusés (la page doit rester servie). */
   breakReadStatus?: boolean;
+  privacyByUser?: Record<string, Record<string, boolean>>;
 };
 
-async function buildApp({ optedOutUserIds = [], breakReadStatus = false }: BuildOptions = {}): Promise<FastifyInstance> {
+async function buildApp({ optedOutUserIds = [], breakReadStatus = false, privacyByUser = {} }: BuildOptions = {}): Promise<FastifyInstance> {
   mockAuthMiddleware.mockImplementation(async (req: any) => {
     req.authContext = {
       type: 'registered',
@@ -187,9 +188,10 @@ async function buildApp({ optedOutUserIds = [], breakReadStatus = false }: Build
     // que l'application produise. Les lignes clé/valeur restent modélisées
     // vides : elles ne sont plus qu'un repli pour les comptes sans document.
     userPreferences: {
-      findMany: jest.fn().mockResolvedValue(
-        optedOutUserIds.map((userId) => ({ userId, privacy: { showReadReceipts: false } }))
-      ),
+      findMany: jest.fn().mockResolvedValue([
+        ...optedOutUserIds.map((userId) => ({ userId, privacy: { showReadReceipts: false } })),
+        ...Object.entries(privacyByUser).map(([userId, privacy]) => ({ userId, privacy })),
+      ]),
     },
     userPreference: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -259,5 +261,25 @@ describe('GET /messages/:messageId — les accusés du détail d\'un message', (
       readCount: 0,
       recipientCount: 0,
     });
+  });
+});
+
+describe('GET /messages/:messageId — les compteurs sous le mode fantôme (#25121)', () => {
+  beforeEach(() => {
+    clearPrivacyPreferencesCache();
+  });
+
+  it("un expéditeur qui tait ses accusés ne lit pas, par les compteurs, ceux des autres", async () => {
+    expect(await fetchReceiptSummary({ optedOutUserIds: [SENDER_USER_ID] })).toEqual({
+      deliveredCount: 0,
+      readCount: 0,
+      recipientCount: 0,
+    });
+  });
+
+  it("un expéditeur qui partage sa remise mais tait sa lecture lit la remise, pas la lecture", async () => {
+    expect(
+      await fetchReceiptSummary({ privacyByUser: { [SENDER_USER_ID]: { showDeliveryReceipts: true, showReadReceipts: false } } })
+    ).toEqual({ deliveredCount: 2, readCount: 0, recipientCount: 2 });
   });
 });

@@ -13,6 +13,19 @@ import MeeshySDK
 /// runtime d'iOS 16 et 17 (#8182).
 typealias ServedMembersLoader = @Sendable @concurrent (String) async -> [String]
 
+/// La page des participants actifs EN CACHE, lue sans réseau. `isFresh` dit si
+/// elle vaut les membres servis (portée) ou seulement l'ordre de la rangée.
+struct CachedMembers: Equatable, Sendable {
+    let ids: [String]
+    let isFresh: Bool
+}
+
+typealias CachedMembersReader = @Sendable @concurrent (String) async -> CachedMembers?
+
+/// L'ouverture de la communauté d'un salon (#24377, #24604), servie par le seul
+/// détail de la conversation. `nil` : inconnue, la portée reste les membres.
+typealias ServedOpennessLoader = @Sendable @concurrent (String) async -> Bool?
+
 struct ConversationMentionTarget: Equatable, Sendable {
     let conversationId: String?
     let conversationType: String?
@@ -22,6 +35,10 @@ struct ConversationMentionTarget: Equatable, Sendable {
     /// recherche (#10205) ; les auteurs du fil qu'elle lui a servis sont ses
     /// membres connus.
     let isGuest: Bool
+    /// La communauté du salon, et son ouverture quand la conversation la porte
+    /// (servie par le détail, #24603) ; `nil` sur une ligne de liste.
+    var communityId: String? = nil
+    var openCommunity: Bool? = nil
 
     static let unknown = ConversationMentionTarget(
         conversationId: nil, conversationType: nil, interlocutorId: nil, isMember: false, isGuest: false
@@ -44,7 +61,9 @@ enum ConversationMentionScope {
             conversationType: conversation.type.rawValue,
             interlocutorId: conversation.participantUserId,
             isMember: anonymousSession != nil || conversation.currentUserRole != nil,
-            isGuest: anonymousSession != nil
+            isGuest: anonymousSession != nil,
+            communityId: conversation.communityId,
+            openCommunity: conversation.openCommunity
         )
     }
 
@@ -55,7 +74,9 @@ enum ConversationMentionScope {
     ) -> ConversationViewModel {
         viewModel.mentionController.scope(
             to: target(for: conversation, anonymousSession: anonymousSession),
-            servedMembers: servedActiveMembers
+            servedMembers: servedActiveMembers,
+            cachedMembers: cachedActiveMembers,
+            servedOpenness: servedCommunityOpenness
         )
         return viewModel
     }
@@ -74,6 +95,23 @@ enum ConversationMentionScope {
         return await freshParticipants(conversationId).map(activeUserIds) ?? []
     }
 
+    /// La page EN CACHE, sans réseau, lue au montage de l'hôte : fraîche, elle
+    /// ouvre la portée tout de suite ; périmée, elle ne fait que ranger les
+    /// MEMBRES d'abord pendant que le premier « @ » la revalide.
+    static let cachedActiveMembers: CachedMembersReader = { conversationId in
+        switch await CacheCoordinator.shared.participants.load(for: conversationId) {
+        case .fresh(let items, _): return CachedMembers(ids: activeUserIds(items), isFresh: true)
+        case .stale(let items, _): return CachedMembers(ids: activeUserIds(items), isFresh: false)
+        case .expired, .empty: return nil
+        }
+    }
+
+    /// L'ouverture lue au détail (`GET /conversations/:id`, #24603). Un échec
+    /// n'en rend aucune : la portée reste les membres, la passerelle tranche.
+    static let servedCommunityOpenness: ServedOpennessLoader = { conversationId in
+        (try? await ConversationService.shared.getById(conversationId))?.openCommunity
+    }
+
     private static func freshParticipants(_ conversationId: String) async -> [PaginatedParticipant]? {
         guard case .fresh(let items, _) = await CacheCoordinator.shared.participants.load(for: conversationId) else { return nil }
         return items
@@ -89,7 +127,9 @@ enum ConversationMentionScope {
     static func rescope(_ viewModel: ConversationViewModel, to conversation: Conversation, anonymousSession: AnonymousSessionContext?) {
         viewModel.mentionController.scope(
             to: target(for: conversation, anonymousSession: anonymousSession),
-            servedMembers: servedActiveMembers
+            servedMembers: servedActiveMembers,
+            cachedMembers: cachedActiveMembers,
+            servedOpenness: servedCommunityOpenness
         )
     }
 
@@ -99,13 +139,18 @@ enum ConversationMentionScope {
     static func apply(
         _ target: ConversationMentionTarget?,
         to controller: MentionComposerController,
-        servedMembers: @escaping ServedMembersLoader = servedActiveMembers
+        servedMembers: @escaping ServedMembersLoader = servedActiveMembers,
+        cachedMembers: CachedMembersReader? = cachedActiveMembers,
+        servedOpenness: ServedOpennessLoader? = servedCommunityOpenness
     ) {
         let resolved = target ?? .unknown
         if let conversationId = resolved.conversationId {
             controller.retarget(.conversation(id: conversationId))
         }
-        controller.scope(to: resolved, servedMembers: resolved.conversationId == nil ? nil : servedMembers)
+        let known = resolved.conversationId != nil
+        controller.scope(to: resolved, servedMembers: known ? servedMembers : nil,
+                         cachedMembers: known ? cachedMembers : nil,
+                         servedOpenness: known ? servedOpenness : nil)
     }
 }
 

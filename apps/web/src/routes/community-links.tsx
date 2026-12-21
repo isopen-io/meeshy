@@ -3,6 +3,7 @@ import { useCallback, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { PullIndicator } from '@/components/pull-indicator';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { communityLinksQueryOptions, communityLinkUrl, summarizeCommunityLinks, type CommunityLink } from '@/lib/api/community-links';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -15,7 +16,7 @@ import { useOnline } from '@/lib/net/online';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { COMMUNITY_TINT, CopyRowAction, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, SEPARATOR } from '@/routes/link-families-parts';
-import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice } from '@/routes/links-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice } from '@/routes/links-parts';
 
 /**
  * **LES LIENS DE SES COMMUNAUTÉS** (#6410) — miroir `CommunityLinksView.swift` :
@@ -66,7 +67,7 @@ export default function CommunityLinksScreen() {
   const summary = links === null ? null : summarizeCommunityLinks(links);
   const body =
     links === null ? (
-      <li>{list.isError ? <LinksLoadError language={language} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} rows={2} />}</li>
+      <li>{list.isError ? <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} rows={2} />}</li>
     ) : links.length === 0 ? (
       <li>
         <FamilyEmpty
@@ -119,7 +120,7 @@ export default function CommunityLinksScreen() {
           </ul>
         </div>
       </div>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </main>
   );
 }

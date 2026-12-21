@@ -55,7 +55,6 @@ struct MessageReportDetailView: View {
 
             if selectedReportType != nil {
                 Button {
-                    HapticFeedback.medium()
                     showReportConfirm = true
                 } label: {
                     if isSubmittingReport {
@@ -104,7 +103,6 @@ struct MessageReportDetailView: View {
         let accent = MeeshyColors.error
 
         return Button {
-            HapticFeedback.light()
             selectedReportType = type
         } label: {
             HStack(spacing: MeeshySpacing.md) {

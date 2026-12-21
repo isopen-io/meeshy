@@ -69,3 +69,22 @@ describe('la notification reçue onglet ouvert', () => {
     expect(store.getState().queue[0]?.tone).toBe('alert');
   });
 });
+
+describe('la réponse à « Tu as la charge ? » reçue en notification', () => {
+  test('Oui se dit en bonne teinte, avec le niveau et la charge sur l’icône, sous la clé de la personne', () => {
+    const store = createPillAnnouncementStore();
+    const told = announceBatteryNotification(
+      record({ title: 'Ada a de la charge', content: 'Batterie à 64 %', metadata: { batteryKind: 'answer', answer: 'yes', userId: ADA, level: 64, charging: true } }),
+      { store, now: T0 },
+    );
+    expect(told).toBe(true);
+    expect(store.getState().queue).toHaveLength(1);
+    expect(store.getState().queue[0]).toMatchObject({ key: `battery:${ADA}`, tone: 'good', text: 'Ada a de la charge · Batterie à 64 %', icon: { kind: 'battery', level: 64, charging: true } });
+  });
+
+  test('Non se dit en teinte d’attention', () => {
+    const store = createPillAnnouncementStore();
+    announceBatteryNotification(record({ title: 'Ada n’a pas de charge', content: 'Batterie à 9 %', metadata: { batteryKind: 'answer', answer: 'no', userId: ADA, level: 9 } }), { store, now: T0 });
+    expect(store.getState().queue[0]?.tone).toBe('warn');
+  });
+});

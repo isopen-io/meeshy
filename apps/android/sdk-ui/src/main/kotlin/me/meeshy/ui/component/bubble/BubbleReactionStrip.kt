@@ -19,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.motionSpec
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -126,8 +128,9 @@ private fun ReactionChip(
     val isDark = MeeshyTheme.isDark
     val shape = RoundedCornerShape(MeeshyRadius.pill)
     val haptics = rememberMeeshyHaptics()
-    val chipLabel = stringResource(
-        if (entry.includesMe) R.string.bubble_reactions_chip_mine else R.string.bubble_reactions_chip,
+    val chipLabel = pluralStringResource(
+        if (entry.includesMe) R.plurals.bubble_reactions_chip_mine else R.plurals.bubble_reactions_chip,
+        entry.count,
         entry.emoji,
         entry.count,
     )
@@ -158,6 +161,7 @@ private fun ReactionChip(
         modifier = Modifier
             .reactionComet(isNew)
             .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+            .then(if (onClick == null && onLongClick == null) Modifier else Modifier.bounceOnTap())
             .height(22.dp)
             .let { base ->
                 if (entry.includesMe) base.shadow(4.dp, shape, ambientColor = accent, spotColor = accent) else base
@@ -216,6 +220,7 @@ private fun OverflowChip(count: Int, accent: Color, onClick: (() -> Unit)?) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .then(if (onClick == null) Modifier else Modifier.bounceOnTap())
             .height(22.dp)
             .clip(shape)
             .background(accent.copy(alpha = if (isDark) 0.15f else 0.08f))

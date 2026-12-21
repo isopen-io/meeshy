@@ -96,6 +96,7 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
     var editCallCount = 0
     var lastEditMessageId: String?
     var lastEditContent: String?
+    var lastEditOriginalLanguage: String?
 
     var deleteCallCount = 0
     var lastDeleteConversationId: String?
@@ -253,6 +254,11 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
         return try editResult.get()
     }
 
+    nonisolated func edit(messageId: String, content: String, originalLanguage: String?) async throws -> APIMessage {
+        await MainActor.run { lastEditOriginalLanguage = originalLanguage }
+        return try await edit(messageId: messageId, content: content)
+    }
+
     nonisolated func delete(conversationId: String, messageId: String) async throws {
         try await delete(conversationId: conversationId, messageId: messageId, reason: nil)
     }
@@ -346,6 +352,7 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
         editCallCount = 0
         lastEditMessageId = nil
         lastEditContent = nil
+        lastEditOriginalLanguage = nil
         deleteCallCount = 0
         lastDeleteConversationId = nil
         lastDeleteMessageId = nil

@@ -1,3 +1,5 @@
+import { isContentKind } from '@meeshy/shared/utils/content-link';
+
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { publicationShareUrl } from '@/lib/feed/share-url';
 import type { PublishFormat, SendPayload, SendPreview } from '@/lib/send/send-sheet-plan';
@@ -23,5 +25,5 @@ const previewOf = (post: FeedPost | undefined): SendPreview => {
 
 /** Ce qu'une publication devient quand elle part : son type, son adresse canonique et son aperçu. */
 export function publicationPayloadOf(postId: string, post: FeedPost | undefined): Extract<SendPayload, { readonly kind: 'publication' }> {
-  return { kind: 'publication', postId, postType: postTypeOf(post), url: publicationShareUrl(postId), preview: previewOf(post) };
+  return { kind: 'publication', postId, postType: postTypeOf(post), url: publicationShareUrl(postId, isContentKind(post?.type) ? post.type : null), preview: previewOf(post) };
 }

@@ -82,7 +82,18 @@ const harness = async (links: ReadonlyArray<{ id: string; expiresAt: Date | null
       findMany: jest.fn<any>(async (args: any) =>
         'messageRequestAt' in (args?.where ?? {})
           ? []
-          : rows.map((r) => ({ id: r.id, userId: r.userId, historyFloorAt: null })),
+          // La ligne porte son `user` (#23587) : c'est la projection que la
+          // lecture des MENTIONNABLES consomme, et sans elle le chargeur jetait
+          // — défaut que son `catch` déguisait en « aucun membre mentionnable ».
+          // Depuis #23587 une lecture illisible n'établit plus rien, donc un
+          // double partiel ne rend plus un vert.
+          : rows.map((r) => ({
+              id: r.id,
+              userId: r.userId,
+              historyFloorAt: null,
+              displayName: null,
+              user: { id: r.userId, username: `u-${String(r.userId).slice(-4)}`, displayName: null },
+            })),
       ),
       findUnique: jest.fn<any>().mockResolvedValue({ userId: SENDER, isActive: true, bannedAt: null, conversationId: CONV }),
       findFirst: jest.fn<any>().mockResolvedValue({ id: SENDER_PART, userId: SENDER }),

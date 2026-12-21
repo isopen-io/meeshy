@@ -31,6 +31,8 @@ const frCommunitySettings = {
   'community.settings.error.gone': "Cette communauté n’existe plus.",
   'community.settings.error.offline': "Hors ligne : rien n’est parti.",
   'community.settings.error.default': "Échec. Réessayez.",
+  'community.settings.error.tooMany': "Au plus {limit} personnes peuvent entrer d’un coup dans une communauté.",
+  'community.settings.error.throttled': "Trop d’ajouts pour l’instant. Réessayez plus tard.",
   'community.settings.delete.label': "Supprimer la communauté",
   'community.settings.delete.confirm.title': "Supprimer « {name} » ?",
   'community.settings.delete.confirm.body': "Ses membres la quittent et elle disparaît. Ses conversations restent, hors de la communauté. C’est définitif.",

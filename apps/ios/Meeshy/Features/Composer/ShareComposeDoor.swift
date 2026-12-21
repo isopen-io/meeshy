@@ -113,34 +113,87 @@ extension View {
     /// SECONDE pièce sans démonter la première.
     func shareComposeCover(
         consumer: ShareComposeHandoffConsumer,
-        storyViewModel: StoryViewModel
+        storyViewModel: StoryViewModel, router: Router
     ) -> some View {
-        modifier(ShareComposeCover(consumer: consumer, storyViewModel: storyViewModel))
+        modifier(ShareComposeCover(consumer: consumer, storyViewModel: storyViewModel, router: router))
+    }
+}
+
+/// Ce qui sait refermer les surfaces présentées avant d'en poser une (#10539).
+@MainActor
+protocol PresentedSurfaceClearing: AnyObject {
+    func present(afterPresentedSurfacesLeave present: @escaping @MainActor () -> Void)
+}
+
+extension Router: PresentedSurfaceClearing {}
+
+/// **La pièce partagée arrive dans une app déjà ouverte** (#22724) — le cover
+/// de `shareComposeCover` ne la montre qu'à travers cette porte.
+///
+/// > « Si on est dans l'application, on save ce qu'on faisait et on va
+/// > directement dans la vue de composition de publication. »
+///
+/// Le studio ne s'ouvre jamais SOUS une story, une conversation en plein écran
+/// ou un composer : un `fullScreenCover` racine ne se présente pas par-dessus
+/// un autre. Il passe donc par la porte unique du routeur
+/// (`present(afterPresentedSurfacesLeave:)`), qui referme ce qui se déclare au
+/// registre des surfaces. Un composer s'y referme en ÉCRIVANT son brouillon
+/// (`flushAutosave`, `withComposerAutosave`) ; une surface qui RETIENT (une
+/// partie en cours, un composer semé dont le tiroir est déjà pris) reste, et
+/// le studio monte à son départ — rien ne se perd.
+@MainActor
+enum ShareComposeArrival {
+    static func admit(
+        _ arriving: ShareComposeHandoffConsumer.PendingCompose?,
+        shown: ShareComposeHandoffConsumer.PendingCompose?,
+        clearing: PresentedSurfaceClearing,
+        show: @escaping @MainActor (ShareComposeHandoffConsumer.PendingCompose?) -> Void
+    ) {
+        guard let arriving else {
+            if shown != nil { show(nil) }
+            return
+        }
+        guard arriving != shown else { return }
+        clearing.present(afterPresentedSurfacesLeave: { show(arriving) })
     }
 }
 
 private struct ShareComposeCover: ViewModifier {
     @ObservedObject var consumer: ShareComposeHandoffConsumer
     @ObservedObject var storyViewModel: StoryViewModel
+    let router: Router
+    /// La pièce que le cover montre : posée une fois les surfaces parties,
+    /// jamais directement depuis le consommateur.
+    @State private var shown: ShareComposeHandoffConsumer.PendingCompose?
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(
-            item: Binding(
-                // `presentable`, jamais `pending` : la pièce servie à un compte
-                // ne s'ouvre pas sous le suivant (#10986).
-                get: { consumer.presentable },
-                // Le `set` ne SOLDE pas la fiche : un balayage à blanc (SwiftUI
-                // repose l'item à `nil` au démontage) l'effacerait sans que
-                // l'auteur ait rien fait. C'est `onFinish` qui solde, et lui
-                // seul.
-                set: { if $0 == nil { } }
-            )
-        ) { pending in
-            ShareComposeDoor(
-                pending: pending,
-                storyViewModel: storyViewModel,
-                onFinish: { consumer.finish(pending.shareId) }
-            )
+        content
+            .fullScreenCover(
+                item: Binding(
+                    // `presentable`, jamais `pending` : la pièce servie à un compte
+                    // ne s'ouvre pas sous le suivant (#10986).
+                    get: { shown.flatMap { $0 == consumer.presentable ? $0 : nil } },
+                    // Le `set` ne SOLDE pas la fiche : un balayage à blanc (SwiftUI
+                    // repose l'item à `nil` au démontage) l'effacerait sans que
+                    // l'auteur ait rien fait. C'est `onFinish` qui solde, et lui
+                    // seul.
+                    set: { if $0 == nil { } }
+                )
+            ) { pending in
+                ShareComposeDoor(
+                    pending: pending,
+                    storyViewModel: storyViewModel,
+                    onFinish: { consumer.finish(pending.shareId) }
+                )
+            }
+            .onAppear { admit(consumer.presentable) }
+            .adaptiveOnChange(of: consumer.presentable) { _, arriving in admit(arriving) }
+    }
+
+    private func admit(_ arriving: ShareComposeHandoffConsumer.PendingCompose?) {
+        let shownState = $shown
+        ShareComposeArrival.admit(arriving, shown: shown, clearing: router) { next in
+            shownState.wrappedValue = next
         }
     }
 }

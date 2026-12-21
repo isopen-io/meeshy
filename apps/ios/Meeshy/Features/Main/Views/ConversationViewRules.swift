@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - Les lois pures de la conversation (mesure du composeur, chrome au défilement, mode de lecture)
 //
@@ -28,26 +29,26 @@ enum ConversationViewRules {
         return contentHeight + safeAreaBottom
     }
 
-    /// Ancrage vertical du bouton « redescendre en bas ».
+    /// L'écart entre la bulle « ⌄ » et le haut de la barre de saisie (#24961).
+    static let scrollButtonGap: CGFloat = MeeshySpacing.xs
+
+    /// **La bulle « revenir en bas » se pose SUR la barre de saisie** (#24961,
+    /// demande du porteur) : `scrollButtonGap` au-dessus de la
+    /// hauteur VIVANTE de la barre, qu'elle suit — texte multiligne, réponse
+    /// citée, bande de mentions, clavier levé ou baissé.
     ///
-    /// Le bouton était posé sur `composerHeight`, qui grandit d'une ligne à
-    /// chaque retour à la ligne du champ de saisie : écrire un message faisait
-    /// donc REMONTER le bouton sous le doigt, et ce déplacement se lisait comme
-    /// un retour au bas de la conversation alors que l'utilisateur était en
-    /// train de relire son historique.
+    /// La barre et la bulle partagent un repère : le bord bas du conteneur,
+    /// zone sûre comprise (`ignoresSafeArea(.container, edges: .bottom)` des
+    /// deux côtés), le clavier restant respecté. La hauteur mesurée de la
+    /// barre porte déjà l'air qu'elle laisse sous elle
+    /// (`ComposerBottomClearance`) : y ajouter la zone sûre la comptait deux
+    /// fois, et la bulle flottait ~70 pt au-dessus de la barre.
     ///
-    /// Pendant la rédaction, l'ancrage reste donc celui d'avant la première
-    /// frappe. Il se réaligne dès que le champ redevient vide — à l'envoi, ou
-    /// quand l'utilisateur efface — c'est-à-dire aux seuls moments où plus
-    /// aucune position de lecture n'est en jeu. Les autres causes de
-    /// redimensionnement du composer (ouverture des options, barre de réponse)
-    /// continuent de le déplacer : elles ne sont pas « écrire ».
-    static func resolvedScrollButtonAnchor(
-        current: CGFloat,
-        composerHeight: CGFloat,
-        isComposing: Bool
-    ) -> CGFloat {
-        isComposing ? current : composerHeight
+    /// L'ancrage n'est plus gelé pendant la rédaction : la bulle n'est plus
+    /// montée au repos (`ScrollToBottomPresenceLaw`), donc elle ne remonte
+    /// plus sous le doigt d'un lecteur immobile.
+    static func scrollButtonBottom(composerContentHeight: CGFloat) -> CGFloat {
+        composerContentHeight + scrollButtonGap
     }
 
     /// Loi commune (`ScrollMotion`) : une vue en mouvement ne montre pas ses
@@ -99,7 +100,6 @@ enum ConversationViewRules {
         usesFlatRow: Bool,
         isScrollingList: Bool,
         isSearchOpen: Bool,
-        isEmojiPanelOpen: Bool,
         hasMentionSuggestions: Bool
     ) -> Bool {
         hidesEntireHeader(
@@ -107,7 +107,6 @@ enum ConversationViewRules {
             isScrollingList: isScrollingList,
             isSearchOpen: isSearchOpen
         )
-            && !isEmojiPanelOpen
             && !hasMentionSuggestions
     }
 
@@ -163,4 +162,18 @@ enum ConversationViewRules {
 
     private static let sectionLookup: [String: ConversationSection] =
         Dictionary(uniqueKeysWithValues: ConversationSection.allSections.map { ($0.id, $0) })
+}
+
+/// L'ancrage de la bulle « ⌄ » : la hauteur vivante de la barre de saisie,
+/// dans le repère qu'elles partagent (`scrollButtonBottom`).
+struct ConversationScrollButtonAnchor: Equatable {
+    private(set) var composerContentHeight: CGFloat = 0
+
+    var bottom: CGFloat {
+        ConversationViewRules.scrollButtonBottom(composerContentHeight: composerContentHeight)
+    }
+
+    mutating func measure(contentHeight: CGFloat) {
+        composerContentHeight = contentHeight
+    }
 }

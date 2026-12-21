@@ -72,9 +72,9 @@ describe('createValidator', () => {
       expect(reply.status).toHaveBeenCalledWith(400);
     });
 
-    it('sends 500 when a non-Zod error is thrown by schema', async () => {
+    it('rend 500 SANS le texte de l’exception quand le schéma lève hors Zod (#24770)', async () => {
       const throwingSchema = {
-        parseAsync: () => Promise.reject(new TypeError('unexpected')),
+        parseAsync: () => Promise.reject(new TypeError('mongodb://root:hunter2@10.0.0.4/meeshy')),
       } as unknown as z.ZodSchema;
       const validate = createValidator(throwingSchema, 'body');
       const { request, reply } = makeCtx({ body: {} });
@@ -84,10 +84,13 @@ describe('createValidator', () => {
       expect(reply.status).toHaveBeenCalledWith(500);
       const body = reply.sent as any;
       expect(body.success).toBe(false);
-      expect(body.error).toContain('unexpected');
+      expect(body.error).toBe('Validation error');
+      // Ce valideur est monté en `preHandler` par des dizaines de routes : son
+      // repli servait le texte de n'importe quelle exception, sur chacune.
+      expect(JSON.stringify(body)).not.toContain('hunter2');
     });
 
-    it('sends 500 with "Unknown error" when non-Zod thrown value is not an Error', async () => {
+    it('rend le MÊME libellé quand la valeur levée n’est pas une Error (#24770)', async () => {
       const throwingSchema = {
         parseAsync: () => Promise.reject('plain string'),
       } as unknown as z.ZodSchema;
@@ -98,7 +101,9 @@ describe('createValidator', () => {
 
       expect(reply.status).toHaveBeenCalledWith(500);
       const body = reply.sent as any;
-      expect(body.error).toBe('Unknown error');
+      // Le libellé est INCONDITIONNEL : la forme de ce qui a été levé ne décide
+      // plus de ce qui est servi.
+      expect(body.error).toBe('Validation error');
     });
   });
 

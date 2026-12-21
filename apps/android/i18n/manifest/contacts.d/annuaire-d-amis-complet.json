@@ -29,18 +29,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "contacts_list_offline_lower",
-          "status": "android-only"
-        },
-        {
-          "androidName": "contacts_list_online",
-          "status": "android-only"
-        },
-        {
-          "androidName": "contacts_list_row_a11y",
-          "status": "android-only"
-        },
-        {
           "androidName": "contacts_search_clear",
           "status": "android-only"
         }

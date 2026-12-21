@@ -35,7 +35,7 @@ struct CommentsSheetView: View {
     @State var replyingTo: FeedComment? = nil
     /// @mention auto-injectée par `beginReply` lors d'une réponse à une réponse —
     /// suivie pour pouvoir la retirer proprement si on change de cible.
-    @State private var prefilledMention: String? = nil
+    @State var prefilledMention: String? = nil
     @State private var selectedProfileUser: ProfileSheetUser?
     /// Section de commentaire surlignée (cible d'une notification).
     @State private var highlightedCommentId: String? = nil
@@ -48,11 +48,11 @@ struct CommentsSheetView: View {
     /// Commentaire en cours d'ÉDITION (auteur uniquement). Non-nil ⇒ le
     /// composer soumet un PATCH (contenu + effets) au lieu d'une création.
     @State var editingComment: FeedComment?
-    @State private var composerFocusTrigger: Bool = false
+    @State var composerFocusTrigger: Bool = false
     @State private var delays = DelayedActions()
     /// Focus réel du champ du composer — pilote l'insertion d'un texte déposé
     /// (au curseur quand le champ a le focus, sinon à la fin).
-    @State private var composerIsFocused: Bool = false
+    @State var composerIsFocused: Bool = false
     /// Vrai si C'EST CETTE FEUILLE qui a déclaré le post actif (présentation
     /// depuis le feed). Depuis un hôte qui l'avait déjà déclaré (viewer de
     /// réels), la feuille ne revendique rien et ne relâche rien à sa
@@ -90,8 +90,8 @@ struct CommentsSheetView: View {
     /// Comment hearts — seeded from API `currentUserReactions`, optimistic on tap.
     @State private var hearts = CommentHeartLedger()
 
-    /// Tracks current composer text so `MentionSuggestionPanel` can pass it
-    /// back to `insertMention(_:into:)` without needing to own the text field.
+    /// Le texte du composer : la mention choisie dans la bande de la barre
+    /// (`ComposerMentionSource.writing`) y remplace le « @fragment » (#22693).
     @State var composerText: String = ""
 
     // MARK: Comment attachments (UI composer parity with messages)
@@ -103,27 +103,21 @@ struct CommentsSheetView: View {
     @State var commentLibrary = CommentLibraryLink()
     /// La détente de la feuille : elle grandit quand le composeur déborde (`CommentSheetFit`).
     @State var sheetDetent: PresentationDetent = .medium
-    @State var showCommentPhotoPicker: Bool = false
-    @State var commentPhotoItems: [PhotosPickerItem] = []
-    /// True while `commentPhotoItems` is being primed with the recent-media
-    /// strip's multi-selection before presenting the PhotosPicker — swallows
-    /// the priming onChange echo so only a user confirmation ingests items.
-    @State var commentPhotoPickerPriming: Bool = false
-    @State private var showCommentFilePicker: Bool = false
-    @State private var showCommentLocationPicker: Bool = false
-    /// Lieu choisi via le picker, en attente d'envoi (Task 11/12).
+    /// La demande d'ouverture de la photothèque : les assets choisis dans la grille (`CommentLibraryDoor`, #23055).
+    @State var commentLibraryOpening: [String]? = nil
+    @State var showCommentFilePicker: Bool = false
+    /// Lieu choisi dans l'onglet Position du panneau, en attente d'envoi (#23056).
     /// `SharedPlace` porte le nom ; la fabrique `ComposerAttachment.location`
     /// ne le portait pas, n'était plus le véhicule, et a été retirée (248i).
     @State var commentPendingPlace: SharedPlace? = nil
     /// "Éditer" from the recent-media strip — the editor opens before staging;
     /// the edited output is ingested, never the original.
-    @State var commentRecentImageToEdit: UIImage? = nil
-    @State var commentRecentVideoToEdit: URL? = nil
+    @State var commentRecentEdit: RecentMediaPick? = nil
 
     /// Enregistreur vocal parent-managed — MÊME composant que les conversations
     /// (`ConversationView`). Produit un vrai fichier audio (pas un timer) déposé
     /// dans `commentAttachments` comme pièce jointe voix, puis uploadé comme média.
-    @StateObject private var audioRecorder = AudioRecorderManager()
+    @StateObject var audioRecorder = AudioRecorderManager()
 
     @StateObject var mentionController: MentionComposerController
 
@@ -149,7 +143,7 @@ struct CommentsSheetView: View {
         _closure = State(initialValue: CommentsClosureState(served: post.commentsClosed))
     }
 
-    private var comments: [FeedComment] { thread.roots }
+    var comments: [FeedComment] { thread.roots }
     private var commentCount: Int { liveCommentCount ?? post.commentCount }
 
     /// Second arrêt du dégradé servi au composer de commentaire. Dérivé de
@@ -157,7 +151,7 @@ struct CommentsSheetView: View {
     /// (`secondary = shiftHue(primary, +30°)`) : sans lui, le composer retombe
     /// sur son défaut de marque et le bouton d'envoi rend un dégradé hybride
     /// accent → indigo.
-    private var composerSecondaryColor: String {
+    var composerSecondaryColor: String {
         DynamicColorGenerator.hueShiftedHex(accentColor, degrees: 30)
     }
 
@@ -177,9 +171,8 @@ struct CommentsSheetView: View {
     var likedIdsSeeder: @MainActor ([FeedComment]) -> Void {
         let storage: State<CommentHeartLedger> = _hearts
         return { comments in
-            let seeded = Self.computeLikedIds(from: comments)
-            guard !seeded.isEmpty else { return }
-            storage.wrappedValue.markLiked(seeded)
+            guard comments.contains(where: { $0.currentUserReactions?.isEmpty == false }) else { return }
+            storage.wrappedValue.seed(from: comments)
         }
     }
 
@@ -249,7 +242,7 @@ struct CommentsSheetView: View {
                     ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 0) {
                             ForEach(topLevel) { comment in
-                                LivePresence { ThreadedCommentSection(
+                                ThreadedCommentSection(
                                     comment: comment,
                                     replies: repliesMap[comment.id] ?? [],
                                     isExpanded: expandedThreads.contains(comment.id),
@@ -262,8 +255,8 @@ struct CommentsSheetView: View {
                                     onToggleThread: {
                                         Task { await toggleThread(comment.id) }
                                     },
-                                    onLikeComment: { commentId in
-                                        Task { await toggleCommentLike(commentId: commentId) }
+                                    onLikeComment: { commentId, emoji in
+                                        Task { await toggleCommentLike(commentId: commentId, emoji: emoji) }
                                     },
                                     onDeleteComment: { target in
                                         Task { await deleteComment(target) }
@@ -274,17 +267,15 @@ struct CommentsSheetView: View {
                                     onEditComment: { target in
                                         beginEditComment(target)
                                     },
-                                    onRequestTranslation: { CommentSheetRules.requestTranslation(postId: post.id, commentId: $0.id) },
+                                    onRequestTranslation: { CommentSheetRules.requestTranslation(postId: post.id, commentId: $0.id, targetLanguage: $1) },
                                     moodEmoji: moodEmojiResolver?(comment.authorId),
                                     storyState: storyRingResolver?(comment.authorId) ?? .none,
-                                    presenceState: PresenceManager.shared.knownPresenceState(for: comment.authorId),
                                     replyMoodResolver: { moodEmojiResolver?($0) },
                                     replyStoryResolver: { storyRingResolver?($0) ?? .none },
-                                    replyPresenceResolver: { PresenceManager.shared.knownPresenceState(for: $0) },
                                     hasMoreReplies: expandedThreads.contains(comment.id) && (repliesHasMore[comment.id] ?? false),
                                     onLoadMoreReplies: { await loadMoreReplies(commentId: comment.id) },
                                     highlightedCommentId: highlightedCommentId
-                                ) }
+                                )
                                 .background(
                                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                                         .fill(Color(hex: accentColor).opacity(highlightedCommentId == comment.id ? 0.12 : 0))
@@ -308,23 +299,9 @@ struct CommentsSheetView: View {
                         if editingComment != nil {
                             editingBanner
                         }
-                        if mentionController.activeQuery != nil {
-                            MentionSuggestionPanel(
-                                controller: mentionController,
-                                accentColor: accentColor,
-                                currentText: composerText,
-                                onSelect: { updated in
-                                    // The panel calls insertMention which clears suggestions;
-                                    // we update composerText so the next onChange syncs.
-                                    composerText = updated
-                                }
-                            )
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
                         commentComposer.foldableComment(isReplying: replyingTo != nil).replacedWhenCommentsClosed(closure.isClosed)
                     }
                     .keepsComposerBelowSheetHeader(detent: $sheetDetent)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: mentionController.activeQuery != nil)
                 }
             }
             .commentSheetContent()
@@ -487,182 +464,14 @@ struct CommentsSheetView: View {
 
     // MARK: - Comment Like Toggle
 
-    private func toggleCommentLike(commentId: String) async {
-        guard let wasLiked = hearts.begin(commentId) else { return }
+    private func toggleCommentLike(commentId: String, emoji: String) async {
+        guard let wasLiked = hearts.begin(commentId, emoji: emoji) else { return }
         // La réaction socket ❤️ (repli REST, `CommentHeartTransport`) est la
         // SOURCE UNIQUE du like de commentaire (le gateway synchronise
         // `likeCount = count(CommentReaction)` — CS1) : aucun second appel REST.
-        let delivered = await CommentHeartTransport.deliver(wasLiked: wasLiked, commentId: commentId, postId: post.id)
-        hearts.settle(commentId, wasLiked: wasLiked, delivered: delivered)
-    }
-
-    // MARK: - Comment Reply Banner
-
-    private func commentReplyBanner(_ reply: FeedComment) -> some View {
-        CommentReplyBanner(reply: reply, accentColor: accentColor) {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                replyingTo = nil
-            }
-        }
-    }
-
-
-    // MARK: - Comment Composer (UniversalComposerBar)
-
-    private var commentComposer: some View {
-        UniversalComposerBar(
-            style: .light,
-            mode: .comment,
-            onIngest: { ingests in handleComposerIngest(ingests) },
-            accentColor: accentColor,
-            secondaryColor: composerSecondaryColor,
-            // Opt comments into the attachment carousel + voice (parity with
-            // message-with-attachments). Pickers are wired below.
-            forceShowAttachment: true,
-            voiceDoor: .open,
-            selectedLanguage: composerLanguage,
-            onLanguageChange: { composerLanguage = $0 },
-            onFocusChange: { composerIsFocused = $0 },
-            onSendMessage: { text, attachments, _ in
-                submitComment(text: text, attachments: attachments)
-            },
-            onLocationRequest: { showCommentLocationPicker = true },
-            textBinding: $composerText,
-            replyBanner: replyingTo.map { AnyView(commentReplyBanner($0)) },
-            customAttachmentsPreview: (commentAttachments.isEmpty && commentPendingPlace == nil)
-                ? nil
-                : AnyView(commentAttachmentsPreview),
-            onTextChange: { text in
-                mentionController.handleQuery(in: text, participants: MentionParticipants.of(post: post, comments: comments))
-                // Persiste le brouillon par post (un envoi vide le texte → efface).
-                CommentDraftStore.shared.save(postId: post.id, text: text)
-            },
-            // Capture voix réelle — mêmes composants que les conversations.
-            onStartRecording: { startCommentRecording() },
-            onStopRecordingToAttachment: { stopCommentRecordingToAttachment() },
-            onSendRecording: { stopAndSendCommentRecording() },
-            onCancelRecording: { audioRecorder.cancelRecording() },
-            externalIsRecording: audioRecorder.isRecording,
-            externalRecordingDuration: audioRecorder.duration,
-            externalAudioLevels: audioRecorder.audioLevels,
-            externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,
-            onPhotoLibrary: { openCommentLibraryPreselecting([]) },
-            onFilePicker: { showCommentFilePicker = true },
-            onShowAttachments: { growSheetForComposer() },
-            onRecentMediaSelected: { pick in ingestCommentRecentMedia(pick) },
-            onRecentMediaEdit: { pick in editCommentRecentMedia(pick) },
-            onRecentLibraryAssetSelected: { asset in ingestCommentLibraryAsset(asset) },
-            recentAttachedAssetIds: Set(attachedCommentAssetIds),
-            onPhotoLibraryPreselecting: { ids in openCommentLibraryPreselecting(ids) },
-            isBlurEnabled: $commentBlurEnabled,
-            pendingEffects: $commentEffects,
-            externalAttachments: commentAttachments,
-            focusTrigger: $composerFocusTrigger
-        )
-        // `photoLibrary: .shared()` est requis pour la présélection : les
-        // PhotosPickerItem(itemIdentifier:) injectés depuis le strip ne
-        // matchent les assets du picker que sur la photothèque partagée.
-        .photosPicker(
-            isPresented: $showCommentPhotoPicker,
-            selection: $commentPhotoItems,
-            maxSelectionCount: MAX_POST_MEDIA,
-            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current,
-            photoLibrary: .shared()
-        )
-        .fileImporter(
-            isPresented: $showCommentFilePicker,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true
-        ) { result in
-            handleCommentFileImport(result)
-        }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                commentPendingPlace = place
-                showCommentLocationPicker = false
-            }
-        }
-        .adaptiveOnChange(of: commentPhotoItems) { _, items in
-            handleCommentPhotoSelection(items)
-        }
-        // « Éditer » sur un média récent ou sur une pièce jointe : la SCÈNE du
-        // composeur, plus les anciens éditeurs (#9127).
-        .commentRecentMediaScene(image: $commentRecentImageToEdit, video: $commentRecentVideoToEdit,
-                                 onDone: { pick in ingestCommentRecentMedia(pick) })
-        .commentSceneRetouch(attachments: $commentAttachments)
-        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
-        .adaptiveOnChange(of: commentAttachments.isEmpty) { _, isEmpty in if !isEmpty { growSheetForComposer() } }
-    }
-
-    /// Dépôt / collage arrivé par la bande du composer (`onIngest`) : textes
-    /// fusionnés en UNE insertion (au curseur si le champ a le focus, sinon à
-    /// la fin), fichiers routés vers le staging commentaire existant
-    /// (lot 1).
-    private func handleComposerIngest(_ ingests: [ComposerIngest]) {
-        if let block = CommentComposerIngestion.mergedText(from: ingests) {
-            if !(composerIsFocused && CommentComposerIngestion.insertAtCursor(block)) {
-                composerText += block
-            }
-        }
-        CommentComposerIngestion.stageFiles(
-            CommentComposerIngestion.files(from: ingests),
-            accentColor: accentColor
-        ) { staged in stageCommentAttachments(staged) }
-    }
-
-    // MARK: - Comment Voice Recording (real capture — parity with conversations)
-
-    private func startCommentRecording() {
-        audioRecorder.startRecording()
-        HapticFeedback.medium()
-    }
-
-    /// Stoppe l'enregistrement et dépose l'audio (vrai fichier `.m4a`) dans la tray
-    /// des attachements du commentaire — éditable avant envoi. < 0,5 s = ignoré.
-    /// Renvoie `true` si un attachement a été déposé.
-    @discardableResult
-    private func stopCommentRecordingToAttachment() -> Bool {
-        guard audioRecorder.duration > 0.5 else {
-            audioRecorder.cancelRecording()
-            return false
-        }
-        let duration = audioRecorder.duration
-        guard let url = audioRecorder.stopRecording() else { return false }
-        return !stageCommentAttachments([CommentComposerStaging.voiceAttachment(duration: duration, url: url)]).isEmpty
-    }
-
-    /// Stoppe et envoie le commentaire vocal immédiatement (raw).
-    private func stopAndSendCommentRecording() {
-        guard stopCommentRecordingToAttachment() else { return }
-        submitComment(text: composerText, attachments: commentAttachments)
-        composerText = ""
-    }
-
-    // MARK: - Reply targeting
-
-    /// Amorce une réponse vers `target`. Une réponse à un commentaire RACINE se
-    /// rattache à lui. Une réponse à une RÉPONSE (niveau 2) reste plate au niveau
-    /// 2 (cf. `submitComment` : parentId = racine) ; pour que l'auteur ciblé soit
-    /// notifié malgré ce reparentage, on préremplit une @mention — le backend
-    /// déclenche `user_mentioned` sur le contenu du commentaire.
-    private func beginReply(to target: FeedComment) {
-        replyingTo = target
-        composerFocusTrigger = true
-        // Retire d'abord la @mention auto-injectée pour une cible précédente (si on
-        // change de cible sans envoyer) — sinon les mentions s'accumulent ou un
-        // mauvais auteur est notifié. La mention auto est toujours préfixée.
-        if let old = prefilledMention, composerText.hasPrefix(old) {
-            composerText = String(composerText.dropFirst(old.count))
-        }
-        prefilledMention = nil
-        guard target.parentId != nil,
-              let username = target.authorUsername, !username.isEmpty else { return }
-        let mention = "@\(username) "
-        // Match exact en préfixe (pas un `contains` qui confondrait @bob et @bobby).
-        if !composerText.hasPrefix(mention) {
-            composerText = mention + composerText
-        }
-        prefilledMention = mention
+        let delivered = await CommentHeartTransport.deliver(wasLiked: wasLiked, commentId: commentId,
+                                                            postId: post.id, emoji: emoji)
+        hearts.settle(commentId, emoji: emoji, wasLiked: wasLiked, delivered: delivered)
     }
 
     // MARK: - Comment Send (optimistic, with single media)
@@ -677,7 +486,7 @@ struct CommentsSheetView: View {
     /// submitCommentWithMedia`). Les attachements file et la voix sans fichier
     /// restent ignorés (hors périmètre).
     /// Un commentaire média-seul ou lieu-seul (sans texte) est autorisé.
-    private func submitComment(text: String, attachments: [ComposerAttachment]) {
+    func submitComment(text: String, attachments: [ComposerAttachment]) {
         if let editing = editingComment {
             submitCommentEdit(editing, text: text)
             return
@@ -698,7 +507,7 @@ struct CommentsSheetView: View {
         case .send:
             break
         }
-        let media = CommentComposerStaging.pendingMedia(in: staged)
+        let (media, sticker) = CommentStickerWire.outgoing(zone: staged, carriesPlaceOrCitation: commentPendingPlace != nil)
         commentAttachments = []
         // La SOURCE du champ se vide avec la barre : si l'envoi échoue, la
         // remettre la change, et la barre ré-affiche le texte (#9743).
@@ -736,7 +545,7 @@ struct CommentsSheetView: View {
         let me = AuthManager.shared.currentUser
         thread.insertOptimistic(.optimistic(
             id: tempId, by: me, content: trimmed, parentId: parentId,
-            effectFlags: effectFlags, originalLanguage: lang, media: media.map(\.optimistic)))
+            effectFlags: effectFlags, originalLanguage: lang, media: media.map(\.optimistic), sticker: sticker))
         liveCommentCount = (liveCommentCount ?? post.commentCount) + 1
 
         // La charge est bâtie UNE fois, avec son auteur relevé ICI, avant toute
@@ -746,7 +555,7 @@ struct CommentsSheetView: View {
             parentCommentId: parentId, content: trimmed,
             originalLanguage: lang, authorId: me?.id,
             location: place, effectFlags: effectFlags,
-            mobileTranscription: media.first?.mobileTranscription
+            mobileTranscription: media.first?.mobileTranscription, sticker: sticker
         )
         Task {
             switch await thread.deliver(payload, media: media) {
@@ -802,34 +611,26 @@ struct CommentsSheetView: View {
             await bestEffort("feedCommentsSheet.comments.pruneDeletedReply", category: .cache) { try await CacheCoordinator.shared.comments.save(remaining, for: "replies-\(parentId)") }
         }
 
-        do {
-            try await PostService.shared.deleteComment(postId: post.id, commentId: comment.id, reason: reason)
-            // Invalidation locale par réécriture : sans elle, la version cachée
-            // ressuscitait le commentaire supprimé à la prochaine ouverture
-            // (sheet, détail, overlay story lisent la même clé).
-            if comment.parentId == nil, let current = liveComments {
-                await bestEffort("feedCommentsSheet.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(Self.persistableComments(current), for: "post-\(post.id)") }
-            }
-            FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
-        } catch {
+        // Réseau coupé, le geste entre dans la file durable au lieu d'être
+        // perdu (#24930) : le retour arrière ci-dessous ne sert plus qu'au cas
+        // où la FILE refuse la ligne.
+        let delivered = await CommentDeletionTransport.deliver(
+            commentId: comment.id, postId: post.id, reason: reason
+        ) { try await PostService.shared.deleteComment(postId: post.id, commentId: comment.id, reason: reason) }
+        guard delivered else {
             liveComments = previousComments
             repliesMap = previousReplies
             expandedThreads = previousExpanded
             liveCommentCount = previousCount
             FeedbackToastManager.shared.showError(String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
+            return
         }
-    }
-}
-
-/// Makes a sheet's backdrop translucent (`.ultraThinMaterial`) so the reel /
-/// post media shows through behind the comments, in light AND dark. No-op
-/// before iOS 16.4 (the `presentationBackground` API is unavailable there).
-private struct TranslucentSheetBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 16.4, *) {
-            content.presentationBackground(.ultraThinMaterial)
-        } else {
-            content
+        // Invalidation locale par réécriture : sans elle, la version cachée
+        // ressuscitait le commentaire supprimé à la prochaine ouverture
+        // (sheet, détail, overlay story lisent la même clé).
+        if comment.parentId == nil, let current = liveComments {
+            await bestEffort("feedCommentsSheet.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(Self.persistableComments(current), for: "post-\(post.id)") }
         }
+        FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
     }
 }

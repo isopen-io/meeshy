@@ -42,6 +42,7 @@ import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.sdk.model.waveform.AudioWaveformCounter
 import me.meeshy.sdk.talkie.TalkieLevelReading
 import me.meeshy.ui.R
@@ -143,9 +144,9 @@ public fun AudioPlayerView(
                     end = if (framed) (if (compact) 10.dp else 14.dp) else 0.dp,
                     top = if (framed) (if (compact) 8.dp else 12.dp) else 6.dp,
                     bottom = when {
-                        framed -> if (compact) 8.dp else 12.dp
+                        framed -> AudioProgressRing.rowPaddingUnderPercentDp(if (compact) 8f else 12f).dp
                         bottomSlot != null -> 0.dp
-                        else -> 6.dp
+                        else -> AudioProgressRing.rowPaddingUnderPercentDp(6f).dp
                     },
                 ),
             verticalAlignment = Alignment.Top,
@@ -231,8 +232,8 @@ private fun PlayerBody(
 }
 
 /**
- * Les horloges de la note talkie (#21856) : le décompte du temps restant au bord de départ, la durée totale au bout ;
- * le centre reste au spectre, dont la barre centrale est l'instant.
+ * Les horloges de la note talkie (#21856) : le décompte du temps restant au bord de départ, une fois la lecture partie
+ * seulement (#21934), la durée totale au bout ; le centre reste au spectre, dont la barre centrale est l'instant.
  */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.TalkieClocks(state: AudioPlayerState, compact: Boolean, isDark: Boolean) {
@@ -240,7 +241,7 @@ private fun androidx.compose.foundation.layout.BoxScope.TalkieClocks(state: Audi
     val ink = if (isDark) Color.White else Color.Black
     val outline = if (isDark) Color.Black else Color.White
     val fontSize = AudioCounterPlacement.fontSp(compact).sp.boundedScale()
-    AudioOutlinedText(clocks.remaining, ink, outline, fontSize, Modifier.align(Alignment.CenterStart))
+    clocks.remaining?.let { AudioOutlinedText(it, ink, outline, fontSize, Modifier.align(Alignment.CenterStart)) }
     AudioOutlinedText(clocks.total, ink, outline, fontSize, Modifier.align(Alignment.CenterEnd))
 }
 

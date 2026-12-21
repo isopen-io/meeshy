@@ -19,7 +19,7 @@ const ptCallsErase = {
   'calls.participants.a11y': 'com {names}',
   'callJoin.detail.participants': 'Participantes',
   'callJoin.detail.reactions': 'Reações',
-  'calls.filter.videoOnly': 'Apenas chamadas de vídeo',
+  'calls.filter.video': 'Vídeo',
 } as const;
 
 export default ptCallsErase;

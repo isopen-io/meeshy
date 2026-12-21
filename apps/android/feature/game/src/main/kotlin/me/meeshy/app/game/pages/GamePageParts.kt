@@ -269,6 +269,24 @@ internal fun GameSettingsDoor(onOpen: () -> Unit, modifier: Modifier = Modifier)
 }
 
 /**
+ * LA PORTE VERS LE CARNET DES RÈGLES (#18422, #22070, iOS `GameRulesDoor`) — la même ligne partout où le Jeu renvoie à
+ * son explication : la première page, la fiche d'un concept et chaque page dédiée. Une vue montre l'instant ; son
+ * explication se lit dans le carnet, ouvert à la place que la vue désigne. Même mot, même pictogramme, 44 dp.
+ */
+@Composable
+internal fun GameRulesDoor(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    GameDoorRow(
+        icon = me.meeshy.ui.icons.MeeshyIcons.Info,
+        title = stringResource(R.string.game_door_rules),
+        onOpen = onOpen,
+        modifier = modifier.testTag(GAME_RULES_DOOR_TAG),
+    )
+}
+
+/** La porte du carnet, pour les témoins : un seul composant, donc une seule étiquette. */
+internal const val GAME_RULES_DOOR_TAG = "game.door.rules"
+
+/**
  * Une PORTE du bas de la première page (iOS `ProgressionConceptRow` sans sous-titre) : un pictogramme, un titre, un
  * chevron, 44 dp au moins, et le rebond du jeu. Carnet, « Comment ça marche » et Réglages ont la même forme.
  */

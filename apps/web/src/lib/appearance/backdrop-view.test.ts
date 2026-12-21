@@ -10,10 +10,38 @@ const pattern = findWallpaperDesign('essentiels', 'chevrons');
 const scene = findWallpaperDesign('illustrations', 'baobab');
 const gradient = findWallpaperDesign('essentiels', 'aurore');
 const args = { scheme: 'dark', accent: '#6366F1', photoSrc: undefined } as const;
+const prisme = findWallpaperDesign('essentiels', 'signature-prisme');
 
 describe('ce que le fond peint', () => {
   test('Signature ne pose rien : le CSS d’origine peint, à l’identique', () => {
     expect(backdropViewOf({ ...args, appearance: appearance({ kind: 'signature' }), design: undefined })).toEqual({ kind: 'signature' });
+  });
+
+  test('Signature peint le fond signature du TYPE de la conversation quand son dessin est connu (#24350)', () => {
+    expect(prisme).toBeDefined();
+    const view = backdropViewOf({ ...args, appearance: appearance({ kind: 'signature' }), design: undefined, signature: prisme });
+    expect(view).toEqual({ kind: 'design', style: designStyle({ pack: 'essentiels', design: prisme!, scheme: 'dark', accent: '#6366F1' }), flipInRtl: false, driftPeriod: prisme!.tile!.height * prisme!.tile!.scale });
+  });
+
+  test('un motif en tuile droite dérive sous le fil d’une tuile entière par période (#24363) ; une scène, un dégradé ou une tuile tournée restent fixes', () => {
+    const chevrons = backdropViewOf({ ...args, appearance: appearance({ kind: 'design', pack: 'essentiels', design: 'chevrons' }), design: pattern });
+    expect(chevrons).toMatchObject({ kind: 'design', driftPeriod: pattern!.tile!.height * pattern!.tile!.scale });
+    const fixed = [scene, gradient].map((design) => backdropViewOf({ ...args, appearance: appearance({ kind: 'design', pack: 'x', design: 'y' }), design }));
+    fixed.forEach((view) => expect('driftPeriod' in view).toBe(false));
+    const rotated = { ...pattern!, tile: { ...pattern!.tile!, rotation: 30 } };
+    expect('driftPeriod' in backdropViewOf({ ...args, appearance: appearance({ kind: 'design', pack: 'x', design: 'y' }), design: rotated })).toBe(false);
+  });
+
+  test('un modèle inconnu ou une photo illisible retombent sur le fond signature du type, pas sur la couche CSS (#24350)', () => {
+    const signatureView = backdropViewOf({ ...args, appearance: appearance({ kind: 'signature' }), design: undefined, signature: prisme });
+    expect(backdropViewOf({ ...args, appearance: appearance({ kind: 'design', pack: 'inconnu', design: 'x' }), design: undefined, signature: prisme })).toEqual(signatureView);
+    const photo = { kind: 'photo', attachmentId: 'a'.repeat(24), veil: 0.3, blur: 8 } as const;
+    expect(backdropViewOf({ ...args, appearance: appearance(photo), design: undefined, signature: prisme })).toEqual(signatureView);
+  });
+
+  test('un fond choisi l’emporte sur le fond signature du type', () => {
+    const view = backdropViewOf({ ...args, appearance: appearance({ kind: 'solid', color: 'azur' }), design: undefined, signature: prisme });
+    expect(view.kind).toBe('solid');
   });
 
   test('la couleur unie lit la surface de la gamme dans le schéma courant', () => {

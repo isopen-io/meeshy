@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le principe</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:14px 18px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:15px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1900px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:40px">
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:1120px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Planche de réflexion · révisée le 20 décembre 2026 · iOS d'abord</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:52px;line-height:1.08;font-weight:700">Le double tap porte tout le menu du message. L'appui long sert à répondre.</h1>
+    <p style="margin:0;font-size:19px;line-height:1.55;color:#374151">Aujourd'hui sur iOS, les actions d'un message sont réparties entre deux portes qui ne disent pas la même chose : l'appui long ouvre l'overlay Meeshy (réactions, bulle soulevée, liste compacte, « Plus… »), le double tap ouvre une barre système de sept entrées (#6117) où manquent Copier, Supprimer, Traduire et les réactions. La proposition réunit tout derrière le double tap, rangé par type de message, par position (mon message ou celui d'un autre) et par rôle. L'appui long devient le geste de la réponse : il place le message en réponse, ouvre le clavier et pose la barre d'emoji au-dessus de la bulle, comme avant.</p>
+  </div>
+
+  <div style="display:flex;gap:14px;align-items:flex-start;background:#FFFFFF;border:1px solid #C7D2FE;border-radius:14px;padding:18px 22px;max-width:1120px">
+    <span style="flex:none;background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">RÉVISION</span>
+    <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">La première version de cette planche rendait l'appui long à la seule lecture (aperçu sans action). Demande du porteur, 20 décembre : <b style="color:#1E1B4B">l'appui long ouvre le clavier, met le message en réponse, et la barre d'emoji se pose par-dessus</b>. L'aperçu de lecture n'est pas perdu : il reste derrière le double tap (la bulle soulevée du menu) et dans l'action VoiceOver « Aperçu ». Le tout se livre d'abord en version de test, active par défaut en Debug, éteinte en Release (page 6).</p>
+  </div>
+
+  <table class="t">
+    <thead>
+      <tr><th scope="col" style="width:20%">Geste (iOS)</th><th scope="col" style="width:40%">Aujourd'hui, mesuré sur dev 400904fb3</th><th scope="col" style="width:40%">Proposé (version de test)</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row" style="font-weight:600">Appui long sur la bulle</th><td>Ferme le clavier, puis ouvre l'overlay <code>MessageOverlayMenu</code> : rail de réactions, bulle soulevée à taille réelle, liste de 6 actions au plus, Supprimer, « Plus… ». Glisser vers le haut ouvre « Plus… ».</td><td><b>Répondre.</b> Le message passe en réponse (bannière de citation dans la barre de saisie), le clavier s'ouvre sur le champ, et la barre d'emoji rapide se pose au-dessus de la bulle. Un emoji choisi réagit au message ; écrire puis envoyer y répond. Toucher ailleurs referme la barre, la réponse reste armée.</td></tr>
+      <tr><th scope="row" style="font-weight:600">Double tap sur la bulle</th><td>Barre système <code>UIEditMenuInteraction</code> : Éditer · Sélectionner · Imager · Répondre · Transférer · Créer › · Plus…</td><td><b>Le menu complet.</b> L'overlay Meeshy actuel, déplacé derrière ce geste et rangé en sections : palette d'emoji, rangée de trois verbes, puis Ce message · Créer · Organiser · Détails · Modération · Supprimer (page 5).</td></tr>
+      <tr><th scope="row" style="font-weight:600">Appui long sur une pièce (carrousel)</th><td><code>MessagePieceOverlay</code> : réactions, pager des pièces, position « 3/7 », actions de la pièce.</td><td>Répondre à cette pièce : la citation nomme la pièce (<code>triggerReply(for:citing:)</code>), la barre d'emoji réagit à la pièce.</td></tr>
+      <tr><th scope="row" style="font-weight:600">Double tap sur une pièce</th><td>Réaction à cette pièce (<code>QuickReactionDoubleTap</code>).</td><td>Le menu de la pièce (<code>MessagePieceOverlay</code>, réutilisé tel quel) : « Cette pièce » en tête, « Tout le message » bascule sur le menu du message.</td></tr>
+      <tr><th scope="row" style="font-weight:600">Bouton ⋯ du Focal, action VoiceOver « Options du message », clic secondaire au pointeur (iPad)</th><td>Ouvrent l'overlay d'appui long.</td><td>Ouvrent le menu complet. VoiceOver reçoit en plus deux actions nommées : « Répondre » et « Aperçu ».</td></tr>
+      <tr><th scope="row" style="font-weight:600">Feuille « Plus… »</th><td>Le grand menu : Actions, Infos, Modération.</td><td>Elle devient la feuille <b>Détails</b> : Langues, Réactions, Vu par, Historique, Transcription, Sentiment. Les actions vivent toutes dans le menu.</td></tr>
+    </tbody>
+  </table>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
+    <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">ON FAIT</span><span style="font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:600">iOS</span></div>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">Le menu complet est l'overlay Meeshy qui existe déjà (<code>MessageOverlayMenu</code>), ouvert au double tap au lieu de l'appui long. Le menu système d'iOS (<code>UIContextMenuInteraction</code>) ne s'ouvre qu'à l'appui long, sans API publique pour le présenter autrement : ce verrou est levé par la réutilisation, pas contourné (page 3). L'appui long réutilise la réponse (<code>triggerReply</code>) et la barre d'emoji (<code>quickReactionBarOverlay</code>).</p>
+    </div>
+    <div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="background:#E5E7EB;color:#1F2937;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">GESTES INCHANGÉS</span><span style="font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:600">Web</span></div>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">Sur ordinateur, le double clic sélectionne un mot et le clic droit est la porte attendue ; la décision du 2026-10-14 garde la barre de réaction au double toucher. On ne touche pas aux gestes. Le menu existant (appui long, clic droit, Maj+F10) reçoit seulement la même structure en sections, pour que le même verbe soit au même endroit partout.</p>
+    </div>
+    <div style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="background:#FEF3C7;color:#78350F;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">SUIVRA</span><span style="font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:600">Android</span></div>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">Techniquement possible : <code>MessageOverlaySurface</code> fait déjà l'aperçu soulevé et <code>combinedClickable</code> sait le double clic. La directive du 2026-10-22 vise l'iso d'iOS, donc la bascule suivra une fois la bêta iOS validée (décision D6, validée). Avant tout, le menu Android doit lire la loi des rôles, ce qu'il ne fait pas.</p>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:14px;max-width:1180px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;font-weight:600">Pourquoi ce partage</h2>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 32px;font-size:16px;line-height:1.5;color:#374151">
+      <p style="margin:0"><b style="color:#1E1B4B">Une seule porte pour agir.</b> Aujourd'hui un même verbe a deux places et parfois deux effets (« Transférer » arme la sélection depuis « Plus… », ouvre le sélecteur depuis la barre : #5989). Une porte unique ferme cette divergence (dimension 6).</p>
+      <p style="margin:0"><b style="color:#1E1B4B">L'appui long devient le geste le plus utile.</b> Répondre et réagir sont les deux usages nominaux d'un message reçu. Tenir la bulle les offre en un geste, sans liste avec Supprimer sous le doigt (dimension 7 : chemin nominal en un geste).</p>
+      <p style="margin:0"><b style="color:#1E1B4B">Le double tap est déjà un menu.</b> Il ouvre un menu depuis septembre (#6117) : on l'enrichit, on n'apprend pas un geste neuf.</p>
+      <p style="margin:0"><b style="color:#1E1B4B">Le coût est connu.</b> Le double tap retarde de 250 ms le toucher simple des zones qui en ont un (média plein écran, lien). Il est déjà payé depuis #6117 : rien de neuf.</p>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -121,6 +121,26 @@ final class CallControlsDispositionTests: XCTestCase {
         XCTAssertFalse(CallControlsDisposition.rails.unfoldsPill(for: .idle))
     }
 
+    /// #24246 — (…) ouvert légende la rangée de base en duo comme en groupe ; au repos, ou sous
+    /// une option dessinée dans la pilule, elle reste nue (G3.2).
+    func test_captionsBaseRow_menuOpen_inBothDispositions() {
+        for disposition in [CallControlsDisposition.rails, .rows] {
+            XCTAssertTrue(disposition.captionsBaseRow(for: .menu), "\(disposition)")
+            XCTAssertFalse(disposition.captionsBaseRow(for: .idle), "\(disposition)")
+            XCTAssertFalse(disposition.captionsBaseRow(for: .panel(.react)), "\(disposition)")
+        }
+    }
+
+    /// Les rails s'arrêtent au-dessus de la pilule LÉGENDÉE : glyphe 48 pt, légende, marges.
+    func test_rails_clearTheCaptionedPill() {
+        XCTAssertGreaterThanOrEqual(CallRailsLayout.pillHeight, 84)
+    }
+
+    func test_baseRow_readsTheDispositionRule() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
+        XCTAssertTrue(pill.contains("let captioned = controlsDisposition.captionsBaseRow(for: layer)"))
+    }
+
     /// Enregistrer / Réagir : la pilule grandit pour contenir l'option, en duo comme en groupe.
     func test_unfoldsPill_anOptionDrawnInThePill_growsItInBothDispositions() {
         XCTAssertTrue(CallControlsDisposition.rails.unfoldsPill(for: .panel(.journal)))
@@ -163,6 +183,19 @@ final class CallControlsDispositionTests: XCTestCase {
 
     func test_rails_everyButtonIs44Points() {
         XCTAssertGreaterThanOrEqual(Layout.buttonSide, 44)
+    }
+
+    /// #24186 — chaque bouton du rail porte son libellé dessous : la cellule est assez
+    /// large pour « Sous-titres », et le rail l'enveloppe.
+    func test_rails_cellsAreWideEnoughForACaption_andTheRailWrapsThem() {
+        XCTAssertGreaterThanOrEqual(Layout.cellWidth, 64)
+        XCTAssertEqual(Layout.railWidth, Layout.cellWidth + 2 * Layout.padding)
+    }
+
+    func test_rails_everyActionIsCaptioned() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
+        XCTAssertTrue(pill.contains("actionButtonBody(action, captioned: true).frame(width: CallRailsLayout.cellWidth)"))
+        XCTAssertFalse(pill.contains("actionButtonBody(action, captioned: false)"))
     }
 
     /// Portrait : la pilule occupe presque toute la largeur, les rails s'arrêtent au-dessus d'elle.

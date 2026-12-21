@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">%1$s video sent</string>
     <string name="achievement_voice_send_count">%1$s voice notes sent</string>
     <string name="achievement_voice_send_count_one">%1$s voice note sent</string>
+    <string name="game2_atlas_empty">No stamp yet: write in another language.</string>
     <string name="game2_atlas_intro">One stamp per language really exchanged: one message sent, one received.</string>
     <string name="game2_atlas_pending">Half-finished exchanges</string>
     <string name="game2_atlas_pending_received">received — a sent message is missing</string>
@@ -186,6 +187,7 @@
     <string name="game2_league_friends_title">Friends’ Joust</string>
     <string name="game2_league_friends_unknown">A friend</string>
     <string name="game2_league_in_promotion">You climb to the next circle if you keep your place.</string>
+    <string name="game2_league_locked_what">Each week, you measure yourself against 29 heroes whose light is like yours.</string>
     <string name="game2_league_me">You</string>
     <string name="game2_league_minor">The public joust isn’t open for your account. The Friends’ Joust always is.</string>
     <string name="game2_league_name_ambre">Amber</string>
@@ -257,6 +259,7 @@
     <string name="game2_season_to_next">%1$s to the next stop</string>
     <string name="game2_season_upcoming">Journey %1$s sets off on %2$s.</string>
     <string name="game2_settings_celebrations_body">Mee and Meo’s cards show on Progress</string>
+    <string name="game2_settings_celebrations_switch">Ancestors’ signs</string>
     <string name="game2_settings_celebrations_title">Mee and Meo</string>
     <string name="game2_settings_friends_league_switch">Opt out</string>
     <string name="game2_settings_friends_league_title">Friends’ Joust</string>
@@ -275,6 +278,7 @@
     <string name="game2_showcase_move_up">Move up: %1$s</string>
     <string name="game2_showcase_title">Your trophies</string>
     <string name="game2_showcase_visibility">Who sees your trophies</string>
+    <string name="game2_showcase_visibility_hint">A visitor only sees the month you won a trophy, never the exact date.</string>
     <string name="game2_trophy_flame">Flame trophy, %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — %2$s joust, week of %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — %2$s joust, %3$s</string>
@@ -419,6 +423,7 @@
     <string name="game_concept_fact_rank">Rank</string>
     <string name="game_concept_fact_record">At your highest</string>
     <string name="game_concept_fact_remaining">Still to win</string>
+    <string name="game_concept_fact_required">Required</string>
     <string name="game_concept_fact_seal">Seal</string>
     <string name="game_concept_fact_state">Status</string>
     <string name="game_concept_fact_tier">Phase of your light</string>
@@ -445,6 +450,7 @@
     <string name="game_concept_level_tip_1">Fulfill each night’s dream: its acts make lots of sparks fly.</string>
     <string name="game_concept_level_tip_2">Keep your Flame lit: it feeds your dreams.</string>
     <string name="game_concept_level_use">Your light opens the dream at level 5, the joust at 10, the alliance at 20 and rebirth at 100.</string>
+    <string name="game_concept_level_what">Your level is the number at the centre of your ring: it is read from your light.</string>
     <string name="game_concept_link_atlas">See my stamps</string>
     <string name="game_concept_link_badges">All medals</string>
     <string name="game_concept_link_defis">All challenges</string>
@@ -923,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">Write to someone for the first time</string>
     <string name="game_mission_write_someone_new_other">Write to %1$s people for the first time</string>
     <string name="game_missions_full_dream_in">Your first full dream arrives in %1$s.</string>
-    <string name="game_missions_locked">The dream opens at level 5 · you are at level %1$s.</string>
+    <string name="game_missions_locked">The dream opens at level 5.</string>
+    <string name="game_missions_locked_what">Each night, your ancestors send you a dream in three acts, and an Offering.</string>
     <string name="game_missions_prism_day">Prism Day: one of the acts is played in a language other than yours.</string>
     <string name="game_missions_prism_hour">Prism Hour: %1$s – %2$s — every act counts double.</string>
     <string name="game_missions_title">Tonight’s dream</string>
@@ -1044,6 +1051,12 @@
     <string name="game_rules_concept_treasury_name">The Legacy</string>
     <string name="game_rules_page_title">How it works</string>
     <string name="game_rules_section_steps">The seven steps</string>
+    <string name="game_rules_toc_atlas">In pictures</string>
+    <string name="game_rules_toc_badges">Medals</string>
+    <string name="game_rules_toc_concepts">Concepts</string>
+    <string name="game_rules_toc_etapes">Seven cards</string>
+    <string name="game_rules_toc_label">Contents</string>
+    <string name="game_rules_toc_regles">Rules</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d spark of your light</item>
         <item quantity="other">%1$d sparks of your light</item>
@@ -1052,6 +1065,7 @@
         <item quantity="one">%1$d spark</item>
         <item quantity="other">%1$d sparks</item>
     </plurals>
+    <string name="game_sparks_cumul_record">%1$s this Age · %2$s in all</string>
     <string name="game_sparks_debt">A shadow on %1$s sparks</string>
     <string name="game_sparks_level_label">Current level</string>
     <string name="game_sparks_level_max_label">At your highest</string>

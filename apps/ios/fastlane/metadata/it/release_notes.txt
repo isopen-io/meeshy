@@ -1,7 +1,8 @@
-Meeshy 1.2.0: i contenuti condivisi diventano schede e una chiamata senza risposta può lasciare un messaggio.
+Meeshy 1.3.1: gli avatar portano alle storie e ai profili, e i commenti si leggono meglio.
 
-• Il link di un post, di un reel o di una storia appare come scheda: inviala con un tocco, aprila nel suo feed e scorri dal bordo per tornare alla conversazione.
-• Nessuno risponde? Lascia un messaggio vocale subito dopo la chiamata.
-• Più account: una notifica apre l'account giusto, senza password.
-• I contenuti incollati o inoltrati hanno una piccola icona ⇲.
-• Nel gioco: la missione «Per te» del momento e tre sfide di gruppo da scegliere ogni settimana.
+• Avatar: tocca un avatar per vedere la storia che non hai ancora visto, altrimenti il suo profilo. Una pressione prolungata, ovunque nell'app, apre la sua foto, le sue storie (anche quelle già viste), il suo profilo o «Scrivi», senza proporre ciò che è già sullo schermo. L'avatar mantiene la sua decorazione, la presenza, l'umore e la tua cerchia.
+• Profili: un profilo si apre subito da ciò che l'app ha conservato e si aggiorna in diretta quando la persona cambia la bio, la foto o la città. Un link meeshy.me/@nomeutente apre il profilo direttamente nell'app.
+• Commenti: il testo si legge subito sotto l'autore, le reazioni e «Rispondi» stanno su una sola riga, e l'icona di traduzione apre la scelta della lingua del commento.
+• Storie: la barra delle storie sposta in fondo quelle già viste e mostra ogni cornice per intero.
+• Conversazioni: un filo più compatto; durante lo scorrimento, una bacchetta accanto al nome dell'autore propone «Crea immagine», «Rispondi» e «Inoltra».
+• Correzioni: la visualizzazione dei post nel feed non fa più chiudere l'app, e altri difetti sono corretti.

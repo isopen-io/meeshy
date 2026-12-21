@@ -162,9 +162,15 @@ public final class PackShowcaseModel: ObservableObject {
     /// Le numéro du DERNIER choix de chaque côté : une réponse plus ancienne ne l'écrase ni ne le rétablit.
     private var latestChoice: [ProfileDecorSide: Int] = [:]
     private var choices = 0
+    /// Les boutiques des créateurs ouverts depuis cette vitrine (#24017) : la fiche du créateur et ses
+    /// boutiques partagent UN magasin, qui vit autant que la vitrine — jamais au-delà.
+    private var publisherStores: [String: PackShopStore] = [:]
+    private let makePublisherStore: @MainActor (String) -> PackShopStore
 
     public init(designs: (any PackElementDesignProviding)? = nil,
-                equipment: PackDecorEquipment = .live, language: String = "fr") {
+                equipment: PackDecorEquipment = .live, language: String = "fr",
+                makePublisherStore: @escaping @MainActor (String) -> PackShopStore = PackShowcaseModel.livePublisherStore) {
+        self.makePublisherStore = makePublisherStore
         self.designs = designs ?? ServedPackElementDesigns()
         self.equipment = equipment
         self.language = language
@@ -193,6 +199,21 @@ public final class PackShowcaseModel: ObservableObject {
 
     public func seed(stickerPacks: [StickerPack]) {
         designs.seed(stickerPacks: stickerPacks)
+    }
+
+    /// Le magasin des boutiques d'un créateur : créé à la première demande, rendu le même ensuite.
+    public func publisherShopStore(for slug: String) -> PackShopStore {
+        if let known = publisherStores[slug] { return known }
+        let store = makePublisherStore(slug)
+        publisherStores[slug] = store
+        return store
+    }
+
+    /// Ses boutiques lues par `GET /publishers/:slug/shops`, installées par les routes de domaine,
+    /// cachées à part de la vitrine unique (l'instantané part avec la session comme le sien).
+    public static func livePublisherStore(_ slug: String) -> PackShopStore {
+        PackShopStore(service: PublisherScopedShopService(slug: slug),
+                      snapshots: PackShopSnapshotStore(scope: "publisher." + slug))
     }
 
     private static func key(_ domain: PackDomain, _ pack: String) -> String {

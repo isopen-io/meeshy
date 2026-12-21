@@ -1,7 +1,7 @@
 /**
  * Les portes socket du DIRECT entre Proches et Sangs (jalon 2 des cercles, #13925) : le
  * talkie (#13935), l'écoute partagée (#13934), le partage temporaire de position (#16980) et la séance « ensemble »
- * (#17012), la batterie (#14147) et le balayage du téléphone injoignable (#18737). Un seul site d'enregistrement, pour que
+ * (#17012), la batterie (#14147), « Tu es où ? » (#23174) et le balayage du téléphone injoignable (#18737). Un seul site d'enregistrement, pour que
  * le gestionnaire de sockets n'en grossisse pas d'une ligne par feature.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -10,6 +10,7 @@ import { batteryHandlerDeps, listenBattery } from './BatteryHandler';
 import { listenNowPlaying, nowPlayingHandlerDeps } from './NowPlayingHandler';
 import { ensurePhoneReachabilitySweep } from './PhoneReachabilityHandler';
 import { ensureInactivitySweep } from './InactivityHandler';
+import { listenLocationAsk, locationAskHandlerDeps } from './LocationAskHandler';
 import { ensureSosSweep } from './SosHandler';
 import { listenSharedLocation, sharedLocationHandlerDeps } from './SharedLocationHandler';
 import { listenTalkie, talkieHandlerDeps } from './TalkieHandler';
@@ -31,6 +32,7 @@ export function listenCircleLive(
   listenSharedLocation(socket, sharedLocationHandlerDeps(params));
   listenTogether(socket, togetherHandlerDeps(params));
   listenBattery(socket, batteryHandlerDeps(params));
+  listenLocationAsk(socket, locationAskHandlerDeps(params));
   ensurePhoneReachabilitySweep(params);
   ensureInactivitySweep(params);
   ensureSosSweep(params);

@@ -11,6 +11,7 @@ import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallScreen } from './call-screen';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /**
  * **LE RAIL « L'APPEL » NE RECOUVRE PLUS MA VIGNETTE** (#17327, #17429) — la
@@ -253,8 +254,8 @@ describe('CallScreen — sous « Réduire les animations », les rails entrent e
     played.length = 0;
     act(() => (view.host.querySelector('[data-call-more]') as HTMLElement).click());
     expect(fades().map((entry) => [entry.rail, entry.duration, entry.keyframes.map((frame) => frame.opacity)])).toEqual([
-      ['leading', 150, [1, 0]],
-      ['trailing', 150, [1, 0]],
+      ['leading', STOW_REDUCED_MS, [1, 0]],
+      ['trailing', STOW_REDUCED_MS, [1, 0]],
     ]);
     expect(fades().every((entry) => entry.keyframes.every((frame) => frame.transform === undefined))).toBe(true);
     view.done();
@@ -269,8 +270,8 @@ describe('CallScreen — sous « Réduire les animations », les rails entrent e
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     });
     expect(fades().map((entry) => [entry.rail, entry.duration, entry.keyframes.map((frame) => frame.opacity)])).toEqual([
-      ['leading', 150, [0, 1]],
-      ['trailing', 150, [0, 1]],
+      ['leading', STOW_REDUCED_MS, [0, 1]],
+      ['trailing', STOW_REDUCED_MS, [0, 1]],
     ]);
     expect(fades().every((entry) => entry.keyframes.every((frame) => frame.transform === undefined))).toBe(true);
     view.done();

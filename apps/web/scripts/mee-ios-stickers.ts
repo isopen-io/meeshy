@@ -18,7 +18,7 @@
  * `mee-ios-instants.ts` : leur texte s'écrit à l'envoi, et iOS le redessine en
  * natif sur un film qui le laisse de côté (#9069).
  *
- * Usage : `bun scripts/mee-ios-stickers.ts` (Chrome ou le Chromium de
+ * Usage : `bun scripts/mee-ios-stickers.ts [--resume]` (Chrome ou le Chromium de
  * Playwright doit être installé). Relancer après toute retouche du dessin.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -28,17 +28,19 @@ import { MEE_STICKERS } from '../src/lib/mee/catalog';
 import { MEE_INTENTS } from '../src/lib/mee/types';
 import type { MeeIntent, MeeSticker } from '../src/lib/mee/types';
 import { renderMeeSticker } from '../src/lib/mee/render';
-import { OUT, SIZE, STORY, filmShot, openPages, removeFilms } from './mee-ios-film';
+import { OUT, SIZE, STORY, filmShot, hasFilm, openPages, removeFilms } from './mee-ios-film';
 
 const stickers = MEE_STICKERS.filter((sticker) => sticker.tab !== 'instants');
 
 /** `--index-only` réécrit l'index sans retourner les films (douze minutes). */
 const indexOnly = process.argv.includes('--index-only');
+/** `--resume` garde les films déjà tournés : on ne retourne que ceux qu'on a retirés (un dessin recadré, #24022). */
+const resume = process.argv.includes('--resume');
 
 if (!indexOnly) {
   mkdirSync(OUT, { recursive: true });
-  removeFilms(stickers.map((sticker) => sticker.id));
-  const queue = [...stickers];
+  if (!resume) removeFilms(stickers.map((sticker) => sticker.id));
+  const queue = stickers.filter((sticker) => !resume || !hasFilm(sticker.id));
   await openPages(async (page, cdp) => {
     for (let sticker = queue.shift(); sticker !== undefined; sticker = queue.shift()) {
       await filmShot({ id: sticker.id, svg: renderMeeSticker(sticker, { uid: 'ios', size: SIZE }), motion: sticker.motion }, page, cdp);

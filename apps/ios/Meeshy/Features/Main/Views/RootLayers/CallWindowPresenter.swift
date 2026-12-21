@@ -234,10 +234,10 @@ final class CallOverlayWindowHost: CallWindowHosting {
         overlay.accessibilityViewIsModal = true
         window = overlay
 
-        let fade = CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: true)
-        overlay.alpha = 0
+        let fade = CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: true, fromForm: CallPipMorph.consumeFormHandoff())
+        overlay.alpha = fade > 0 ? 0 : 1
         overlay.makeKeyAndVisible()
-        UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseOut]) { overlay.alpha = 1 }
+        if fade > 0 { UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseOut]) { overlay.alpha = 1 } }
         return true
     }
 
@@ -282,17 +282,19 @@ final class CallOverlayWindowHost: CallWindowHosting {
 /// fenêtre principale : elle ne capte que les touches posées sur elle, ne
 /// devient jamais fenêtre clé, et la pastille couverte se replie en bulle.
 enum CallReturnPoint {
-    /// La fenêtre existe tant qu'un appel vivant est réduit.
-    static func isWindowNeeded(callState: CallState, displayMode: CallDisplayMode) -> Bool {
-        callState.isActive && displayMode != .fullScreen
+    /// La fenêtre existe tant qu'un appel vivant est réduit, et pendant sa fin (#24389) : la vignette y dit
+    /// « Appel terminé » avant de se résorber, au lieu de partir avec sa fenêtre.
+    static func isWindowNeeded(callState: CallState, displayMode: CallDisplayMode, isHandingOff: Bool = false) -> Bool {
+        guard displayMode != .fullScreen else { return callState.isActive && isHandingOff }
+        return callState.isActive || callState.isEnded
     }
 
     /// La bulle se montre en mode bulle, et en mode pastille quand un plein
     /// écran recouvre la pastille. Jamais pendant le PiP système, qui est
     /// lui-même le point de retour.
     ///
-    /// Dans la conversation de l'appel (#18457), la puce d'en-tête suffit : la
-    /// bulle se tait en audio, et devient la vignette vidéo en vidéo.
+    /// Dans la conversation de l'appel (#18457, #24156), le compteur d'en-tête
+    /// suffit : la bulle s'y tait, en audio comme en vidéo.
     static func showsBubble(
         displayMode: CallDisplayMode,
         callState: CallState,
@@ -308,7 +310,7 @@ enum CallReturnPoint {
             isInCallConversation: isInCallConversation,
             isVideo: isVideo
         ) {
-        case .bubble, .vignette: return true
+        case .bubble: return true
         case .pill: return isMainScreenCovered
         case .headerOnly, .none: return false
         }
@@ -329,11 +331,14 @@ enum CallReturnPoint {
         isSharing
     }
 
-    /// Une présentation modale de la racine recouvre la pastille ; une alerte
-    /// ne la recouvre pas.
+    /// Une présentation PLEIN ÉCRAN de la racine recouvre la pastille ; une
+    /// alerte ou une FEUILLE ne la recouvrent pas — sous une feuille, le bandeau
+    /// reste visible en haut, et la vignette par-dessus ferait deux formes
+    /// réduites à la fois (#24156).
     static func isCovered(root: UIViewController?) -> Bool {
         guard let presented = root?.presentedViewController else { return false }
-        return !(presented is UIAlertController)
+        return !CallScreenSheets.isSheet(presented.modalPresentationStyle, isAlert: presented is UIAlertController)
+            && !(presented is UIAlertController)
     }
 
     /// Le contrôleur qui décide de la barre d'état de l'app : la présentation
@@ -424,6 +429,18 @@ struct CallReturnPointRoot: View {
     let frameSink: CallReturnPointFrameSink
 
     var body: some View {
+        ZStack(alignment: .top) {
+            bubble
+            // #23183 — la grande bannière d'un appel au premier plan partage la fenêtre
+            // passe-plat de la bulle : l'écran d'en dessous reste touchable.
+            CallInAppBannerView(callManager: callManager)
+        }
+        // #24156 — seule pendant la sonnerie, la bannière serait centrée par le contrôleur hôte.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onPreferenceChange(CallReturnPointFrameKey.self) { frameSink.update($0) }
+    }
+
+    private var bubble: some View {
         CallBubbleView(callManager: callManager,
             isMainScreenCovered: coverage.isMainScreenCovered,
             isInCallConversation: CallReducedPresence.isInCallConversation(
@@ -432,7 +449,6 @@ struct CallReturnPointRoot: View {
             )
         )
             .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: callManager.displayMode)
-            .onPreferenceChange(CallReturnPointFrameKey.self) { frameSink.update($0) }
     }
 }
 
@@ -508,8 +524,10 @@ final class CallReturnPointPresenter {
             .map { manager -> AnyPublisher<(CallManager, Bool)?, Never> in
                 guard let manager else { return Just(nil).eraseToAnyPublisher() }
                 return manager.$callState
-                    .combineLatest(manager.$displayMode)
-                    .map { (manager, CallReturnPoint.isWindowNeeded(callState: $0, displayMode: $1)) }
+                    .combineLatest(manager.$displayMode, CallFormHandoff.shared.$isHandingOff)
+                    .map { state, mode, handingOff in
+                        (manager, CallReturnPoint.isWindowNeeded(callState: state, displayMode: mode, isHandingOff: handingOff))
+                    }
                     .eraseToAnyPublisher()
             }
             .switchToLatest()
@@ -608,8 +626,10 @@ final class CallReturnPointWindowHost: CallReturnPointHosting {
     func hide() {
         guard let overlay = window else { return }
         window = nil
-        overlay.isHidden = true
-        overlay.rootViewController = nil
+        Task { @MainActor in
+            overlay.isHidden = true
+            overlay.rootViewController = nil
+        }
     }
 
     func releaseIfHosted(on scene: UIScene) -> Bool {

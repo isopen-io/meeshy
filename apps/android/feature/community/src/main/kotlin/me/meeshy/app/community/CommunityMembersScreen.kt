@@ -207,10 +207,11 @@ fun CommunityMembersScreen(
         )
     }
     confirmRemove?.let { member ->
+        val name = member.user?.let { it.displayName ?: it.username } ?: stringResource(R.string.community_members_unknown_user)
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
-            title = { Text(member.user?.let { it.displayName ?: it.username } ?: stringResource(R.string.community_members_unknown_user)) },
-            text = { Text(stringResource(R.string.community_members_remove)) },
+            title = { Text(stringResource(R.string.community_members_remove_confirm_title, name)) },
+            text = { Text(stringResource(R.string.community_members_remove_confirm_body, name)) },
             confirmButton = {
                 TextButton(onClick = { haptics.warning(); viewModel.remove(member); confirmRemove = null }) {
                     Text(stringResource(R.string.community_members_remove), color = MeeshyTheme.tokens.error)
@@ -246,6 +247,16 @@ private fun SectionHeader(role: MemberRole, count: Int) {
     }
 }
 
+/** Le rôle sous le nom, dans son ton (iOS : icône + libellé colorés). */
+@Composable
+private fun RoleLine(role: MemberRole) {
+    val color = role.tone.color()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(role.icon(), null, tint = color, modifier = Modifier.size(11.dp))
+        Text(role.label(), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+    }
+}
+
 @Composable
 private fun MemberRowView(row: CommunityMemberRow, onRole: (MemberRole) -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val tokens = MeeshyTheme.tokens
@@ -265,7 +276,10 @@ private fun MemberRowView(row: CommunityMemberRow, onRole: (MemberRole) -> Unit,
                 presence = rememberPresence(user?.id, UserPresence.served(user?.isOnline, null)),
                 imageUrl = user?.avatar,
             )
-            Text(name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RoleLine(member.communityRole)
+            }
             if (!row.actions.isEmpty) {
                 Box {
                     IconButton(onClick = { menu = true }) {

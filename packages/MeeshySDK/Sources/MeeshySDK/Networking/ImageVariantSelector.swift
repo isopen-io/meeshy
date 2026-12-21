@@ -67,4 +67,29 @@ public enum ImageVariantSelector {
         // Étape 4 — cible au-dessus de tout → plus grand candidat.
         return candidates[candidates.count - 1].url
     }
+
+    /// **La forme d'une image à montrer quand une copie est peut-être déjà sur l'appareil** (loi de la bulle, #10370 ;
+    /// partagée avec la fiche, #25225). L'ordre : la variante élue pour le réseau si elle est déjà là, sinon la plus
+    /// légère variante DÉJÀ LÀ qui couvre encore la case, sinon l'original s'il est là, sinon la variante élue.
+    /// `isOnDevice` est la question de l'hôte : le SDK n'y répond pas.
+    public static func displayedURL(
+        variants: [MeeshyImageVariant],
+        originalURL: String,
+        originalWidth: Int?,
+        targetWidthPx: Int,
+        isOnDevice: (String) -> Bool
+    ) -> String? {
+        guard !originalURL.isEmpty else { return nil }
+        let networkPick = bestImageURL(variants: variants, originalURL: originalURL,
+                                       originalWidth: originalWidth, targetWidthPx: targetWidthPx)
+        if isOnDevice(networkPick) { return networkPick }
+        let coveringOnDevice = variants
+            .filter { !$0.url.isEmpty && $0.width >= targetWidthPx && $0.url != networkPick }
+            .sorted { ($0.width, $0.url) < ($1.width, $1.url) }
+            .map(\.url)
+            .first(where: isOnDevice)
+        if let coveringOnDevice { return coveringOnDevice }
+        if originalURL != networkPick, isOnDevice(originalURL) { return originalURL }
+        return networkPick
+    }
 }

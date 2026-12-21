@@ -806,16 +806,19 @@ final class GameEpureTests: XCTestCase {
         }
     }
 
-    func test_lockedDoors_sayTheThresholdAndWhereYouAre_inOneLine_theWhyIsInTheSheet() throws {
+    func test_lockedDoors_sayOnlyTheirThreshold_theLevelIsInTheChipBelow_theWhyIsInTheSheet() throws {
         let catalog = try Self.catalog()
-        XCTAssertEqual(catalog["game.missions.locked"]?["fr"], "Le rêve s’ouvre au niveau 5 · tu es au niveau %@.")
-        for key in ["game.missions.locked"] {
+        XCTAssertEqual(catalog["game.missions.locked"]?["fr"], "Le rêve s’ouvre au niveau 5.",
+                       "la pastille du seuil, juste dessous, montre déjà le niveau : la porte du Rêve ne le redit plus (#18179)")
+        for key in ["game.missions.locked", "game2.prestige.locked"] {
             let french = try XCTUnwrap(catalog[key]?["fr"])
             XCTAssertLessThanOrEqual(french.count, 60, key)
+            XCTAssertTrue(specifiers(in: french).isEmpty, "\(key) : la porte dit son seul seuil, sans le niveau du joueur")
             for language in Self.otherLanguages {
                 let value = try XCTUnwrap(catalog[key]?[language], "\(key) [\(language)]")
                 XCTAssertNotEqual(value, french, "\(key) [\(language)] : copié du français")
-                XCTAssertEqual(specifiers(in: value), specifiers(in: french), "\(key) [\(language)] : mêmes marqueurs")
+                XCTAssertTrue(specifiers(in: value).isEmpty, "\(key) [\(language)] : aucun marqueur")
+                XCTAssertFalse(value.contains("·"), "\(key) [\(language)] : une seule phrase")
             }
         }
         XCTAssertFalse((catalog["game.concept.league.why"]?["fr"] ?? "").isEmpty, "le « à quoi ça sert » reste à la fiche")
@@ -838,7 +841,7 @@ final class GameEpureTests: XCTestCase {
         XCTAssertLessThan(what.lowerBound, chips.lowerBound, "ce qu'est la joute se lit avant les pastilles de son seuil")
         let missions = try code("Meeshy/Features/Game/GameMissionsView.swift")
         let dream = try XCTUnwrap(missions.range(of: "GameNote(text: GameCopy.missionsLockedWhat)"), "le rêve fermé ne dit plus ce qu'est le rêve")
-        let door = try XCTUnwrap(missions.range(of: "GameNote(text: GameCopy.missionsLocked("))
+        let door = try XCTUnwrap(missions.range(of: "GameNote(text: GameCopy.missionsLocked)"))
         XCTAssertLessThan(dream.lowerBound, door.lowerBound, "ce qu'est le rêve se lit avant son seuil")
     }
 

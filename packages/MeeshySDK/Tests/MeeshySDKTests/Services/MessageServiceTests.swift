@@ -329,6 +329,26 @@ final class MessageServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "PUT")
     }
 
+    func test_edit_withoutLanguage_sendsNoLanguageKey() async throws {
+        mock.stub("/messages/\(msgId)", result: APIResponse(success: true, data: makeMessage(id: msgId), error: nil))
+
+        _ = try await service.edit(messageId: msgId, content: "Updated text")
+
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["content"] as? String, "Updated text")
+        XCTAssertNil(mock.lastRequest?.bodyJSON?["originalLanguage"])
+    }
+
+    /// #24359 (H2) — la langue se change EN MODIFIANT le message.
+    func test_edit_withLanguage_sendsItBesideTheContent() async throws {
+        mock.stub("/messages/\(msgId)", result: APIResponse(success: true, data: makeMessage(id: msgId), error: nil))
+
+        _ = try await service.edit(messageId: msgId, content: "Hola a todos", originalLanguage: "es")
+
+        XCTAssertEqual(mock.lastRequest?.method, "PUT")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["content"] as? String, "Hola a todos")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["originalLanguage"] as? String, "es")
+    }
+
     // MARK: - delete
 
     func testDeleteCallsCorrectEndpoint() async throws {

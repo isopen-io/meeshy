@@ -42,7 +42,7 @@ type BunRuntime = {
 const Bun = (globalThis as unknown as { readonly Bun: BunRuntime }).Bun;
 
 let bundled: Promise<string> | null = null;
-const pageScript = (): Promise<string> =>
+export const pageScript = (): Promise<string> =>
   (bundled ??= Bun.build({ entrypoints: [new URL('./page-entry.ts', import.meta.url).pathname], target: 'browser', format: 'iife', minify: true }).then((result) => {
     const [output] = result.outputs;
     if (!result.success || output === undefined) throw new Error(`bundle de l'export Lottie : ${result.logs.join('\n')}`);

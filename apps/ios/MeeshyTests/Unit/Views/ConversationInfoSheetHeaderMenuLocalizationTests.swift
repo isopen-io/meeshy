@@ -23,7 +23,17 @@ final class ConversationInfoSheetHeaderMenuLocalizationTests: XCTestCase {
 
     /// Les trois libellés du menu contextuel d'avatar de l'en-tête, dans
     /// l'ordre où l'en-tête les empile (profil, conversation, message direct).
-    private static let menuKeys = ["Voir le profil", "Conversation", "Envoyer un message"]
+    private static let menuKeys = ["bubble.avatar.viewProfile", "Conversation", "Envoyer un message"]
+
+    /// Depuis #24911, « Voir le profil » passe par la clé identifiante que toutes les
+    /// portes de profil d'avatar partagent (`bubble.avatar.viewProfile`, défaut français
+    /// déclaré) ; les deux autres restent des clés-phrases. Chaque forme est un appel au
+    /// catalogue — c'est ce que la garde exige, pas une écriture particulière.
+    private static let menuCalls = [
+        "label: String(localized: \"bubble.avatar.viewProfile\", defaultValue: \"Voir le profil\", bundle: .main)",
+        "AvatarContextMenuItem(label: String(localized: \"Conversation\", bundle: .main)",
+        "AvatarContextMenuItem(label: String(localized: \"Envoyer un message\", bundle: .main)",
+    ]
 
     /// Les six langues non-source livrées par l'app. `fr` est la langue SOURCE
     /// du catalogue : elle n'a pas d'entrée `localizations`, la clé EST sa
@@ -53,10 +63,10 @@ final class ConversationInfoSheetHeaderMenuLocalizationTests: XCTestCase {
 
     func test_avatarContextMenu_labels_areLocalizedCalls() throws {
         let header = try headerCode()
-        for key in Self.menuKeys {
+        for call in Self.menuCalls {
             XCTAssertTrue(
-                header.contains("AvatarContextMenuItem(label: String(localized: \"\(key)\", bundle: .main)"),
-                "Le libellé « \(key) » du menu contextuel d'avatar doit passer par " +
+                header.contains(call),
+                "Le libellé « \(call) » du menu contextuel d'avatar doit passer par " +
                 "`String(localized:bundle: .main)` : `AvatarContextMenuItem.label` est rendu tel " +
                 "quel, un littéral y sort en français quelle que soit la langue de l'interface."
             )

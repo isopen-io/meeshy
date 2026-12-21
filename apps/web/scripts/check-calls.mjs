@@ -171,6 +171,7 @@ try {
           nom: (el.querySelector('[data-call-name]')?.textContent ?? '').trim(),
           horsDuLien: el.querySelector('[data-call-row] [data-call-back], [data-call-back] [data-call-row]') === null,
           video: el.querySelector('[data-call-video]') !== null,
+          groupe: el.getAttribute('data-call') === 'call-annonces-groupe',
         })),
       );
       const byDirection = (d) => directions.filter((row) => row.direction === d);
@@ -181,8 +182,12 @@ try {
       const glyphs = new Set(['missed', 'incoming', 'outgoing'].map((d) => byDirection(d)[0]?.glyphe ?? ''));
       check(glyphs.size === 3 && !glyphs.has(''), `${label} : les trois directions ont trois glyphes distincts`);
       check(
-        directions.every((r) => r.boutons === 1 && r.horsDuLien && r.rappel === (r.video ? 'video' : 'audio') && r.rappelNomme === `Rappeler ${r.nom}`),
-        `${label} : chaque ligne porte UN bouton « Rappeler <nom> », du type de l'appel d'origine, hors du lien — ${JSON.stringify(directions.map(({ ligne, boutons, rappel, rappelNomme, horsDuLien }) => ({ ligne, boutons, rappel, rappelNomme, horsDuLien })))}`,
+        directions.filter((r) => !r.groupe).every((r) => r.boutons === 1 && r.horsDuLien && r.rappel === (r.video ? 'video' : 'audio') && r.rappelNomme === `Rappeler ${r.nom}`),
+        `${label} : chaque ligne directe porte UN bouton « Rappeler <nom> », du type de l'appel d'origine, hors du lien — ${JSON.stringify(directions.map(({ ligne, boutons, rappel, rappelNomme, horsDuLien }) => ({ ligne, boutons, rappel, rappelNomme, horsDuLien })))}`,
+      );
+      check(
+        directions.filter((r) => r.groupe).length > 0 && directions.filter((r) => r.groupe).every((r) => r.boutons === 0),
+        `${label} : une ligne de groupe n'a pas de rappel (CallsTab d'iOS : seulement avec un pair)`,
       );
       const videos = await page.$$eval('[data-call-video]', (els) => els.map((el) => el.closest('[data-call]')?.getAttribute('data-call')));
       check(JSON.stringify(videos) === JSON.stringify(['call-kwame-video', 'call-fatou-manque']), `${label} : les appels vidéo portent leur glyphe (${JSON.stringify(videos)})`);
@@ -261,6 +266,8 @@ try {
         ['call-kwame-video', 'Kwame Mensah'],
       ]) {
         await page.click(`[data-call="${ligne}"] [data-call-back]`);
+        const origin = await page.getAttribute(`[data-call="${ligne}"] [data-call-back]`, 'data-call-back');
+        await page.click(`[data-call="${ligne}"] [data-call-dial="${origin}"]`);
         const opened = await page.waitForSelector('[data-call-screen]', { timeout: 5000 }).then(() => true, () => false);
         const screen = opened
           ? await page.$eval('[data-call-screen]', (el) => ({

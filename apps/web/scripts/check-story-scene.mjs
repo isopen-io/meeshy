@@ -23,6 +23,10 @@
  *     `currentTime` AVANCE. L'appui long met en pause la piste ET la barre
  *     (deux lectures égales) et passe la scène en plein bord ; un tap latéral
  *     reprend sans naviguer, et le temps avance de nouveau.
+ *  3 bis. LA SESSION PLEIN ÉCRAN (#21966) — glisser vers le haut masque le
+ *     chrome et fait boucler la story, la scène 9:16 AJUSTÉE au viewport ;
+ *     un appui long y fige sans révéler le chrome ni recarder la scène, un
+ *     second relance la boucle ; glisser vers le bas en sort, lecteur ouvert.
  *  4. `/story/st-scene-image-text` (verdict `imageOnly`, texte DANS l'image) —
  *     le moteur reste monté, rogné au rectangle de l'image : le texte se LIT
  *     (rang 2, `lang`). Épinglée à 3 s : à 2 s la barre dépasse 55 % — la loi
@@ -47,7 +51,7 @@
  *  8. Aucune erreur de page ; clair et sombre rendent les MÊMES mesures (le
  *     lecteur force son canevas sombre, `story.tsx`).
  *  9. LE RAIL AUTEUR COMPLET (#7116) — sur MA story (`/story/st-mienne`,
- *     session semée) : le rail porte EXACTEMENT Envoyer, Vues, Imager,
+ *     session semée) : le rail porte EXACTEMENT Marque-page, Envoyer, Vues, Imager,
  *     Enregistrer, Commentaires, Traductions, dans cet ordre, sans rien de ce qu'un lecteur ferait à la
  *     story d'autrui ; « Vues » ouvre la feuille (en-tête « 8 vues », trois
  *     lecteurs, story EN PAUSE, rail hors d'atteinte), Échap ferme LA FEUILLE
@@ -66,6 +70,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -145,13 +150,15 @@ const twoFrames = (page) =>
       }),
   );
 
-const readBox = (page, selector) =>
-  page.evaluate((sel) => {
+const readBox = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   }, selector);
+};
 
 const round = (v) => Math.round(v * 100) / 100;
 
@@ -379,6 +386,90 @@ async function runScheme(colorScheme) {
       `${tag} st-scene : chrome RENDU, la croix doit redevenir ATTEIGNABLE — un \`inert\` permanent passerait la moitié précédente (D-90) — ${JSON.stringify(shownChrome)}`,
     );
 
+    /* ── 3 bis. LA SESSION PLEIN ÉCRAN (#21966) ─────────────────────────
+     * Directive porteur du 2026-12-05 (`docs/product/meeshy-reader-modele.md`
+     * § « Les deux gestes du lecteur de stories ») : glisser vers le haut
+     * masque le chrome et fait BOUCLER la story ; la scène 9:16 y est
+     * AJUSTÉE au viewport, entière ; un appui long y fige SANS révéler le
+     * chrome ni recarder la scène ; glisser vers le bas en sort, lecteur
+     * ouvert. Mesuré sur l'EFFET : la boîte peinte, et la croix atteignable.
+     */
+    const glisser = async (deY, aY) => {
+      await page.mouse.move(centre.x, deY);
+      await page.mouse.down();
+      for (let pas = 1; pas <= 6; pas += 1) await page.mouse.move(centre.x, deY + ((aY - deY) * pas) / 6);
+      await page.mouse.up();
+      await twoFrames(page);
+    };
+    const session = async () => ({
+      ...(await page.evaluate(() => {
+        const scene = document.querySelector('[data-story-scene]');
+        return {
+          scene: scene?.getAttribute('data-story-scene') ?? null,
+          pleinEcran: scene?.getAttribute('data-story-fullscreen') ?? null,
+          hold: scene?.getAttribute('data-story-hold') ?? null,
+        };
+      })),
+      boite: await readBox(page, '[data-story-scene-box]'),
+      croix: (await reachableCloseButton()).reachable,
+    });
+    const ajustee = (boite) =>
+      boite !== null &&
+      Math.abs(boite.width / boite.height - 9 / 16) <= 0.01 &&
+      boite.x >= -1 &&
+      boite.y >= -1 &&
+      boite.x + boite.width <= viewport.width + 1 &&
+      boite.y + boite.height <= viewport.height + 1 &&
+      (Math.abs(boite.width - viewport.width) <= 1 || Math.abs(boite.height - viewport.height) <= 1);
+
+    const cardee = await session();
+    check(
+      cardee.pleinEcran === null && cardee.hold === null && cardee.croix === true && cardee.boite !== null && cardee.boite.width < viewport.width - 1,
+      `${tag} st-scene : avant le plein écran, la scène doit être cardée et le chrome rendu — ${JSON.stringify(cardee)}`,
+    );
+    await glisser(viewport.height * 0.7, viewport.height * 0.7 - 240);
+    await page.waitForTimeout(450);
+    const immersive = await session();
+    check(
+      immersive.scene === 'st-scene' && immersive.pleinEcran === 'true' && immersive.hold === 'loop' && immersive.croix === false,
+      `${tag} st-scene : glisser vers le haut doit ouvrir le plein écran, chrome masqué, story en boucle — ${JSON.stringify(immersive)}`,
+    );
+    check(ajustee(immersive.boite), `${tag} st-scene : en plein écran, la scène 9:16 doit être AJUSTÉE au viewport, entière — ${JSON.stringify(immersive.boite)}`);
+
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    const figee = await session();
+    await page.mouse.up();
+    check(
+      figee.pleinEcran === 'true' && figee.hold === 'pause' && figee.croix === false,
+      `${tag} st-scene : un appui long en plein écran doit FIGER sans révéler le chrome — ${JSON.stringify(figee)}`,
+    );
+    check(
+      ajustee(figee.boite) && immersive.boite !== null && figee.boite !== null && Math.abs(figee.boite.width - immersive.boite.width) <= 1,
+      `${tag} st-scene : un appui long en plein écran ne doit pas recarder la scène — ${JSON.stringify(figee.boite)} contre ${JSON.stringify(immersive.boite)}`,
+    );
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    const relancee = await session();
+    check(
+      relancee.pleinEcran === 'true' && relancee.hold === 'loop' && relancee.croix === false,
+      `${tag} st-scene : un second appui long doit relancer la boucle, chrome toujours masqué — ${JSON.stringify(relancee)}`,
+    );
+
+    await glisser(viewport.height * 0.25, viewport.height * 0.25 + 240);
+    await page.waitForTimeout(450);
+    const sortie = await session();
+    check(
+      sortie.scene === 'st-scene' && sortie.pleinEcran === null && sortie.hold === null && sortie.croix === true,
+      `${tag} st-scene : glisser vers le bas doit sortir du plein écran, lecteur ouvert et chrome rendu — ${JSON.stringify(sortie)}`,
+    );
+    check(
+      sortie.boite !== null && cardee.boite !== null && Math.abs(sortie.boite.width - cardee.boite.width) <= 1,
+      `${tag} st-scene : sortie du plein écran, la scène doit retrouver sa carte — ${JSON.stringify(sortie.boite)} contre ${JSON.stringify(cardee.boite)}`,
+    );
+
     /* ── 4. l'image seule AVEC un texte dedans : le texte se lit ────────── */
     await page.goto(`${BASE}/story/st-scene-image-text`, { waitUntil: 'load' });
     await page.waitForSelector('[data-story-scene-box][data-story-ready] [data-scene-text]', { timeout: 8000 }).catch(() => {});
@@ -484,6 +575,7 @@ async function runScheme(colorScheme) {
     check(typed === 'a b c', `${tag} st-amie-2 : « a b c » tapé dans le composeur doit rester « a b c » — obtenu ${JSON.stringify(typed)}`);
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(350);
+    await auRepos(page);
     const afterArrow = await page.evaluate(() => ({
       sheet: document.querySelector('[data-story-comments-sheet]') !== null,
       text: document.querySelector('[data-comment-field]')?.value ?? null,
@@ -673,9 +765,7 @@ async function runScheme(colorScheme) {
     if (declencheurPresent) {
     await page.click(plus);
     await page.waitForSelector('[data-comment-menu]', { timeout: 3000 }).catch(() => undefined);
-    await page
-      .waitForFunction(() => document.querySelector('[data-comment-menu]')?.getAnimations().length === 0, null, { timeout: 3000 })
-      .catch(() => undefined);
+    await auRepos(page);
     const menu = await page.evaluate((selecteur) => {
       const panneau = document.querySelector('[data-comment-menu]');
       const declencheur = document.querySelector(selecteur)?.getBoundingClientRect();
@@ -862,13 +952,15 @@ async function runAuthorRail(colorScheme) {
      bouton « Traductions » rejoint le rail RÉDUIT, sans gate `isOwnStory`
      (« le Prisme est un outil de lecture, pas une permission »). Un gate qui
      ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
-     jour, jamais l'inverse. */
+     jour, jamais l'inverse. #22636 : le MARQUE-PAGE est offert à tout lecteur,
+     l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['forward', 'views', 'imager', 'save', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'save', 'comments', 'translations']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
+  await auRepos(page);
   const cibles = await page.$$eval('[data-story-action-rail] [data-story-action]', (els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();

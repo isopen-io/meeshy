@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "androidName": "kernel_attempt_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kernel_attempt_succeeded",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kernel_journal_loading",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

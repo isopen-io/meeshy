@@ -19,7 +19,7 @@
 [data-call-pip],
 [data-call-deck-content='rows'],
 [data-call-signal] {
-  animation: call-pill-text-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  animation: call-pill-text-in 220ms var(--motion-rise) backwards;
 }
 
 @keyframes call-pill-text-in {
@@ -66,7 +66,7 @@
    feuille par sa seule transformation ; elle repart pendant `data-leaving`, touchable
    jusqu'au bout (loi 17.11). */
 [data-call-sheet-panel] {
-  animation: call-sheet-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  animation: call-sheet-in 240ms var(--motion-rise) backwards;
 }
 
 [data-call-sheet-scrim] {
@@ -115,7 +115,7 @@
   [data-call-signal],
   [data-call-sheet-panel],
   [data-call-sheet-scrim] {
-    --reduced-fade: 150ms;
+    --reduced-fade: 160ms;
   }
 
   @keyframes call-sheet-in {
@@ -160,7 +160,7 @@
 [data-call-pill-rest] {
   transition:
     opacity 0.3s ease,
-    translate 0.3s cubic-bezier(0.2, 0.9, 0.3, 1),
+    translate 0.3s var(--motion-rise),
     visibility 0s;
 }
 
@@ -170,7 +170,7 @@
   visibility: hidden;
   transition:
     opacity 0.3s ease,
-    translate 0.3s cubic-bezier(0.2, 0.9, 0.3, 1),
+    translate 0.3s var(--motion-rise),
     visibility 0s linear 0.3s;
 }
 
@@ -192,11 +192,11 @@
    au-dessus du verre resserré, ne prend plus le doigt : seuls les sous-titres le prennent. */
 [data-call-pill-skin] {
   transform-origin: 50% 100%;
-  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: transform 0.3s var(--motion-rise);
 }
 
 [data-call-pill-text='captions'] {
-  transition: translate 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: translate 0.3s var(--motion-rise);
 }
 
 [data-call-pill-text='captions'] > hr {
@@ -229,7 +229,7 @@
   translate: 0 var(--stow-shift, 0px);
   transition:
     opacity 0.3s ease,
-    translate 0.3s cubic-bezier(0.2, 0.9, 0.3, 1),
+    translate 0.3s var(--motion-rise),
     visibility 0s linear 0.3s;
 }
 
@@ -255,12 +255,12 @@
 /* Ma vignette se range par une échelle ancrée à son coin (G1.11, `selfTileRestingFactor`) :
    la transformation seule, jamais sa largeur ni sa hauteur. */
 [data-call-corner-frame] {
-  transition: scale 0.3s ease-out;
+  transition: scale var(--motion-morph-duration) var(--motion-morph);
 }
 
 /* Sa plaque « Vous » (#17982) se contre-met à l'échelle au même tempo : elle garde sa taille de petite vignette. */
 [data-call-corner-frame] [data-call-tile-plate] {
-  transition: scale 0.3s ease-out;
+  transition: scale var(--motion-morph-duration) var(--motion-morph);
 }
 
 @media (prefers-reduced-motion: reduce) {

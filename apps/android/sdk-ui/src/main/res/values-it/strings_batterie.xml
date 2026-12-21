@@ -20,11 +20,11 @@
     <string name="battery_measured_ago">%1$d min fa</string>
     <string name="battery_measured_now">Adesso</string>
     <string name="battery_off">Telefono probabilmente spento</string>
-    <string name="battery_pull">Chiedi una lettura</string>
+    <string name="battery_pull">Carica della batteria</string>
     <string name="battery_pull_sent">Lettura richiesta</string>
     <string name="battery_pull_episode_only">Richiesta. Il livello appare solo quando diventa basso.</string>
     <string name="battery_pull_too_soon">Già richiesta. Riprova tra qualche minuto.</string>
-    <string name="battery_pull_forbidden">Solo un Sangue può chiedere una lettura.</string>
+    <string name="battery_pull_forbidden">Solo un Sangue può chiederlo.</string>
     <string name="battery_pull_unavailable">Richiesta non disponibile al momento.</string>
     <string name="battery_a11y">Batteria di %1$s: %2$d %%</string>
     <string name="battery_a11y_charging">Batteria di %1$s: %2$d %%, in carica</string>
@@ -43,4 +43,13 @@
     <string name="battery_receive_pill">Solo nell\'app</string>
     <string name="battery_receive_none">Niente</string>
     <string name="battery_unavailable">Impostazioni batteria non disponibili.</string>
+    <string name="battery_ask">Hai la carica?</string>
+    <string name="battery_ask_sent">Chiesto. La risposta arriverà qui.</string>
+    <string name="battery_ask_forbidden">Solo un Sangue può chiedere.</string>
+    <string name="battery_ask_question">%1$s chiede se hai la carica</string>
+    <string name="battery_ask_yes">Sì</string>
+    <string name="battery_ask_no">No</string>
+    <string name="battery_ask_answered_yes">%1$s ha la carica</string>
+    <string name="battery_ask_answered_no">%1$s non ha la carica</string>
+    <string name="battery_ask_close">Chiudi</string>
 </resources>

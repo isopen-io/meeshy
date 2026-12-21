@@ -1,0 +1,34 @@
+/*
+ * LE TOUCHER ÉLASTIQUE D'UNE CARTE DE CONTENU (#22421) — 0,96 sous le doigt en
+ * 120 ms, puis le ressort `--motion-morph` au relâché, qui dépasse légèrement.
+ * `scale`, pas `transform` : la carte reste libre de son `transform`.
+ *
+ * Deux formes, une classe : un lien qui EST la carte (`a.content-press`, la
+ * publication citée du fil), et une carte dont le lien est étiré sur la face
+ * (`.content-press-source`, la carte en conversation) : seul ce lien la
+ * resserre, jamais un compteur ni l'auteur. Les deux règles restent séparées :
+ * un moteur sans `:has()` garde la première et le voile de la seconde.
+ *
+ * Sous mouvement réduit, aucune échelle : le voile de la face, ou l'opacité.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .content-press {
+    transition: scale var(--motion-morph-duration) var(--motion-morph);
+  }
+
+  a.content-press:active {
+    scale: 0.96;
+    transition: scale 120ms ease-out;
+  }
+
+  .content-press:has(.content-press-source:active) {
+    scale: 0.96;
+    transition: scale 120ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.content-press:active {
+    opacity: 0.8;
+  }
+}

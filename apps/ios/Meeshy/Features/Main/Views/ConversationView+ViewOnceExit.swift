@@ -118,7 +118,7 @@ extension ConversationView {
     /// Présenté ICI parce que la rangée vit dans une cellule de collection —
     /// mêmes primitives que la bulle, sous le bouclier de son message.
     func focalPlaceFullscreen(_ item: FocalFullscreenPlace) -> some View {
-        LocationFullscreenView(
+        LocationPlaceMapScreen(
             latitude: item.place.latitude,
             longitude: item.place.longitude,
             placeName: item.place.name,

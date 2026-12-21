@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isMsRangeStrictlyOrdered } from '@meeshy/shared/utils/time-range';
 import { OBJECT_ID_REGEX } from '@meeshy/shared/utils/object-id';
+import { CommonSchemas } from '@meeshy/shared/utils/validation';
 import { MAX_CONTENT_BYTES } from './content-limits.js';
 
 const mongoId = z
@@ -129,6 +130,11 @@ export const UpdateMessageBodySchema = z.object({
     .trim()
     .max(MAX_CONTENT_BYTES)
     .optional(),
+
+  // #24359 (H2) — la langue se change EN MODIFIANT le message : passé dix mots,
+  // la pastille quitte la barre et l'édition reste le seul chemin. OPTIONNELLE,
+  // et sans défaut : l'omettre veut dire « je n'affirme rien sur la langue ».
+  originalLanguage: CommonSchemas.language.optional(),
 
   isEdited: z
     .boolean()

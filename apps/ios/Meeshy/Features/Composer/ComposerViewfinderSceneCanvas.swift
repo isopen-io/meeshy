@@ -211,7 +211,6 @@ enum ComposerViewfinderOverlay {
         if let fond = host.viewModel.currentSlide.effects.resolvedBackgroundMedia?.id, fond != fondAvant {
             host.viewModel.toggleBackground(id: fond)
         }
-        HapticFeedback.light()
     }
 }
 

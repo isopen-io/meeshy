@@ -71,7 +71,6 @@ extension CallView {
             isOffered: offersLiveFrame,
             toggle: { id in
                 let next = CallLiveFrameRule.toggledHold(current: liveFrame.frameId, tapped: id)
-                HapticFeedback.light()
                 Task { await liveFrame.apply(next) }
             }
         )

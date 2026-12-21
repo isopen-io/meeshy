@@ -637,7 +637,6 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
                 }
             }
         }
-        HapticFeedback.light()
     }
 
     /// Le flou de la couverture, hors de la file de la session ; il ne se pose

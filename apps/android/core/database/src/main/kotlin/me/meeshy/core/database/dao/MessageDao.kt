@@ -104,6 +104,10 @@ public interface MessageDao {
     @Query("SELECT * FROM messages WHERE id IN (:ids)")
     public suspend fun findAll(ids: List<String>): List<MessageEntity>
 
+    /** Combien de ces messages (par l'une de leurs deux clés) ont une ligne ; réémis quand la table bouge (#14618). */
+    @Query("SELECT COUNT(*) FROM messages WHERE id IN (:messageIds) OR serverId IN (:messageIds)")
+    public fun observeKnownCount(messageIds: List<String>): Flow<Int>
+
     /** Third level of the id lookup: a row whose primary key is still the local id but whose server id is known. */
     @Query("SELECT * FROM messages WHERE serverId = :serverId LIMIT 1")
     public suspend fun findByServerId(serverId: String): MessageEntity?
@@ -145,8 +149,9 @@ public interface MessageDao {
 
     /**
      * #18915 — prunes the server rows a recent-window page no longer serves, inside the span the caller HELD
-     * before its request only: [fromMillis] (the page's oldest row, [Long.MIN_VALUE] under an empty page) through
-     * [throughMillis] (the newest server row held before the request), both included. Older paginated history
+     * before its request only: [fromMillis] (the page's oldest row) through [throughMillis] (the newest server
+     * row held before the request), both included. An empty page prunes nothing (#22313: the reader's history
+     * floor withholds live messages, and no longer served is not deleted). Older paginated history
      * lies outside the page; a row newer than what was held arrived while the page was in flight (socket, send
      * acknowledgement) — neither can be declared deleted by its absence. Optimistic local rows (`sendState`
      * non-null) are never pruned: the server does not know them yet.

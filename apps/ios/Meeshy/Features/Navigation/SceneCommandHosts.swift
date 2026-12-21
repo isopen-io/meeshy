@@ -59,7 +59,14 @@ struct NewConversationSheetHost: ViewModifier {
                     .environment(\.zoomTransitionNamespace, zoomNamespace)
             }
             .modifier(PublishesSceneAction(keyPath: \.meeshyNewConversation, perform: { isPresented = true }))
+            .onReceive(NotificationCenter.default.publisher(for: .meeshyOpenNewConversation)) { _ in isPresented = true }
     }
+}
+
+extension Notification.Name {
+    /// « Créer une conversation » d'un écran qui n'est pas la liste — ma fiche de la carte (#24113) : la racine ouvre
+    /// la même feuille que le « + » de l'en-tête et ⌘N.
+    static let meeshyOpenNewConversation = Notification.Name("meeshy.openNewConversation")
 }
 
 struct GlobalSearchCoverHost: ViewModifier {

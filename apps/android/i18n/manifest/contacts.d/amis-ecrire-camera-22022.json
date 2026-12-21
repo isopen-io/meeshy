@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        { "androidName": "contacts_friends_photo_a11y", "status": "android-only" },
+        { "androidName": "contacts_friends_attach_action", "status": "android-only" }
+      ]
+    }
+  }
+}

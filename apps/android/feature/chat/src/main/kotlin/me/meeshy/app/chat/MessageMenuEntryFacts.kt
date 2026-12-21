@@ -7,11 +7,16 @@ import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.DeliveryStatus
 
-/** What [MessageMenuEntries] reads of a bubble: the reader's facts, never a rule. */
+/**
+ * What [MessageMenuEntries] reads of a bubble: the reader's facts, never a rule. [offersKernel] is the Kernel being
+ * there to keep (#24445); the bubble adds that its only piece has an address in clear ([onlyKernelKeepRequest], which asks
+ * `PieceClearAddress`, the one rule the piece preview asks too).
+ */
 internal fun BubbleContent.menuEntryFacts(
     hasThread: Boolean,
     conversationIsEndToEnd: Boolean,
     nowMillis: Long,
+    offersKernel: Boolean = false,
 ): MessageMenuEntries.Facts {
     val source = originalText ?: text
     return MessageMenuEntries.Facts(
@@ -29,6 +34,7 @@ internal fun BubbleContent.menuEntryFacts(
         hasThread = hasThread,
         pieces = menuPieces,
         exits = exitOffer,
+        offersKernel = offersKernel && onlyKernelKeepRequest(conversationIsEndToEnd) != null,
     )
 }
 
@@ -50,7 +56,7 @@ private fun BubbleContent.contentKindSubject(source: String): MessageContentKind
     isViewOnce = isViewOnce,
     isBlurred = isBlurred,
     expiresAt = expiresAtIso,
-    metadata = MessageContentKind.Metadata(carriesLocation = locations.isNotEmpty()),
+    metadata = MessageContentKind.Metadata(carriesLocation = locations.isNotEmpty(), carriesPoll = isPoll),
     attachments = images.map { MessageContentKind.Piece(mimeType = "image/*") } +
         files.map { MessageContentKind.Piece(mimeType = if (it.isVideo) "video/*" else null, fileName = it.name) } +
         audios.map { MessageContentKind.Piece(mimeType = "audio/*") },

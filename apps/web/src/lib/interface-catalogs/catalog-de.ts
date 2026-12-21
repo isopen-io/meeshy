@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import deComposerAttach from './catalog-de-composer-attach';
+import deComposerLine from './catalog-de-composer-line';
 import deIdentity from './catalog-de-identity';
 import deMediaHub from './catalog-de-media-hub';
 import deMediaViewer from './catalog-de-media-viewer';
@@ -32,6 +33,7 @@ import deShellLabels from './catalog-de-shell-labels';
 import deStudioChrome from './catalog-de-studio-chrome';
 import deEphemeral from './catalog-de-ephemeral';
 import deWriteRestriction from './catalog-de-write-restriction';
+import deDailyLimit from './catalog-de-daily-limit';
 import deConversationCard from './catalog-de-conversation-card';
 import deContentCard from './catalog-de-content-card';
 import deContentOrigin from './catalog-de-content-origin';
@@ -616,7 +618,6 @@ const de = {
   'discover.connection.blocked': 'Blockiert',
   'discover.connection.acceptLabel': 'Anfrage von {name} annehmen',
   'discover.connection.rejectLabel': 'Anfrage von {name} ablehnen',
-  'discover.requests.cancel': 'Zurückziehen',
   'discover.blocked.unblock': 'Entsperren',
   'discover.blocked.unblockLabel': '{name} entsperren',
   'discover.blocked.confirm.title': 'Entsperren?',
@@ -885,6 +886,9 @@ const de = {
   'story.action.views': 'Aufrufe',
   'story.action.share': 'Senden',
   'story.action.save': 'Speichern',
+  'story.action.bookmark': 'Lesezeichen',
+  'story.viewer.fullscreen.enter': 'Vollbild',
+  'story.viewer.fullscreen.exit': 'Vollbild beenden',
   'story.action.comments': 'Kommentare',
   'story.action.translations': 'Übersetzungen',
   'story.language.bar': 'Verfügbare Sprachen',
@@ -981,9 +985,8 @@ const de = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...deComposerAttach,
-  'composer.viewOnce.activate': 'Einmalansicht aktivieren',
+  ...deComposerLine,
   'composer.viewOnce.active': 'Einmalansicht aktiv',
-  'composer.viewOnce.label': 'Einmalansicht',
   'conversation.composer.fold': 'Nachrichtenleiste einklappen',
   'conversation.composer.unfold': 'Nachrichtenleiste anzeigen',
   'composer.protection.ephemeral.state': 'Ephemerer Modus aktiv',
@@ -1005,6 +1008,11 @@ const de = {
   'send.failure.offline': 'Netzwerk nicht verfügbar',
   'send.failure.timeout': 'der Server hat nicht geantwortet',
   'send.failure.uploadPartial': 'ein Anhang konnte nicht hochgeladen werden',
+  'send.failure.cancelled': 'Senden abgebrochen',
+  'transfer.upload.cancel': 'Senden abbrechen',
+  'transfer.download.label': 'Wird gespeichert',
+  'transfer.download.cancel': 'Speichern abbrechen',
+  'media.viewer.save_cancelled': 'Speichern abgebrochen',
   'send.failure.newcomerSlowMode': 'Willkommen! Neue Konten können alle 30 s eine Nachricht senden — versuche es in {seconds} s erneut',
   'send.failure.newcomerSlowMode.soon': 'Willkommen! Neue Konten können alle 30 s eine Nachricht senden — versuche es gleich erneut',
   'send.failure.sessionExpired': 'Sitzung abgelaufen — melde dich erneut an',
@@ -1071,6 +1079,7 @@ const de = {
   ...deStudioChrome,
   ...deEphemeral,
   ...deWriteRestriction,
+  ...deDailyLimit,
   ...deGallery,
   ...deMessageCard,
   ...deConversationCard,

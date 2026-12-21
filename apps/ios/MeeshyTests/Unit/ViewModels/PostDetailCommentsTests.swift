@@ -697,11 +697,12 @@ final class PostDetailCommentsTests: PostDetailViewModelTestCase {
 
     // MARK: - Réactions de commentaire : agrégat absolu (anti double-compte)
 
-    /// L'événement cœur porte l'agrégat ABSOLU : la réconciliation pose
-    /// `likes = count` et PURGE le delta optimiste. L'ancien ±1 laissait le
+    /// L'événement cœur porte l'agrégat ABSOLU : une fois mon geste livré (plus en
+    /// vol), la réconciliation pose `likes = count` et PURGE le delta optimiste,
+    /// avec ou sans session (#20410 ne garde que le delta d'un geste EN VOL). L'ancien ±1 laissait le
     /// delta de sa propre réaction empilé pour toute la session → dès que la
     /// base était rafraîchie, `likes + delta` comptait DOUBLE.
-    func test_commentReactionAdded_appliesAbsoluteCountAndPurgesDelta() async {
+    func test_commentReactionAdded_appliesAbsoluteCountAndPurgesDelta() async throws {
         let socket = MockSocialSocket()
         let mock = MockPostService()
         mock.getPostResult = .success(Self.makeAPIPost(id: "p1"))
@@ -710,7 +711,8 @@ final class PostDetailCommentsTests: PostDetailViewModelTestCase {
         sut.subscribeToSocket("p1")
         sut.comments = [FeedComment(id: "c1", author: "alice", authorId: "a1", content: "Top", likes: 2)]
         sut.commentHearts.markLiked(["c1"])
-        _ = sut.commentHearts.begin("c1")
+        let wasLiked = try XCTUnwrap(sut.commentHearts.begin("c1"))
+        sut.commentHearts.settle("c1", wasLiked: wasLiked, delivered: true)
 
         let event: SocketCommentReactionUpdateEvent = JSONStub.decode("""
         {"commentId":"c1","postId":"p1","userId":"me","emoji":"\u{2764}\u{FE0F}","action":"added","aggregation":{"emoji":"\u{2764}\u{FE0F}","count":3,"userIds":["me","u2","u3"],"hasCurrentUser":true}}
@@ -720,22 +722,23 @@ final class PostDetailCommentsTests: PostDetailViewModelTestCase {
         try? await Task.sleep(nanoseconds: 50_000_000)
 
         XCTAssertEqual(sut.comments.first?.likes, 3, "le count absolu de l'agrégat fait autorité")
-        XCTAssertNil(sut.commentHearts.likeDelta["c1"], "le delta optimiste est purgé — likes + delta ne compte plus double")
+        XCTAssertFalse(sut.commentHearts.delta.keys.contains { $0.commentId == "c1" }, "le delta optimiste est purgé — likes + delta ne compte plus double")
     }
 
-    func test_commentReactionAggregate_updatesReplyRowInsideRepliesMap() async {
+    func test_commentReactionAggregate_updatesReplyRowInsideRepliesMap() async throws {
         let (sut, mock) = makeSUT()
         mock.getPostResult = .success(Self.makeAPIPost(id: "p1"))
         await sut.loadPost("p1")
         sut.comments = [FeedComment(id: "c1", author: "alice", authorId: "a1", content: "Top", replies: 1)]
         sut.repliesMap = ["c1": [FeedComment(id: "r1", author: "bob", authorId: "a2", content: "Reply", likes: 0, parentId: "c1")]]
         sut.commentHearts.markLiked(["r1"])
-        _ = sut.commentHearts.begin("r1")
+        let wasLiked = try XCTUnwrap(sut.commentHearts.begin("r1"))
+        sut.commentHearts.settle("r1", wasLiked: wasLiked, delivered: true)
 
         sut.applyCommentReactionAggregate(commentId: "r1", count: 5, wireAction: "add", actorUserId: "u9")
 
         XCTAssertEqual(sut.repliesMap["c1"]?.first?.likes, 5)
-        XCTAssertNil(sut.commentHearts.likeDelta["r1"])
+        XCTAssertFalse(sut.commentHearts.delta.keys.contains { $0.commentId == "r1" })
     }
 
     /// L'agrégat d'un TIERS ne connaît pas un like local encore en vol : il ne

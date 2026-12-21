@@ -9,6 +9,7 @@ import { callNoticeStore, callReactionStore } from '@/lib/calls/call-control-sta
 import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 
 import { CallModerationMenu } from './call-moderation-menu';
 import { CallButton } from './call-glass-button';
@@ -173,6 +174,16 @@ describe('« Ajouter » et « Réagir » dans les actions de l’appel', () => {
     const html = renderToStaticMarkup(<CallScreen call={call({ phase: { kind: 'incoming' }, direction: 'incoming', isGroup: true, callerName: 'Nadia', invitedBy: 'u-nadia' })} canShare />);
     expect(html).toContain('Nadia vous invite à un appel de groupe');
   });
+
+  test('un appel de groupe qui sonne sans invitation dit qui appelle le groupe ; un duo qui sonne ne dit rien de plus', () => {
+    const ringing = (overrides: Partial<ActiveCall>) => renderToStaticMarkup(<CallScreen call={call({ phase: { kind: 'incoming' }, direction: 'incoming', callerName: 'Nadia', ...overrides })} canShare />);
+    const groupHtml = ringing({ isGroup: true });
+    expect(groupHtml).toContain('Nadia appelle le groupe');
+    expect(groupHtml).not.toContain('data-call-invited-by');
+    const duoHtml = ringing({ isGroup: false });
+    expect(duoHtml).not.toContain('appelle le groupe');
+    expect(duoHtml).not.toContain('data-call-invited-by');
+  });
 });
 
 describe('les panneaux « Réagir » et « Enregistrer »', () => {
@@ -183,6 +194,19 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
     view.press('[data-call-react="👍"]');
     expect(sent).toEqual(['🎉', '👍']);
     expect(view.find('[data-call-react-panel]')).not.toBeNull();
+    view.done();
+  });
+
+  test('une réaction s’enfonce sur le ressort de la pilule et vibre légèrement avant de partir', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = mount(<CallReactionPalette Button={CallButton} id="p" closeGlyph="x" language="fr" onClose={() => undefined} react={() => undefined} />);
+    const item = view.find('[data-call-react="🎉"]');
+    expect(item?.className.split(' ')).toContain('call-button-press');
+    expect(item?.className).not.toContain('active:scale');
+    view.press('[data-call-react="🎉"]');
+    expect(cues).toEqual(['light']);
+    installHapticsDriver(null);
     view.done();
   });
 

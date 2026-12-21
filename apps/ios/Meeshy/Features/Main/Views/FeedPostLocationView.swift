@@ -17,38 +17,47 @@ import MeeshyUI
 ///   2026-07-30). Vignette via `LocationMapThumbnailProviding` — JAMAIS de
 ///   MKMapView vivante dans une cellule de liste (précédent
 ///   LocationMessageView, flake Metal résolu par la vignette statique).
+///
+/// La pastille répond au toucher comme la carte d'une publication (`OpensCard`, #25071) : elle s'enfonce, puis ouvre
+/// le lieu au toucher franc, dans un post, un réel, un commentaire de post ou de scène.
 struct FeedPostLocationSticker: View {
     let place: SharedPlace
     let onTap: () -> Void
 
     var body: some View {
-        Button {
-            HapticFeedback.light()
-            onTap()
-        } label: {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(meeshySymbol: MeeshySymbol.pin)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(MeeshyColors.error)
-                Text(displayLabel)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(MeeshyColors.indigo900)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, MeeshySpacing.smPlus)
-            .padding(.vertical, MeeshySpacing.xsPlus)
-            .background(Capsule().fill(MeeshyColors.indigo50.opacity(0.94)))
+        FeedPostLocationStickerFace(place: place)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(FeedPostLocationStickerFace.label(of: place))
+            .accessibilityHint(String(
+                localized: "feed.location.open.hint",
+                defaultValue: "Ouvre le lieu sur la carte",
+                bundle: .main
+            ))
+            .contentShape(Capsule())
+            .modifier(OpensCard(onOpen: onTap))
+    }
+}
+
+/// Le visage de la pastille, sans toucher : la carte pleine le pose sur sa vignette, qui ouvre déjà le même lieu.
+struct FeedPostLocationStickerFace: View {
+    let place: SharedPlace
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            Image(meeshySymbol: MeeshySymbol.pin)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(MeeshyColors.error)
+            Text(Self.label(of: place))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(MeeshyColors.indigo900)
+                .lineLimit(1)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(displayLabel)
-        .accessibilityHint(String(
-            localized: "feed.location.open.hint",
-            defaultValue: "Ouvre le lieu sur la carte",
-            bundle: .main
-        ))
+        .padding(.horizontal, MeeshySpacing.smPlus)
+        .padding(.vertical, MeeshySpacing.xsPlus)
+        .background(Capsule().fill(MeeshyColors.indigo50.opacity(0.94)))
     }
 
-    private var displayLabel: String {
+    static func label(of place: SharedPlace) -> String {
         if let name = place.name, !name.isEmpty { return name }
         if let address = place.address, !address.isEmpty { return address }
         return String(localized: "feed.location.shared", defaultValue: "Position partagée", bundle: .main)
@@ -84,22 +93,17 @@ struct FeedPostLocationMapCard: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                FeedPostLocationSticker(place: place, onTap: onOpen)
+                FeedPostLocationStickerFace(place: place)
                     .padding(MeeshySpacing.smPlus)
             }
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
-            .onTapGesture {
-                HapticFeedback.light()
-                onOpen()
-            }
             .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
             .accessibilityHint(String(
                 localized: "feed.location.open.hint",
                 defaultValue: "Ouvre le lieu sur la carte",
                 bundle: .main
             ))
-            .accessibilityAction { onOpen() }
+            .modifier(OpensCard(onOpen: onOpen))
             .task(id: colorScheme) {
                 thumbnail = await thumbnailProvider.thumbnail(
                     coordinate: place.clLocationCoordinate,

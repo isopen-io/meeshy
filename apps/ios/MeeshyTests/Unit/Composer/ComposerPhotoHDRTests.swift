@@ -90,12 +90,44 @@ final class ComposerPhotoHDRTests: XCTestCase {
 
     // MARK: - La chaîne complète
 
+    /// L'encodeur seul : une base SDR et un graphe au-delà du blanc de référence donnent une carte
+    /// de gain, et le lieu de la prise suit.
+    func test_hdrEncoding_writesAGainMap_andCarriesTheTakeGPS() throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("La carte de gain s'écrit depuis iOS 18.") }
+        let prise = try Self.hdrTake(width: 300, height: 400)
+        let base = ComposerLookPainterTests.uniforme(width: 300, height: 400)
+        let haute = CIImage(color: try Self.linearColor(2.4, 1.4, 0.5)).cropped(to: CGRect(x: 0, y: 0, width: 300, height: 400))
+        let octets = try XCTUnwrap(ComposerHDRPhotoEncoding.encoded(base, hdr: haute, like: prise),
+                                   "aucune carte de gain écrite depuis un graphe HDR (\(Self.system))")
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(octets as CFData, nil))
+        let proprietes = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        XCTAssertNotNil(proprietes[kCGImagePropertyGPSDictionary], "le lieu de la prise suit la photo peinte")
+    }
+
+    /// La lecture : une prise HDR lue avec `expandToHDR` passe sa base là où elle est claire.
+    /// Mesuré sur le runtime qui juge ; la chaîne complète en dépend.
+    func test_headroom_ofAnHDRTake_isBrighterThanItsBase() throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("La carte de gain se lit depuis iOS 18.") }
+        let prise = try Self.hdrTake(width: 300, height: 400)
+        let lumiere = try XCTUnwrap(ComposerPhotoHeadroom.read(prise, size: CGSize(width: 300, height: 400)))
+        let (haute, base) = Self.brightCorner(lumiere)
+        // #22074 — expandToHDR relit la prise à un contentHeadroom de 1.0 sous iOS 26 (simulateur) : attente STRICTE,
+        // elle rougit le jour où la lecture rend sa lumière, et se retire alors.
+        XCTExpectFailure("#22074 : expandToHDR ne rend aucune lumière sous iOS 26", options: Self.underIOS26)
+        XCTAssertGreaterThan(haute, base * 1.5, "expandToHDR : \(haute) contre \(base) (\(Self.system))")
+    }
+
     func test_painted_hdrTake_withFilterAndFrame_keepsAGainMapAndItsExif() async throws {
         guard #available(iOS 18.0, *) else { throw XCTSkip("La carte de gain se lit et s'écrit depuis iOS 18.") }
         let prise = try Self.hdrTake(width: 300, height: 400)
         let debout = try XCTUnwrap(ComposerCaptureSession.uprightImage(prise))
-        XCTAssertNotNil(ComposerPhotoHeadroom.read(prise, size: CGSize(width: debout.width, height: debout.height)),
-                        "la prise HDR se lit avec sa lumière")
+        let lumiere = try XCTUnwrap(ComposerPhotoHeadroom.read(prise, size: CGSize(width: debout.width, height: debout.height)),
+                                    "la prise HDR se lit avec sa lumière")
+        let (haute, base) = Self.brightCorner(lumiere)
+        guard haute > base * 1.5 else {
+            throw XCTSkip("expandToHDR de ce runtime ne rend aucune lumière au-delà de la base (\(haute) contre \(base), "
+                + "\(Self.system)) — capacité absente, mesurée ; voir test_headroom_ofAnHDRTake_isBrighterThanItsBase.")
+        }
         let cadre = try XCTUnwrap(ComposerLookPainterTests.premierCadreDuCatalogue())
         let rendu = await ComposerPhotoRender.painted(debout, take: prise, look: ComposerPhotoLook(filter: .warm, frame: cadre),
                                                       framing: .identity, aspect: 300.0 / 400.0, person: auteur, date: date,
@@ -129,6 +161,26 @@ final class ComposerPhotoHDRTests: XCTestCase {
     }
 
     // MARK: - Fabriques
+
+    private static var underIOS26: XCTExpectedFailure.Options {
+        let options = XCTExpectedFailure.Options()
+        options.isEnabled = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
+        return options
+    }
+
+    private static var system: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "iOS\(version.majorVersion).\(version.minorVersion)"
+    }
+
+    /// Le pic de luminance du coin clair (haut droit en repère écran) : lu en HDR, puis sur la base.
+    private static func brightCorner(_ lumiere: ComposerPhotoHeadroom) -> (hdr: Float, sdr: Float) {
+        let taille = lumiere.hdr.extent.size
+        let x = Int(taille.width) - 4
+        let haute = pixel(linear(lumiere.hdr, size: taille), x: x, y: 3, width: Int(taille.width)).peak
+        let base = pixel(linear(lumiere.sdr, size: taille), x: x, y: 3, width: Int(taille.width)).peak
+        return (haute, base)
+    }
 
     private static func headroom(gain: CGFloat, size: CGSize) throws -> ComposerPhotoHeadroom {
         let kernel = try XCTUnwrap(ComposerPhotoHeadroomKernel.shared)

@@ -15,19 +15,6 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    POST_REACTION_ADDED: 'post:reaction-added',
-    POST_REACTION_REMOVED: 'post:reaction-removed',
-    POST_LIKED: 'post:liked',
-    POST_UNLIKED: 'post:unliked',
-  },
-  ROOMS: {
-    post: (id: string) => `post:${id}`,
-    feed: (id: string) => `feed:${id}`,
-  },
-}));
-
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
     child: () => ({
@@ -47,9 +34,16 @@ jest.mock('../../../middleware/validation', () => ({
 // The factory assigns the shared object so that the module-level singleton created
 // inside PostReactionHandler.ts gets the same reference we can mutate in tests.
 var rateLimiterMockObj: { checkLimit: jest.MockedFunction<() => Promise<boolean>> };
+// #22036 — double de module ENTIER : vraie table des budgets + port complet,
+// dérivé du `checkLimit` que cette suite pilote (son objet reste mutable).
 jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
   rateLimiterMockObj = { checkLimit: jest.fn<() => Promise<boolean>>().mockResolvedValue(true) };
-  return { SocketRateLimiter: jest.fn(() => rateLimiterMockObj) };
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => rateLimiterMockObj.checkLimit(...(a as [])) },
+    instance: { checkLimit: rateLimiterMockObj.checkLimit },
+  });
 });
 
 jest.mock('../../../services/posts/postVisibility', () => ({

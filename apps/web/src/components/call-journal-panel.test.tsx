@@ -345,17 +345,17 @@ describe('CallJournalPanel', () => {
     expect(capture.querySelector('time')?.textContent).toBe('01:05');
     expect(capture.querySelector('[data-call-journal-note-text]')?.nextElementSibling).toBe(capture.querySelector('time'));
     const sentence = capture.querySelector('[data-call-journal-note-text]') as HTMLElement;
-    expect(sentence.textContent).toBe('Karim a capturé l’écran');
+    expect(sentence.textContent).toBe('Karim a fait une capture d’écran');
     expect(sentence.style.color).toBe('var(--color-on-media-3)');
     expect((sentence.querySelector('[data-call-journal-note-name]') as HTMLElement).style.color).toBe('#f0a');
-    expect(view.find('[data-call-journal-note="call-recording-started"] [data-call-journal-note-text]')?.textContent).toBe('L’enregistrement de l’appel a commencé');
+    expect(view.find('[data-call-journal-note="call-recording-started"] [data-call-journal-note-text]')?.textContent).toBe('Enregistrement de l’appel lancé');
     view.done();
   });
 
   test('#16665 — une capture seule suffit à remplir le journal', () => {
     const view = mount([], { notes: [{ id: 'n1', kind: 'recording', userId: 'u-karim', name: 'Karim', at: 1_000 }] });
     expect(view.find('[data-call-journal-empty]')).toBeNull();
-    expect(view.find('[data-call-journal-note="recording"]')?.textContent).toContain('Karim enregistre l’écran');
+    expect(view.find('[data-call-journal-note="recording"]')?.textContent).toContain('Karim a lancé un enregistrement d’écran');
     view.done();
   });
 

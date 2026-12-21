@@ -47,10 +47,14 @@ export interface ConversationAttachmentsQuery {
   type?: 'image' | 'document' | 'audio' | 'video' | 'text';
   limit?: number;
   offset?: number;
+  together?: boolean;
 }
 
+export type AttachmentSearchFamily = 'media' | 'audio' | 'document';
+
 export interface AttachmentSearchQuery {
-  q: string;
+  q?: string;
+  family?: AttachmentSearchFamily;
   cursor?: string;
   limit?: number;
 }

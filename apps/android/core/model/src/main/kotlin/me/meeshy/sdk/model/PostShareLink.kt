@@ -1,12 +1,15 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.model.deeplink.ContentLinkTarget
+
 /**
  * The public link to a post — the single source behind "Share" and "Copy link" on a
- * feed card, a reel and the post detail, and the shape the app's deep links receive.
+ * feed card, a reel and the post detail.
  *
- * Mirrors iOS `PostDetailView+ShareLink.swift` (fallback `https://meeshy.me/feeds/post/<id>`)
- * and the web's `lib/feed/share-url.ts`. The gateway's tracked links still use the legacy
- * `/post/<id>` segment, which the web serves too ([LEGACY_SEGMENT]) — both open the detail.
+ * The address is the canonical one of the content's kind (#22422) — `/post`, `/reel`, `/story`,
+ * `/mood` — written by [ContentLinkTarget.webUrl], the law every client shares. The app still
+ * RECEIVES the former `/feeds/post/<id>` shape ([CANONICAL_SEGMENT]) next to `/post/<id>`
+ * ([LEGACY_SEGMENT]) : links already sent keep opening the detail.
  */
 object PostShareLink {
 
@@ -15,8 +18,8 @@ object PostShareLink {
     const val CANONICAL_SEGMENT: String = "feeds/post"
     const val LEGACY_SEGMENT: String = "post"
 
-    fun webLink(postId: String): String =
-        "https://$WEB_HOST/$CANONICAL_SEGMENT/${encodePathSegment(postId)}"
+    fun webLink(postId: String, type: PostType = PostType.POST): String =
+        ContentLinkTarget.webUrl("https://$WEB_HOST", type, encodePathSegment(postId))
 
     private const val UNRESERVED: String =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"

@@ -68,10 +68,11 @@ public class LottieLayerSource(
     public companion object {
         public const val MEMORY_LIMIT: Int = 16
 
-        /** Le film d'un `.json` Lottie en mémoire (`null` si ce n'en est pas un). */
+        /** Le film d'un `.json` Lottie en mémoire (`null` si ce n'en est pas un), chaque forme lue type d'abord ([LottieTypeFirst]). */
         public fun decodeFilm(data: ByteArray): LottieFilm? =
-            runCatching { LottieCompositionFactory.fromJsonInputStreamSync(data.inputStream(), null).value }
-                .getOrNull()?.let(::LottieFilm)
+            runCatching {
+                LottieCompositionFactory.fromJsonStringSync(LottieTypeFirst.normalize(data.toString(Charsets.UTF_8)), null).value
+            }.getOrNull()?.let(::LottieFilm)
 
         internal fun sha256Hex(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

@@ -20,11 +20,38 @@ import { Glyph } from './glyph';
  */
 export type MediaAsk = { readonly asking: boolean; readonly accept: () => void };
 
-export function useMediaAsk(attachment: Pick<Attachment, 'fileSize'>): MediaAsk {
+/**
+ * LES PIÈCES DONT L'UTILISATEUR A ACCEPTÉ LE TÉLÉCHARGEMENT (#25136) — le
+ * virtualiseur démonte la rangée hors écran : un `useState` local rendait la
+ * demande au retour. La mémoire vit pour la durée de la page, par identifiant
+ * de pièce, sans persistance : un rechargement redemande, comme avant.
+ */
+const accepted = new Set<string>();
+
+/** TÉMOIN SEUL — la mémoire vit pour la durée du PROCESSUS. */
+export function resetMediaAcceptedForTests(): void {
+  accepted.clear();
+}
+
+const LOCAL_OBJECT = /^blob:/i;
+
+/**
+ * `mine` : le média est celui de l'utilisateur — il l'a choisi, il ne se
+ * « télécharge » pas. Un `blob:` est déjà sur l'appareil : jamais une
+ * demande non plus (l'aperçu optimiste d'un envoi en cours).
+ */
+export function useMediaAsk(attachment: Pick<Attachment, 'id' | 'fileSize' | 'fileUrl'>, options?: { readonly mine?: boolean }): MediaAsk {
   const auto = useAutoDownload('image', attachment.fileSize);
   const online = useOnline();
-  const [accepted, setAccepted] = useState(false);
-  return { asking: online && !auto && !accepted, accept: () => setAccepted(true) };
+  const [, remember] = useState(0);
+  const exempt = options?.mine === true || LOCAL_OBJECT.test(attachment.fileUrl) || accepted.has(attachment.id);
+  return {
+    asking: online && !auto && !exempt,
+    accept: () => {
+      accepted.add(attachment.id);
+      remember((n) => n + 1);
+    },
+  };
 }
 
 export const mediaAskLabel = (attachment: Pick<Attachment, 'fileSize'>, name: string): string => {

@@ -549,6 +549,24 @@ nonisolated enum NotificationPayloadHelpers {
         }
     }
 
+    /// Les demandes d'un proche qui se répondent depuis la bannière : chacune porte sa catégorie à boutons, contrat
+    /// partagé avec la passerelle et `AppDelegate.registerNotificationCategories`. `nil` pour tout autre type.
+    ///  - « Tout va bien ? » (#18738) : « Je vais bien » sans ouvrir l'app ;
+    ///  - « Tu as la charge ? » : Oui / Non sans ouvrir l'app ;
+    ///  - « Tu es où ? » (#23175) : Non sans ouvrir l'app, Oui l'ouvre ;
+    ///  - « Tu vas bien ? » (#25269) : « Je vais bien » sans ouvrir l'app ;
+    ///  - « Dispo pour un appel ? » (#25269) : Oui, dispo · Appeler · Pas maintenant.
+    nonisolated static func askCategoryIdentifier(type: String) -> String? {
+        switch type {
+        case "wellness_check": return "MEESHY_WELLNESS_CHECK"
+        case "device_battery_ask": return "MEESHY_BATTERY_ASK"
+        case "location_ask": return "MEESHY_LOCATION_ASK"
+        case "wellbeing_ask": return "MEESHY_WELLBEING_ASK"
+        case "call_ask": return "MEESHY_CALL_ASK"
+        default: return nil
+        }
+    }
+
     // MARK: - Résolution des URLs média du payload push
 
     /// Résout une URL média du payload push en URL absolue téléchargeable.

@@ -44,3 +44,13 @@ nonisolated enum LocationSearchPlan {
     static let searchRegionMeters: CLLocationDistance = 20_000
     static let maxResults = 8
 }
+
+/// Le réglage « Type de carte » du sélecteur (#24906), dessiné sur la base commune : le plan, le plan sur l'image
+/// satellite, ou l'image satellite sans noms.
+nonisolated extension SharedMapStyle {
+    var canvasStyle: UnifiedMapStyle {
+        self == .standard ? .standard : .satellite
+    }
+
+    var hidesLabels: Bool { self == .imagery }
+}

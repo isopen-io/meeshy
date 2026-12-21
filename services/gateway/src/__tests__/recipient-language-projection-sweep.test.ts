@@ -62,7 +62,10 @@ const APPELANTS_CONNUS = [
   'routes/users/contact-changes.ts',
   'services/AuthService.ts',
   'services/MagicLinkService.ts',
-  'services/MaintenanceService.ts',
+  // #23314 — le rappel hebdomadaire est sorti de `MaintenanceService` (budget de
+  // taille), et la descente de cadrage avec lui ; `MaintenanceService` n'appelle
+  // plus le cadrage du tout. Le compte d'appelants ne change pas.
+  'services/accountDeletionReminders.ts',
   'services/PasswordResetService.ts',
   'services/messaging/MessagingService.ts',
   'services/notifications/NotificationService.ts',

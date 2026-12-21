@@ -105,11 +105,8 @@ const header = (mood: string | undefined) => (
       expanded={false}
       onToggleExpanded={() => {}}
       onOpenDetails={() => {}}
-      currentRowTitle=""
-      isAuto
       readingMenuRows={[]}
       onSelectReadingMode={() => {}}
-      onResetReadingModeToAuto={() => {}}
     />
   </AuthorMoodsContext.Provider>
 );

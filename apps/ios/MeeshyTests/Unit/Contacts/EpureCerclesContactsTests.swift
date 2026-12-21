@@ -214,7 +214,7 @@ final class EpureCerclesContactsTests: XCTestCase {
         let app = try app()
         XCTAssertEqual(app["circles.pending"]?["fr"], "Demande envoyée · %@")
         XCTAssertEqual(app["circles.pending"]?["en"], "Request sent · %@")
-        XCTAssertEqual(app["circles.requests.outgoing"]?["fr"], "Niveau %@", "sous le titre « Envoyées », la pastille « En attente » dit l’état : la ligne ne dit que le niveau")
+        XCTAssertNil(app["circles.requests.outgoing"], "une montée envoyée dit « Demande envoyée · niveau », sans pastille (#22108)")
     }
 
     func test_circleSheet_namesWhatTheLevelOpens_belowItsName_withoutAnInfoButton() throws {
@@ -248,8 +248,8 @@ final class EpureCerclesContactsTests: XCTestCase {
     func test_personSettings_shown_areOnlyTheOnesWithAnEffect() {
         XCTAssertTrue(CirclePersonSetting.shown(at: .acquaintance).isEmpty, "rien à régler : la section n'est pas rendue")
         XCTAssertEqual(CirclePersonSetting.shown(at: .friend), [.blockBring])
-        XCTAssertEqual(CirclePersonSetting.shown(at: .close), [.blockBring, .talkie, .listening])
-        XCTAssertEqual(CirclePersonSetting.shown(at: .blood), [.blockBring, .talkie, .listening], "la position en direct attend son lot")
+        XCTAssertEqual(CirclePersonSetting.shown(at: .close), [.blockBring, .talkie, .together, .listening])
+        XCTAssertEqual(CirclePersonSetting.shown(at: .blood), [.blockBring, .talkie, .together, .listening], "la position en direct attend son lot")
     }
 
     func test_listeningSetting_saysItsOneSentenceAtRest_andTheDetailBehindAQuestion() throws {
@@ -296,7 +296,7 @@ final class EpureCerclesContactsTests: XCTestCase {
             "apps/ios/Meeshy/Features/Profile/Views/ProfileUserPostsList.swift": ["profile.posts.empty\""],
             "apps/ios/Meeshy/Features/Main/Views/FeedView.swift": ["feed.empty.title"],
             "apps/ios/Meeshy/Features/Main/Views/PublicationViewersSheet.swift": ["story.viewer.empty.title"],
-            "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView.swift": ["story.mine.queue.empty.title", "story.mine.archive.empty.title"],
+            "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView+Tabs.swift": ["story.mine.queue.empty.title", "story.mine.archive.empty.title"],
             "apps/ios/Meeshy/Features/Main/Views/GlobalSearchView.swift": ["search.no_results"],
             "apps/ios/Meeshy/Features/Settings/Views/ActiveSessionsView.swift": ["sessions.offline.title", "sessions_load_error"],
         ]
@@ -422,6 +422,7 @@ final class EpureCerclesContactsTests: XCTestCase {
             ("apps/ios/Meeshy/Features/Contacts/KeypadTab.swift", ["keypad.prompt.subtitle", "keypad.no-match.subtitle"]),
             ("apps/ios/Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift", ["conversations.error.subtitle", "conversations.empty.subtitle"]),
             ("apps/ios/Meeshy/Features/Stories/Views/MyStoriesView.swift", ["story.mine.empty.subtitle"]),
+            ("apps/ios/Meeshy/Features/Stories/Views/MyStoriesView+Tabs.swift", ["story.mine.empty.subtitle"]),
             ("apps/ios/Meeshy/Features/Stories/Notifications/StoryExpiredContent.swift", ["notifications.story.expired.subtitle"]),
         ]
         for (path, keys) in sites {

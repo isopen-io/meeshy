@@ -72,7 +72,7 @@ struct FocalFocusChrome {
                     actions.onShowTranslationDetail?(content.messageId)
                 } label: {
                     focusChip {
-                        Image(systemName: "character.bubble")
+                        Image(systemName: "translate")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(focusAccent)
                     }
@@ -127,12 +127,12 @@ struct FocalFocusChrome {
         .padding(.leading, FocalMetrics.FocusStrip.chipInset)
     }
 
-    /// Réaction sur la ligne : fond PLEIN (accent) si j'ai réagi, sinon la
-    /// chip neutre ; toucher = basculer, maintenir = qui a réagi.
+    /// Réaction sur la ligne : fond PLEIN (accent) si j'ai réagi, sans cercle
+    /// autour (#24943), sinon la chip neutre ; toucher = basculer, maintenir =
+    /// qui a réagi. VoiceOver le dit par le libellé de la bulle.
     private func focusReactionChip(_ reaction: MeeshyReactionSummary) -> some View {
         let mine = reaction.includesMe
         return Button {
-            HapticFeedback.light()
             actions.onToggleReaction?(reaction.emoji)
         } label: {
             focusChip(filled: mine) {
@@ -151,7 +151,7 @@ struct FocalFocusChrome {
             HapticFeedback.medium()
             actions.onShowReactions?(content.messageId)
         })
-        .accessibilityLabel("\(reaction.emoji) \(reaction.count)")
+        .accessibilityLabel(BubbleReactionsOverlay.pillAccessibilityLabel(reaction))
     }
 
     /// Le CADRE de l'élu Focal (#8506), fond de la colonne du message : il
@@ -227,6 +227,7 @@ struct FocalFocusChrome {
                 senderStoryRing: input.senderStoryRing,
                 senderMoodEmoji: input.senderMoodEmoji,
                 senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
+                circleUserId: input.senderCircleUserId,
                 profileUser: input.profileSheetUser,
             isDark: input.isDark,
                 agentStyle: AgentAuthoredStyle.resolve(
@@ -235,7 +236,8 @@ struct FocalFocusChrome {
                 ),
                 onOpenProfile: actions.onOpenProfile,
                 onMoodTap: actions.onMoodTap,
-                avatarDiameter: FocalMetrics.FocusStrip.identityAvatarSize,
+                onViewStory: actions.viewStory(of: input.senderId),
+                avatarDiameter: input.authorAvatarDiameter(FocalMetrics.FocusStrip.identityAvatarSize),
                 nameSize: FocalMetrics.FocusStrip.identityNameSize,
                 fillsWidth: false
             )
@@ -261,7 +263,7 @@ struct FocalFocusChrome {
                         .foregroundStyle(metaTint)
                         .lineLimit(1)
                     if content.isMe, let status = content.meta.deliveryStatus {
-                        BubbleDeliveryCheck(status: status, isOffline: false, tint: metaTint, readTint: readTint)
+                        BubbleDeliveryCheck(status: status, isOffline: !NetworkMonitor.shared.isOnline, tint: metaTint, readTint: readTint)
                     }
                 }
             }

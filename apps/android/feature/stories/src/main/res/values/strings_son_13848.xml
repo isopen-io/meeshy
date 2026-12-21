@@ -18,7 +18,6 @@
     <string name="story_sound_sheet_trim">Trim</string>
     <string name="story_sound_sheet_ducking">Lower videos under the background sound</string>
     <string name="story_sound_sheet_source_record">Record</string>
-    <string name="story_sound_sheet_source_files">Files</string>
     <string name="story_sound_sheet_source_library">Library</string>
     <string name="story_sound_sheet_recording">Recording %1$s</string>
     <string name="story_sound_sheet_stop">Stop</string>

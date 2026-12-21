@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">%1$s Video gesendet</string>
     <string name="achievement_voice_send_count">%1$s Sprachnachrichten gesendet</string>
     <string name="achievement_voice_send_count_one">%1$s Sprachnachricht gesendet</string>
+    <string name="game2_atlas_empty">Noch kein Stempel: schreibe in einer anderen Sprache.</string>
     <string name="game2_atlas_intro">Ein Stempel pro wirklich gesprochener Sprache: eine gesendete, eine empfangene Nachricht.</string>
     <string name="game2_atlas_pending">Halbe Austausche</string>
     <string name="game2_atlas_pending_received">empfangen — es fehlt eine gesendete Nachricht</string>
@@ -186,6 +187,7 @@
     <string name="game2_league_friends_title">Turnier der Freunde</string>
     <string name="game2_league_friends_unknown">Ein Freund</string>
     <string name="game2_league_in_promotion">Du steigst in den nächsten Kreis auf, wenn du deinen Platz hältst.</string>
+    <string name="game2_league_locked_what">Jede Woche misst du dich mit 29 Helden von ähnlichem Licht.</string>
     <string name="game2_league_me">Du</string>
     <string name="game2_league_minor">Das öffentliche Turnier ist für dein Konto nicht geöffnet. Das Turnier der Freunde ist dagegen immer offen.</string>
     <string name="game2_league_name_ambre">Bernstein</string>
@@ -257,6 +259,7 @@
     <string name="game2_season_to_next">%1$s bis zur nächsten Rast</string>
     <string name="game2_season_upcoming">Reise %1$s bricht am %2$s auf.</string>
     <string name="game2_settings_celebrations_body">Die Karten von Mee und Meo erscheinen unter Fortschritt</string>
+    <string name="game2_settings_celebrations_switch">Zeichen der Ahnen</string>
     <string name="game2_settings_celebrations_title">Mee und Meo</string>
     <string name="game2_settings_friends_league_switch">Mich zurückziehen</string>
     <string name="game2_settings_friends_league_title">Turnier der Freunde</string>
@@ -275,6 +278,7 @@
     <string name="game2_showcase_move_up">Nach oben: %1$s</string>
     <string name="game2_showcase_title">Deine Trophäen</string>
     <string name="game2_showcase_visibility">Wer deine Trophäen sieht</string>
+    <string name="game2_showcase_visibility_hint">Besucher sehen nur den Monat, nie das genaue Datum.</string>
     <string name="game2_trophy_flame">Flammen-Trophäe, %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — %2$s-Turnier, Woche vom %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — %2$s-Turnier, %3$s</string>
@@ -419,6 +423,7 @@
     <string name="game_concept_fact_rank">Rang</string>
     <string name="game_concept_fact_record">Am hellsten</string>
     <string name="game_concept_fact_remaining">Noch offen</string>
+    <string name="game_concept_fact_required">Benötigt</string>
     <string name="game_concept_fact_seal">Siegel</string>
     <string name="game_concept_fact_state">Zustand</string>
     <string name="game_concept_fact_tier">Gestalt deines Lichts</string>
@@ -445,6 +450,7 @@
     <string name="game_concept_level_tip_1">Erfülle den Traum jeder Nacht: Seine Akte lassen viele Funken sprühen.</string>
     <string name="game_concept_level_tip_2">Halte deine Flamme am Brennen: Sie nährt deine Träume.</string>
     <string name="game_concept_level_use">Dein Licht öffnet den Traum ab Level 5, das Turnier ab 10, das Bündnis ab 20 und die Wiedergeburt ab 100.</string>
+    <string name="game_concept_level_what">Dein Level ist die Zahl in der Mitte deines Rings: Es ergibt sich aus deinem Licht.</string>
     <string name="game_concept_link_atlas">Meine Stempel ansehen</string>
     <string name="game_concept_link_badges">Alle Medaillen</string>
     <string name="game_concept_link_defis">Alle Herausforderungen</string>
@@ -923,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">Jemandem zum ersten Mal schreiben</string>
     <string name="game_mission_write_someone_new_other">%1$s Personen zum ersten Mal schreiben</string>
     <string name="game_missions_full_dream_in">Dein erster vollständiger Traum kommt in %1$s.</string>
-    <string name="game_missions_locked">Der Traum öffnet bei Level 5 · du bist auf Level %1$s.</string>
+    <string name="game_missions_locked">Der Traum öffnet sich bei Level 5.</string>
+    <string name="game_missions_locked_what">Jede Nacht schicken dir deine Ahnen einen Traum in drei Akten, und eine Gabe.</string>
     <string name="game_missions_prism_day">Prisma-Tag: Einer der Akte spielt in einer anderen Sprache als deiner.</string>
     <string name="game_missions_prism_hour">Prisma-Stunde: %1$s – %2$s — jeder Akt zählt doppelt.</string>
     <string name="game_missions_title">Der Traum dieser Nacht</string>
@@ -1044,6 +1051,12 @@
     <string name="game_rules_concept_treasury_name">Das Erbe</string>
     <string name="game_rules_page_title">So funktioniert es</string>
     <string name="game_rules_section_steps">Die sieben Etappen</string>
+    <string name="game_rules_toc_atlas">In Bildern</string>
+    <string name="game_rules_toc_badges">Medaillen</string>
+    <string name="game_rules_toc_concepts">Begriffe</string>
+    <string name="game_rules_toc_etapes">Sieben Karten</string>
+    <string name="game_rules_toc_label">Inhalt</string>
+    <string name="game_rules_toc_regles">Regeln</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d Funke deines Lichts</item>
         <item quantity="other">%1$d Funken deines Lichts</item>
@@ -1052,6 +1065,7 @@
         <item quantity="one">%1$d Funke</item>
         <item quantity="other">%1$d Funken</item>
     </plurals>
+    <string name="game_sparks_cumul_record">%1$s in diesem Zeitalter · %2$s insgesamt</string>
     <string name="game_sparks_debt">Ein Schatten auf %1$s Funken</string>
     <string name="game_sparks_level_label">Aktuelles Level</string>
     <string name="game_sparks_level_max_label">Am hellsten</string>

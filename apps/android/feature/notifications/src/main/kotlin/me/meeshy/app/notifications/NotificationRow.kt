@@ -42,7 +42,9 @@ import me.meeshy.sdk.model.RowLeading
 import me.meeshy.sdk.model.accessibilityDescription
 import me.meeshy.sdk.model.notificationTypeAccentHex
 import me.meeshy.sdk.model.quickActions
+import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.swipe.SwipeableRow
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.theme.MeeshySpacing
@@ -138,9 +140,11 @@ private fun RowLeadingHead(leading: RowLeading, notification: ApiNotification, a
         when (leading) {
             RowLeading.Avatar -> MeeshyAvatar(
                 name = notification.actor?.displayName ?: notification.actor?.username ?: "?",
-                modifier = Modifier.size(44.dp),
+                context = AvatarContext.Notification,
                 containerColor = accent,
                 imageUrl = notification.actor?.avatar,
+                userId = notification.actor?.id?.ifBlank { null },
+                presence = rememberPresence(notification.actor?.id),
             )
             is RowLeading.Milestone -> NotificationMilestoneMedallion(leading.milestone, accent)
             RowLeading.Signature -> NotificationSignatureMedallion(accent)

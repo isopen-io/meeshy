@@ -83,7 +83,7 @@ class SdkUiStringsContractTest {
     }
 
     @Test
-    fun `the six counters are plurals with the CLDR quantities of every language`() {
+    fun `the counters are plurals with the CLDR quantities of every language`() {
         PLURALS.forEach { plural ->
             locales.forEach { (folder, required) ->
                 assertWithMessage("$folder $plural").that(quantities(folder, plural)).containsAtLeastElementsIn(required)
@@ -136,12 +136,19 @@ class SdkUiStringsContractTest {
             "bubble_hidden_images",
             "bubble_a11y_images",
             "bubble_a11y_audios",
+            "bubble_reactions_chip",
+            "bubble_reactions_chip_mine",
         )
         val RESOURCE_DESCRIPTIONS = listOf(
             "brand_logo_description",
             "composer_recording_cancel",
             "composer_recording_stop_and_attach",
             "composer_recording_send",
+            "composer_recording_stop",
+            "composer_recording_stop_and_attach_hint",
+            "composer_recording_in_progress",
+            "composer_recording_slide_to_cancel",
+            "composer_recording_slide_up_to_keep",
         )
     }
 }
