@@ -846,7 +846,34 @@ final class MessageGroupFlagHandoffAnimatorTests: XCTestCase {
         let source = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController.swift")
         XCTAssertTrue(source.contains("completion: MessageGroupFlagHandoffPose(list: self).around(completion)"),
             "toute pose du fil passe par le passage des drapeaux")
-        XCTAssertTrue(source.contains("arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: MessageGroupFlagCarrier.carries("),
-            "chaque rangée configurée dit si elle porte les drapeaux de son groupe")
+        let inputs = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+MessageCellInputs.swift")
+        XCTAssertTrue(inputs.contains("arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: isLastReceived || (readingMode.usesFlatRow && flags))"),
+            "chaque rangée configurée dit si elle porte les drapeaux de son groupe ou le (+) d'ajout de réaction")
+    }
+
+    /// #25457 — le (+) quitte l'ancien dernier reçu pendant que le message du
+    /// même groupe monte, dans les DEUX modes : le passage ne se limite plus
+    /// à la rangée plate, et il suit le (+) autant que les drapeaux.
+    func test_handoff_followsTheAddReactionButton_inBubblesToo() throws {
+        let pose = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageGroupFlagHandoffPose.swift")
+        XCTAssertFalse(pose.contains("usesFlatRow && list.dataSource"), "le passage joue aussi en Bulles")
+        XCTAssertTrue(pose.contains("MessageGroupFlagCarrier.carriesAccessories("))
+        XCTAssertTrue(MessageGroupFlagCarrier.isLastReceived(localId: "b", lastReceived: "b"))
+        XCTAssertFalse(MessageGroupFlagCarrier.isLastReceived(localId: "a", lastReceived: "b"))
+        XCTAssertFalse(MessageGroupFlagCarrier.isLastReceived(localId: "a", lastReceived: nil), "aucun reçu, aucun porteur")
+    }
+
+    /// La hauteur que l'ancien porteur rend (son (+) et sa réserve sous la
+    /// bulle) se compense : les rangées repartent de leur place d'avant, et
+    /// l'arrivée ne « freine » pas sur un saut du fil.
+    func test_plan_formerCarrierShrinks_rowsSlideFromTheirFormerPlace() throws {
+        let before = [MessageGroupFlagHandoff.Row(key: "old", carriesFlags: true, height: 90)]
+        let after = [
+            MessageGroupFlagHandoff.Row(key: "new", carriesFlags: true, height: 60),
+            MessageGroupFlagHandoff.Row(key: "old", carriesFlags: false, height: 65),
+        ]
+        let plan = try XCTUnwrap(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+        XCTAssertEqual(plan.departing, ["old"])
+        XCTAssertEqual(plan.slides["old"] ?? 0, 25, accuracy: 0.01, "l'ancien porteur a rendu 25 pt : il repart de sa place d'avant")
     }
 }

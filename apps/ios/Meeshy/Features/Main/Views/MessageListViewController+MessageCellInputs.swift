@@ -89,10 +89,18 @@ extension MessageListViewController {
                 MessageRowGrouping.candidate(of: message),
                 localId: localId, prep: lastSnapshotPrep, store: store
             ),
-            carriesGroupLanguageFlags: arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: MessageGroupFlagCarrier.carries(
-                localId: localId, prep: lastSnapshotPrep, store: store, viewModel: conversationViewModel, currentUserId: currentUserId)),
+            carriesGroupLanguageFlags: noteGroupAccessories(localId: localId, isLastReceived: vm?.lastReceivedMessageId == message.id),
             hasTimebasedMedia: message.attachments.contains { AttachmentKind(mimeType: $0.mimeType).hasTimebasedTrack },
             voiceConsentMissing: vm?.voiceConsentMissing ?? false, isUnencrypted: UnencryptedMessageGate.isUnencrypted(message, in: vm)
         )
+    }
+
+    /// Les drapeaux du groupe (rendus à la rangée plate), et ce que le passage de porteur doit suivre :
+    /// drapeaux ET (+) d'ajout de réaction (#25457).
+    private func noteGroupAccessories(localId: String, isLastReceived: Bool) -> Bool {
+        let flags = MessageGroupFlagCarrier.carries(
+            localId: localId, prep: lastSnapshotPrep, store: store, viewModel: conversationViewModel, currentUserId: currentUserId)
+        _ = arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: isLastReceived || (readingMode.usesFlatRow && flags))
+        return flags
     }
 }
