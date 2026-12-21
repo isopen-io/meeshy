@@ -1,7 +1,6 @@
 package me.meeshy.app.community
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +84,7 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 import java.time.Instant
+import me.meeshy.ui.component.avatar.avatarCutout
 
 /** L'empreinte de l'avatar de la communauté, qui mord sur sa bannière de la morsure de la loi. */
 private val DetailAvatar = 72.dp
@@ -356,7 +356,7 @@ private fun DetailHeader(community: Community, accentHex: String, emoji: String?
                     .align(Alignment.BottomStart)
                     .padding(start = 16.dp)
                     .offset(y = bite)
-                    .border(3.dp, tokens.backgroundPrimary, CircleShape),
+                    .avatarCutout(1.5.dp, tokens.backgroundPrimary),
             )
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = bite + 8.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
