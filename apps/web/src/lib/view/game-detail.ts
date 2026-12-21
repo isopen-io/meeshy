@@ -118,6 +118,8 @@ export type ElementDetail = {
   /** Les lignes en plus : un prix, une récompense, une échéance. */
   readonly facts: readonly Pick<ConceptFact, 'label' | 'value'>[];
   readonly rarity: { readonly name: string; readonly share: string } | null;
+  /** Le geste rare que l'élément propose, à l'abri de sa ligne : la photo d'un succès obtenu. */
+  readonly action?: { readonly label: string; readonly run: () => void };
 };
 
 const fraction = (done: number, total: number): string => gameText('game.fmt.fraction', { done: formatCount(done), total: formatCount(total) });
@@ -196,7 +198,7 @@ export function badgeDetail(axis: EngagementAxisProgress): ElementDetail {
  * notifications, dans la langue. « Comment l'obtenir » dit cette condition
  * précise ; la phrase générale de la famille ne sert que si elle manque.
  */
-export function succesDetail(achievement: EngagementAchievementProgress, rarities?: AchievementRarityMap): ElementDetail {
+export function succesDetail(achievement: EngagementAchievementProgress, rarities?: AchievementRarityMap, onPhoto?: (key: EngagementAchievementKey) => void): ElementDetail {
   const language = currentInterfaceLanguage();
   const key: EngagementAchievementKey = achievement.key;
   const condition = engagementAchievementCondition(language, key);
@@ -206,6 +208,7 @@ export function succesDetail(achievement: EngagementAchievementProgress, raritie
     state: achievement.unlocked ? earned(isoDate(achievement.reachedAt)) : locked(),
     how: { label: 'obtain', text: condition === '' ? gameText('game.detail.succes.how') : condition },
     rarity: rarityOf(rarities?.[key]),
+    ...(achievement.unlocked && onPhoto !== undefined ? { action: { label: gameText('game.photo.offer.start'), run: () => onPhoto(key) } } : {}),
   });
 }
 

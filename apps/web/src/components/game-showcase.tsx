@@ -7,7 +7,9 @@ import { translateGamePlural } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { GAME_ERROR, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
-import { GameTouch } from './game-touch';
+import { GameTouch, PRESS } from './game-touch';
+import { GlyphSvg } from './glyph';
+import { PROGRESSION_GLYPHS } from './glyphs-progression';
 import { GameTrophyShelf, shelfOrder, type ShelfEntry } from './game-trophy-shelf';
 import { gameHint } from './game-hint';
 import { InfoNoted } from './info-hint';
@@ -62,7 +64,7 @@ export function GameShowcase(props: GameShowcaseProps) {
     const view = trophyView(key, language);
     if (view === null) return [];
     const at = awarded.get(key);
-    const button = (marker: string, delta: -1 | 1, label: string, glyph: string, disabled: boolean) => (
+    const button = (marker: string, delta: -1 | 1, label: string, turn: string, disabled: boolean) => (
       <button
         type="button"
         {...{ [marker]: '' }}
@@ -72,10 +74,10 @@ export function GameShowcase(props: GameShowcaseProps) {
         onClick={() => {
           if (!savingOrder) onOrder(moved(order, index, delta));
         }}
-        className="grid place-items-center rounded-chip text-body font-bold disabled:opacity-40 aria-disabled:opacity-60"
+        className={`${PRESS} grid place-items-center rounded-chip disabled:opacity-40 aria-disabled:opacity-60`}
         style={{ minHeight: 44, minWidth: 44, color: GAME_INK, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}
       >
-        <span aria-hidden="true">{glyph}</span>
+        <GlyphSvg glyph={PROGRESSION_GLYPHS.caretRight} size={16} className={turn} />
       </button>
     );
     return [
@@ -91,8 +93,8 @@ export function GameShowcase(props: GameShowcaseProps) {
         ),
         controls: (
           <div className="flex gap-1">
-            {button('data-game-trophy-up', -1, gameText('game.showcase.move_up', { name: view.title }), '↑', index === 0)}
-            {button('data-game-trophy-down', 1, gameText('game.showcase.move_down', { name: view.title }), '↓', index === order.length - 1)}
+            {button('data-game-trophy-up', -1, gameText('game.showcase.move_up', { name: view.title }), '-rotate-90', index === 0)}
+            {button('data-game-trophy-down', 1, gameText('game.showcase.move_down', { name: view.title }), 'rotate-90', index === order.length - 1)}
           </div>
         ),
       },
@@ -102,7 +104,7 @@ export function GameShowcase(props: GameShowcaseProps) {
   return (
     <>
       <GameCard id="game-showcase" labelledBy="game-showcase-title">
-        <h2 id="game-showcase-title" className="sr-only">
+        <h2 id="game-showcase-title" className="text-body font-bold" style={{ color: GAME_INK }}>
           {translateGamePlural(language, 'game.door.showcase.count', entries.length)}
         </h2>
         {entries.length === 0 ? (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { GamePrestigeBlock } from '@meeshy/shared/types/game';
 import { GAME_PRESTIGE_LEVEL } from '@meeshy/shared/utils/game/levels';
@@ -13,7 +13,9 @@ import { starDetail } from '@/lib/view/game-detail';
 
 import { GameBird } from './game/game-bird';
 import { PrestigeScene } from './game/prestige-scene';
-import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM, GameCard } from './game-surface';
+import { useArrivalFocus } from './game-pop';
+import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_WARM, GameCard } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 import { GameFactChips, GameRequirementLine, GameTouch, type GameFactChip } from './game-touch';
 
 /**
@@ -75,6 +77,17 @@ export function GamePrestige({ level, score, prestige, online, pending, error, o
   const [confirming, setConfirming] = useState(false);
   const [playKey, setPlayKey] = useState(0);
   const [passed, setPassed] = useState<number | null>(null);
+  const confirmTitle = useRef<HTMLHeadingElement | null>(null);
+  const passedLine = useRef<HTMLParagraphElement | null>(null);
+  const actions = useRef<HTMLDivElement | null>(null);
+  const backToGo = useRef(false);
+  useArrivalFocus(confirmTitle, confirming);
+  useArrivalFocus(passedLine, passed !== null);
+  useEffect(() => {
+    if (confirming || !backToGo.current) return;
+    backToGo.current = false;
+    actions.current?.querySelector<HTMLElement>('[data-game-prestige-go]')?.focus();
+  }, [confirming]);
 
   useEffect(() => {
     if (error !== undefined) setPassed(null);
@@ -108,7 +121,7 @@ export function GamePrestige({ level, score, prestige, online, pending, error, o
           <PrestigeScene level={level.level} tier={level.tier} progress={level.progress} stars={prestige.stars} plate={plate} size={88} playKey={playKey} {...sceneProps} />
         </GameTouch>
         {passed === null ? null : (
-          <p role="status" className="text-center text-body font-bold" style={{ color: GAME_GOOD }}>
+          <p ref={passedLine} role="status" tabIndex={-1} className="text-center text-body font-bold outline-none" style={{ color: GAME_GOOD }}>
             {gameText('game.prestige.done', { number: formatCount(passed) })}
           </p>
         )}
@@ -147,9 +160,10 @@ export function GamePrestige({ level, score, prestige, online, pending, error, o
             <GameBird bird="meoGuide" size={64} flip />
           </div>
 
+          <div ref={actions} className="flex flex-col gap-2">
           {confirming ? (
-            <section role="group" aria-labelledby="game-prestige-confirm-title" data-game-prestige-confirm="" className="flex flex-col gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 6%, transparent)' }}>
-              <h3 id="game-prestige-confirm-title" className="text-body font-bold" style={{ color: GAME_INK }}>
+            <section role="group" aria-labelledby="game-prestige-confirm-title" data-game-prestige-confirm="" data-game-rise="" className="flex flex-col gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 6%, transparent)' }}>
+              <h3 ref={confirmTitle} id="game-prestige-confirm-title" tabIndex={-1} className="text-body font-bold outline-none" style={{ color: GAME_INK }}>
                 {gameText('game.prestige.confirm.title', { number: formatCount(next) })}
               </h3>
               <GameFactChips concept="prestige" marker="data-game-prestige-values" chips={passValues(level, score, prestige)} />
@@ -159,38 +173,40 @@ export function GamePrestige({ level, score, prestige, online, pending, error, o
                 <li>{gameText('game.prestige.confirm.access')}</li>
                 <li>{gameText('game.prestige.confirm.consent')}</li>
               </ul>
-              <button
-                type="button"
-                data-game-prestige-confirm-go=""
-                disabled={!online || pending}
-                aria-busy={pending}
-                onClick={pass}
-                className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-                style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-              >
-                {gameText('game.prestige.go')}
-              </button>
-              <button type="button" data-game-prestige-confirm-stay="" onClick={() => setConfirming(false)} className="rounded-chip px-4 text-body font-semibold" style={{ minHeight: 44, color: GAME_INK_2 }}>
-                {gameText('game.prestige.stay')}
-              </button>
+              <MeeshyButton
+                kind="glass"
+                width="fill"
+                tint={GAME_WARM}
+                title={gameText('game.prestige.go')}
+                isPending={pending}
+                disabled={!online}
+                onPress={pass}
+                data={{ 'data-game-prestige-confirm-go': '' }}
+              />
+              <MeeshyButton kind="text" title={gameText('game.prestige.stay')} onPress={() => {
+                  backToGo.current = true;
+                  setConfirming(false);
+                }}
+                data={{ 'data-game-prestige-confirm-stay': '' }}
+              />
             </section>
           ) : (
             <>
-              <button
-                type="button"
-                data-game-prestige-go=""
+              <MeeshyButton
+                kind="glass"
+                width="fill"
+                tint={GAME_WARM}
+                title={gameText('game.prestige.go')}
                 disabled={!online || pending}
-                onClick={() => setConfirming(true)}
-                className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-                style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-              >
-                {gameText('game.prestige.go')}
-              </button>
+                onPress={() => setConfirming(true)}
+                data={{ 'data-game-prestige-go': '' }}
+              />
               <p className="text-caption" style={{ color: GAME_INK_2 }}>
                 {gameText('game.prestige.confirm.keeps')}
               </p>
             </>
           )}
+          </div>
           {error === undefined ? null : (
             <p role="alert" className="text-caption" style={{ color: GAME_ERROR }}>
               {error}
