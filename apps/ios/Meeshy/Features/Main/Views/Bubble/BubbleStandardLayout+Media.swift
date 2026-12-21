@@ -212,14 +212,7 @@ extension BubbleStandardLayout {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(neutralBg)
             .contentShape(Rectangle())
-            .onTapGesture {
-                guard reply.reference.opensQuotedTarget else { return }
-                if reply.isStory {
-                    onStoryReplyTap?(reply.reference.messageId)
-                } else {
-                    onReplyTap?(reply.reference.messageId)
-                }
-            }
+            .modifier(OpensCard(isEnabled: reply.reference.opensQuotedTarget) { openQuotedTarget(reply) })
             .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(reply) }
 
             Divider().background(dividerColor)
@@ -385,12 +378,15 @@ fileprivate struct BubbleGridCell: View {
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage, piece: offersPiecePreview ? attachment.id : nil) {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
-        .onTapGesture(perform: handleTap)
+        // #25231 — la vignette rebondit, puis ouvre : le toucher franc vit DANS la pression posée après les
+        // pastilles, qui s'enfoncent avec elle.
+        .modifier(CardFrankTap(onOpen: handleTap))
         .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { handleTap() }
         .overlay(alignment: downloadPlacement.alignment) { downloadBadgeOverlay }
         .overlay(alignment: uploadAlignment) { uploadBadgeOverlay }
         .overlay(alignment: .bottomLeading) { reactionsBadge }
         .overlay(alignment: .topLeading) { inPhoneMark }
+        .modifier(ElasticPress())
         // #9907 — l'appui long n'ouvre plus le sélecteur : il ouvre l'aperçu
         // de CETTE pièce, dont le menu porte la réaction. Le double tap
         // ci-dessus reste le chemin court vers le sélecteur.
@@ -441,19 +437,21 @@ fileprivate struct BubbleGridCell: View {
     private var videoBody: some View {
         ZStack {
             Color.black
-            VideoAvailabilityResolver(attachment: attachment) { availability, onDownload in
-                MeeshyVideoPlayer(
-                    attachment: attachment,
-                    style: .inline,
-                    controls: .inlineMinimal,
-                    accentColor: contactColor,
-                    frame: .bubble,
-                    availability: availability,
-                    playButtonDiameter: solo ? 64 : 44,
-                    surfaceTapExpands: true,
-                    onDownload: onDownload,
-                    onExpand: { openFullscreen() }
-                )
+            CardBounceReader { bounce in
+                VideoAvailabilityResolver(attachment: attachment) { availability, onDownload in
+                    MeeshyVideoPlayer(
+                        attachment: attachment,
+                        style: .inline,
+                        controls: .inlineMinimal,
+                        accentColor: contactColor,
+                        frame: .bubble,
+                        availability: availability,
+                        playButtonDiameter: solo ? 64 : 44,
+                        surfaceTapExpands: true,
+                        onDownload: onDownload,
+                        onExpand: { CardBounceAction.perform(openFullscreen, through: bounce) }
+                    )
+                }
             }
             .overlay(alignment: .bottom) {
                 MediaConsumptionProgressBar(
@@ -471,6 +469,7 @@ fileprivate struct BubbleGridCell: View {
         .overlay(alignment: .topLeading) { reactionsBadge }
         .overlay(alignment: uploadAlignment) { uploadBadgeOverlay }
         .overlay(alignment: .topTrailing) { inPhoneMark }
+        .modifier(ElasticPress())
         // Recette du 2026-10-10 : sans geste à elle, le double tap d'une vidéo
         // tombait sur celui de la cellule et ouvrait le menu d'édition du
         // message. Il ouvre le sélecteur de CETTE pièce, comme la photo.
@@ -792,9 +791,7 @@ private struct AttachmentBlurOverlayView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(isViewOnce ? String(localized: "bubble.media.a11y.viewOnce", defaultValue: "Média à voir une fois", bundle: .main) : String(localized: "bubble.media.a11y.masked", defaultValue: "Média masqué", bundle: .main))
         .accessibilityHint(hint ?? "")
-        .onTapGesture { onReveal() }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onReveal() }
+        .modifier(CardFrankTap(onOpen: onReveal))
     }
 }
 

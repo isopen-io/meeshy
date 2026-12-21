@@ -48,6 +48,7 @@ const frCall = {
   'settings.privacy.calls_non_contacts': 'Appels hors contacts',
   'settings.privacy.calls_non_contacts.info': 'Désactivé, seuls vos amis peuvent vous faire sonner. Les autres voient que vous n’acceptez que les appels de vos contacts.',
   'call.ended.relayRequired': 'Impossible d’appeler en masquant votre adresse IP : aucun relais disponible',
+  'call.ended.timeout': 'Délai d’appel dépassé',
   'settings.privacy.hide_ip': 'Masquer mon adresse IP',
   'settings.privacy.hide_ip.info': 'Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.',
   'settings.privacy.hide_ip.question': 'Que fait « Masquer mon adresse IP » ?',
@@ -79,7 +80,12 @@ const frCall = {
   'call.preview.soundOn': 'Activer le son',
   'call.preview.soundOff': 'Couper le son',
   'call.preview.seenBy': '{name} vous voit avant de décrocher',
-  'call.preview.heardBy': '{name} peut vous entendre avant de décrocher',
+  'call.preview.heardBy': '{name} vous entend avant de décrocher',
+  'call.preview.heardAndSeenBy': '{name} vous entend et vous voit avant de décrocher',
+  'call.preview.mic.a11y': 'Micro avant le décroché',
+  'call.preview.camera.a11y': 'Caméra avant le décroché',
+  'call.preview.mic.hint': 'Décide si {name} vous entend avant de décrocher',
+  'call.preview.camera.hint': 'Décide si {name} vous voit avant de décrocher',
 } as const;
 
 export default frCall;

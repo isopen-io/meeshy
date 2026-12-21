@@ -151,12 +151,38 @@ final class ComposerKlipyGifTests: XCTestCase {
     @MainActor
     func test_termsOfService_sayHowSignUpAndSignInWork_inEveryLanguage() {
         for (language, sections) in TermsOfServiceView.sections {
-            XCTAssertEqual(sections.count, 13, language)
+            XCTAssertEqual(sections.count, 14, language)
             let access = sections[1].content
             for figure in ["7 ", "28 ", "365 ", "30 ", "10 "] {
                 XCTAssertTrue(access.contains(figure), "\(language) \(figure)")
             }
             XCTAssertTrue(access.contains("e-mail") || access.contains("email"), language)
+        }
+    }
+
+    // MARK: Le cercle de Sang est dit dans les conditions : le mode fantôme n'y retient rien (#25220)
+
+    @MainActor
+    func test_termsOfService_sayWhatTheBloodCircleOpens_inEveryLanguage() {
+        let titles = ["fr": "Cercle de Sang", "en": "Blood Circle"]
+        let traces = [
+            "fr": ["accusés de remise", "accusés de lecture", "vues de stories", "présence dans la conversation", "indicateur de frappe", "médias que vous avez consultés"],
+            "en": ["delivery receipts", "read receipts", "story views", "presence in the conversation", "typing indicator", "media you have viewed"],
+        ]
+        let rules = [
+            "fr": ["Le mode fantôme ne retient aucune", "quel que soit votre âge", "coupée pour tout le monde", "de Sang à Proche", "signalez-le"],
+            "en": ["Ghost mode holds back none", "whatever your age", "cut off for everyone", "from Blood to Close", "report them"],
+        ]
+        for (language, sections) in TermsOfServiceView.sections {
+            let blood = sections.filter { $0.title == titles[language] }
+            XCTAssertEqual(blood.count, 1, language)
+            let content = blood.first?.content ?? ""
+            for expected in (traces[language] ?? []) + (rules[language] ?? []) {
+                XCTAssertTrue(content.contains(expected), "\(language) \(expected)")
+            }
+            XCTAssertEqual(traces[language]?.count, 6, language)
+            let position = sections.firstIndex { $0.title == titles[language] } ?? -1
+            XCTAssertTrue(position > 0 && sections[position - 1].content.contains("7 "), language)
         }
     }
 

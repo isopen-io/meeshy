@@ -171,6 +171,25 @@ class CallStateMachineTest {
     }
 
     @Test
+    fun `the default budget is the iOS eight attempts`() {
+        assertThat(CallStateMachine.DEFAULT_MAX_RECONNECT_ATTEMPTS).isEqualTo(8)
+        assertThat(CallStateMachine.reduce(CallState.Reconnecting(attempt = 7), CallEvent.ReconnectFailed))
+            .isEqualTo(CallState.Reconnecting(attempt = 8))
+        assertThat(CallStateMachine.reduce(CallState.Reconnecting(attempt = 8), CallEvent.ReconnectFailed))
+            .isEqualTo(CallState.Ended(CallEndReason.ConnectionLost))
+    }
+
+    @Test
+    fun `a thirty second outage, three expired windows of ten seconds, still resumes without a gesture`() {
+        val afterThirtySeconds = (1..3).fold<Int, CallState>(CallState.Reconnecting(attempt = 1)) { state, _ ->
+            CallStateMachine.reduce(state, CallEvent.ReconnectFailed)
+        }
+
+        assertThat(afterThirtySeconds).isEqualTo(CallState.Reconnecting(attempt = 4))
+        assertThat(CallStateMachine.reduce(afterThirtySeconds, CallEvent.MediaConnected)).isEqualTo(CallState.Connected)
+    }
+
+    @Test
     fun `exhausting the reconnect budget ends connection-lost`() {
         assertThat(reduce(CallState.Reconnecting(attempt = 3), CallEvent.ReconnectFailed, max = 3))
             .isEqualTo(CallState.Ended(CallEndReason.ConnectionLost))

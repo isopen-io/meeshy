@@ -50,7 +50,7 @@ function makeNode(options: { readonly clusterReadFails?: boolean } = {}) {
         findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
       },
     } as any,
-    privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true) } as any,
+    privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true), shouldShareTrace: jest.fn<any>().mockResolvedValue(true) } as any,
     connectedUsers,
     socketToUser,
   });
