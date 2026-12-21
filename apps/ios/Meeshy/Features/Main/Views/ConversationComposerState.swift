@@ -366,12 +366,6 @@ extension ConversationComposerState {
         return issue.staleURL
     }
 
-    /// **L'écran de partage reçoit ces messages, dans l'ordre du fil** : le
-    /// premier ouvre la feuille, les autres l'accompagnent. Le site unique de la
-    /// barre de sélection, de la ligne de l'auteur d'un bloc (#24913) et de
-    /// « Envoyer » dans « Plus… » (#25346). Rien ne s'ouvre quand aucun ne sort
-    /// (#9573) ; un message SEUL qui ne sort que hors de Meeshy ouvre la feuille
-    /// pour son « Partager ». Une pièce d'un transfert précédent ne survit pas.
     /// **La loi de transfert, relue au moment d'ouvrir l'écran** (#25346) : un
     /// message seul qui ne part pas DANS Meeshy (E2EE, avis, envoi raté) ouvre
     /// l'écran sans destinataire, pour son « Partager ». Une sélection part dans
@@ -381,6 +375,12 @@ extension ConversationComposerState {
         return MessageRowOffer.of(message, authority: authority).canForward
     }
 
+    /// **L'écran de partage reçoit ces messages, dans l'ordre du fil** : le
+    /// premier ouvre la feuille, les autres l'accompagnent. Le site unique de la
+    /// barre de sélection, de la ligne de l'auteur d'un bloc (#24913) et de
+    /// « Envoyer » dans « Plus… » (#25346). Rien ne s'ouvre quand aucun ne sort
+    /// (#9573) ; un message SEUL qui ne sort que hors de Meeshy ouvre la feuille
+    /// pour son « Partager ». Une pièce d'un transfert précédent ne survit pas.
     @discardableResult
     mutating func forward(_ messages: [Message]) -> Bool {
         guard let first = messages.first else { return false }

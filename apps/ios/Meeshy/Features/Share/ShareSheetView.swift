@@ -394,6 +394,7 @@ private struct ShareRecipientSearch: ViewModifier {
     let isOffered: Bool
     @Binding var text: String
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         if isOffered {
             content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: ShareSheetCopy.searchPrompt)
