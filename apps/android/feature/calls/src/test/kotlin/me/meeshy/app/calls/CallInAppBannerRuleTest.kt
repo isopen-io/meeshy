@@ -40,7 +40,7 @@ class CallInAppBannerRuleTest {
             CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
         assertThat(CallInAppBannerRule.controls(isVideo = false)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Filter,
+            CallBannerControl.Microphone,
             CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
     }
@@ -52,21 +52,24 @@ class CallInAppBannerRuleTest {
         ).inOrder()
     }
 
-    @Test fun `the banner draws the filter at its place, for an audio call too`() {
+    @Test fun `an audio call draws no filter, nothing in it can be set`() {
         assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = true)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Filter,
+            CallBannerControl.Microphone,
             CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
     }
 
-    @Test fun `the filter tray of a video call lists the voice isolation then every look`() {
-        assertThat(CallInAppBannerRule.filterTray(isVideo = true)).isEqualTo(
-            listOf<CallBannerFilterEntry>(CallBannerFilterEntry.VoiceIsolation) + CallEffectsModeRule.colors.map { CallBannerFilterEntry.Look(it) },
-        )
+    @Test fun `the filter tray of a video call lists every look and no voice entry`() {
+        assertThat(CallInAppBannerRule.filterTray(isVideo = true)).isEqualTo(CallEffectsModeRule.colors)
     }
 
-    @Test fun `the filter tray of an audio call is the voice alone`() {
-        assertThat(CallInAppBannerRule.filterTray(isVideo = false)).containsExactly(CallBannerFilterEntry.VoiceIsolation)
+    @Test fun `an audio call has no tray`() {
+        assertThat(CallInAppBannerRule.filterTray(isVideo = false)).isEmpty()
+    }
+
+    @Test fun `the voice isolation is stated on a video call, never offered as a control`() {
+        assertThat(CallInAppBannerRule.statesVoiceIsolation(isVideo = true)).isTrue()
+        assertThat(CallInAppBannerRule.statesVoiceIsolation(isVideo = false)).isFalse()
     }
 
     @Test fun `only a look other than natural lights the filter control`() {
@@ -81,7 +84,7 @@ class CallInAppBannerRuleTest {
 
     @Test fun `a decline with nowhere to write drops the message control`() {
         assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = false)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Filter, CallBannerControl.Decline, CallBannerControl.Answer,
+            CallBannerControl.Microphone, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
     }
 

@@ -21,12 +21,11 @@ type Common = { readonly postId: string; readonly announce: (message: string) =>
 
 export type PublicationActSheetProps =
   | (Common & { readonly kind: 'report'; readonly authorName: string; readonly report?: ((postId: string, reason: ReportReason) => Promise<ReportOutcome>) | undefined })
-  | (Common & { readonly kind: 'delete'; readonly onDeleted: () => void; readonly remove?: ((postId: string) => Promise<PostActionOutcome>) | undefined })
+  | (Common & { readonly kind: 'delete'; readonly onDeleted: (notice: string) => void; readonly remove?: ((postId: string) => Promise<PostActionOutcome>) | undefined })
   | (Common & { readonly kind: 'repost'; readonly repost?: ((postId: string) => Promise<RepostResult>) | undefined });
 
 type ActNotice =
   | (typeof REPORT_NOTICE)[ReportOutcome]
-  | 'storiesMine.delete.success'
   | 'storiesMine.delete.failure'
   | NonNullable<Extract<RepostResult, { ok: true }>['notice']>
   | Extract<RepostResult, { ok: false }>['message'];
@@ -40,10 +39,9 @@ function DeleteSheet({ postId, announce, onClose, onDeleted, remove = deletePost
     if (busy) return;
     setBusy(true);
     void remove(postId).then((outcome) => {
-      const done = outcome === 'done';
       onClose();
-      say(announce, done ? 'storiesMine.delete.success' : 'storiesMine.delete.failure');
-      if (done) onDeleted();
+      if (outcome === 'done') onDeleted(translate(currentInterfaceLanguage(), 'storiesMine.delete.success'));
+      else say(announce, 'storiesMine.delete.failure');
     });
   };
   return (

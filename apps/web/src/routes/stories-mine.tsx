@@ -190,7 +190,7 @@ export function MyStoryCard({
             items={[
               {
                 key: 'share',
-                label: translate(language, 'story.action.share'),
+                label: translate(language, 'story.action.forward'),
                 glyph: <GlyphSvg glyph={STORIES_MINE_GLYPHS.paperPlaneTilt} size={18} />,
                 onSelect: onSend === undefined ? undefined : () => onSend(story),
               },

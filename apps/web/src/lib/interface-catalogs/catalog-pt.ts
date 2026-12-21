@@ -886,7 +886,7 @@ const pt = {
   'story.viewer.repost': 'Republicação',
   'story.viewer.repostOf': 'Republicado de @{handle}',
   'story.action.views': 'Visualizações',
-  'story.action.share': 'Enviar',
+  'story.action.share': 'Compartilhar',
   'story.action.save': 'Guardar',
   'story.action.bookmark': 'Favorito',
   'story.viewer.fullscreen.enter': 'Ecrã inteiro',

@@ -22,6 +22,7 @@ import { resolveViewer } from '@/lib/api/viewer';
 import { documentAnnouncesSound } from '@/lib/canvas/document';
 import { useOnline } from '@/lib/net/online';
 import { storyRailParticipated, usePublicationParticipation } from '@/lib/view/publication-participation';
+import { hasReactedToStory, STORY_DEFAULT_REACTION } from '@/lib/stories/reaction';
 import { ADVANCED_STORY, entryAttribution } from '@/lib/view/content-open';
 import { useLayerPresence } from '@/lib/view/layer-presence';
 import { useStoryTelemetry } from '@/lib/telemetry/story-telemetry';
@@ -86,6 +87,7 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useElementSize } from '@/lib/view/use-element-size';
 import { useStoryObjectZoom } from '@/lib/view/use-story-object-zoom';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { leaveDepartureNotice } from '@/lib/view/departure-notice';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
@@ -652,14 +654,21 @@ export default function StoryScreen() {
      passer à la suivante (le composeur ne change jamais de publication à
      mi-phrase). Seule la pause demandée la fige. */
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const removal = useStoryRemoval({ storyId: currentStory?.id, authorId: visitor ? undefined : group?.authorId, isMine: group?.isMine === true, announce, onRemoved: dismissByUser });
+  const leaveWithNotice = useCallback(
+    (notice: string) => {
+      leaveDepartureNotice(notice);
+      dismissByUser();
+    },
+    [dismissByUser],
+  );
+  const removal = useStoryRemoval({ storyId: currentStory?.id, authorId: visitor ? undefined : group?.authorId, isMine: group?.isMine === true, announce, onRemoved: leaveWithNotice });
   const acts = useStoryActs({
     storyId: currentStory?.id,
     isMine: group?.isMine === true,
     visitor,
     authorName: group === undefined ? '' : authorLabel(group),
     announce,
-    onDeleted: dismissByUser,
+    onDeleted: leaveWithNotice,
   });
   const commentSettings = useStoryCommentSettings({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
   const storyRepost = useStoryRepost({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
@@ -987,7 +996,7 @@ export default function StoryScreen() {
                   pressed={{
                     sound: storySoundMuted,
                     bookmark: currentStory.isBookmarkedByMe === true,
-                    react: (currentStory.currentUserReactions?.length ?? 0) > 0,
+                    react: hasReactedToStory(currentStory, STORY_DEFAULT_REACTION),
                     translations: language.barOpen,
                   }}
                   badges={{ translations: language.badgeCode }}
