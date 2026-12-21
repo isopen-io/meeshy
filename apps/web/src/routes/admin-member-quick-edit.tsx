@@ -27,6 +27,9 @@ import { isNameTooShort, isUsernameTooShort, NAME_MIN_LENGTH, USERNAME_MIN_LENGT
 
 import { useMemberGestures, type MemberGesture } from './admin-member-gestures';
 import { GLASS_CARD_CLASS, GLASS_CARD_EDGE, refusalOf } from './admin-member-parts';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
+import { useMemberLifecycle } from './admin-member-lifecycle';
 
 /**
  * **L'ÉDITION RAPIDE D'UN MEMBRE, EN TÊTE DE SA FICHE** (demande porteur 2026-10-13, #10562) —
@@ -45,8 +48,8 @@ import { GLASS_CARD_CLASS, GLASS_CARD_EDGE, refusalOf } from './admin-member-par
  * Ce qui ne s'édite pas se LIT : la présence (calculée par la loi partagée, dite en mots). Les
  * GESTES du compte sont des boutons DANS la carte, SOUS les champs, et restent visibles carte
  * repliée, du plus courant au plus lourd : les actions en un clic (`leading` : activer, valider
- * une preuve), « Régénérer le mot de passe » et « Bannir », qui ouvrent leurs feuilles, puis la
- * suppression (`trailing`), en dernier ; « Remettre à zéro » les tentatives (le même `unlock` que la section Sécurité, qui
+ * une preuve), « Régénérer le mot de passe », puis « Restaurer » sur un compte supprimé ; le
+ * destructif — « Bannir », « Supprimer le compte » — vit derrière ⋯ et garde sa confirmation (#25402) ; « Remettre à zéro » les tentatives (le même `unlock` que la section Sécurité, qui
  * vide aussi le verrou) vit sous leur compteur. Sans `canManageUsers`, tout se lit et rien ne
  * s'offre.
  */
@@ -151,19 +154,16 @@ export function AdminMemberQuickEdit({
   onOpenPassword,
   onOpenBan,
   leading,
-  trailing,
   deps = apiDeps,
   now = () => new Date(),
 }: {
   readonly membre: AdminUserDetail;
   readonly language: AdminLanguage;
-  readonly onAnnounce: (texte: string) => void;
+  readonly onAnnounce: (texte: string, tone?: AnnouncementTone) => void;
   readonly onOpenPassword: () => void;
   readonly onOpenBan: () => void;
   /** Les gestes COURANTS du compte (activer, valider une preuve), rangés en tête de la rangée. */
   readonly leading?: ReactNode;
-  /** Le geste le plus LOURD (supprimer, restaurer), rangé en dernier — jamais celui qu'on touche d'abord. */
-  readonly trailing?: ReactNode;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
 }) {
@@ -175,6 +175,7 @@ export function AdminMemberQuickEdit({
   const titleId = useId();
   const writes = useFieldWrites({ userId: membre.id, language, onAnnounce });
   const gestures = useMemberGestures({ membre, language, onAnnounce });
+  const lifecycle = useMemberLifecycle({ membre, language, onAnnounce, deps });
   const t = (key: AdminPlainCatalogKey) => translateAdmin(language, key);
   const moment = now();
 
@@ -257,6 +258,12 @@ export function AdminMemberQuickEdit({
   const needsReset = membre.failedLoginAttempts > 0 || locked;
   const pseudoTaken = writes.failureOf('username')?.code === 'USERNAME_TAKEN';
   const suggestions = pseudoTaken ? (writes.failureOf('username')?.suggestions ?? []) : [];
+  const overflow: readonly AdminOverflowItem[] = [
+    ...(writable
+      ? [{ id: 'ban', label: t('admin.ban.open'), tone: 'danger' as const, glyph: 'prohibit' as const, disabled: gestures.offline, data: { 'data-admin-quick-ban': '' }, onSelect: onOpenBan }]
+      : []),
+    ...(lifecycle.deleteItem === null ? [] : [lifecycle.deleteItem]),
+  ];
   const roles = ADMIN_ROLES.map((role) => ({ value: role, label: interpretRole(role, language).label }));
   const field = { language, readOnly: !writable } as const;
   const body = useLayerPresence(folded ? null : true);
@@ -410,24 +417,20 @@ export function AdminMemberQuickEdit({
 
         </div>
       )}
-      {writable || leading !== undefined || trailing !== undefined ? (
+      {writable || leading !== undefined || overflow.length > 0 || lifecycle.restore !== null ? (
         <div role="group" aria-label={t('admin.quickEdit.gestures')} className={GESTURE_ROW} data-admin-quick-gestures="">
           {leading}
           {writable ? (
-            <>
-              <AdminButton tone="secondary" size="lg" disabled={gestures.offline} data={{ 'data-admin-quick-password': '' }} onClick={onOpenPassword}>
-                <AdminGlyph name="lock" size={18} />
-                {t('admin.quickEdit.regeneratePassword')}
-              </AdminButton>
-              <AdminButton tone="danger" size="lg" disabled={gestures.offline} data={{ 'data-admin-quick-ban': '' }} onClick={onOpenBan}>
-                <AdminGlyph name="prohibit" size={18} />
-                {t('admin.ban.open')}
-              </AdminButton>
-            </>
+            <AdminButton tone="secondary" size="lg" disabled={gestures.offline} data={{ 'data-admin-quick-password': '' }} onClick={onOpenPassword}>
+              <AdminGlyph name="lock" size={18} />
+              {t('admin.quickEdit.regeneratePassword')}
+            </AdminButton>
           ) : null}
-          {trailing}
+          {lifecycle.restore}
+          <AdminOverflowMenu language={language} label={t('admin.kit.more')} anchor="member" items={overflow} />
         </div>
       ) : null}
+      {lifecycle.sheet}
       {gestures.sheet}
     </section>
   );

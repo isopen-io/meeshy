@@ -86,7 +86,6 @@ function Host({ initial, deps, announce }: { readonly initial: AdminUserDetail; 
       language="fr"
       sessions={2}
       onAnnounce={announce}
-      onOpenPassword={() => undefined}
       onOpenSessions={() => undefined}
       deps={deps}
       now={() => NOW}
@@ -138,72 +137,24 @@ async function confirm(written?: string) {
   await mounter.settle();
 }
 
-describe('déverrouiller le compte', () => {
-  test('n’est proposé que tant que le verrou est FUTUR', async () => {
+describe('le verrou et le mot de passe se lisent ; leurs gestes vivent dans l’édition rapide (#25402)', () => {
+  test('un verrou FUTUR se dit en mots, sans bouton Déverrouiller', async () => {
     const future = await open(member({ lockedUntil: FUTURE, lockedReason: 'FAILED_LOGIN' }));
     /* Le motif est un CODE : il se lit en mots, jamais `FAILED_LOGIN` (audit 2026-10-04). */
     expect(textOf(future.host)).toContain('Trop d’essais de connexion');
     expect(textOf(future.host)).not.toContain('FAILED_LOGIN');
-    expect(action(future.host, 'unlock')).not.toBeNull();
     expect(textOf(future.host)).toContain('Verrouillé jusqu’au');
+    expect(action(future.host, 'unlock')).toBeNull();
     mounter.unmountAll();
 
     const past = await open(member({ lockedUntil: PAST }));
-    expect(action(past.host, 'unlock')).toBeNull();
-    mounter.unmountAll();
-
-    const none = await open(member());
-    expect(action(none.host, 'unlock')).toBeNull();
+    expect(textOf(past.host)).not.toContain('Verrouillé jusqu’au');
   });
 
-  test('la feuille dit ce qui va se passer ; confirmer envoie { unlock: true } et le membre rendu remplace le détail', async () => {
-    const { host, calls, announcements } = await open(member({ lockedUntil: FUTURE }), {
-      replies: [patch('security', () => ({ ok: true, data: served({ lockedUntil: null }) }))],
-    });
-
-    await ask(host, 'unlock');
-    expect(textOf(sheet())).toContain('le verrou est levé');
-    await confirm();
-
-    expect(calls().find((request) => request.method === 'PATCH')?.body).toEqual({ unlock: true });
-    expect(cached()?.lockedUntil).toBeNull();
-    expect(announcements).toContain('Compte déverrouillé');
-    expect(action(host, 'unlock')).toBeNull();
-    expect(sheet()).toBeNull();
-  });
-
-  test('un motif écrit part dans la trace', async () => {
-    /* Un ADMIN : le rang souverain n'écrit pas de motif (spec 2026-10-04 § 4). */
-    const { host, calls } = await open(member({ lockedUntil: FUTURE }), { identity: ADMIN, replies: [patch('security', () => ({ ok: true, data: served() }))] });
-
-    await ask(host, 'unlock');
-    await confirm('Demande du membre par téléphone');
-
-    expect(calls().find((request) => request.method === 'PATCH')?.body).toEqual({ unlock: true, reason: 'Demande du membre par téléphone' });
-  });
-
-  test('un refus (403) se DIT dans la feuille, qui reste ouverte', async () => {
-    const { host, announcements } = await open(member({ lockedUntil: FUTURE }), {
-      replies: [patch('security', () => ({ ok: false, status: 403, error: 'Hiérarchie insuffisante' }))],
-    });
-
-    await ask(host, 'unlock');
-    await confirm();
-
-    expect(textOf(document.querySelector('[data-admin-confirm-error]'))).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
-    expect(sheet()).not.toBeNull();
-    expect(announcements).toContain('Vous n’avez pas le droit d’effectuer ce geste.');
-    expect(cached()?.lockedUntil).toBe(FUTURE);
-  });
-
-  test('annuler ferme la feuille sans rien envoyer', async () => {
-    const { host, calls } = await open(member({ lockedUntil: FUTURE }));
-
-    await ask(host, 'unlock');
-    await mounter.click(document.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="cancel"]'));
-
-    expect(sheet()).toBeNull();
-    expect(calls()).toHaveLength(0);
+  test('la ligne du mot de passe ne garde que la date du dernier changement', async () => {
+    const { host } = await open(member());
+    expect(host.querySelector('[data-admin-password-open]')).toBeNull();
+    expect(textOf(host.querySelector('[data-admin-security="password"]'))).toBe('Mot de passeChangé le 1 sept. 2026');
   });
 });
 

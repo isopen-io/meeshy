@@ -80,7 +80,6 @@ async function openMember(options: { readonly identity?: AdminIdentityFixture; r
         language="fr"
         sessions={null}
         onAnnounce={(text) => announcements.push(text)}
-        onOpenPassword={() => undefined}
         onOpenSessions={() => undefined}
         deps={{ source: 'gateway', transport: gateway.transport }}
       />

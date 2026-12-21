@@ -37,11 +37,9 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { AdminMemberContactSection } from './admin-member-contact';
 import { AdminMemberIdentitySection } from './admin-member-identity';
 import { AdminMemberImagesSection } from './admin-member-images';
-import { AdminMemberLifecycle } from './admin-member-lifecycle';
 import { AdminMemberMeta } from './admin-member-meta';
 import { AdminMemberQuickActions } from './admin-member-quick-actions';
 import { AdminMemberQuickEdit } from './admin-member-quick-edit';
-import { AdminMemberRoleSection } from './admin-member-role';
 import { AdminMemberSecuritySection } from './admin-member-security';
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminUserBanSheet } from './admin-user-ban-sheet';
@@ -168,21 +166,9 @@ export function AdminUserFiche({
             language={language}
             sessions={chiffres.data?.activeSessions ?? null}
             onAnnounce={annonceur.announce}
-            onOpenPassword={() => setMotDePasse(true)}
             onOpenSessions={() => sections.open('security')}
             deps={deps}
             now={now}
-          />
-        );
-      case 'role':
-        return (
-          <AdminMemberRoleSection
-            key={`role-${membre.id}`}
-            membre={membre}
-            language={language}
-            onAnnounce={annonceur.announce}
-            onOpenBan={() => setBannissement(true)}
-            deps={deps}
           />
         );
       /* Ce que ce membre a créé, et où il parle — en LECTURE. Les routes sont servies jusqu'à AUDIT,
@@ -262,7 +248,6 @@ export function AdminUserFiche({
           deps={deps}
           now={now}
           leading={<AdminMemberQuickActions membre={membre} language={language} onAnnounce={annonceur.announce} deps={deps} embedded />}
-          trailing={<AdminMemberLifecycle membre={membre} language={language} onAnnounce={annonceur.announce} deps={deps} embedded />}
         />
         <section aria-labelledby={dossierTitle} className="@container grid gap-3" data-admin-member-cards>
           <h2 id={dossierTitle} className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
