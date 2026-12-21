@@ -98,6 +98,11 @@ describe('le billet se titre par le nom du lien, et mène à sa conversation', (
     expect(plain(html)).toContain('Mène à Nova Club');
   });
 
+  test('sans conversation nommée, le billet ne dit pas qu’il mène à lui-même', () => {
+    expect(card(link({ conversationTitle: null }))).not.toContain('data-share-link-leads-to');
+    expect(card(link({ conversationTitle: '' }))).not.toContain('data-share-link-leads-to');
+  });
+
   test('le nom accessible du billet : le nom du lien, l’adresse, l’état', () => {
     expect(heroName(card(link({ isActive: false })))).toBe('Nova Club — Discord, meeshy.me/chat/mshy_l1, Inactif');
   });
@@ -132,6 +137,15 @@ describe('les entrées se disent toujours sous l’interrupteur', () => {
     expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ expiresAt: '2026-09-27T10:00:00.000Z' })} now={NOW} />)).toContain('data-kind="warn"');
     expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ expiresAt: '2026-12-27T10:00:00.000Z' })} now={NOW} />)).toContain('data-kind="neutral"');
     expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link()} now={NOW} />)).not.toContain('data-share-link-expiry');
+  });
+
+  test('en arabe, le badge accorde le nombre de jours : deux, trois, onze, cent', async () => {
+    await loadInviteCatalog('ar');
+    const badge = (expiresAt: string) => plain(renderToStaticMarkup(<ShareLinkEntries language="ar" link={link({ expiresAt })} now={NOW} />));
+    expect(badge('2026-09-26T13:00:00.000Z')).toContain('ينتهي خلال يومين');
+    expect(badge('2026-09-27T13:00:00.000Z')).toMatch(/ينتهي خلال \S+ أيام/u);
+    expect(badge('2026-10-05T13:00:00.000Z')).toMatch(/ينتهي خلال \S+ يومًا/u);
+    expect(badge('2027-01-02T13:00:00.000Z')).toMatch(/ينتهي خلال \S+ يوم(?!ًا)/u);
   });
 
   test('la configuration ne redit ni les entrées ni l’échéance', () => {
