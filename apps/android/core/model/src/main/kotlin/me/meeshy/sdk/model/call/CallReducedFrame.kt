@@ -26,6 +26,7 @@ data class CallReducedFrame(
         val isReconnecting: Boolean,
         val isSignalingDegraded: Boolean,
         val isPeerMuted: Boolean,
+        val isPeerReconnecting: Boolean = false,
     )
 
     companion object {
@@ -33,7 +34,7 @@ data class CallReducedFrame(
             showsPeerVideo = input.isVideoCall && (!input.isPeerCameraOff || input.isPeerScreenSharing),
             showsSelfInset = input.isVideoCall && input.isLocalVideoEnabled && input.hasLocalVideoTrack && !input.isLocalVideoSuspended,
             showsShareBadge = input.isSharingScreen,
-            abnormal = CallStateIcons.mostSerious(input.isReconnecting, input.isSignalingDegraded, input.isPeerMuted),
+            abnormal = CallStateIcons.mostSerious(input.isReconnecting, input.isSignalingDegraded, input.isPeerMuted, input.isPeerReconnecting),
         )
     }
 }

@@ -1046,11 +1046,14 @@ class CallViewModel @Inject constructor(
             peer.qualityDegraded, peer.screenCapture.isShown, peer.caption,
             peer.audioEnabled, peer.videoEnabled, videoAutoPaused, mediaEstablished,
             peerScreenSharing = peer.screenSharing, videoNotice = videoNotice, liveCaptures = captures,
+            peerReconnecting = peer.isPeerReconnecting,
         ).withGroupTitle(groupTitle?.text(groupTitleWording.current())).copy(
             isOnHold = hold.isOnHold.value,
             isAwaitingPeerOffer = watchdogs.isAwaitingOffer,
             peerScreenCapturerName = CallCapturerName.resolve(peer.screenCapture.capturerId, roster, config.peerName),
             peerScreenCaptureKind = peer.screenCapture.shownKind,
+            peerReconnectingName = peer.peerReconnection.reconnecting.firstOrNull()
+                ?.let { CallCapturerName.resolve(it, roster, config.peerName) }.orEmpty(),
             participantNames = CallParticipantNames.of(roster, config.peerId, config.peerName),
         )
         syncPreview()

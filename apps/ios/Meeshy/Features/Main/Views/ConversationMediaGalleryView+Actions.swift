@@ -91,6 +91,8 @@ struct GalleryRailActions: View {
     let coordinator: MediaSaveCoordinator
     let reactionIsOpen: Bool
     let replyHint: String
+    /// La teinte de « Réagir » ouvert : l'accent de la conversation (#21858).
+    var reactionTint: Color? = MeeshyColors.indigo400
     let perform: (MediaPieceAction) -> Void
     @Environment(\.contentExitGate) private var exitGate
     @Environment(\.kernelKeep) private var keep
@@ -121,7 +123,7 @@ struct GalleryRailActions: View {
                 hint: String(localized: "media.react.hint",
                              defaultValue: "Affiche la rangée d'émojis pour réagir à ce média.", bundle: .main),
                 style: .disc(.adaptive),
-                isOpen: reactionIsOpen
+                isOpen: reactionIsOpen, activeTint: reactionTint
             ) { perform(.react) }
         case .reply:
             FullscreenActionButton.reply(label: action.label, hint: replyHint, style: .disc(.adaptive)) { perform(.reply) }
@@ -257,12 +259,12 @@ extension ConversationMediaGalleryView {
             FullscreenReactionStrip(
                 onReact: { emoji in
                     onReactToMedia?(att, emoji)
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                         reactionBarOpen = false
                     }
                 },
                 onExpandFullPicker: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                         reactionBarOpen = false
                     }
                     showFullEmojiPicker = true
@@ -270,8 +272,9 @@ extension ConversationMediaGalleryView {
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, MeeshySpacing.xs)
-            .transition(.asymmetric(
-                insertion: .scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity),
+            // Elle jaillit de « Réagir », dans la colonne de droite (règle 4).
+            .meeshyTransition(.asymmetric(
+                insertion: .scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity),
                 removal: .opacity
             ))
         }
