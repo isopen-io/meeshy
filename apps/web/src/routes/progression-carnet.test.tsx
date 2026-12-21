@@ -12,6 +12,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import type { PhotoEnv } from '@/lib/game-photo/env';
 import { achievementMoment, flameMoment, meeshMoment, rankMoment, startMoment, type PhotoMoment } from '@/lib/game-photo/moments';
 import type { Notebook, NotebookEntry } from '@/lib/game-photo/notebook';
+import { dateLabelOf } from '@/lib/game-photo/render';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -252,7 +253,7 @@ describe('les moments en attente', () => {
     const host = await mount(<CarnetBody env={env} />);
     await settle();
     const row = host.querySelector(`[data-carnet-entry="${trophy.id}"]`);
-    expect(row?.textContent).toContain('En attente');
+    expect(host.querySelector('#carnet-attente')?.textContent).toBe('En attente');
     expect(row?.textContent).not.toContain('jusqu’au');
     expect(by(host, 'data-carnet-take')).not.toBeNull();
   });
@@ -468,5 +469,89 @@ describe('ouvrir le carnet éteint « moments à immortaliser » dans la cloche'
     });
     await settle();
     expect(calls().length).toBe(before);
+  });
+});
+
+/**
+ * LA CHRONIQUE COMME iOS (#25400) : « En attente » d'abord, puis « À rattraper », puis les photos gardées ;
+ * une ligne en attente dit la date de son moment (son titre de section dit déjà « En attente ») ; aucune
+ * phrase d'ouverture au repos, une seule légende de pied ; les gestes d'une photo gardée sont des boutons du
+ * kit, et un retrait refusé se dit.
+ */
+describe('la Chronique se lit comme sur iOS', () => {
+  const game = gameBlockFixture({ mintedLifetime: 21, flameRecord: 8, streak: 6 });
+  const keptStart = kept(startMoment(), '2026-09-01T10:00:00.000Z');
+  const trophy = achievementMoment('achievement.first_voice');
+  const waiting = pending(trophy, '2026-10-03T10:00:00.000Z', '2026-10-10T10:00:00.000Z');
+
+  test('une ligne en attente dit la date de son moment, pas « En attente » une seconde fois', async () => {
+    const { env } = bench([waiting]);
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    const row = host.querySelector(`[data-carnet-entry="${trophy.id}"]`);
+    expect(row?.textContent).not.toContain('En attente');
+    expect(row?.textContent).toContain(dateLabelOf(new Date(waiting.createdAt)));
+  });
+
+  test('« En attente » vient avant « À rattraper »', async () => {
+    const { env } = bench([keptStart, waiting]);
+    const host = await mount(<CarnetBody env={env} game={game} />);
+    await settle();
+    const waitingTitle = host.querySelector('#carnet-attente');
+    const catchUpTitle = host.querySelector('#carnet-rattrapage');
+    expect(waitingTitle).not.toBeNull();
+    expect(catchUpTitle).not.toBeNull();
+    if (waitingTitle === null || catchUpTitle === null) return;
+    expect(waitingTitle.compareDocumentPosition(catchUpTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('aucune phrase d’ouverture au-dessus des photos, une seule légende de pied qui dit la place et l’appareil', async () => {
+    const { env } = bench([keptStart]);
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    expect(host.textContent).not.toContain('La Chronique garde en photo');
+    const caption = host.querySelectorAll('[data-carnet-size]');
+    expect(caption).toHaveLength(1);
+    expect(caption[0]?.textContent).toContain('La Chronique occupe');
+    expect(caption[0]?.textContent).toContain('Tes photos vivent sur cet appareil.');
+    expect(host.textContent?.match(/Tes photos vivent sur cet appareil\./g)).toHaveLength(1);
+    expect(host.lastElementChild?.lastElementChild?.hasAttribute('data-carnet-size')).toBe(true);
+  });
+
+  test('sans photo gardée, la légende dit seulement où vivent les photos', async () => {
+    const { env } = bench([waiting]);
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    expect(by(host, 'data-carnet-size')?.textContent?.trim()).toBe('Tes photos vivent sur cet appareil.');
+  });
+
+  test('Partager, Reprendre et Retirer sont des boutons de verre du kit', async () => {
+    const { env } = bench([keptStart]);
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    for (const marker of ['data-carnet-share', 'data-carnet-retake', 'data-carnet-remove']) {
+      expect({ marker, kind: by(host, marker)?.getAttribute('data-kind') }).toEqual({ marker, kind: 'glass' });
+    }
+  });
+
+  test('Partager se montre en cours pendant qu’il attend le lien de parrainage', async () => {
+    const { env: base } = bench([keptStart]);
+    const env = { ...base, referral: () => new Promise<string | null>(() => undefined) } as PhotoEnv;
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    await click(by(host, 'data-carnet-share'));
+    expect(by(host, 'data-carnet-share')?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  test('un retrait refusé se dit, et la photo reste', async () => {
+    const { env: base } = bench([keptStart]);
+    const env = { ...base, notebook: { ...base.notebook, remove: async () => false } } as PhotoEnv;
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    await click(by(host, 'data-carnet-remove'));
+    await click(by(host, 'data-carnet-remove'));
+    await settle();
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('La Chronique n’a pas pu retirer cette photo.');
+    expect(host.querySelectorAll('[data-carnet-entry]')).toHaveLength(1);
   });
 });
