@@ -170,7 +170,7 @@ struct LocationMapPinsLayer: View {
         let precision = Self.precision(of: pin, viewport: viewport)
         let lift = precision.radius == 0 ? (MeeshyMapPinRecipe.defaultDiameter + MeeshyMapPinRecipe.tipSide) / 2 : 0
         let freshness = Self.freshness(of: pin, isOffline: isOffline)
-        let stamp = Self.lastKnownStamp(of: pin, isOffline: isOffline)
+        let stamp = Self.ageStamp(of: pin, isOffline: isOffline)
         return ZStack {
             pinBody(pin, precision: precision, freshness: freshness, stamp: stamp)
                 .position(x: point.x, y: point.y - CGFloat(lift))
@@ -217,6 +217,10 @@ struct LocationMapPinsLayer: View {
                 if let motion = LocationMotionGlyph.drawn(pin.shownMotion()) { LocationMotionBadge(motion: motion) }
             }
             .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter, ring: worn.ring(pin.id)))
+            .overlay(alignment: .top) {
+                LocationMapPinUnwellMark(userId: pin.id, circle: pin.circle)
+                    .offset(y: -LocationMapPinUnwellMark.lift)
+            }
             .offset(x: -2, y: -2)
             .allowsHitTesting(false)
     }
@@ -306,8 +310,17 @@ struct LocationMapPinsLayer: View {
         return ProfileWhereStamp.of(pin.updatedAt, now: now)?.text(now: now)
     }
 
-    /// Ce que le lecteur d'écran dit d'une épingle : son nom, et hors ligne sa dernière position connue et son âge.
+    /// L'âge que l'épingle porte sous elle (#25267) : dès que sa position n'est plus en direct — posée en ligne comme
+    /// dernière connue hors ligne. En direct, rien : l'onde le dit.
+    static func ageStamp(of pin: SharedLocationPin, isOffline: Bool, now: Date = Date()) -> String? {
+        guard freshness(of: pin, isOffline: isOffline, now: now) != .live else { return nil }
+        return ProfileWhereStamp.of(pin.updatedAt, now: now)?.text(now: now)
+    }
+
+    /// Ce que le lecteur d'écran dit d'une épingle : son nom, puis l'âge d'une position posée ; hors ligne, « dernière
+    /// position connue » et son âge.
     static func spoken(_ label: String, freshness: LocationMapPinFreshness, stamp: String?) -> String {
+        if freshness == .settled { return stamp.map { "\(label) · \($0)" } ?? label }
         guard freshness == .lastKnown else { return label }
         let lastKnown = "\(label), \(LocationMapCopy.lastKnownPosition)"
         return stamp.map { "\(lastKnown) · \($0)" } ?? lastKnown
@@ -401,6 +414,41 @@ private struct LocationMapPinDressedFace: View {
             }
         }
         .frame(width: diameter, height: diameter)
+    }
+}
+
+/// LE MALAISE SUR L'ÉPINGLE (#25267) : au-dessus de l'avatar, là où la personne est, le cœur d'alerte — rien sans
+/// état servi, rien sous un cercle qui ne l'ouvre pas, rien passé `expiresAt`. Muet : la fiche le dit en entier.
+struct LocationMapPinUnwellMark: View {
+    /// Il coiffe l'avatar sans le couvrir : la moitié de sa hauteur dépasse au-dessus du liseré.
+    static let lift: CGFloat = 10
+
+    let userId: String
+    let circle: RelationLevel?
+    @State private var state: UnwellState?
+
+    var body: some View {
+        Group {
+            if let state, let circle, circle >= RelationFeature.healthUnwell.minimumLevel {
+                TimelineView(.everyMinute) { context in
+                    if UnwellDisplay.visible(state, at: context.date) != nil {
+                        Image(systemName: "heart.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(MeeshySpacing.xxs)
+                            .background(Circle().fill(MeeshyColors.warning))
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: userId) {
+            state = nil
+            for await next in UnwellLiveState.stream(of: userId).values {
+                state = next
+            }
+        }
     }
 }
 

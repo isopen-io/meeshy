@@ -239,7 +239,7 @@ private fun FriendDetailLine(detail: List<FriendRowDetailPart>, distance: BloodD
 
 /** L'âge écrit derrière l'horloge : « il y a 2 h ». */
 @Composable
-private fun lastSeenAge(since: PresenceLastSeen): String? = when (since) {
+internal fun lastSeenAge(since: PresenceLastSeen): String? = when (since) {
     PresenceLastSeen.Online -> null
     is PresenceLastSeen.MinutesAgo -> stringResource(R.string.contacts_list_seen_minutes, since.value)
     is PresenceLastSeen.HoursAgo -> stringResource(R.string.contacts_list_seen_hours, since.value)
@@ -248,7 +248,7 @@ private fun lastSeenAge(since: PresenceLastSeen): String? = when (since) {
 
 /** La phrase dite : « Vu il y a 2 h ». */
 @Composable
-private fun lastSeenText(since: PresenceLastSeen): String? = when (since) {
+internal fun lastSeenText(since: PresenceLastSeen): String? = when (since) {
     PresenceLastSeen.Online -> null
     is PresenceLastSeen.MinutesAgo -> stringResource(R.string.contacts_list_last_seen_minutes, since.value)
     is PresenceLastSeen.HoursAgo -> stringResource(R.string.contacts_list_last_seen_hours, since.value)

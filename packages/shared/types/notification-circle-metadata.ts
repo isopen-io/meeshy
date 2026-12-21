@@ -113,6 +113,20 @@ export interface LocationAskNotificationMetadata extends BaseNotificationMetadat
 }
 
 /**
+ * Metadata pour wellbeing_ask, wellbeing_answered, call_ask, call_ask_answered (#25268).
+ * `userId` est l'AUTRE personne : le toucher ouvre sa carte, « Appeler » l'appelle. `askId` sert
+ * aux actions de la notification de demande ; `via: 'bring'` dit qu'un Bring arrêté a répondu.
+ */
+export interface RelationCheckNotificationMetadata extends BaseNotificationMetadata {
+  readonly action: 'view_profile';
+  readonly userId: string;
+  readonly kind: 'wellbeing' | 'call';
+  readonly askId?: string;
+  readonly answer?: 'fine' | 'available' | 'not-now';
+  readonly via?: 'ask' | 'bring';
+}
+
+/**
  * Metadata pour blood_proximity (#20540). `userId` est l'AUTRE Sang : le toucher ouvre sa carte.
  * Seule la distance arrondie à 50 m se range ({@link bloodProximityNotificationMetadata}) : ni
  * coordonnée, ni précision, ni heure du point.

@@ -7,6 +7,10 @@ import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualConsents
 import me.meeshy.sdk.model.relation.RelationRitualPhase
 import me.meeshy.sdk.model.relation.LocationAskBody
+import me.meeshy.sdk.model.relation.RelationCheckAnswer
+import me.meeshy.sdk.model.relation.RelationCheckAnswerBody
+import me.meeshy.sdk.model.relation.RelationCheckAskBody
+import me.meeshy.sdk.model.relation.RelationCheckKind
 import me.meeshy.sdk.model.relation.SharedLocationRequestBody
 import me.meeshy.sdk.model.relation.SharedLocationRequestKind
 import org.junit.Test
@@ -175,5 +179,44 @@ class RelationsApiRoutesTest {
         assertThat(http.only.path).isEqualTo("/api/v1/relations/64b7f0c2a1b2c3d4e5f60718/location/ask")
         assertThat(http.only.body).isEqualTo("{}")
         assertThat(served.data?.askId).isEqualTo("0123456789abcdef0123456789abcdef")
+    }
+
+    @Test
+    fun `tu vas bien part en POST relations userId check ask avec le type wellbeing`() = runTest {
+        val http = RecordingHttp(
+            responseBody = """{"success":true,"data":{"askId":"0123456789abcdef0123456789abcdef","kind":"wellbeing","askedAt":"2026-12-21T10:00:00.000Z"}}""",
+        )
+
+        val served = http.serve(RelationsApi::class.java)
+            .askCheck("64b7f0c2a1b2c3d4e5f60718", RelationCheckAskBody.of(RelationCheckKind.WELLBEING))
+
+        assertThat(http.only.method).isEqualTo("POST")
+        assertThat(http.only.path).isEqualTo("/api/v1/relations/64b7f0c2a1b2c3d4e5f60718/check/ask")
+        assertThat(http.only.body).isEqualTo("""{"kind":"wellbeing"}""")
+        assertThat(served.data?.askId).isEqualTo("0123456789abcdef0123456789abcdef")
+    }
+
+    @Test
+    fun `dispo pour un appel part avec le type call`() = runTest {
+        val http = RecordingHttp(responseBody = """{"success":true,"data":{"kind":"call"}}""")
+
+        http.serve(RelationsApi::class.java).askCheck("u", RelationCheckAskBody.of(RelationCheckKind.CALL))
+
+        assertThat(http.only.body).isEqualTo("""{"kind":"call"}""")
+    }
+
+    @Test
+    fun `repondre part en POST relations checks askId answer avec la reponse servie au fil`() = runTest {
+        val http = RecordingHttp(
+            responseBody = """{"success":true,"data":{"kind":"call","answer":"not-now","answeredAt":"2026-12-21T10:01:00.000Z"}}""",
+        )
+
+        val served = http.serve(RelationsApi::class.java)
+            .answerCheck("0123456789abcdef0123456789abcdef", RelationCheckAnswerBody.of(RelationCheckAnswer.NOT_NOW))
+
+        assertThat(http.only.method).isEqualTo("POST")
+        assertThat(http.only.path).isEqualTo("/api/v1/relations/checks/0123456789abcdef0123456789abcdef/answer")
+        assertThat(http.only.body).isEqualTo("""{"answer":"not-now"}""")
+        assertThat(served.data?.answer).isEqualTo("not-now")
     }
 }

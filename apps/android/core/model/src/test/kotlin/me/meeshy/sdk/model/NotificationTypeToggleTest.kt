@@ -293,6 +293,16 @@ class NotificationTypeToggleTest {
     }
 
     @Test
+    fun wellbeingAskFollowsBringAndTheOtherRelationChecksHaveNoToggle() {
+        assertThat(NotificationTypeToggle.isEnabled("wellbeing_ask", allOn.copy(bringEnabled = false))).isFalse()
+        assertThat(NotificationTypeToggle.isEnabled("wellbeing_ask", allOn.copy(systemEnabled = false))).isTrue()
+        listOf("wellbeing_answered", "call_ask", "call_ask_answered").forEach { type ->
+            assertThat(NotificationTypeToggle.isEnabled(type, allOff.copy(bringEnabled = false))).isTrue()
+            assertThat(NotificationTypeToggle.coveredTypes).contains(type)
+        }
+    }
+
+    @Test
     fun callAvailabilityHasNoToggleAndSurvivesSystemOff() {
         listOf("call_availability", "call_availability_ended").forEach { type ->
             assertThat(NotificationTypeToggle.isEnabled(type, allOn.copy(systemEnabled = false))).isTrue()

@@ -88,4 +88,9 @@
     <string name="phone_prompt_too_short">هذا الرقم قصير جدًا: %1$d أرقام على الأقل.</string>
     <string name="phone_prompt_verify">تحقُّق</string>
     <string name="profile_actions_news_notify">إشعارات بجديده</string>
+    <string name="relation_check_call_action">متاح لمكالمة؟</string>
+    <string name="relation_check_wellbeing_action">هل أنت بخير؟</string>
+    <string name="unified_map_card_vital_call_until">حتى %1$s</string>
+    <string name="unified_map_card_vital_steps">%1$s خطوة</string>
+    <string name="unified_map_card_vital_unwell_since">منذ %1$s</string>
 </resources>

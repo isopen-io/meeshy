@@ -40,7 +40,8 @@ const location = (userId: string, overrides: Partial<SharedLocation> = {}): Shar
   longitude: 2.35,
   precision: 'exact',
   radiusMeters: 0,
-  updatedAt: '2026-11-08T10:00:00.000Z',
+  /* Une position en direct : l'épingle ne porte pas d'âge, la vie seule s'y ajoute (#25271). */
+  updatedAt: new Date(Date.now() - 30_000).toISOString(),
   expiresAt: '2026-11-08T11:30:00.000Z',
   ...overrides,
 });

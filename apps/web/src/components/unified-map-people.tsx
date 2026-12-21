@@ -5,22 +5,32 @@ import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import { askBatteryCharge, readOwnBattery } from '@/lib/api/battery-ask';
+import { askRelationCheck, type RelationCheckAskOutcome } from '@/lib/api/relation-check';
 import { createDirectConversation } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { BringDeps } from '@/lib/bring/bring-api';
 import { requestSharedLocation, type SharedLocation, type SharedLocationDeps, type SharedLocationRequestOutcome } from '@/lib/api/shared-locations';
 import { useBatteryBadge } from '@/lib/battery/use-battery';
+import { useCallAvailabilityState } from '@/lib/call-availability/use-call-availability';
 import { callActions } from '@/lib/calls/call-actions';
 import { startCallWithPerson } from '@/lib/calls/call-starter';
 import { primeTones } from '@/lib/calls/call-tones';
+import { useCallAvailabilityCatalog } from '@/lib/i18n-call-availability-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
+import { useStepsCatalog } from '@/lib/i18n-steps-catalog';
+import { useUnwellCatalog } from '@/lib/i18n-unwell-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { GeoPoint } from '@/lib/map/slippy';
 import { bringOffered, cardOverflow, cardSignalsOpen, type CardOverflow } from '@/lib/map/unified-map-people';
 import { circleOpens, offeredPersonActions, resolveDistance, type RailDirection } from '@/lib/map/unified-map-rules';
+import type { ServedVitals } from '@/lib/map/unified-map-vitals';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
+import { useMinuteClock } from '@/lib/phone-call/use-phone-call';
+import { useStepsState } from '@/lib/steps/use-steps';
+import { useUnwellState } from '@/lib/unwell/use-unwell';
+import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { directionsHref } from '@/lib/shared-locations/position-card';
 import { bringStore } from '@/lib/bring/bring-live';
 import { href, navigate } from '@/routes/route-table';
@@ -44,6 +54,46 @@ const REQUEST_NOTICE = {
   failed: 'map.request.failed',
 } as const satisfies Readonly<Record<SharedLocationRequestOutcome, string>>;
 
+const CHECK_NOTICE = {
+  sent: 'map.request.sent',
+  'too-soon': 'map.check.tooSoon',
+  forbidden: 'map.check.forbidden',
+  unavailable: 'locationAsk.unavailable',
+  offline: 'locationAsk.offline',
+  failed: 'locationAsk.failed',
+} as const satisfies Readonly<Record<RelationCheckAskOutcome, string>>;
+
+/** L'issue de « Tu vas bien ? » / « Dispo pour un appel ? » (#25271) : « déjà demandé » n'est pas un échec. */
+export function checkNotice(language: InterfaceLanguage, outcome: RelationCheckAskOutcome, name: string): string {
+  const key = CHECK_NOTICE[outcome];
+  return key === 'map.request.sent' ? translateCircles(language, key, { name }) : translateCircles(language, key);
+}
+
+/**
+ * Sa vie servie, lue dans SES caches (`enabled: false` : aucune requête de plus, #25271) ; un signal ne se remet à la
+ * fiche que son catalogue chargé, et seulement sous le cercle qui l'ouvre — un catalogue n'est jamais téléchargé pour
+ * un signal fermé.
+ */
+function useServedVitals({ language, userId, circle, presence, lastActiveAt }: { readonly language: InterfaceLanguage; readonly userId: string; readonly circle: RelationLevel | undefined; readonly presence: UserPresenceStatus | undefined; readonly lastActiveAt: string | undefined }): ServedVitals {
+  const now = Math.max(useMinuteClock(), Date.now());
+  const unwell = useUnwellState(userId, now);
+  const call = useCallAvailabilityState(userId, now);
+  const activity = useStepsState(userId, now);
+  const unwellShown = circleOpens(circle, 'health.unwell') && unwell !== null;
+  const callShown = circleOpens(circle, 'presence.callAvailability') && call !== null;
+  const stepsShown = circleOpens(circle, 'health.activity') && activity !== null;
+  const unwellReady = useUnwellCatalog(language, unwellShown);
+  const callReady = useCallAvailabilityCatalog(language, callShown);
+  const stepsReady = useStepsCatalog(language, stepsShown);
+  return {
+    unwell: unwellShown && unwellReady ? unwell : null,
+    callAvailability: callShown && callReady ? call : null,
+    activity: stepsShown && stepsReady ? activity : null,
+    presence,
+    lastActiveAt: lastActiveAt ?? null,
+  };
+}
+
 export function requestNotice(language: InterfaceLanguage, outcome: SharedLocationRequestOutcome, name: string): string {
   const key = REQUEST_NOTICE[outcome];
   return key === 'map.request.sent' || key === 'map.request.tooSoon' ? translateCircles(language, key, { name }) : translateCircles(language, key);
@@ -61,6 +111,10 @@ export function usePersonCardModel({
   shareOffered,
   ringRef = null,
   presence,
+  lastActiveAt,
+  mood,
+  storyRing,
+  handle,
   bringDeps = apiDeps,
 }: {
   readonly language: InterfaceLanguage;
@@ -76,6 +130,14 @@ export function usePersonCardModel({
   readonly ringRef?: ServedProfileDecorItem | null;
   /** Sa présence, servie ou absente : jamais déduite d'ici. */
   readonly presence?: UserPresenceStatus | undefined;
+  /** La date de sa dernière activité, telle que servie : « vu il y a … » ne se dit que d'elle (#25271). */
+  readonly lastActiveAt?: string | undefined;
+  /** Son humeur publiée, telle que servie. */
+  readonly mood?: string | undefined;
+  /** Sa story : l'anneau de l'avatar, qui l'ouvre. */
+  readonly storyRing?: AuthorStoryRing | undefined;
+  /** Son pseudo, quand l'annuaire le connaît. */
+  readonly handle?: string | undefined;
   /** Le port de `GET /bring/:userId` : la disponibilité que la passerelle décide (#22711) ; celui de l'app par défaut. */
   readonly bringDeps?: BringDeps;
 }): PersonCardModel {
@@ -85,6 +147,7 @@ export function usePersonCardModel({
   const asksBring = !offline && circleOpens(circle, 'bring');
   const availability = useQuery({ ...bringAvailabilityQueryOptions(bringDeps, location.userId), enabled: asksBring }, appQueryClient);
   const ringing = useStore(bringStore, (state) => state.outgoing[location.userId] !== undefined);
+  const vitals = useServedVitals({ language, userId: location.userId, circle, presence, lastActiveAt });
   return {
     id: location.userId,
     name,
@@ -104,6 +167,10 @@ export function usePersonCardModel({
     listening: opens.listening ? listening : undefined,
     ringRef,
     bringAvailability: availability.data ?? null,
+    vitals,
+    ...(mood === undefined || mood === '' ? {} : { mood }),
+    ...(storyRing === undefined ? {} : { storyRing }),
+    ...(handle === undefined ? {} : { handle }),
   };
 }
 
@@ -170,6 +237,10 @@ export function cardHandlers({
     if (item === 'shareMine') return onShareMine();
     if (item === 'askExtend') {
       void requestSharedLocation({ deps, userId, kind: 'extend' }).then((outcome) => announce(requestNotice(language, outcome, name)));
+      return;
+    }
+    if (item === 'askWellbeing' || item === 'askCall') {
+      void askRelationCheck({ deps, userId, kind: item === 'askWellbeing' ? 'wellbeing' : 'call' }).then((outcome) => announce(checkNotice(language, outcome, name)));
       return;
     }
     void readOwnBattery()

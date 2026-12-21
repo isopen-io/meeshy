@@ -289,16 +289,16 @@
       "firstScreen": 74
     },
     "positions": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 23,
+      "firstScreen": 23
     },
     "positions-person": {
-      "total": 32,
-      "firstScreen": 32
+      "total": 37,
+      "firstScreen": 37
     },
     "positions-search": {
-      "total": 8,
-      "firstScreen": 8
+      "total": 13,
+      "firstScreen": 13
     },
     "post-post": {
       "total": 70,
@@ -948,6 +948,42 @@
       },
       "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
       "issue": 22003
+    },
+    "positions": {
+      "de": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "a": {
+        "total": 23,
+        "firstScreen": 23
+      },
+      "motif": "#25271 : chaque épingle de la carte dit de quand date sa position (« 12 min », au-delà de deux minutes, en ligne comme hors ligne), comme l'étiquette de position d'iOS (UnifiedMapPin) — demande du porteur : « afficher de quand date sa position » sur le sticker de position ; un repère de temps par épingle, pas de la prose",
+      "issue": 25271
+    },
+    "positions-search": {
+      "de": {
+        "total": 8,
+        "firstScreen": 8
+      },
+      "a": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "motif": "#25271 : la recherche de la carte garde les épingles visibles, et chacune dit désormais de quand date sa position (même relèvement que « positions ») ; un repère de temps par épingle, pas de la prose",
+      "issue": 25271
+    },
+    "positions-person": {
+      "de": {
+        "total": 32,
+        "firstScreen": 32
+      },
+      "a": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
+      "issue": 25271
     }
   }
 }

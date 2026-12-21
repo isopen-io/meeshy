@@ -75,6 +75,8 @@ public sealed interface PushTapDestination {
             "inactivity_alert",
             // #24087 : une demande de position ouvre la fiche du demandeur, où la feuille de partage répond.
             "location_ask", "location_share_requested",
+            // #25270 : « Tu vas bien ? », « Dispo pour un appel ? » et leurs réponses ouvrent le profil de qui les a posées.
+            "wellbeing_ask", "call_ask", "wellbeing_answered", "call_ask_answered",
         )
 
         private val ACCOUNT_TYPES = setOf(

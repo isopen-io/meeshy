@@ -39,6 +39,7 @@ import me.meeshy.sdk.model.location.ProfileWhereStamp
 import me.meeshy.sdk.model.relation.SharedLocationFix
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapCardVitals
 import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.model.relation.UnifiedMapPersonRemaining
 import me.meeshy.sdk.model.avatar.AvatarContext
@@ -71,6 +72,8 @@ internal object PersonCardTags {
     const val SPOKEN = "map.card.spoken"
     const val ROW = "map.cards"
     const val SURFACE = "map.card.surface"
+    const val VITALS = "map.card.vitals"
+    const val PIN_UNWELL = "map.pin.unwell"
 
     fun more(item: PersonCardMore): String = "map.card.more.${item.name.lowercase()}"
 }
@@ -82,8 +85,9 @@ private val TAP_TARGET = 48.dp
  * LA FICHE D'UNE PERSONNE SUR LA CARTE (#22517, épurée #24046), iso `UnifiedMapPersonCard.swift` : qui (l'avatar du kit,
  * qui porte déjà le cercle) et ⋯ ; l'âge de sa position, seul ; la distance, qui lance l'itinéraire d'un toucher ; ce que
  * le lien montre (déplacement, temps de partage restant) ; puis les actions sous le pouce — Appeler · Écrire · Talkie ·
- * Bring. « Partager la mienne » vit derrière ⋯. Le cercle et la précision servie restent dits au lecteur d'écran. Ce qui
- * est fermé est absent. L'heure qui passe se relit sans réseau ([rememberNowMillis]).
+ * Bring. « Partager la mienne », « Tu vas bien ? » et « Dispo pour un appel ? » vivent derrière ⋯. Sous l'âge, ce qu'elle
+ * vit ([vitals], #25270) : malaise, dispo pour un appel, pas du jour, dernière présence. Le cercle et la précision servie
+ * restent dits au lecteur d'écran. Ce qui est fermé est absent. L'heure qui passe se relit sans réseau ([rememberNowMillis]).
  */
 @Composable
 @Suppress("LongParameterList")
@@ -95,6 +99,7 @@ internal fun PersonLocationCard(
     onDirections: (PersonDirections) -> Unit,
     onAuthorizeLocation: (() -> Unit)?,
     nowMillis: Long = rememberNowMillis(),
+    vitals: UnifiedMapCardVitals = rememberCardVitals(pin.userId),
 ) {
     val fix = own?.let { SharedLocationFix.of(it.latitude, it.longitude) }
     val plan = PersonLocationSheetPlan.of(pin, updatedAtMillis, fix, nowMillis)
@@ -103,7 +108,7 @@ internal fun PersonLocationCard(
     val tint = pin.circle?.level?.tint() ?: MeeshyPalette.Indigo500
     val directions = { onDirections(plan.directions) }
     Column(verticalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp)) {
-        PersonCardHeader(pin, updatedAtMillis, layout.more, actions, nowMillis, onDirections = directions)
+        PersonCardHeader(pin, updatedAtMillis, layout.more, actions, nowMillis, vitals, onDirections = directions)
         PersonCardDistanceLine(distance = distance, tint = tint, onDirections = directions, onAuthorize = onAuthorizeLocation)
         PersonCardSignals(pin, plan, nowMillis, tint)
         PersonCardActions(layout.actions, actions, tint)
@@ -118,11 +123,13 @@ private fun PersonCardHeader(
     more: List<PersonCardMore>,
     actions: LocationMapActions,
     nowMillis: Long,
+    vitals: UnifiedMapCardVitals,
     onDirections: () -> Unit,
 ) {
     val name = pin.name ?: stringResource(R.string.circles_locations_someone)
     val spokenActions = personCardSpokenActions(more, actions, onDirections)
-    val spoken = personSaid(pin, updatedAtMillis, nowMillis)
+    val lived = vitalWords(vitals.shown(pin.circle?.level, nowMillis), nowMillis)
+    val spoken = (listOf(personSaid(pin, updatedAtMillis, nowMillis)) + lived.map { it.spoken }).joinToString(", ")
     val age = positionAge(updatedAtMillis, nowMillis)
     Row(
         modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.HEADER),
@@ -165,6 +172,7 @@ private fun PersonCardHeader(
                     modifier = Modifier.testTag(PersonCardTags.AGE),
                 )
             }
+            PersonCardVitalsLine(lived)
         }
         if (more.isNotEmpty()) MoreMenu(more, actions, onDirections)
     }
@@ -189,6 +197,8 @@ private fun personCardSpokenActions(more: List<PersonCardMore>, actions: Locatio
             PersonCardMore.DIRECTIONS -> return@mapNotNull null
             PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@mapNotNull null
             PersonCardMore.ASK_EXTEND -> actions.onAskExtend?.takeIf { !actions.hasAskedExtend } ?: return@mapNotNull null
+            PersonCardMore.ASK_WELLBEING -> actions.onAskWellbeing ?: return@mapNotNull null
+            PersonCardMore.ASK_CALL -> actions.onAskCall ?: return@mapNotNull null
         }
         CustomAccessibilityAction(title) { run(); true }
     }
@@ -226,6 +236,8 @@ private fun MoreMenu(more: List<PersonCardMore>, actions: LocationMapActions, on
                     PersonCardMore.DIRECTIONS -> onDirections
                     PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@forEach
                     PersonCardMore.ASK_EXTEND -> actions.onAskExtend ?: return@forEach
+                    PersonCardMore.ASK_WELLBEING -> actions.onAskWellbeing ?: return@forEach
+                    PersonCardMore.ASK_CALL -> actions.onAskCall ?: return@forEach
                 }
                 val asked = item == PersonCardMore.ASK_EXTEND && actions.hasAskedExtend
                 DropdownMenuItem(
@@ -373,10 +385,14 @@ private fun moreTitleRes(item: PersonCardMore): Int = when (item) {
     PersonCardMore.DIRECTIONS -> R.string.location_map_directions
     PersonCardMore.SHARE_MINE -> R.string.location_map_share_mine
     PersonCardMore.ASK_EXTEND -> R.string.location_map_ask_extend
+    PersonCardMore.ASK_WELLBEING -> R.string.relation_check_wellbeing_action
+    PersonCardMore.ASK_CALL -> R.string.relation_check_call_action
 }
 
 private fun moreIcon(item: PersonCardMore) = when (item) {
     PersonCardMore.DIRECTIONS -> MeeshyIcons.Directions
     PersonCardMore.SHARE_MINE -> MeeshyIcons.Location
     PersonCardMore.ASK_EXTEND -> MeeshyIcons.Hourglass
+    PersonCardMore.ASK_WELLBEING -> MeeshyIcons.Heart
+    PersonCardMore.ASK_CALL -> MeeshyIcons.Call
 }

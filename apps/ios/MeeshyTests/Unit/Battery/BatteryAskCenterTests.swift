@@ -347,7 +347,11 @@ final class BatteryAskCenterTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("MeeshyNotificationExtension/NotificationService.swift")
         let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
-        let branch = try XCTUnwrap(source.range(of: "case \"device_battery_ask\":"), "la NSE ne range pas « Tu as la charge ? »")
-        XCTAssertTrue(source[branch.upperBound...].prefix(80).contains("\"\(MeeshyNotificationCategory.batteryAsk.rawValue)\""))
+        let branch = try XCTUnwrap(source.range(of: "\"device_battery_ask\", "), "la NSE ne range pas « Tu as la charge ? »")
+        XCTAssertTrue(source[branch.upperBound...].prefix(200).contains("NotificationPayloadHelpers.askCategoryIdentifier(type: rawType)"))
+        XCTAssertEqual(
+            NotificationPayloadHelpers.askCategoryIdentifier(type: "device_battery_ask"),
+            MeeshyNotificationCategory.batteryAsk.rawValue
+        )
     }
 }
