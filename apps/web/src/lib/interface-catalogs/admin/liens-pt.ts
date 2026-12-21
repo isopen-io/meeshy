@@ -247,7 +247,6 @@ const f = {
   'admin.shareLink.card.present': 'Presentes entre os recentes',
   /* ─── Lien de suivi : fiche en cartes, adresse absolue, valeurs génériques (lot Modération, croissance, plateforme, 2026-10-05) ─── */
   'admin.tracking.cards.title': 'O link, por seção',
-  'admin.tracking.card.share': 'Para compartilhar: {address}',
   'admin.tracking.card.countries': 'Países',
   'admin.tracking.card.recent': 'Cliques listados',
   'admin.tracking.card.lastFrom': 'O mais recente: {place}',

@@ -9,7 +9,7 @@ import { adminShareLinkKey } from '@/lib/api/admin-share-links';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRouter, navigate } from '@/lib/router';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectSummariesSilentOnStrip } from '@/test-support/admin-assertions';
 import { clearActions, offeredActions, openOverflow, overflowTrigger, reachAction } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
@@ -104,6 +104,11 @@ const openCard = async (host: ParentNode, id: string) => {
 const announcement = (host: ParentNode) => host.querySelector('[data-admin-announcement]')?.textContent ?? '';
 
 describe('la fiche — nommée, métadonnées interprétées', () => {
+  test('les cartes ne redisent aucun chiffre du bandeau (#25402)', async () => {
+    const host = await open(fakeServer());
+    expectSummariesSilentOnStrip(host);
+  });
+
   test('le titre, le créateur, l’état, l’usage : des mots, jamais un identifiant ni un ISO', async () => {
     const host = await open(fakeServer());
 

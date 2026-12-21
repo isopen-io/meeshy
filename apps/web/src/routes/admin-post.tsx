@@ -325,7 +325,6 @@ export function AdminPostPanel({
           <AdminStatStrip
             items={[
               { id: 'likes', label: translateAdmin(language, 'admin.posts.stat.likes'), value: formatCount(fiche.counts.likes, language) },
-              { id: 'comments', label: translateAdmin(language, 'admin.posts.stat.comments'), value: formatCount(fiche.counts.comments, language) },
               { id: 'shares', label: translateAdmin(language, 'admin.posts.stat.shares'), value: formatCount(fiche.counts.shares, language) },
               { id: 'views', label: translateAdmin(language, 'admin.posts.stat.views'), value: formatCount(fiche.counts.views, language) },
               { id: 'bookmarks', label: translateAdmin(language, 'admin.posts.stat.bookmarks'), value: formatCount(fiche.counts.bookmarks, language) },

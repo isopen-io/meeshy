@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectSummariesSilentOnStrip } from '@/test-support/admin-assertions';
 import { clearActions, openOverflow, overflowTrigger, reachAction } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
@@ -122,6 +122,11 @@ const confirmer = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[
 const gestures = (gateway: Gateway) => gateway.calls.filter((call) => call.method === 'PATCH');
 
 describe('AdminCommunityPanel — identité, chiffres, description', () => {
+  test('les cartes ne redisent aucun chiffre du bandeau (#25402)', async () => {
+    const { host } = await ouvrir();
+    expectSummariesSilentOnStrip(host);
+  });
+
   test('le VRAI nom en titre de page et de carte, l’identifiant public en secondaire, la bannière', async () => {
     const { host } = await ouvrir();
     expect(text(host, '[data-admin-page-title]')).toBe('Club de jazz');
@@ -267,11 +272,11 @@ describe('AdminCommunityPanel — équipe, conversations, métadonnées', () => 
 });
 
 describe('AdminCommunityPanel — les cartes et la modale des membres', () => {
-  test('quatre cartes : description, équipe, conversations, membres (qui porte ses 42 actifs) ; aucune modale au repos, aucun membre lu', async () => {
+  test('quatre cartes : description, équipe, conversations, membres (le bandeau seul chiffre les membres) ; aucune modale au repos, aucun membre lu', async () => {
     const { host, gateway } = await ouvrir();
     const cards = [...host.querySelectorAll('[data-admin-community-cards] [data-admin-summary]')].map((card) => card.getAttribute('data-admin-summary'));
     expect(cards).toEqual(['description', 'staff', 'conversations', 'members']);
-    expect(text(host, '[data-admin-summary="members"]')).toContain('42');
+    expect(host.querySelector('[data-admin-summary="members"] dl')).toBeNull();
     expect(document.querySelector('[data-admin-community-panel]')).toBeNull();
     expect(document.querySelector('[data-admin-list]')).toBeNull();
     expect(gateway.calls.some((call) => call.path.startsWith(`/api/v1/admin/communities/${ID(3)}/members`))).toBe(false);

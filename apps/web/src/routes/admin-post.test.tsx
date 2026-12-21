@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectSummariesSilentOnStrip } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -124,6 +124,11 @@ const confirmer = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[
 const removals = (gateway: Gateway) => gateway.calls.filter((call) => call.method === 'DELETE');
 
 describe('AdminPostPanel — identité : le nom de la publication, son auteur, ses badges', () => {
+  test('les cartes ne redisent aucun chiffre du bandeau (#25402)', async () => {
+    const { host } = await ouvrir();
+    expectSummariesSilentOnStrip(host);
+  });
+
   test('« {type} de {auteur} » en titre de page et de carte', async () => {
     const { host } = await ouvrir();
     expect(text(host, '[data-admin-page-title]')).toBe('Story de Awa Diop');
@@ -149,10 +154,12 @@ describe('AdminPostPanel — identité : le nom de la publication, son auteur, s
     expect(host.querySelector('[data-admin-trail-step="group"] a')?.getAttribute('href')).toBe('/admin?group=content');
   });
 
-  test('les six compteurs', async () => {
+  test('cinq compteurs au bandeau ; les commentaires se comptent dans leur carte', async () => {
     const { host } = await ouvrir();
-    const expected = { likes: '12', comments: '4', shares: '1', views: '300', bookmarks: '3', reposts: '2' };
+    const expected = { likes: '12', shares: '1', views: '300', bookmarks: '3', reposts: '2' };
     for (const [id, value] of Object.entries(expected)) expect(text(host, `[data-admin-stat="${id}"]`)).toContain(value);
+    expect(host.querySelector('[data-admin-stat="comments"]')).toBeNull();
+    expect(text(host, '[data-admin-summary="comments"]')).toContain('Commentaires');
     expect(text(host, '[data-admin-stat="bookmarks"]')).toContain('Enregistrements');
   });
 });
