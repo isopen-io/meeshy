@@ -283,10 +283,7 @@ struct MessagePieceOverlay: View {
 
     private func spokenPosition(of piece: MessageAttachment) -> String {
         guard let index = MessagePieceTarget.index(of: piece.id, in: message) else { return "" }
-        let format = piece.type == .video
-            ? String(localized: "message.piece.a11y.video", defaultValue: "Vidéo %1$lld sur %2$lld", bundle: .main)
-            : String(localized: "message.piece.a11y.photo", defaultValue: "Photo %1$lld sur %2$lld", bundle: .main)
-        let position = String(format: format, index + 1, pieces.count)
+        let position = MediaPieceSpeech.position(isVideo: piece.type == .video, index: index, count: pieces.count)
         return isProtected(piece) ? "\(position), \(ProtectedVeilAffordance.hiddenLabel)" : position
     }
 }

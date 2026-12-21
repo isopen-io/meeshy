@@ -104,6 +104,9 @@ struct MessageOverlayMenu: View {
     @Environment(\.openURL) var openURL
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    /// Les marges de la fenêtre, publiées par sa racine (#25187) : le lecteur de
+    /// ce corps vit sous `.ignoresSafeArea()` et rend zéro.
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
     /// « Réduire les animations » (#11208) : l'entrée et la sortie deviennent un
     /// fondu bref, sans déplacement ni ressort.
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -165,6 +168,16 @@ struct MessageOverlayMenu: View {
         return windowFrame.offsetBy(dx: -containerOrigin.x, dy: -containerOrigin.y)
     }
 
+    /// **Les marges qui bornent le menu** (#25187). Le `GeometryReader` du corps
+    /// ignore la zone sûre, donc il rend zéro : la barre de réactions se posait
+    /// sous l'horloge et l'îlot, hors d'atteinte du doigt. La plus grande des
+    /// deux mesures gagne, bord par bord — la fenêtre quand le lecteur est
+    /// aplati, le lecteur quand l'hôte lui laisse la zone sûre.
+    static func safeInsets(reader: EdgeInsets, window: WindowInsets) -> EdgeInsets {
+        EdgeInsets(top: max(reader.top, window.top), leading: reader.leading,
+                   bottom: max(reader.bottom, window.bottom), trailing: reader.trailing)
+    }
+
     /// **La bulle se SOULÈVE de sa cellule, elle ne surgit pas en fondu.** La
     /// cellule du fil se cache dès l'ouverture (`isHiddenForOverlay`) : l'aperçu
     /// doit donc déjà être là, opaque, posé exactement sur elle, puis monter à
@@ -215,8 +228,7 @@ struct MessageOverlayMenu: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let safeTop = geometry.safeAreaInsets.top
-            let safeBottom = geometry.safeAreaInsets.bottom
+            let safe = Self.safeInsets(reader: geometry.safeAreaInsets, window: WindowInsets(published: sceneSafeAreaInsets))
             let screenH = geometry.size.height
             let containerW = geometry.size.width
 
@@ -243,8 +255,8 @@ struct MessageOverlayMenu: View {
             let nlMenuWidth: CGFloat = LongPressPeekWidth.menuWidth(availableWidth: containerW)
             let nlMenuHeight: CGFloat = MessageActionsMenu.estimatedSize(actionCount: primaryActions.count).height
             let nlEmojiWidth: CGFloat = Self.emojiBandWidth(available: containerW - 2 * nlSidePadding)
-            let nlAvailTop = safeTop + 12
-            let nlAvailBottom = screenH - safeBottom - 12
+            let nlAvailTop = safe.top + 12
+            let nlAvailBottom = screenH - safe.bottom - 12
             let nlAvailable = max(160, nlAvailBottom - nlAvailTop)
             let nlChrome = nlEmojiBarHeight + nlGap + nlMenuGap + nlMenuHeight
             // L'aperçu se rend à l'échelle 1 ; il ne se réduit que s'il ne tient
