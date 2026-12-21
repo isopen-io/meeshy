@@ -214,7 +214,6 @@ export function GameSeason(props: GameSeasonProps) {
 
   const theme = seasonThemeName(season.themeKey, language);
   const next = season.nextReward;
-  const percent = Math.round(season.progress * 100);
   const sealSteps = Array.from({ length: SEASON_STEPS / SEASON_SEAL_EVERY }, (_, i) => (i + 1) * SEASON_SEAL_EVERY);
   const seal = spendPreview({ held, cost: season.sealPrice });
 
@@ -234,7 +233,7 @@ export function GameSeason(props: GameSeasonProps) {
         </p>
         <ConceptGauge
           gaugeKey={`season-${season.number}`}
-          progress={percent / 100}
+          progress={season.steps / Math.max(1, season.stepsTotal)}
           label={gameText('game.season.steps_line', { steps: formatCount(season.steps), total: formatCount(season.stepsTotal) })}
           tint={GAME_BRAND}
         />

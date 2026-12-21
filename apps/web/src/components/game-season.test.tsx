@@ -273,3 +273,12 @@ describe('la Saison : chaque jauge glisse depuis sa valeur d’avant, jamais un 
     for (const gauge of gauges) expect(gauge).toEqual({ glides: true, jumps: false });
   });
 });
+
+describe('la jauge du voyage dit les haltes parcourues, comme iOS (#25400)', () => {
+  test('« Halte 14 sur 40 » se lit à 35 %, même quand la halte suivante n’est pas entamée', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<GameSeason {...props({ season: season({ steps: 14, stepsTotal: 40, progress: 0 }) })} />);
+    const bar = host.querySelector('[role="progressbar"]');
+    expect({ label: bar?.getAttribute('aria-label'), now: bar?.getAttribute('aria-valuenow') }).toEqual({ label: 'Halte 14 sur 40', now: '35' });
+  });
+});
