@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useEffect, useCallback, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
@@ -49,19 +49,20 @@ const callOverlay = retryableView(() =>
 );
 
 /**
- * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499) — l'écran sort d'un chunk, le moteur d'un autre : si le premier ne vient
+ * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499, #25559) — l'écran sort d'un chunk, le moteur d'un autre : si le premier ne vient
  * pas (onglet ouvert avant un déploiement, coupure brève), la sonnerie joue et le micro d'un appel sortant reste ouvert
  * sans qu'un bouton se peigne. La coquille tient donc UN contrôle, sans icône ni catalogue d'appel : Refuser tant que
  * ça sonne, Raccrocher sinon. Les actions sont lues au toucher — c'est leur module qui a chargé le moteur, il est là.
  */
-function CallOverlayRescue({ forget }: { readonly forget: () => void }) {
-  useEffect(forget, [forget]);
+function CallOverlayRescue() {
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   if (call === null && waiting === null) return null;
+  const ringing = call === null || call.phase.kind === 'incoming';
   const language = currentInterfaceLanguage();
-  const label = isInterfaceCatalogLoaded(language) ? translate(language, call === null || call.phase.kind === 'incoming' ? 'call.decline' : 'call.hangup') : undefined;
-  const press = () => void import('@/lib/calls/call-actions').then(({ callActions }) => (call === null ? callActions.declineWaiting() : callActions.hangup()));
+  const label = isInterfaceCatalogLoaded(language) ? translate(language, ringing ? 'call.decline' : 'call.hangup') : undefined;
+  const press = () =>
+    void import('@/lib/calls/call-actions').then(({ callActions }) => (call === null ? callActions.declineWaiting() : ringing ? callActions.decline() : callActions.hangup()));
   return (
     <button
       type="button"
@@ -76,12 +77,57 @@ function CallOverlayRescue({ forget }: { readonly forget: () => void }) {
   );
 }
 
-/** L'écran d'appel, ou son secours quand son chunk ne vient pas. `overlay` : la vue servie (injectable pour le témoin). */
-export function CallOverlaySlot({ overlay = callOverlay }: { readonly overlay?: RetryableView }) {
+/** Posé après l'écran, DANS la frontière : ses effets ne jouent qu'une fois l'écran réellement peint. */
+function ScreenShown({ onShown }: { readonly onShown: () => void }) {
+  useEffect(onShown, [onShown]);
+  return null;
+}
+
+/** Rendu à la place d'un chunk rejeté : oublie l'échec (une fois rendu, #24632), annonce le secours et fixe la prochaine tentative. */
+function ChunkFailed({ forget, onFailed, retryIn, retry }: { readonly forget: () => void; readonly onFailed: () => void; readonly retryIn: number; readonly retry: () => void }) {
+  useEffect(() => {
+    forget();
+    onFailed();
+    const timer = setTimeout(retry, retryIn);
+    return () => clearTimeout(timer);
+  }, [forget, onFailed, retryIn, retry]);
+  return null;
+}
+
+const RETRY_CEILING_MS = 15000;
+
+/**
+ * L'écran d'appel, ou son secours quand son chunk tarde ou ne vient pas. `overlay` : la vue servie (injectable pour le
+ * témoin). Le secours paraît au rejet, ou si l'`import()` n'a rien rendu après `lateAfterMs` ; il reste monté pendant
+ * les tentatives suivantes (`retryMs`, doublé jusqu'à 15 s) et se retire quand l'écran est peint — l'appel n'est jamais
+ * raccroché pour autant.
+ */
+export function CallOverlaySlot({ overlay = callOverlay, lateAfterMs = 1000, retryMs = 3000 }: { readonly overlay?: RetryableView; readonly lateAfterMs?: number; readonly retryMs?: number }) {
+  const [attempt, setAttempt] = useState(0);
+  const [rescued, setRescued] = useState(false);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (shown) return;
+    const timer = setTimeout(() => setRescued(true), lateAfterMs);
+    return () => clearTimeout(timer);
+  }, [shown, lateAfterMs]);
+  const onShown = useCallback(() => {
+    setShown(true);
+    setRescued(false);
+  }, []);
+  const onFailed = useCallback(() => setRescued(true), []);
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
   return (
-    <OptionalChunk failed={<CallOverlayRescue forget={overlay.forget} />}>
-      <overlay.View />
-    </OptionalChunk>
+    <>
+      <OptionalChunk
+        key={attempt}
+        failed={<ChunkFailed forget={overlay.forget} onFailed={onFailed} retryIn={Math.min(retryMs * 2 ** attempt, RETRY_CEILING_MS)} retry={retry} />}
+      >
+        <overlay.View />
+        <ScreenShown onShown={onShown} />
+      </OptionalChunk>
+      {rescued && !shown ? <CallOverlayRescue /> : null}
+    </>
   );
 }
 
@@ -90,6 +136,8 @@ export function CallOverlaySlot({ overlay = callOverlay }: { readonly overlay?: 
    pas en partager les modules sans l'importer statiquement (budgets.json ›
    dynamic_only). Chargés d'ici, leurs modules communs (éléments média,
    glyphes) forment un chunk partagé. */
+/* Le son des pairs (#25559) : à côté de l'écran, jamais dedans — un écran qui tarde ne rend pas l'appel muet. */
+const CallPeerAudio = lazy(() => import('./call-peer-audio').then((module) => ({ default: module.CallPeerAudio })));
 const CallBubbleLayer = lazy(() => import('./call-bubble').then((module) => ({ default: module.CallBubbleLayer })));
 const CallPipLayer = lazy(() => import('./call-pip-window').then((module) => ({ default: module.CallPipLayer })));
 /* « Reprendre l'appel » (#3586) — son propre chunk, chargé APRÈS la première
@@ -240,6 +288,7 @@ function StagedLayers({
       ) : null}
       {hasCall ? (
         <OptionalChunk>
+          <CallPeerAudio />
           <CallPipLayer />
           {bubble ? <CallBubbleLayer /> : null}
         </OptionalChunk>

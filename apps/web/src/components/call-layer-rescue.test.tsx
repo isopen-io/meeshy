@@ -1,7 +1,8 @@
 import { act, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 
+import { callActions } from '@/lib/calls/call-actions';
 import { callStore, type ActiveCall, type WaitingCall } from '@/lib/calls/call-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -145,5 +146,82 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
       expect(next.rescue()).toBeNull();
       expect(next.screen()).not.toBeNull();
       await next.unmount();
+    }));
+
+  test("un chunk ni résolu ni rejeté : au bout de lateAfterMs le secours est dans le DOM, et il se retire quand l'écran paraît", () =>
+    silencingChunkErrors(async () => {
+      let arrive: (module: { default: typeof Screen }) => void = () => {};
+      const overlay = retryableView(() => new Promise((resolve) => (arrive = resolve)));
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={overlay} lateAfterMs={5} />);
+      expect(slot.rescue()?.getAttribute('aria-label')).toBe('Raccrocher');
+      expect(slot.screen()).toBeNull();
+      await act(async () => {
+        arrive({ default: Screen });
+      });
+      await settle();
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      await slot.unmount();
+    }));
+
+  test("un chunk qui arrive avant lateAfterMs ne montre jamais le secours", () =>
+    silencingChunkErrors(async () => {
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={retryableView(() => Promise.resolve({ default: Screen }))} lateAfterMs={500} />);
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      await slot.unmount();
+    }));
+
+  test("rejet puis succès dans le MÊME appel : le secours tient, puis l'écran paraît sans raccrocher", () =>
+    silencingChunkErrors(async () => {
+      const attempts: string[] = [];
+      const overlay = retryableView(() => {
+        attempts.push('import');
+        return attempts.length === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Screen });
+      });
+      const hangup = spyOn(callActions, 'hangup').mockImplementation(() => {});
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={overlay} retryMs={80} />);
+      expect(slot.rescue()).not.toBeNull();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+      expect(attempts).toEqual(['import', 'import']);
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      expect(hangup).not.toHaveBeenCalled();
+      hangup.mockRestore();
+      await slot.unmount();
+    }));
+
+  test('toucher le secours : refuse une sonnerie, raccroche un appel vivant, refuse un appel en attente', () =>
+    silencingChunkErrors(async () => {
+      const decline = spyOn(callActions, 'decline').mockImplementation(() => {});
+      const hangup = spyOn(callActions, 'hangup').mockImplementation(() => {});
+      const declineWaiting = spyOn(callActions, 'declineWaiting').mockImplementation(() => {});
+      const press = async (slot: Awaited<ReturnType<typeof mounted>>) => {
+        await act(async () => {
+          (slot.rescue() as HTMLButtonElement).click();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+      };
+      callStore.setState({ call: callIn('incoming'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={failing()} retryMs={100000} />);
+      await press(slot);
+      expect([decline.mock.calls.length, hangup.mock.calls.length, declineWaiting.mock.calls.length]).toEqual([1, 0, 0]);
+      await act(async () => {
+        callStore.setState({ call: callIn('connected') });
+      });
+      await press(slot);
+      expect([decline.mock.calls.length, hangup.mock.calls.length, declineWaiting.mock.calls.length]).toEqual([1, 1, 0]);
+      await act(async () => {
+        callStore.setState({ call: null, waiting: waitingCall });
+      });
+      await press(slot);
+      expect([decline.mock.calls.length, hangup.mock.calls.length, declineWaiting.mock.calls.length]).toEqual([1, 1, 1]);
+      for (const spy of [decline, hangup, declineWaiting]) spy.mockRestore();
+      await slot.unmount();
     }));
 });
