@@ -3,7 +3,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { AuthHeader } from '@/components/auth-header';
+import { Field } from '@/components/field';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -66,5 +70,27 @@ describe('AuthHeader sans retour — l’accueil de la coque ne renvoie pas vers
     const spacer = el.querySelector<HTMLElement>('[data-auth-header] > [aria-hidden="true"]');
     expect(spacer?.style.minWidth).toBe('44px');
     expect(spacer?.style.minHeight).toBe('44px');
+  });
+});
+
+describe('Field — l’erreur sous le champ arrive comme le refus du formulaire', () => {
+  test('elle glisse depuis le haut, citée par le champ', async () => {
+    const el = await mount(
+      <Field id="probe" icon="user" tint="var(--ios-indigo-500)" focused={false} error="Adresse invalide">
+        {({ id, describedBy }) => <input id={id} aria-describedby={describedBy} />}
+      </Field>,
+    );
+    const error = el.querySelector<HTMLElement>('[role="alert"]');
+    expect(error?.id).toBe(el.querySelector('#probe')?.getAttribute('aria-describedby') ?? '');
+    expect(error?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(error?.style.getPropertyValue('--layer-shift')).toBe('0 -6px');
+    expect(error?.style.color).toBe('var(--ios-error)');
+  });
+});
+
+describe('Premiers pas — le profil ne redéclare aucune couleur', () => {
+  test('onboarding-profile.css ne lit que des jetons, sans repli blanc', () => {
+    const css = readFileSync(fileURLToPath(new URL('../styles/onboarding-profile.css', import.meta.url)), 'utf8');
+    expect(css.replace(/\/\*[\s\S]*?\*\//gu, '').match(/#[0-9a-f]{3,8}\b/giu)).toBeNull();
   });
 });
