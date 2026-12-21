@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import type { GameSeasonBlock, GameUpcomingSeasonBlock } from '@meeshy/shared/types/game';
 import type { LeagueMoment } from '@meeshy/shared/utils/game/league';
 import { SEASON_SEAL_EVERY, SEASON_STARS_PER_STEP, SEASON_STEPS, liveSeasonTense, seasonStepReward } from '@meeshy/shared/utils/game/season';
@@ -13,7 +15,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
 import { ConceptGauge } from './game-gauge';
-import { gamePopAttributes, useGamePop } from './game-pop';
+import { gamePopAttributes, useGamePop, useGamePopReplay } from './game-pop';
 import { MeeshyButton } from './kit/meeshy-button';
 import { SealMark } from './game/seal-mark';
 import { GameSpendLine, GameTouch, PRESS, touchProps } from './game-touch';
@@ -70,12 +72,16 @@ function Step({ season, step, online, busy, onClaim }: { readonly season: GameSe
   const reward = seasonStepReward(step, season.stepPoints);
   const special = reward !== null && reward.kind !== 'points';
   const tint = state === 'claimed' ? GAME_GOOD : state === 'ready' ? GAME_BRAND : GAME_INK_2;
-  const pop = useGamePop(state === 'claimed');
+  const claimed = state === 'claimed';
+  const pop = useGamePop(claimed);
+  const button = useRef<HTMLButtonElement | null>(null);
+  useGamePopReplay(button, claimed ? pop : 0);
   return (
     <li className="contents">
       <button
+        ref={button}
         type="button"
-        {...gamePopAttributes(pop)}
+        {...gamePopAttributes(claimed ? pop : 0)}
         data-game-season-step={step}
         data-game-season-state={state}
         /* Prête, l'étape se RÉCLAME (le geste d'avant) ; réclamée ou à venir, elle se touche et dit ses précisions (#9563). */

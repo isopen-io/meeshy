@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { GameSeasonBlock } from '@meeshy/shared/types/game';
@@ -211,6 +212,29 @@ describe('réclamer et prendre le Sceau répondent au geste (#25400)', () => {
     await rerender(host, <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />);
     const after = host.querySelector('[data-game-season-step="4"]');
     expect({ same: after === step, focused: document.activeElement === after, popped: after?.hasAttribute('data-game-pop') }).toEqual({ same: true, focused: true, popped: true });
+  });
+
+  test('une étape rendue à « prête » ne garde pas son rebond, et la réclamer encore le rejoue sur le même bouton', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    const before = season();
+    const claimed = <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />;
+    await rerender(host, claimed);
+    const step = host.querySelector('[data-game-season-step="4"]');
+    await rerender(host, <GameSeason {...props({ season: before })} />);
+    expect(step?.hasAttribute('data-game-pop')).toBe(false);
+    const removed: string[] = [];
+    const watcher = new MutationObserver((records) => {
+      for (const record of records) if (record.attributeName === 'data-game-pop' && !(record.target as Element).hasAttribute('data-game-pop')) removed.push('off');
+    });
+    await rerender(host, claimed);
+    expect(host.querySelector('[data-game-season-step="4"]')).toBe(step);
+    watcher.observe(step as Element, { attributes: true });
+    await rerender(host, <GameSeason {...props({ season: before })} />);
+    await rerender(host, claimed);
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    watcher.disconnect();
+    expect(step?.getAttribute('data-game-pop')).toBe('3');
+    expect(removed.length).toBeGreaterThanOrEqual(2);
   });
 
   test('le Sceau pris : sa rangée rebondit', async () => {
