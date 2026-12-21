@@ -13,7 +13,6 @@ const f = {
   'admin.conversation.subtitle': 'Le contenu des messages ne se lit que sous motif écrit, depuis la fiche.',
   'admin.conversation.search': 'Rechercher par titre ou identifiant',
   'admin.conversation.list.caption': 'Liste des conversations',
-  'admin.conversation.list.count': '{count} conversation(s)',
   'admin.conversation.list.empty': 'Aucune conversation',
   'admin.conversation.list.filteredEmpty': 'Aucune conversation pour ces filtres',
   'admin.conversation.list.onCommunity': 'Conversations d’une seule communauté : retirez le filtre pour revoir toutes les conversations.',

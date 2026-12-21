@@ -184,6 +184,13 @@ describe('AdminSortControl — le tri des cartes', () => {
   });
 });
 
+describe('AdminPager — le total se lit formaté', () => {
+  test('les grands nombres portent le séparateur de milliers de la langue', async () => {
+    const host = await mount(<AdminPager language="fr" offset={1000} limit={20} count={20} total={12408} hasMore pageSizes={[20]} onPage={() => undefined} />);
+    expect((host.querySelector('[data-admin-list-range]')?.textContent ?? '').replace(/[\u202f\u00a0]/g, ' ')).toBe('1 001–1 020 sur 12 408');
+  });
+});
+
 describe('AdminPager — tient dans 375 px', () => {
   test('le groupe de contrôles passe à la ligne, et chaque contrôle fait 44 px', async () => {
     const host = await mount(

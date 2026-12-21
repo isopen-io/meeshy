@@ -11,7 +11,6 @@ const f = {
   'admin.conversation.subtitle': 'El contenido de los mensajes solo se lee con un motivo escrito, desde la ficha.',
   'admin.conversation.search': 'Buscar por título o identificador',
   'admin.conversation.list.caption': 'Lista de conversaciones',
-  'admin.conversation.list.count': '{count} conversación(es)',
   'admin.conversation.list.empty': 'Ninguna conversación',
   'admin.conversation.list.filteredEmpty': 'Ninguna conversación con estos filtros',
   'admin.conversation.list.onCommunity': 'Conversaciones de una sola comunidad: quita el filtro para volver a ver todas las conversaciones.',

@@ -11,7 +11,6 @@ const f = {
   'admin.conversation.subtitle': 'Message content can only be read with a written reason, from the sheet.',
   'admin.conversation.search': 'Search by title or identifier',
   'admin.conversation.list.caption': 'List of conversations',
-  'admin.conversation.list.count': '{count} conversation(s)',
   'admin.conversation.list.empty': 'No conversation',
   'admin.conversation.list.filteredEmpty': 'No conversation matches these filters',
   'admin.conversation.list.onCommunity': 'Conversations of a single community: remove the filter to see every conversation again.',
