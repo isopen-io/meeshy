@@ -175,7 +175,7 @@ class CallInAppBannerSemanticsTest {
         rule.onNodeWithText("Voice Isolation on").assertDoesNotExist()
     }
 
-    @Test fun `touching the caller header opens full screen with its TalkBack label, and answers nothing else`() {
+    @Test fun `the full screen button of the header has its TalkBack label, and answers nothing else`() {
         val spy = Spy()
         show(spy)
         rule.onNodeWithContentDescription("Full screen").assertHasClickAction().performClick()
@@ -185,7 +185,23 @@ class CallInAppBannerSemanticsTest {
         assertThat(spy.declined).isEqualTo(0)
     }
 
-    @Test fun `the caller preview is inside the touchable header`() {
+    @Test fun `touching the avatar opens full screen`() {
+        val spy = Spy()
+        show(spy)
+        rule.onNodeWithTag(CALL_BANNER_AVATAR_TAG, useUnmergedTree = true).performClick()
+
+        assertThat(spy.opened).isEqualTo(1)
+    }
+
+    @Test fun `the caller name is not part of the full screen button, as on iOS`() {
+        val spy = Spy()
+        show(spy)
+        rule.onNodeWithText("Alice", useUnmergedTree = true).performClick()
+
+        assertThat(spy.opened).isEqualTo(0)
+    }
+
+    @Test fun `the caller preview is the full screen button`() {
         val spy = Spy()
         show(spy, isVideo = true, callerPreview = { Box(Modifier.testTag("caller-video")) })
         rule.onNodeWithTag("caller-video", useUnmergedTree = true).performClick()

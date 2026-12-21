@@ -207,10 +207,10 @@ private fun CallInAppBannerCard(
 
 /**
  * L'appelant : sa vidéo d'aperçu REMPLACE l'avatar dès qu'elle joue ([callerPreview] non nul, iOS `CallParticipantVisual`
- * derrière la carte), le nom et le type, puis le bouton de son de l'aperçu quand il est offert. Toucher l'aperçu, l'avatar
- * ou le nom ouvre le plein écran (iOS `Button(action: actions.expand)`), lu « Plein écran » par TalkBack ; le bouton du
- * son reste hors de la zone touchable. L'aperçu n'arrive que
- * sous le consentement de l'appelant : sans lui, [callerPreview] est nul et rien d'autre que l'avatar ne se montre.
+ * derrière la carte), le nom et le type, puis le bouton de son de l'aperçu quand il est offert. L'aperçu ou l'avatar est
+ * le bouton du plein écran (iOS `Button(action: actions.expand) { preview }`), lu « Plein écran » par TalkBack ; le nom
+ * et le son restent hors de lui, et la carte annonce déjà l'appelant. L'aperçu n'arrive que sous le consentement de
+ * l'appelant : sans lui, [callerPreview] est nul et rien d'autre que l'avatar ne se montre.
  */
 @Composable
 private fun BannerHeader(
@@ -230,15 +230,14 @@ private fun BannerHeader(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        val showsAvatar = CallInAppBannerRule.showsAvatar(previewPlaysVideo = callerPreview != null)
+        Box(
             modifier = Modifier
-                .weight(1f)
+                .clip(if (showsAvatar) CircleShape else RoundedCornerShape(MeeshyRadius.lg))
                 .clickable(role = Role.Button, onClick = onOpen)
                 .clearAndSetSemantics { contentDescription = fullScreenLabel },
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (CallInAppBannerRule.showsAvatar(previewPlaysVideo = callerPreview != null)) {
+            if (showsAvatar) {
                 Box(Modifier.testTag(CALL_BANNER_AVATAR_TAG)) {
                     MeeshyAvatar(name = callerName, size = 48.dp, containerColor = tokens.warning, imageUrl = peerAvatarUrl)
                 }
@@ -250,17 +249,17 @@ private fun BannerHeader(
                         .testTag(CALL_BANNER_PREVIEW_TAG),
                 ) { callerPreview?.invoke() }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = callerName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = tokens.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(text = typeLabel, style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary, maxLines = 1)
-            }
+        }
+        Column(modifier = Modifier.weight(1f).clearAndSetSemantics { }) {
+            Text(
+                text = callerName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(text = typeLabel, style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary, maxLines = 1)
         }
         if (soundOffered) BannerSoundButton(isAudible = soundAudible, onToggle = onToggleSound)
     }
@@ -418,7 +417,7 @@ private fun BannerGrabber(stowLabel: String, hint: String, onStow: () -> Unit) {
 }
 
 /**
- * Le tiroir du filtre (iOS `filters` + `trayRow`) : « Annuler » le referme, puis la voix d'abord et les looks de
+ * Le tiroir du filtre d'un appel vidéo (iOS `filters` + `trayRow`) : « Annuler » le referme, puis les looks de
  * l'image, dans [CallInAppBannerRule.filterTray]. Sur Android l'isolation de la voix n'a pas de sélecteur
  * système : la chaîne audio de l'appel la porte toujours (bruit, écho, gain), donc elle se DIT en texte d'état
  * ([CallInAppBannerRule.statesVoiceIsolation]) et ne se touche pas — un contrôle qui ne ferait rien n'existerait pas.

@@ -1473,6 +1473,6 @@ défaut qu'on ne trouve pas en cherchant « qui applique la règle ? ».
 **Décision.**
 - **Appel audio : « Filtre » n'est pas dessiné** (`CallInAppBannerRule.controls/shown`). Rien n'y est réglable : la chaîne audio porte bruit, écho et gain sans sélecteur, et un réglage de suppression de bruit propre à la bannière serait une promesse sans effet mesuré. Si un réglage réel arrive, il revient avec son issue.
 - **Appel vidéo : le tiroir ne porte que les looks** (`filterTray` rend des `VideoFilterPreset`). La voix isolée se DIT en texte d'état (`statesVoiceIsolation`), jamais en puce touchable.
-- **L'en-tête (aperçu, avatar, nom) est un bouton** : il appelle `onOpen` (décroché puis plein écran, comme le tirage vers le bas, iOS `openStep`), lu « Plein écran » par TalkBack (`call_group_fullscreen_enter`, déjà traduit). Le bouton du son de l'aperçu reste hors de la zone.
+- **L'aperçu de l'appelant (ou son avatar, quand aucun aperçu ne joue) est un bouton**, comme iOS `Button(action: actions.expand) { preview }` : il appelle `onOpen` (décroché puis plein écran, comme le tirage vers le bas, iOS `openStep`), lu « Plein écran » par TalkBack (`call_group_fullscreen_enter`, déjà traduit). Le nom et le bouton du son de l'aperçu restent hors de lui, comme sur iOS.
 
 **Preuve.** `CallInAppBannerRuleTest`, `CallInAppBannerSemanticsTest` ; compilation jugée par `android.yml` en `workflow_dispatch`.
