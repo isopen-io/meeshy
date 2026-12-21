@@ -44,7 +44,7 @@ export function CallPreviewSound({ language, kit, audible, onAudible, className 
       aria-pressed={audible}
       data-call-preview-sound=""
       onClick={() => {
-        if (!audible) callActions.hearPreview();
+        callActions.hearPreview(!audible);
         onAudible(!audible);
       }}
     >
