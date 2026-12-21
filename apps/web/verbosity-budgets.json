@@ -217,8 +217,8 @@
       "firstScreen": 108
     },
     "me-progression-atlas": {
-      "total": 78,
-      "firstScreen": 73
+      "total": 79,
+      "firstScreen": 64
     },
     "me-progression-badges": {
       "total": 162,
@@ -603,15 +603,15 @@
     },
     "me-progression-atlas": {
       "de": {
-        "total": 75,
-        "firstScreen": 73
-      },
-      "a": {
         "total": 78,
         "firstScreen": 73
       },
-      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
-      "issue": 22003
+      "a": {
+        "total": 79,
+        "firstScreen": 64
+      },
+      "motif": "Un seul en-tête (#25400) : la page ne redit plus « 3 / 12 » en haut, la carte dit son compte en clair au-dessus de sa jauge (« 3 langues sur 12 »), comme GamePageShell d'iOS ; le premier écran descend de 73 à 64",
+      "issue": 25400
     },
     "me-progression-badges": {
       "de": {
