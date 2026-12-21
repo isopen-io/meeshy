@@ -13,10 +13,11 @@ import type { CallMember } from './call-store';
  * (`CallEventsHandler.ts`, « 15 s auto-clear »).
  *
  * #25359 — `call:peer-reconnecting` / `call:peer-reconnected` (#24471) : l'autre se
- * reconnecte, et celui qui est resté le lit. L'identité est le `userId` ESTAMPILLÉ par
- * la passerelle ; `participantId` y est la ligne de participant (jamais un userId, voir
- * `CallPeerReconnectingEvent`). La marque s'éteint à `peer-reconnected`, à son départ,
- * à la fin de l'appel ou au bout de la grâce de rejointe.
+ * reconnecte, et celui qui est resté le lit. Le pair se retrouve par le SEUL `userId`
+ * ESTAMPILLÉ par la passerelle : leur `participantId` est `CallParticipant.participantId`,
+ * pas la ligne que tient la carte de `call:participant-joined` (`CallPeerReconnectingEvent`).
+ * La marque s'éteint à `peer-reconnected`, à son départ ou à son retour, à la fin de
+ * l'appel ou au bout de la grâce de rejointe.
  *
  * #16665 — la capture porte sa sorte (`kind`, absent ⇒ `recording`). Une
  * capture PONCTUELLE (`screenshot`) n'a pas de fin : sa puce s'éteint seule.
@@ -47,8 +48,6 @@ export type PeerAlert = {
   readonly capture: CallScreenCaptureKind | 'recording-stopped' | null;
   /** Un enregistrement d'écran qui commence (`true`) ou finit (`false`) ; `null` hors enregistrement. */
   readonly recording: boolean | null;
-  /** La fin de l'état : la minuterie de sa grâce, devenue sans objet, s'annule (#25359). */
-  readonly lifts?: true;
 };
 
 type Json = Readonly<Record<string, unknown>>;
@@ -56,6 +55,7 @@ type Json = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 const str = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const METRICS: ReadonlySet<unknown> = new Set(['rtt', 'packetLoss', 'bitrate', 'jitter']);
+const BY_USER_ONLY: ReadonlySet<string> = new Set([SERVER_EVENTS.CALL_PEER_RECONNECTING, SERVER_EVENTS.CALL_PEER_RECONNECTED]);
 
 function captureAlert(callId: string, userId: string, payload: Json): PeerAlert | null {
   if (typeof payload.isCapturing !== 'boolean') return null;
@@ -76,11 +76,11 @@ function captureAlert(callId: string, userId: string, payload: Json): PeerAlert 
 export function peerAlert(event: string, payload: unknown, resolve: (userId: string | null, participantId: string | null) => string | null): PeerAlert | null {
   if (!isRecord(payload)) return null;
   const callId = str(payload.callId);
-  const userId = resolve(str(payload.userId), str(payload.participantId));
+  const userId = BY_USER_ONLY.has(event) ? str(payload.userId) : resolve(str(payload.userId), str(payload.participantId));
   if (callId === null || userId === null) return null;
   if (event === SERVER_EVENTS.CALL_QUALITY_ALERT) return METRICS.has(payload.metric) ? { callId, userId, patch: { weakNetwork: true }, clearAfterMs: QUALITY_ALERT_TTL_MS, reset: { weakNetwork: false }, capture: null, recording: null } : null;
   if (event === SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT) return captureAlert(callId, userId, payload);
   if (event === SERVER_EVENTS.CALL_PEER_RECONNECTING) return { callId, userId, patch: { peerReconnecting: true }, clearAfterMs: PEER_RECONNECTING_GRACE_MS, reset: { peerReconnecting: false }, capture: null, recording: null };
-  if (event === SERVER_EVENTS.CALL_PEER_RECONNECTED) return { callId, userId, patch: { peerReconnecting: false }, clearAfterMs: null, reset: { peerReconnecting: false }, capture: null, recording: null, lifts: true };
+  if (event === SERVER_EVENTS.CALL_PEER_RECONNECTED) return { callId, userId, patch: { peerReconnecting: false }, clearAfterMs: null, reset: { peerReconnecting: false }, capture: null, recording: null };
   return null;
 }

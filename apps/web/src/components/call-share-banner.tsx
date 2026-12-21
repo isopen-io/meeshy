@@ -72,7 +72,8 @@ export function CallCaptureAlerts({ members, notes = [], language }: { readonly 
 }
 
 /**
- * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, une ICÔNE nommée (#24129) dans une région
+ * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, une ICÔNE nommée (#24129) ; qu'il se
+ * reconnecte (`call:peer-reconnecting`, #25359), une PHRASE, que la région vivante annonce seule. Dans une région
  * vivante, sous l'en-tête, sur le verre partagé du kit (loi 18.1). Elles vivent avec les bandeaux du haut (`call_top_banners`), que l'appel vivant
  * précharge : l'écran d'appel n'en paie que l'`import()`.
  */
@@ -89,7 +90,7 @@ export function CallPeerAlerts({ members, language }: { readonly members: Readon
       {Object.values(members)
         .filter((member) => member.peerReconnecting === true)
         .map((member) => (
-          <MeeshyGlass role="status" key={`reconnecting-${member.userId}`} density="dense" className="flex min-h-8 max-w-full items-center rounded-full px-3.5 text-mini font-semibold leading-4 text-on-media" data-call-alert="peer-reconnecting">
+          <MeeshyGlass key={`reconnecting-${member.userId}`} density="dense" className="flex min-h-8 max-w-full items-center rounded-full px-3.5 text-mini font-semibold leading-4 text-on-media" data-call-alert="peer-reconnecting">
             <span className="truncate">{translate(language, 'call.alert.peerReconnecting', { name: member.name })}</span>
           </MeeshyGlass>
         ))}

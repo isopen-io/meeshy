@@ -286,7 +286,8 @@ describe('les alertes d’un pair (#8047)', () => {
     const html = renderToStaticMarkup(<CallPeerAlerts members={{ a: member({ peerReconnecting: true }) }} language="fr" />);
     expect(html).toContain('Nadia Benali se reconnecte…');
     expect(html).toContain('data-call-alert="peer-reconnecting"');
-    expect(html).toContain('role="status"');
+    expect(html).toMatch(/aria-live="polite"[^]*data-call-alert="peer-reconnecting"/);
+    expect(html).not.toContain('role="status"');
     expect(renderToStaticMarkup(<CallPeerAlerts members={{ a: member({ peerReconnecting: false }) }} language="fr" />)).not.toContain('data-call-alert=');
   });
 

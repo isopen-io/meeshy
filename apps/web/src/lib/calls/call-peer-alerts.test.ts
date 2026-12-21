@@ -55,9 +55,9 @@ describe('les alertes d’un pair pendant l’appel (#8047)', () => {
   });
 });
 
-/* Les charges ci-dessous sont celles de `relayPeerReconnecting` / `relayPeerReconnected` (`services/gateway/src/socketio/call-peer-reconnection.ts`) : `participantId` y est la LIGNE de participant résolue par la garde, `userId` la socket authentifiée. */
-const reconnecting: CallPeerReconnectingEvent = { callId: 'c1', participantId: 'p-nadia', userId: 'u-nadia', attempt: 2 };
-const reconnected: CallPeerReconnectedEvent = { callId: 'c1', participantId: 'p-nadia', userId: 'u-nadia' };
+/* Les charges ci-dessous ont la forme de `relayPeerReconnecting` / `relayPeerReconnected` (`services/gateway/src/socketio/call-peer-reconnection.ts`) : `userId` est la socket authentifiée, `participantId` est `CallParticipant.participantId` (la clé vers `Participant.id`, rendue par `resolveActiveCallParticipantId`) — PAS la ligne `CallParticipant` que `call:participant-joined` / `call:participant-left` portent, et que la carte `ids` tient. */
+const reconnecting: CallPeerReconnectingEvent = { callId: 'c1', participantId: 'participant-nadia', userId: 'u-nadia', attempt: 2 };
+const reconnected: CallPeerReconnectedEvent = { callId: 'c1', participantId: 'participant-nadia', userId: 'u-nadia' };
 
 describe('l’autre se reconnecte (#25359, #24471)', () => {
   test('la grâce écrite ici est celle de la loi partagée', () => {
@@ -69,20 +69,17 @@ describe('l’autre se reconnecte (#25359, #24471)', () => {
   });
 
   test('`call:peer-reconnected` lève la marque, sans minuterie', () => {
-    const alert = peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTED, reconnected, resolve);
-    expect(alert?.patch).toEqual({ peerReconnecting: false });
-    expect(alert?.clearAfterMs).toBeNull();
-    expect(alert?.lifts).toBe(true);
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTED, reconnected, resolve)).toEqual({ callId: 'c1', userId: 'u-nadia', patch: { peerReconnecting: false }, clearAfterMs: null, reset: { peerReconnecting: false }, capture: null, recording: null });
   });
 
-  test('l’identité est le `userId` estampillé : `participantId` est une ligne de participant, jamais un userId', () => {
-    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { ...reconnecting, participantId: 'u-nadia', userId: 'u-karim' }, resolve)?.userId).toBe('u-karim');
-    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'c1', participantId: 'u-nadia', attempt: 1 }, resolve)).toBeNull();
-    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'c1', participantId: 'p-nadia', attempt: 1 }, resolve)?.userId).toBe('u-nadia');
+  test('le pair se retrouve par son `userId`, JAMAIS par `participantId` : les deux espaces d’identité ne se comparent pas', () => {
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { ...reconnecting, participantId: 'p-nadia', userId: 'u-karim' }, resolve)?.userId).toBe('u-karim');
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'c1', participantId: 'p-nadia', attempt: 1 }, resolve)).toBeNull();
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTED, { callId: 'c1', participantId: 'p-nadia' }, resolve)).toBeNull();
   });
 
   test('une charge sans appel ni identité ne marque personne', () => {
-    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { participantId: 'p-nadia', userId: 'u-nadia' }, resolve)).toBeNull();
+    expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { participantId: 'participant-nadia', userId: 'u-nadia' }, resolve)).toBeNull();
     expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'c1' }, resolve)).toBeNull();
     expect(peerAlert(SERVER_EVENTS.CALL_PEER_RECONNECTED, 'x', resolve)).toBeNull();
   });
