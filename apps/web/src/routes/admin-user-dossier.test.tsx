@@ -475,7 +475,9 @@ describe('révoquer une session (#8876)', () => {
         : undefined;
     const { host } = await openAs(BIGBOSS, security, sessionsReply(() => [sessionRow(SESSION, true), sessionRow('s3', true)]), pending, noEvents);
     await act(async () => revokeButtons(host)[0]?.click());
+    await mounter.settle();
     await act(async () => document.querySelector<HTMLButtonElement>('[data-admin-action="confirm"]')?.click());
+    await mounter.settle();
     expect(host.querySelector(`[data-admin-session="${SESSION}"]`)).toBeNull();
     expect(host.querySelector<HTMLButtonElement>('[data-admin-session="s3"] [data-admin-action="revoke-session"]')?.disabled).toBe(true);
     expect(document.querySelector('[data-admin-confirm] [data-admin-action="confirm"]')?.getAttribute('aria-busy')).toBe('true');
