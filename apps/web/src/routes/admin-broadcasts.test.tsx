@@ -305,6 +305,8 @@ describe('les états', () => {
 describe('« Nouvelle diffusion » — la feuille de composition', () => {
   const openComposer = async (deps: AdminDeps, url = '/admin/broadcasts') => {
     const host = await open(deps, url);
+    expect(host.querySelector('[data-admin-action="new"]')?.className.split(' ')).toContain('btn-press');
+    expect(host.querySelector('[data-admin-action="new"]')?.className).not.toContain('active:scale');
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-action="new"]'));
     return host;
   };

@@ -35,6 +35,7 @@ import { useOnline } from '@/lib/net/online';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import type { AdminOption } from '@/components/admin/list-toolbar';
 import { AdminAnnouncement } from '@/components/admin/announcement';
+import { AdminButton } from '@/components/admin/button';
 import { href, navigate } from '@/routes/route-table';
 
 import { BroadcastComposerSheet } from './admin-broadcast-compose';
@@ -153,17 +154,10 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
         subtitle={translateAdmin(language, 'admin.broadcast.list.subtitle')}
         place={{ section: 'broadcasts' }}
         actions={
-          <button
-            type="button"
-            data-admin-action="new"
-            disabled={!online}
-            onClick={compose}
-            className="inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.97] disabled:opacity-40"
-            style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
-          >
+          <AdminButton tone="primary" disabled={!online} data={{ 'data-admin-action': 'new' }} onClick={compose}>
             <AdminGlyph name="plus" size={16} />
             {translateAdmin(language, 'admin.broadcast.new')}
-          </button>
+          </AdminButton>
         }
       />
       <AdminOfflineNotice language={language} />

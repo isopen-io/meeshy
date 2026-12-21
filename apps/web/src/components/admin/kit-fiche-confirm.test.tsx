@@ -268,9 +268,12 @@ describe('AdminConfirmSheet — tout geste sensible passe par ici', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Le lien est déjà fermé.');
   });
 
-  test('le ton danger porte la couleur de danger, le ton primary celle de la marque — en jetons', async () => {
+  test('le ton danger écrit le rouge sur la carte (lisible dans les deux schémas), le ton primary pose l’aplat de la marque', async () => {
     const danger = await ouvrir();
-    expect(confirmer(danger.host)?.style.backgroundColor).toBe('var(--color-danger)');
+    expect(confirmer(danger.host)?.style.color).toBe('var(--color-danger)');
+    expect(confirmer(danger.host)?.className).not.toContain('text-ios-on-brand');
+    expect(confirmer(danger.host)?.className.split(' ')).toContain('btn-press');
+    expect(annuler(danger.host)?.className.split(' ')).toContain('btn-press');
     mounter.unmountAll();
     const primaire = await ouvrir({ tone: 'primary' });
     expect(confirmer(primaire.host)?.style.backgroundColor).toBe('var(--color-ios-brand)');
