@@ -448,6 +448,36 @@ final class PostGalleryLotTests: XCTestCase {
         XCTAssertTrue(GalleryScenePlayback.playing(after: .none, isPlaying: true))
     }
 
+    // MARK: - Le bouton central suit ce qui JOUE sur la page ouverte (#21858)
+
+    func test_playPauseDriver_scenePage_followsTheGalleryCommand_notTheSharedPlayer() {
+        XCTAssertTrue(GalleryPlayPauseDriver.isPlaying(currentIsScene: true, scenePlaying: true, videoIsPlaying: false))
+        XCTAssertFalse(GalleryPlayPauseDriver.isPlaying(currentIsScene: true, scenePlaying: false, videoIsPlaying: true))
+    }
+
+    func test_playPauseDriver_videoPage_followsTheSharedPlayer() {
+        XCTAssertTrue(GalleryPlayPauseDriver.isPlaying(currentIsScene: false, scenePlaying: false, videoIsPlaying: true))
+        XCTAssertFalse(GalleryPlayPauseDriver.isPlaying(currentIsScene: false, scenePlaying: true, videoIsPlaying: false))
+    }
+
+    /// Une scène en lecture a effacé le bouton ; on passe à une vidéo à
+    /// l'arrêt : le bouton revient, et reste (M5).
+    func test_resynced_fromPlayingSceneToStoppedVideo_bringsTheButtonBackForGood() {
+        let faded = FullscreenPlayPauseFade().playback(isPlaying: true).fading()
+        XCTAssertFalse(faded.isVisible)
+        let video = GalleryPlayPauseDriver.resynced(faded, currentIsScene: false, scenePlaying: true, videoIsPlaying: false)
+        XCTAssertTrue(video.isVisible)
+        XCTAssertNil(video.fadeDelay, "à l'arrêt, rien ne s'efface")
+    }
+
+    /// La scène qui joue arme l'effacement du bouton, comme une vidéo (galerie-14).
+    func test_resynced_toPlayingScene_armsTheFade() {
+        let scene = GalleryPlayPauseDriver.resynced(FullscreenPlayPauseFade(), currentIsScene: true,
+                                                    scenePlaying: true, videoIsPlaying: false)
+        XCTAssertTrue(scene.isVisible)
+        XCTAssertEqual(scene.fadeDelay, FullscreenChromeMetrics.playPauseFadeDelay)
+    }
+
     // MARK: - #6709 — « Créer avec ce média » sur une page de post
 
     /// **La page d'une scène offre « Créer avec CE média »** — recette du

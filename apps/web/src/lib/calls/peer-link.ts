@@ -271,9 +271,10 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   let audioTransceiver: RTCRtpTransceiver | null = null;
   let videoTransceiver: RTCRtpTransceiver | null = null;
 
-  /** Masqué sans TURN, le lien ne négocie RIEN : un candidat hôte ou réflexif révélerait l'adresse. */
+  /** Masqué sans TURN, le lien ne négocie RIEN : un candidat hôte ou réflexif révélerait l'adresse. Retenu (sonnerie), il se tait : l'échec se dit au décroché (#25358). */
   const relayMissing = (): boolean => {
     if (transport !== 'relay' || hasRelay(servers)) return false;
+    if (held) return true;
     if (!closed) (deps.onRelayMissing ?? (() => deps.onState('failed')))();
     return true;
   };
@@ -495,6 +496,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     answer: async () => {
       if (closed || !held) return;
       held = false;
+      if (relayMissing()) return;
       if (pc.signalingState !== 'have-remote-offer') return;
       await attachLocalTracks();
       if (!everConnected) deps.onState('connecting');

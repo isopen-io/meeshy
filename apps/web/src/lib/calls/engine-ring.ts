@@ -187,6 +187,8 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     if (warmed !== null) for (const microphone of stream.getAudioTracks()) microphone.enabled = !muted;
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
     warm.pickUp(stream);
+    /* Le lien retenu peut dire son échec AU décroché (masqué sans relais, #25358) : l'appel fini ne rejoint plus la salle qu'il a quittée. */
+    if (!isCallLive(read())) return;
     const ack = await ctx.requestJoin(callId, ctx.mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== ctx.generation()) return;
     warm.corrections(callId, stream, muted);
