@@ -32,7 +32,7 @@ final class KernelThumbnailCache {
 /// premier sur la passerelle (dépôt idempotent) au lieu d'en créer un second.
 /// La DEK ne quitte jamais la mémoire, et ne protège que ces octets-ci, déjà
 /// en clair à côté d'elle.
-struct KernelIncoming: Identifiable {
+nonisolated struct KernelIncoming: Identifiable {
     let id = UUID()
     let clientItemId = UUID().uuidString
     let itemKey = KernelCrypto.randomKey()
@@ -153,7 +153,11 @@ extension KernelVaultModel {
     /// que des octets scellés et une taille arrondie.
     func add(_ incoming: KernelIncoming) async -> Bool {
         isWorking = true
-        defer { isWorking = false }
+        let interval = KernelSignpost.begin(.add)
+        defer {
+            isWorking = false
+            KernelSignpost.end(interval)
+        }
         let startedAt = epoch
         do {
             let token = try session()
@@ -196,26 +200,34 @@ extension KernelVaultModel {
             try stillInside(since: startedAt)
             let part = try await Self.seal(incoming.data, part: index, dek: dek)
             try stillInside(since: startedAt)
+            let upload = KernelSignpost.begin(.upload)
+            defer { KernelSignpost.end(upload) }
             try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
         }
         try stillInside(since: startedAt)
+        let commit = KernelSignpost.begin(.commit)
+        defer { KernelSignpost.end(commit) }
         try await service.commitItem(itemId: itemId, session: token)
     }
 
     // MARK: - Lire (N10, #23824)
 
-    /// Le contenu en clair d'un élément, en mémoire. Ses parts se lisent EN MÊME TEMPS (`KernelReading.width`),
-    /// se remettent dans l'ordre et s'ouvrent hors du fil principal ; `progress` dit où en est la lecture.
-    /// Quitter le Kernel pendant la lecture la rend vaine : rien n'est remis à l'appelant.
+    /// Le contenu en clair d'un élément, en mémoire. Ses parts se lisent EN MÊME TEMPS (`KernelReading.width`) et
+    /// chacune s'ouvre dès qu'elle arrive, hors du fil principal, puis se range à sa place dans un tampon de la taille
+    /// scellée au manifeste (#25159) : rien ne tient la concaténation des parts scellées. `progress` dit où en est la
+    /// lecture. Quitter le Kernel pendant la lecture la rend vaine : rien n'est remis à l'appelant.
     func content(of entry: KernelEntry, progress: @escaping @MainActor (Double) -> Void = { _ in }) async throws -> Data {
         let startedAt = epoch
         let token = try session()
         let ck = try key(for: entry.row.category)
         let dek = try KernelCrypto.unwrapItemKey(entry.row.wrappedDek, categoryKey: ck, clientItemId: entry.row.clientItemId)
+        let interval = KernelSignpost.begin(.read)
+        defer { KernelSignpost.end(interval) }
         let total = entry.row.partCount
-        let parts: [Data]
+        let data: Data
         do {
-            parts = try await Self.downloadParts(itemId: entry.id, count: total, service: service, session: token) { [weak self] done in
+            data = try await Self.readParts(itemId: entry.id, partCount: total, plainSize: entry.manifest.plainSize, dek: dek,
+                                            service: service, session: token) { [weak self] done in
                 guard let self, self.epoch == startedAt else { return false }
                 progress(KernelReading.fraction(received: done, of: total))
                 return true
@@ -224,41 +236,55 @@ extension KernelVaultModel {
             guard epoch == startedAt else { throw KernelLeftDuringOperation() }
             throw error
         }
-        let data = try await Self.open(parts, dek: dek)
         guard epoch == startedAt else { throw KernelLeftDuringOperation() }
         progress(1)
         return data
     }
 
-    /// Les parts d'un élément, `KernelReading.width` à la fois, rangées par rang. `received` est consulté à
-    /// chaque part reçue : `false` (on a quitté le Kernel) arrête tout.
-    nonisolated private static func downloadParts(itemId: String, count: Int, service: any KernelServiceProviding,
-                                                  session: String,
-                                                  received: @escaping @MainActor (Int) -> Bool) async throws -> [Data] {
+    /// Les parts d'un élément, `KernelReading.width` à la fois, chacune ouverte par la tâche qui l'a lue puis rangée
+    /// à son rang. `received` est consulté à chaque part : `false` (on a quitté le Kernel) arrête tout. Une taille
+    /// scellée qui ne répond pas au nombre de parts servi est refusée.
+    @concurrent nonisolated private static func readParts(itemId: String, partCount count: Int, plainSize: Int,
+                                                          dek: SymmetricKey, service: any KernelServiceProviding,
+                                                          session: String,
+                                                          received: @escaping @MainActor (Int) -> Bool) async throws -> Data {
+        var content = try KernelContentAssembler(plainSize: plainSize)
+        guard content.partCount == count else { throw KernelCrypto.Failure.malformed }
         try await withThrowingTaskGroup(of: (Int, Data).self) { group in
-            var parts = [Data?](repeating: nil, count: count)
             var launched = 0
             var done = 0
+            func launch(_ index: Int) {
+                group.addTask {
+                    (index, try await openedPart(itemId: itemId, index: index, count: count, dek: dek, service: service, session: session))
+                }
+            }
             while launched < min(KernelReading.width, count) {
-                let index = launched
-                group.addTask { (index, try await service.downloadPart(itemId: itemId, index: index, session: session)) }
+                launch(launched)
                 launched += 1
             }
             while let part = try await group.next() {
-                parts[part.0] = part.1
+                try content.place(part.1, part: part.0)
                 done += 1
                 guard await received(done) else {
                     group.cancelAll()
                     throw CancellationError()
                 }
                 if launched < count {
-                    let index = launched
-                    group.addTask { (index, try await service.downloadPart(itemId: itemId, index: index, session: session)) }
+                    launch(launched)
                     launched += 1
                 }
             }
-            return parts.compactMap { $0 }
         }
+        return try content.finish()
+    }
+
+    /// Une part lue puis ouverte seule : sa forme scellée ne survit pas à la tâche.
+    @concurrent nonisolated private static func openedPart(itemId: String, index: Int, count: Int, dek: SymmetricKey,
+                                                           service: any KernelServiceProviding, session: String) async throws -> Data {
+        let sealed = try await service.downloadPart(itemId: itemId, index: index, session: session)
+        let interval = KernelSignpost.begin(.openPart)
+        defer { KernelSignpost.end(interval) }
+        return try KernelCrypto.openPart(sealed, part: index, partCount: count, dek: dek)
     }
 
     // MARK: - Envoyer (#23822, #23823)
@@ -321,11 +347,9 @@ extension KernelVaultModel {
     /// Une part à la fois, hors du fil principal : une vidéo de réel projetée
     /// depuis son fichier ne tient jamais plus d'une part scellée en mémoire.
     @concurrent nonisolated private static func seal(_ data: Data, part: Int, dek: SymmetricKey) async throws -> Data {
-        try KernelCrypto.sealPart(data, part: part, dek: dek)
-    }
-
-    @concurrent nonisolated private static func open(_ parts: [Data], dek: SymmetricKey) async throws -> Data {
-        try KernelCrypto.openParts(parts, dek: dek)
+        let interval = KernelSignpost.begin(.seal)
+        defer { KernelSignpost.end(interval) }
+        return try KernelCrypto.sealPart(data, part: part, dek: dek)
     }
 
     func delete(_ entry: KernelEntry) async {

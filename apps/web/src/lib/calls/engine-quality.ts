@@ -1,6 +1,6 @@
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { markNetworkChange, withCodec, withMedia, withSample } from './call-analytics';
+import { markNetworkChange, withCodec, withMedia, withSample } from './call-analytics-samples';
 import { createNetworkRecovery, watchBrowserNetworkPath } from './call-network-recovery';
 import type { ActiveCall } from './call-store';
 import type { CallEngineDeps } from './engine';
@@ -27,7 +27,9 @@ export type EngineQualityDeps = {
   readonly refreshTurn: () => void;
 };
 
-export function createEngineQuality(ctx: EngineQualityDeps): { readonly start: () => void } {
+export type EngineQuality = { readonly start: () => void };
+
+export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
   const { deps, read, update, emit } = ctx;
 
   /** Un relevé : le niveau et la survie à l'écran, l'échantillon au rapport de fin, le rapport à la passerelle (5 s au plus). */
@@ -55,6 +57,11 @@ export function createEngineQuality(ctx: EngineQualityDeps): { readonly start: (
       wantsVideo: () => (ctx.stream()?.getVideoTracks().length ?? 0) > 0,
       sharingScreen: () => read()?.screenSharing === true,
       now: deps.now,
+      peerSilent: (userId) => {
+        const member = read()?.members[userId];
+        return member !== undefined && member.micMuted && !member.cameraOn && !member.screenSharing;
+      },
+      heal: (userId) => ctx.session().links.get(userId)?.restartIce(),
     });
     const unwatchTelemetry = deps.watchNetwork(() => void (ctx.session().telemetry = markNetworkChange(ctx.session().telemetry)));
     const recover = createNetworkRecovery({ now: deps.now, beforeRestart: ctx.refreshTurn, reconnect: () => deps.transport()?.reconnect?.(), links: () => ctx.session().links.values() });

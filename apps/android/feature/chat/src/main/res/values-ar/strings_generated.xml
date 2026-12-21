@@ -567,7 +567,6 @@
     <string name="location_precision_badge_city">~10 كم</string>
     <string name="location_precision_badge_exact">دقيقة</string>
     <string name="location_precision_badge_neighborhood">~1 كم</string>
-    <string name="location_recenter">التوسيط على موقعي</string>
     <string name="location_search_placeholder">البحث عن مكان…</string>
     <string name="location_settings_open">إعدادات مشاركة الموقع</string>
     <string name="location_title">اختيار مكان</string>

@@ -10,12 +10,25 @@ final class MessageOverlayRevealLawTests: XCTestCase {
 
     // MARK: - La bande d'emojis (×1,4), le menu préservé
 
-    func test_emojiBandLengthFactor_porteurDirective_isOnePointFour() {
-        XCTAssertEqual(MessageOverlayMenu.emojiBandLengthFactor, 1.4)
+    /// #25182 — « rallonge la barre de réaction du double tap et du long
+    /// press » : la bande passe de ×1,4 à ×2, toujours bornée à l'écran.
+    func test_emojiBandLengthFactor_porteurDirective_isTwo() {
+        XCTAssertEqual(MessageOverlayMenu.emojiBandLengthFactor, 2)
     }
 
-    func test_emojiBandWidth_roomAvailable_isReferenceTimesOnePointFour() {
-        XCTAssertEqual(MessageOverlayMenu.emojiBandWidth(available: 1000), 280 * 1.4, accuracy: 0.0001)
+    func test_emojiBandWidth_roomAvailable_isReferenceTimesTwo() {
+        XCTAssertEqual(MessageOverlayMenu.emojiBandWidth(available: 1000), 280 * 2, accuracy: 0.0001)
+    }
+
+    /// La barre de l'appui long (bêta) et celle du menu ont la MÊME longueur :
+    /// une seule loi, plus de plafond à 280 pt propre à la couche rapide.
+    func test_quickReactionLayer_readsTheSameBandWidth() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views/ConversationLayers/ConversationQuickReactionLayer.swift")
+        let layer = try AppSourceGuard.stripComments(AppSourceGuard.text(at: url))
+        XCTAssertTrue(layer.contains("MessageOverlayMenu.emojiBandWidth("), "La couche rapide lit la longueur du menu.")
+        XCTAssertFalse(layer.contains("maxWidth: 280"), "Le plafond propre à la couche rapide est retiré.")
     }
 
     func test_emojiBandWidth_narrowScreen_isBoundedByAvailableWidth() {

@@ -91,6 +91,7 @@ struct CallVoicemailPanel: View {
             }
         }
         .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: recorder.phase)
+        .recordingHaptics(isRecording: recorder.phase == .recording)
         .onDisappear { recorder.discard() }
     }
 

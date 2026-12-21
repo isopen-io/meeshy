@@ -229,11 +229,11 @@ extension AuthManager {
         // jamais laisser de bodies REST (conversations, messages) d'un compte
         // au repos sur disque, quel que soit le chemin de logout emprunté.
         APIClient.shared.clearHTTPCache()
-        // outbox-02 — la file settings persiste endpoint+corps verbatim sans
-        // scoping userId et son flush rejoue sous le token de la session
-        // COURANTE : sans purge, un PATCH /users/me du compte A s'appliquerait
-        // au profil du compte B.
-        await SettingsActionQueue.shared.clearAll()
+        // outbox-02 — ce qui reste GRAVÉ par les versions antérieures (#24933)
+        // ne porte ni `userId` ni jeton : traduit au démarrage suivant, un
+        // PATCH /users/me du compte A s'appliquerait au profil du compte B.
+        // La garde SUIT la file au lieu de disparaître avec elle.
+        SettingsQueueMigration.discardEngravedActions()
         // #10710 — l'instantané de la vitrine porte le solde et les achats du
         // compte sortant, sans scoping userId : le suivant ne l'hérite pas.
         PackShopSnapshotStore.shared.clearAll()

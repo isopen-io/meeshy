@@ -66,9 +66,11 @@ public enum AvatarContext: Sendable {
         }
     }
 
+    /// L'auteur d'un commentaire porte son anneau et son humeur comme partout
+    /// ailleurs (#24936) ; l'anneau y reste fixe (`animatesStoryRing`).
     public var showsStoryRing: Bool {
         switch self {
-        case .storyViewer, .storyViewerRow, .postComment, .postReaction, .typingIndicator, .profileEdit:
+        case .storyViewer, .storyViewerRow, .postReaction, .typingIndicator, .profileEdit:
             return false
         default: return true
         }
@@ -76,7 +78,7 @@ public enum AvatarContext: Sendable {
 
     public var showsMoodBadge: Bool {
         switch self {
-        case .storyViewer, .postComment, .postReaction, .typingIndicator,
+        case .storyViewer, .postReaction, .typingIndicator,
              .profileEdit, .userListItem, .notification:
             return false
         default: return true
@@ -244,6 +246,10 @@ public struct MeeshyAvatar: View {
     /// La personne dont la pastille de cercle se peint en bas à gauche (#20178), lue dans `avatarCircleLevels` ;
     /// `nil` : aucune pastille.
     public let circleUserId: String?
+    /// La personne que montre l'avatar (#24911) : connue, son appui long suit la loi `AvatarPersonMenuLaw` — stories,
+    /// photo, profil, écrire — et son toucher ouvre la story non vue partout où l'anneau est dessiné ; `nil` : seul
+    /// ce que l'hôte confie s'offre.
+    public let personId: String?
     public var onTap: (() -> Void)? = nil
     public var onViewProfile: (() -> Void)? = nil
     public var onViewStory: (() -> Void)? = nil
@@ -261,7 +267,8 @@ public struct MeeshyAvatar: View {
                 secondaryColor: String? = nil, avatarURL: String? = nil, thumbHash: String? = nil,
                 storyState: StoryRingState = .none, moodEmoji: String? = nil,
                 presenceState: PresenceState? = nil, isHere: ConversationHere = .absent,
-                ring: ServedProfileDecorItem? = nil, circleUserId: String? = nil, enablePulse: Bool? = nil,
+                ring: ServedProfileDecorItem? = nil, circleUserId: String? = nil, personId: String? = nil,
+                enablePulse: Bool? = nil,
                 isDark: Bool = ThemeManager.shared.mode.isDark,
                 onTap: (() -> Void)? = nil, onViewProfile: (() -> Void)? = nil,
                 onViewStory: (() -> Void)? = nil, onMoodTap: ((CGPoint) -> Void)? = nil,
@@ -272,6 +279,7 @@ public struct MeeshyAvatar: View {
         self.isHere = isHere
         self.ring = ring
         self.circleUserId = circleUserId
+        self.personId = personId
         self.ringDesign = kind == .user ? ProfileDecorResolver.ring(ring) : nil
         self.enablePulse = enablePulse ?? context.defaultPulse; self.isDark = isDark
         self.onTap = onTap; self.onViewProfile = onViewProfile; self.onViewStory = onViewStory
@@ -291,6 +299,9 @@ public struct MeeshyAvatar: View {
     @Environment(\.avatarCircleLevels) private var circleLevels
     /// Toucher la pastille de cercle ouvre le lien avec la personne (« Notre cercle »), quand l'app le sait.
     @Environment(\.avatarCircleTap) private var circleTap
+    /// Ce que l'écran montre déjà de la personne, et ce que l'app sait ouvrir pour elle (#24911).
+    @Environment(\.avatarPersonScene) private var personScene
+    @Environment(\.avatarPersonDoors) private var personDoors
     /// Le point a changé depuis l'apparition de l'avatar : seul un VRAI
     /// changement fait onduler « ici » — une liste qui s'affiche ne pulse pas.
     @State private var presenceChanged = false
@@ -400,8 +411,15 @@ public struct MeeshyAvatar: View {
         return ([name] + [shownCircle, mood, here].compactMap { $0 }).joined(separator: ", ")
     }
 
-    private var hasTapHandler: Bool {
-        context.isTappable && (onTap != nil || onViewProfile != nil || onViewStory != nil)
+    private var personGestures: AvatarPersonGestures {
+        AvatarPersonGestures(personId: kind == .user ? personId : nil, name: name, accentHex: resolvedAccent,
+                             avatarURL: avatarURL, storyState: storyState,
+                             drawnRing: effectiveStoryState, scene: personScene, doors: personDoors,
+                             onViewStory: onViewStory, onViewProfile: onViewProfile)
+    }
+
+    private func hasTapHandler(tapStory: (() -> Void)?) -> Bool {
+        context.isTappable && (onTap != nil || onViewProfile != nil || onViewStory != nil || tapStory != nil)
     }
 
     /// La déduplication ci-dessous compare des LIBELLÉS RENDUS. Un même geste
@@ -416,7 +434,22 @@ public struct MeeshyAvatar: View {
     /// même chaîne dans les sept langues : `PostDetailView.swift` (~1259/1261),
     /// `FeedPostCard.swift` (~731/734 et ~1345/1347), `FeedCommentsSheet.swift`
     /// (~1389/1391 et ~2261/2262), `StoryViewerView+Sidebar.swift` (~972/975).
-    private var effectiveContextMenuItems: [AvatarContextMenuItem] {
+    ///
+    /// Quand l'avatar connaît sa personne, la loi (#24911) possède ses quatre mots : une entrée de l'hôte qui en porte
+    /// un ne s'ajoute jamais, même quand la loi l'a retirée (« Voir le profil » sur sa fiche).
+    private func effectiveContextMenuItems(_ gestures: AvatarPersonGestures) -> [AvatarContextMenuItem] {
+        let base = gestures.knowsPerson ? gestures.menuItems : hostItems
+        let reserved = gestures.knowsPerson ? Set(AvatarPersonDoor.allCases.map(\.label)) : []
+        let extra = (contextMenuItems ?? []).reduce(into: [AvatarContextMenuItem]()) { kept, item in
+            guard !reserved.contains(item.label),
+                  !(base + kept).contains(where: { $0.label == item.label }) else { return }
+            kept.append(item)
+        }
+        return base + extra
+    }
+
+    /// Sans personne connue, l'avatar n'offre que ce que son hôte lui confie : le profil, puis la story.
+    private var hostItems: [AvatarContextMenuItem] {
         var items: [AvatarContextMenuItem] = []
         if let onViewProfile {
             items.append(.init(
@@ -432,13 +465,6 @@ public struct MeeshyAvatar: View {
                 action: onViewStory
             ))
         }
-        if let custom = contextMenuItems {
-            for item in custom {
-                if !items.contains(where: { $0.label == item.label }) {
-                    items.append(item)
-                }
-            }
-        }
         return items
     }
 
@@ -446,13 +472,9 @@ public struct MeeshyAvatar: View {
         context.isTappable && !resolvedItems.isEmpty
     }
 
-    private func performTap() {
+    private func performTap(tapStory: (() -> Void)?) {
         withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) { tapScale = 0.9 }
-        handleTap()
-    }
-
-    private func handleTap() {
-        if storyState == .unread, let onViewStory { onViewStory(); return }
+        if let tapStory { tapStory(); return }
         if let onTap { onTap(); return }
         if let onViewProfile { onViewProfile(); return }
     }
@@ -466,7 +488,9 @@ public struct MeeshyAvatar: View {
         // creating a new array (with new closures) on each SwiftUI
         // attribute-graph pass — the old closures could be deallocated
         // while the graph still referenced them (EXC_BAD_ACCESS).
-        let resolvedMenuItems = effectiveContextMenuItems
+        let gestures = personGestures
+        let tapStory = gestures.tapStory
+        let resolvedMenuItems = effectiveContextMenuItems(gestures)
         let showContextMenu = hasContextMenu(resolvedItems: resolvedMenuItems)
 
         // LE CADRE ÉQUIPÉ (#10946) — à la taille normalisée de `avatarRing` (#19988) :
@@ -493,12 +517,12 @@ public struct MeeshyAvatar: View {
         .settling($tapScale, to: 1.0, after: .milliseconds(100), animation: .spring(response: 0.2, dampingFraction: 0.6))
 
         let tappable = Group {
-            if hasTapHandler {
+            if hasTapHandler(tapStory: tapStory) {
                 visual
                     .contentShape(Circle())
-                    .onTapGesture(perform: performTap)
+                    .onTapGesture { performTap(tapStory: tapStory) }
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { performTap() }
+                    .accessibilityAction { performTap(tapStory: tapStory) }
             } else { visual }
         }
 

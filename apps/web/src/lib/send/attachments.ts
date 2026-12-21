@@ -16,6 +16,8 @@ import type { Attachment } from '@/lib/api/types';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 
+import { geometryOf } from '@/lib/media/pending-geometry';
+
 import { previewUrlFor } from './attachment-preview-url';
 import type { GuestAttachmentKind } from '@meeshy/shared/types/guest-attachment-kind-rules';
 import { guestAttachmentVerdict, guestRefusalText } from './guest-attachment-policy';
@@ -292,8 +294,13 @@ export function messageTypeOfPending(list: readonly PendingAttachment[]): 'text'
  * plateau (`composer-tray.tsx § PreviewTile`) au lieu d'en créer une SECONDE
  * pour le même fichier : avant ce partage, une photo choisie fuyait deux
  * blobs, un seul jamais révoqué.
+ *
+ * LA FORME (#25136) — `width`/`height` (et `thumbHash` d'une image) sont ceux que
+ * la tuile du plateau a reportés (`lib/media/pending-geometry.ts`) : la rangée
+ * garde la même hauteur à l'écho. Inconnue, la clé est ABSENTE.
  */
 export function attachmentPreviewOf(pending: PendingAttachment): Attachment {
+  const shape = geometryOf(pending.localId);
   return {
     ...attachmentDefaults,
     id: pending.localId,
@@ -310,6 +317,8 @@ export function attachmentPreviewOf(pending: PendingAttachment): Attachment {
     uploadedBy: '',
     createdAt: new Date().toISOString(),
     ...(pending.durationMs === undefined ? {} : { duration: pending.durationMs }),
+    ...(shape === undefined ? {} : { width: shape.width, height: shape.height }),
+    ...(shape?.thumbHash === undefined ? {} : { thumbHash: shape.thumbHash }),
     ...provenanceOf(pending),
   };
 }

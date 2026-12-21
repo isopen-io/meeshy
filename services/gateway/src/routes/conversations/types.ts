@@ -70,6 +70,9 @@ export interface SendMessageBody {
   // Lieu partagé — champ dédié, jamais un `metadata` brut. Validé et écrit
   // dans `metadata.location` par `MessageProcessor.saveMessage`.
   location?: unknown;
+  // #24830 — partage EN DIRECT attaché au lieu : la durée seule fait foi,
+  // l'horloge et l'échéance sont posées par `admitMessageLiveLocation`.
+  liveLocation?: unknown;
   // Sticker — même doctrine que `location` (#4823). Validé par
   // `parseMessageSticker` et écrit dans `metadata.sticker`.
   sticker?: unknown;

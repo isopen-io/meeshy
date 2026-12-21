@@ -16,7 +16,10 @@ public struct UserProfileSheet: View {
     public var onDismiss: (() -> Void)?
     public var onNavigateToConversation: ((MeeshyConversation) -> Void)?
     public var onSendMessage: (() -> Void)?
-    public var moodEmoji: String? = nil
+    /// L'humeur remise à l'ouverture ; l'humeur VIVANTE (`liveMood`, #24912) la remplace dès que la source la lit.
+    let openingMoodEmoji: String?
+    public var moodEmoji: String? { ProfileLiveMood.shown(live: liveMood, snapshot: openingMoodEmoji) }
+    @State var liveMood: String??
     public var onMoodTap: ((CGPoint) -> Void)? = nil
     /// Source temps réel de présence injectée par l'app (paramètre opaque —
     /// le SDK n'encode aucune règle produit). Appelée avec le userId résolu ;
@@ -113,8 +116,6 @@ public struct UserProfileSheet: View {
     /// #10093 — profil et statistiques : le cache d'abord, la synchronisation dès l'ouverture.
     @StateObject var loader = ProfileSheetLoader()
     @StateObject var acquaintance = ProfileAcquaintanceModel()
-    @State private var internalConversations: [MeeshyConversation] = []
-    @State private var internalIsLoadingConversations = false
     /// Nos directes lues dans le cache de la liste (#19646) : la pastille d'« Écrire », relue à chaque réécriture du cache,
     /// et si une directe existe déjà ; rien tant qu'elles ne sont pas lues.
     @State var directDigest: ProfileDirectDigest = .empty
@@ -141,7 +142,7 @@ public struct UserProfileSheet: View {
         self.onDismiss = onDismiss
         self.onNavigateToConversation = onNavigateToConversation
         self.onSendMessage = onSendMessage
-        self.moodEmoji = moodEmoji
+        self.openingMoodEmoji = moodEmoji
         self.onMoodTap = onMoodTap
         self.presenceProvider = presenceProvider
         self.storyRingState = storyRingState
@@ -190,11 +191,11 @@ public struct UserProfileSheet: View {
     }
 
     var effectiveConversations: [MeeshyConversation] {
-        internalConversations
+        loader.sharedConversations
     }
 
     var effectiveIsLoadingConversations: Bool {
-        internalIsLoadingConversations
+        loader.isLoadingConversations
     }
 
     public var body: some View {
@@ -208,6 +209,7 @@ public struct UserProfileSheet: View {
                 collapsibleLayout
             }
         }
+        .avatarPersonShowingProfile(of: resolvedUserId)
         .sheet(isPresented: $showReportSheet) {
             ProfileReportSheet(name: displayUser.resolvedDisplayName, avatarURL: displayUser.avatarURL,
                                accentColor: profileAccent, ring: displayUser.profileDecor?.avatarRing,
@@ -225,11 +227,23 @@ public struct UserProfileSheet: View {
         .onReceive(dependencies.relationships.changes) { _ in
             resolveConnectionStatus()
         }
+        .task(id: resolvedUserId) { rereadMood() }
+        .onReceive(moodChanges) { _ in rereadMood() }
         .onReceive(dependencies.userUpdates.receive(on: DispatchQueue.main)) { event in
             guard let repainted = Self.repaintedProfile(loader.profile, with: event) else { return }
             loader.repaint(repainted)
         }
         .adaptiveWideSheet()
+    }
+
+    private func rereadMood() {
+        let next = ProfileLiveMood.read(dependencies.moods, userId: resolvedUserId)
+        if next != liveMood { liveMood = next }
+    }
+
+    private var moodChanges: AnyPublisher<Void, Never> {
+        dependencies.moods?.moodChanges().receive(on: DispatchQueue.main).eraseToAnyPublisher()
+            ?? Empty<Void, Never>().eraseToAnyPublisher()
     }
 
     /// #9307 — la fiche OUVERTE d'un pair suit son renommage et sa nouvelle
@@ -346,7 +360,7 @@ public struct UserProfileSheet: View {
     func retryProfile() async {
         await loader.retry(userId: user.userId, username: user.username, using: profileLoading)
         resolveConnectionStatus()
-        if internalConversations.isEmpty {
+        if loader.sharedConversations.isEmpty {
             await loadConversationsIfNeeded()
         }
     }
@@ -364,11 +378,9 @@ public struct UserProfileSheet: View {
         user.userId ?? loader.profile?.id
     }
 
+    /// Nos conversations en commun : le cache d'abord, puis le serveur (#24850).
     func loadConversationsIfNeeded() async {
-        guard let userId = resolvedUserId else { return }
-        internalIsLoadingConversations = true
-        internalConversations = (try? await profileLoading.sharedConversations(with: userId, currentUserId: currentUserId)) ?? internalConversations
-        internalIsLoadingConversations = false
+        await loader.loadSharedConversations(userId: resolvedUserId, currentUserId: currentUserId, using: profileLoading)
     }
 
     // MARK: - State Resolution

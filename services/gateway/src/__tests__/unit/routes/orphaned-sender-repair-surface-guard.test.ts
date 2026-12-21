@@ -275,6 +275,9 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // et la page, toutes deux sous `LINK_MESSAGE_SELECT` (id, conversation, contenu, date, colonnes de
   // protection). Jamais la relation `sender` : un lien partagé ne nomme pas son auteur.
   'relations/sharedLinks.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // #25120 — mode fantôme : qui a répondu en message à une story lève son silence. Le scalaire
+  // `senderId`, puis le `Participant` par son id ; jamais la relation `sender`.
+  'traces/storyViewTrace.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
 
   // Deux lectures depuis #9240 : `resolveConversationId` (projette le scalaire
   // `conversationId`) et la garde d'admission d'écriture de
@@ -329,7 +332,10 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // `{ messageId: true }` — l'exemption tient pour la raison qui la fonde, pas
   // par héritage : cette lecture ne nomme aucun expéditeur, et ne rend rien à
   // personne.
-  'MessageReadStatusService.ts': { kind: 'exempt', reads: 11, why: DOES_NOT_SELECT_SENDER },
+  // 11 → 8 (#25120, #25121) : la fiche « qui a vu » et les résumés d'accusés sont sortis, ci-dessous.
+  'MessageReadStatusService.ts': { kind: 'exempt', reads: 8, why: DOES_NOT_SELECT_SENDER },
+  'messaging/messageReadStatusSheet.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/readStatusSummaries.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #12638 — `loadPoll` sonde l'existence du message du sondage (`select: { id: true }`).
   'polls/pollService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

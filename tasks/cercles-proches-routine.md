@@ -3828,3 +3828,222 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   famille des binaires absents), `shared` vert (14 085).
 - Prochain : #24709 (iOS « jusqu'à l'arrivée » + Live Activity), puis #24711 web, #24710 Android ; #23359 attend sa
   décision d'échéance.
+
+## 2026-12-19 — réveil de 01 h 13 UTC : le web dit dans combien de temps un proche arrive (#24711)
+
+- Reprise : #24712 (#24706) fusionnée, aucune PR cercles ouverte. Lot pris : #24711, la moitié web de « jusqu'à
+  l'arrivée » (`lot-libre.mjs` : LIBRE), vérifiable entièrement en conteneur ; #24709 (iOS + Live Activity) reste le
+  suivant, il ne se prouve que par la CI macOS.
+- Web : `decodeSharedLocation` lit `arrival` (deux champs bornés, rien d'autre) ; `lib/shared-locations/arrival.ts`
+  compte les minutes jusqu'à `arrivesAt` (minute entamée, jamais négatif : « Arrive ») et ne dit rien si la position
+  qui la porte a cinq minutes ou plus. La fiche de la carte l'écrit (« Arrive dans 12 min · 2,4 km »), l'épingle porte
+  la pastille courte et la phrase entière dans son nom accessible ; hors ligne, rien. Le direct remplace la ligne
+  entière : un `share-changed` sans `arrival` l'efface (témoin sur le store). Trois clés, sept langues.
+- Témoins : `arrival.test.ts` (10) et `shared-locations-arrival-ui.test.tsx` (5), rouges avant. Suites carte et
+  positions (820), `tsc` web, `gates-transverses web` (1 047) et voie de parité web (2 636) verts.
+- Prochain : #24709 (iOS « jusqu'à l'arrivée » + Live Activity), puis #24710 Android ; #23359 attend sa décision
+  d'échéance.
+
+## 2026-12-19 — réveil de 03 h 13 UTC : #24750 attend que `dev` redevienne verte
+
+- Reprise : #24750 (#24711) ouverte, prête, bloquée par des rouges venus de `dev` (Qualité TS : poids des chunks ;
+  Playwright tranches 1 à 4). Aucun nouveau lot ouvert : la routine mène sa PR d'abord.
+- Bissection des fusions de `dev` (#24755) : `call_engine` dépasse depuis #24730, `call_overlay` depuis #24748,
+  `interface_catalogs` depuis #24763. Les deux premiers sont rendus à leur budget par la PR #24767 (une autre session,
+  mesurée sur sa tête fusionnée : 15,35 et 21,00 Ko) ; le troisième, que personne ne tenait, l'est par #24784
+  (plafond 240, responsable nommé). Les tranches Playwright sont l'affaire de #24749.
+- Prochain : quand #24767, #24784 et #24749 sont fusionnées, fusionner `dev` dans #24750, relancer `ci.yml`, fusionner
+  si vert ; puis #24709 (iOS « jusqu'à l'arrivée » + Live Activity), #24710 Android.
+
+## 2026-12-19 — réveil de 07 h 13 UTC : iOS dit dans combien de temps un proche arrive (#24806)
+
+- Reprise : #24750 (#24711, web) fusionnée par une autre session à 05 h 32 ; aucune PR cercles ouverte. Lot pris :
+  #24806, la moitié LECTEUR de #24709 sur iOS (`lot-libre.mjs` : LIBRE), iso du web.
+- SDK : `SharedLocationArrival` (bornée comme la passerelle, décodée sans jamais faire tomber la position) et sa règle
+  `shown(updatedAt:now:)` (minute entamée, jamais négative, rien sur une position de cinq minutes ou plus) ;
+  `SharedLocationChanged`, `SharedLocationEntry` la portent. Le direct remplace l'entrée entière : un `share-changed`
+  sans `arrival` l'efface (témoin sur `SharedLocationsLive`).
+- App : l'épingle, la fiche de la carte unifiée et la mini-carte d'aperçu la relaient ; la ligne de la fiche porte la
+  pastille « 12 min » (drapeau) après le temps restant, VoiceOver lit « Arrive dans 12 min · 2,4 km » sur la fiche et
+  sur l'épingle. Trois clés, sept langues (mêmes mots que le web).
+- Témoins : `SharedLocationArrivalTests` (SDK, 4) et 5 cas de `UnifiedMapPersonCardModelTests`. Swift ne compile pas
+  en conteneur : la preuve est `ios.yml` sur la PR. Gardes iOS rejouées : house rules (42), cohésion, localisation,
+  couleurs d'accent, vertes.
+- Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
+  Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — reprise de 10 h 30 UTC (demande de Jacques) : un Bring arrêté en silence se tait jusqu'au bout (#22460)
+
+- #24709 et #24710 étaient réservées par des branches vivantes (10 h 23 et 10 h 25) : lot pris, #22460
+  (`lot-libre.mjs` : LIBRE). Son point 3 (une sonnerie arrivée après son arrêt ne sonne pas) est déjà soldé par #23954
+  sur iOS et Android et par le `ended` du web.
+- Point 1 : après un arrêt silencieux (blocage par le destinataire, réception coupée), l'annulation de l'expéditeur
+  rendait 404 et lui apprenait donc qu'il s'était passé quelque chose. Une marque `bring:silence:<id>`, posée par
+  `settle` et lisible par l'expéditeur seul jusqu'à `expiresAt`, lui rend 200 sans rien annoncer ; le destinataire et
+  un tiers gardent 404 ; une marque illisible se sert comme son absence (404) ; un arrêt annoncé ne la pose pas.
+- Point 2 : une lecture de « Recevoir des Bring » en panne ferme toujours, et se journalise
+  (`Bring reception preferences unreadable`).
+- Serveur seul : les trois clients traitent déjà 200 et 404 de la même façon. Témoins : 9 cas
+  (`bring-arret-silencieux-22460.test.ts`), deux suites voisines nomment la marque au lieu de la taire.
+- Audit adversarial : deux oracles trouvés et fermés dans le lot — la marque se CONSOMME (une seconde annulation
+  rend 404 comme à l'ordinaire) et porte « a sonné » (les appareils de l'expéditeur reçoivent le même `bring:stopped`
+  qu'à l'ordinaire) ; posée AVANT l'effacement de l'état, jamais sur un Bring échu. Hors lot : le renvoi révèle encore
+  le blocage (#24869) ; trois courses à la milliseconde restent à fermer (#24876).
+- Prochain : #24869, #24876 ; #24709 / #24710 si leurs branches se taisent ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — 10 h 30 UTC, à la demande de Jacques : Android lit l'heure d'arrivée d'un proche (#24710, moitié lecteur)
+
+- Moitié LECTEUR de #24710 sur Android, iso de #24806 iOS. L'émetteur iOS (#24709) est mené par une autre session.
+- `:core:model` : `SharedLocationArrival` (bornée comme la passerelle, lue depuis un `JsonElement` brut pour qu'une
+  arrivée illisible ne fasse jamais tomber la position) et sa règle `shown` (minute entamée, jamais négative, rien sur
+  une position de cinq minutes ou plus). Le magasin remplace l'entrée entière : un envoi sans `arrival` l'efface.
+- Fiche de la carte : pastille « 12 min » (ou « Arrive ») après le temps restant ; TalkBack lit « Arrive dans 12 min ·
+  850 m » sur la fiche et sur l'épingle. Cinq clés iOS adoptées, sept langues.
+- Témoins : `SharedLocationArrivalTest` (5) et trois cas de `PersonLocationCardTest` (Robolectric, prouvés par la CI).
+  `jvm-check` relation : 224 témoins, 0 échec.
+- Reste de #24710 : l'émetteur (« Jusqu'à l'arrivée », ETA sur l'appareil) et le Live Update Android 16.
+
+## 2026-12-19 — réveil de 09 h 13 UTC (repris à 10 h 23 à la demande de Jacques) : iOS partage « jusqu'à l'arrivée » (#24709)
+
+- Reprise : #24823 (garde SDK qui ne connaissait pas `arrival`) fusionnée à 10 h 14 par une autre session. Lot pris
+  à la demande de Jacques (« Complète et crée les PRs liées ») : la moitié ÉMETTEUR de #24709 ; #24710 (Android) est
+  tenu par une autre branche (`claude/cercles-arrivee-android`), cédé.
+- SDK : `SharedLocationArrivalEstimate` (entiers arrondis et plafonnés comme le schéma), porté par `SharedLocationFix`
+  et `SharedLocationStartRequest` ; `acceptsArrival` lu sur `/locations/mine`.
+- App : `SharedLocationArrivalTaggingEmitter`, posé devant l'émetteur du mouvement, joint l'ETA MapKit calculée sur
+  l'appareil ; `INVALID` ⇒ le relevé repart sans la clé ; arrivée vécue et précise (relevé vu hors du rayon, précision
+  sous 100 m) ⇒ chaque personne est arrêtée par « Arrêter » (retrait en attente rejoué hors ligne). Le trajet se clôt
+  dès que l'appareil cesse de suivre sa position. Feuille : puce « Jusqu'à l'arrivée » sur `acceptsArrival`, 8 h au
+  plus, note « position exacte seulement ». Sept clés, sept langues.
+- Audit adversarial : deux bloquants (trajet périmé réutilisé ; arrêt raté à l'arrivée jamais rejoué) et trois
+  constats (fausse arrivée, MapKit attendu sous le verrou, aucun recul après échec) corrigés dans le lot. Restent :
+  arrêter TOUT le partage à l'arrivée (lecture du critère de l'issue) et la destination envoyée à Apple par MapKit.
+- `ios-xcodegen-sync.yml` est désactivé : les quatre fichiers neufs sont inscrits au pbxproj à la main (gardes
+  d'inscription vertes). Swift ne compile pas en conteneur : la preuve est `ios.yml` + `sdk-tests.yml` sur la PR.
+- Prochain : la Live Activity de #24709 (lecteur + push APNs `liveactivity`), issue de suivi ; #24710 Android chez
+  l'autre branche ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — réveil de 13 h 13 UTC (verrou) : un second Bring ne révèle plus au bloqué qu'il a été bloqué (#24869)
+
+- Verrou `claude/cercles-verrou` pris (absent). Aucune PR de la routine ouverte ; #24869 libre (`lot-libre.mjs` : 0).
+- Serveur seul. Après un arrêt silencieux, `settle` effaçait la paire : un second envoi rendait 403 là où un Bring
+  qui sonne rend le MÊME en 200. Une marque `bring:silence:pair:<de>:<vers>` (l'état du Bring, rien de plus que
+  `bring:pair`) est posée avec la marque d'annulation, avant l'effacement ; `sendBring` et `bringAvailability` la
+  servent à l'expéditeur seul jusqu'à `expiresAt`. Retirée si le Bring n'avait pas sonné.
+- Deux passes d'audit adversarial, cinq constats fermés dans le lot : annuler puis renvoyer rend un Bring FANTÔME
+  (201, quota décompté, rien ne sonne) qui réclame la marque d'un seul passage conditionnel (deux renvois concurrents
+  ⇒ 201 puis 200 le même ; un blocage qui l'efface l'emporte) ; l'expéditeur qui bloque à son tour voit l'arrêt
+  ordinaire puis 403 (même si une lecture du blocage tombe) ; la marque se relit sur Redis à l'annulation.
+- Choix fait, à confirmer par Jacques : un destinataire qui DÉBLOQUE dans la fenêtre reçoit le Bring suivant (201
+  neuf, faible signal accepté plutôt qu'une alarme avalée). Restent connus : la latence du fantôme (pas de second
+  jugement), l'horizon `expiresAt` (au-delà, 403), et la chaîne de fantômes sans plafond sous un niveau illimité.
+- Témoins : `bring-renvoi-silencieux-24869.test.ts` (16), un inventaire voisin nomme la nouvelle clé. Suites bring
+  111/111, relations 382/382, tsc passerelle vert, cliquets transverses : seuls rouges = binaires absents (ExifStrip,
+  avif-variants).
+- Prochain : #24876 (courses à la milliseconde) ; #24881 Live Activity ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — réveil de 17 h 14 UTC (verrou) : les courses à la milliseconde de la marque de silence du Bring (#24876)
+
+- Verrou `claude/cercles-verrou` pris (« libre » depuis 170 min). Aucune PR de la routine ouverte ; #24876 libre
+  (`lot-libre.mjs` : 0). Serveur seul.
+- Les trois courses de l'issue, chacune en ordonnancement forcé, rendent désormais les statuts et la charge entière
+  de `bring:stopped` d'un Bring ordinaire : « a sonné » ne se réécrit que sur la marque encore « n'a pas sonné »
+  (advanceStrict), une annulation qui perd la phase contre un blocage devient l'annulation d'un Bring arrêté en
+  silence, et la marque se PREND par advanceStrict vers une forme « prise » (`{ taken: … }`), reprise si « a sonné »
+  s'est posé entre la lecture et la prise.
+- Deux passes d'audit adversarial (FAIL puis FAIL), sept constats fermés dans le lot : phase « arrêté en silence »
+  (`stoppe-tu`) pour que le perdant sache si l'arrêt décidé a été annoncé ; `CacheStore.swapUnlessStrict` (Lua) pour
+  qu'un perdant ne réécrive jamais la décision ; marque et paire silencieuse posées une fois (setnx) ; forme prise
+  illisible par une passerelle d'avant (retour arrière ⇒ 404) ; l'expéditeur qui bloque pendant la promotion reçoit
+  l'arrêt. La forme et la prise de la marque vivent dans `bringSilenceMark.ts` (bringService.ts à 961 lignes).
+- Reste connu (issue de suivi) : une passerelle d'AVANT ce lot lit `stoppe-tu` comme « a sonné » — fenêtre de deux
+  minutes par Bring, seulement pendant un retour arrière ou un déploiement à plusieurs versions.
+- Témoins : `bring-courses-silence-24876.test.ts` (12), `CacheStore.phase*` (+2, dont un sur vrai Redis). Suites
+  bring/relation/CacheStore 1103/1103 sur l'arbre fusionné, tsc passerelle vert, cliquets transverses : seuls rouges =
+  binaires absents (ExifStrip, avif-variants).
+- Prochain : #24881 (Live Activity) ; #23359 attend sa décision d'échéance ; #24709 (arrêt du partage entier à
+  l'arrivée ?) attend la réponse de Jacques.
+
+## 2026-12-19 — réveil de 21 h 14 UTC (verrou) : l'heure d'arrivée met à jour l'Activité en direct du lecteur exact (#24881, moitié passerelle)
+
+- Verrou `claude/cercles-verrou` pris (« libre » depuis 141 min). Aucune PR de la routine ouverte ; #24881 libre
+  (`lot-libre.mjs` : 0). Passerelle et types partagés seuls ; l'Activité iOS (attributs, widget, démarrage,
+  enregistrement du jeton) reste à faire dans #24881.
+- Contrat : sorte de jeton `shared-location-arrival`, rangée au seul lecteur EXACT (relue après l'écriture). Après
+  chaque envoi de l'éventail, `signalSharedLocationArrival` dit l'arrivée servie et la précédente ; une arrivée qui
+  change pousse `event: update`, état `{ arrivesAtUnix, remainingMeters }` (des entiers : ActivityKit décode une
+  `Date` en secondes depuis 2001), `stale-date` = échéance du lecteur, `timestamp` = heure du relevé, priorité 10 si
+  l'heure bouge de 2 min ou plus, 5 sinon, une non urgente au plus par 15 s. Une arrivée qui disparaît (arrivé,
+  précision baissée, liste republiée) pousse `end` `{ endedAt }` et efface ces jetons ; la fin du partage aussi.
+  L'iOS doit donc décoder un état d'arrivée aux champs OPTIONNELS (`end` porte `endedAt`).
+- Audit adversarial : PASS ; corrigés dans le lot la course enregistrement / baisse de précision, le débit
+  (seuil d'urgence, fenêtre) et l'ordre (`timestamp` du relevé). Restent #25016 (écritures non atomiques de la liste
+  de jetons, jetons morts jamais purgés, tolérance aux relevés sans arrivée).
+- Témoins : `sharedLocationLiveActivity.arrivee-24881.test.ts` (12), `PushNotificationService.locationShareEnded`
+  (+2). Suites position/Live Activity 348/348, tsc passerelle vert, cliquets transverses : seuls rouges = binaires
+  absents (ExifStrip, avif-variants).
+- Prochain : la moitié iOS de #24881 ; #25016 ; #23359 attend sa décision d'échéance ; #24709 (arrêt du partage
+  entier à l'arrivée ?) attend la réponse de Jacques.
+
+## 2026-12-20 — réveil de 01 h 14 UTC (verrou) : l'heure d'arrivée d'un Proche en Activité en direct sur iOS (#24881, moitié iOS)
+
+- Verrou `claude/cercles-verrou` pris (« libre » depuis 176 min). Aucune PR de la routine ouverte ; #24881 libre
+  (`lot-libre.mjs` : 0). iOS et SDK seuls ; la passerelle est sur `dev` depuis #25017.
+- SDK : `LiveActivityTokenService` range le jeton (`POST /me/live-activity-tokens`, sorte `shared-location-arrival`,
+  hexadécimal minuscule, environnement APNs de la build) ; un 404 rend `nil` (arrivée plus servie), une panne lève.
+- App : `SharedLocationArrivalActivityLaw` (une Activité, un Proche nommé, précision EXACTE exigée même si servie,
+  le Proche montré reste montré, l'arrivée la plus proche suivante prend la place, aucune coordonnée) ; son
+  coordinateur, branché au lancement à côté de celui du compte à rebours ; l'hôte ActivityKit s'ouvre pour APNs
+  (`pushType: .token`) et ne relaie que les jetons de l'activité TENUE — un jeton d'une activité close ou remplacée ne
+  part jamais. L'identité est celle de `LocationShareActivityLaw` (aucune jumelle).
+- Widget : îlot (avatar + heure) et écran verrouillé (« X est en route », heure, distance) ; l'état a les noms et
+  types exacts du fil APNs, tous optionnels, pour décoder `event: update` comme `event: end`. Quatre libellés × 7
+  langues.
+- Cliquet `check-swift-catalog-dead-entries` : l'exception `MeEndpoint.liveActivityTokens` (#19463) se retire, la
+  route a son appelant.
+- Gardes locales : règles maison (42), cohésion, inscription des tests, guillemets pbxproj, traductions, verbosité,
+  couleurs d'accent : vertes. iOS ne se compile pas en conteneur : la preuve est `ios.yml` + `sdk-tests` sur la PR.
+- Question ouverte : l'Activité d'arrivée COEXISTE avec celle du compte à rebours du même Proche (deux îlots). La
+  fondre exigerait que la passerelle pousse aussi l'échéance dans l'état d'arrivée.
+- Prochain : #25016 (jetons atomiques, jeton mort purgé) ; le jeton du compte à rebours (`shared-location`) n'est
+  toujours enregistré par aucun client (même mécanique, une ligne au coordinateur) ; #23359 et #24709 attendent Jacques.
+
+## 2026-12-20 — réveil de 05 h 14 UTC (verrou) : les jetons d'Activité d'un lecteur s'écrivent atomiquement (#25016)
+
+- Verrou pris (« libre » depuis 93 min). La PR #25052 (moitié iOS de #24881) avait été fusionnée par Jacques à
+  04 h 04, #24881 fermée ; le rouge `iOS SDK` de `dev` qui a suivi (`MessageStateUnknownValueTests`) ne vient pas du
+  lot et a été corrigé sur `dev` (e1ba7f9d4). Lot pris : #25016 (`lot-libre.mjs` : 0).
+- Passerelle seule. `SharedLocationKv.swap` (script Lua, comparaison-écriture sur la valeur scellée exacte) ; les
+  trois rédacteurs de `shared-location-la:{lecteur}` passent par `rewriteTokens` (relit, recalcule, réessaie, 8
+  essais puis lève — rapporté, jamais d'écriture aveugle). La fin d'arrivée pousse `end` exactement aux jetons que
+  la tentative gagnante a retirés ; deux clôtures concurrentes n'envoient plus qu'un `end` par jeton.
+- Jeton mort : `liveActivityTokenIsDead` (`BadDeviceToken`, `Unregistered`, `ExpiredToken`, jamais
+  `DeviceTokenNotForTopic`, qui viserait notre configuration et tous les jetons d'un coup) ; la purge ne retire que
+  l'entrée refusée (jeton, environnement, sorte).
+- Audit adversarial : a trouvé la fin de partage publiée entre la vérification et l'écriture d'un jeton
+  `shared-location` (jeton jamais clos) → l'enregistrement relit le service après l'écriture pour les deux sortes ; et
+  un témoin du classificateur qui ne pouvait pas tomber. Suivi : #25076 (purge du compte contre enregistrement en
+  vol, valeur illisible avec clé valide).
+- Tolérance aux relevés sans arrivée (question de #25016) : tranchée en gardant la clôture immédiate — l'Activité
+  montre ce que la socket sert au lecteur à cet instant, et la socket retire l'arrivée au premier relevé qui n'en
+  porte pas ; tolérer côté Activité ferait diverger l'îlot de l'app. À rouvrir si Jacques préfère une tolérance
+  (elle se poserait alors à la source, dans la projection servie, pour les deux).
+- Prochain : #25076 ; enregistrer le jeton du compte à rebours (`shared-location`) côté iOS ; #23359 et #24709
+  attendent Jacques.
+
+## 2026-12-20 — réveil de 09 h 14 UTC (verrou) : la purge d'un compte ne laisse aucun jeton d'Activité (#25076)
+
+- Verrou pris (« libre » depuis 204 min). Aucune PR de la routine ouverte ; #25076 libre (`lot-libre.mjs` : 0).
+  Passerelle seule.
+- La purge pose d'abord une pierre tombale `shared-location-la-purged:{id}` (8 h, la durée du plus long partage) puis
+  efface la liste. La comparaison-écriture prend `barredBy` : le script Lua refuse d'écrire si la pierre existe (même
+  créneau `{id}`). Un enregistrement en vol pendant la purge ne range plus rien et rend `null` (404 au client), parce
+  qu'il vérifie que son jeton est tenu après l'écriture.
+- Audit adversarial : non bloquant ; corrigé dans le lot le cas « pierre posée, effacement en panne » — la liste
+  restée sous la pierre n'est plus servie et le premier qui la croise (lecture ou rédacteur) l'efface.
+- Valeur illisible avec une clé de scellement valide (en clair, ou scellée sous une ancienne clé) : deux témoins
+  prouvent qu'elle n'est jamais servie et que l'enregistrement suivant la remplace par une valeur scellée.
+- Témoins : `sharedLocationLiveActivity.purge-25076.test.ts` (6), `sharedLocationKv.swap-real-redis-25016` (+1, vrai
+  Redis). Suites position 367/367, tsc passerelle vert, cliquet tsc des tests vert, cliquets transverses : seuls
+  rouges = binaires d'image absents (verdict partiel attendu).
+- Prochain : enregistrer côté iOS le jeton du compte à rebours (`shared-location`) ; #23359 et #24709 attendent Jacques.

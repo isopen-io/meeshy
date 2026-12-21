@@ -2,6 +2,7 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import me.meeshy.sdk.model.media.MediaUploadProgress
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.sdk.model.piece.PieceTransfer
 
@@ -16,7 +17,7 @@ public data class BubbleFileTransfers(
     val active: PieceTransfer? = null,
     val readyAttachmentIds: Set<String> = emptySet(),
 ) {
-    internal fun badgeOf(file: BubbleFile): PieceBadge = PieceBadge.of(
+    internal fun badgeOf(file: BubbleFile, upload: MediaUploadProgress? = null): PieceBadge = PieceBadge.of(
         isSealed = file.isSealed,
         hasUrl = !file.url.isNullOrBlank(),
         isOnDevice = file.isOnDevice,
@@ -24,6 +25,7 @@ public data class BubbleFileTransfers(
         transfer = active.takeIf { activeAttachmentId == file.attachmentId },
         isReady = file.attachmentId in readyAttachmentIds,
         sizeBytes = file.sizeBytes,
+        upload = upload,
     )
 
     public companion object {

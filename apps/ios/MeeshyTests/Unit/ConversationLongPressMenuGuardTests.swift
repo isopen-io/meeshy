@@ -214,7 +214,7 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     /// propre matière ni son propre assombrissement.
     func test_longPressVeils_passThroughTheSystemMaterial_withoutLiteralBlur() throws {
         let host = try source("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift")
-        XCTAssertFalse(host.contains(".blur(radius:"), "L'hôte du menu ne floute plus la conversation : le voile est le matériau.")
+        XCTAssertFalse(host.contains(".blur(radius:"), "L'hôte ne pose aucun rayon de flou propre : il passe par la loi `MessageMenuVeil` (#25182).")
         XCTAssertFalse(host.contains("ConversationOverlayBackdrop"), "Le rayon de flou propre au fil est retiré.")
 
         let veils = [
@@ -325,9 +325,11 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     func test_customLongPressSite_callsPresentLongPressMenu() throws {
         let host = try source("Features/Main/Views/ConversationView.swift")
         let list = try source("Features/Main/Views/ConversationView+MessageListLayer.swift")
+        let gestures = try source("Features/Main/Views/ConversationView+MessageGestures.swift")
         XCTAssertTrue(
             list.contains("actions.presentMenu(msg, cellFrame, nil)")
-                && host.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2) }"),
+                && host.contains("presentMenu: { longPressDispatcher.handle($0, cellFrame: $1, pieceId: $2, riverFace: nil) }")
+                && gestures.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2, riverFace: $3) }"),
             "Le site du longpress custom (la couche de la liste) doit appeler `presentLongPressMenu(for:cellFrame:)` "
                 + "de l'hôte avec le frame reçu du callback — point d'entrée unique."
         )

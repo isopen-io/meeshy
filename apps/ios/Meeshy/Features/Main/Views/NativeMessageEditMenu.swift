@@ -253,7 +253,7 @@ final class EditMenuHostView: UIView, UIEditMenuInteractionDelegate {
 
     /// Une action, ou — si elle porte des enfants — un sous-menu que le système
     /// rend avec un (>) et déplie à la demande.
-    private static func element(_ action: MessageEditMenuAction) -> UIMenuElement {
+    static func element(_ action: MessageEditMenuAction) -> UIMenuElement {
         let image = action.systemImage.map { UIImage(meeshySymbol: $0) } ?? nil
         guard action.children.isEmpty else {
             return UIMenu(title: action.title, image: image, children: action.children.map(element))
@@ -301,6 +301,9 @@ struct NativeMessageEditMenu: ViewModifier {
 
     let isEnabled: Bool
     let actions: [MessageEditMenuAction]
+    /// Bêta « Nouveaux gestes des messages » (#25118) : le double toucher ouvre
+    /// le menu Meeshy, et non plus le menu système. `nil` ⇒ le menu système.
+    var meeshyMenu: (() -> Void)? = nil
 
     @State private var host: EditMenuHostView?
 
@@ -312,8 +315,9 @@ struct NativeMessageEditMenu: ViewModifier {
             .gesture(
                 SpatialTapGesture(count: 2)
                     .onEnded { value in
-                        guard isEnabled, let host else { return }
-                        host.present(at: value.location)
+                        guard isEnabled else { return }
+                        if let meeshyMenu { return meeshyMenu() }
+                        host?.present(at: value.location)
                     },
                 including: isEnabled ? .all : .subviews
             )

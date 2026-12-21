@@ -42,6 +42,7 @@ function pousseur(options: { readonly echoue?: boolean } = {}) {
       fins.push({ token: target.token, apnsEnvironment: target.apnsEnvironment, state: { ...state } });
       if (options.echoue) throw new Error('apns injoignable');
     },
+    liveActivityUpdate: async () => undefined,
   };
   return { push, silencieuses, fins };
 }

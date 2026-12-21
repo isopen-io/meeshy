@@ -51,6 +51,8 @@ struct MessageCellCallbacks {
     let mediaTap: ((MessageAttachment) -> Void)?
     let consumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
     let requestTranslation: ((String, String) -> Void)?
+    /// L'écran de partage avec ces messages (#24913) ; `nil` hors du fil.
+    var forwardMessages: (([String]) -> Void)? = nil
 }
 
 struct MessageCellScene {
@@ -60,6 +62,7 @@ struct MessageCellScene {
     let conversationList: ConversationListViewModel?
     let timestampReveal: FocalTimestampRevealState
     let skin: BubbleSkin
+    var liveLocation = MessageLiveLocationBridge()
 }
 
 struct MessageRowDraft {
@@ -173,7 +176,8 @@ extension MessageListViewController {
             greetArrivals: onGreetArrivals,
             mediaTap: onMediaTap,
             consumeViewOnce: onConsumeViewOnce,
-            requestTranslation: onRequestTranslation
+            requestTranslation: onRequestTranslation,
+            forwardMessages: onForwardMessages
         )
     }
 }

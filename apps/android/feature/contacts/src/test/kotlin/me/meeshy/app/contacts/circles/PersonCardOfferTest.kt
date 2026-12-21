@@ -72,4 +72,18 @@ class PersonCardOfferTest {
         assertThat(resolved.talkie).isSameInstanceAs(talkie)
         assertThat(resolved.bring).isSameInstanceAs(bring)
     }
+
+    @Test
+    fun `les demandes Tu vas bien et Dispo pour un appel viennent toujours de l application, meme sous la regle de l hote (#25270)`() {
+        val wellbeing = {}
+        val call = {}
+        val host = LocationMapActions(onShareMine = {})
+        val provided = LocationMapActions(onAskWellbeing = wellbeing, onAskCall = call)
+
+        val resolved = LocationMapActions.resolve(host = host, provided = provided)
+
+        assertThat(resolved.onAskWellbeing).isSameInstanceAs(wellbeing)
+        assertThat(resolved.onAskCall).isSameInstanceAs(call)
+    }
 }
+

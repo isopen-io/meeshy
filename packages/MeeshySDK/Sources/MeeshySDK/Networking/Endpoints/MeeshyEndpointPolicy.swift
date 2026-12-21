@@ -141,6 +141,8 @@ public extension RelationsEndpoint {
         case .byUserIdBatteryAsk, .batteryAsksByAskIdAnswer: return .structured
         // « Tu es où ? » (#23175) : trop tôt, fermé, demande disparue changent ce que l'écran dit.
         case .byUserIdLocationAsk, .locationAsksByAskIdAnswer, .byUserIdLocationKnown: return .structured
+        // « Tu vas bien ? » / « Dispo pour un appel ? » (#25268) : trop tôt, fermé, demande disparue.
+        case .byUserIdCheckAsk, .checksByAskIdAnswer: return .structured
         // `RELATION_BLOOD_LOCKED` (409, #20361) : une coupure envers un Sang verrouillé ; l'écran lit le code, jamais la phrase.
         case .byUserIdSettings, .byUserIdBatterySettings, .byUserIdFallSettings, .byUserIdInactivitySettings,
              .byUserIdPhoneCallSettings, .byUserIdPhoneReachabilitySettings, .byUserIdBloodBundle: return .structured

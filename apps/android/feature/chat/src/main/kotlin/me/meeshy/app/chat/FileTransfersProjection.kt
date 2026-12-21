@@ -12,7 +12,7 @@ internal fun bubbleFileTransfersOf(download: FileAttachmentDownloadUiState?, dow
     val transfer = when (val state = download?.state) {
         is FileAttachmentDownloadState.InProgress -> PieceTransfer.InProgress(state.progressPercent)
         is FileAttachmentDownloadState.Failed -> PieceTransfer.Failed.takeIf { state.reason.isRetryable }
-        is FileAttachmentDownloadState.Completed, null -> null
+        is FileAttachmentDownloadState.Completed, is FileAttachmentDownloadState.AlreadyPresent, null -> null
     }
     return BubbleFileTransfers(
         activeAttachmentId = download?.attachmentId?.takeIf { transfer != null && it.isNotBlank() },

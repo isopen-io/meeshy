@@ -1,12 +1,12 @@
 import XCTest
 @testable import Meeshy
 
-/// P1/P2 — regression coverage for two dead/silent-failure patterns inside
-/// `MeeshyApp.swift`'s cold-start `.task` block. Both are inline closures
-/// (`SettingsActionQueue.setFlushHandler`, the outbox-recovery `Task.detached`)
-/// that cannot be independently invoked from a unit test host — same
-/// constraint as `MeeshyAppLogoutTests`/`MeeshyAppMagicLinkGuardTests`, so
-/// this pins the fix via source inspection.
+/// P1/P2 — regression coverage for dead/silent-failure patterns inside
+/// `MeeshyApp.swift`'s cold-start `.task` block. They live in inline closures
+/// (`OfflineQueue.setRetrySend`, the outbox-recovery `Task.detached`) that
+/// cannot be independently invoked from a unit test host — same constraint as
+/// `MeeshyAppLogoutTests`/`MeeshyAppMagicLinkGuardTests`, so this pins the fix
+/// via source inspection.
 @MainActor
 final class MeeshyAppOutboxHygieneTests: XCTestCase {
 
@@ -32,79 +32,20 @@ final class MeeshyAppOutboxHygieneTests: XCTestCase {
         XCTAssertTrue(launch.contains("PendingCopySweep.sweepAtColdStart("))
     }
 
-    // MARK: - SettingsActionQueue flush handler (P1 — MeeshyApp:281 4xx replay loop)
+    // MARK: - Le rejeu des réglages a quitté ce fichier (#24933)
 
-    private func settingsFlushHandlerBody(from source: String) -> String? {
-        closureBody(after: "await SettingsActionQueue.shared.setFlushHandler", in: source)
-    }
-
-    func test_settingsFlushHandler_doesNotCatchDeadAPIErrorType() throws {
-        let source = try meeshyAppSource()
-        guard let body = settingsFlushHandlerBody(from: source) else {
-            XCTFail("Could not locate SettingsActionQueue.setFlushHandler body in the MeeshyApp unit")
-            return
-        }
-        XCTAssertFalse(
-            body.contains("catch APIError."),
-            "APIClient.request only ever throws MeeshyError — catching the legacy APIError type here " +
-            "is dead code that silently falls through, replaying every 4xx settings mutation forever."
-        )
-    }
-
-    func test_settingsFlushHandler_catchesMeeshyErrorServer_forPermanentClientErrorCodes() throws {
-        let source = try meeshyAppSource()
-        guard let body = settingsFlushHandlerBody(from: source) else {
-            XCTFail("Could not locate SettingsActionQueue.setFlushHandler body in the MeeshyApp unit")
-            return
-        }
-        XCTAssertTrue(
-            body.contains("catch MeeshyError.server(let code, _) where [400, 404, 413, 422].contains(code)"),
-            "Must catch the real MeeshyError.server case for an explicit allow-list of terminal 4xx " +
-            "codes so client-side validation errors are dropped instead of replayed forever."
-        )
-    }
-
-    // P1 — a bare `(400..<500).contains(code)` range silently swept 429
-    // (rate-limited) into "terminal" and dropped a queued settings mutation
-    // forever, contradicting `OutboxFlusher.permanentRejectionStatusCodes`
-    // which explicitly documents 429 as retryable (mirrors APIClient's own
-    // `retryableStatusCodes`). Pin that 429 is excluded from the terminal set.
-    func test_settingsFlushHandler_doesNotTreat429AsTerminal() throws {
-        let source = try meeshyAppSource()
-        guard let body = settingsFlushHandlerBody(from: source) else {
-            XCTFail("Could not locate SettingsActionQueue.setFlushHandler body in the MeeshyApp unit")
-            return
-        }
-        XCTAssertFalse(
-            body.contains("(400..<500).contains(code)"),
-            "Must not use an unfiltered 4xx range — it silently sweeps 429 (rate-limited, retryable) " +
-            "into the terminal/drop path."
-        )
-        guard let range = body.range(of: "catch MeeshyError.server(let code, _) where ") else {
-            XCTFail("Could not locate the MeeshyError.server catch guard")
-            return
-        }
-        let guardLine = String(body[range.upperBound...].prefix(60))
-        XCTAssertFalse(
-            guardLine.contains("429"),
-            "429 must not appear in the terminal-status allow-list — it is retryable, not permanent."
-        )
-    }
-
-    func test_settingsFlushHandler_alsoTreatsForbiddenAsTerminal() throws {
-        // 403 arrives as its own `MeeshyError.forbidden` case (not `.server`),
-        // so the 4xx-range catch above does not cover it — a separate arm is
-        // required to preserve the original "any 4xx is terminal" intent.
-        let source = try meeshyAppSource()
-        guard let body = settingsFlushHandlerBody(from: source) else {
-            XCTFail("Could not locate SettingsActionQueue.setFlushHandler body in the MeeshyApp unit")
-            return
-        }
-        XCTAssertTrue(
-            body.contains("catch MeeshyError.forbidden"),
-            "403 (MeeshyError.forbidden) must also be treated as terminal, not replayed."
-        )
-    }
+    // Quatre témoins vivaient ici : ils épinglaient la liste de codes 4xx
+    // terminaux que la fermeture `SettingsActionQueue.setFlushHandler` tenait à
+    // la main (400/404/413/422 terminaux, 429 rejouable, 403 terminal).
+    //
+    // Cette fermeture est partie avec la file qu'elle servait : une édition de
+    // profil hors ligne entre maintenant dans l'`OfflineQueue`, et c'est
+    // `OutboxFlusher.isPermanentServerRejection` qui tranche — sur un ensemble
+    // STRICTEMENT plus large que la liste d'ici ({400, 403, 404, 410, 413, 415,
+    // 422} plus `.forbidden`, 429 toujours exclu), en UN site, pour tous les
+    // genres. Les quatre propriétés tiennent donc a fortiori, et les garder ici
+    // ferait deux déclarations de la même règle — ce que ce lot a précisément
+    // retiré.
 
     // MARK: - OfflineQueue retry-send handler (P0 outbox-01 — location dropped)
 

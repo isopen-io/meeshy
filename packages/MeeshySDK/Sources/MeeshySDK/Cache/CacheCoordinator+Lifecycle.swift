@@ -87,7 +87,8 @@ extension CacheCoordinator {
             comments, statuses, communities, stats, profileStats, participantProfiles, engagementProgress, drafts,
             callTranscripts, callNetworkJournals, friends, friendRequests, blockedUsers, relationLinks, sessions, userSearch, friendSuggestions,
             phonebook, affiliates, callHistory, timeline,
-            affiliateTokens, shareLinks, trackingLinks, communityLinks, profileAddresses, profileInCommon,
+            affiliateTokens, shareLinks, trackingLinks, communityLinks, profileAddresses, profileInCommon, profileSharedConversations,
+            sharedLocations, lastSharedLocations,
             categories, userTags, userPreferences, conversationPreferences
         ]
     }

@@ -234,6 +234,16 @@ struct BubbleCarouselView: View {
             )
             .padding(.bottom, MeeshySpacing.sm)
         }
+        // #25138 — l'anneau d'ENVOI de cette page ; au coin d'une vidéo, dont le bas
+        // porte les contrôles du lecteur.
+        .overlay(alignment: attachment.type == .video ? .topTrailing : .bottom) {
+            PieceUploadBadge(
+                attachment: attachment,
+                accentColor: contactColor,
+                messageDeliveryStatus: messageDeliveryStatus
+            )
+            .padding(.bottom, MeeshySpacing.sm)
+        }
     }
 
     // MARK: - Image Cell

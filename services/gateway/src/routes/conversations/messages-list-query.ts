@@ -344,8 +344,7 @@ export function buildMessageListSelect(options: {
         attachments: { select: attachmentSocketSelect, orderBy: MESSAGE_ATTACHMENT_ORDER },
         _count: {
           select: {
-            reactions: true,
-            statusEntries: true
+            reactions: true
           }
         }
       };

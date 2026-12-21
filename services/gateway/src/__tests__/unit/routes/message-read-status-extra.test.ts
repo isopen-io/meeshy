@@ -45,7 +45,7 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
 const mockShouldShowReadReceipts = jest.fn();
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
-    shouldShowReadReceipts: mockShouldShowReadReceipts
+    readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: mockShouldShowReadReceipts
   }))
 }));
 
@@ -280,7 +280,8 @@ describe('GET /messages/:messageId/read-status', () => {
     const body = response.json();
     expect(body.success).toBe(true);
     expect(body.data).toMatchObject(expectedStatus);
-    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID);
+    // #25120 — le LECTEUR est transmis : sans lui, la fiche ignore la réciprocité du mode fantôme.
+    expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID, { viewerUserId: USER_ID });
   });
 
   it('returns 500 when readStatusService.getMessageReadStatus throws', async () => {
@@ -436,7 +437,8 @@ describe('GET /conversations/:conversationId/read-statuses', () => {
     expect(mockGetConversationReadStatuses).toHaveBeenCalledWith(
       CONVERSATION_ID,
       [MESSAGE_ID],
-      null
+      null,
+      { viewerUserId: USER_ID }
     );
   });
 

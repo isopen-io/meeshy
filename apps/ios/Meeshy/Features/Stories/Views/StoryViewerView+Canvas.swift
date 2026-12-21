@@ -776,7 +776,7 @@ struct StoryCardView: View {
 
             foregroundAudioLayer
 
-            locationTapLayer
+            sceneTapLayer
 
             topChromeLayer
 

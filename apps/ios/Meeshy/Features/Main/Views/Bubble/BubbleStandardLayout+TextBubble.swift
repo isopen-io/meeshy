@@ -81,13 +81,8 @@ extension BubbleStandardLayout {
                 // message porte les deux (cf. BubbleContentBuilder), donc cette branche et la
                 // branche par pièce jointe ci-dessous sont exclusives.
                 if let place = content.location {
-                    LocationMessageView(
-                        place: place,
-                        accentColor: contactColor,
-                        onTapFullscreen: {
-                            presentFullscreen(place)
-                        }
-                    )
+                    BubbleLocationCard(place: place, sender: .of(message, name: content.senderName, fallbackColor: contactColor),
+                                       sentAt: message.createdAt, isMe: content.isMe, accentColor: contactColor, onOpen: { presentFullscreen($0) })
                 }
 
                 ForEach(nonMediaAttachments) { attachment in

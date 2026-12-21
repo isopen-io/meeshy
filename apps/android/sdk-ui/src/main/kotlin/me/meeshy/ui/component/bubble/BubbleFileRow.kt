@@ -78,7 +78,8 @@ public fun BubbleFileRow(
         BubbleContactCardRow(file, onColor, onClick, transfers, modifier)
         return
     }
-    val badge = rememberVideoAutoDownloadBadge(file, remember(file, transfers) { transfers.badgeOf(file) })
+    val upload = rememberPieceUpload(file.attachmentId)
+    val badge = rememberVideoAutoDownloadBadge(file, remember(file, transfers, upload) { transfers.badgeOf(file, upload) })
     val actionLabel = when (badge) {
         is PieceBadge.Downloading -> stringResource(R.string.bubble_file_cancel)
         PieceBadge.Failed -> stringResource(R.string.bubble_file_download_failed)
@@ -86,6 +87,7 @@ public fun BubbleFileRow(
         else -> stringResource(R.string.bubble_file_open)
     }
     val stateText = badgeStateText(badge)
+    val transferBytes = badge.reading?.let { reading -> reading.doneBytes?.let { transferBytesText(it, reading.totalBytes) } }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(MeeshyRadius.sm))
@@ -102,7 +104,7 @@ public fun BubbleFileRow(
             .sizeFollowsContent(LocalReduceMotion.current),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DocumentFileCard(file = file, onColor = onColor, trailing = { FileBadgeView(badge = badge, onColor = onColor) })
+        DocumentFileCard(file = file, onColor = onColor, transferBytes = transferBytes, trailing = { FileBadgeView(badge = badge, onColor = onColor) })
     }
 }
 
@@ -136,6 +138,7 @@ internal fun rememberVideoAutoDownloadBadge(file: BubbleFile, hostBadge: PieceBa
 
 @Composable
 private fun badgeStateText(badge: PieceBadge): String? = when (badge) {
+    is PieceBadge.Uploading -> badge.reading?.percent?.let { stringResource(R.string.bubble_send_progress_a11y, it) }
     is PieceBadge.Downloading -> badge.percent?.let { stringResource(R.string.bubble_file_downloading, it) }
         ?: stringResource(R.string.bubble_file_downloading_unknown)
     PieceBadge.Ready -> stringResource(R.string.bubble_file_ready)
@@ -149,6 +152,7 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
     val kind = when (badge) {
         is PieceBadge.Idle -> 1
         is PieceBadge.Downloading -> 2
+        is PieceBadge.Uploading -> 5
         PieceBadge.Ready -> 3
         PieceBadge.Failed -> 4
         else -> 0
@@ -171,6 +175,7 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
                 Icon(MeeshyIcons.ArrowDown, null, tint = onColor, modifier = Modifier.size(16.dp))
             }
             2 -> DownloadProgressRing((badge as? PieceBadge.Downloading)?.percent, onColor)
+            5 -> DownloadProgressRing(badge.reading?.percent, onColor, cancellable = false)
             3 -> BadgeDisc(onColor) {
                 Icon(MeeshyIcons.Check, null, tint = onColor, modifier = Modifier.size(16.dp))
             }
@@ -201,7 +206,7 @@ private fun BadgeDisc(onColor: Color, content: @Composable () -> Unit) {
  * porte la croix d'annulation au centre. Décoratif : la rangée porte déjà son nom accessible.
  */
 @Composable
-private fun DownloadProgressRing(percent: Int?, onColor: Color) {
+private fun DownloadProgressRing(percent: Int?, onColor: Color, cancellable: Boolean = true) {
     MeeshyProgressRing(
         progress = percent?.let { it / 100f },
         label = null,
@@ -209,7 +214,7 @@ private fun DownloadProgressRing(percent: Int?, onColor: Color) {
         tint = MeeshyProgressRingTint.Solid(onColor),
         showsPercent = false,
         sweeps = percent == null,
-        center = if (percent != null) {
+        center = if (percent != null && cancellable) {
             { Icon(MeeshyIcons.Close, null, tint = onColor, modifier = Modifier.size(DOWNLOAD_RING_CROSS)) }
         } else {
             null

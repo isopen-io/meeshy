@@ -198,11 +198,7 @@ extension ConversationListViewModel {
             // unique » du message supprimé. Muet quand l'identité
             // ne change pas : à l'édition et à la traduction, ces
             // champs restent vrais.
-            row.adoptLastMessage(id: msgId)
-            // Écrite AVEC l'id (chemin message-driven) et jamais
-            // seule : `nil` efface la pastille du message précédent
-            // quand un texte le remplace au même horodatage.
-            row.lastMessageLocation = event.location
+            row.adoptLastMessage(id: msgId, location: event.location)
         }
         if let preview = event.lastMessagePreview {
             row.lastMessagePreview = preview.meeshyPreviewTruncated

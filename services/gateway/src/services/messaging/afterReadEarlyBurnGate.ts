@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
 import { loadLiveAudience } from '../../socketio/conversationAudienceRooms';
 import { loadPrivacyPreferencesCached } from '../preferences/privacy-cache';
 
@@ -49,7 +50,7 @@ export async function earlyBurnMayReachSender(params: {
     ];
     if (userIds.length === 0) return true;
     const stored = await loadPrivacyPreferencesCached(params.prisma, userIds);
-    return userIds.every((userId) => stored.get(userId)?.showReadReceipts !== false);
+    return userIds.every((userId) => sharesTrace(stored.get(userId), 'read'));
   } catch (error) {
     // Ce `catch` ne garde plus la lecture d'audience — qui ne lève pas et
     // nomme sa panne par `onError` — mais la lecture des PRÉFÉRENCES, qui

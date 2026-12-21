@@ -11,9 +11,10 @@ import kotlin.math.floor
 object FocalMetrics {
 
     object Row {
-        const val PADDING_VERTICAL: Double = 3.0
+        const val PADDING_VERTICAL: Double = 2.0
         const val PADDING_HORIZONTAL: Double = 16.0
-        const val GROUP_TOP_PADDING: Double = 8.0
+        /** `4` et non plus `8`, comme iOS (#24725, « trop d'espace vertical ») : l'en-tête du groupe suffit à la frontière. */
+        const val GROUP_TOP_PADDING: Double = 4.0
         const val CONTENT_INDENT: Double = Text.INDENT
     }
 
@@ -132,7 +133,7 @@ object FocalMetrics {
     object Glass {
         const val RADIUS: Double = 18.0
         const val HORIZONTAL_INSET: Double = 6.0
-        const val VERTICAL_INSET: Double = 3.0
+        const val VERTICAL_INSET: Double = 2.0
         const val LOUPE_MARGIN_VERTICAL: Double = 8.0
         const val LOUPE_MARGIN_HORIZONTAL: Double = 16.0
         const val NEIGHBOR_OPACITY: Double = 0.62

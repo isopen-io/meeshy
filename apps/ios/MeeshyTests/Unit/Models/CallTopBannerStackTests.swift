@@ -66,7 +66,7 @@ final class CallTopBannerStackTests: XCTestCase {
 
     func test_connectedView_stacksTheBannersUnderTheHeader_insteadOfFixedOffsets() throws {
         let connected = AppSourceGuard.stripComments(
-            try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift")
+            try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"])
         )
         for offset in [".padding(.top, 60)", ".padding(.top, 110)", ".padding(.top, 160)"] {
             XCTAssertFalse(connected.contains(offset), "\(offset) : décalage figé qui passe sous le chevron « Réduire »")
@@ -155,7 +155,7 @@ final class CallTopBannerStackTests: XCTestCase {
 
     func test_groupGrid_yieldsToTheStack_inMotion() throws {
         let connected = AppSourceGuard.stripComments(
-            try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift")
+            try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"])
         )
         let layout = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var groupStageLayout: some View", in: connected))
         XCTAssertTrue(layout.contains("CallGroupStageTopReserve("), "la réserve haute de la grille compte la pile mesurée")
@@ -392,7 +392,7 @@ final class CallTopBannerSpanTests: XCTestCase {
         XCTAssertTrue(stack.contains("CallTopBannerStack.span(window: geo.size, safeHorizontal: safeHorizontal, selfTile: selfTile)"))
         XCTAssertTrue(stack.contains(".frame(maxWidth: span.stackMaxWidth)"))
         XCTAssertTrue(stack.contains(".animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: span)"))
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertTrue(connected.contains("safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor"))
     }
 
@@ -556,7 +556,7 @@ final class CallGroupHeaderFloatTests: XCTestCase {
     }
 
     func test_groupStage_floatsTheHeaderFromTheGridFocus_andMovesWithIt() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let layout = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var groupStageLayout: some View", in: connected))
         XCTAssertTrue(
             layout.contains("headerFloats: CallTopBannerStack.headerFloatsOverGroupStage(isGrid: groupStageFocus == .grid, isCompactHeight: isStageCompactHeight)"),

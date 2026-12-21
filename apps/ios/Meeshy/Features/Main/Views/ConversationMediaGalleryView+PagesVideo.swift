@@ -30,6 +30,9 @@ struct GalleryVideoPage: View, Equatable {
     /// page active paie le Mo d'une extraction en politique restrictive.
     let isActive: Bool
     let isWindowed: Bool
+    /// #25195 — ce que VoiceOver dit de la page : la légende servie, sinon
+    /// « Vidéo, 0:12 » (`MediaPieceSpeech.galleryVideo`).
+    let accessibilityLabel: String
     let onEnterStage: (StageEntry) -> Void
     let onCacheActivation: () -> Void
     let onDismiss: () -> Void
@@ -41,6 +44,7 @@ struct GalleryVideoPage: View, Equatable {
             && lhs.accentColor == rhs.accentColor
             && lhs.isActive == rhs.isActive
             && lhs.isWindowed == rhs.isWindowed
+            && lhs.accessibilityLabel == rhs.accessibilityLabel
     }
 
     init(
@@ -50,6 +54,7 @@ struct GalleryVideoPage: View, Equatable {
         accentColor: String,
         isActive: Bool,
         isWindowed: Bool,
+        accessibilityLabel: String,
         onEnterStage: @escaping (StageEntry) -> Void,
         onCacheActivation: @escaping () -> Void,
         onDismiss: @escaping () -> Void
@@ -60,6 +65,7 @@ struct GalleryVideoPage: View, Equatable {
         self.accentColor = accentColor
         self.isActive = isActive
         self.isWindowed = isWindowed
+        self.accessibilityLabel = accessibilityLabel
         self.onEnterStage = onEnterStage
         self.onCacheActivation = onCacheActivation
         self.onDismiss = onDismiss
@@ -148,24 +154,7 @@ struct GalleryVideoPage: View, Equatable {
         // #10352 — le cadre se plie au conteneur que la page reçoit RÉELLEMENT.
         FittedMediaStage(stage: stage) { stage in
             ZStack {
-                MediaStageBackdrop(
-                    source: MediaGalleryStage.backdrop(stage: stage,
-                                                       thumbHash: attachment.thumbHash)
-                )
-
-                if !isPlayerActive || !surfaceReady {
-                    thumbnailLayer
-                }
-
-                if isPlayerActive || isPlayerAttached {
-                    if let player = videoManagerPlayer {
-                        FullscreenAVPlayerLayerView(
-                            player: player,
-                            gravity: .resizeAspect,
-                            onReadyForDisplay: { surfaceReady = true }
-                        )
-                    }
-                }
+                videoSurface(stage: stage)
 
                 // Un seul contrôleur : une fois le player attaché à cette URL
                 // (lecture OU pause), play/pause appartient au transport partagé
@@ -390,6 +379,35 @@ struct GalleryVideoPage: View, Equatable {
     private func retryLoad() {
         loadFailed = false
         loadAndPlay()
+    }
+
+    /// Le fond, le poster et la couche du lecteur : UN élément VoiceOver,
+    /// nommé (#25195) — ils rendaient deux « Other » muets. Le bouton de
+    /// lecture, posé à côté, garde son propre libellé.
+    private func videoSurface(stage: MediaStageFraming.Result) -> some View {
+        ZStack {
+            MediaStageBackdrop(
+                source: MediaGalleryStage.backdrop(stage: stage,
+                                                   thumbHash: attachment.thumbHash)
+            )
+
+            if !isPlayerActive || !surfaceReady {
+                thumbnailLayer
+            }
+
+            if isPlayerActive || isPlayerAttached {
+                if let player = videoManagerPlayer {
+                    FullscreenAVPlayerLayerView(
+                        player: player,
+                        gravity: .resizeAspect,
+                        onReadyForDisplay: { surfaceReady = true }
+                    )
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(accessibilityLabel))
+        .accessibilityAddTraits(.startsMediaSession)
     }
 
     /// Ce qui tient l'écran avant la première frame composée : le poster NET

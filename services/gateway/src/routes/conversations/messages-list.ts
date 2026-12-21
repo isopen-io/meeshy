@@ -688,7 +688,7 @@ export function registerMessagesListRoute(
         prisma,
         conversationId,
         messages,
-        Boolean(authRequest.authContext?.userId)
+        authRequest.authContext
       );
 
       // Présence des expéditeurs : régime STRICT (2026-08-25) — self/ADMIN+/

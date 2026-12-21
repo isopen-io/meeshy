@@ -7,6 +7,7 @@ import { mayHaveReachedServer } from '@/lib/api/outcome';
 import type { Message } from '@/lib/api/types';
 
 import { entriesOf, type OutboxState } from './outbox-store';
+import { abortSend } from './send-cancel';
 
 export type DiscardDeps = {
   readonly queryClient: QueryClient;
@@ -20,6 +21,25 @@ const timeOf = (message: Message): number => new Date(message.createdAt as unkno
 
 const newest = (messages: readonly Message[]): Message | undefined =>
   messages.reduce<Message | undefined>((latest, m) => (latest === undefined || timeOf(m) > timeOf(latest) ? m : latest), undefined);
+
+/**
+ * ANNULER UN ENVOI DONT LES OCTETS PARTENT (#25141) — la loi de `discardSend`
+ * (un envoi en vol ne s'abandonne pas : sa confirmation peut arriver) ne couvre
+ * pas le temps où le téléversement n'a encore rien confirmé. Annuler lève le
+ * signal du transport ; `performSend` pose lui-même l'échec `SEND_CANCELLED`, et
+ * c'est la rangée ÉCHOUÉE qui s'abandonne ensuite, par `discardSend`. `false` :
+ * rien ne téléversait (envoi absent, déjà échoué, ou déjà à l'étape du message).
+ */
+export function cancelSend(params: {
+  readonly conversationId: string;
+  readonly clientMessageId: string;
+  readonly deps: DiscardDeps;
+}): boolean {
+  const { conversationId, clientMessageId, deps } = params;
+  const entry = entriesOf(deps.outbox.getState(), conversationId).find((e) => e.message.clientMessageId === clientMessageId);
+  if (entry === undefined || entry.delivery !== 'pending') return false;
+  return abortSend(clientMessageId);
+}
 
 /**
  * ABANDONNER UN ENVOI EN ÉCHEC (#12632) — le SITE UNIQUE de la règle, à côté de

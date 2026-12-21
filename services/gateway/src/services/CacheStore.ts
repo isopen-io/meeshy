@@ -49,6 +49,12 @@ export type CacheStore = {
    * Atomique sur Redis ; LÈVE quand Redis est configuré et n'a pas répondu ; aucune copie mémoire.
    */
   advanceStrict(key: string, from: string, to: string, ttlSeconds: number): Promise<boolean>;
+  /**
+   * Comme `swapStrict`, sauf si l'ancienne valeur est l'une de `keep` (#24876) : elle reste alors écrite, et c'est elle
+   * qui est rendue. Une décision déjà prise sur la clé n'est jamais réécrite par qui la perd. Atomique sur Redis ; LÈVE
+   * quand Redis est configuré et n'a pas répondu ; aucune copie mémoire.
+   */
+  swapUnlessStrict(key: string, value: string, keep: readonly string[], ttlSeconds: number): Promise<string | null>;
   expire(key: string, seconds: number): Promise<boolean>;
   publish(channel: string, message: string): Promise<number>;
   info(section?: string): Promise<string>;
@@ -57,6 +63,7 @@ export type CacheStore = {
   getNativeClient(): Redis | null;
 };
 
+const SWAP_UNLESS_LUA = "local old = redis.call('GET', KEYS[1]) for i = 3, #ARGV do if old == ARGV[i] then return old end end redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2]) return old";
 const ADVANCE_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) return 1 end return 0";
 
 const REDIS_RECONNECT_STEP_MS = 250;
@@ -367,6 +374,21 @@ export class RedisCacheStore implements CacheStore {
       (client) => client.call('SET', key, value, 'EX', String(ttlSeconds), 'GET') as Promise<string | null>,
       `${key} not swapped`,
     );
+  }
+
+  async swapUnlessStrict(key: string, value: string, keep: readonly string[], ttlSeconds: number): Promise<string | null> {
+    if (!this.redis) {
+      const previous = this.getMemory(key);
+      if (previous !== null && keep.includes(previous)) return previous;
+      this.setMemory(key, value, { ttlSeconds, lock: false });
+      return previous;
+    }
+    const previous = await this.viaRedis(
+      this.redis,
+      (client) => client.eval(SWAP_UNLESS_LUA, 1, key, value, String(ttlSeconds), ...keep) as Promise<string | null>,
+      `${key} not swapped`,
+    );
+    return previous ?? null;
   }
 
   async advanceStrict(key: string, from: string, to: string, ttlSeconds: number): Promise<boolean> {

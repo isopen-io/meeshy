@@ -159,9 +159,8 @@ struct ConversationView: View {
     // Scroll, Media & Swipe state
     @State var scrollState = ConversationScrollState()
     @State var composerHeight: CGFloat = 130
-    /// Hauteur de composer sur laquelle le bouton « redescendre en bas » est
-    /// ancré. FIGÉE tant qu'un message est en cours de rédaction : voir
-    /// `resolvedScrollButtonAnchor(current:composerHeight:isComposing:)`.
+    /// La barre de saisie sur laquelle se pose la bulle « redescendre en bas »
+    /// (`ConversationViewRules.scrollButtonBottom`, #24961).
     @State var scrollButtonAnchor = ConversationScrollButtonAnchor()
     /// La dernière animation ANNONCÉE par le clavier — hauteur d'arrivée,
     /// durée et courbe (`ConversationView+Keyboard`). Sa hauteur gèle la mesure
@@ -190,8 +189,9 @@ struct ConversationView: View {
     private func updateComposerHeight(_ contentHeight: CGFloat) {
         // La marge basse de la fenêtre qui PORTE la conversation : en Split View / Stage Manager,
         // celle d'une AUTRE fenêtre (scène d'arrière-plan, puis fenêtre clé) dimensionnait le composer.
-        scrollButtonAnchor.measure(contentHeight: contentHeight, keyboardHeight: keyboardHeight,
-                                   safeAreaBottom: windowInsets.bottom, isComposing: !composerText.text.isEmpty)
+        if scrollButtonAnchor.composerContentHeight != contentHeight {
+            scrollButtonAnchor.measure(contentHeight: contentHeight)
+        }
         guard let height = ConversationViewRules.resolvedComposerHeight(
             contentHeight: contentHeight,
             keyboardHeight: keyboardHeight,
@@ -338,7 +338,11 @@ struct ConversationView: View {
                 },
                 onVoiceConsentLater: { sendMessageWithAttachments() },
                 deleteAnchor: { messageDeleteConfirmationAnchor },
-                forwardPicker: { forwardPicker(for: $0) }))
+                forwardPicker: { forwardPicker(for: $0) },
+                infoGallery: { ConversationMediaGalleryLayer(
+                    viewModel: viewModel, scrollState: $scrollState, composerState: $composerState, accentColor: accentColor,
+                    authority: menuAuthority, onReply: { triggerReply(for: $0) }, onImager: { messageActions.export($0, false) },
+                    start: $0, host: .infoSheet) }))
             .modifier(ConversationBodyOverlayMenu(
                 overlayState: $overlayState, focalFullscreenPlace: $focalFullscreenPlace,
                 focalShareFileItem: $focalShareFileItem, viewModel: viewModel, frameTracker: frameTracker,
@@ -510,7 +514,7 @@ struct ConversationView: View {
             scrollState: $scrollState,
             overlayState: $overlayState,
             showScript: { readingModeController.select(.script) },
-            reply: { triggerReply(for: $0) }, menuAuthority: { menuAuthority }, presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1.windowFrame, riverFace: $1.face) },
+            reply: { triggerReply(for: $0) }, menuAuthority: { menuAuthority }, presentMenu: { longPressDispatcher.handle($0, cellFrame: $1.windowFrame, pieceId: nil, riverFace: $1.face) },
             openViewOnce: { openViewOnce(messageId: $0) },
             openMedia: openMediaFullscreen
         )
@@ -518,15 +522,12 @@ struct ConversationView: View {
 
     private var scrollToBottomBranch: some View {
         ConversationScrollToBottomBranch(
-            isShown: Self.showsScrollToBottomButton(
-                isNearBottom: scrollState.isNearBottom,
-                isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
-                isInJumpedState: viewModel.isInJumpedState),
+            presence: viewModel.stateStore.bottomPresence,
+            facts: ScrollToBottomHostFacts(
+                unreadBelow: scrollState.unreadBadgeCount,
+                isDetachedFromPresent: viewModel.isSearchingQuotedMessage || viewModel.isInJumpedState),
             stateStore: viewModel.stateStore,
-            bottomAnchor: scrollButtonAnchor.bottom,
-            isNearBottom: scrollState.isNearBottom,
-            isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
-            isInJumpedState: viewModel.isInJumpedState
+            bottomAnchor: scrollButtonAnchor.bottom
         ) { typing in
             scrollToBottomButton(typing: typing)
         }
@@ -575,7 +576,7 @@ struct ConversationView: View {
             messageActions: messageActions,
             actions: ConversationMessageListActions(
                 toggleSelection: { toggleMessageSelection($0) },
-                presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2) },
+                presentMenu: { longPressDispatcher.handle($0, cellFrame: $1, pieceId: $2, riverFace: nil) },
                 openMedia: openMediaFullscreen,
                 openViewOnce: { openViewOnce(messageId: $0) },
                 focalPlace: { makeFocalFullscreenPlace($0, messageId: $1) },
@@ -595,7 +596,8 @@ struct ConversationView: View {
             beginEdit: { beginEdit($0) },
             export: { beginMessageExport($0, quick: $1) },
             compose: { beginCardCompose($0) },
-            postIt: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) }
+            postIt: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) },
+            forward: { composerState.forward($0) }
         )
     }
 
@@ -643,7 +645,8 @@ struct ConversationView: View {
             typingBar: { typingHeaderBar },
             expandedBand: { expandedHeaderBand },
             searchBar: { searchBar },
-            onBandHeightChange: { headerState.bandHeight = $0 }
+            onBandHeightChange: { headerState.bandHeight = $0 },
+            onHangingBottomChange: { headerState.hangingBottom = $0 }
         ).modifier(ConversationActAdvanceAnchor(conversationId: isAnonymous ? nil : conversation?.id, below: headerState.bandHeight))
         .modifier(ComposerPanelHeaderYield(cover: headerState.panelCover, travel: windowInsets.top + headerState.bandHeight, reduceMotion: reduceMotion))
     }

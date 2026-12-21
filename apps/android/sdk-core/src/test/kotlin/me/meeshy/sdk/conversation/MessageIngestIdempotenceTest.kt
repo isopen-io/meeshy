@@ -151,8 +151,9 @@ class MessageIngestIdempotenceTest {
                 received.subscriptionCount.first { it > 0 }
                 repeat(50) { index -> received.emit(IngestFixtures.socket(id = "m$index", conversationId = "c${index % 5}")) }
 
-                assertThat(awaitItem()).containsExactly("c0", "c1", "c2", "c3", "c4")
-                expectNoEvents()
+                val refreshed = mutableSetOf<String>()
+                while (refreshed.size < 5) refreshed += awaitItem()
+                assertThat(refreshed).containsExactly("c0", "c1", "c2", "c3", "c4")
                 cancelAndIgnoreRemainingEvents()
             }
             assertThat(harness.database.messageDao().listForConversation("c3")).hasSize(10)

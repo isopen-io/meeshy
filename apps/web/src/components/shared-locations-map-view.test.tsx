@@ -25,6 +25,8 @@ afterAll(async () => {
 });
 
 const SIZE = { width: 400, height: 600 };
+/** Trente secondes après la position servie : elle est en direct, l'épingle ne porte pas d'âge (#25271). */
+const LIVE_NOW = Date.parse('2026-11-08T10:00:30.000Z');
 const VIEW = { center: { latitude: 48.85, longitude: 2.35 }, zoom: 12, ...SIZE };
 
 const location = (overrides: Partial<SharedLocation> = {}): SharedLocation => ({
@@ -56,6 +58,7 @@ const render = (props: Partial<Parameters<typeof SharedLocationsMapView>[0]> = {
       status="ready"
       onZoom={() => undefined}
       onPan={() => undefined}
+      now={LIVE_NOW}
       {...props}
     />,
   );

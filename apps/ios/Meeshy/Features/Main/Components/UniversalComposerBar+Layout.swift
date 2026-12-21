@@ -52,7 +52,9 @@ extension UniversalComposerBar {
             if showAttachOptions { closeAttachMenu() }
         }
         .onDisappear { if showAttachOptions { ComposerAddPanelPresence.announce(isOpen: false) } }
-        // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560).
+        // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560) ; la barre la voit
+        // basculer et en joue les deux voix, quel que soit le chemin qui la démarre ou l'arrête (#25289).
+        .recordingHaptics(isRecording: effectiveIsRecording)
     }
 
     /// Clavier fermé, au moins un bouton d'air sous la barre (#11565).
@@ -64,30 +66,22 @@ extension UniversalComposerBar {
 
     // MARK: - Expanded Composer
 
-    /// [ (+) ] [ champ ] [ sticker / envoi ] ; pendant une prise la rangée RESTE (#24360) : (+) devient ×,
+    /// [ (+) ] [ champ ] [ sticker / envoi ] ; pendant une prise la rangée RESTE (#24360) : (+) reste (+), Envoyer paraît (#24927),
     /// on écrit, et la zone de maintien garde le doigt posé sur le micro. Tant que le doigt tient, UNE plaque
     /// couvre la bande d'onde et la rangée ; verrouillée ou relâchée, la prise les rend (#24624, #24717).
     private var composerRow: some View {
         ZStack(alignment: .bottom) {
-            // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
-            // pose la barre de format AU-DESSUS de la rangée.
+            // Gras, italique, souligné, barré vivent dans le menu système de la sélection (#25078).
             VStack(spacing: 0) {
                 // Une prise y pose son onde (I1, I2) ; pendant le maintien, la plaque la couvre avec la rangée (#24717).
                 if effectiveIsRecording { voiceBand }
-                if showsFormatBar {
-                    ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .padding(.top, MeeshySpacing.xsPlus)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
                 HStack(alignment: .bottom, spacing: ComposerBarMetrics.rowSpacing) {
                     // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1),
                     // et (+) seul, jamais le sticker ni Envoyer (#24546).
                     VStack(spacing: MeeshySpacing.xs) {
                         aboveAddColumn
-                        if ComposerVoiceBandLaw.plusCancels(recording: effectiveIsRecording) {
-                            ComposerRecordingCancelDoor(onCancel: cancelRecording, onLibrary: onPhotoLibrary)
-                        } else if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
+                        // (+) reste (+) pendant la prise : le ■ du spectre l'arrête déjà (#24927).
+                        if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
                     }
 
                     // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
@@ -99,10 +93,10 @@ extension UniversalComposerBar {
                     VStack(spacing: MeeshySpacing.xxs) {
                         ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
                         ComposerTrailingActions(
-                            items: trailingItems, keyboard: ownKeyboard.observer(host: hostKeyboard),
+                            items: trailingItems, isRecording: effectiveIsRecording, keyboard: ownKeyboard.observer(host: hostKeyboard),
                             sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onLiveStickers: liveStickerOpener,
                             onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
-                            scalesText: !resolvedHideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
+                            scalesText: mode?.scalesText ?? !hideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
                     }
                 }
                 .meeshyMotion(.rise, value: shownSticker?.sticker.id)

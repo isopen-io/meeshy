@@ -15,6 +15,7 @@ import me.meeshy.sdk.model.MessageEffects
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiPostComment
+import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.BubbleStickerSpec
 import me.meeshy.sdk.model.carriesStickerReference
 import me.meeshy.sdk.model.stickerPart
@@ -179,14 +180,27 @@ object CommentProjection {
         readerLanguages: List<String> = emptyList(),
         audioOverride: String? = null,
     ): List<CommentMediaPreview> =
-        comment.media.orEmpty().sortedBy { it.order ?: 0 }.map { media ->
+        mediaPreviews(comment.media.orEmpty(), comment.originalLanguage, mediaBaseUrl, readerLanguages, audioOverride)
+
+    /**
+     * Les pièces d'un commentaire telles que la ligne les lit — vignette, vidéo, vocal (piste élue par le Prisme du
+     * lecteur), fichier. Partagée par le fil et le calque des commentaires d'une story (#24744) : une seule lecture.
+     */
+    fun mediaPreviews(
+        pieces: List<ApiPostMedia>,
+        originalLanguage: String?,
+        mediaBaseUrl: String?,
+        readerLanguages: List<String> = emptyList(),
+        audioOverride: String? = null,
+    ): List<CommentMediaPreview> =
+        pieces.sortedBy { it.order ?: 0 }.map { media ->
             // Un média servi sans type reste une image, comme avant #14386 : seul un type DÉCLARÉ fait un fichier.
             val kind = media.mimeType?.takeIf { it.isNotBlank() }?.let(CommentPieceKind::of) ?: CommentPieceKind.IMAGE
             val isVideo = kind == CommentPieceKind.VIDEO
             val isAudio = kind == CommentPieceKind.AUDIO
             val audio = if (!isAudio) null else media.socialAudioChoice(
                 surface = SocialAudioSurface.COMMENT,
-                carrierLanguage = comment.originalLanguage,
+                carrierLanguage = originalLanguage,
                 preferredLanguages = readerLanguages,
                 manualOverride = audioOverride,
                 resolveUrl = { resolveFeedMediaUrl(it, mediaBaseUrl) },

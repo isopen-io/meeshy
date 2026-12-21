@@ -103,6 +103,7 @@ struct DownloadBadgeView: View {
         .buttonStyle(MeeshyGlassPressStyle())
         .task {
             await downloader.checkCache(attachment)
+            startAutomaticDownloadIfAllowed()
         }
         .accessibilityLabel(String(localized: "a11y.media.download.action", defaultValue: "Télécharger", bundle: .main))
         .accessibilityValue(totalSizeText)
@@ -154,42 +155,46 @@ struct DownloadBadgeView: View {
         .padding(MeeshySpacing.xxs)
     }
 
+    /// L'anneau d'un téléchargement en cours est celui de TOUT transfert de pièce
+    /// (#25138) : `PieceTransferBadge`, nourri par le verdict de `PieceTransferLaw`.
+    private var transferState: PieceTransferState {
+        PieceTransferLaw.state(
+            isLocalFile: false,
+            sendFailed: false,
+            upload: nil,
+            download: PieceDownloadLaw.bytes(
+                downloaded: downloader.downloadedBytes,
+                total: downloader.totalBytes,
+                declaredSize: Int64(attachment.fileSize)
+            )
+        )
+    }
+
+    /// Une image que la politique rapatrie de son propre chef passe par le centre
+    /// (#25139) : son anneau se lit sur la pièce, comme celui d'un tap.
+    private func startAutomaticDownloadIfAllowed() {
+        guard attachment.type == .image, !downloader.isCached, !downloader.isDownloading else { return }
+        let condition = NetworkConditionMonitor.shared.condition
+        let allowed = condition != .offline && MediaDownloadPolicyEngine.shouldAutoDownload(
+            kind: .image,
+            condition: condition,
+            prefs: MediaDownloadPreferencesStore.shared.preferences,
+            byteSize: attachment.fileSize
+        )
+        guard let url = PieceDownloadLaw.automaticImageURL(
+            policyAllows: allowed, fileUrl: attachment.fileUrl, displayedURL: displayedURL
+        ) else { return }
+        downloader.startAutomaticImage(urlString: url, expectedSize: Int64(attachment.fileSize))
+    }
+
     private var downloadingBadge: some View {
-        Button { downloader.cancel() } label: {
-            VStack(spacing: MeeshySpacing.xxs) {
-                ZStack {
-                    Circle()
-                        .stroke(Color.white.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.strong)
-                    Circle()
-                        .trim(from: 0, to: downloader.progress)
-                        .stroke(accent, style: StrokeStyle(lineWidth: MeeshyBorder.strong, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(.linear(duration: 0.2), value: downloader.progress)
-
-                    if downloader.progress > 0 {
-                        Text("\(Int(downloader.progress * 100))")
-                            .font(MeeshyFont.relative(7, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.white)
-                    } else {
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(Color.white)
-                            .frame(width: 7, height: 7)
-                    }
-                }
-                .frame(width: 24, height: 24)
-
-                Text("\(MediaFormat.bytes(downloader.downloadedBytes))/\(totalSizeText)")
-                    .font(MeeshyFont.relative(7, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-            }
-            .padding(MeeshySpacing.xs)
-            .background(RoundedRectangle(cornerRadius: MeeshyRadius.xs).fill(MeeshyColors.mediaScrim))
-        }
-        .padding(MeeshySpacing.xs)
-        .accessibilityLabel(String(localized: "a11y.media.download.cancel", defaultValue: "Annuler le téléchargement", bundle: .main))
-        .accessibilityValue(downloader.progress.formatted(.percent))
+        PieceTransferBadge(
+            state: transferState,
+            accent: accent,
+            layout: form == .compact ? .ringOnly : .stacked,
+            isCancellable: true,
+            onCancel: { downloader.cancel() }
+        )
     }
 }
 

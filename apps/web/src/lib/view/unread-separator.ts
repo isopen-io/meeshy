@@ -19,9 +19,12 @@ export function unreadSeparatorLabel(language: InterfaceLanguage, count: number)
 export type ThreadOpenScrollDecision =
   | { readonly kind: 'jump-to-message'; readonly messageId: string }
   | { readonly kind: 'jump-to-separator'; readonly index: number }
-  | { readonly kind: 'pin-to-bottom' };
+  | { readonly kind: 'pin-to-bottom' }
+  | { readonly kind: 'stay' };
 
-export type PlacedLike = { readonly message: { readonly id: string } };
+export type PlacedLike = {
+  readonly message: { readonly id: string; readonly senderId?: string | null; readonly clientMessageId?: string };
+};
 
 /**
  * **D-L2 — sur le séparateur à l'OUVERTURE, toujours ; jamais ensuite.**
@@ -46,18 +49,32 @@ export type PlacedLike = { readonly message: { readonly id: string } };
  * seulement, comme `pendingHighlightMessageId` iOS. Le saut lui-même — trouver
  * la rangée, charger les pages plus anciennes, mettre en évidence — reste
  * celui de la citation (`useThreadJump`) : d'où un identifiant, jamais un index.
+ *
+ * **SUIVRE LA QUEUE EST UNE DÉCISION (#25129)** — hors ouverture, la queue ne
+ * se suit que si le lecteur la REGARDE (`nearBottom`, le verdict du chrome,
+ * `NEAR_BOTTOM_THRESHOLD_PX`) ou s'il vient d'ÉCRIRE (`tailIsMine` sur une
+ * rangée ENTRÉE à ce rendu, `tailIsNew`) — miroir `noteArrival` iOS. Sinon
+ * `stay` : le fil ne bouge pas, et la pastille « N nouveaux » compte
+ * (`unread-below.ts`). `tailIsNew` écarte la queue qui redevient un de mes
+ * anciens messages parce que la dernière rangée a disparu : ce n'est pas un
+ * envoi. À l'ouverture, aucun des trois ne décide de rien. Un appelant muet
+ * garde l'ancrage en bas.
  */
 export function threadOpenScrollDecision(params: {
   readonly isInitialOpen: boolean;
   readonly unreadBoundary: UnreadBoundarySnapshot;
   readonly placed: readonly PlacedLike[];
   readonly anchorMessageId?: string | null;
+  readonly nearBottom?: boolean;
+  readonly tailIsMine?: boolean;
+  readonly tailIsNew?: boolean;
 }): ThreadOpenScrollDecision {
-  const { isInitialOpen, unreadBoundary, placed, anchorMessageId = null } = params;
+  const { isInitialOpen, unreadBoundary, placed, anchorMessageId = null, nearBottom = true, tailIsMine = false, tailIsNew = false } = params;
   if (isInitialOpen && anchorMessageId !== null) return { kind: 'jump-to-message', messageId: anchorMessageId };
   if (isInitialOpen && unreadBoundary !== null) {
     const index = placed.findIndex((p) => p.message.id === unreadBoundary.firstUnreadId);
     if (index !== -1) return { kind: 'jump-to-separator', index };
   }
-  return { kind: 'pin-to-bottom' };
+  if (isInitialOpen || nearBottom || (tailIsMine && tailIsNew)) return { kind: 'pin-to-bottom' };
+  return { kind: 'stay' };
 }

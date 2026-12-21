@@ -73,6 +73,7 @@ final class NotificationActionHandler: NotificationActionHandling {
     /// « Tu es où ? » (#23175) : le toucher présente la feuille, « Non » répond par REST, « Oui » (app ouverte) lit la
     /// position au premier plan.
     private let handleLocationAsk: @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void
+    private let answerRelationCheck: @MainActor (String, RelationCheckAnswer) async -> Void
     /// #24226 — Accepter / Refuser l'enregistrement d'un appel depuis la notification locale.
     private let answerCallRecording: @MainActor (String, [AnyHashable: Any]) async -> Void
     private let markReadThroughStore: @MainActor (String) async -> Bool
@@ -212,6 +213,9 @@ final class NotificationActionHandler: NotificationActionHandling {
         handleLocationAsk: @escaping @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void = {
             await LocationAskCenter.live.handle($0, userInfo: $1)
         },
+        answerRelationCheck: @escaping @MainActor (String, RelationCheckAnswer) async -> Void = {
+            _ = await RelationCheckService.shared.answer(askId: $0, answer: $1)
+        },
         answerCallRecording: @escaping @MainActor (String, [AnyHashable: Any]) async -> Void = { action, userInfo in
             guard let recording = CallManagerHost.shared.manager?.recording,
                   let accepted = CallRecordingConsentNotification.answer(action: action, userInfo: userInfo, phase: recording.phase) else { return }
@@ -232,6 +236,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         self.answerBatteryAsk = answerBatteryAsk
         self.presentBatteryAsk = presentBatteryAsk
         self.handleLocationAsk = handleLocationAsk
+        self.answerRelationCheck = answerRelationCheck
         self.answerCallRecording = answerCallRecording
         self.repliesAwaitingRegime = repliesAwaitingRegime
         self.awaitingReplyRules = awaitingReplyRules
@@ -311,12 +316,7 @@ final class NotificationActionHandler: NotificationActionHandling {
             await handleFriendResponse(payload, userInfo: userInfo, accepted: false)
 
         case MeeshyNotificationAction.callback.rawValue:
-            await consumeTapped(payload)
-            guard let request = CallBackRequest(notification: payload) else {
-                openNotification(userInfo)
-                return
-            }
-            dialCallBack(request)
+            await handleCallBack(payload, userInfo: userInfo)
 
         case MeeshyNotificationAction.view.rawValue,
              MeeshyNotificationAction.answerCall.rawValue:
@@ -336,7 +336,9 @@ final class NotificationActionHandler: NotificationActionHandling {
         case MeeshyNotificationAction.wellnessOk.rawValue:
             await handleWellnessOk(payload)
         case MeeshyNotificationAction.batteryAskYes.rawValue, MeeshyNotificationAction.batteryAskNo.rawValue,
-             MeeshyNotificationAction.locationAskYes.rawValue, MeeshyNotificationAction.locationAskNo.rawValue:
+             MeeshyNotificationAction.locationAskYes.rawValue, MeeshyNotificationAction.locationAskNo.rawValue,
+             MeeshyNotificationAction.wellbeingFine.rawValue, MeeshyNotificationAction.callAskAvailable.rawValue,
+             MeeshyNotificationAction.callAskNotNow.rawValue, MeeshyNotificationAction.callAskCallBack.rawValue:
             await handleAskAnswer(actionIdentifier, payload: payload, userInfo: userInfo)
         case MeeshyNotificationAction.callRecordingAccept.rawValue, MeeshyNotificationAction.callRecordingRefuse.rawValue: await answerCallRecording(actionIdentifier, userInfo)
 
@@ -401,8 +403,22 @@ final class NotificationActionHandler: NotificationActionHandling {
         await consumeTapped(payload)
     }
 
-    /// Oui / Non d'une demande de proche : « Tu as la charge ? » ou « Tu es où ? » (#23175).
+    /// « Rappeler » sur un appel manqué : l'appel part vers l'appelant, ou la notification s'ouvre sans appelant lisible.
+    private func handleCallBack(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        await consumeTapped(payload)
+        guard let request = CallBackRequest(notification: payload) else {
+            openNotification(userInfo)
+            return
+        }
+        dialCallBack(request)
+    }
+
+    /// La réponse d'une demande de proche : « Tu as la charge ? », « Tu es où ? » (#23175), « Tu vas bien ? » ou
+    /// « Dispo pour un appel ? » (#25269).
     private func handleAskAnswer(_ identifier: String, payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        if RelationCheckNotificationCategory.gesture(forAction: identifier) != nil {
+            return await handleRelationCheckAnswer(identifier, payload: payload, userInfo: userInfo)
+        }
         guard let gesture = LocationAskNotificationCategory.gesture(forAction: identifier) else {
             return await handleBatteryAskAnswer(identifier, payload: payload, userInfo: userInfo)
         }
@@ -414,6 +430,28 @@ final class NotificationActionHandler: NotificationActionHandling {
                                          userInfo: [AnyHashable: Any]) async {
         guard isAddressedToActiveAccount(userInfo) else { return }
         await handleLocationAsk(gesture, userInfo)
+        await consumeTapped(payload)
+    }
+
+    /// « Tu vas bien ? » / « Dispo pour un appel ? » (#25269) depuis la bannière. « Appeler » compose l'appel vers le
+    /// demandeur et lui répond « Oui, dispo ». Une notification d'un autre compte ne répond pas à sa place.
+    private func handleRelationCheckAnswer(_ identifier: String, payload: NotificationPayload,
+                                           userInfo: [AnyHashable: Any]) async {
+        guard isAddressedToActiveAccount(userInfo),
+              let gesture = RelationCheckNotificationCategory.gesture(forAction: identifier) else { return }
+        let askId = (userInfo["askId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        switch gesture {
+        case .answer(let answer):
+            guard let askId else { return }
+            await answerRelationCheck(askId, answer)
+        case .callBack:
+            if let request = RelationCheckNotificationCategory.callBackRequest(userInfo: userInfo, payload: payload) {
+                dialCallBack(request)
+            } else {
+                openNotification(userInfo)
+            }
+            if let askId { await answerRelationCheck(askId, .available) }
+        }
         await consumeTapped(payload)
     }
 

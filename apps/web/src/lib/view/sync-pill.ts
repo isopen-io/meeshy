@@ -1,4 +1,4 @@
-import type { OutboxEntry } from '@/lib/send/outbox-store';
+import { shownDeliveryOf, type OutboxEntry } from '@/lib/send/outbox-store';
 
 /**
  * **LA PASTILLE DE SYNCHRONISATION — LA LOI** (#6080).
@@ -57,7 +57,7 @@ const HIDDEN: SyncPillState = { kind: 'hidden', entries: [] };
  * le seul état terminal — et `permanent` (le refus définitif) s'y confond déjà
  * dans `use-send.ts`.
  */
-const estTerminale = (entry: OutboxEntry): boolean => entry.delivery === 'failed';
+const estTerminale = (entry: OutboxEntry): boolean => shownDeliveryOf(entry) === 'failed';
 
 /**
  * **La péremption est par ENTRÉE, jamais par pastille** (#4660) : une ligne

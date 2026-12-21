@@ -7,8 +7,9 @@ package me.meeshy.sdk.model.composer
  * Pendant une prise, la bande au-dessus du champ porte un spectre en miroir d'un bord à l'autre, et le compteur posé
  * par-dessus (#24717) : un point rouge tant que le doigt tient le micro (I1), un ■ qui arrête et joint l'audio quand la
  * prise est mains libres (I2, I7). La ligne ne
- * disparaît plus : (+) devient × et annule (I3), le champ reste libre (I4), la photo vient de la photothèque (I5) et
- * Envoyer emporte tout ensemble dès qu'il y a du texte ou une image (I6, I8). La loi décide, les vues lisent.
+ * disparaît plus : (+) reste (+), le ■ du spectre suffit (#24927), le champ reste libre (I4), la photo vient de la
+ * photothèque (I5) et Envoyer paraît à droite, clavier présent ou non, pour arrêter et tout emporter (I6, I8). La loi
+ * décide, les vues lisent.
  */
 public object ComposerVoiceBandLaw {
 
@@ -51,14 +52,11 @@ public object ComposerVoiceBandLaw {
     /** Sous la durée minimale, rien ne part et rien ne se joint (I11). */
     public fun outlasts(seconds: Double): Boolean = seconds >= RecordingGestureTrack.MINIMUM_HOLD_SECONDS
 
-    /** (+) devient × pendant la prise, et annule (I3). */
-    public fun plusCancels(recording: Boolean): Boolean = recording
-
     /**
-     * Envoyer paraît pendant la prise dès qu'il y a du texte ou une image (I6) — la prise seule ne suffit pas : relâcher
-     * le micro ou toucher ■ sont ses chemins.
+     * Envoyer paraît pendant toute la prise, clavier présent ou non : il arrête et emporte l'audio, le texte et les
+     * pièces jointes (I6, I8, #24927).
      */
-    public fun sendsWhileRecording(hasText: Boolean, pieces: Int): Boolean = hasText || pieces > 0
+    public fun sendsWhileRecording(recording: Boolean): Boolean = recording
 
     public fun photoDoor(recording: Boolean): PhotoDoor = if (recording) PhotoDoor.LIBRARY else PhotoDoor.CAMERA
 }

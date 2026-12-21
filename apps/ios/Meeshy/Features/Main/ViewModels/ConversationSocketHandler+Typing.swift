@@ -28,7 +28,7 @@ extension ConversationSocketHandler {
     }
 
     private func startTypingEmission() {
-        guard UserPreferencesManager.shared.privacy.showTypingIndicator else { return }
+        guard BloodConversationDirectory.shared.isTraceOpen(.activity, in: conversationId, privacy: UserPreferencesManager.shared.privacy) else { return }
 
         if typingChannel == nil {
             typingChannel = startTyping()

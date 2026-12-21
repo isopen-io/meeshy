@@ -23,6 +23,20 @@ struct MessageActionsMenu: View {
 
     private var accent: Color { Color(hex: accentHex) }
 
+    /// **L'encre d'une action, au contraste AA sur le verre** (#25195). L'accent
+    /// brut d'une conversation pâle tombait à 2:1 sur le verre clair ; la loi
+    /// du menu des conversations (`ConversationMenuInk`, posée par
+    /// `ConversationMenuInkModifier`) le fonce, ou l'éclaircit en sombre,
+    /// jusqu'à 4,5:1 en gardant sa teinte. Le destructif part du rouge d'alerte.
+    static func inkBaseHex(accentHex: String, isDestructive: Bool) -> String {
+        isDestructive ? MeeshyColors.errorHex : accentHex
+    }
+
+    /// L'encre que la rangée reçoit, pour un schéma donné.
+    static func inkHex(accentHex: String, isDestructive: Bool, isDark: Bool) -> String {
+        ConversationMenuInk.hex(base: inkBaseHex(accentHex: accentHex, isDestructive: isDestructive), isDark: isDark, isEnabled: true)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(actions.enumerated()), id: \.element) { index, action in
@@ -48,7 +62,6 @@ struct MessageActionsMenu: View {
     private func row(_ action: PrimaryAction) -> some View {
         // Le destructif en rouge, isolé du reste de la liste (#9908) : la pièce
         // comme le message (`PrimaryAction.isDestructive`).
-        let tint = action.isDestructive ? MeeshyColors.error : accent
         return Button {
             onSelect(action)
         } label: {
@@ -66,7 +79,7 @@ struct MessageActionsMenu: View {
                         .opacity(0.4)
                 }
             }
-            .foregroundStyle(tint)
+            .modifier(ConversationMenuInkModifier(baseHex: Self.inkBaseHex(accentHex: accentHex, isDestructive: action.isDestructive)))
             .padding(.horizontal, MeeshySpacing.lg)
             .frame(minHeight: rowMinHeight)
             .contentShape(Rectangle())

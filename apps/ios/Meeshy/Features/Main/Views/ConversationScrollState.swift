@@ -26,6 +26,12 @@ struct ConversationScrollState {
     /// server-loaded path (jumpToQuotedMessage). The MessageListView bridge
     /// compares old vs. new to fire the VC's scrollToMessage.
     var scrollToMessageTrigger: Int = 0
+    /// La distance dont le fil doit descendre pour laisser à la barre armée
+    /// de l'appui long sa place au-dessus de la bulle (#25182). Présente ⇒ une
+    /// demande en vol : le fil l'exécute, rend la distance parcourue, et la
+    /// conversation la retire.
+    var contentNudge: MessageListContentNudge? = nil
+    var contentNudgeCount: Int = 0
     var swipedMessageId: String? = nil
     var swipeOffset: CGFloat = 0
     var galleryStartAttachment: MessageAttachment? = nil

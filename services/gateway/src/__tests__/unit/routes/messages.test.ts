@@ -318,11 +318,11 @@ describe('GET /messages/:messageId', () => {
       expect(body.data.deliveredCount).not.toBe(mockMessage.deliveredCount);
     });
 
-    it('interroge le service sur la conversation du message', async () => {
+    it('interroge le service sur la conversation du message, pour SON lecteur (#25121)', async () => {
       mockGetConversationReadStatuses.mockResolvedValueOnce(new Map());
       const res = await app.inject({ method: 'GET', url: '/messages/' + MSG_ID });
       expect(res.statusCode).toBe(200);
-      expect(mockGetConversationReadStatuses).toHaveBeenCalledWith(CONV_ID, [MSG_ID]);
+      expect(mockGetConversationReadStatuses).toHaveBeenCalledWith(CONV_ID, [MSG_ID], null, { viewerUserId: USER_ID });
     });
 
     it('laisse le résumé à zéro pour un message que le service ne décrit pas', async () => {

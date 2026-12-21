@@ -595,11 +595,20 @@ class MeeshyServer {
         });
       }
 
-      // Default error handling
+      // Default error handling.
+      //
+      // Le texte de l'exception NE SORT PAS, pas même en développement (#24770).
+      // `logger.error('Uncaught error in request handler')`, posé quelques
+      // lignes plus haut, en garde le message, la pile et le nom : le
+      // développeur les lit là, et l'échange `config.isDev` n'ajoutait rien
+      // pour lui tout en faisant dépendre d'une variable d'environnement la
+      // non-publication des chemins disque, des contraintes Prisma et des
+      // phrases de bibliothèque. C'est le repli de TOUTE requête non
+      // rattrapée : le site le plus exposé de la famille.
       const statusCode = (err && err.statusCode) || 500;
       return reply.code(statusCode).send({
         error: 'Internal Server Error',
-        message: config.isDev ? (err && err.message) : 'An unexpected error occurred'
+        message: 'An unexpected error occurred'
       });
     });
 

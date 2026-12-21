@@ -142,7 +142,9 @@ struct ProfileShareLocationRow: View {
     }
 
     private func stop() async {
-        switch await center.stopSharing(with: userId) {
+        let outcome = await center.stopSharing(with: userId)
+        if outcome == nil || outcome == .withdrawalPending { LiveLocationPeopleLinks.shared.stop(for: userId) }
+        switch outcome {
         case nil:
             return
         case .withdrawalPending:

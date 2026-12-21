@@ -108,8 +108,7 @@ private struct KernelMemoryPlayer: View {
         VideoPlayer(player: player)
             .onAppear {
                 let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType)
-                let asset = AVURLAsset(url: URL(string: "kernel-memory://item")!)
-                asset.resourceLoader.setDelegate(loader, queue: .main)
+                guard let asset = loader.asset(scheme: "kernel-memory") else { return }
                 self.loader = loader
                 let item = AVPlayerItem(asset: asset)
                 MediaPolicyMonitor.shared.adopt(item, role: .watched)
@@ -123,28 +122,3 @@ private struct KernelMemoryPlayer: View {
     }
 }
 
-nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
-    private let data: Data
-    private let contentType: String
-
-    init(data: Data, mimeType: String) {
-        self.data = data
-        self.contentType = UTType(mimeType: mimeType)?.identifier ?? UTType.data.identifier
-    }
-
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-        if let info = loadingRequest.contentInformationRequest {
-            info.contentType = contentType
-            info.contentLength = Int64(data.count)
-            info.isByteRangeAccessSupported = true
-        }
-        if let request = loadingRequest.dataRequest {
-            let start = Int(request.requestedOffset)
-            let length = request.requestsAllDataToEndOfResource ? data.count - start : request.requestedLength
-            let end = min(data.count, start + max(0, length))
-            if start < end { request.respond(with: data.subdata(in: start..<end)) }
-        }
-        loadingRequest.finishLoading()
-        return true
-    }
-}

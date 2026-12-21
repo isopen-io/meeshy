@@ -75,6 +75,9 @@ final class SharedLocationSharingCenter: ObservableObject {
     /// La passerelle accepte-t-elle un partage sans fin entre Sangs (`acceptsUntilStopped`, #19616) ? Tant qu'elle ne
     /// l'a pas dit, « Jusqu'à ce que j'arrête » reste verrouillé.
     @Published private(set) var servesUntilStopped = false
+    /// La passerelle accepte-t-elle l'heure d'arrivée (`acceptsArrival`, #24706) ? Tant qu'elle ne l'a pas dit,
+    /// « Jusqu'à l'arrivée » n'est pas proposé (#24709).
+    @Published private(set) var servesArrival = false
 
     private let emitter: SharedLocationEmitting
     private let fixes: SharedLocationFixProviding
@@ -87,6 +90,9 @@ final class SharedLocationSharingCenter: ObservableObject {
     /// panne (`SharedLocationServedRead.answer`).
     private let served: @MainActor () async throws -> SharedLocationOwnSnapshot?
     private let gate = SharedLocationSerialGate()
+    /// L'appareil cesse de suivre sa position (arrêt, liste reçue d'un autre appareil, point choisi, partage perdu) :
+    /// un trajet « jusqu'à l'arrivée » (#24709) n'a plus rien à suivre et se clôt.
+    private let stoppedFollowing: @MainActor () -> Void
     private var abandoned = false
     private var lastSent: SharedLocationUpdateGate.Sent?
     /// Le point choisi à la main que le partage montre, en mémoire seulement : une liste réduite se republie avec lui.
@@ -134,8 +140,10 @@ final class SharedLocationSharingCenter: ObservableObject {
         wakes: SharedLocationWakeScheduling = TaskSharedLocationWakeScheduler(),
         socketReady: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         ownChanged: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
-        served: @escaping @MainActor () async throws -> SharedLocationOwnSnapshot? = { nil }
+        served: @escaping @MainActor () async throws -> SharedLocationOwnSnapshot? = { nil },
+        stoppedFollowing: @escaping @MainActor () -> Void = {}
     ) {
+        self.stoppedFollowing = stoppedFollowing
         self.emitter = emitter
         self.fixes = fixes
         self.store = store
@@ -327,6 +335,19 @@ final class SharedLocationSharingCenter: ObservableObject {
         term != .untilStopped || servesUntilStopped
     }
 
+    /// Arrivé à destination (#24709) : tout le partage que CET appareil publie s'arrête, comme « Arrêter » pour chacun —
+    /// et par le même chemin : un arrêt qui ne peut pas partir (hors ligne, parking) reste un retrait en attente,
+    /// rejoué dès le retour du réseau. Une liste reçue d'un autre appareil n'est pas la sienne : il n'y touche pas.
+    @discardableResult
+    func stopForArrival() async -> SharedLocationShareProblem? {
+        guard roster.hasRecipients, !received else { return nil }
+        var problem: SharedLocationShareProblem?
+        for recipient in roster.recipients {
+            if let refused = await stopSharing(with: recipient.userId) { problem = refused }
+        }
+        return problem
+    }
+
     /// Ne plus montrer ma position à cette personne ; les autres gardent la leur. Si l'arrêt ne peut pas partir, la
     /// personne sort quand même de la liste et son retrait part dès que le réseau revient : on ne retouche jamais.
     @discardableResult
@@ -410,6 +431,7 @@ final class SharedLocationSharingCenter: ObservableObject {
         }
         guard let truth = read else {
             acceptsExpectedStart = false
+            servesArrival = false
             return true
         }
         servedStart = truth.startedAt
@@ -417,6 +439,7 @@ final class SharedLocationSharingCenter: ObservableObject {
         if truth.shareBattery != nil { servesShareOptions = true }
         if truth.acceptsManualSource { servesFixedPoint = true }
         if truth.acceptsUntilStopped { servesUntilStopped = true }
+        servesArrival = truth.acceptsArrival
         let before = roster
         let next = before.withServed(truth, now: now())
         guard next != before else {
@@ -762,6 +785,7 @@ final class SharedLocationSharingCenter: ObservableObject {
     }
 
     private func stopFollowingDevice() {
+        stoppedFollowing()
         lastSent = nil
         pinnedFix = nil
         following = []

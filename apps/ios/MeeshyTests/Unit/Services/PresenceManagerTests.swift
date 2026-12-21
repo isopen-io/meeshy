@@ -152,6 +152,7 @@ final class PresenceManagerTests: XCTestCase {
         "MeeshyUI/Profile/ProfileInCommonParts.swift": "amis en commun — `InCommonFriend` ne porte aucune présence servie",
         "MeeshyUI/Conversation/ConversationBannedMembersSection.swift": "banni — la ligne est fermée, la liste servie ne porte aucune présence, par contrat (#23697)",
         "MeeshyUI/Community/CommunityJoinRequestsSection.swift": "demande d'entrée — `APICommunityJoinRequest` ne porte aucune présence servie (non-membre)",
+        "Main/Views/Bubble/BubbleLocationFootnote.swift": "épingle de la carte de position du fil — la bulle porte déjà son expéditeur, l'épingle désigne un lieu et ne peint aucun point (#25010)",
         "SharedLocation/Map/LocationMapPinsLayer.swift": "fond du badge d'une épingle — l'épingle porte déjà la présence servie, l'avatar complet ne la redouble pas (#21325)",
         "Contacts/FriendSuggestionCard.swift": "suggestion d'ami — `FriendSuggestion` ne porte aucune présence, par contrat (#21314)",
     ]

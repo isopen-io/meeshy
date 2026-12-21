@@ -8,7 +8,7 @@ import MeeshySDK
 /// message, story, publication, profil, invitation, lien profond — posent l'UNE
 /// de ces formes, et l'écran fait le reste. Le plan (`SharePlanner`, miroir de
 /// `planShare`) se lit depuis `entry` : la loi de sortie décide, l'écran masque.
-enum ShareSubject {
+indirect enum ShareSubject {
     /// Un ou plusieurs messages, dans l'ordre de la conversation (D1, D6).
     case messages([Message], sourceConversationId: String?, conversationIsEncrypted: Bool)
     /// UNE pièce d'un message (V2) — « Tout le message » élargit sans fermer.

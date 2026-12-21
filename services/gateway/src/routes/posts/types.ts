@@ -6,6 +6,7 @@ import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { utf16Bounded } from '@meeshy/shared/utils/validation-primitives';
 import { carriesStickerReference, parseMessageSticker } from '../../services/stickers/messageSticker';
 import { enforceMediaIdsOnCreate, enforceMediaIdsOnUpdate, enforceStoryLimits, enforceStoryTextLengthOnCreate } from './storyLimits';
+import { sceneLinkSlotIssues } from '@meeshy/shared/utils/scene-link';
 import { StoryKeyframesBoundsSchema, StoryScenesBoundsSchema, StoryTimelineDurationSchema } from './storyEffectsBounds';
 
 // ============================================
@@ -193,7 +194,12 @@ const StoryStickerObjectSchema = z.object({
   rotation: z.number().min(-720).max(720).optional(),
   zIndex: z.number().int().min(-1000).max(1000).optional(),
   keyframes: StoryKeyframesBoundsSchema,
-}).passthrough();
+}).passthrough().superRefine((sticker, ctx) => {
+  // Un lien posé sur la scène (#25072) voyage dans `slots.linkUrl` et n'ouvre que le web.
+  for (const message of sceneLinkSlotIssues(sticker.slots)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['slots'] });
+  }
+});
 
 export const StoryAudioObjectSchema = z.object({
   id: z.string().max(STORY_ID_MAX).optional(),

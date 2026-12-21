@@ -242,7 +242,7 @@ struct CommentsSheetView: View {
                     ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 0) {
                             ForEach(topLevel) { comment in
-                                LivePresence { ThreadedCommentSection(
+                                ThreadedCommentSection(
                                     comment: comment,
                                     replies: repliesMap[comment.id] ?? [],
                                     isExpanded: expandedThreads.contains(comment.id),
@@ -267,17 +267,15 @@ struct CommentsSheetView: View {
                                     onEditComment: { target in
                                         beginEditComment(target)
                                     },
-                                    onRequestTranslation: { CommentSheetRules.requestTranslation(postId: post.id, commentId: $0.id) },
+                                    onRequestTranslation: { CommentSheetRules.requestTranslation(postId: post.id, commentId: $0.id, targetLanguage: $1) },
                                     moodEmoji: moodEmojiResolver?(comment.authorId),
                                     storyState: storyRingResolver?(comment.authorId) ?? .none,
-                                    presenceState: PresenceManager.shared.knownPresenceState(for: comment.authorId),
                                     replyMoodResolver: { moodEmojiResolver?($0) },
                                     replyStoryResolver: { storyRingResolver?($0) ?? .none },
-                                    replyPresenceResolver: { PresenceManager.shared.knownPresenceState(for: $0) },
                                     hasMoreReplies: expandedThreads.contains(comment.id) && (repliesHasMore[comment.id] ?? false),
                                     onLoadMoreReplies: { await loadMoreReplies(commentId: comment.id) },
                                     highlightedCommentId: highlightedCommentId
-                                ) }
+                                )
                                 .background(
                                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                                         .fill(Color(hex: accentColor).opacity(highlightedCommentId == comment.id ? 0.12 : 0))
@@ -613,21 +611,26 @@ struct CommentsSheetView: View {
             await bestEffort("feedCommentsSheet.comments.pruneDeletedReply", category: .cache) { try await CacheCoordinator.shared.comments.save(remaining, for: "replies-\(parentId)") }
         }
 
-        do {
-            try await PostService.shared.deleteComment(postId: post.id, commentId: comment.id, reason: reason)
-            // Invalidation locale par réécriture : sans elle, la version cachée
-            // ressuscitait le commentaire supprimé à la prochaine ouverture
-            // (sheet, détail, overlay story lisent la même clé).
-            if comment.parentId == nil, let current = liveComments {
-                await bestEffort("feedCommentsSheet.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(Self.persistableComments(current), for: "post-\(post.id)") }
-            }
-            FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
-        } catch {
+        // Réseau coupé, le geste entre dans la file durable au lieu d'être
+        // perdu (#24930) : le retour arrière ci-dessous ne sert plus qu'au cas
+        // où la FILE refuse la ligne.
+        let delivered = await CommentDeletionTransport.deliver(
+            commentId: comment.id, postId: post.id, reason: reason
+        ) { try await PostService.shared.deleteComment(postId: post.id, commentId: comment.id, reason: reason) }
+        guard delivered else {
             liveComments = previousComments
             repliesMap = previousReplies
             expandedThreads = previousExpanded
             liveCommentCount = previousCount
             FeedbackToastManager.shared.showError(String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
+            return
         }
+        // Invalidation locale par réécriture : sans elle, la version cachée
+        // ressuscitait le commentaire supprimé à la prochaine ouverture
+        // (sheet, détail, overlay story lisent la même clé).
+        if comment.parentId == nil, let current = liveComments {
+            await bestEffort("feedCommentsSheet.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(Self.persistableComments(current), for: "post-\(post.id)") }
+        }
+        FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
     }
 }

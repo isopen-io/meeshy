@@ -82,7 +82,7 @@ public struct FeedPost: Identifiable, Sendable {
     /// Server-issued playback-completion count (`Post.playCount`). Persisted
     /// through the Codable round-trip below (see `viewCount` note).
     public var playCount: Int = 0
-    public var repost: RepostContent? = nil
+    @HeapBoxed public var repost: RepostContent? = nil
     public var repostAuthor: String? = nil
     /// Republication dont l'original n'est plus servi (#10325) : privé, tenu
     /// hors ligne par la modération ou supprimé — la passerelle garde
@@ -126,7 +126,7 @@ public struct FeedPost: Identifiable, Sendable {
     /// for normal posts. Mirrors `RepostContent.storyEffects`. Carried on the
     /// domain model (not just the API model) so the post-detail story canvas
     /// survives the `CacheCoordinator.feed` round-trip.
-    public var storyEffects: StoryEffects? = nil
+    @HeapBoxed public var storyEffects: StoryEffects? = nil
     /// Une scène était servie, mais ce client n'a pas su la lire (schéma plus
     /// récent, champ malformé) : `storyEffects` vaut alors `nil` sans que la
     /// publication soit simple. Ce qui exige une preuve de simplicité (le

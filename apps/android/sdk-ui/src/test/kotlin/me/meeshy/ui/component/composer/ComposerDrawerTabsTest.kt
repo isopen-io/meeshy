@@ -1,35 +1,155 @@
 package me.meeshy.ui.component.composer
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.composer.ComposerAffordances
+import me.meeshy.sdk.composer.ComposerAttachmentPolicy
+import me.meeshy.sdk.model.composer.ComposerCapability
+import me.meeshy.sdk.model.composer.ComposerConfiguration
+import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
+import me.meeshy.sdk.model.guest.GuestAttachmentKind
+import me.meeshy.sdk.model.poll.PollComposition
 import org.junit.Test
 
-/** Les onglets du tiroir du (+) (#21965, iOS `ComposerDrawerTabs`, #22111) : chacun servi seulement si sa porte est câblée. */
+/**
+ * Les onglets du panneau d'ajout du (+) (#24434, iOS `ComposerDrawerTab` + `ComposerDrawerTabs`) : neuf onglets dans l'ordre
+ * de la planche (décision 21), Récents et Emoji retenus hors du panneau (#23181), et chaque onglet servi seulement si sa
+ * porte l'est (loi 3) — l'offre se DÉRIVE des tuiles de l'échelle, donc des droits, des portes de l'hôte et du réglage.
+ */
 class ComposerDrawerTabsTest {
 
-    private val plus = listOf(AttachmentTile(AttachmentTileKind.File, "45B7D1"))
+    private val everything = ComposerAffordances(
+        canSendText = true, canSendImages = true, canSendFiles = true, canSendVideos = true,
+        canSendAudios = true, canSendLocations = true, canSendLinks = true,
+    )
 
-    @Test
-    fun `Récents, Emoji et Plus dans l'ordre d'iOS quand chacun a sa porte`() {
-        assertThat(ComposerDrawerTabs.tabs(recentMedia = true, emoji = true, plusTiles = plus))
-            .containsExactly(ComposerDrawerTab.Recents, ComposerDrawerTab.Emoji, ComposerDrawerTab.Plus).inOrder()
+    private fun tabsOf(
+        affordances: ComposerAffordances,
+        configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
+        showContact: Boolean = true,
+        showPoll: Boolean = true,
+        showSticker: Boolean = true,
+        asking: ComposerDrawerTab? = null,
+    ): List<ComposerDrawerTab> {
+        val canCapture = affordances.canSendImages || affordances.canSendVideos
+        val tiles = ComposerAttachmentLadder.tiles(
+            affordances,
+            hasRecentMediaStrip = true,
+            showContact = showContact,
+            showLocation = true,
+            showPoll = showPoll,
+            showSticker = showSticker,
+            configuration = configuration,
+            showCamera = true,
+        )
+        val offer = ComposerAttachmentOffer.of(
+            tiles = tiles,
+            recentMediaStrip = canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
+            emoji = affordances.canSendText,
+        )
+        return ComposerDrawerTabs.tabs(offer, asking = asking)
     }
 
     @Test
-    fun `un onglet sans porte n'existe pas`() {
-        assertThat(ComposerDrawerTabs.tabs(recentMedia = false, emoji = true, plusTiles = plus))
-            .containsExactly(ComposerDrawerTab.Emoji, ComposerDrawerTab.Plus).inOrder()
-        assertThat(ComposerDrawerTabs.tabs(recentMedia = true, emoji = false, plusTiles = emptyList()))
-            .containsExactly(ComposerDrawerTab.Recents)
-        assertThat(ComposerDrawerTabs.tabs(recentMedia = false, emoji = false, plusTiles = emptyList())).isEmpty()
+    fun `les neuf onglets suivent l'ordre de la planche et d'iOS`() {
+        assertThat(ComposerDrawerTab.entries).containsExactly(
+            ComposerDrawerTab.Recents, ComposerDrawerTab.Gallery, ComposerDrawerTab.Meeshy, ComposerDrawerTab.Stickers,
+            ComposerDrawerTab.Poll, ComposerDrawerTab.Location, ComposerDrawerTab.Contact, ComposerDrawerTab.Emoji,
+            ComposerDrawerTab.Kernel,
+        ).inOrder()
     }
 
     @Test
-    fun `le tiroir s'ouvre sur son premier onglet servi, et un onglet disparu y ramène`() {
-        val tabs = listOf(ComposerDrawerTab.Emoji, ComposerDrawerTab.Plus)
+    fun `une conversation ouverte sert Galerie, Meeshy, Stickers, Sondage, Position et Contact — ni Récents, ni Emoji, ni Plus`() {
+        assertThat(tabsOf(everything)).containsExactly(
+            ComposerDrawerTab.Gallery, ComposerDrawerTab.Meeshy, ComposerDrawerTab.Stickers, ComposerDrawerTab.Poll,
+            ComposerDrawerTab.Location, ComposerDrawerTab.Contact,
+        ).inOrder()
+    }
 
-        assertThat(ComposerDrawerTabs.selected(remembered = null, tabs = tabs)).isEqualTo(ComposerDrawerTab.Emoji)
-        assertThat(ComposerDrawerTabs.selected(remembered = ComposerDrawerTab.Plus, tabs = tabs)).isEqualTo(ComposerDrawerTab.Plus)
-        assertThat(ComposerDrawerTabs.selected(remembered = ComposerDrawerTab.Recents, tabs = tabs)).isEqualTo(ComposerDrawerTab.Emoji)
+    @Test
+    fun `un onglet retenu est servi tant qu'on le demande, à son rang`() {
+        assertThat(tabsOf(everything, asking = ComposerDrawerTab.Emoji)).containsExactly(
+            ComposerDrawerTab.Gallery, ComposerDrawerTab.Meeshy, ComposerDrawerTab.Stickers, ComposerDrawerTab.Poll,
+            ComposerDrawerTab.Location, ComposerDrawerTab.Contact, ComposerDrawerTab.Emoji,
+        ).inOrder()
+        assertThat(ComposerDrawerTabs.asked(ComposerDrawerTab.Emoji)).isEqualTo(ComposerDrawerTab.Emoji)
+        assertThat(ComposerDrawerTabs.asked(ComposerDrawerTab.Stickers)).isNull()
+    }
+
+    @Test
+    fun `une conversation chiffrée de bout en bout n'offre aucun onglet mort — ni sondage, ni pièce, ni lieu, ni contact`() {
+        val tabs = tabsOf(ComposerAffordances.TEXT_ONLY, showPoll = PollComposition.offeredIn(isEndToEnd = true))
+
+        assertThat(tabs).isEmpty()
+    }
+
+    @Test
+    fun `un invité sur un lien restreint n'a ni Contact ni Position, et Meeshy seulement si une famille de fichiers est ouverte`() {
+        val allowance = GuestAttachmentAllowance(listOf(GuestAttachmentKind.IMAGE))
+        val affordances = ComposerAttachmentPolicy.affordances(null, allowance)
+
+        val tabs = tabsOf(affordances, showContact = allowance.offersContactsAndPlaces)
+
+        assertThat(tabs).containsNoneOf(ComposerDrawerTab.Contact, ComposerDrawerTab.Location)
+        assertThat(tabs).containsAtLeast(ComposerDrawerTab.Gallery, ComposerDrawerTab.Meeshy).inOrder()
+        val closed = GuestAttachmentAllowance(emptyList())
+        assertThat(tabsOf(ComposerAttachmentPolicy.affordances(null, closed), showContact = closed.offersContactsAndPlaces))
+            .containsNoneOf(ComposerDrawerTab.Gallery, ComposerDrawerTab.Meeshy, ComposerDrawerTab.Contact, ComposerDrawerTab.Location)
+    }
+
+    @Test
+    fun `un commentaire n'offre ni Sondage ni Contact, que son réglage ferme`() {
+        val tabs = tabsOf(everything, configuration = ComposerConfiguration.COMMENT)
+
+        assertThat(tabs).containsExactly(
+            ComposerDrawerTab.Gallery, ComposerDrawerTab.Meeshy, ComposerDrawerTab.Stickers, ComposerDrawerTab.Location,
+        ).inOrder()
+    }
+
+    @Test
+    fun `sans feuille de stickers servie, pas d'onglet Stickers — sans Kernel servi, pas de My Kernel`() {
+        assertThat(tabsOf(everything, showSticker = false)).doesNotContain(ComposerDrawerTab.Stickers)
+        assertThat(tabsOf(everything)).doesNotContain(ComposerDrawerTab.Kernel)
+    }
+
+    @Test
+    fun `la caméra garde un chemin visible — sans photothèque, la Galerie est servie par la seule caméra (G5)`() {
+        val tiles = listOf(AttachmentTile(AttachmentTileKind.Camera, "F8B500"))
+        val offer = ComposerAttachmentOffer.of(tiles = tiles)
+
+        assertThat(offer.camera).isTrue()
+        assertThat(ComposerDrawerTabs.tabs(offer)).containsExactly(ComposerDrawerTab.Gallery)
+        assertThat(ComposerDrawerTabs.galleryDoor(offer)).isEqualTo(AttachmentTileKind.Camera)
+        assertThat(ComposerDrawerTabs.galleryDoor(offer.copy(photoLibrary = true))).isEqualTo(AttachmentTileKind.Photo)
+    }
+
+    @Test
+    fun `chaque porte d'onglet rappelle la tuile qu'il remplace, aucune n'est morte`() {
+        assertThat(ComposerDrawerTab.Meeshy.door).isEqualTo(AttachmentTileKind.File)
+        assertThat(ComposerDrawerTab.Stickers.door).isEqualTo(AttachmentTileKind.Sticker)
+        assertThat(ComposerDrawerTab.Poll.door).isEqualTo(AttachmentTileKind.Poll)
+        assertThat(ComposerDrawerTab.Location.door).isEqualTo(AttachmentTileKind.Location)
+        assertThat(ComposerDrawerTab.Contact.door).isEqualTo(AttachmentTileKind.Contact)
+        assertThat(ComposerDrawerTab.Recents.door).isNull()
+        assertThat(ComposerDrawerTab.Emoji.door).isNull()
+        assertThat(ComposerDrawerTab.Kernel.door).isNull()
+    }
+
+    @Test
+    fun `les pages lourdes attendent leur visite, comme iOS`() {
+        assertThat(ComposerDrawerTab.entries.filter { it.defersMount }).containsExactly(
+            ComposerDrawerTab.Stickers, ComposerDrawerTab.Poll, ComposerDrawerTab.Location, ComposerDrawerTab.Contact,
+            ComposerDrawerTab.Emoji, ComposerDrawerTab.Kernel,
+        ).inOrder()
+    }
+
+    @Test
+    fun `le panneau s'ouvre sur son premier onglet servi, et un onglet disparu y ramène`() {
+        val tabs = listOf(ComposerDrawerTab.Gallery, ComposerDrawerTab.Meeshy)
+
+        assertThat(ComposerDrawerTabs.selected(remembered = null, tabs = tabs)).isEqualTo(ComposerDrawerTab.Gallery)
+        assertThat(ComposerDrawerTabs.selected(remembered = ComposerDrawerTab.Meeshy, tabs = tabs)).isEqualTo(ComposerDrawerTab.Meeshy)
+        assertThat(ComposerDrawerTabs.selected(remembered = ComposerDrawerTab.Poll, tabs = tabs)).isEqualTo(ComposerDrawerTab.Gallery)
         assertThat(ComposerDrawerTabs.selected(remembered = null, tabs = emptyList())).isNull()
     }
 

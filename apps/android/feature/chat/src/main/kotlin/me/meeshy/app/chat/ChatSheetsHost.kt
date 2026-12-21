@@ -47,6 +47,7 @@ import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.component.focal.LocalFlatRowExpansion
 import me.meeshy.ui.component.viewer.GalleryImageSaver
+import me.meeshy.ui.component.viewer.isAlreadyInPhone
 import me.meeshy.ui.component.viewer.MeeshyImageViewer
 import me.meeshy.sdk.model.e2ee.ConversationEncryptionRegime
 import me.meeshy.sdk.model.e2ee.ConversationSecurityRow
@@ -123,6 +124,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             secure = gallery.shieldsCapture,
             actions = galleryActions,
             onImageSaved = { result ->
+                if (result.isAlreadyInPhone) return@MeeshyImageViewer
                 val message = if (result.isSuccess) savedMessage else saveFailedMessage
                 Toast.makeText(galleryContext, message, Toast.LENGTH_SHORT).show()
             },

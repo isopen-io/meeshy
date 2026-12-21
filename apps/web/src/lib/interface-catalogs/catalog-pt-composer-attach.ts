@@ -7,6 +7,7 @@ const ptComposerAttach = {
   'composer.refused.tooLarge': '“{name}” passa de {max} MB, pesado demais para enviar',
   'composer.refused.count': 'No máximo {max} anexos por mensagem',
   'composer.refused.duplicate': '“{name}” já está anexado — o mesmo arquivo não é enviado duas vezes',
+  'composer.draftPieces.notKept': 'Anexos pesados demais para guardar no dispositivo: ao recarregar serão perdidos, o texto fica',
   'composer.attach.count.one': '{count} anexo',
   'composer.attach.count.other': '{count} anexos',
   'composer.attach.photo': 'Fotos',

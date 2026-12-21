@@ -6,8 +6,8 @@ import { MIN_SENDABLE_DURATION_MS } from '@/lib/view/use-recorder';
  *
  * Pendant une prise, la bande au-dessus du champ devient une onde en miroir autour du compteur : un point rouge tant
  * que le doigt tient le micro (I1), un ■ qui arrête et joint l'audio quand la prise est mains libres (I2, I7). La ligne
- * ne disparaît plus : (+) devient × et annule (I3), le champ reste libre (I4), la photo vient de la photothèque (I5)
- * et Envoyer emporte tout ensemble dès qu'il y a du texte ou une image (I6, I8).
+ * ne disparaît plus : (+) reste (+), le ■ du spectre suffit (#24927), le champ reste libre (I4), la photo vient de la
+ * photothèque (I5) et Envoyer paraît à droite, clavier présent ou non, pour arrêter et tout emporter (I6, I8).
  */
 
 /** Ce que porte le compteur au centre. */
@@ -34,12 +34,9 @@ export function voiceRelease(input: { readonly heldMs: number; readonly duration
 /** Le doigt qui glisse hors du micro annule (I1). */
 export const voiceSlideCancels = (movedPx: number): boolean => movedPx > VOICE_CANCEL_DISTANCE_PX;
 
-/** (+) devient × pendant la prise, et annule (I3). */
-export const plusCancels = (recording: boolean): boolean => recording;
-
-/** Envoyer paraît pendant la prise dès qu'il y a du texte ou une image (I6) — la prise seule ne suffit pas : relâcher
- * le micro ou toucher ■ sont ses chemins. */
-export const sendsWhileRecording = (input: { readonly hasText: boolean; readonly pieces: number }): boolean => input.hasText || input.pieces > 0;
+/** Envoyer paraît pendant toute la prise, clavier présent ou non : il arrête et emporte l'audio, le texte et les
+ * pièces jointes (I6, I8, #24927). */
+export const sendsWhileRecording = (recording: boolean): boolean => recording;
 
 /** Pendant une prise, la caméra prendrait le micro : la photo vient de la photothèque (I5). */
 export const photoDoor = (recording: boolean): 'camera' | 'library' => (recording ? 'library' : 'camera');

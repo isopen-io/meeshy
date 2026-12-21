@@ -55,6 +55,8 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     private var visibleScreens: [String: Int] = [:]
     private var covers = 0
     private var isCallScreenShown = false
+    private var sharesPresence: Bool
+    private let isBloodThread: (String) -> Bool
     private let now: () -> Date
     private let isBusy: () -> Bool
     private var lastActivity: (conversationId: String, at: Date)?
@@ -71,18 +73,38 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     /// peut laisser `isConnected` à `true` de bout en bout, sans passage à
     /// `false` que `connection` verrait. `isForeground` vaut `true` par
     /// défaut : le socket ne se connecte qu'au premier plan.
+    ///
+    /// `sharesPresence` / `sharing` : le réglage « Présence dans la
+    /// conversation » du mode fantôme (#25125). Retenue, rien n'est annoncé
+    /// depuis cet appareil ; le réglage change en direct, conversation ouverte.
+    /// `isBloodThread` : le fil direct d'une personne de mon cercle de Sang, où
+    /// le mode fantôme ne s'applique pas (#25217) — elle seule y reçoit l'annonce.
     init(
         emitter: ConversationViewingEmitting = MessageSocketManager.shared,
         connection: AnyPublisher<Bool, Never> = MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
         reconnections: AnyPublisher<Void, Never> = MessageSocketManager.shared.didReconnect.eraseToAnyPublisher(),
         isForeground: Bool = true,
+        sharesPresence: Bool = UserPreferencesManager.shared.privacy.sharesTrace(.conversationPresence),
+        sharing: AnyPublisher<Bool, Never> = UserPreferencesManager.shared.$privacy
+            .map { $0.sharesTrace(.conversationPresence) }
+            .eraseToAnyPublisher(),
+        isBloodThread: @escaping (String) -> Bool = { BloodConversationDirectory.shared.isBloodThread($0) },
         now: @escaping () -> Date = Date.init,
         isBusy: @escaping () -> Bool = { PlaybackCoordinator.shared.isAnyPlaying || AudioRecorderManager.shared.isRecording }
     ) {
         self.emitter = emitter
         self.isForeground = isForeground
+        self.sharesPresence = sharesPresence
+        self.isBloodThread = isBloodThread
         self.now = now
         self.isBusy = isBusy
+        sharing
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] shares in
+                self?.setSharesPresence(shares)
+            }
+            .store(in: &cancellables)
         connection
             .removeDuplicates()
             .filter { $0 }
@@ -136,6 +158,16 @@ final class ConversationViewingReporter: ConversationViewingReporting {
         guard self.isForeground != isForeground else { return }
         let before = announced
         self.isForeground = isForeground
+        transition(from: before)
+    }
+
+    /// Mode fantôme (#25125) : qui retient sa présence en conversation n'est
+    /// annoncé nulle part — ni `viewing:start`, ni activité. Couper le réglage
+    /// conversation ouverte retire la présence aussitôt ; le rallumer la rend.
+    func setSharesPresence(_ shares: Bool) {
+        guard sharesPresence != shares else { return }
+        let before = announced
+        sharesPresence = shares
         transition(from: before)
     }
 
@@ -241,7 +273,9 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     }
 
     private var announced: String? {
-        guard isForeground, !isCallScreenShown, let current = viewingConversationId, (visibleScreens[current] ?? 1) > 0 else { return nil }
+        guard isForeground, !isCallScreenShown,
+              let current = viewingConversationId, (visibleScreens[current] ?? 1) > 0,
+              sharesPresence || isBloodThread(current) else { return nil }
         return current
     }
 

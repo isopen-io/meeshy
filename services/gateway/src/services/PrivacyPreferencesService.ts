@@ -30,6 +30,9 @@ import {
   privacyPreferencesCacheSize,
 } from './preferences/privacy-cache';
 import type { StoredPrivacyPreferences } from './preferences/privacy-storage';
+import type { TraceKind } from '@meeshy/shared/utils/trace-visibility';
+import { partySharesTrace, usersWithholdingTrace, type TraceParty } from './traces/traceSharing';
+import { bloodBondedAmong } from './traces/bloodBond';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'PrivacyPreferencesService' });
@@ -131,11 +134,40 @@ export class PrivacyPreferencesService {
   }
 
   /**
-   * Vérifie si l'utilisateur envoie des accusés de lecture
+   * L'utilisateur partage-t-il ses accusés de LECTURE ? Lu par la loi du mode
+   * fantôme (#25120) : la lecture exige aussi la remise, et une lecture des
+   * préférences qui lève RETIENT l'accusé (`services/traces/traceSharing.ts`).
    */
   async shouldShowReadReceipts(userId: string, isAnonymous: boolean = false): Promise<boolean> {
-    const prefs = await this.getPreferences(userId, isAnonymous);
-    return prefs.showReadReceipts;
+    return this.shouldShareTrace(userId, isAnonymous, 'read');
+  }
+
+  /**
+   * Le sujet partage-t-il cette trace ? Un participant anonyme n'a pas de
+   * réglage : il partage, comme aujourd'hui. Repli FERMÉ (#25120).
+   */
+  async shouldShareTrace(userId: string, isAnonymous: boolean, kind: TraceKind): Promise<boolean> {
+    if (isAnonymous) return true;
+    return partySharesTrace(this.prisma, { userId }, kind);
+  }
+
+  /**
+   * Les comptes, parmi ces lecteurs, qui NE partagent PAS cette trace — donc
+   * ne reçoivent celle de personne (réciprocité, #19386 tranchée le
+   * 2026-12-20). Repli FERMÉ : une lecture qui lève les y met tous.
+   */
+  async readersWithholdingTrace(readers: ReadonlyArray<TraceParty>, kind: TraceKind): Promise<ReadonlySet<string>> {
+    return usersWithholdingTrace(this.prisma, readers, kind);
+  }
+
+  /**
+   * Les comptes, parmi ces lecteurs, du même Sang que ce sujet : sa trace leur
+   * parvient quel que soit son réglage ou le leur (#25217). Fermé : un lien
+   * illisible ne lève rien.
+   */
+  async readersBloodBondedTo(subjectUserId: string, readers: ReadonlyArray<TraceParty>): Promise<ReadonlySet<string>> {
+    const otherUserIds = readers.flatMap((reader) => (reader.userId ? [reader.userId] : []));
+    return bloodBondedAmong(this.prisma, { anchorUserId: subjectUserId, otherUserIds });
   }
 
   /**

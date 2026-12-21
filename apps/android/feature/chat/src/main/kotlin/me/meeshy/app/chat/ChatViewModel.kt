@@ -235,6 +235,7 @@ class ChatViewModel @Inject constructor(
         mentionContacts = mentionContacts,
         endToEnd = endToEnd,
         pendingPreviews = pendingPreviews,
+        readMentionOpenness = { id -> conversationRepository.getById(id).getOrNull()?.openCommunity },
     )
 
     private val reactions = ChatReactionController(
@@ -334,11 +335,14 @@ class ChatViewModel @Inject constructor(
 
         // #14071, #14183 — la liste « @ » : le roster SERVI et la portée de la conversation ; pour un
         // invité de lien, les auteurs du fil qui lui sont servis (son roster ne porte que sa ligne).
+        // #24605 — l'ouverture de la communauté, servie par le seul détail, lu au premier « @ » ; une ligne qui la tait ne l'efface pas.
         viewModelScope.launch {
             combine(
                 conversationRepository.conversationStream(conversationId).filterNotNull(),
                 latestMessages,
-            ) { conversation, messages -> conversation to messages }.collect { (conversation, messages) ->
+                composer.mentionOpenness,
+            ) { conversation, messages, openness -> Triple(conversation, messages, openness) }.collect { (conversation, messages, openness) ->
+                composer.rememberMentionOpenness(conversation.openCommunity)
                 val currentUser = sessionRepository.currentUser.value
                 val isGuest = currentUser?.isAnonymous == true
                 composer.updateMentionRoster(
@@ -347,8 +351,9 @@ class ChatViewModel @Inject constructor(
                         threadAuthors = MentionRoster.fromMessageAuthors(messages.map { it.message }, excludeUserId = currentUser?.id),
                         isGuest = isGuest,
                     ),
-                    context = MentionContext.of(conversation, currentUser?.id, isGuest),
+                    context = MentionContext.of(conversation, currentUser?.id, isGuest, knownOpenCommunity = openness),
                     participants = conversation.participants,
+                    readsOpenness = MentionContext.readsOpenness(conversation, currentUser?.id, isGuest, openness),
                 )
             }
         }

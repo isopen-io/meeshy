@@ -18,6 +18,7 @@ private struct PendingTusUpload: Sendable {
     let continuation: CheckedContinuation<TusUploadResult, Error>
 }
 
+
 public actor TusUploadManager {
     /// Les contextes qui créent un `PostMedia` côté serveur — miroir de `POST_MEDIA_UPLOAD_CONTEXTS`
     /// (`packages/shared/types/attachment.ts`). Le contexte précis ne s'y conserve pas.
@@ -49,6 +50,9 @@ public actor TusUploadManager {
     /// Les envois en cours, par `fileId` : l'annulation de l'appelant les atteint (`cancelUpload`).
     private var activeTasks: [String: Task<Void, Never>] = [:]
     private var progressMap: [String: FileUploadProgress] = [:]
+    /// L'offset de départ du tronçon EN VOL de chaque envoi : un écho tardif du tronçon précédent
+    /// (ou d'un tronçon rejoué après un 409) ne s'écrit jamais sur la ligne du suivant.
+    private var chunksInFlight: [String: Int64] = [:]
     private let progressSubject = Locked(uncheckedState: PassthroughSubject<UploadQueueProgress, Never>())
     private let urlSession: URLSession
     private let checkpointStore: TusUploadCheckpointStore
@@ -131,7 +135,10 @@ public actor TusUploadManager {
     /// `fileName` : le nom d'ORIGINE que le serveur garde (`originalName`,
     /// #11531), quand le fichier sur disque porte un nom technique
     /// (`pending-media/<cmid>/0.jpeg`). `nil` : le nom du fichier.
-    public func uploadFile(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil) async throws -> TusUploadResult {
+    ///
+    /// `progressTag` : étiquette opaque rendue sur la ligne de cet envoi (`FileUploadProgress.tag`),
+    /// pour que l'appelant suive SA pièce quand plusieurs montent ensemble (#25138).
+    public func uploadFile(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil, progressTag: String? = nil) async throws -> TusUploadResult {
         let fileId = UUID().uuidString
         let declaredName = fileName
         let fileName = Self.announcedName(declared: fileName, fileURL: fileURL)
@@ -140,7 +147,7 @@ public actor TusUploadManager {
 
         progressMap[fileId] = FileUploadProgress(
             fileId: fileId, fileName: fileName, fileSize: fileSize,
-            status: .queued, percentage: 0, bytesUploaded: 0, error: nil, attachmentId: nil
+            status: .queued, percentage: 0, bytesUploaded: 0, error: nil, attachmentId: nil, tag: progressTag
         )
         emitProgress()
 
@@ -425,7 +432,8 @@ public actor TusUploadManager {
             patchReq.setValue("\(offset)", forHTTPHeaderField: "Upload-Offset")
             patchReq.httpBody = chunk
 
-            let (responseData, patchResponse) = try await urlSession.data(for: patchReq)
+            let (responseData, patchResponse) = try await sendChunk(
+                patchReq, fileId: fileId, fileName: fileName, fileSize: fileSize, offset: offset)
             guard let patchHttp = patchResponse as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
             }
@@ -435,12 +443,7 @@ public actor TusUploadManager {
                 offset += Int64(chunk.count)
                 await store.updateOffset(checkpointKey: checkpointKey, offset: offset)
 
-                progressMap[fileId] = FileUploadProgress(
-                    fileId: fileId, fileName: fileName, fileSize: fileSize,
-                    status: .uploading, percentage: Double(offset) / Double(fileSize) * 100,
-                    bytesUploaded: offset, error: nil, attachmentId: nil
-                )
-                emitProgress()
+                record(fileId: fileId, fileName: fileName, fileSize: fileSize, status: .uploading, bytesUploaded: offset)
 
                 // Last chunk → server's onUploadFinish hook returned the
                 // attachment metadata in the response body.
@@ -458,12 +461,8 @@ public actor TusUploadManager {
                         let parsed = try decoder.decode(TusResponse.self, from: responseData)
                         if let attachment = parsed.data?.attachment {
                             await store.delete(checkpointKey: checkpointKey)
-                            progressMap[fileId] = FileUploadProgress(
-                                fileId: fileId, fileName: fileName, fileSize: fileSize,
-                                status: .complete, percentage: 100, bytesUploaded: fileSize,
-                                error: nil, attachmentId: attachment.id
-                            )
-                            emitProgress()
+                            record(fileId: fileId, fileName: fileName, fileSize: fileSize, status: .complete,
+                                   bytesUploaded: fileSize, attachmentId: attachment.id)
                             return attachment
                         }
                         Self.logger.error("TUS finish body decoded but carried no attachment — upload succeeded server-side, client will retry the whole file")
@@ -548,6 +547,53 @@ public actor TusUploadManager {
         // indécodable) : la session ne peut plus rendre sa pièce jointe.
         await store.delete(checkpointKey: checkpointKey)
         throw URLError(.cannotParseResponse)
+    }
+
+    // MARK: - Progression à l'octet (#25138)
+
+    /// Un tronçon part par `data(for:delegate:)` : même requête, même corps, même réponse qu'avant.
+    /// Le délégué ne fait que LIRE les octets écrits ; l'offset accepté et le point de reprise
+    /// restent ceux du `204` du serveur.
+    private func sendChunk(
+        _ request: URLRequest, fileId: String, fileName: String, fileSize: Int64, offset: Int64
+    ) async throws -> (Data, URLResponse) {
+        chunksInFlight[fileId] = offset
+        defer { chunksInFlight[fileId] = nil }
+        let delegate = TusChunkProgressDelegate { [weak self] sent in
+            Task {
+                await self?.noteChunkProgress(
+                    fileId: fileId, fileName: fileName, fileSize: fileSize, chunkOffset: offset, sent: sent)
+            }
+        }
+        return try await urlSession.data(for: request, delegate: delegate)
+    }
+
+    /// Les octets d'une pièce pendant son tronçon : ce que le serveur a accepté (`chunkOffset`) plus
+    /// ce que le tronçon en vol a déjà écrit, sans jamais dépasser le fichier.
+    nonisolated static func inFlightBytes(chunkOffset: Int64, sent: Int64, fileSize: Int64) -> Int64 {
+        min(chunkOffset + max(sent, 0), fileSize)
+    }
+
+    /// Les échos arrivent hors de l'acteur et dans le désordre : seul celui du tronçon en vol
+    /// compte, et la ligne ne recule jamais.
+    private func noteChunkProgress(fileId: String, fileName: String, fileSize: Int64, chunkOffset: Int64, sent: Int64) {
+        guard chunksInFlight[fileId] == chunkOffset else { return }
+        let uploaded = Self.inFlightBytes(chunkOffset: chunkOffset, sent: sent, fileSize: fileSize)
+        guard uploaded > (progressMap[fileId]?.bytesUploaded ?? 0) else { return }
+        record(fileId: fileId, fileName: fileName, fileSize: fileSize, status: .uploading, bytesUploaded: uploaded)
+    }
+
+    /// Écrit la ligne de progression d'un envoi en gardant l'étiquette posée à sa mise en file.
+    private func record(
+        fileId: String, fileName: String, fileSize: Int64, status: UploadFileStatus,
+        bytesUploaded: Int64, attachmentId: String? = nil
+    ) {
+        progressMap[fileId] = FileUploadProgress(
+            fileId: fileId, fileName: fileName, fileSize: fileSize, status: status,
+            percentage: fileSize > 0 ? Double(bytesUploaded) / Double(fileSize) * 100 : 0,
+            bytesUploaded: bytesUploaded, error: nil, attachmentId: attachmentId, tag: progressMap[fileId]?.tag
+        )
+        emitProgress()
     }
 
     // MARK: - TUS HTTP helpers
@@ -716,7 +762,7 @@ public actor TusUploadManager {
         progressMap[fileId] = FileUploadProgress(
             fileId: prev.fileId, fileName: prev.fileName, fileSize: prev.fileSize,
             status: .error, percentage: prev.percentage, bytesUploaded: prev.bytesUploaded,
-            error: error.localizedDescription, attachmentId: prev.attachmentId
+            error: error.localizedDescription, attachmentId: prev.attachmentId, tag: prev.tag
         )
         emitProgress()
     }

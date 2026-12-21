@@ -71,8 +71,8 @@ class AvatarBadgeLayoutTest {
         val tiny = layout(20f)
 
         assertThat(tiny.presenceDiameter()).isEqualTo(6f)
-        assertThat(tiny.mood.width).isEqualTo(12f)
-        assertThat(tiny.moodGlyph).isWithin(0.001f).of(7.8f)
+        assertThat(tiny.mood.width).isEqualTo(9f)
+        assertThat(tiny.moodGlyph).isWithin(0.001f).of(5.85f)
     }
 
     @Test

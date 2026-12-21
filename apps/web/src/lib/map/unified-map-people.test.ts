@@ -70,12 +70,17 @@ describe('ce que la fiche dit', () => {
 });
 
 describe('derrière ⋯', () => {
-  test('un Ami : partager la mienne, prolonger s’il peut le demander — l’itinéraire est le lien de la distance (#24044)', () => {
-    expect(cardOverflow({ circle: 'FRIEND', offline: false, sharesMineByDefault: false, canAskExtend: true })).toEqual(['shareMine', 'askExtend']);
+  test('un Ami : partager la mienne, prolonger s’il peut le demander, « Tu vas bien ? » et « Dispo pour un appel ? » — l’itinéraire est le lien de la distance (#24044, #25271)', () => {
+    expect(cardOverflow({ circle: 'FRIEND', offline: false, sharesMineByDefault: false, canAskExtend: true })).toEqual(['shareMine', 'askExtend', 'askWellbeing', 'askCall']);
   });
 
   test('un Sang : relever sa batterie s’ajoute ; ma position déjà partagée d’office retire « partager la mienne »', () => {
-    expect(cardOverflow({ circle: 'BLOOD', offline: false, sharesMineByDefault: true, canAskExtend: false })).toEqual(['pullBattery']);
+    expect(cardOverflow({ circle: 'BLOOD', offline: false, sharesMineByDefault: true, canAskExtend: false })).toEqual(['pullBattery', 'askWellbeing', 'askCall']);
+  });
+
+  test('« Tu vas bien ? » suit le Bring, « Dispo pour un appel ? » la dispo d’appel : sous Ami, ni l’un ni l’autre (#25271)', () => {
+    expect(cardOverflow({ circle: 'ACQUAINTANCE', offline: false, sharesMineByDefault: true, canAskExtend: false })).toEqual([]);
+    expect(cardOverflow({ circle: undefined, offline: false, sharesMineByDefault: true, canAskExtend: false })).toEqual([]);
   });
 
   test('hors ligne, rien qui parte au réseau : le partage reste', () => {

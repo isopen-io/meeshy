@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,10 +23,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.location.GeoPoint
+import me.meeshy.sdk.model.relation.SharedLocationArrival
 import me.meeshy.sdk.model.relation.SharedLocationCircle
 import me.meeshy.sdk.model.relation.SharedLocationMotion
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapCardVitals
+import me.meeshy.sdk.model.UserPresence
+import me.meeshy.sdk.model.dailyactivity.DailyActivityContract
+import me.meeshy.sdk.model.dailyactivity.DailyActivityState
+import me.meeshy.sdk.model.unwell.UnwellState
+import java.time.Instant
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -47,7 +55,7 @@ class PersonLocationCardTest {
     private val now = 1_800_000_000_000L
     private val minute = 60_000L
 
-    private fun pin(circle: SharedLocationCircle? = SharedLocationCircle.CLOSE) = SharedLocationPin(
+    private fun pin(circle: SharedLocationCircle? = SharedLocationCircle.CLOSE, arrival: SharedLocationArrival? = null) = SharedLocationPin(
         userId = "u2",
         point = GeoPoint(48.8530, 2.3690),
         radiusMeters = 300.0,
@@ -58,6 +66,8 @@ class PersonLocationCardTest {
         deadlineMillis = now + 42 * minute,
         motion = SharedLocationMotion.WALKING,
         motionUntilMillis = now + 5 * minute,
+        arrival = arrival,
+        arrivalUpdatedAtMillis = now - 30_000L,
     )
 
     private val talkieTitle = "Talkie"
@@ -77,17 +87,21 @@ class PersonLocationCardTest {
         onAuthorize: (() -> Unit)? = {},
         circle: SharedLocationCircle? = SharedLocationCircle.CLOSE,
         updatedAtMillis: Long? = now - 30_000L,
+        arrival: SharedLocationArrival? = null,
+        nowMillis: Long = now,
+        vitals: UnifiedMapCardVitals = UnifiedMapCardVitals(),
     ) {
         compose.setContent {
             Frame {
                 PersonLocationCard(
-                    pin = pin(circle),
+                    pin = pin(circle, arrival),
                     updatedAtMillis = updatedAtMillis,
                     own = own,
                     actions = actions,
                     onDirections = onDirections,
                     onAuthorizeLocation = onAuthorize,
-                    nowMillis = now,
+                    nowMillis = nowMillis,
+                    vitals = vitals,
                 )
             }
         }
@@ -276,4 +290,105 @@ class PersonLocationCardTest {
         compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_EXTEND)).assertIsNotEnabled()
         compose.onNodeWithText("Demandé", useUnmergedTree = true).assertExists()
     }
+
+    @Test
+    fun `l heure d arrivee servie se lit en pastille et a la voix (#24710)`() {
+        show(arrival = SharedLocationArrival(arrivesAtMillis = now + 12 * minute - 1L, remainingMeters = 850))
+
+        compose.onNodeWithTag(PersonCardTags.ARRIVAL, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("12 min", useUnmergedTree = true).assertExists()
+        assertThat(spoken()).contains("Arrive dans 12 min · 850 m")
+    }
+
+    @Test
+    fun `une heure d arrivee passee se dit Arrive, jamais un temps negatif (#24710)`() {
+        show(arrival = SharedLocationArrival(arrivesAtMillis = now - minute, remainingMeters = 30))
+
+        compose.onNodeWithText("Arrive", useUnmergedTree = true).assertExists()
+        assertThat(spoken()).contains("Arrive · 30 m")
+    }
+
+    @Test
+    fun `une position de cinq minutes ne dit plus son heure d arrivee (#24710)`() {
+        show(arrival = SharedLocationArrival(arrivesAtMillis = now + 60 * minute, remainingMeters = 9_000), nowMillis = now + 5 * minute)
+
+        assertThat(compose.onAllNodesWithTag(PersonCardTags.ARRIVAL, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        assertThat(spoken()).doesNotContain("Arrive")
+    }
+
+    private fun steps(count: Int) = DailyActivityState(
+        userId = "u2",
+        day = "2027-01-15",
+        steps = count,
+        distanceMeters = null,
+        updatedAtMillis = now,
+        expiresAtMillis = now + DailyActivityContract.GRACE_AFTER_MIDNIGHT_MS + 60 * minute,
+    )
+
+    private val lived = UnifiedMapCardVitals(
+        unwell = UnwellState("u2", sinceMillis = now - 30 * minute, expiresAtMillis = now + 60 * minute),
+        activity = steps(6_400),
+        presence = UserPresence(isOnline = false, lastActiveAt = Instant.ofEpochMilli(now - 12 * minute).toString()),
+    )
+
+    @Test
+    fun `un Sang servi dit son malaise, ses pas et sa derniere presence sous l age, la voix en phrases entieres (#25270)`() {
+        show(circle = SharedLocationCircle.BLOOD, vitals = lived)
+
+        compose.onNodeWithTag(PersonCardTags.VITALS, useUnmergedTree = true).assertExists()
+        assertThat(top(PersonCardTags.VITALS)).isGreaterThan(top(PersonCardTags.AGE))
+        assertThat(spoken()).contains("Ne se sent pas bien depuis")
+        assertThat(spoken()).contains("pas aujourd'hui")
+        assertThat(spoken()).contains("Vu il y a 12 min")
+    }
+
+    @Test
+    fun `le malaise vient avant les pas dans la voix, comme sur la ligne (#25270)`() {
+        show(circle = SharedLocationCircle.BLOOD, vitals = lived)
+
+        val said = spoken()
+        assertThat(said.indexOf("Ne se sent pas bien")).isLessThan(said.indexOf("pas aujourd'hui"))
+    }
+
+    @Test
+    fun `un cercle qui ne l ouvre pas tait le malaise et les pas, meme servis (#25270)`() {
+        show(circle = SharedLocationCircle.FRIEND, vitals = lived.copy(presence = null))
+
+        compose.onNodeWithTag(PersonCardTags.VITALS, useUnmergedTree = true).assertDoesNotExist()
+        assertThat(spoken()).doesNotContain("Ne se sent pas bien")
+    }
+
+    @Test
+    fun `sans rien de servi, la ligne des signaux ne se monte pas (#25270)`() {
+        show()
+
+        compose.onNodeWithTag(PersonCardTags.VITALS, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Tu vas bien et Dispo pour un appel vivent derriere le menu et partent d un toucher (#25270)`() {
+        var wellbeing = 0
+        var call = 0
+        show(actions = everything.copy(onAskWellbeing = { wellbeing++ }, onAskCall = { call++ }))
+
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+        compose.onNodeWithText("Tu vas bien ?", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_WELLBEING)).performClick()
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_CALL)).performClick()
+
+        assertThat(wellbeing).isEqualTo(1)
+        assertThat(call).isEqualTo(1)
+    }
+
+    @Test
+    fun `une demande que l application n offre pas est absente du menu (#25270)`() {
+        show()
+
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_WELLBEING)).assertDoesNotExist()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_CALL)).assertDoesNotExist()
+    }
 }
+

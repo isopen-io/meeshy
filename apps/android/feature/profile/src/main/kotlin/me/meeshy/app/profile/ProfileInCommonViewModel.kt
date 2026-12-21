@@ -6,12 +6,16 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.profile.InCommonDigest
 import me.meeshy.sdk.model.profile.InCommonMedia
 import me.meeshy.sdk.model.profile.InCommonMediaKind
@@ -45,6 +49,7 @@ data class ProfileInCommonState(
 @HiltViewModel
 class ProfileInCommonViewModel @Inject constructor(
     private val repository: UserInCommonRepository,
+    @DefaultDispatcher private val work: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProfileInCommonState())
@@ -67,7 +72,7 @@ class ProfileInCommonViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val result = try {
-                repository.fetch(userId)
+                withContext(work) { repository.fetch(userId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -90,7 +95,7 @@ class ProfileInCommonViewModel @Inject constructor(
         if (media.shownItems.count { it.kind == kind } >= (media.countsByKind[kind] ?: 0)) return
         pageJobs[kind] = viewModelScope.launch {
             val result = try {
-                repository.fetchMediaPage(userId, kind)
+                withContext(work) { repository.fetchMediaPage(userId, kind) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

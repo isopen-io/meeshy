@@ -327,8 +327,9 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertTrue(layout.contains("ComposerTrailingActions("), "le bouton Envoyer suit la règle testée")
         XCTAssertTrue(layout.contains("items: trailingItems"), "la rangée pose les éléments de la règle")
         let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
-        XCTAssertTrue(send.contains(": hasContent)"), "le contenu décide d'Envoyer")
-        XCTAssertTrue(send.contains("canSend: effectiveIsRecording"), "pendant la prise, la loi de la bande décide (I6)")
+        XCTAssertTrue(send.contains("|| hasContent)"), "le contenu décide d'Envoyer")
+        XCTAssertTrue(send.contains("canSend: ComposerVoiceBandLaw.sendsWhileRecording(recording: effectiveIsRecording)"),
+                      "pendant la prise, la loi de la bande décide (I6, #24927)")
     }
 
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni

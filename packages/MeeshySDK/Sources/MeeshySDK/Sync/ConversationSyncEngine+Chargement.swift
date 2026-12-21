@@ -410,14 +410,13 @@ extension ConversationSyncEngine {
     /// jamais comme un delta de confiance, et escalade vers `fullSync` —
     /// exactement comme le web escalade vers la relecture complète.
     ///
-    /// DIVERGENCE ASSUMÉE avec le web sur le curseur, parce que sa nature
-    /// diffère : le web le RECALCULE depuis son cache à chaque exécution, iOS le
-    /// PERSISTE. Un curseur persisté avancé sur une page tronquée survivrait à
-    /// une escalade échouée et enjamberait les lignes coupées à vie ; iOS ne
-    /// l'avance donc pas tant que la page ne prouve pas sa complétude
-    /// (`SyncWatermark.advancedAfterDeltaPage`).
+    /// DIVERGENCE ASSUMÉE avec le web sur le curseur, parce que sa nature diffère : le web le RECALCULE depuis son
+    /// cache à chaque exécution, iOS le PERSISTE. Un curseur persisté avancé sur une page tronquée survivrait à une
+    /// escalade échouée et enjamberait les lignes coupées à vie ; iOS ne l'avance donc pas tant que la page ne prouve
+    /// pas sa complétude (`SyncWatermark.advancedAfterDeltaPage`).
     @discardableResult
     public func syncSinceLastCheckpoint() async -> Bool {
+        await ConversationListMuteRow.repair(for: self)
         let outcome = await deltaSyncCore()
         // Réconciliation complète, chaînée APRÈS le delta (hors du garde
         // `isSyncing` que le corps tient). Deux raisons de la déclencher, une

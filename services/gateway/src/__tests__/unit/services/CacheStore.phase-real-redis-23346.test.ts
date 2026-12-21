@@ -64,6 +64,17 @@ describeWithRedisServer('la phase d’un Bring sur un vrai Redis (#23346)', () =
     expect(await store.swapStrict('bring:phase:c', 'stoppe', 120)).toBeNull();
   });
 
+  it('#24876 — une décision déjà écrite n’est jamais réécrite par qui la perd, et elle est rendue', async () => {
+    await redis.set('bring:phase:d', 'sonne', 'EX', 120);
+
+    expect(await store.swapUnlessStrict('bring:phase:d', 'stoppe-tu', ['stoppe', 'stoppe-tu'], 120)).toBe('sonne');
+    expect(await store.swapUnlessStrict('bring:phase:d', 'stoppe', ['stoppe', 'stoppe-tu'], 120)).toBe('stoppe-tu');
+    expect(await redis.get('bring:phase:d')).toBe('stoppe-tu');
+    expect(await redis.ttl('bring:phase:d')).toBeGreaterThan(0);
+    expect(await store.swapUnlessStrict('bring:phase:e', 'stoppe', ['stoppe', 'stoppe-tu'], 120)).toBeNull();
+    expect(await redis.get('bring:phase:e')).toBe('stoppe');
+  });
+
   it('la paire ne se réclame qu’une fois', async () => {
     expect(await store.setnxStrict('bring:pair:x:y', '{}', 120)).toBe(true);
     expect(await store.setnxStrict('bring:pair:x:y', '{}', 120)).toBe(false);

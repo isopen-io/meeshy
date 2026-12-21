@@ -14,6 +14,7 @@ import uuid
 import os
 from pathlib import Path
 import base64
+import binascii
 import tempfile
 import shutil
 
@@ -21,9 +22,32 @@ from api.service_auth import require_service_token
 from utils.audio_file_guard import find_served_audio_file
 from utils.served_audio_response import ServedAudioResponse
 from utils.served_audio_root import SERVED_AUDIO_SUBDIRS, served_audio_root
+from services.voice_profile_handler import ACCEPTED_AUDIO_FORMATS
 from utils.voice_cache_guard import INVALID_USER_ID_DETAIL, VoiceCacheIdRejected, guard_voice_cache_id
 
 logger = logging.getLogger(__name__)
+
+TRANSCRIPTION_FAILED_DETAIL = "Transcription failed"
+TTS_FAILED_DETAIL = "Speech synthesis failed"
+VOICE_REGISTRATION_FAILED_DETAIL = "Voice registration failed"
+VOICE_MESSAGE_FAILED_DETAIL = "Voice message processing failed"
+INVALID_AUDIO_BASE64_DETAIL = "Invalid audio_base64"
+INVALID_AUDIO_FORMAT_DETAIL = "Unsupported audio_format"
+ALLOWED_BASE64_AUDIO_FORMATS = ACCEPTED_AUDIO_FORMATS
+
+
+def _admitted_audio_format(raw: Optional[str]) -> str:
+    normalized = (raw or "").lower()
+    if normalized not in ALLOWED_BASE64_AUDIO_FORMATS:
+        raise HTTPException(status_code=400, detail=INVALID_AUDIO_FORMAT_DETAIL)
+    return normalized
+
+
+def _decoded_audio_base64(raw: str) -> bytes:
+    try:
+        return base64.b64decode("".join(raw.split()), validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=400, detail=INVALID_AUDIO_BASE64_DETAIL) from None
 
 
 def _admitted_id(raw: str) -> str:
@@ -176,24 +200,22 @@ def create_audio_router(
                 detail="Either file or audio_base64 is required"
             )
 
+        uploaded = bool(file and file.filename)
+        base64_format = None if uploaded else _admitted_audio_format(audio_format)
+        audio_bytes = None if uploaded or not audio_base64 else _decoded_audio_base64(audio_base64)
+
         temp_path = None
         try:
             # Mode 1: Fichier uploadé (OpenAI-compatible)
-            if file and file.filename:
-                suffix = Path(file.filename).suffix if file.filename else ".m4a"
+            if uploaded:
+                suffix = Path(file.filename).suffix
                 temp_path = UPLOAD_DIR / f"temp_{uuid.uuid4()}{suffix}"
                 with open(temp_path, "wb") as f:
                     content = await file.read()
                     f.write(content)
             # Mode 2: Base64
-            elif audio_base64:
-                if not audio_format:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="audio_format is required when using audio_base64"
-                    )
-                audio_bytes = base64.b64decode(audio_base64)
-                temp_path = UPLOAD_DIR / f"temp_{uuid.uuid4()}.{audio_format}"
+            elif audio_bytes is not None:
+                temp_path = UPLOAD_DIR / f"temp_{uuid.uuid4()}.{base64_format}"
                 with open(temp_path, "wb") as f:
                     f.write(audio_bytes)
 
@@ -212,11 +234,9 @@ def create_audio_router(
                 source=result.source
             )
 
-        except HTTPException:
-            raise
         except Exception as e:
-            logger.error(f"Erreur transcription: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur transcription: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=TRANSCRIPTION_FAILED_DETAIL)
 
         finally:
             if temp_path and temp_path.exists():
@@ -282,7 +302,7 @@ def create_audio_router(
                         user_id=voice_id
                     )
                 except Exception as e:
-                    logger.warning(f"Impossible de charger le modèle de voix: {e}")
+                    logger.warning(f"[TRANSLATOR] Impossible de charger le modèle de voix: {type(e).__name__}")
 
             # Synthétiser
             if voice_model:
@@ -307,8 +327,8 @@ def create_audio_router(
             )
 
         except Exception as e:
-            logger.error(f"Erreur TTS: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur TTS: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=TTS_FAILED_DETAIL)
 
     # ─────────────────────────────────────────────────────
     # ENDPOINT: Enregistrement de voix utilisateur
@@ -351,8 +371,8 @@ def create_audio_router(
             )
 
         except Exception as e:
-            logger.error(f"Erreur enregistrement voix: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur enregistrement voix: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=VOICE_REGISTRATION_FAILED_DETAIL)
 
         finally:
             if temp_path and temp_path.exists():
@@ -447,11 +467,11 @@ def create_audio_router(
                 processing_time_ms=result.processing_time_ms
             )
 
+        except HTTPException:
+            raise
         except Exception as e:
-            logger.error(f"Erreur pipeline audio: {e}")
-            import traceback
-            traceback.print_exc()
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"[TRANSLATOR] Erreur pipeline audio: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=VOICE_MESSAGE_FAILED_DETAIL)
 
         finally:
             # Note: On garde le fichier temp car il pourrait être utilisé

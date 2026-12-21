@@ -1422,3 +1422,46 @@ qui masquent une action selon leur ÉTAT (`NotificationListHeader`), jamais selo
   aucune cote de l'ancien montage ne revient.
 - Témoins Robolectric, prouvés par la CI seulement : `CollapsibleHeaderPinnedBandTest` (`:sdk-ui`), `FeedHeaderTest`,
   `FeedHeaderCollapseStateTest`, `ConversationListScreenScrollTest`, `PinnedStoryTrailBandTest`.
+
+## ADR-047 — Une colonne Room lue en enum se replie à la lecture, et le repli neutre dépend de ce que l'enum gouverne (2026-12-20, #25089, jumelle iOS #25049 / #25058)
+
+**Contexte.** Une colonne qui porte le `name` d'un cas d'enum devient indécodable dès qu'elle contient une
+valeur que ce build ne connaît pas : un cas retiré, ou un cas gravé par une version plus récente avant un
+retour en arrière. Le SDK Swift s'est donné la propriété aux cycles 316 et 317 ; côté Kotlin, rien ne la
+tenait, et la propriété valait pour une plateforme sur deux.
+
+**Ce que la mesure dit de Room.** Room ne décode AUCUN enum ici : zéro `@TypeConverter` dans tout
+`apps/android`, zéro colonne d'enum sur les 32 entités (198 colonnes, toutes scalaires ou optionnelles). Le
+risque n'est donc pas dans Room — **il est tout entier dans les MAPPEURS**, et c'est `valueOf` qui lève. La
+forme du remède iOS ne se transpose pas ; l'exigence, si.
+
+**Décision.**
+1. Dans un site qui lit une entité Room (receveur ou paramètre), aucune conversion qui LÈVE :
+   ni `E.valueOf(x)`, ni `enumValueOf<E>(x)`, ni `E.entries.first { … }`, ni `E.values().first { … }`.
+   Le remède est un repli de lecture (`fromDiskValue` rendant `null`) ou une purge déclarée.
+2. **Le repli ne RÉÉCRIT rien.** La valeur reste sur le disque telle quelle : réinstaller le build qui la
+   connaît la retrouve intacte. Un repli de lecture n'est pas une migration — il est réversible.
+3. **La valeur du repli dépend de ce que l'enum gouverne.** `sendState` DÉCORE une bulle : il se replie sur
+   `SYNCED`, ce que `null` signifie déjà, parce que `SENDING` ferait tourner la bulle sans fin et que `FAILED`
+   inviterait à RENVOYER — un doublon payé pour une décoration. `state` GOUVERNE une dépêche : il se replie
+   sur `EXHAUSTED`, le seul état qui ne prend aucune initiative, parce que `PENDING` ferait dépêcher une
+   ligne sous une sémantique illisible et qu'`INFLIGHT` la ferait remettre à `PENDING` par le balayage des
+   lignes rassises.
+4. **La propriété est DÉRIVÉE, pas listée** : `scripts/check-room-enum-column-fallback.mjs` croise les
+   entités `@Entity` et leurs colonnes avec les déclarations qui les lisent. Aucune colonne n'est nommée dans
+   la garde, et son auto-test (`--self-test`) exige qu'un relevé vide ROUGISSE — un relevé vide rend zéro
+   contrevenant, et zéro contrevenant a la forme d'une autorisation.
+
+**Ce que ça a coûté quand ça manquait.** Les deux seuls sites du dépôt étaient les deux qui comptent le plus.
+`MessageRecordMapper` décode une LISTE (`MessageCacheSource` la projette d'un coup, sans `runCatching` par
+ligne) : une bulle indécodable emportait **le fil entier**, et l'écran retombait sur le réseau pour un contenu
+qu'il tenait déjà en cache. `OutboxEntity.stateEnum` est lu par `OutboxDrainer.drainLane` dans le `filter` qui
+précède sa boucle : une ligne indécodable arrêtait **toute la lane** — et une lane de messages porte les
+envois d'une conversation, en FIFO strict. Dans les deux cas, le voisin immédiat était déjà protégé
+(`kindEnum` rend `null` et se dit « jamais `valueOf`, qui lève » deux lignes au-dessus de `stateEnum` ;
+`LocalMessageHydration` enveloppe son `toLocalMessage` dans un `runCatching`), ce qui est la signature d'un
+défaut qu'on ne trouve pas en cherchant « qui applique la règle ? ».
+
+**Ce qui le tient.** `scripts/check-room-enum-column-fallback.mjs` (+ `--self-test`), joué par le job
+« Graphe des modules Android » d'`android.yml` ; `MessageUnknownSendStateTest` et `OutboxUnknownStateTest`
+(`:sdk-core`, Robolectric, prouvés par la CI).

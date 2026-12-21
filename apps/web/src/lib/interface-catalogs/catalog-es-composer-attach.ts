@@ -7,6 +7,7 @@ const esComposerAttach = {
   'composer.refused.tooLarge': '«{name}» supera los {max} MB, demasiado pesado para enviarlo',
   'composer.refused.count': 'No más de {max} adjuntos por mensaje',
   'composer.refused.duplicate': '«{name}» ya está adjunto: el mismo archivo no se envía dos veces',
+  'composer.draftPieces.notKept': 'Adjuntos demasiado pesados para guardarlos en el dispositivo: al recargar se perderán, el texto se conserva',
   'composer.attach.count.one': '{count} adjunto',
   'composer.attach.count.other': '{count} adjuntos',
   'composer.attach.photo': 'Fotos',

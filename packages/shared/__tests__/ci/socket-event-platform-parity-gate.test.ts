@@ -133,9 +133,9 @@ const ASYMETRIES: readonly {
     absents: ['web'],
     raison:
       "features que le web ne porte PAS ENCORE — la seule famille où « pas encore porté » est la mesure : "
-      + "aucune surface de réaction par emoji sur un commentaire ni sur une humeur (le web a les J'AIME de "
-      + 'commentaire, `comment:liked` / `comment:unliked`, branchés).',
-    events: ['comment:reaction-added', 'comment:reaction-removed', 'status:reacted', 'status:unreacted'],
+      + "aucune surface de réaction par emoji sur une humeur. Les réactions d'un COMMENTAIRE ont quitté "
+      + "l'inventaire avec #24720 : le web lit `comment:reaction-added` / `-removed` (`applyCommentReactionEvent`).",
+    events: ['status:reacted', 'status:unreacted'],
   },
   {
     absents: ['web'],
@@ -160,6 +160,14 @@ const ASYMETRIES: readonly {
     events: ['e2ee:envelope'],
   },
   {
+    absents: ['web', 'android'],
+    raison:
+      "la position en direct chiffrée (#24660) : le SDK iOS porte le lot 3b-2 et lit le point scellé par Sender Key ; "
+      + "le web et Android le liront avec leur lot 5, sous la même issue. La passerelle n'émet ce point qu'aux "
+      + "générations qui ont déclaré `live-location-v1`, donc aucun client sans lecteur n'en reçoit.",
+    events: ['e2ee:live-location-point'],
+  },
+  {
     absents: ['android'],
     raison:
       "feature dont le miroir Kotlin n'a pas encore sa moitié : la sonnerie de Bring. Le dégel du Kotlin "
@@ -180,6 +188,13 @@ const ASYMETRIES: readonly {
       "« Tu es où ? » (#23175) : iOS porte le premier lot client et lit la demande de position et sa "
       + 'réponse ; le web (#23176) et Android (#23177) les liront avec leurs jumelles, sous le même milestone.',
     events: ['location:ask-answered', 'location:asked'],
+  },
+  {
+    absents: ['web', 'android'],
+    raison:
+      "l'oubli d'une position (#24979 : fantôme, blocage, baisse de cercle) : iOS porte le premier lot client ; "
+      + 'le web (#24977) et Android (#24978) le liront avec la trace du dernier point, sous le même milestone.',
+    events: ['location:share-forgotten'],
   },
   {
     absents: ['android', 'ios'],

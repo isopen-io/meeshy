@@ -45,6 +45,9 @@ export const byUserIdBloodBundle = (userId: string): string => `/api/v1/relation
 /** GET · PUT /api/v1/relations/:userId/call-availability/settings */
 export const byUserIdCallAvailabilitySettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/call-availability/settings`;
 
+/** POST /api/v1/relations/:userId/check/ask */
+export const byUserIdCheckAsk = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/check/ask`;
+
 /** GET · PUT /api/v1/relations/:userId/fall/settings */
 export const byUserIdFallSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/fall/settings`;
 
@@ -95,6 +98,9 @@ export const byUserIdUnwellSettings = (userId: string): string => `/api/v1/relat
 
 /** GET /api/v1/relations/call-availability */
 export const callAvailability = '/api/v1/relations/call-availability';
+
+/** POST /api/v1/relations/checks/:askId/answer */
+export const checksByAskIdAnswer = (askId: string): string => `/api/v1/relations/checks/${encodeURIComponent(askId)}/answer`;
 
 /** GET /api/v1/relations/config */
 export const config = '/api/v1/relations/config';

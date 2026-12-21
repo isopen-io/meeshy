@@ -1,5 +1,6 @@
 package me.meeshy.app.profile
 
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,7 +38,7 @@ class ProfileConversationsTabTest {
         onSend: () -> Unit = {},
     ) = compose.setContent {
         MeeshyTheme(darkTheme = false) {
-            ProfileConversationsTab(view, shown, isOpeningConversation = false, onOpen = onOpen, onSendMessage = onSend)
+            LazyColumn { profileConversationsTab(view, shown, isOpeningConversation = false, onOpen = onOpen, onSendMessage = onSend) }
         }
     }
 

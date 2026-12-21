@@ -8,6 +8,7 @@ import {
   type CommunitySummary,
 } from './communities';
 import { communityMembersQueryKey } from './community-members';
+import { closeCommunitySalonsScope } from './community-salon-scope-live';
 
 /**
  * **UNE COMMUNAUTÉ DISPARUE QUITTE L'ÉCRAN DE SES MEMBRES** (#19590) —
@@ -53,6 +54,9 @@ const forget = (queryClient: QueryClient, queryKey: QueryKey): void => {
 export function applyCommunityDeletedEvent(queryClient: QueryClient, payload: unknown): void {
   const communityId = communityIdOf(payload);
   if (communityId === null) return;
+
+  /* #24810 : un salon d'une communauté disparue n'a plus la portée de l'annuaire. */
+  closeCommunitySalonsScope(queryClient, communityId);
 
   queryClient.getQueriesData<InfiniteData<CommunityPage, number>>({ queryKey: LIST_KEY }).forEach(([queryKey, list]) => {
     if (!isCommunityList(list) || !list.pages.some((page) => page.communities.some((c) => c.id === communityId))) return;

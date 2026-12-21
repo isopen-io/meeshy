@@ -125,7 +125,8 @@ class StatusViewModel: ObservableObject {
         error = nil
 
         let cacheKey = "statuses_\(mode)"
-        let cached = await CacheCoordinator.shared.statuses.load(for: cacheKey)
+        let store = await CacheCoordinator.shared.statuses
+        let cached = await store.load(for: cacheKey)
 
         switch cached {
         case .fresh(let data, _):
@@ -141,12 +142,25 @@ class StatusViewModel: ObservableObject {
             }
             return
 
-        case .expired, .empty:
+        case .expired:
+            await paintKeptStatuses(from: store, cacheKey: cacheKey)
+            isLoading = statuses.isEmpty
+
+        case .empty:
             isLoading = statuses.isEmpty
         }
 
         await fetchStatusesFromNetwork(cacheKey: cacheKey)
         isLoading = false
+    }
+
+    /// Un cache expiré se peint encore pendant sa revalidation (#24850) : une humeur éteinte reste filtrée par
+    /// `statusForUser`, et une humeur vivante ne disparaît plus des avatars au démarrage à froid ni hors ligne.
+    private func paintKeptStatuses(from store: GRDBCacheStore<String, StatusEntry>, cacheKey: String) async {
+        guard statuses.isEmpty, let kept = await store.loadIgnoringExpiry(for: cacheKey) else { return }
+        statuses = kept.items
+        guard mode == .friends, let mine = statuses.first else { return }
+        myStatus = (mine.expiresAt ?? .distantFuture) > Date() ? mine : nil
     }
 
     private func fetchStatusesFromNetwork(cacheKey: String) async {

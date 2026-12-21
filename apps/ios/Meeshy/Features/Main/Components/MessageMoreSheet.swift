@@ -106,6 +106,10 @@ struct MessageMoreSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.backgroundPrimary)
+        // Le verre de la feuille suit le thème (#25193) : au ton par défaut
+        // (`deep`), le Liquid Glass se rend en sombre et posait un voile gris,
+        // libellés compris, sur une feuille claire.
+        .meeshyGlassTone(.theme)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .onAppear {

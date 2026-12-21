@@ -18,6 +18,7 @@ import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.viewer.MeeshyMediaViewer
+import me.meeshy.ui.component.viewer.isAlreadyInPhone
 import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.theme.MeeshyPalette
@@ -78,7 +79,7 @@ internal fun FeedImageViewerHost(
             }
         },
         onImageSaved = { result ->
-            Toast.makeText(context, if (result.isSuccess) savedMessage else saveFailedMessage, Toast.LENGTH_SHORT).show()
+            if (!result.isAlreadyInPhone) Toast.makeText(context, if (result.isSuccess) savedMessage else saveFailedMessage, Toast.LENGTH_SHORT).show()
         },
     )
 }

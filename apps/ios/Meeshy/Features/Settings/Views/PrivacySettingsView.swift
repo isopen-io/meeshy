@@ -40,6 +40,7 @@ struct PrivacySettingsView: View {
 
     private var pageContent: some View {
         VStack(spacing: MeeshySpacing.xxl + MeeshySpacing.xs) {
+            GhostModeSection(prefs: prefs, openNoteID: $openNoteID, accentColor: accentColor)
             visibilitySection
             locationSection
             publicationsSection
@@ -71,6 +72,8 @@ struct PrivacySettingsView: View {
         var note: MeeshyInfoNote?
     }
 
+    /// Les accusés de lecture et l'indicateur de frappe ont quitté cette section pour le bloc « Mode fantôme »
+    /// (`GhostModeSection`, #25125) : ce sont deux des six traces, et une rangée n'a pas de jumelle.
     private var visibilitySection: some View {
         section(
             title: String(localized: "settings.privacy.visibility", defaultValue: "Visibilité", bundle: .main),
@@ -96,17 +99,6 @@ struct PrivacySettingsView: View {
                     title: String(localized: "settings.privacy.last_seen", defaultValue: "Dernière connexion", bundle: .main),
                     color: MeeshyColors.infoHex, keyPath: \.showLastSeen,
                     summary: String(localized: "settings.privacy.last_seen.summary", defaultValue: "Vos proches voient quand vous étiez actif, vos amis si vous êtes en ligne.", bundle: .main)
-                ),
-                ToggleSpec(
-                    id: "readReceipts", icon: "checkmark.message.fill",
-                    title: String(localized: "settings.privacy.read_receipts", defaultValue: "Accusés de lecture", bundle: .main),
-                    color: MeeshyColors.tileBlueHex, keyPath: \.showReadReceipts,
-                    note: SettingsInfoNotes.readReceipts
-                ),
-                ToggleSpec(
-                    id: "typing", icon: "ellipsis.bubble.fill",
-                    title: String(localized: "settings.privacy.typing_indicator", defaultValue: "Indicateur de frappe", bundle: .main),
-                    color: MeeshyColors.tileSaffronHex, keyPath: \.showTypingIndicator
                 ),
                 ToggleSpec(
                     id: "hideSearch", icon: "magnifyingglass",

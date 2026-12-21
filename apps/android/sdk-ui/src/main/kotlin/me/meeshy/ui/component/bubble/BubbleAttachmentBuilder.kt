@@ -116,6 +116,7 @@ internal object BubbleAttachmentBuilder {
                         isBlurred = attachment.declaresBlur,
                         isViewOnce = attachment.declaresViewOnce,
                         viewOnceCount = attachment.viewOnceCount ?: 0,
+                        thumbHash = attachment.thumbHash?.ifBlank { null },
                     )
                 },
             contactCards = visibleAttachments
@@ -164,6 +165,7 @@ internal object BubbleAttachmentBuilder {
                     isBlurred = attachment.declaresBlur,
                     isViewOnce = attachment.declaresViewOnce,
                     viewOnceCount = attachment.viewOnceCount ?: 0,
+                    thumbHash = attachment.thumbHash?.ifBlank { null },
                 )
             }
     }

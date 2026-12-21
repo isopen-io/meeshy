@@ -33,6 +33,10 @@ struct StickerSheetDestination {
     /// La conversation l'offre ; la scène d'un composer non — partir vers Réglages y
     /// laisserait la composition derrière une couverture.
     var leadsToVitrine = false
+    /// La feuille pose-t-elle des LIENS (#25072) ? Seule une scène de post, de réel ou de story le fait :
+    /// un lien y devient un sticker qu'on déplace, et qui s'ouvre à la lecture. La conversation garde ses
+    /// liens dans le texte.
+    var posesSceneLinks = false
     /// Un sticker choisi ici peut-il rejoindre la bibliothèque du SERVEUR (#23150) ? Interrogée AU MOMENT de
     /// l'envoi, jamais au rendu de la feuille ; non par défaut : seule une destination qui sait que le serveur peut
     /// lire ce qu'on y pose l'autorise — jamais une conversation chiffrée de bout en bout, ni une conversation que
@@ -83,7 +87,8 @@ enum StickerSheetPresentation {
 /// la montait nue (ni Mee, ni Instants, ni « Mes stickers », détente moyenne
 /// seule) ; l'atelier du SDK en montait une troisième. Les injecteurs vivent
 /// désormais ICI, une fois : chaque destination reçoit les mêmes onglets, les
-/// mêmes détentes, et la même vue à plat (#23116) : puces, catégories, packs installés et boutique en fin.
+/// mêmes détentes, et la même vue à plat (#23116) : puces, catégories, packs installés, et « Plus de stickers » en fin,
+/// qui ouvre LA boutique (#25274).
 ///
 /// Garde : `StickerSheetHasOneMountSiteTests` — `StickerPickerView(` ne se
 /// monte nulle part ailleurs, app et SDK confondus.
@@ -122,6 +127,13 @@ struct MeeshyStickerSheet: View {
 
     /// Les packs installés servis à la vue, là où la destination sait envoyer une référence et qu'au moins un
     /// pack est sur l'étagère ; sinon `nil`, et la feuille garde ses sources d'hier.
+    /// Le titre d'une adresse, lu par le cache des aperçus de l'app (#25072).
+    private var sceneLinkPreview: StickerSceneLinkPreview {
+        StickerSceneLinkPreview { url in
+            await LinkPreviewStore.shared.resolvedMetadata(for: url.absoluteString)?.title
+        }
+    }
+
     private var revisionShelf: StickerRevisionShelf? {
         guard let onReference = destination.onReference, let shelf = installedShelf.shelf, !shelf.packs.isEmpty
         else { return nil }
@@ -142,6 +154,7 @@ struct MeeshyStickerSheet: View {
             .storyStickerLibraryProvided()
             .stickerNearbyPlacesProvided()
             .stickerSheetDieCut(destination.diesCut)
+            .stickerSceneLinksProvided(destination.posesSceneLinks ? sceneLinkPreview : nil)
             .meeStickersProvided { choose(.mee($0)) }
             .meeInstantsProvided { choose(.instant($0, slots: $1, live: $2)) }
             .stickerVivantsProvided { choose(.vivant($0, slots: $1)) }
@@ -246,8 +259,15 @@ struct MeeshyStickerSheet: View {
         }
     }
 
-    /// Ce que l'app sert à la vue du SDK : la boutique, que la vue monte depuis « Plus de stickers », et la case
-    /// d'un sticker du catalogue.
+    /// Un pack installé ou retiré dans la boutique rejoint ou quitte la feuille dès qu'on y revient.
+    private func reloadInstalledPacks() async {
+        await packs.loadInstalled()
+        await installedShelf.refresh()
+    }
+
+    /// Ce que l'app sert à la vue du SDK : LA boutique, que la vue ouvre en feuille au-dessus d'elle depuis
+    /// « Plus de stickers » (#25274) — par ses vendeurs, Meeshy compris, sans quitter la conversation ni la
+    /// scène —, et la case d'un sticker du catalogue.
     private enum HostPage {
         case shop
         case catalogueCell(StickerCatalogueEntry, title: String, side: CGFloat)
@@ -270,7 +290,8 @@ struct MeeshyStickerSheet: View {
     private func hostPage(_ page: HostPage) -> some View {
         switch page {
         case .shop:
-            StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine, installedShelf: installedShelf)
+            PacksSettingsView(leadsToMinting: false)
+                .onDisappear { Task { await reloadInstalledPacks() } }
         case .catalogueCell(let entry, let title, let side):
             StickerCatalogueCell(entry: entry, title: title, side: side) { pick in
                 adopting(entry) { destination.onChoice(.catalogue(pick)) }
@@ -293,54 +314,6 @@ private struct StickerSheetDetents: ViewModifier {
         } else {
             content
         }
-    }
-}
-
-/// La Boutique, branchée sur le magasin : la vue du SDK ne parle à aucun
-/// service, celle-ci lui remet l'état optimiste et le geste.
-struct StickerPackShopScreen: View {
-    @ObservedObject var store: StickerPackStore
-    var leadsToVitrine = false
-    /// Les packs installés par référence (#23147) : un pack installé ou retiré ici rejoint ou quitte l'étagère.
-    var installedShelf: any InstalledStickerShelfProviding = InstalledStickerShelfStore.shared
-
-    @Environment(\.dismiss) private var dismiss
-    /// Montée par la vue à plat, la boutique y reçoit la fermeture de la vue entière : partir vers la vitrine
-    /// ne laisse pas la feuille de stickers derrière.
-    @Environment(\.meeshySheetClose) private var closeHost
-
-    /// UNE SEULE BOUTIQUE (#10712, spec § 9) : ce qu'on possède est dans les onglets
-    /// de la feuille, le reste dans la vitrine unique, filtrée sur les stickers.
-    static let vitrine: DeepLink = .packShop(domain: .sticker)
-
-    var body: some View {
-        VStack(spacing: 0) {
-            StickerPackShopView(packs: store.state.catalogue,
-                                pending: store.state.pending,
-                                showsFailure: store.state.failed) { pack in
-                Task { await store.toggle(pack, refreshing: installedShelf) }
-            }
-            if leadsToVitrine {
-                vitrineLink
-            }
-        }
-        .task { await store.loadCatalogue() }
-    }
-
-    private var vitrineLink: some View {
-        Button {
-            if let closeHost { closeHost() } else { dismiss() }
-            DeepLinkRouter.shared.pendingDeepLink = Self.vitrine
-        } label: {
-            Label(String(localized: "sticker.sheet.shopMore", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.indigo500)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.sm)
     }
 }
 

@@ -4881,3 +4881,301 @@ socket jusqu'au client.
 2. #23569 et #23558 attendent une décision produit.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 149 — 2026-12-19 (#18692 : le handler de profil vocal du traducteur ne sert ni ne journalise le texte d'une exception)
+
+- **Base** : `origin/dev` @ `b1ac005af` (pas d'avance de `dev` à la fusion). **Branche** : `claude/determined-volta-267mn7`. `lot-libre.mjs` rendait LIBRE pour #18692.
+- Vérifié en ouverture : la PR du cycle 148 (#24714) est fusionnée et #18668 est fermée. `dev-verte` : ROUGE sur `b1ac005a`. Parmi les rouges, le budget des chunks d'appel web (`call_engine` 16,19 Ko > 16, `call_overlay` 21,03 Ko > 21, job « Qualité TS (bun) »), plus Playwright. La PR #24767 (`claude/web-appel-lien-muet-soigne`, active) modifie `budgets.json` et annonce « dev redevient vert » : ce cycle lui cède ce correctif.
+- **Livré** (`services/translator/src/services/voice_profile_handler.py`) : quatre libellés fixes (`INVALID_BASE64_AUDIO_ERROR`, `VOICE_PROFILE_ANALYZE_FAILED`, `VOICE_PROFILE_VERIFY_FAILED`, `FINGERPRINT_COMPARE_FAILED`) remplacent `str(e)` et `f'…: {e}'` dans les charges ; les 9 journaux d'exception ne portent plus que `type(e).__name__`, et `traceback.format_exc()` est retiré. Forme des charges inchangée.
+- **Tests** : `tests/test_voice_profile_handler_error_detail.py`, 12 témoins (sentinelle `SENTINELLE-18692 /secret/path`, journal, stdout/stderr et charge). `test_15::test_analyze_exception_handling` affirmait la fuite : il exige maintenant le libellé exact.
+  - Rouge : `d32d12e47`, 12/12. Vert : `2af8f66c5`, 12/12. Rejoué par l'orchestrateur : rouge sur l'ancien fichier (12 failed), vert sur la branche (32 passed avec `test_15`).
+  - Sélection `-k "voice_profile or handlers_exception or voice_api or voice_job"` : 373 passed, 1 failed, 2 errors, contre 361 passed et les mêmes rouges sur la base (`test_cache_behavior` sans librosa ; fixture `TRANSCRIPTION_SERVICE_AVAILABLE` absente de `zmq_server`).
+- **QA** (`qa-regression`) : **favorable avec réserves**. Contre-épreuve 13 rouges ; 13 mutations sur 13 tuées. La passerelle relaie le texte (`response.error || 'Analysis failed'`) sans le comparer.
+  - R1 : la même fuite côté passerelle (9 routes renvoient `error.message` dans un 500) : **#24770** ouverte.
+  - R2 : `f'Unknown message type: {message_type}'` recopie une entrée de requête (pas une exception), hors critère.
+  - R3 : la forme des charges d'analyze et de verify n'est attestée qu'indirectement (dataclasses non touchées).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+- **Intégration** : PR #24771, **non fusionnée** en fin de cycle. Run 50433175183 (`workflow_dispatch`) : seul `Qualité TS (bun)` est rouge, sur les budgets `call_engine`/`call_overlay` hérités de `dev`. Les jobs du traducteur en dépendent et ont été sautés. Aucun workflow ne lance le traducteur seul. Le correctif (découpage `engine-quality`) appartient à #24767 : ce cycle ne le duplique pas. Le rouge est signalé sur la PR.
+
+### Cycle suivant : par où reprendre
+
+0. Si #24767 est fusionnée, fusionner `dev` dans `claude/determined-volta-267mn7`, relancer `ci.yml` par `workflow_dispatch`, et fusionner #24771 si les jobs du traducteur sont verts. Vérifier ensuite la fermeture de #18692 et la fermeture de #18692. Relancer `dev-verte` : si les budgets `call_engine`/`call_overlay` rougissent encore et que #24767 n'est plus active, c'est le lot P1 du cycle.
+1. Reste de #24668 : `translation_processor.py:166/493`, `translation_api.py:250/267`, `health.py` (5 sites). Puis #24770 (passerelle).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+- **Suite (cycle 150)** : `dev` fusionnée dans la branche (`c89cbe85c`), run 50449619496 vert (jobs Traducteur verts), #24771 fusionnée dans `dev` (`a7631a91f`), #18692 fermée.
+
+## Cycle 150 — 2026-12-19 (#24668 sites HTTP : `translation_api.py` et `health.py` ne servent plus le texte d'une exception)
+
+- **Base** : `origin/dev` @ `321d52449`, refusionnée avant la PR. **Branche** : `claude/determined-volta-hhbo79`. `lot-libre.mjs 24668` rendait LIBRE.
+- Vérifié en ouverture : `dev-verte` est VERT (`b4cc74fa`). #24767 est fusionnée, donc le budget des chunks d'appel est guéri. La PR du cycle 149 (#24771) a reçu `dev` en fusion (`c89cbe85c`), ses 32 témoins sont verts sur l'arbre fusionné, et `ci.yml` a été relancé par `workflow_dispatch` (run 50449619496).
+- **Livré** :
+  - `translation_api.py` : `/translate` (500) et `/translate/batch` (`results[].error`) servent `TRANSLATION_FAILED_DETAIL`. `traceback.print_exc()` est retiré.
+  - `health.py` : `error` des contrôles base, ZMQ et modèles, l'enveloppe `/health` et le `detail` 503 de `/ready` servent des libellés fixes.
+  - Les journaux ne gardent que `type(e).__name__`. Statuts et clés sont inchangés.
+- **Tests** : `tests/test_translation_api_and_health_error_detail.py`, 11 témoins avec la sentinelle `SENTINELLE-24668-HTTP`. Cinq témoins de `test_22` affirmaient la fuite : ils exigent maintenant le libellé fixe.
+  - Rouge : `ff29641b7`, 9/9. Vert : `f636e7b3f`. La QA a ajouté 2 témoins de journal (`304437904`).
+  - Rejoué par l'orchestrateur : 9 rouges sur l'ancien code, 68 verts sur la branche.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Contre-épreuve : 14 rouges. Mutations : 22/22 tuées.
+  - Suites voisines : aucun rouge introduit, et un rouge de `dev` réparé (`test_models_full_exception`, que `print_exc` faisait tomber sous Python 3.13).
+  - Aucun consommateur ne lit ce texte : la passerelle ne lit que `translated_text`, et les sondes lisent le code HTTP.
+  - Réserves, chacune en issue :
+    - **#24796** : un texte vide sur `/translate` rend 500 au lieu de 400, et la raison n'est plus visible.
+    - **#24795** : la fixture de `test_23` monte un routeur deux fois, si bien que 44 témoins ne s'exécutent pas.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #24771 (cycle 149, #18692) et celle de la PR de ce cycle. Si l'une est encore ouverte, relancer `ci.yml` par `workflow_dispatch` sur sa branche et la fusionner dès que les jobs du traducteur sont verts.
+1. Reste de #24668 : les sites ZMQ `translation_processor.py:166/493` et `zmq_server_core.py:554`. Vérifier d'abord si la passerelle sert ce texte à un client.
+2. #24796 (petit correctif), #24795, puis #24770 (même fuite côté passerelle).
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 151 — 2026-12-19 (#24668, sites ZMQ : le pool de traduction et le `health_check` du serveur ZMQ ne portent plus le texte d'une exception)
+
+- **Base** : `origin/dev` @ `0702c5b2d`, refusionnée avant la PR (`190cda98f`, merge `6de024975`). **Branche** : `claude/determined-volta-357m86`. `lot-libre.mjs 24668` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 150 (#24797) est fusionnée. `dev-verte` est VERT (`13d79396`).
+- **Livré** :
+  - `translation_processor.py` : les trois sites d'échec (tâche directe, lot, `_translate_single_language`) portent `TRANSLATION_FAILED_ERROR`. Avant, ils portaient `str(e)`, ou `shown(str(e))` dans la charge du lot (un réducteur de journal utilisé à tort comme contenu).
+  - `zmq_server_core.py` : `health_check` rend `ZMQ_SERVER_HEALTH_CHECK_FAILED` et ne journalise que le type d'exception.
+  - Les journaux du pool gardent `shown()` (régime #16682 : un message ordinaire garde son diagnostic, un sous-titre ne laisse que sa longueur). Clés et forme des charges inchangées.
+- **Portée réelle : défense en profondeur.** Mesuré par l'agent et par la QA : `TranslationHandler._publish_translation_result` écarte tout résultat qui porte `error` (`_is_valid_translation`) et ne recopie pas la clé. `ZMQTranslationServer.health_check` n'a aucun appelant en production. Ce texte n'atteignait donc ni la passerelle, ni un client, ni la base. La source est fermée pour qu'un futur relais ne l'expose pas.
+- **Tests** :
+  - `tests/test_zmq_translation_error_detail.py` : 9 témoins avec la sentinelle `SENTINELLE-24668-ZMQ`, qui cite une phrase de sous-titre. Chacun est joué avec un id ordinaire et avec un id `call-caption:`.
+  - `tests/test_zmq_translation_error_detail_wire_qa.py` (QA) : 6 témoins sur les octets émis par le vrai publieur.
+  - `test_20` et `test_34` affirmaient la fuite : ils exigent maintenant le libellé.
+  - Rouge `b026cf01d`, vert `c8849a5a5`, QA `41aad55ef`.
+  - Rejoué par l'orchestrateur : 9 rouges sur les sources de `dev`, 213 passed sur l'arbre fusionné.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Mutations : 23 tuées sur 24, la 24e est équivalente.
+  - Suites voisines : rouges identiques à la base (`python-multipart` absent du venv, `TRANSCRIPTION_SERVICE_AVAILABLE` dans `test_zmq_integration_gateway_translator`).
+  - Les journaux bruts `{e}` de `zmq_pool_manager.py:269/303/365` deviennent **#24815**.
+  - La réserve « l'issue a d'autres sites » est écartée : ces sites ont été livrés aux cycles 148 et 150. **#24668 se ferme par ce lot.**
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+- **P1 trouvé en cours de cycle : `dev` rouge sur un chunk d'appel.**
+  - Depuis le run 50466141557 (`190cda98f`), le job « Qualité TS (bun) » échoue sur `call_overlay` : 21.01 Ko pour un plafond de 21 Ko. Ce rouge bloquait #24816.
+  - Cause : l'`import()` de la feuille de refus avec message, écrit dans `call-screen.tsx`, laissait dans `call_overlay` la liste de préchargement de tout le chemin d'envoi. #24766 a ajouté deux chunks à ce chemin, sans changer une ligne d'appel.
+  - Correctif : un relais, `call-decline-relay.ts`. `call_overlay` mesure 20.37 Ko, le plafond n'est pas relevé. Le témoin `call-screen-cold-views` est rouge sans le correctif (5/1) et vert avec (6/0).
+  - Issue #24824, PR #24825, fusionnée en `8052c90a1` (run 50469088974 vert).
+  - QA favorable avec réserves : la marge n'est que de 0,63 Ko et les autres `import()` du chunk la menacent. Reporté dans **#24828**.
+  - La branche distante `claude/web-call-overlay-budget` n'a pas pu être supprimée : le proxy refuse `DELETE git/refs`.
+- **Agents (total)** : 4 (`ingenieur-application` ×2, `qa-regression` ×2).
+
+### Cycle suivant : par où reprendre (cycle 151)
+
+0. Vérifier la fusion de #24816 et la fermeture de #24668.
+1. bis. #24828 (marge du chunk `call_overlay`) : P2 de performance, à prendre tôt, car le prochain découpage du composeur fera rerougir `dev`.
+1. #24815 (journaux du pool ZMQ), #24796 (texte vide sur `/translate` : 400 au lieu de 500), #24795 (fixture de `test_23`), puis #24770 (même fuite côté passerelle).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 152 — 2026-12-19 (#24828 : la liste de préchargement de `call_overlay` passe de 103 à 63 entrées)
+
+- **Base** : `origin/dev` @ `93c3872b5` (pas d'avance de `dev` à la fusion). **Branche** : `claude/determined-volta-bc3f0w`. `lot-libre.mjs 24828` rendait LIBRE ; `--chemins` signalait `claude/web-appel-apercu-consenti` (9 h, sans PR) sur `call-screen.tsx`. Les modifications sont restées dans le bloc des `import()`, et `git merge-tree` avec cette branche ne rend aucun conflit.
+- Vérifié en ouverture : #24816 et #24825 fusionnées, #24668 fermée. `dev-verte` ROUGE (`4ddff4d8`) sur `Qualité TS` (cliquets de versions glory-frames/stickers) et la voie de parité : hors appels.
+- **Livré** :
+  - `call-screen-relay.ts` : relais groupé (Effets, Montage, atelier des cadres, feuille des personnes, cadre en direct), chaque cible gardant son chunk. Les trois `import('./call-ring-and-end')` n'en font plus qu'un, sans relais (la sonnerie suspend l'écran : un aller-retour de plus pour 70 octets).
+  - `build-preload-deps.ts` : un chunk qui n'est pas un point d'entrée hérite de l'intersection des fermetures statiques de ses importeurs. Effet sur toute l'application : 22 458 → 19 650 entrées `__vite__mapDeps`.
+  - `measure-weight.mjs` : champ `preload_entries` ; `budgets.json` borne `call_overlay` à 66 entrées (cible non arbitrée). Plafond Ko inchangé (21).
+  - `call-screen-cold-views` voit les `import()` quelle que soit la citation.
+- **Mesures** (gzip -9) : `call_overlay` 20 860 o → 20 101 o (20,37 → 19,63 Ko), 103 → 63 entrées ; relais 1 111 o ; relais du refus 1 749 → 1 002 o ; première peinture 106,70 → 106,66 Ko.
+- **Tests** : rouges `b0bd9b0d06` (gate 103 > 66, 2 témoins de règle, 1 de détection) ; verts `d06cef313c`. QA `494eb49ec4` (5 cas + propriété sur 400 paquets aléatoires). Rejoué par l'orchestrateur : 20 pass, 0 fail.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Vérificateur indépendant sur le `dist` : 0 violation (80 sur un build muté). Gates navigateur `check-calls`, `-screen`, `-effects`, `-during`, `-controls`, `-join` verts. Suite web complète 42 246 verts. Mutations 7/7 tuées. Réserves : **#24898** (arbitrer le plafond d'entrées, comptage multi-listes), **#24899** (aller-retour du relais sous réseau lent, non mesuré).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24828.
+1. #24899 (mesure sous réseau lent), #24898.
+2. #24815 (journaux du pool ZMQ), #24796, #24795.
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 153 — 2026-12-19 (#24815 : le pool ZMQ du traducteur ne journalise plus le texte d'une exception)
+
+- **Base** : `origin/dev` @ `7c6c8c670` (pas d'avance de `dev` avant la PR). **Branche** : `claude/determined-volta-1c7fhz`. `lot-libre.mjs 24815` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 152 (#24900) est fusionnée et #24828 est fermée. `dev-verte` est VERT (`9e6f6d57`).
+- **Livré** (`services/translator/src/services/zmq_pool/zmq_pool_manager.py`) :
+  - Les deux boucles de worker journalisent `type(e).__name__`. Elles tournent hors de toute tâche, et `shown()` y tairait tout.
+  - `_process_task` journalise `shown(str(e))`, évalué sous `_task_regime(task)`. C'est un `batch_scope` sur les membres du lot (ou sur la tâche seule), parce que la tâche externe d'un lot ne recopie pas `at_rest`.
+  - Compteurs, flux de contrôle et charges publiées sont inchangés.
+- **Tests** :
+  - `tests/test_zmq_pool_log_error_detail.py` : 7 témoins avec la sentinelle `SENTINELLE-24815-POOL`.
+  - `tests/test_zmq_pool_log_error_detail_qa.py` (QA) : 6 témoins (lots au repos, lot vide, contextvar qui ne survit pas à sa tâche).
+  - Rouge `a05b34e78` (5 failed / 2 passed), vert `778e4114b`, QA `e98063330`.
+  - Rejoué par l'orchestrateur : 5 rouges sur la source de `dev`, puis 22 passed sur la branche (lot + QA + `test_zmq_translation_error_detail`).
+- **QA** (`qa-regression`) : **favorable avec réserves mineures**, sans issue ouverte.
+  - Mutations : 14 sur 14 tuées avec les témoins QA. Sans eux, « `at_rest` lu sur la tâche externe » survivait.
+  - Un `at_rest` non booléen est jugé ordinaire : c'est la même règle que dans `translation_processor`, et on ne peut pas l'atteindre aujourd'hui.
+  - Si `str(e)` lève, `tasks_failed` n'est pas compté : c'était déjà le cas avant le lot.
+  - Les 2 rouges de `test_shutdown_report_bounded_after_cancel.py` viennent du Python 3.13 du conteneur. Ils sont verts en CI (Python 3.10, run 50490311368).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24815.
+1. #24796 (texte vide sur `/translate` : 400 au lieu de 500), #24795 (fixture de `test_23`), puis #24770 (même fuite côté passerelle).
+2. #24899 (mesure sous réseau lent), #24898.
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 154 — 2026-12-19 (#24795 et #24796 : les 50 témoins de l'API du traducteur s'exécutent, et un texte vide rend 400)
+
+- **Base** : `origin/dev` @ `4e9b345d1`. **Branche** : `claude/determined-volta-s5qoza`. `lot-libre.mjs 24796` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 153 (#24929) est fusionnée et #24815 est fermée. `dev-verte` est ROUGE (`c5edf22c`) sur les gardes du dépôt (catalogue d'entrées mortes `e2Ee.*LiveLocation*`) et `route-registration-table` : c'est le lot E2EE de partage de position #24660 (PR #24956 ouverte), hors appels.
+- **Livré** :
+  - `translation_api.py` : `except HTTPException: raise` avant `except Exception` dans `POST /translate`. Un texte de seuls espaces rend `400 {"detail": "Text cannot be empty"}` au lieu de `500 {"detail": "Translation failed"}`.
+  - `test_23_translation_api.py` : les fixtures montent le vrai `health_router` (les huit `MagicMock` faisaient refuser le montage par FastAPI) et un vrai `APIRouter()` pour l'audio. Le témoin 23.12b, qui acceptait `[400, 500]`, exige 400 et son detail.
+  - `test_translate_blank_text_is_a_client_error.py` : 5 témoins (400 exact, pas de journal de panne, la 500 garde son detail fixe, forme par élément de `/translate/batch`, vrai routeur de santé servi).
+- **Tests** : sur `dev`, `test_23` rend `7 failed, 6 passed, 37 errors`. Sur la branche, `50 passed`, et `66 passed` avec le nouveau fichier et la garde #24668. Les témoins de la branche joués sur la source de `dev` rendent `3 failed, 52 passed`. Rouge `155271c27`, vert `7257114d6`. Rejoué par l'orchestrateur.
+- **QA** (`qa-regression`) : **favorable avec réserves**. 8 mutations sur 8 tuées (M4, journal de la 500, par la suite #24668). Ordre inversé et mélangé : 66 verts. Suites voisines : mêmes 2 rouges que sur la base (#24958 et numpy absent du venv). Le seul appelant HTTP, la diffusion admin de la passerelle, traite 400 et 500 par le même `catch` axios.
+- **Issues ouvertes** :
+  - **#24957** : la passerelle lit la réponse de `/translate/batch` comme un tableau, alors que le traducteur rend `{results}`. Chaque diffusion admin part non traduite, sans erreur.
+  - **#24958** : le témoin des routes `/debug` ne voit pas les `_IncludedRouter` de fastapi 0.162.
+  - **#24959** : réserve QA. Toute `HTTPException` du service traverserait désormais `/translate`. Il faut valider avant le `try`.
+- **Environnement** : venv Python 3.10 avec `uv pip install --no-config` (sans `--no-config`, uv suit l'index pytorch, que le proxy refuse). Il faut aussi `prometheus-client` et `langdetect`.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24795 et #24796.
+1. #24959 (petit, même fichier), #24958, puis #24957 (passerelle, diffusions admin).
+2. #24899 (mesure sous réseau lent), #24898.
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 155 — 2026-12-19 (#24959 : `POST /translate` valide avant le `try`, et toute exception du service rend la 500 fixe)
+
+- **Base** : `origin/dev` @ `eb75b73f4`, refusionnée avant la PR (`fea66d48c`). **Branche** : `claude/determined-volta-f1eyft`. `lot-libre.mjs 24959` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 154 (#24960) est fusionnée, et #24795 et #24796 sont fermées. `dev-verte` est VERT (`8e2868f3`).
+- **Livré** (`services/translator/src/api/translation_api.py`, +3/−6) :
+  - Le refus du texte blanc (400 « Text cannot be empty ») est sorti du `try`.
+  - `except HTTPException: raise` est supprimé. Une `HTTPException` levée par le service rend désormais la 500 au detail fixe, et non plus son propre code et son detail.
+  - `/translate/batch` n'avait pas ce motif : il est inchangé.
+- **Tests** :
+  - Nouveau témoin : `test_an_http_exception_raised_by_the_service_serves_the_fixed_500`. Le service lève `HTTPException(418, sentinelle)`, et la sentinelle n'apparaît ni dans la réponse ni dans `caplog`.
+  - Rouge `4a88a14e1` (`assert 418 == 500`), vert `1ee2bc486`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné : 65 passed (test_23 + lot + #24668).
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Les 13 suites qui touchent la route : 344 verts et 2 rouges, déjà présents sur la base (`librosa` absent ; #24958).
+  - Mutations : 4 sur 4 tuées.
+  - La passerelle (diffusion admin) traite 400 et 500 dans le même `catch`.
+  - La suite entière du traducteur sature la mémoire du conteneur, c'est la CI qui la mesure.
+- **Issue ouverte** : **#24996**. Les routes audio et TTS (`audio_api.py:219/311/355/454`, `tts_models_api.py:388`) servent `detail=str(e)` et journalisent `{e}`. C'est la même fuite qu'avant #24668.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24959.
+1. #24996 (fuite du texte d'exception dans les routes audio et TTS : P1 de sécurité, à prendre en premier).
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites).
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 156 — 2026-12-19 (#24996 : les 500 des routes audio et TTS du traducteur servent un detail fixe, le journal le seul type)
+
+- **Base** : `origin/dev` @ `8c7f40e0a` (contenue, rien à refusionner avant la PR). **Branche** : `claude/determined-volta-1t9wvf`. `lot-libre.mjs 24996 --chemins audio_api.py tts_models_api.py` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 155 (#25006) est fusionnée et #24959 est fermée.
+- **Livré** :
+  - `audio_api.py` : transcription, `/tts`, `/register-voice` et `/voice-message` servent un detail fixe (constantes `*_FAILED_DETAIL`) et ne journalisent que `type(e).__name__` ; l'avertissement du modèle de voix aussi ; `traceback.print_exc()` retiré ; `except HTTPException: raise` ajouté à `/voice-message`.
+  - `tts_models_api.py` : téléchargement (synchrone et tâche d'arrière-plan) et bascule de modèle, même règle ; `except HTTPException: raise` ajouté.
+  - Changement visible : trois 500 internes (« Translation failed for language: X », « Failed to download model X », « Failed to switch to model: X ») perdent leur préfixe « 500: ». Aucun appelant dans le dépôt (la passerelle passe par ZMQ pour l'audio).
+  - `test_17::test_switch_model_exception` exigeait la fuite (`"GPU out of memory" in detail`) : il exige désormais le detail fixe.
+- **Tests** : `test_audio_tts_routes_serve_fixed_500.py`, 15 témoins (sentinelle absente de la réponse, de `caplog` et de stderr ; 400/404 de validation gardées). Rouge `c03abfedb` (9 failed, 4 passed), vert `4d9de34fd`, témoins QA `34f922fe8`. Rejoué par l'orchestrateur : 74 passed (lot + test_17 + test_10 + voice_message).
+- **QA** (`qa-regression`) : **favorable avec réserves**. 17 mutations, 16 tuées après ajout de deux témoins (tâche d'arrière-plan, refus du backend) ; le survivant garde une branche morte. 12 suites voisines : 327 verts, 1 rouge préexistant (#24958). Ordre inversé : 58 verts.
+- **Issues ouvertes** : **#25045** (exceptions hors `try` : uvicorn journalise la trace, aucun gestionnaire global), **#25046** (base64 invalide ⇒ 500 au lieu de 400, validation `audio_format` morte, tâche de téléchargement sans référence).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24996.
+1. #25045 (gestionnaire d'exception global du traducteur), puis #25046.
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites).
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 157 — 2026-12-20 (#25045 : toute exception non gérée d'une route HTTP du traducteur sert une 500 au detail fixe, le journal le seul type)
+
+- **Base** : `origin/dev` @ `7b415041c`, refusionnée avant la PR (`59081eb4a`, aucun commit de `dev` ne touche `services/translator`). **Branche** : `claude/determined-volta-dkaaib`. `lot-libre.mjs 25045` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 156 (#25047) est fusionnée et #24996 est fermée. `dev-verte` est VERT (`c6cdb1b1`).
+- **Livré** :
+  - `services/translator/src/api/fixed_500.py` (nouveau, 50 lignes) : middleware ASGI pur `FixedServerErrorMiddleware`. Il attrape toute `Exception` d'une requête `http`, journalise `type(e).__name__` sans `exc_info`, sert `500 {"detail": "Internal server error"}` si la réponse n'a pas commencé, et ne relève jamais. Websockets et lifespan passent tels quels.
+  - `translation_api.py` (+4) : le middleware est posé juste avant CORS, donc à l'intérieur de lui (la 500 garde ses en-têtes CORS, ce qui n'était pas le cas avant) et à l'extérieur d'`ExceptionMiddleware` (les HTTPException gardent code et detail).
+  - Pourquoi pas `add_exception_handler(Exception)` : mesuré, `ServerErrorMiddleware` sert la réponse puis RE-LÈVE, et uvicorn journalise la trace avec le message (mutation M8 : 5 rouges).
+  - Il couvre les routeurs montés après la construction par `main.py` (voice, tts_models) : c'est l'unique app HTTP du service.
+- **Tests** : `test_unhandled_exception_serves_fixed_500.py`, 8 témoins (3 routes réelles hors `try` : `/v1/audio/stats`, `/v1/tts/models/{name}/download`, `/v1/tts/stats` ; CORS ; HTTPException 404/400/418 ; 422 ; route réussie ; échec en plein flux). Rouge `84408f538` (5 failed, 3 passed), vert `9a6de808d`, témoin CORS rendu indépendant de la version de Starlette `f450e70b1` (QA). Rejoué par l'orchestrateur sur l'arbre fusionné : 116 passed (lot + test_audio_tts_routes + test_23 + test_17).
+- **QA** (`qa-regression`) : **favorable avec réserves**. Joué sous fastapi 0.162.5 (`requirements.txt`, image) ET 0.128.0 (`uv.lock`, CI) : 16 suites voisines vertes sous 0.128 (436), un rouge préexistant sous 0.162 (#24958). 11 mutations, toutes tuées. Sous uvicorn réel, la sentinelle est absente de toute la sortie. La passerelle ne lit jamais le corps d'une 500 du traducteur.
+- **Réserve** : la CI et l'image ne testent pas la même FastAPI. C'est ce qui masquait un témoin rouge en CI. Déjà suivi par #21466 et #21458, aucune issue nouvelle.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #25045.
+1. #25046 (base64 invalide ⇒ 400, validation morte, tâche de téléchargement sans référence).
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites). #21466/#21458 (même FastAPI en CI et dans l'image) rendraient #24958 visible en CI.
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 158 — 2026-12-20 (#25046 : la transcription du traducteur refuse en 400 fixe un base64 illisible et un format hors liste, la tâche de téléchargement TTS est retenue)
+
+- **Base** : `origin/dev` @ `6dbd09f66`, refusionnée avant la PR (`84565fdd2`, aucun commit de `dev` ne touche `services/translator`). **Branche** : `claude/determined-volta-19p5jz`. `lot-libre.mjs 25046 --chemins audio_api.py tts_models_api.py` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 157 est fusionnée et #25045 est fermée. `dev-verte` est VERT (`78af9fe7`).
+- **Livré** :
+  - `audio_api.py`, route `POST /audio/transcriptions` : `audio_format` est validé AVANT le `try` contre `ACCEPTED_AUDIO_FORMATS` (`voice_profile_handler.py`, une seule liste pour le traducteur), en minuscules ; hors liste ⇒ 400 « Unsupported audio_format ». Il était interpolé dans le chemin du fichier temporaire (`../outputs/evil` sortait d'`UPLOAD_DIR`). `audio_base64` est décodé strict (`validate=True`, espaces tolérés) avant le `try` ; illisible ⇒ 400 « Invalid audio_base64 », `from None`, rien du contenu dans la réponse ni le journal. Branche morte `if not audio_format` et `except HTTPException: raise` retirés.
+  - `tts_models_api.py` : la tâche de téléchargement d'arrière-plan est gardée dans `BACKGROUND_DOWNLOAD_TASKS` et retirée par `add_done_callback`.
+  - Compatibilité : aucun appelant de la route dans le dépôt (grep TS/Swift/Kotlin/Python ; la passerelle passe par ZMQ pour l'audio). La liste est celle du profil vocal, donc flac/opus/aac/mp4/caf/3gp restent admis (réserve R3 de la QA, soldée dans le lot).
+- **Tests** : `test_transcription_input_validation.py` (30), `test_tts_background_download_task_is_retained.py` (2), `test_transcription_base64_is_strict.py` (5, QA). Rouge `ca4743609` (14 failed, 12 passed), vert `fef56fa56` ; formats du profil rouge `7 failed`, vert. Rejoué par l'orchestrateur : 103 passed (fastapi 0.162.5) et 121 passed (fastapi 0.128.0, versions `uv.lock`, avec `test_service_token_hardening`).
+- **QA** (`qa-regression`) : **favorable avec réserves**. 10 mutations, toutes tuées après le témoin QA. 15 suites voisines : 362 verts sous 0.128 ; sous 0.162 un rouge préexistant (#24958). R1 (fusion de `dev`) faite. R4 : un base64 fait d'espaces écrit un fichier vide et rend 500, comme avant.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #25046.
+1. Vérifier si `audio_format` reçu par ZMQ est interpolé dans un chemin côté traducteur (piste de l'agent, non vérifiée) ; ouvrir l'issue si oui.
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites). #21466/#21458 (même FastAPI en CI et dans l'image).
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 159 — 2026-12-20 (#25100 : la transcription ZMQ du traducteur n'écrit son fichier temporaire que dans son dossier, sous un nom aléatoire)
+
+- **Base** : `origin/dev` @ `74cd01cd7`, refusionnée avant la PR (aucun commit nouveau). **Branche** : `claude/determined-volta-e4a3jt`. `lot-libre.mjs 25100 --chemins zmq_transcription_handler.py` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 158 (#25080) est fusionnée et #25046 est fermée. `dev-verte` est VERT (`615c4156`).
+- **Piste du cycle 158 vérifiée : oui.** `_handle_transcription_only_request` nommait le fichier temporaire `transcription_temp/trans_{taskId}.{audioFormat}`, deux champs du message ZMQ non authentifié, puis l'`unlink()` en fin de traitement. La QA a précisé la gravité : sans dossier `trans_<préfixe>` pré-existant, une traversée échoue en `FileNotFoundError` ; le défaut exploitable mesuré est un lien symbolique pré-posé au nom prévisible (victime écrasée), plus la collision de deux requêtes au même `taskId`.
+- **Livré** :
+  - `voice_profile_handler.py` : `lenient_audio_extension()` retire les paramètres MIME (`;…`), normalise contre `ACCEPTED_AUDIO_FORMATS` (une seule liste) et se replie sur `wav` (le défaut d'avant pour un format absent ; la transcription sonde le contenu).
+  - `zmq_transcription_handler.py` : `_transcription_temp_path()` partagé par les modes binaire et base64, nom `trans_{uuid4().hex}.{ext}`, garde « enfant direct du dossier » (raison fixe). Ni le chemin ni l'`audioFormat` brut ne sont plus journalisés. Le `taskId` ne sert plus qu'à publier.
+  - `test_transcription_audio_path_mode.py` : le témoin #18599 affirmait le nom `trans_{taskId}.wav` (la faille) ; il vérifie désormais confinement, présence pendant l'appel, nettoyage et `taskId` publié.
+- **Compatibilité** : la passerelle (`ZmqRequestSender.sendTranscriptionOnlyRequest`) n'émet que {wav, mpeg, mp4, ogg, webm, aac, flac}, tous dans la liste, extension identique. Aucune transcription légitime refusée.
+- **Tests** : `test_transcription_temp_path_confinement.py` (38) + `_qa.py` (44, QA). Rouge `dd1ff131a` (36 failed), vert `2335fe647`, QA `93b28b04a`. Production de `dev` contre les témoins : 38 failed / 3 passed. Rejoué par l'orchestrateur : 82 passed (les deux fichiers), 192 passed (lot + voisins).
+- **QA** (`qa-regression`) : **favorable avec réserves**. 88 valeurs hostiles (binaire et base64), 10 mutations toutes tuées. 33 suites voisines : 602 verts identiques sur `dev` et la branche. Suite entière : aucun rouge introduit (rouges préexistants : dépendances ML absentes du venv).
+- **Réserves** : R1 gravité (ci-dessus) ; R2 → **#25101** (dossier remplacé par un lien, création sans `O_EXCL|O_NOFOLLOW`) ; R3 la garde n'est atteignable qu'en forçant l'uuid (défense en profondeur).
+- **Hors lot, relevé par la QA** : `multi_speaker_processor.py:927` et `tts/synthesizer.py:357-493` nomment des fichiers à partir de `messageId` (traversée sans condition) — déjà suivi par #22157 ; le texte de #18729 sous-estime ces deux sites.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #25100.
+1. #22157 (`messageId` dans les noms de fichiers du TTS et du multi-locuteur : traversée sans condition, P1 sécurité), puis #25101.
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites). #21466/#21458.
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

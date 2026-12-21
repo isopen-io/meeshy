@@ -90,6 +90,10 @@ struct FocalRowInput: Equatable {
     /// dernier tout court : un groupe qui finit par un sticker ou un emoji garde ses drapeaux. Le fil, qui
     /// connaît les voisins, le pose depuis `MessageGroupFlagCarrier` ; l'aperçu, depuis sa fin de groupe.
     var carriesGroupLanguageFlags = true
+    /// Les messages du bloc que cette rangée coiffe, elle comprise (#24913) : au-delà d'un, Répondre et
+    /// Transférer de la ligne de l'auteur ouvrent un menu à l'appui long. Comparé : un message qui rejoint
+    /// le bloc redessine son en-tête.
+    var authorBlockSize = 1
     let senderId: String
     let senderDisplayName: String
     let senderUsername: String?
@@ -134,6 +138,21 @@ struct FocalRowInput: Equatable {
             participantId: senderId,
             isAnonymous: senderIsAnonymous
         )
+    }
+
+    /// La personne dont l'avatar d'auteur porte la pastille de cercle (#24679) : un
+    /// membre d'une conversation à PLUSIEURS, jamais moi, jamais un visiteur sans
+    /// compte. Dans une directe, le cercle du pair se lit déjà dans la liste.
+    var senderCircleUserId: String? {
+        guard !isDirect, !content.isMe else { return nil }
+        return profileSheetUser.userId
+    }
+
+    /// Le diamètre de l'avatar d'auteur : dans une conversation à plusieurs, il
+    /// grandit jusqu'au seuil où la loi des badges PEINT la pastille de cercle,
+    /// dans la réserve fixe de l'en-tête — la rangée ne change pas de hauteur.
+    func authorAvatarDiameter(_ base: CGFloat) -> CGFloat {
+        isDirect ? base : max(base, CGFloat(AvatarAdornments.Law.circleMinAvatar))
     }
 
     // MARK: - Contexte visuel (primitifs uniquement — règle « leaf views »)
@@ -308,6 +327,7 @@ struct FocalRowInput: Equatable {
             && lhs.density == rhs.density
             && lhs.isFirstInGroup == rhs.isFirstInGroup
             && lhs.carriesGroupLanguageFlags == rhs.carriesGroupLanguageFlags
+            && lhs.authorBlockSize == rhs.authorBlockSize
             && lhs.audioHostMessage?.id == rhs.audioHostMessage?.id
             && lhs.audioHostMessage?.attachments.map(\.id) == rhs.audioHostMessage?.attachments.map(\.id)
             && lhs.senderId == rhs.senderId
@@ -540,8 +560,21 @@ struct FocalRowActions {
     /// affordance supplémentaire vers le menu existant, jamais une seconde
     /// liste d'actions.
     var onMore: ((String) -> Void)?
+    /// La baguette en face de l'auteur (#24725) : Imager, Répondre, Transférer,
+    /// tels que le menu du message les offre (`FocalAuthorWand.entries`). Vide
+    /// hors tête de groupe et hors fil : la baguette ne se monte pas.
+    var wandActions: [MessageEditMenuAction] = []
+    /// Le bloc que coiffe la ligne de l'auteur (#24913) : ce que Répondre et Transférer visent au toucher
+    /// et à l'appui long. `nil` hors tête de groupe.
+    var authorBlock: FocalAuthorBlockOffer?
     var onViewStory: ((String) -> Void)?
     var onCallBack: ((String) -> Void)?
+
+    /// Ouvrir les stories de CET auteur, depuis son avatar (#24679) ; `nil` sans stories servies.
+    func viewStory(of senderId: String) -> (() -> Void)? {
+        guard let onViewStory else { return nil }
+        return { onViewStory(senderId) }
+    }
     var onLongPressCallDetail: ((String) -> Void)?
     /// File de lecture continue : `ConversationViewModel.audioQueueTail(after:)`
     /// verbatim — la même que le chemin bulle, jamais redéfinie. Sans elle,

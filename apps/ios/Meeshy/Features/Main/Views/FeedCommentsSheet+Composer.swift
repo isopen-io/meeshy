@@ -115,7 +115,6 @@ extension CommentsSheetView {
 
     func startCommentRecording() {
         audioRecorder.startRecording()
-        HapticFeedback.medium()
     }
 
     /// Stoppe l'enregistrement et dépose l'audio (vrai fichier `.m4a`) dans la tray

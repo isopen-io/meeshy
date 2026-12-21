@@ -408,6 +408,7 @@ struct FriendRow: View, Equatable {
             presenceState: presence,
             ring: user.avatarRing,
             circleUserId: user.id,
+            personId: user.id,
             onMoodTap: onMoodTap
         )
         // Ce qu'il écoute (#19854), en orbite : décoratif, le libellé de la ligne dit « En ce moment : … ».

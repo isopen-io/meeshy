@@ -14,10 +14,10 @@ import MeeshyUI
 /// proposait ; le token ne les a jamais reprises) :
 /// - `groupTopPadding` (esquisse pré-token : `10`) — `thread.row` ne porte
 ///   QUE `padding.vertical`/`padding.horizontal`, aucun espacement dédié
-///   « au-dessus d'un nouveau groupe d'expéditeur ». Repli : `8`
-///   (= `MeeshySpacing.sm`, le palier le plus proche de l'échelle générique
-///   déjà existante — écrit en dur ici, comme tout le reste de ce fichier,
-///   pour rester `nonisolated`, cf. note d'isolation plus bas).
+///   « au-dessus d'un nouveau groupe d'expéditeur ». Repli : `4`
+///   (= `MeeshySpacing.xs` ; `8` jusqu'au resserrement du fil, #24725 — écrit
+///   en dur ici, comme tout le reste de ce fichier, pour rester `nonisolated`,
+///   cf. note d'isolation plus bas).
 ///   TODO CONTRACTUEL : ajouter `thread.row.groupTopPadding` à
 ///   `lentille-tokens.json` (extension de contrat — propriété Fable, le
 ///   token est gelé).
@@ -64,14 +64,27 @@ nonisolated public enum FocalMetrics {
     nonisolated public enum Row {
         /// Cote resserrée pour limiter le blanc entre les messages d'un groupe.
         /// Elle joue DEUX fois entre deux rangées de suite — le bas de l'une et le
-        /// haut de l'autre : 3 pt + 3 pt = 6.
-        public static let paddingVertical: CGFloat = 3
+        /// haut de l'autre : 2 pt + 2 pt = 4, à peine plus qu'un interligne une
+        /// fois la respiration propre à la police comptée (#24827).
+        public static let paddingVertical: CGFloat = 2
         public static let paddingHorizontal: CGFloat = 16
         /// Cote ABSENTE de `thread.*` — voir doc de tête (TODO CONTRACTUEL).
         /// Resserrer l'INTÉRIEUR d'un groupe rapproche aussi les groupes entre eux,
         /// or ce sont eux qui doivent rester distincts : la respiration quitte
         /// l'intérieur pour la frontière.
-        public static let groupTopPadding: CGFloat = 8
+        ///
+        /// `4` et non plus `8` (#24725, retour porteur : « trop d'espace vertical »).
+        /// La frontière reste lisible sans ce surcroît : l'en-tête d'un groupe
+        /// porte déjà l'avatar et le nom de l'auteur, centrés dans une réserve de
+        /// 34 pt, et la cote reste au-dessus de `paddingVertical`.
+        public static let groupTopPadding: CGFloat = 4
+
+        /// **La ligne des drapeaux se pose sur la hauteur de son DESSIN** (#24725).
+        /// Une puce compacte réserve 22 pt pour un drapeau qui en dessine 16 :
+        /// la ligne en rend 2 pt de chaque côté à la rangée, et la cible déborde
+        /// dans ses marges verticales — jamais au-delà, la cote ne dépassant pas
+        /// `paddingVertical`. Le toucher reste entier, le blanc sous les drapeaux part.
+        public static let flagLineTuck: CGFloat = 2
 
         /// **L'ORIGINE du contenu : la COLONNE DU NOM.** Le texte s'aligne au
         /// niveau des citations, ce qui distingue avatar et auteur puis son

@@ -23,6 +23,7 @@ import me.meeshy.sdk.model.NetworkCondition
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.ui.component.media.MeeshyMediaCache
+import me.meeshy.ui.component.media.rememberThumbHashPainter
 
 /**
  * La politique de téléchargement automatique des médias du fil (#14639) : le réseau du moment et
@@ -93,6 +94,8 @@ internal fun BubblePolicyImage(
     sizeBytes: Long?,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    thumbHash: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val fetches = bubbleFetchesFromNetwork(LocalBubbleMediaAutoDownload.current, sizeBytes)
     val context = LocalContext.current
@@ -108,7 +111,8 @@ internal fun BubblePolicyImage(
     AsyncImage(
         model = request,
         contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
+        contentScale = contentScale,
+        placeholder = rememberThumbHashPainter(thumbHash),
         error = fallback,
         onSuccess = { painted.key = it.result.memoryCacheKey },
         modifier = modifier,

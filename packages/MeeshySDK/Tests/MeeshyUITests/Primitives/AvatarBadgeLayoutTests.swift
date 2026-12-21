@@ -165,7 +165,7 @@ final class AvatarBadgeLayoutTests: XCTestCase {
         let tiny = AvatarBadgeLayout(footprint: 16)
 
         XCTAssertEqual(tiny.presenceDiameter(), 6, accuracy: Self.accuracy)
-        XCTAssertEqual(tiny.moodSide, 12, accuracy: Self.accuracy)
+        XCTAssertEqual(tiny.moodSide, CGFloat(AvatarAdornments.Law.moodMinSide), accuracy: Self.accuracy)
         XCTAssertEqual(tiny.rim, 1.5, accuracy: Self.accuracy)
     }
 

@@ -62,6 +62,15 @@ nonisolated enum LocationMapFan {
 struct LocationMapPinDress {
     let storyState: (String) -> StoryRingState
     let ring: (String) -> ServedProfileDecorItem?
+
+    /// L'habit d'une carte qui ne sait rien de plus (#24950) : le décor servi avec l'épingle, sinon celui que le cache
+    /// des personnes connaît. Toute carte habille ses amis comme la carte unifiée ; seul le contour de story attend
+    /// l'hôte qui le sert.
+    static func served(_ pins: [SharedLocationPin]) -> LocationMapPinDress {
+        let served = Dictionary(pins.map { ($0.id, $0.ring) }, uniquingKeysWith: { first, _ in first })
+        return LocationMapPinDress(storyState: { _ in .none },
+                                   ring: { id in KnownPeopleCache.shared.ring(for: id, served: served[id] ?? nil) })
+    }
 }
 
 /// LES ÉPINGLES AU-DESSUS DE LA CARTE (#18872) : chaque personne est son avatar (K36) posé là où la carte montre sa
@@ -102,6 +111,8 @@ struct LocationMapPinsLayer: View {
     /// La fin du dernier appui long (`.distantFuture` pendant qu'il dure) : le relâchement qui le termine n'ouvre pas la
     /// personne.
     @State private var heldAt: Date?
+    /// Ma batterie quand l'hôte ne la lit pas lui-même (#24950) : toute carte la pose sur mon avatar.
+    @StateObject private var deviceBattery = UnifiedMapSelfBatteryMonitor()
 
     var body: some View {
         if let viewport {
@@ -127,8 +138,17 @@ struct LocationMapPinsLayer: View {
                 }
             }
             .frame(width: CGFloat(viewport.width), height: CGFloat(viewport.height))
+            .onAppear { if meBattery == nil, me != nil { deviceBattery.start() } }
+            .onDisappear { deviceBattery.stop() }
         }
     }
+
+    /// L'habit de mes amis : celui de l'hôte, sinon le décor que la carte connaît.
+    private var worn: LocationMapPinDress { dress ?? .served(pins) }
+    /// Mon visage : celui de l'hôte, sinon le mien, avec mon décor équipé.
+    private var ownFace: UnifiedMapPersonFace? { meFace ?? UnifiedMapPersonFace.mine(AuthManager.shared.currentUser) }
+    private var ownId: String? { meId ?? AuthManager.shared.currentUser?.id }
+    private var ownBatteryReading: UnifiedMapSelfBattery? { meBattery ?? deviceBattery.battery }
 
     private func grouped(_ shown: [SharedLocationPin], viewport: LocationMapViewport) -> LocationMapGrouping.Result {
         guard onGroup != nil else { return LocationMapGrouping.Result(singles: shown.map(\.id), groups: []) }
@@ -150,7 +170,7 @@ struct LocationMapPinsLayer: View {
         let precision = Self.precision(of: pin, viewport: viewport)
         let lift = precision.radius == 0 ? (MeeshyMapPinRecipe.defaultDiameter + MeeshyMapPinRecipe.tipSide) / 2 : 0
         let freshness = Self.freshness(of: pin, isOffline: isOffline)
-        let stamp = Self.lastKnownStamp(of: pin, isOffline: isOffline)
+        let stamp = Self.ageStamp(of: pin, isOffline: isOffline)
         return ZStack {
             pinBody(pin, precision: precision, freshness: freshness, stamp: stamp)
                 .position(x: point.x, y: point.y - CGFloat(lift))
@@ -191,12 +211,16 @@ struct LocationMapPinsLayer: View {
     /// laisser à la pastille de cercle le coin bas gauche (#24115).
     private func pinLife(_ pin: SharedLocationPin, isStale: Bool) -> some View {
         let diameter = CGFloat(Self.diameter(pin.id == selectedId))
-        return LocationMapPinDressedFace(pin: pin, diameter: diameter, isStale: isStale, dress: dress)
+        return LocationMapPinDressedFace(pin: pin, diameter: diameter, isStale: isStale, dress: worn)
             .overlay { MeeshyMapPinPresenceDot(color: pin.presence?.dotColor, footprint: diameter) }
-            .overlay(alignment: Self.motionCorner(dressed: dress != nil)) {
+            .overlay(alignment: Self.motionCorner(dressed: true)) {
                 if let motion = LocationMotionGlyph.drawn(pin.shownMotion()) { LocationMotionBadge(motion: motion) }
             }
-            .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter, ring: dress?.ring(pin.id)))
+            .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter, ring: worn.ring(pin.id)))
+            .overlay(alignment: .top) {
+                LocationMapPinUnwellMark(userId: pin.id, circle: pin.circle)
+                    .offset(y: -LocationMapPinUnwellMark.lift)
+            }
             .offset(x: -2, y: -2)
             .allowsHitTesting(false)
     }
@@ -205,7 +229,7 @@ struct LocationMapPinsLayer: View {
     private var ownPin: some View {
         let label = LocationMapCopy.myPosition(meShare, name: focusedName)
         let hint = onSelectMe == nil ? nil : UnifiedMapSelfCopy.open
-        if let meFace, let meId {
+        if let meFace = ownFace, let meId = ownId {
             MeeshyMapPin(label: label, isLive: meShare != .notShared, isSelected: meIsSelected, hint: hint,
                          onPress: onSelectMe,
                          content: {
@@ -225,7 +249,7 @@ struct LocationMapPinsLayer: View {
     /// Le badge de l'épingle se pose à son coin bas droit : un cadre à la taille de l'avatar le ramène sur lui.
     @ViewBuilder
     private func ownBattery(diameter: CGFloat) -> some View {
-        if let meBattery {
+        if let meBattery = ownBatteryReading {
             let badges = AvatarBadgeLayout(footprint: diameter)
             Color.clear
                 .frame(width: diameter, height: diameter)
@@ -252,11 +276,13 @@ struct LocationMapPinsLayer: View {
         dressed ? .topTrailing : .bottomLeading
     }
 
-    /// Le nom et la précision, puis ce que fait la personne quand son mouvement est frais et dessiné (#19887).
-    static func label(of pin: SharedLocationPin, now: Date = Date()) -> String {
-        let base = LocationMapCopy.pinLabel(name: pin.name, precision: pin.precision)
-        guard let motion = LocationMotionGlyph.drawn(pin.shownMotion(now: now)) else { return base }
-        return "\(base), \(LocationMotionGlyph.label(for: motion))"
+    /// Le nom et la précision, puis ce que fait la personne quand son mouvement est frais et dessiné (#19887), puis
+    /// dans combien de temps elle arrive (#24806).
+    static func label(of pin: SharedLocationPin, now: Date = Date(), locale: Locale = .current) -> String {
+        let motion = LocationMotionGlyph.drawn(pin.shownMotion(now: now)).map(LocationMotionGlyph.label(for:))
+        let arrival = pin.shownArrival(now: now).map { LocationMapCopy.arrival($0, locale: locale) }
+        return ([LocationMapCopy.pinLabel(name: pin.name, precision: pin.precision)] + [motion, arrival].compactMap { $0 })
+            .joined(separator: ", ")
     }
 
     /// Le flou à l'échelle de la carte : sous 32 points, l'épingle porte une pointe au lieu d'un disque.
@@ -284,8 +310,17 @@ struct LocationMapPinsLayer: View {
         return ProfileWhereStamp.of(pin.updatedAt, now: now)?.text(now: now)
     }
 
-    /// Ce que le lecteur d'écran dit d'une épingle : son nom, et hors ligne sa dernière position connue et son âge.
+    /// L'âge que l'épingle porte sous elle (#25267) : dès que sa position n'est plus en direct — posée en ligne comme
+    /// dernière connue hors ligne. En direct, rien : l'onde le dit.
+    static func ageStamp(of pin: SharedLocationPin, isOffline: Bool, now: Date = Date()) -> String? {
+        guard freshness(of: pin, isOffline: isOffline, now: now) != .live else { return nil }
+        return ProfileWhereStamp.of(pin.updatedAt, now: now)?.text(now: now)
+    }
+
+    /// Ce que le lecteur d'écran dit d'une épingle : son nom, puis l'âge d'une position posée ; hors ligne, « dernière
+    /// position connue » et son âge.
     static func spoken(_ label: String, freshness: LocationMapPinFreshness, stamp: String?) -> String {
+        if freshness == .settled { return stamp.map { "\(label) · \($0)" } ?? label }
         guard freshness == .lastKnown else { return label }
         let lastKnown = "\(label), \(LocationMapCopy.lastKnownPosition)"
         return stamp.map { "\(lastKnown) · \($0)" } ?? lastKnown
@@ -379,6 +414,41 @@ private struct LocationMapPinDressedFace: View {
             }
         }
         .frame(width: diameter, height: diameter)
+    }
+}
+
+/// LE MALAISE SUR L'ÉPINGLE (#25267) : au-dessus de l'avatar, là où la personne est, le cœur d'alerte — rien sans
+/// état servi, rien sous un cercle qui ne l'ouvre pas, rien passé `expiresAt`. Muet : la fiche le dit en entier.
+struct LocationMapPinUnwellMark: View {
+    /// Il coiffe l'avatar sans le couvrir : la moitié de sa hauteur dépasse au-dessus du liseré.
+    static let lift: CGFloat = 10
+
+    let userId: String
+    let circle: RelationLevel?
+    @State private var state: UnwellState?
+
+    var body: some View {
+        Group {
+            if let state, let circle, circle >= RelationFeature.healthUnwell.minimumLevel {
+                TimelineView(.everyMinute) { context in
+                    if UnwellDisplay.visible(state, at: context.date) != nil {
+                        Image(systemName: "heart.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(MeeshySpacing.xxs)
+                            .background(Circle().fill(MeeshyColors.warning))
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: userId) {
+            state = nil
+            for await next in UnwellLiveState.stream(of: userId).values {
+                state = next
+            }
+        }
     }
 }
 

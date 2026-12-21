@@ -200,15 +200,4 @@ final class UnifiedMapZoneSheetModelTests: XCTestCase {
         XCTAssertEqual(Set(said).count, UnifiedMapPublicationMode.allCases.count)
         XCTAssertFalse(UnifiedMapPublicationCopy.modeButton.isEmpty)
     }
-
-    func test_styleButtonAccessibility_saysCurrentStyle() {
-        let said = UnifiedMapStyle.allCases.map { UnifiedMapPublicationCopy.style($0) }
-
-        XCTAssertEqual(Set(said).count, UnifiedMapStyle.allCases.count)
-        XCTAssertFalse(UnifiedMapPublicationCopy.styleButton.isEmpty)
-    }
-
-    func test_locateButtonAccessibility_refused_saysSo() {
-        XCTAssertNotEqual(UnifiedMapPublicationCopy.locate(isRefused: true), UnifiedMapPublicationCopy.locate(isRefused: false))
-    }
 }

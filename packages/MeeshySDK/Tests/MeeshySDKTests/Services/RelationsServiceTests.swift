@@ -89,7 +89,7 @@ final class RelationsServiceTests: XCTestCase {
 
         XCTAssertEqual(api.lastRequest?.endpoint, "/relations/locations")
         XCTAssertEqual(api.lastRequest?.method, "GET")
-        XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "include", value: "known")],
+        XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "include", value: "known,forgotten")],
                        "sans emprise, toute la carte ; la dernière position connue est toujours demandée (#23175)")
         XCTAssertEqual(served.map(\.userId), ["u1"])
         XCTAssertEqual(served.first?.precision, .city)
@@ -119,7 +119,7 @@ final class RelationsServiceTests: XCTestCase {
         _ = try await service.sharedLocations(within: bounds)
 
         XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "bbox", value: "2.0,48.0,3.0,49.0"),
-                                                     URLQueryItem(name: "include", value: "known")])
+                                                     URLQueryItem(name: "include", value: "known,forgotten")])
     }
 
     func test_sharedLocationsSnapshot_servesTheLastKnownPositions_andStaysCompatibleWithoutThem() async throws {

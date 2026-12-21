@@ -26,6 +26,9 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
     /// liste et le détail ; absent d'une ligne mise en cache par une version
     /// antérieure, jusqu'au prochain rafraîchissement.
     public var encryptionEnabledAt: Date? = nil
+    /// Salon d'une communauté ouverte (#24377, #24604) : la liste `@` y propose
+    /// l'annuaire. Servi par le détail seul ; `nil` = la portée reste les membres.
+    public var openCommunity: Bool? = nil
     public let createdAt: Date
     public var updatedAt: Date
 
@@ -428,7 +431,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         // Conversation-level
         case id, identifier, type, title, description, avatar, avatarThumbHash, banner, bannerThumbHash
-        case communityId, isActive, memberCount, memberCountCapped, lastMessageAt, encryptionMode, encryptionEnabledAt, createdAt, updatedAt
+        case communityId, isActive, memberCount, memberCountCapped, lastMessageAt, encryptionMode, encryptionEnabledAt, openCommunity, createdAt, updatedAt
         case lastMessagePreview, lastMessageTranslations, lastMessageOriginalLanguage
         case lastMessageAttachments, lastMessageAttachmentCount, lastMessageId
         case lastMessageSenderName, lastMessageSenderUserId, lastMessageIsBlurred, lastMessageIsViewOnce, lastMessageExpiresAt
@@ -499,7 +502,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         self.lastReactionTargetsReader = (try? c.decodeIfPresent(Bool.self, forKey: .lastReactionTargetsReader)) ?? false
         self.listRankAt = (try? c.decodeIfPresent(Date.self, forKey: .listRankAt)) ?? nil
         self.activeCall = (try? c.decodeIfPresent(ConversationActiveCall.self, forKey: .activeCall))
-        (self.viewerEngagement, self.viewerWriteRestriction, self.viewerCapabilities) = Self.decodeViewerFacets(c)
+        (self.viewerEngagement, self.viewerWriteRestriction, self.viewerCapabilities, self.openCommunity) = Self.decodeViewerFacets(c)
         self.recentMessages = try c.decodeIfPresent([RecentMessagePreview].self, forKey: .recentMessages) ?? []
         self.tags = try c.decodeIfPresent([MeeshyConversationTag].self, forKey: .tags) ?? []
         // Tolérance dans les DEUX sens, même patron que `callSummary` /
@@ -682,16 +685,18 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
 
 extension MeeshyConversation: CacheIdentifiable {}
 
-/// Ce que la passerelle sert pour le LECTEUR — série, restriction d'écriture, capacités
-/// (#8906, #9929, #14690) : chacun décodé en tolérant, une forme qui a bougé ne jette pas la ligne.
+/// Ce que la passerelle sert pour le LECTEUR — série, restriction d'écriture, capacités, et
+/// l'ouverture de la communauté du salon qui règle sa portée `@` (#8906, #9929, #14690, #24604) :
+/// chacun décodé en tolérant, une forme qui a bougé ne jette pas la ligne.
 extension MeeshyConversation {
     private static func decodeViewerFacets(
         _ c: KeyedDecodingContainer<CodingKeys>
-    ) -> (ConversationEngagementSnapshot?, ConversationWriteRestriction?, ConversationViewerCapabilities?) {
+    ) -> (ConversationEngagementSnapshot?, ConversationWriteRestriction?, ConversationViewerCapabilities?, Bool?) {
         (
             (try? c.decodeIfPresent(ConversationEngagementSnapshot.self, forKey: .viewerEngagement)) ?? nil,
             (try? c.decodeIfPresent(ConversationWriteRestriction.self, forKey: .viewerWriteRestriction)) ?? nil,
-            (try? c.decodeIfPresent(ConversationViewerCapabilities.self, forKey: .viewerCapabilities)) ?? nil
+            (try? c.decodeIfPresent(ConversationViewerCapabilities.self, forKey: .viewerCapabilities)) ?? nil,
+            (try? c.decodeIfPresent(Bool.self, forKey: .openCommunity)) ?? nil
         )
     }
 
@@ -699,5 +704,6 @@ extension MeeshyConversation {
         try c.encodeIfPresent(viewerEngagement, forKey: .viewerEngagement)
         try c.encodeIfPresent(viewerWriteRestriction, forKey: .viewerWriteRestriction)
         try c.encodeIfPresent(viewerCapabilities, forKey: .viewerCapabilities)
+        try c.encodeIfPresent(openCommunity, forKey: .openCommunity)
     }
 }

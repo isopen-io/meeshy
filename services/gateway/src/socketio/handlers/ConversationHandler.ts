@@ -403,12 +403,11 @@ export class ConversationHandler {
    * 1. **Il n'écrit RIEN.** Aucun curseur avancé, aucun gel. La question « son
    *    agrégat décrit-il ce que son écriture a figé ? » est donc *vide* ici, pas
    *    répondue par l'affirmative : il n'y a pas de périmètre à décrire.
-   * 2. **Il ne lit aucune préférence, et il a raison.** Le payload nomme le
-   *    REJOIGNANT, qui n'a rien acquitté : ce n'est pas *son* accusé, c'est
-   *    l'état du fil qu'on lui rejoue. Le gate de l'unité porte sur la
-   *    préférence de l'ACTEUR ; l'appliquer ici tairait un rattrapage qui ne
-   *    publie rien de lui. Le retrait des opt-out des AUTRES vit déjà une couche
-   *    plus bas, dans `getLatestMessageSummary`.
+   * 2. **Il ne lit pas la préférence de l'ACTEUR, et il a raison.** Le payload
+   *    nomme le REJOIGNANT, qui n'a rien acquitté : ce n'est pas *son* accusé,
+   *    c'est l'état du fil qu'on lui rejoue. Le retrait des opt-out des AUTRES
+   *    et la réciprocité du rejoignant (#25121 : qui tait une trace n'en reçoit
+   *    aucun compteur) vivent une couche plus bas, dans `getLatestMessageSummary`.
    * 3. **Son audience est UNE socket.** Il n'y a pas d'audience à lire, donc pas
    *    de `PARTICIPATION_VIVANTE` à épeler ; l'appartenance du rejoignant est
    *    prouvée par le contrôle du join, en amont.
@@ -431,7 +430,7 @@ export class ConversationHandler {
     registeredUserId: string | null
   ): Promise<void> {
     try {
-      const summary = await this.readStatusService.getLatestMessageSummary(conversationId);
+      const summary = await this.readStatusService.getLatestMessageSummary(conversationId, { viewerUserId: registeredUserId });
       if (summary.totalMembers === 0 && summary.deliveredCount === 0 && summary.readCount === 0) return;
 
       // Annoté contre le contrat, comme ses quatre frères émetteurs. Le littéral
