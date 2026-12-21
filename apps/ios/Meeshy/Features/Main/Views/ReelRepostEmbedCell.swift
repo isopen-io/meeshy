@@ -96,12 +96,13 @@ struct ReelRepostEmbedCell: View {
             }
 
             if let repost = post.repost {
-                Button {
+                CardBounceButton(action: {
                     onTap?()
-                } label: {
+                }) {
                     reelCard(repost)
                 }
-                .buttonStyle(ElasticPressButtonStyle())
+                .buttonStyle(.plain)
+                .modifier(ElasticPress())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Self.reelCardAccessibilityLabel(for: repost))
                 .accessibilityHint(String(localized: "feed.reel.repost.hint", defaultValue: "Appuyez deux fois pour ouvrir le réel", bundle: .main))

@@ -249,7 +249,7 @@ final class ThumbnailBounceTests: XCTestCase {
             ("Meeshy/Features/Main/Views/PostDetailView+Canvas.swift", ["OpensCard(onOpen: onOpen)"]),
             ("Meeshy/Features/Main/Views/PostDetailView+Media.swift",
              ["OpensCard { openMediaFullscreen(media) }",
-              "CardBounceAction.perform({ openMediaFullscreen(media) }, through: bounce)", ".modifier(ElasticPress())"]),
+              "DetailVideoMediaCell(", "CardBounceAction.perform(onExpand, through: bounce)", ".modifier(ElasticPress())"]),
             ("Meeshy/Features/Main/Views/PostSceneMosaic.swift",
              ["OpensCard(isEnabled: onTapScene != nil) { onTapScene?(tuile.sceneIndex) }"]),
             ("Meeshy/Features/Main/Views/CommentMediaView.swift",
@@ -312,7 +312,8 @@ final class ThumbnailBounceTests: XCTestCase {
         let folders = ["Main/Views/Bubble", "Main/Components/MediaHub", "Focal/Row", "River/View", "Kernel"]
             .map { features.appendingPathComponent($0) }
         let families = ["ConversationMedia", "RecentMedia", "ComposerRecents",
-                        "Feed", "PostDetail", "PostScene", "Reel", "Comment"]
+                        "FeedPost", "FeedRepost", "FeedScene", "FeedComments", "FeedView", "PostDetail", "PostScene",
+                        "Reel", "Comment"]
         let storyFamilies = ["StoryTray", "MyStor", "StoryRepost"]
         let inFolders = folders.flatMap(swiftFiles(in:))
         let byFamily = ["Views", "Components"].flatMap { swiftFiles(in: main.appendingPathComponent($0)) }
