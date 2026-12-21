@@ -4,7 +4,7 @@ import { act } from 'react';
 import type { OnboardingSuggestion } from '@meeshy/shared/types/onboarding';
 import type { FriendActionOutcome } from '@/lib/api/friend-actions';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
+import { loadOnboardingCatalog, translateOnboarding } from '@/lib/i18n-onboarding-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -27,6 +27,7 @@ afterAll(async () => {
 afterEach(() => unmountAll());
 
 const host = { lang: 'fr' as const, online: true, points: 0 };
+const text = (key: 'onboarding.offline') => translateOnboarding('fr', key);
 
 const aicha: OnboardingSuggestion = { id: 'u-aicha', displayName: 'Aïcha', username: 'aicha', avatarUrl: null, languages: ['fr'] };
 
@@ -166,6 +167,12 @@ describe('premiers pas, le salut hors ligne ne le dit qu’une fois', () => {
     expect(root.querySelector('.onb-note')).toBeNull();
     expect(root.querySelector('.onb-error')).toBeNull();
     expect(root.querySelector<HTMLButtonElement>('[data-onb-action="global.send"]')?.disabled).toBe(false);
+  });
+
+  test('le réseau tombe sans que l’appareil le sache : le geste ne reste pas muet', async () => {
+    const root = await mount(card(true, async () => 'offline'));
+    await click(root.querySelector<HTMLElement>('[data-onb-action="global.send"]'));
+    expect(root.querySelector('.onb-error[role="alert"]')?.textContent).toBe(text('onboarding.offline'));
   });
 
   test('un vrai échec se dit dans l’alerte', async () => {

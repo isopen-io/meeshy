@@ -1,6 +1,6 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import type { OnboardingSuggestion, StoryDefaultVisibility } from '@meeshy/shared/types/onboarding';
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { GlyphSvg } from '@/components/glyph';
@@ -268,7 +268,7 @@ export function EmailCard({ host, resend, onLater }: { readonly host: CardHost; 
 
 export type GreetingSend = GreetingOutcome;
 
-type GlobalPhase = 'draft' | 'sending' | 'sent' | 'failed';
+type GlobalPhase = 'draft' | 'sending' | 'sent' | 'failed' | 'offline';
 
 export function GlobalCard({
   host,
@@ -307,6 +307,16 @@ export function GlobalCard({
   const [sentText, setSentText] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
+  const sawOffline = useRef(false);
+  useEffect(() => {
+    if (!host.online) {
+      sawOffline.current = true;
+      return;
+    }
+    if (!sawOffline.current) return;
+    sawOffline.current = false;
+    setPhase((current) => (current === 'offline' ? 'draft' : current));
+  }, [host.online]);
 
   const shuffle = () => {
     const next = (index + 1 + pick(Math.max(1, templates.length - 1))) % templates.length;
@@ -333,7 +343,7 @@ export function GlobalCard({
       onReward();
       return;
     }
-    setPhase(outcome === 'offline' ? 'draft' : 'failed');
+    setPhase(outcome === 'offline' ? 'offline' : 'failed');
   };
 
   /* `alreadySent` peut ARRIVER pendant que la carte est montée (la relecture
@@ -407,9 +417,9 @@ export function GlobalCard({
             <span className="onb-reward-hint">{translateOnboarding(lang, 'onboarding.global.reward', { points: String(reward) })}</span>
           </div>
           {!host.online ? <p className="onb-note">{translateOnboarding(lang, 'onboarding.offline')}</p> : null}
-          {phase === 'failed' ? (
+          {phase === 'failed' || (phase === 'offline' && host.online) ? (
             <p role="alert" className="onb-error" {...layerMotion(false, NOTE_SHIFT)}>
-              {translateOnboarding(lang, 'onboarding.global.failed')}
+              {translateOnboarding(lang, phase === 'offline' ? 'onboarding.offline' : 'onboarding.global.failed')}
             </p>
           ) : null}
         </div>
