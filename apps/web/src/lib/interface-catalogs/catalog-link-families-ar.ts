@@ -88,7 +88,6 @@ const ar = {
   'linkFamilies.tracking.create.preview': 'رابطك: {url}',
   'linkFamilies.tracking.create.button': 'إنشاء الرابط',
   'linkFamilies.affiliate.title': 'الإحالة',
-  'linkFamilies.affiliate.stats.links': 'الروابط',
   'linkFamilies.affiliate.stats.signups': 'المسجّلون',
   'linkFamilies.affiliate.stats.pending': 'قيد الانتظار',
   'linkFamilies.affiliate.section.referrals': 'المُحالون من طرفي',

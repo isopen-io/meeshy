@@ -18,7 +18,15 @@ type FrenchInviteCatalog = typeof FrenchInvite;
 
 export type InviteCatalogKey = keyof FrenchInviteCatalog;
 
-export type InviteCatalog = Readonly<Record<InviteCatalogKey, string>>;
+type PluralBaseOf<K> = K extends `${infer Base}.other` ? Base : never;
+
+/** Les bases dont le français porte la forme `.other` : celles qui s'accordent en nombre. */
+export type InvitePluralBase = PluralBaseOf<InviteCatalogKey>;
+
+/** Les formes que seules certaines langues portent (catégories CLDR autres que `one` et `other`). */
+type InvitePluralForm = `${InvitePluralBase}.${'zero' | 'two' | 'few' | 'many'}`;
+
+export type InviteCatalog = Readonly<Record<InviteCatalogKey, string>> & Readonly<Partial<Record<InvitePluralForm, string>>>;
 
 type Placeholders<S extends string> = S extends `${string}{${infer Name}}${infer Rest}`
   ? Name | Placeholders<Rest>
@@ -83,4 +91,29 @@ export function translateInvite(
   const text = catalog[key];
   if (params === undefined) return text;
   return text.replace(PLACEHOLDER, (whole, name: string) => params[name] ?? whole);
+}
+
+const pluralRules = new Map<InterfaceLanguage, Intl.PluralRules>();
+
+const pluralCategory = (language: InterfaceLanguage, count: number): Intl.LDMLPluralRule => {
+  const known = pluralRules.get(language);
+  if (known !== undefined) return known.select(count);
+  const created = new Intl.PluralRules(language);
+  pluralRules.set(language, created);
+  return created.select(count);
+};
+
+/**
+ * Une phrase qui s'accorde au nombre : la forme de la catégorie CLDR du nombre
+ * dans la langue (`Intl.PluralRules`), sinon `.other`. `{count}` reçoit le
+ * nombre formaté dans la langue.
+ */
+export function translateInvitePlural(language: InterfaceLanguage, base: InvitePluralBase, count: number): string {
+  const catalog = loaded.get(language);
+  if (catalog === undefined) {
+    throw new Error(`Catalogue des invitations « ${language} » lu avant d'être chargé (loadInviteCatalog).`);
+  }
+  const forms = catalog as Readonly<Record<string, string | undefined>>;
+  const text = forms[`${base}.${pluralCategory(language, count)}`] ?? catalog[`${base}.other`];
+  return text.replace(PLACEHOLDER, (whole, name: string) => (name === 'count' ? new Intl.NumberFormat(language).format(count) : whole));
 }

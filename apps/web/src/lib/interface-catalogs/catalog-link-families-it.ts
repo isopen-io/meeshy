@@ -88,7 +88,6 @@ const it = {
   'linkFamilies.tracking.create.preview': 'Il tuo link: {url}',
   'linkFamilies.tracking.create.button': 'Crea il link',
   'linkFamilies.affiliate.title': 'Inviti amici',
-  'linkFamilies.affiliate.stats.links': 'Link',
   'linkFamilies.affiliate.stats.signups': 'Iscritti',
   'linkFamilies.affiliate.stats.pending': 'In attesa',
   'linkFamilies.affiliate.section.referrals': 'I miei invitati',

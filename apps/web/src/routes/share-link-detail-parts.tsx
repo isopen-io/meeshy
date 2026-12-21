@@ -14,7 +14,7 @@ import { SECTION_BRAND_INK, SECTION_CARD_STYLE } from '@/components/grouped-sect
 import type { RecentArrival, ShareLinkStats } from '@/lib/api/link-stats';
 import type { MyShareLink, ShareLinkInactiveReason, ShareLinkPolicy } from '@/lib/api/links';
 import { translate } from '@/lib/i18n-catalog';
-import { translateInvite, type InviteCatalogKey } from '@/lib/i18n-invite-catalog';
+import { translateInvite, translateInvitePlural, type InviteCatalogKey } from '@/lib/i18n-invite-catalog';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayUrlOf, flagOf, languageSharesOf } from '@/lib/links/invitation-view';
@@ -140,7 +140,7 @@ export function InviteLinkCard({
   readonly onEdit: () => void;
 }) {
   const title = displayNameOf(link);
-  const group = link.conversationTitle ?? title;
+  const group = link.conversationTitle === null || link.conversationTitle === '' ? null : link.conversationTitle;
   return (
     <div className="grid gap-3.5">
       <section
@@ -168,7 +168,7 @@ export function InviteLinkCard({
             <span data-share-link-conversation dir="auto" className="line-clamp-2 break-words text-thread font-extrabold">
               {title}
             </span>
-            <LeadsTo language={language} group={group} conversationId={conversationIdOf(link)} />
+            {group === null ? null : <LeadsTo language={language} group={group} conversationId={conversationIdOf(link)} />}
             <span className="text-caption" style={{ opacity: 0.92 }}>
               {translateInvite(language, 'linkDetail.card.created', { date: dateOf(language, link.createdAt) })}
             </span>
@@ -259,7 +259,7 @@ function ExpiryBadge({ language, expiry }: { readonly language: InterfaceLanguag
         ? translateInvite(language, 'linkDetail.expiry.today')
         : expiry.days === 1
           ? translateInvite(language, 'linkDetail.expiry.tomorrow')
-          : translateInvite(language, 'linkDetail.expiry.days', { count: new Intl.NumberFormat(language).format(expiry.days) });
+          : translateInvitePlural(language, 'linkDetail.expiry.days', expiry.days);
   return (
     <span data-share-link-expiry={expiry.kind} className="shrink-0">
       <MeeshyBadge
