@@ -9,6 +9,7 @@ import {
   showsTyping,
   SYNC_PILL_DEFAULTS,
   typingDestinationOf,
+  typingPillTarget,
   visibleAnnouncements,
 } from './sync-pill-filter';
 
@@ -37,7 +38,7 @@ describe('les familles de la pastille (#25339, miroir de SyncPillCategory iOS)',
   });
 
   test('l’acte du Jeu est sa propre famille', () => {
-    expect(announcementCategory(annonce({ key: 'game.actAdvance', icon: { kind: 'game' } }))).toBe('game');
+    expect(announcementCategory(annonce({ key: 'game.actAdvance', icon: { kind: 'game', difficulty: 'easy' } }))).toBe('game');
   });
 });
 
@@ -102,7 +103,7 @@ describe('les réglages par défaut', () => {
 
 describe('le tri des annonces', () => {
   const batterie = annonce({ key: 'battery', icon: { kind: 'battery', level: 10, charging: false } });
-  const acte = annonce({ key: 'game.actAdvance', icon: { kind: 'game' } });
+  const acte = annonce({ key: 'game.actAdvance', icon: { kind: 'game', difficulty: 'easy' } });
   const chute = annonce({ key: 'fall', icon: { kind: 'fall', responded: false } });
 
   test('une alerte passe devant tout, l’ordre d’arrivée tient pour le reste', () => {
@@ -112,5 +113,34 @@ describe('le tri des annonces', () => {
   test('une famille coupée se tait, une alerte jamais', () => {
     const prefs = { ...SYNC_PILL_DEFAULTS, showsCloseOnes: false, showsGame: false };
     expect(visibleAnnouncements([batterie, acte, chute], prefs).map((a) => a.key)).toEqual(['fall']);
+  });
+});
+
+describe('la frappe que la pastille annonce', () => {
+  const types: Readonly<Record<string, 'direct' | 'group' | 'public'>> = { a: 'direct', b: 'group', c: 'public' };
+  const typeOf = (id: string) => types[id];
+
+  test('dans l’Inbox, par défaut ; jamais la conversation déjà ouverte', () => {
+    expect(typingPillTarget({ typists: { a: ['Ana'], b: ['Bo'] }, openConversationId: null, preferences: SYNC_PILL_DEFAULTS, typeOf })).toEqual({
+      conversationId: 'a',
+      names: ['Ana'],
+    });
+    expect(typingPillTarget({ typists: { a: ['Ana'] }, openConversationId: 'a', preferences: SYNC_PILL_DEFAULTS, typeOf })).toBeNull();
+  });
+
+  test('un groupe et une communauté se taisent par défaut, et parlent sur option', () => {
+    const typists = { b: ['Bo'], c: ['Cy'] };
+    expect(typingPillTarget({ typists, openConversationId: null, preferences: SYNC_PILL_DEFAULTS, typeOf })).toBeNull();
+    expect(
+      typingPillTarget({ typists, openConversationId: null, preferences: { ...SYNC_PILL_DEFAULTS, typingInCommunities: true }, typeOf }),
+    ).toEqual({ conversationId: 'c', names: ['Cy'] });
+  });
+
+  test('une conversation inconnue de la liste se tait tant que les groupes sont coupés', () => {
+    expect(typingPillTarget({ typists: { z: ['Zo'] }, openConversationId: null, preferences: SYNC_PILL_DEFAULTS, typeOf })).toBeNull();
+  });
+
+  test('une conversation sans personne qui écrit ne compte pas', () => {
+    expect(typingPillTarget({ typists: { a: [] }, openConversationId: null, preferences: SYNC_PILL_DEFAULTS, typeOf })).toBeNull();
   });
 });

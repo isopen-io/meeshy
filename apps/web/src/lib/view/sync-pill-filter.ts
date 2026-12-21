@@ -117,3 +117,25 @@ export function visibleAnnouncements(queue: readonly PillAnnouncement[], prefere
   const leads = (announcement: PillAnnouncement): boolean => announcementCategory(announcement) === 'safety';
   return [...kept.filter(leads), ...kept.filter((announcement) => !leads(announcement))];
 }
+
+export type TypingPillTarget = { readonly conversationId: string; readonly names: readonly string[] };
+
+/**
+ * La frappe que la pastille annonce : la première conversation (ordre stable des identifiants, comme
+ * `ConnectionBanner.typingEntries` iOS) où quelqu'un écrit, hors de celle qui est ouverte — son fil le dit déjà —, et
+ * dont la destination est choisie par l'utilisateur. `typists` : conversation → noms, le lecteur déjà retiré
+ * (`typistNamesOf`).
+ */
+export function typingPillTarget(input: {
+  readonly typists: Readonly<Record<string, readonly string[]>>;
+  readonly openConversationId: string | null;
+  readonly preferences: SyncPillPreferences;
+  readonly typeOf: (conversationId: string) => Conversation['type'] | undefined;
+}): TypingPillTarget | null {
+  const found = Object.keys(input.typists)
+    .sort()
+    .find((id) => id !== input.openConversationId
+      && (input.typists[id]?.length ?? 0) > 0
+      && showsTyping(input.preferences, typingDestinationOf(input.typeOf(id))));
+  return found === undefined ? null : { conversationId: found, names: input.typists[found] ?? [] };
+}
