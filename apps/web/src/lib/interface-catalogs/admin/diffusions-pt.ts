@@ -2,7 +2,6 @@ import type { AdminCatalogFragment } from './fragment';
 import type fr from './diffusions-fr';
 
 const f = {
-  'admin.broadcast.list.subtitle': 'A todas as contas ou a algumas delas.',
   'admin.broadcast.list.caption': 'Lista de difusões',
   'admin.broadcast.list.search': 'Buscar por nome ou assunto',
   'admin.broadcast.list.count': '{count} difusões',
@@ -71,7 +70,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Carregando a difusão',
   'admin.broadcast.fiche.notFound': 'Esta difusão não existe mais',
-  'admin.broadcast.fiche.back': 'Voltar às difusões',
   'admin.broadcast.fiche.created': 'Criada {when}',
   'admin.broadcast.fiche.createdBy': 'Criada {when} por {author}',
   'admin.broadcast.stat.recipients': 'Destinatários',

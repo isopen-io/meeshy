@@ -324,6 +324,21 @@ describe('l’en-tête « ‹ Comptes » et son action', () => {
     expect(entete?.querySelector('[data-admin-back-label]')?.textContent).toBe('Tableau de bord');
   });
 
+  test('sur téléphone, « ‹ Tableau de bord » est UN seul lien, nommé par sa destination, séparé du ☰ (#25402)', async () => {
+    appQueryClient.setQueryData(ADMIN_PERMISSIONS_QUERY_KEY, { role: 'ADMIN', permissions: MATRICE });
+    const hote = await mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <AdminScreenFrame language="fr" title="Comptes" back="admin" heading="content" backLabel="Tableau de bord">
+          <h1>Comptes</h1>
+        </AdminScreenFrame>
+      </QueryClientProvider>,
+    );
+    const retour = hote.querySelector('[data-admin-header] [data-admin-back]');
+    expect(retour?.querySelector('[data-admin-back-label]')?.textContent).toBe('Tableau de bord');
+    expect(retour?.getAttribute('aria-label')).toBe('Retour à Tableau de bord');
+    expect(hote.querySelector('[data-admin-header]')?.className).toMatch(/\bgap-2\b/);
+  });
+
   test('titre dans le contenu, avec une action : dès `md`, le retour s’efface et l’action reste', async () => {
     appQueryClient.setQueryData(ADMIN_PERMISSIONS_QUERY_KEY, { role: 'ADMIN', permissions: MATRICE });
     const hote = await mounter.mount(

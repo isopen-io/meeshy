@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { act } from 'react';
 
 import { periodStart } from '@/lib/admin/period';
-import type { HttpRequest } from '@/lib/api/http';
+import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
@@ -383,6 +383,44 @@ describe('AdminUsersPanel — les gestes sur la ligne (#11410)', () => {
     await mounter.click(actionOf(host, CLEO, 'unlock'));
     await mounter.settle();
     expect(seen.map((request) => [pathOf(request), request.body])).toEqual([[`/api/v1/admin/users/${CLEO}/security`, { unlock: true }]]);
+  });
+
+  test('le geste touché reste à l’écran, occupé, pendant l’appel ; au succès le focus revient au nom de la ligne (#25402)', async () => {
+    let release: (value: ApiResult<unknown>) => void = () => undefined;
+    const held: RoutedReply = (request) =>
+      request.method === 'PATCH'
+        ? new Promise<ApiResult<unknown>>((resolve) => {
+            release = resolve;
+          })
+        : undefined;
+    const { host } = await open({ replies: [held, usersReply()] });
+    const only = actionOf(host, CLEO, 'unlock');
+    only?.focus();
+    await mounter.click(only);
+    expect(textOf(rowOf(host, CLEO))).not.toContain('Verrouillé');
+    const during = actionOf(host, CLEO, 'unlock');
+    expect(during).not.toBeNull();
+    expect(during?.getAttribute('aria-busy')).toBe('true');
+    await act(async () => release({ ok: true, data: served({ id: CLEO, username: 'cleo', email: 'cleo@example.test' }) }));
+    await mounter.settle();
+    expect(document.activeElement?.tagName).toBe('A');
+    expect(rowOf(host, CLEO)?.contains(document.activeElement)).toBe(true);
+  });
+
+  test('le seul geste d’une ligne ne fait pas tomber sa cellule en vol (#25402)', async () => {
+    let release: (value: ApiResult<unknown>) => void = () => undefined;
+    const held: RoutedReply = (request) =>
+      request.method === 'PATCH'
+        ? new Promise<ApiResult<unknown>>((resolve) => {
+            release = resolve;
+          })
+        : undefined;
+    const { host } = await open({ replies: [held, usersReply()] });
+    await mounter.click(actionOf(host, BOB, 'activate'));
+    expect(textOf(rowOf(host, BOB))).not.toContain('Désactivé');
+    expect(actionOf(host, BOB, 'activate')?.getAttribute('aria-busy')).toBe('true');
+    await act(async () => release({ ok: true, data: served({ id: BOB }) }));
+    await mounter.settle();
   });
 
   test('l’ADMIN envoie le motif proposé ; activer écrit { isActive: true }', async () => {

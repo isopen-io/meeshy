@@ -619,6 +619,7 @@ export type AdminFormSecondary = {
   readonly label: string;
   readonly tone?: AdminButtonTone;
   readonly disabled?: boolean;
+  readonly busy?: boolean;
   readonly onClick: () => void;
   readonly data?: AdminData;
 };
@@ -662,7 +663,8 @@ export function AdminFormActions({
           key={action.id}
           size="lg"
           tone={action.tone ?? 'secondary'}
-          disabled={writeBlocked || action.disabled === true}
+          busy={action.busy === true}
+          disabled={(writeBlocked && action.busy !== true) || action.disabled === true}
           onClick={action.onClick}
           {...(action.data === undefined ? {} : { data: action.data })}
         >

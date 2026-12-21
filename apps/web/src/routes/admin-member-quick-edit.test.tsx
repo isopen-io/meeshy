@@ -267,12 +267,16 @@ describe('les gestes du compte, dans la carte', () => {
     expect(host.querySelector('[data-admin-quick-reset]')).toBeNull();
   });
 
-  test('régénérer le mot de passe et bannir ouvrent leurs feuilles — de GROS boutons', async () => {
+  test('régénérer le mot de passe est un GROS bouton de la rangée ; bannir vit derrière ⋯ au ton du danger (#25402)', async () => {
     const { host, opened } = await open(member());
     const password = host.querySelector<HTMLButtonElement>('[data-admin-quick-password]');
     expect(password?.style.minHeight).toBe('52px');
     await mounter.click(password);
-    await mounter.click(host.querySelector<HTMLButtonElement>('[data-admin-quick-ban]'));
+    expect(host.querySelector('[data-admin-quick-ban]')).toBeNull();
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-admin-quick-gestures] [data-admin-overflow="member"]'));
+    const ban = document.querySelector<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-quick-ban]');
+    expect(ban?.style.color).toBe('var(--color-danger)');
+    await mounter.click(ban);
     expect(opened).toEqual({ password: 1, ban: 1 });
   });
 

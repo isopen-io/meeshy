@@ -54,7 +54,6 @@ const f = {
   'admin.moderation.fiche.loading': 'Chargement du signalement',
   'admin.moderation.fiche.received': 'Signalé par {reporter} · {when}',
   'admin.moderation.fiche.notFound': 'Ce signalement n’existe plus',
-  'admin.moderation.fiche.back': 'Retour aux signalements',
 
   'admin.moderation.stat.received': 'Reçu',
   'admin.moderation.stat.openFor': 'Ouvert depuis',

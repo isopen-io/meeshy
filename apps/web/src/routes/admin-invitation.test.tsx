@@ -104,23 +104,33 @@ describe('la fiche — deux membres nommés, métadonnées interprétées', () =
     expect(host.querySelector('[data-admin-person="sender"]')?.textContent).toContain('@awa');
     expect(host.querySelector('[data-admin-person="receiver"]')?.textContent).toContain('Jean Dupont');
     expect(host.querySelector('[data-admin-person="receiver"]')?.textContent).toContain('@jean');
-    expect(host.querySelector('[data-admin-meta="status"]')?.textContent).toContain('Le destinataire n’a pas encore répondu.');
+    expect(identity).toContain('Le destinataire n’a pas encore répondu.');
+    expect(host.querySelector('[data-admin-meta="status"]')).toBeNull();
     expect(host.querySelector('[data-admin-meta="sent"] time')?.getAttribute('title')).toContain('2026');
     expectNoRawIdentifiers(host);
+  });
+
+  test('chaque fait se dit une fois : la date d’envoi au sous-titre et dans la méta, la mise à jour dans la méta seule (#25402)', async () => {
+    const host = await open(fakeServer());
+
+    const updated = host.querySelector('[data-admin-meta="updated"] time')?.textContent ?? '';
+    expect(updated).not.toBe('');
+    expect(host.querySelector('[data-admin-identity]')?.textContent).not.toContain(updated);
+    expect(host.querySelectorAll('[data-admin-meta="sent"]')).toHaveLength(1);
   });
 
   test('le message joint est lu dans la fiche — et seulement là', async () => {
     const host = await open(fakeServer());
 
     expect(host.querySelector('[data-admin-fiche-section="message"]')?.textContent).toContain('Salut, on s’est croisés hier');
-    expect(host.querySelector('[data-admin-stat="message"]')?.textContent).toContain('Avec un message');
+    expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
   });
 
   test('sans message, la fiche le dit', async () => {
     const host = await open(fakeServer({ invitation: servedInvitationFiche({ message: undefined }) }));
 
     expect(host.querySelector('[data-admin-fiche-section="message"]')?.textContent).toContain('Aucun message n’accompagne cette demande.');
-    expect(host.querySelector('[data-admin-stat="message"]')?.textContent).toContain('Sans message');
+    expect(host.querySelector('[data-admin-stat-strip]')).toBeNull();
   });
 
   test('l’adresse e-mail servie par la route n’apparaît nulle part dans l’écran', async () => {
@@ -165,7 +175,7 @@ describe('la fiche — deux membres nommés, métadonnées interprétées', () =
     const host = await open(fakeServer({ invitation: servedInvitationFiche({ status: 'accepted' }) }));
 
     expect(statusBadge(host)).toBe('Acceptée');
-    expect(host.querySelector('[data-admin-meta="status"]')?.textContent).toContain('Les deux membres sont amis.');
+    expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Les deux membres sont amis.');
   });
 });
 
@@ -174,6 +184,7 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => new Promise<never>(() => undefined) as unknown as ApiResult<unknown> }));
 
     expect(host.querySelector('[data-admin-invitation-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Demande de contact');
   });
 
   test('404 : « cette demande n’existe plus », avec le retour à la liste — pas une panne', async () => {
@@ -269,7 +280,7 @@ describe('annuler la demande', () => {
     expect(host.querySelector('[data-admin-announcement]')?.textContent).toBe('Demande annulée');
     expect(reads(fake).length).toBeGreaterThan(readsBefore);
     expect(statusBadge(host)).toBe('Refusée');
-    expect(host.querySelector('[data-admin-meta="status"]')?.textContent).toContain('annulée par un administrateur');
+    expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('annulée par un administrateur');
     expect(overflowTrigger(host)).toBeNull();
     expect(host.querySelector('[data-admin-confirm]')).toBeNull();
   });

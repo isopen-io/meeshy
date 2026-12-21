@@ -7,7 +7,6 @@
  * comptes », sauf les deux libellés du bouton d’envoi (singulier, pluriel).
  */
 const f = {
-  'admin.broadcast.list.subtitle': 'À tous les comptes ou à une partie d’entre eux.',
   'admin.broadcast.list.caption': 'Liste des diffusions',
   'admin.broadcast.list.search': 'Rechercher par nom ou objet',
   'admin.broadcast.list.count': '{count} diffusions',
@@ -76,7 +75,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Chargement de la diffusion',
   'admin.broadcast.fiche.notFound': 'Cette diffusion n’existe plus',
-  'admin.broadcast.fiche.back': 'Retour aux diffusions',
   'admin.broadcast.fiche.created': 'Créée {when}',
   'admin.broadcast.fiche.createdBy': 'Créée {when} par {author}',
   'admin.broadcast.stat.recipients': 'Destinataires',

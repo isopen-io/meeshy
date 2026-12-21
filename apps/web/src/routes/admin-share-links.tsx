@@ -104,7 +104,6 @@ export function AdminShareLinksPanel({ language, deps = apiDeps, now = defaultNo
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.shareLinks')}
-        subtitle={translateAdmin(language, 'admin.shareLink.subtitle')}
         place={{ section: 'shareLinks' }}
       />
       <AdminOfflineNotice language={language} />

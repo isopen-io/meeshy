@@ -11,6 +11,7 @@
  */
 const f = {
   'admin.conversation.subtitle': 'Le contenu des messages ne se lit que sous motif écrit, depuis la fiche.',
+  'admin.conversation.list.readQuestion': 'Peut-on lire les messages ?',
   'admin.conversation.search': 'Rechercher par titre ou identifiant',
   'admin.conversation.list.caption': 'Liste des conversations',
   'admin.conversation.list.empty': 'Aucune conversation',
