@@ -991,3 +991,28 @@
   background-color: color-mix(in srgb, var(--color-ios-brand) 16%, transparent);
   transition: background-color 400ms ease;
 }
+
+/* LE CURSEUR DU FLASH (#25401) — sa plaque paraît depuis le bouton flash, par
+   l'opacite et la transformation seules ; aucune geometrie ne s'anime. */
+.studio-flash-plate {
+  transform-origin: left center;
+  transition:
+    opacity var(--motion-rise-duration) var(--motion-rise),
+    transform var(--motion-rise-duration) var(--motion-rise);
+}
+
+[dir='rtl'] .studio-flash-plate {
+  transform-origin: right center;
+}
+
+.studio-flash-plate[data-story-camera-flash-plate='closed'] {
+  opacity: 0;
+  transform: scaleX(0.9);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-flash-plate {
+    transition: none;
+  }
+}

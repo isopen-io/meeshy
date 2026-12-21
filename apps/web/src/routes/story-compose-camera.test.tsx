@@ -658,3 +658,33 @@ describe('StudioCamera — le viseur se tait quand il n’a plus rien à apprend
     expect(host.querySelector('[data-story-camera-segments]')?.getAttribute('data-glass-tone')).toBe('deep');
   });
 });
+
+describe('StudioCamera — le flash répond au doigt, son curseur paraît sans changer de taille (#25401)', () => {
+  test('le bouton flash est un bouton du kit, qui s’enfonce et rebondit quand il s’allume', async () => {
+    const { engine } = fakeEngine();
+    const host = await mounter.mount(camera({ engine, flash: false }));
+    await settle();
+    const button = () => host.querySelector<HTMLElement>('[data-story-camera-flash]');
+    const disc = button()?.classList.contains('kit-btn') ? button() : button()?.querySelector('.kit-btn');
+    expect(disc).not.toBeNull();
+    expect(button()?.classList.contains('btn-press')).toBe(true);
+    expect(button()?.classList.contains('studio-rebound')).toBe(false);
+    await mounter.rerender(host, camera({ engine, flash: true }));
+    await settle();
+    expect(button()?.getAttribute('aria-pressed')).toBe('true');
+    expect(button()?.classList.contains('studio-rebound')).toBe(true);
+  });
+
+  test('le curseur vit dans sa propre plaque de verre, de largeur fixe : seules l’opacité et la transformation changent', async () => {
+    const { engine } = fakeEngine();
+    const closed = await mounter.mount(camera({ engine, flash: false }));
+    await settle();
+    const plate = closed.querySelector<HTMLElement>('[data-story-camera-flash-plate]');
+    expect(plate?.getAttribute('data-glass-tone')).toBe('deep');
+    const input = closed.querySelector<HTMLInputElement>('[data-story-camera-flash-intensity]');
+    expect(input?.style.width).toBe('');
+    expect(input?.style.marginInlineEnd).toBe('');
+    expect(plate?.classList.contains('studio-flash-plate')).toBe(true);
+    expect(closed.querySelector('[data-story-camera-flash-capsule]')?.classList.contains('glass')).toBe(false);
+  });
+});

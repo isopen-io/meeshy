@@ -38,7 +38,6 @@ export const KNOWN_GEOMETRY_ANIMATIONS = {
   'components/admin/form.tsx': ['all'],
   'components/feed-carousel-chrome.tsx': ['width'],
   'routes/admin-shell.tsx': ['width'],
-  'routes/story-compose-camera-flash.tsx': ['margin', 'width'],
   'styles/thread-protection.css': ['grid-template-rows', 'grid-template-rows', 'grid-template-rows'],
 };
 
