@@ -291,10 +291,12 @@ class CallViewModelTest {
         vm.start(outgoingVideo)
 
         vm.onSignal(CallEvent.ParticipantJoined())
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        assertThat(vm.state.value.isPeerRinging).isTrue()
 
         vm.onSignal(CallEvent.RemoteAnswer)
         assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.isPeerRinging).isFalse()
 
         vm.onSignal(CallEvent.MediaConnected)
         assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
@@ -982,7 +984,7 @@ class CallViewModelTest {
         val vm = vm()
         vm.start(outgoingVideo)
         vm.onSignal(CallEvent.ParticipantJoined("u1"))
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
         vm.onSignal(CallEvent.RemoteAnswer)
 
         connectingWatchdogFlow.emit(Unit)
@@ -1075,9 +1077,7 @@ class CallViewModelTest {
     fun `exhausting every attempt ends the call as connectionLost on the wire too`() = runTest {
         val vm = reconnecting()
 
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
+        repeat(8) { reconnectBudgetFlow.emit(Unit) }
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
         assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.ConnectionLost)
@@ -1089,12 +1089,10 @@ class CallViewModelTest {
     fun `the terminal escalation reports connectionLost analytics`() = runTest {
         reconnecting()
 
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
-        reconnectBudgetFlow.emit(Unit)
+        repeat(8) { reconnectBudgetFlow.emit(Unit) }
 
         assertThat(analyticsFields()["endReason"]).isEqualTo("connectionLost")
-        assertThat(analyticsFields()["reconnectionCount"]).isEqualTo(3)
+        assertThat(analyticsFields()["reconnectionCount"]).isEqualTo(8)
     }
 
     @Test

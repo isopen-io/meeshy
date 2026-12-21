@@ -27,11 +27,17 @@ data class ActiveCallSession(
     val isVideo: Boolean get() = (metadata?.type ?: mode) == "video"
 
     /**
-     * The other participant of a direct call — the first entry whose userId
-     * isn't [currentUserId]. Null for group calls or an unpopulated roster.
+     * The other participant of a direct call — the first entry still IN the call
+     * whose userId isn't [currentUserId] (a departed row is never the peer to rejoin). Null for group calls or an unpopulated roster.
      */
     fun remoteParticipant(currentUserId: String): ActiveCallParticipant? =
-        participants.firstOrNull { it.userId != currentUserId }
+        participants.firstOrNull { it.userId != currentUserId && !it.hasLeft }
+
+    /** Someone other than [currentUserId] is still in the call: worth JOINING rather than restarting (#9111). */
+    fun hasOtherActiveParticipant(currentUserId: String): Boolean = remoteParticipant(currentUserId) != null
+
+    /** [currentUserId] still holds a live row — the server keeps them in the call (reconnect grace). */
+    fun isStillIn(currentUserId: String): Boolean = participants.any { it.userId == currentUserId && !it.hasLeft }
 }
 
 /**

@@ -280,6 +280,7 @@ public struct ConversationScrollControlsView: View {
             // aperçu pièce jointe) — toutes les infos restent visibles.
             .meeshyGlass(
                 in: shape,
+                tone: .theme,
                 tint: isOffline ? MeeshyColors.neutral500.opacity(0.9) : Color(hex: accentColor).opacity(0.85),
                 isInteractive: true
             )

@@ -195,6 +195,7 @@ export async function recordView(
       post: referencePost,
       viewerId: userId,
       now,
+      separationCleared: post !== null,
     });
 
     // Ni membre de l'audience, ni référencé : rien à enregistrer.

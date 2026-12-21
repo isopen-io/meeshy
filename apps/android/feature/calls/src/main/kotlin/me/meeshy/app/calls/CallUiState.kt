@@ -199,6 +199,14 @@ data class CallUiState(
     val isFrontCamera: Boolean = true,
     /** L'appel est en attente (appel GSM, alarme) : la surcouche « En attente » s'affiche, micro et caméra s'atténuent. */
     val isOnHold: Boolean = false,
+    /** L'appelé a décroché et l'offre du pair n'est pas encore posée : après 6 s l'écran dit qu'il attend le correspondant. */
+    val isAwaitingPeerOffer: Boolean = false,
+    /**
+     * #24241 — l'appareil de l'appelé SONNE : il a rejoint la salle dès la sonnerie (`call:participant-joined`, état
+     * `Offering`), sans avoir décroché. L'appelant reste sur l'écran de sonnerie, qui dit « Sonnerie… » (iOS
+     * `CallOutgoingStatus.ringing`).
+     */
+    val isPeerRinging: Boolean = false,
     /**
      * Le groupe où l'appel sonne (#23709), sous le nom de qui appelle — « Alice » puis « Design Team ». `null` pour un
      * tête-à-tête et quand la sonnerie n'a servi aucun titre : l'écran entrant est alors exactement celui d'avant.
@@ -319,6 +327,7 @@ object CallPresenter {
             showsConnectedLayout = CallConnectedLayoutLaw.showsConnectedLayout(state, mediaEstablished),
             durationSeconds = elapsedSeconds.coerceAtLeast(0),
             groupName = groupNameOf(config),
+            isPeerRinging = state is CallState.Offering,
         )
     }
 
@@ -353,7 +362,8 @@ object CallPresenter {
     fun statusOf(state: CallState): CallStatus = when (state) {
         is CallState.Idle -> CallStatus.IDLE
         is CallState.Ringing -> if (state.isOutgoing) CallStatus.OUTGOING_RINGING else CallStatus.INCOMING
-        is CallState.Offering -> CallStatus.CONNECTING
+        // L'appelé a rejoint la salle à la SONNERIE, pas au décroché : l'appel sonne encore (iOS `CallStageMorph`, #24241).
+        is CallState.Offering -> CallStatus.OUTGOING_RINGING
         is CallState.Connecting -> CallStatus.CONNECTING
         is CallState.Connected -> CallStatus.CONNECTED
         is CallState.Reconnecting -> CallStatus.RECONNECTING

@@ -21,6 +21,9 @@ export const battery = '/api/v1/relations/battery';
 /** POST /api/v1/relations/battery/asks/:askId/answer */
 export const batteryAsksByAskIdAnswer = (askId: string): string => `/api/v1/relations/battery/asks/${encodeURIComponent(askId)}/answer`;
 
+/** GET /api/v1/relations/blood-bundle */
+export const bloodBundle = '/api/v1/relations/blood-bundle';
+
 /** GET /api/v1/relations/:userId */
 export const byUserId = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}`;
 

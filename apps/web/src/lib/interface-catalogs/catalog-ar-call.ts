@@ -48,6 +48,7 @@ const arCall = {
   'settings.privacy.calls_non_contacts': 'المكالمات من غير جهات الاتصال',
   'settings.privacy.calls_non_contacts.info': 'عند إيقافه، لا يستطيع إلا أصدقاؤك الاتصال بك. يرى الآخرون أنك لا تقبل إلا المكالمات من جهات اتصالك.',
   'call.ended.relayRequired': 'تعذّر الاتصال مع إخفاء عنوان IP الخاص بك: لا يوجد مرحّل متاح',
+  'call.ended.timeout': 'انتهت مهلة المكالمة',
   'settings.privacy.hide_ip': 'إخفاء عنوان IP الخاص بي',
   'settings.privacy.hide_ip.info': 'تمرّ مكالماتك عبر خادم ترحيل من Meeshy: لا يرى محاورك عنوان IP الخاص بك. قد يكون الاتصال أبطأ قليلاً. ينطبق هذا الإعداد على هذا الجهاز.',
   'settings.privacy.hide_ip.question': 'ماذا يفعل «إخفاء عنوان IP الخاص بي»؟',
@@ -79,7 +80,12 @@ const arCall = {
   'call.preview.soundOn': 'تشغيل الصوت',
   'call.preview.soundOff': 'كتم الصوت',
   'call.preview.seenBy': 'يراك {name} قبل الرد',
-  'call.preview.heardBy': 'يمكن لـ{name} سماعك قبل الرد',
+  'call.preview.heardBy': 'يسمعك {name} قبل الرد',
+  'call.preview.heardAndSeenBy': 'يسمعك {name} ويراك قبل الرد',
+  'call.preview.mic.a11y': 'الميكروفون قبل الرد',
+  'call.preview.camera.a11y': 'الكاميرا قبل الرد',
+  'call.preview.mic.hint': 'يحدد ما إذا كان {name} يسمعك قبل الرد',
+  'call.preview.camera.hint': 'يحدد ما إذا كان {name} يراك قبل الرد',
 } as const;
 
 export default arCall;

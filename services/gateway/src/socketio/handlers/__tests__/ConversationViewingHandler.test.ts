@@ -81,6 +81,7 @@ function makeWorld({
   };
   const privacyPreferencesService = {
     shouldShowOnlineStatus: jest.fn<any>().mockImplementation(async (userId: string) => !hidesOnlineStatus.includes(userId)),
+    shouldShareTrace: jest.fn<any>().mockResolvedValue(true),
   };
   const connectedUsers = new Map<string, any>();
   const socketToUser = new Map<string, string>();

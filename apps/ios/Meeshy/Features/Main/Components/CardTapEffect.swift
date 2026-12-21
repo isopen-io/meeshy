@@ -143,3 +143,37 @@ nonisolated struct LocationCardFaceShape: Shape {
         return path
     }
 }
+
+// MARK: - Les vignettes (#25231)
+
+extension CardBounceAction {
+    /// Agir à travers le rebond de la vignette qui enveloppe le geste, ou aussitôt sans elle.
+    @MainActor
+    static func perform(_ action: @escaping () -> Void, through bounce: CardBounceAction?) {
+        guard let bounce else { return action() }
+        bounce.run(action)
+    }
+}
+
+/// **Le bouton d'une vignette** (#25231) : son action part APRÈS le rebond de la vignette qui l'enveloppe
+/// (`ElasticPress`), comme le toucher franc d'une carte. Le style du bouton reste celui que l'hôte pose.
+struct CardBounceButton<Label: View>: View {
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @Environment(\.cardBounce) private var bounce
+
+    var body: some View {
+        Button { CardBounceAction.perform(action, through: bounce) } label: { label() }
+    }
+}
+
+/// Le rebond de la vignette, remis à un composant qui porte son propre geste (lecteur vidéo, carte de document) :
+/// il agit à travers lui.
+struct CardBounceReader<Content: View>: View {
+    @ViewBuilder let content: (CardBounceAction?) -> Content
+    @Environment(\.cardBounce) private var bounce
+
+    var body: some View {
+        content(bounce)
+    }
+}

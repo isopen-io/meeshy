@@ -92,6 +92,12 @@ const listOf = (language: InterfaceLanguage, names: readonly string[]): string =
  * deux puces de langue au plus et « +n ». Chaque marque dit son nom dans la
  * langue de l'interface ; rien à montrer ⇒ rien ne se peint.
  */
+export function personMarksSpoken(language: InterfaceLanguage, languages: readonly string[], countryCode: string | null): readonly string[] {
+  const country = countryMarkOf(countryCode, language);
+  const { shown, hidden } = languageMarksOf(languages);
+  return [...(country === null ? [] : [country.name]), ...[...shown, ...hidden].map((code) => languageNameOf(language, code))];
+}
+
 export function PersonMarks({
   language,
   languages,

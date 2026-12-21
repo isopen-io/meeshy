@@ -14,6 +14,7 @@ import type { NotificationService } from '../services/notifications/Notification
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
+import { isRingJoinOnly } from '../services/calls/ringJoin';
 import { withoutDepartedAccounts } from '../services/notifications/departedRecipients';
 import { logger } from '../utils/logger';
 
@@ -71,7 +72,12 @@ export async function sendMissedCallNotifications(
  * check REST a déjà validé l'appel au moment du push). Quand l'appel se
  * termine SANS avoir été décroché (missed/rejected), on envoie aux membres
  * n'ayant jamais rejoint la call room une push **background** `call_cancel`
- * qui coupe CallKit. JAMAIS en type voip : chaque push VoIP exige un
+ * qui coupe CallKit. Rejoindre pour SONNER n'est pas rejoindre (#24486) : un
+ * compte dont les lignes ne sont que des sonneries (`isRingJoinOnly`) reçoit
+ * l'annulation, car son appareil A a rejoint la room mais son appareil B,
+ * réveillé par la seule push VoIP, sonne encore ; A l'ignore par garde FSM.
+ * Une ligne sans marqueur (ancien client, décroché) garde le sens d'avant.
+ * JAMAIS en type voip : chaque push VoIP exige un
  * reportNewIncomingCall (sinon kill) — c'est précisément pourquoi la
  * cancellation passe par une push standard silencieuse. Best-effort : aucun
  * échec ne doit casser le chemin terminal. Les personnes INVITÉES non membres
@@ -93,12 +99,15 @@ export async function sendNeverJoinedCancellationPushes(
       }),
       deps.prisma.callParticipant.findMany({
         where: { callSessionId: callId },
-        select: { participant: { select: { userId: true } } },
+        select: { ringJoinedAt: true, answeredAt: true, participant: { select: { userId: true } } },
       }),
     ]);
 
     const excluded = new Set<string>(
-      joined.map((p) => p.participant?.userId).filter((uid): uid is string => !!uid)
+      joined
+        .filter((line) => !isRingJoinOnly(line))
+        .map((line) => line.participant?.userId)
+        .filter((uid): uid is string => !!uid)
     );
     if (call.endedBy) excluded.add(call.endedBy);
 

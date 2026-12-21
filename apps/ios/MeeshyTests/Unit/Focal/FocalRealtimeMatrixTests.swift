@@ -293,7 +293,7 @@ final class FocalRealtimeMatrixTests: XCTestCase {
             "c'est ce callback que l'hôte fait atterrir via scrollToItem(.centeredVertically) — voir test_F12"
         )
         XCTAssertTrue(
-            code.contains(".onTapGesture {\n            jumpToOriginal()"),
+            code.contains(".modifier(OpensCard(onOpen: jumpToOriginal))"),
             "F09 : le tap GLOBAL du bloc reste le saut à l'original — les zones avatar (profil) et média (lecture) " +
             "sont des enclaves, jamais un remplacement du saut. Depuis la LOI DES ZONES (2026-08-24) le NOM " +
             "n'est plus une enclave : il retombe sous ce tap global"

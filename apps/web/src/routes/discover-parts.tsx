@@ -6,7 +6,7 @@ import { memo, useId, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
-import { FriendGlass, PersonMarks } from '@/components/friend-glass';
+import { FriendGlass, PersonMarks, personMarksSpoken } from '@/components/friend-glass';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
@@ -153,9 +153,10 @@ export function FriendsSection({
   readonly children: ReactNode;
 }) {
   const id = `friends-section-${name}`;
+  const rowRef = useRowExit();
   return (
-    <section data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
-      <div id={id} tabIndex={-1} data-friends-section-heading className="px-5 pt-4 pb-1 outline-none">
+    <section ref={rowRef} data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
+      <div id={id} tabIndex={-1} data-friends-section-heading className="px-4 pt-4 pb-1 outline-none">
         <MeeshySectionHeader title={title} count={count} level={2} />
       </div>
       {children}
@@ -222,6 +223,7 @@ export function PersonIdentity({
   person,
   name,
   secondary,
+  marks = [],
   onOpenProfile,
   className,
   children,
@@ -229,11 +231,12 @@ export function PersonIdentity({
   readonly person: PersonSummary;
   readonly name: string;
   readonly secondary: string | null;
+  readonly marks?: readonly string[];
   readonly onOpenProfile: (username: string) => void;
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  const label = [name, secondary ?? (person.username === '' ? null : `@${person.username}`)].filter((part): part is string => part !== null).join(', ');
+  const label = [name, secondary ?? (person.username === '' ? null : `@${person.username}`), ...marks].filter((part): part is string => part !== null).join(', ');
   return (
     <button
       type="button"
@@ -461,11 +464,19 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
       accent={accent}
       banner={look === undefined ? undefined : { photo: look.bannerUrl, decor: look.profileDecor, height: SUGGESTION_ROW_BANNER_HEIGHT }}
       data-suggestion={person.id}
+      data-row={person.id}
       data-relationship={relationship.kind}
       className={`${GLASS_ROW} grid gap-1 px-3 pb-1.5 ${look === undefined ? 'pt-2.5' : 'pt-3.5'}`}
     >
       <span className="flex items-start gap-3">
-        <PersonIdentity person={person} name={name} secondary={reason} onOpenProfile={onOpenProfile} className="items-start gap-3">
+        <PersonIdentity
+          person={person}
+          name={name}
+          secondary={reason}
+          marks={look === undefined ? [] : personMarksSpoken(language, look.languages, look.countryCode)}
+          onOpenProfile={onOpenProfile}
+          className="items-start gap-3"
+        >
           <PersonAvatar person={person} name={name} color={accent} openProfile={false} />
           <PersonText person={person} name={name} hideHandle={reason !== null} {...(look === undefined ? {} : { className: 'pt-[34px]' })}>
             {reason === null ? null : (
@@ -505,6 +516,29 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
   );
 });
 
+export function BlockedList({ listRef, children }: { readonly listRef: (node: HTMLElement | null) => void; readonly children: ReactNode }) {
+  const exitRef = useRowExit();
+  const attach = (node: HTMLUListElement | null) => {
+    exitRef(node);
+    listRef(node);
+  };
+  return (
+    <ul ref={attach} data-blocked-list data-discover-rise className="flex flex-col">
+      {children}
+    </ul>
+  );
+}
+
+/** Un bloc entier de la vue Amis qui se replie quand sa section se vide, comme une section. */
+export function ExitBlock({ children }: { readonly children: ReactNode }) {
+  const exitRef = useRowExit();
+  return (
+    <div ref={exitRef} className="flex flex-col">
+      {children}
+    </div>
+  );
+}
+
 /** Une personne BLOQUÉE — `BlockedTab.blockedRow` : « Débloquer » demande confirmation. */
 export const BlockedPersonRow = memo(function BlockedPersonRow({
   language,
@@ -518,7 +552,7 @@ export const BlockedPersonRow = memo(function BlockedPersonRow({
   const name = personNameOf(person, translate(language, 'discover.unknown'));
   const rowRef = useRowExit();
   return (
-    <li ref={rowRef} data-blocked={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
+    <li ref={rowRef} data-blocked={person.id} data-row={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={person} name={name} />
       <PersonText person={person} name={name} />
       <button

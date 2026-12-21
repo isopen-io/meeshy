@@ -8,7 +8,7 @@ import MeeshyUI
 /// here so `SyncPillEntry` stays `Equatable`/`Sendable` without depending
 /// on SwiftUI `Color` / `LinearGradient` types (which are not stable
 /// `Equatable` across iOS versions).
-enum SyncPillDotStyle: Equatable, Sendable {
+nonisolated enum SyncPillDotStyle: Equatable, Sendable {
     case brand     // Indigo brand gradient — default for "in-flight" ops
     case warning   // Amber — used for offline / transient reconnection states
     case success   // Green — used for the transient "En ligne" entry that
@@ -119,6 +119,12 @@ struct SyncPillEntry: Identifiable, Equatable, Sendable {
     /// « Annuler l'envoi » retire. `nil` pour tout ce qui n'est pas une
     /// publication en attente (`PendingPublicationPill.cancellableId`).
     let pendingPublicationId: String?
+    /// **La famille de l'entrée** (#25336) — ce que les réglages font taire ou
+    /// laissent passer (`SyncPillFilter`).
+    let category: SyncPillCategory
+    /// **L'annonce que le doigt ouvre** (#25336) : une annonce de proche ou de
+    /// l'acte du Jeu, tenue par `SyncPillAnnouncements`. `nil` ailleurs.
+    let announcementId: String?
 
     init(
         id: String,
@@ -128,7 +134,9 @@ struct SyncPillEntry: Identifiable, Equatable, Sendable {
         source: OutboxUIItem.Source?,
         showsActivityDots: Bool = true,
         retryOutboxId: String? = nil,
-        pendingPublicationId: String? = nil
+        pendingPublicationId: String? = nil,
+        category: SyncPillCategory? = nil,
+        announcementId: String? = nil
     ) {
         self.id = id
         self.label = label
@@ -138,6 +146,17 @@ struct SyncPillEntry: Identifiable, Equatable, Sendable {
         self.showsActivityDots = showsActivityDots
         self.retryOutboxId = retryOutboxId
         self.pendingPublicationId = pendingPublicationId
+        self.category = category ?? Self.inferredCategory(id: id, dotStyle: dotStyle)
+        self.announcementId = announcementId
+    }
+
+    /// La famille lue depuis la forme de l'entrée quand l'appelant ne la dit
+    /// pas : `typing.` pour la frappe, `status.` pour la connexion, un point
+    /// rouge pour un envoi qui a renoncé, un envoi sinon.
+    static func inferredCategory(id: String, dotStyle: SyncPillDotStyle) -> SyncPillCategory {
+        if id.hasPrefix(TypingAnnouncementLaw.typingIDPrefix) { return .typing }
+        if id.hasPrefix("status.") { return .connection }
+        return dotStyle == .error ? .outboxFailure : .outbox
     }
 
     /// **Ce qu'un doigt sur CETTE entrée déclenche** — une seule question, une
@@ -156,6 +175,9 @@ struct SyncPillEntry: Identifiable, Equatable, Sendable {
         case publicationChoices(cmid: String, retryOutboxId: String?)
         case retry(outboxId: String)
         case navigate(OutboxUIItem.Source)
+        /// Une annonce (proche, acte du Jeu) : le doigt ouvre ce qu'elle dit,
+        /// par `SyncPillAnnouncements.open(id:)`.
+        case openAnnouncement(id: String)
         /// Ligne de statut pure (hors ligne, reconnexion, synchronisation), ou
         /// entrée sans destination (`.unknown`) : le tap fait juste avancer la
         /// rotation, et VoiceOver ne promet aucune ouverture.
@@ -167,6 +189,7 @@ struct SyncPillEntry: Identifiable, Equatable, Sendable {
             return .publicationChoices(cmid: pendingPublicationId, retryOutboxId: retryOutboxId)
         }
         if let retryOutboxId { return .retry(outboxId: retryOutboxId) }
+        if let announcementId { return .openAnnouncement(id: announcementId) }
         if let source, source != .unknown { return .navigate(source) }
         return .advance
     }

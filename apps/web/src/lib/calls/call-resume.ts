@@ -35,7 +35,7 @@ export function resumableCall(params: {
   if (active.conversationId === params.openThread) return null;
   if (local !== null && local.phase.kind !== 'ended') return null;
   const detail = callDetailFromSession(active, { viewerId: params.viewerId, unknown: '', identity: params.identityOf(active.conversationId) });
-  return { conversationId: active.conversationId, callId: active.callId, media: active.media, title: detail.name, avatar: detail.avatar, isGroup: detail.isGroup };
+  return { conversationId: active.conversationId, callId: active.callId, media: active.media, title: detail.name, avatar: detail.avatar, isGroup: detail.isGroup, resuming: true };
 }
 
 /**

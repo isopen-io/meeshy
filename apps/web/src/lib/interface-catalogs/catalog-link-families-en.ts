@@ -88,7 +88,6 @@ const en = {
   'linkFamilies.tracking.create.preview': 'Your link: {url}',
   'linkFamilies.tracking.create.button': 'Create the link',
   'linkFamilies.affiliate.title': 'Referrals',
-  'linkFamilies.affiliate.stats.links': 'Links',
   'linkFamilies.affiliate.stats.signups': 'Signed up',
   'linkFamilies.affiliate.stats.pending': 'Pending',
   'linkFamilies.affiliate.section.referrals': 'My referrals',

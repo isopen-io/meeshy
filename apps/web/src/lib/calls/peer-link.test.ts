@@ -406,6 +406,16 @@ describe('reprise ICE', () => {
     expect(fake.calls).not.toContain('createOffer:restart');
   });
 
+  test('restartIce { firstNegotiation } relance une connexion qui ne s\'établit pas, une seule fois, sans la dire « reconnexion » (#24459)', async () => {
+    const { peer, fake, states, timers } = link();
+    await peer.offer();
+    peer.restartIce({ firstNegotiation: true });
+    await flush();
+    expect(fake.calls.filter((call) => call === 'createOffer:restart')).toHaveLength(1);
+    expect(states).not.toContain('reconnecting');
+    expect(timers.some((timer) => timer.active && timer.ms === ICE_RESTART_WATCHDOG_MS)).toBe(true);
+  });
+
   test('si la veille trouve le lien connecté mais l’offre sans réponse, elle l’annule sans rien renvoyer', async () => {
     const { peer, fake, states, runTimers } = link();
     fake.setState('connected');
@@ -458,7 +468,7 @@ describe('reprise ICE', () => {
 });
 
 describe('le canal de données des sous-titres (#8048)', () => {
-  const channelLink = () => {
+  const channelLink = (channelLabel?: string) => {
     const fake = fakeConnection();
     const created: Array<{ readonly label: string; readonly ordered: boolean | undefined; readonly beforeOffer: boolean }> = [];
     const handed: string[] = [];
@@ -479,6 +489,7 @@ describe('le canal de données des sous-titres (#8048)', () => {
       onRemoteStream: () => undefined,
       onState: () => undefined,
       onChannel: (channel) => void handed.push(channel.label),
+      ...(channelLabel === undefined ? {} : { channelLabel }),
       createConnection: () => pc as unknown as RTCPeerConnection,
       createStream: () => ({ getTracks: () => [], addTrack: () => undefined }) as unknown as MediaStream,
     });
@@ -500,6 +511,16 @@ describe('le canal de données des sous-titres (#8048)', () => {
     expect(h.created).toEqual([]);
     h.peer.close();
     expect(h.pc.ondatachannel).toBeNull();
+  });
+
+  test('le lien d’aperçu ouvre et n’adopte QUE son canal de contrôle, sous son propre libellé (#8796)', async () => {
+    const offering = channelLink('meeshy-preview-control');
+    await offering.peer.offer();
+    expect(offering.created).toEqual([{ label: 'meeshy-preview-control', ordered: true, beforeOffer: true }]);
+    const answering = channelLink('meeshy-preview-control');
+    answering.pc.ondatachannel?.({ channel: { label: 'transcription' } });
+    answering.pc.ondatachannel?.({ channel: { label: 'meeshy-preview-control' } });
+    expect(answering.handed).toEqual(['meeshy-preview-control']);
   });
 });
 
