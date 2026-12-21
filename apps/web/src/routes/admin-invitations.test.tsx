@@ -301,11 +301,12 @@ describe('filtres et pagination — dans l’adresse, jamais au-delà de la list
     expect(window.location.search).toContain('offset=20');
   });
 
-  test('le compteur dit le total servi', async () => {
+  test('le total se dit une fois, au pied de la liste (#25449)', async () => {
     const { deps } = scripted({ list: () => page(ROWS, 57, true) });
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('57 demandes');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
   });
 
   test('« toutes les demandes de CE membre » : le filtre part, nomme le membre, et se retire', async () => {
@@ -315,7 +316,10 @@ describe('filtres et pagination — dans l’adresse, jamais au-delà de la list
     expect(listPaths(paths)[0]).toContain(`senderId=${OBJECT_ID(2)}`);
     expect(host.querySelector('[data-admin-notice="info"]')?.textContent).toContain('Demandes envoyées par Awa Diop');
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-notice] [data-admin-list-reset]'));
+    const reset = host.querySelector<HTMLElement>('[data-admin-notice] [data-admin-list-reset]');
+    expect(reset?.className.split(' ')).toContain('btn-press');
+    expect(reset?.style.minHeight).toBe('44px');
+    await mounter.click(reset);
 
     expect(window.location.search).toBe('');
     expect(listPaths(paths).at(-1)).not.toContain('senderId');

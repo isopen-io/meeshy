@@ -218,11 +218,12 @@ describe('recherche, filtre et pagination — dans l’adresse, jamais au-delà 
     expect(window.location.search).toContain('offset=20');
   });
 
-  test('le compteur dit le total servi', async () => {
+  test('le total se dit une fois, au pied de la liste (#25443)', async () => {
     const { deps } = scripted(() => page(ROWS, 57, true));
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('57 liens');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
   });
 });
 

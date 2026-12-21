@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { TypingEntry } from '@/lib/api/typing-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import type { UnreadAttachmentPreview } from '@/lib/view/unread-below';
+import type { UnreadAttachmentPreview, UnreadCall, UnreadVoice } from '@/lib/view/unread-below';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ScrollToBottomButton } from './thread-chrome';
@@ -93,5 +95,74 @@ describe('la pastille de retour en bas compose comme iOS', () => {
     const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).toMatch(/\.thread-scroll-to-bottom\s*\{[^}]*animation:\s*thread-scroll-to-bottom-in var\(--motion-morph-duration\) var\(--motion-morph\)/);
     expect(css).toMatch(/@keyframes thread-scroll-to-bottom-in\s*\{[^}]*translateY\(12px\)/);
+  });
+
+});
+
+describe('la pastille fait écouter le vocal non lu et montre l’appel, comme iOS (#21803)', () => {
+  const SPOKEN: UnreadVoice = { id: 'att-voice', src: 'https://cdn.meeshy.me/voice.m4a', durationSeconds: 12 };
+  const MISSED: UnreadCall = { media: 'audio', tone: 'error' };
+  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+  const mounted = (props: Partial<Parameters<typeof ScrollToBottomButton>[0]>) => {
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<ScrollToBottomButton visible unreadCount={0} onClick={() => {}} {...props} />));
+    return {
+      host,
+      done: () => {
+        act(() => root.unmount());
+        host.remove();
+        delete globals.IS_REACT_ACT_ENVIRONMENT;
+      },
+    };
+  };
+
+  test('un vocal non lu porte l’anneau audio du kit, frère du bouton de retour et jamais dedans', () => {
+    const { host, done } = mounted({ unreadCount: 1, attachment: VOICE, voice: SPOKEN });
+    const pillSurface = host.querySelector('.thread-scroll-to-bottom');
+    const ring = pillSurface?.querySelector('[data-kit-play-ring]');
+    expect(ring).not.toBeNull();
+    expect(ring?.closest('[data-scroll-return]')).toBeNull();
+    expect(host.querySelector('[data-scroll-return]')?.getAttribute('aria-label')).toBe('1 message non lu, Défiler vers le bas');
+    expect(host.querySelector('[data-scroll-voice] audio')?.getAttribute('src')).toBe(attachmentSrc(SPOKEN.src));
+    for (const button of host.querySelectorAll('button')) expect(button.querySelector('button')).toBeNull();
+    done();
+  });
+
+  test('toucher l’anneau lance le vocal sans faire défiler', () => {
+    let scrolled = 0;
+    const { host, done } = mounted({ unreadCount: 1, attachment: VOICE, voice: SPOKEN, onClick: () => (scrolled += 1) });
+    const audio = host.querySelector<HTMLAudioElement>('[data-scroll-voice] audio');
+    let played = 0;
+    if (audio !== null) audio.play = () => ((played += 1), Promise.resolve());
+    act(() => host.querySelector<HTMLButtonElement>('[data-scroll-voice] [data-kit-play-ring] button')?.click());
+    expect(played).toBe(1);
+    expect(scrolled).toBe(0);
+    act(() => host.querySelector<HTMLButtonElement>('[data-scroll-return]')?.click());
+    expect(scrolled).toBe(1);
+    done();
+  });
+
+  test('sans non-lu, rien à écouter', () => {
+    const { host, done } = mounted({ unreadCount: 0, attachment: VOICE, voice: SPOKEN });
+    expect(host.querySelector('[data-kit-play-ring]')).toBeNull();
+    done();
+  });
+
+  test('un appel manqué montre le glyphe de son média, à la couleur de l’erreur', () => {
+    const button = pill({ unreadCount: 1, previewText: 'Appel manqué', call: MISSED });
+    const glyph = button.querySelector<HTMLElement>('[data-scroll-call]');
+    expect(glyph?.querySelector('svg')).not.toBeNull();
+    expect(glyph?.getAttribute('data-scroll-call')).toBe('audio');
+    expect(glyph?.getAttribute('style')).toContain('var(--ios-error)');
+  });
+
+  test('un appel en cours : le glyphe vidéo, sans teinte propre', () => {
+    const glyph = pill({ unreadCount: 1, call: { media: 'video', tone: null } }).querySelector<HTMLElement>('[data-scroll-call]');
+    expect(glyph?.getAttribute('data-scroll-call')).toBe('video');
+    expect(glyph?.getAttribute('style') ?? '').not.toContain('--ios-');
   });
 });
