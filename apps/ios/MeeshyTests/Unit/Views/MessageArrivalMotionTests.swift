@@ -847,7 +847,10 @@ final class MessageGroupFlagHandoffAnimatorTests: XCTestCase {
         XCTAssertTrue(source.contains("completion: MessageGroupFlagHandoffPose(list: self).around(completion)"),
             "toute pose du fil passe par le passage des drapeaux")
         let inputs = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+MessageCellInputs.swift")
-        XCTAssertTrue(inputs.contains("arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: isLastReceived || (readingMode.usesFlatRow && flags))"),
+        XCTAssertTrue(inputs.contains("MessageGroupFlagCarrier.noted(localId: localId, isLastReceived: vm?.lastReceivedMessageId == message.id, in: self)"),
+            "chaque rangée configurée passe par le porteur")
+        let carrier = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageGroupFlagCarrier.swift")
+        XCTAssertTrue(carrier.contains("list.arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: isLastReceived || (list.readingMode.usesFlatRow && flags))"),
             "chaque rangée configurée dit si elle porte les drapeaux de son groupe ou le (+) d'ajout de réaction")
     }
 

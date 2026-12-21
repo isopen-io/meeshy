@@ -202,7 +202,7 @@ struct BubbleFooter: View, Equatable {
 
     /// Trailing meta: delivery check (or retry button on failure) THEN
     /// timestamp, on ONE line — the check sits before the time (directive
-    /// porteur du 2026-12-21, #25458).
+    /// porteur, #25458).
     @ViewBuilder
     private var metaTrailing: some View {
         integrityMark

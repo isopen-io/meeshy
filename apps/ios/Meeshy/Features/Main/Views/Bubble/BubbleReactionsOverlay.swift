@@ -93,7 +93,7 @@ struct BubbleReactionsOverlay: View, Equatable {
             if hasContent {
                 // Layout unifie : le bouton "+" d'ajout de reaction TOUT A
                 // GAUCHE (uniquement sur le dernier message recu, directive
-                // porteur du 2026-12-21, #25457), puis les pills en ordre
+                // porteur, #25457), puis les pills en ordre
                 // chronologique stable, puis l'overflow pill (+N). Le HStack lit toujours gauche -> droite ; c'est
                 // l'alignement de l'overlay externe (BubbleStandardLayout)
                 // qui decide de quel cote le strip flotte par rapport a

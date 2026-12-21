@@ -102,7 +102,7 @@ struct FocalMetaRow: View, Equatable {
         isDark ? MeeshyColors.indigo400 : MeeshyColors.indigo600
     }
 
-    /// UNE ligne, l'accusé AVANT l'heure (directive porteur du 2026-12-21,
+    /// UNE ligne, l'accusé AVANT l'heure (directive porteur,
     /// #25458) : jamais l'heure au-dessus et les coches dessous.
     var body: some View {
         HStack(spacing: 4) {

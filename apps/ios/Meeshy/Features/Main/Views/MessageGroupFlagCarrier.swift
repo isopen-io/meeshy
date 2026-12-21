@@ -44,6 +44,15 @@ enum MessageGroupFlagCarrier {
             || (usesFlatRow && carries(localId: localId, prep: prep, store: store, viewModel: viewModel, currentUserId: currentUserId))
     }
 
+    /// Les drapeaux du groupe d'une rangée (rendus à la rangée plate), après avoir noté au passage de porteur
+    /// ce qu'il doit suivre : drapeaux ET (+) d'ajout de réaction (#25457).
+    static func noted(localId: String, isLastReceived: Bool, in list: MessageListViewController) -> Bool {
+        let flags = carries(localId: localId, prep: list.lastSnapshotPrep, store: list.store,
+                            viewModel: list.conversationViewModel, currentUserId: list.currentUserId)
+        _ = list.arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: isLastReceived || (list.readingMode.usesFlatRow && flags))
+        return flags
+    }
+
     /// Le dernier message REÇU de la fenêtre porte le (+), comme `lastReceivedMessageId` ; aucun reçu, aucun porteur.
     nonisolated static func isLastReceived(localId: String, lastReceived: String?) -> Bool {
         lastReceived.map { $0 == localId } ?? false
