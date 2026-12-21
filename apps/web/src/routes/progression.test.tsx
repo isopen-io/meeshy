@@ -624,13 +624,14 @@ describe('MeeshDetail — l’activité et l’échec se DISENT (#6470)', () => 
    */
   test('en vol, un indicateur d’activité accompagne le libellé', () => {
     const rendu = rendre({ isMinting: true });
-    expect(rendu).toContain('data-meesh-mint-spinner');
+    expect(rendu).toMatch(/data-kind="glass"[^>]*aria-busy="true"[^>]*data-meesh-mint=""/);
+    expect(rendu).toContain('data-kit-button-busy');
     expect(rendu).toContain('Frappe en cours');
     expect(rendu).toContain('aria-busy="true"');
   });
 
   test('au repos, aucun indicateur — il décrirait un état qui n’est pas', () =>
-    expect(rendre({ isMinting: false })).not.toContain('data-meesh-mint-spinner'));
+    expect(rendre({ isMinting: false })).not.toContain('data-kit-button-busy'));
 
   /**
    * L'échec se lit SOUS l'action qu'on peut retenter, jamais en haut de l'écran

@@ -82,6 +82,11 @@ describe('une frappe possible', () => {
     expect(html).toContain('data-game-actor="meo"');
   });
 
+  test('frapper est un bouton de verre du kit, à la teinte chaude, qui dit aussi sa gloire au lecteur d’écran (#25400)', () => {
+    const html = renderToStaticMarkup(<GameMintPreview {...props()} />);
+    expect(html).toMatch(/data-kit-button=""[^>]*data-kind="glass"[^>]*aria-label="[^"]*gloire"[^>]*data-game-mint-action=""/);
+  });
+
   test('le toucher frappe', async () => {
     let minted = 0;
     const host = await mount(<GameMintPreview {...props({}, { onMint: () => (minted += 1) })} />);
@@ -91,14 +96,14 @@ describe('une frappe possible', () => {
 
   test('en cours : le bouton s’occupe et ne se laisse pas retoucher', () => {
     const busy = renderToStaticMarkup(<GameMintPreview {...props({}, { minting: true })} />);
-    expect(busy).toMatch(/data-game-mint-action=""[^>]*disabled/);
-    expect(busy).toContain('aria-busy="true"');
+    expect(busy).toMatch(/aria-busy="true"[^>]*data-game-mint-action=""/);
+    expect(busy).toContain('data-kit-button-busy');
     expect(text(busy)).toContain('Frappe en cours');
   });
 
   test('hors ligne : la frappe attend la connexion, et le dit', () => {
     const offline = renderToStaticMarkup(<GameMintPreview {...props({}, { online: false })} />);
-    expect(offline).toMatch(/data-game-mint-action=""[^>]*disabled/);
+    expect(offline).toMatch(/aria-disabled="true"[^>]*data-game-mint-action=""/);
     expect(text(offline)).toContain('Hors ligne');
   });
 
