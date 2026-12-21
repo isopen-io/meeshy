@@ -15,6 +15,7 @@ import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.Priority
+import org.webrtc.RtpParameters
 import org.webrtc.RtpParameters.DegradationPreference
 import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
@@ -26,20 +27,24 @@ import org.webrtc.rtpEncoding
 import org.webrtc.rtpParameters
 
 /**
- * L'appelé d'un lien du maillage règle son encodeur vidéo dès que l'offre du membre a créé son émetteur, pas une fois
- * sa réponse posée (iOS `P2PWebRTCClient+SenderEncoding` : appliqué dès la configuration, #24291) : les premières
- * secondes sur liaison lente ne partent pas à l'encodage par défaut.
+ * Un lien du maillage pose sa part du débit montant dès que son émetteur vidéo a un encodage (#24291) : chez l'appelé,
+ * libwebrtc ne lui en donne qu'une fois la réponse posée — la part demandée avant y est écrite, jamais perdue ; chez
+ * l'appelant, elle tient à travers la réponse du membre. Comme iOS `remoteDescriptionApplied`, elle est retentée après
+ * chaque description du membre.
  */
 class CallMeshPeerCalleeEncodingTest {
 
     private val validSdp = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
 
-    private class Rig {
-        var current = rtpParameters(DegradationPreference.BALANCED, listOf(rtpEncoding(null, null, null)))
-        var offered = false
+    private class Rig(negotiatedFromStart: Boolean = false) {
+        var transceiversExist = false
+        var negotiated = negotiatedFromStart
+        var current: RtpParameters = rtpParameters(DegradationPreference.BALANCED, listOf(rtpEncoding(null, null, null)))
         val sender: RtpSender = mockk(relaxed = true) {
             every { track() } returns null
-            every { parameters } answers { current }
+            every { parameters } answers {
+                if (negotiated) current else rtpParameters(DegradationPreference.BALANCED, emptyList())
+            }
             every { setParameters(any()) } answers {
                 current = firstArg()
                 true
@@ -51,12 +56,15 @@ class CallMeshPeerCalleeEncodingTest {
             every { sender } returns this@Rig.sender
         }
         val mesh: PeerConnection = mockk(relaxed = true) {
-            every { transceivers } answers { if (offered) listOf(video) else emptyList() }
+            every { transceivers } answers { if (transceiversExist) listOf(video) else emptyList() }
             every { setRemoteDescription(any(), any()) } answers {
-                offered = true
+                transceiversExist = true
                 firstArg<SdpObserver>().onSetSuccess()
             }
-            every { setLocalDescription(any(), any()) } answers { firstArg<SdpObserver>().onSetSuccess() }
+            every { setLocalDescription(any(), any()) } answers {
+                negotiated = true
+                firstArg<SdpObserver>().onSetSuccess()
+            }
         }
         val factory: PeerConnectionFactory = mockk(relaxed = true) {
             every { createAudioSource(any()) } returns mockk<AudioSource>(relaxed = true)
@@ -82,28 +90,31 @@ class CallMeshPeerCalleeEncodingTest {
     }
 
     @Test
-    fun `the callee link writes its video encoding as soon as the offer creates its sender, before its answer is set`() = runTest {
+    fun `the callee link writes the share asked before its answer once the answer is set`() = runTest {
         val rig = Rig()
         val peer = rig.openMesh()
         val share = CallVideoBudget.meshLink(encodes = 3)
         peer.applyVideoBudget(share)
 
         peer.setRemoteDescription(SessionDescription(SessionDescription.Type.OFFER, validSdp))
+        verify(exactly = 0) { rig.sender.setParameters(any()) }
+        peer.setLocalDescription(SessionDescription(SessionDescription.Type.ANSWER, "v=0"))
 
         val encoding = rig.current.encodings.single()
         assertThat(encoding.maxBitrateBps).isEqualTo(share.maxBitrateBps)
         assertThat(encoding.networkPriority).isEqualTo(Priority.HIGH)
-        verify(exactly = 0) { rig.mesh.setLocalDescription(any(), any()) }
     }
 
     @Test
-    fun `an answer from the member leaves the caller link encoding to its own local description`() = runTest {
-        val rig = Rig()
+    fun `a renegotiation offer on a negotiated link rewrites its share as soon as it is applied`() = runTest {
+        val rig = Rig(negotiatedFromStart = true)
         val peer = rig.openMesh()
-        peer.applyVideoBudget(CallVideoBudget.meshLink(encodes = 3))
+        val share = CallVideoBudget.meshLink(encodes = 3)
+        peer.applyVideoBudget(share)
 
-        peer.setRemoteDescription(SessionDescription(SessionDescription.Type.ANSWER, validSdp))
+        peer.setRemoteDescription(SessionDescription(SessionDescription.Type.OFFER, validSdp))
 
-        verify(exactly = 0) { rig.sender.setParameters(any()) }
+        assertThat(rig.current.encodings.single().maxBitrateBps).isEqualTo(share.maxBitrateBps)
+        verify(exactly = 0) { rig.mesh.setLocalDescription(any(), any()) }
     }
 }
