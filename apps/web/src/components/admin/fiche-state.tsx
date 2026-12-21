@@ -4,7 +4,6 @@ import { ADMIN_SECTIONS } from '@/lib/admin/sections';
 import { ApiError } from '@/lib/api/client';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
-import { AdminLink } from './entity-chip';
 import { AdminPageHeader } from './page-header';
 import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminSkeleton } from './states';
 
@@ -52,20 +51,7 @@ export function AdminFicheState({
       ) : status === 'denied' ? (
         <AdminDeniedInline language={language} />
       ) : status === 'missing' ? (
-        <AdminEmptyState
-          {...glyphOf(section)}
-          title={notFound}
-          action={
-            <AdminLink
-              target={{ kind: 'section', section }}
-              anchor="back-to-list"
-              className="inline-flex items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.shell.backTo', { label: translateAdmin(language, `admin.nav.${section}`) })}
-            </AdminLink>
-          }
-        />
+        <AdminEmptyState {...glyphOf(section)} title={notFound} />
       ) : (
         <AdminErrorState language={language} onRetry={onRetry} {...(failure === undefined ? {} : { message: failure })} />
       )}

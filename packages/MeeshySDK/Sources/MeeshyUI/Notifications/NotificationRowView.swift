@@ -128,19 +128,10 @@ public struct NotificationRowView: View, Equatable {
             icon = "bubble.left.fill"
             isPrimary = false
         }
-        return Button {
+        return MeeshyButton(label, systemImage: icon, kind: isPrimary ? .primary : .glass, size: .s36) {
             if case .connect = action, isConnectRequested { return }
             perform(action)
-        } label: {
-            Label(label, systemImage: icon)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .foregroundStyle(isPrimary ? .white : (isDark ? MeeshyColors.indigo300 : MeeshyColors.indigo600))
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(isPrimary ? MeeshyColors.indigo600 : MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
         .accessibilityIdentifier(quickActionIdentifier(action))
     }
 
@@ -336,7 +327,9 @@ public struct NotificationRowView: View, Equatable {
     /// Ce que VoiceOver lit : les mêmes textes que l'œil, dans le même ordre,
     /// sans répétition — la règle qui les a dédoublonnés vaut pour l'oreille.
     private var accessibilityDescription: String {
-        let readState = notification.isRead ? "" : "Non lu. "
+        let readState = notification.isRead
+            ? ""
+            : String(localized: "notifications.a11y.unread", defaultValue: "Non lu.", bundle: .module) + " "
         let footerText: String? = {
             switch presentation.footer {
             case .conversation(let title): return title

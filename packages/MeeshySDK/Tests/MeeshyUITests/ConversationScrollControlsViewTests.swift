@@ -243,14 +243,26 @@ final class ConversationScrollControlsViewTests: XCTestCase {
     /// Et il doit être RENDU quelque part : retirer la jonction sans reposer le
     /// détail le ferait disparaître, ce qui passerait le témoin ci-dessus au
     /// vert pour la mauvaise raison.
+    ///
+    /// Directive porteur du 2026-12-21 (règle 9, #25407) : la taille et l'état
+    /// d'un média se lisent SUR son bouton de téléchargement ou de lecture. Une
+    /// vignette d'image ou de vidéo n'est pas un contrôle (son toucher fait
+    /// défiler) : elle garde son détail dessous. Le ▶ d'un VOCAL en est un :
+    /// son détail passe sur lui, par le contrôle média du kit.
     func test_leDetailEstPoseSousLaMiniature() throws {
         let source = try sdkSource("Sources/MeeshyUI/Conversation/ConversationScrollControlsView.swift")
         let colonne = source.components(separatedBy: "private var unreadAttachmentColumn")
         XCTAssertEqual(colonne.count, 2, "La miniature et son détail vivent désormais dans une colonne nommée.")
         XCTAssertTrue(
-            colonne[1].prefix(700).contains("unreadAttachmentDetail"),
-            "Le détail se pose SOUS la miniature, dans la même colonne qu'elle."
+            colonne[1].prefix(700).contains("!unreadAttachmentIsAudio, let detail = unreadAttachmentDetail"),
+            "Le détail d'une vignette se pose SOUS elle ; celui d'un vocal n'y est plus écrit."
         )
+        let apercu = try XCTUnwrap(source.components(separatedBy: "private var unreadAttachmentPreview").last)
+        XCTAssertTrue(apercu.prefix(900).contains("MeeshyMediaTransferControl("),
+                      "Le ▶ d'un vocal est le contrôle média du kit")
+        XCTAssertTrue(apercu.prefix(900).contains("caption: unreadAttachmentDetail"),
+                      "Sa durée et sa taille se lisent SUR le bouton de lecture")
+        XCTAssertFalse(apercu.prefix(900).contains("Circle().fill"), "plus de ▶ dessiné à la main")
     }
 
     private func sdkSource(_ relativePath: String) throws -> String {

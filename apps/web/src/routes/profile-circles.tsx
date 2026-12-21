@@ -39,13 +39,13 @@ function Pills({ language, summary, counted }: { readonly language: InterfaceLan
       {summary.entries.map(({ level, count }) => {
         const title = relationLevelLabel(language, level);
         return (
-          <li key={level} className="min-w-0">
+          <li key={level} className="min-w-0" style={{ minWidth: 48 }}>
             <Link
               to="discover"
               search={{ [DISCOVER_TAB_PARAM]: 'circles' }}
               data-profile-circle={level}
               {...(counted ? { 'aria-label': translateCircles(language, 'circles.profile.open', { level: title, count: String(count) }) } : {})}
-              className="grid min-w-0 justify-items-center gap-0.5 rounded-chip px-0.5 py-1.5 text-center focus-visible:outline-2 btn-press"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-center gap-0.5 rounded-chip px-0.5 py-1.5 text-center focus-visible:outline-2 btn-press"
               style={{ minHeight: 64, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
             >
               <span aria-hidden="true" className="grid size-7 place-items-center rounded-full text-[15px]" style={{ backgroundColor: `color-mix(in srgb, ${relationLevelTint(level)} 16%, transparent)` }}>
@@ -56,7 +56,7 @@ function Pills({ language, summary, counted }: { readonly language: InterfaceLan
                   {String(count)}
                 </strong>
               ) : null}
-              <span className="max-w-full break-words text-chip font-medium leading-tight" style={{ color: SECTION_INK_2 }}>
+              <span data-circle-label className="max-w-full break-words hyphens-auto text-chip font-medium leading-tight" style={{ color: SECTION_INK_2 }}>
                 {title}
               </span>
             </Link>

@@ -35,7 +35,6 @@ const f = {
 
   'admin.conversation.fiche.loading': 'Carregando a conversa',
   'admin.conversation.fiche.notFound': 'Esta conversa não existe mais',
-  'admin.conversation.fiche.back': 'Voltar às conversas',
   'admin.conversation.fiche.configure': 'Configurar',
 
   'admin.conversation.stat.members': 'Membros ativos',

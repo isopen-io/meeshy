@@ -333,6 +333,32 @@ for (const scheme of ['light', 'dark']) {
     await capture(page, `reels-column.${scheme}.${viewport.width}x${viewport.height}`);
     await context.close();
   }
+
+  // ================ 12. à 320 px, chaque contrôle de la rangée d'actions s'atteint au doigt (#21942)
+  {
+    const g = `${label} 320×568`;
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 }, colorScheme: scheme, locale: 'fr-FR' });
+    const page = await context.newPage();
+    await page.goto(`${BASE}/feed`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-feed-card] [data-feed-actions] button');
+    await auRepos(page);
+    const rangee = await page.evaluate(async () => {
+      const out = [];
+      for (const el of [...document.querySelectorAll('[data-feed-card] [data-feed-actions] button')].slice(0, 24)) {
+        el.scrollIntoView({ block: 'center' });
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        out.push({ nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 30), hauteur: r.height, droite: r.right, atteint: hit !== null && (hit === el || el.contains(hit)) });
+      }
+      return out;
+    });
+    const imagers = rangee.filter((c) => c.nom === 'Imager');
+    const ratees = rangee.filter((c) => !c.atteint || c.hauteur < 44 || c.droite > 320);
+    check(imagers.length > 0, `${g} : aucune baguette « Imager » mesurée dans le fil — le témoin ne peut pas tomber`);
+    check(ratees.length === 0, `${g} : un contrôle de la rangée d'actions ne s'atteint pas au doigt — ${JSON.stringify(ratees)}`);
+    await context.close();
+  }
 }
 
 await browser.close();

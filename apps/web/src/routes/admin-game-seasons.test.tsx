@@ -397,20 +397,33 @@ describe('la proposition en attente', () => {
     expect(host.querySelector('[data-gameseasons-approve="p1"]')).not.toBeNull();
   });
 
-  test('Rejeter : la raison part, et rien n’est appliqué à la saison', async () => {
+  test('Rejeter se confirme : rien ne part avant la feuille, dont la raison facultative part au serveur (#25448)', async () => {
     const spy = gateway({
       ...WITH_PROPOSAL,
       'POST /admin/game/seasons/proposals/p1/reject': { ok: true, data: { proposal: { ...PROPOSAL, status: 'rejected' } } },
     });
     const said: string[] = [];
     const host = await mountPanel(spy, (message) => said.push(message));
-    mounter.type(host, '[data-gameseasons-reject-reason="p1"]', 'hors sujet');
+    expect(host.querySelector('[data-gameseasons-reject-reason]')).toBeNull();
     await mounter.click(host.querySelector('[data-gameseasons-reject="p1"]'));
+    expect(calls(spy, 'POST', '/proposals/p1/reject')).toHaveLength(0);
+    expect(document.querySelector<HTMLTextAreaElement>('[data-admin-confirm] [data-admin-motive]')?.maxLength).toBe(280);
+    mounter.type(document, '[data-admin-confirm] [data-admin-motive]', 'hors sujet');
+    await mounter.click(document.querySelector('[data-admin-confirm] [data-admin-action="confirm"]'));
     expect(calls(spy, 'POST', '/proposals/p1/reject')[0]?.body).toEqual({ reason: 'hors sujet' });
     expect(said).toEqual([t('admin.gameSeasons.proposal.rejected')]);
-    expect(host.querySelector('[data-gameseasons-proposal-done]')).toBeNull();
+    expect(document.querySelector('[data-admin-confirm]')).toBeNull();
     expect(calls(spy, 'PUT', '/4')).toHaveLength(0);
     expect(calls(spy, 'POST', '/proposals/p1/approve')).toHaveLength(0);
+  });
+
+  test('annuler la feuille de rejet ne rejette rien (#25448)', async () => {
+    const spy = gateway(WITH_PROPOSAL);
+    const host = await mountPanel(spy, () => undefined);
+    await mounter.click(host.querySelector('[data-gameseasons-reject="p1"]'));
+    await mounter.click(document.querySelector('[data-admin-confirm] [data-admin-action="cancel"]'));
+    expect(document.querySelector('[data-admin-confirm]')).toBeNull();
+    expect(calls(spy, 'POST', '/proposals/p1/reject')).toHaveLength(0);
   });
 
   test('un défaut tiré de la loi (aucun événement exportable) se lit en clair, pas en code', async () => {
