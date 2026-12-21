@@ -52,6 +52,15 @@ const showTable = async (host: Element, id: string): Promise<HTMLTableElement | 
 
 const rowLabels = (table: HTMLTableElement | null): readonly string[] => [...(table?.querySelectorAll('tbody th') ?? [])].map((cell) => cell.textContent ?? '');
 
+describe('l’en-tête est celui des autres sections (#25402)', () => {
+  test('le fil d’Ariane situe la page : son groupe, puis « Statistiques »', async () => {
+    const host = await openPanel('/probe', statsGateway().deps);
+    const crumbs = [...host.querySelectorAll('[data-admin-page-header] nav[aria-label] li')].map((item) => item.textContent?.trim());
+    expect(crumbs).toHaveLength(2);
+    expect(crumbs.at(-1)).toBe('Statistiques');
+  });
+});
+
 describe('les statistiques — onglet Activité', () => {
   test('rend les valeurs servies, formatées : temps réel, santé de l’usage — et rien d’autre que les quatre taux calculés', async () => {
     const { deps } = statsGateway();
