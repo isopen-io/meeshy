@@ -195,4 +195,15 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
         XCTAssertTrue(code.contains("SocialAudioTrack."),
                       "le plein écran doit naître sur une langue élue par la loi partagée")
     }
+
+    /// L'audio d'une republication ouvre le plein écran comme celui d'un post (#21831) : sans `onFullscreen`, son
+    /// pourcentage n'était qu'un texte, et rien ne menait au plein écran.
+    func test_lAudioDUneRepublication_ouvreLePleinEcran() throws {
+        let code = AppSourceGuard.stripComments(
+            try source("Meeshy/Features/Main/Views/PostDetailView+RepostEmbed.swift")
+        )
+        XCTAssertTrue(code.contains("onFullscreen: {"), "le lecteur de la republication porte sa porte vers le plein écran")
+        XCTAssertTrue(code.contains("audioFullscreen = .fromFeed("), "même plein écran que l'audio d'un post")
+        XCTAssertTrue(code.contains("FeedMedia(id: repostAudio.id,"), "même id que la file : une seule session")
+    }
 }
