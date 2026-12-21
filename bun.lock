@@ -18,7 +18,7 @@
     },
     "apps/web": {
       "name": "@meeshy/web",
-      "version": "2.35.0",
+      "version": "2.41.0",
       "dependencies": {
         "@capacitor-community/media": "9.1.0",
         "@capacitor/haptics": "8.0.2",
@@ -61,7 +61,7 @@
     },
     "packages/shared": {
       "name": "@meeshy/shared",
-      "version": "1.51.1",
+      "version": "1.55.0",
       "dependencies": {
         "@prisma/client": "^6.15.0",
         "fflate": "0.8.3",
@@ -80,7 +80,7 @@
     },
     "services/agent": {
       "name": "@meeshy/agent",
-      "version": "1.0.81",
+      "version": "1.0.86",
       "dependencies": {
         "@langchain/core": "^1.3.4",
         "@langchain/langgraph": "^1.5.2",
@@ -111,7 +111,7 @@
     },
     "services/gateway": {
       "name": "@meeshy/gateway",
-      "version": "1.101.0",
+      "version": "1.107.0",
       "dependencies": {
         "@aws-sdk/client-s3": "3.1179.0",
         "@fastify/cors": "^11.4.2",
@@ -119,7 +119,7 @@
         "@fastify/jwt": "^10.2.9",
         "@fastify/multipart": "^10.1.7",
         "@fastify/rate-limit": "^11.2.2",
-        "@fastify/sensible": "^6.0.7",
+        "@fastify/sensible": "^6.0.8",
         "@fastify/static": "^10.1.10",
         "@fastify/swagger": "^9.9.3",
         "@fastify/swagger-ui": "^6.1.5",
@@ -200,7 +200,7 @@
     },
     "services/translator": {
       "name": "@meeshy/translator",
-      "version": "1.100.0",
+      "version": "1.106.0",
     },
   },
   "overrides": {
