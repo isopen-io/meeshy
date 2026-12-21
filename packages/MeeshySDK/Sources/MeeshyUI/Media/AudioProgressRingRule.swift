@@ -240,9 +240,9 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
     /// l'écrit, et l'hôte le lit pour choisir sa porte vers le plein écran.
     public static func writtenPercent(availability: AudioAvailability, isLoading: Bool, isLive: Bool,
                                       percent: Int?, showsPlaybackRing: Bool) -> Int? {
-        let voice = voice(availability: availability, isLoading: isLoading)
-        guard let percent, showsPercent(voice: voice, showsPlaybackRing: showsPlaybackRing) else { return nil }
-        return shownPercent(voice: voice, isLive: isLive, playbackPercent: percent,
+        let ringVoice = Self.voice(availability: availability, isLoading: isLoading)
+        guard let percent, showsPercent(voice: ringVoice, showsPlaybackRing: showsPlaybackRing) else { return nil }
+        return shownPercent(voice: ringVoice, isLive: isLive, playbackPercent: percent,
                             transferFraction: transferFraction(availability: availability))
     }
 
