@@ -32,6 +32,8 @@ const esPublicEntry = {
   'login.forgotPassword': '¿Olvidaste tu contraseña?',
   'login.forgotPassword.label': 'Contraseña olvidada',
   'login.createAccount': '¡Quiero crear una cuenta!',
+  'login.otherAccount': 'Otra cuenta',
+  'login.savedAccounts': 'Cuentas guardadas',
   'magicLink.title': 'Tu dirección de correo',
   'magicLink.lead': 'Te enviamos un enlace por correo: ábrelo y ya estás dentro.',
   'magicLink.howItWorks': '¿Cuánto tiempo es válido el enlace?',

@@ -32,6 +32,8 @@ const dePublicEntry = {
   'login.forgotPassword': 'Passwort vergessen?',
   'login.forgotPassword.label': 'Passwort vergessen',
   'login.createAccount': 'Ich möchte ein Konto erstellen!',
+  'login.otherAccount': 'Anderes Konto',
+  'login.savedAccounts': 'Gespeicherte Konten',
   'magicLink.title': 'Deine E-Mail-Adresse',
   'magicLink.lead': 'Wir senden dir einen Link per E-Mail: Öffne ihn, und du bist angemeldet.',
   'magicLink.howItWorks': 'Wie lange ist der Link gültig?',

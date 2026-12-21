@@ -32,6 +32,8 @@ const enPublicEntry = {
   'login.forgotPassword': 'Forgot password?',
   'login.forgotPassword.label': 'Forgot password',
   'login.createAccount': 'I want to create an account!',
+  'login.otherAccount': 'Other account',
+  'login.savedAccounts': 'Saved accounts',
   'magicLink.title': 'Your email address',
   'magicLink.lead': 'We email you a link: open it and you’re signed in.',
   'magicLink.howItWorks': 'How long does the link stay valid?',

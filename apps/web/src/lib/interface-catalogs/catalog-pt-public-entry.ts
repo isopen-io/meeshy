@@ -32,6 +32,8 @@ const ptPublicEntry = {
   'login.forgotPassword': 'Esqueceu a senha?',
   'login.forgotPassword.label': 'Esqueci a senha',
   'login.createAccount': 'Quero criar uma conta!',
+  'login.otherAccount': 'Outra conta',
+  'login.savedAccounts': 'Contas salvas',
   'magicLink.title': 'Seu endereço de e-mail',
   'magicLink.lead': 'Enviamos um link por e-mail: abra-o e você está conectado.',
   'magicLink.howItWorks': 'Por quanto tempo o link é válido?',

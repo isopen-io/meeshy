@@ -4,6 +4,7 @@ import type { DeviceAccount } from '@/lib/api/accounts';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { useRovingMenu } from '@/lib/view/roving-menu';
 
 /**
  * LA LISTE DES COMPTES DE L'APPAREIL (#8286) — la MÊME sur l'écran de
@@ -19,6 +20,7 @@ export function DeviceAccountList({
   isPreserved,
   onChoose,
   onForget,
+  forgetPlacement = 'inline',
 }: {
   readonly language: InterfaceLanguage;
   readonly accounts: readonly DeviceAccount[];
@@ -28,6 +30,9 @@ export function DeviceAccountList({
   /** Absent : la liste ne propose pas de retirer un compte (le compte actuel
    * n'en a jamais la croix). */
   readonly onForget?: (account: DeviceAccount) => void;
+  /** `menu` : retirer passe par le ⋯ de la ligne (l'écran de connexion,
+   * comme le menu contextuel de `LoginView`) ; `inline` : la croix. */
+  readonly forgetPlacement?: 'inline' | 'menu';
 }) {
   return (
     <ul aria-label={translate(language, 'accounts.list.label')} data-device-accounts className="grid w-full gap-2.5">
@@ -71,7 +76,9 @@ export function DeviceAccountList({
                 </span>
               )}
             </button>
-            {onForget === undefined || isActive ? null : (
+            {onForget === undefined || isActive ? null : forgetPlacement === 'menu' ? (
+              <ForgetMenu label={translate(language, 'accounts.row.forget', { name })} username={account.user.username} onForget={() => onForget(account)} />
+            ) : (
               <button
                 type="button"
                 data-device-account-forget={account.user.username}
@@ -87,5 +94,53 @@ export function DeviceAccountList({
         );
       })}
     </ul>
+  );
+}
+
+function ForgetMenu({ label, username, onForget }: { readonly label: string; readonly username: string; readonly onForget: () => void }) {
+  const { open, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({ itemCount: 1 });
+  return (
+    <span className="relative shrink-0">
+      <button
+        ref={buttonRef}
+        type="button"
+        data-device-account-more={username}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="btn-press grid place-items-center rounded-full focus-visible:outline-2"
+        style={{ width: 44, height: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Glyph name="dotsThreeVertical" size={18} />
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label={label}
+          onKeyDown={onMenuKeyDown}
+          className="absolute end-0 top-full z-30 overflow-hidden rounded-card py-1 shadow-cast"
+          style={{ minWidth: 220, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' }}
+        >
+          <button
+            ref={(element) => {
+              itemRefs.current[0] = element;
+            }}
+            type="button"
+            role="menuitem"
+            tabIndex={activeIndex === 0 ? 0 : -1}
+            onClick={() => {
+              closeAndFocusButton();
+              onForget();
+            }}
+            className="flex w-full items-center px-4 text-start text-body"
+            style={{ minHeight: 44, color: 'var(--ios-error)' }}
+          >
+            {label}
+          </button>
+        </div>
+      ) : null}
+    </span>
   );
 }

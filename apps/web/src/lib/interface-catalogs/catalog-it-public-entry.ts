@@ -32,6 +32,8 @@ const itPublicEntry = {
   'login.forgotPassword': 'Password dimenticata?',
   'login.forgotPassword.label': 'Password dimenticata',
   'login.createAccount': 'Voglio creare un account!',
+  'login.otherAccount': 'Altro account',
+  'login.savedAccounts': 'Account salvati',
   'magicLink.title': 'Il tuo indirizzo e-mail',
   'magicLink.lead': 'Ti inviamo un link via e-mail: aprilo e sei connesso.',
   'magicLink.howItWorks': 'Per quanto tempo è valido il link?',

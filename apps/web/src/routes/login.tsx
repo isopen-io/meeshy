@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
 import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from '@/components/auth-chrome';
@@ -17,7 +17,9 @@ import { useSearch } from '@/lib/router';
 import { landingAfterSession, safeNextPath } from '@/lib/session-guard';
 import { placeLoginFailure } from '@/lib/view/auth-feedback';
 import { resolveMagicLinkRequest } from '@/lib/view/magic-link';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { useShortViewport } from '@/lib/view/short-viewport';
+import { Glyph } from '@/components/glyph';
 import { Link, href, navigate } from '@/routes/route-table';
 import { PasswordInput } from '@/components/password-input';
 import { DeviceAccountList } from '@/components/device-account-list';
@@ -50,9 +52,11 @@ import { AuthSiteFooter } from '@/components/auth-site-footer';
  *
  * « Rester connecté » (#24012, D-253) est UNE ligne, cochée, sous les champs.
  *
- * La liste des comptes de l'appareil (#8286) précède le formulaire — elle
- * ouvre un compte GARDÉ sans mot de passe, et préremplit l'identifiant des
- * autres. Le second facteur se lit sur le MAGASIN DE SESSION partagé
+ * La liste des comptes de l'appareil (#8286) REMPLACE le formulaire, comme
+ * le sélecteur de `LoginView` (#25365) : elle ouvre un compte GARDÉ sans mot
+ * de passe, préremplit l'identifiant des autres, et « Autre compte » ouvre le
+ * formulaire, que « Comptes sauvegardés » referme. Retirer un compte passe
+ * par le ⋯ de sa ligne. Le second facteur se lit sur le MAGASIN DE SESSION partagé
  * (`session.status === 'pending2fa'`), jamais un état local dupliqué : c'est la
  * MÊME source que `SessionGate` (`main.tsx`).
  */
@@ -195,6 +199,8 @@ export function LoginForm({
   const language = useInterfaceLanguage();
   const shortViewport = useShortViewport();
   const [deviceAccounts, setDeviceAccounts] = useState<readonly DeviceAccount[]>(() => accounts.vault.list());
+  const [showsForm, setShowsForm] = useState(() => email !== null || accounts.vault.list().length === 0);
+  const [formReturned, setFormReturned] = useState(false);
   /** « RESTER CONNECTÉ » (#24012, D-253) : cochée par défaut, au premier
    * compte du navigateur comme à un compte supplémentaire ; elle voyage en
    * `rememberDevice` avec le mot de passe comme avec la demande de code. */
@@ -202,6 +208,8 @@ export function LoginForm({
   const applyKeepChoice = createKeepChoice({ store: sessionStore, switcher: accounts.switcher });
 
   const requires2FA = session.status === 'pending2fa';
+  const formOpen = showsForm || deviceAccounts.length === 0;
+  const showsPicker = !requires2FA && codeSent === null && !formOpen;
   const showsBrand = !shortViewport && codeSent === null;
   /** Le blason « (logo) Meeshy », sur UNE ligne (#24012) : quand il paraît,
    * l'en-tête tait sa marque — elle ne se dit pas deux fois. */
@@ -232,6 +240,12 @@ export function LoginForm({
     setErrorMessage(null);
     setPasswordError(null);
     setPasswordRefused(false);
+    openForm(true);
+  }
+
+  function openForm(open: boolean) {
+    setShowsForm(open);
+    setFormReturned(true);
   }
 
   function forgetAccount(account: DeviceAccount) {
@@ -367,17 +381,6 @@ export function LoginForm({
           </p>
         ) : null}
 
-        {!requires2FA && deviceAccounts.length > 0 ? (
-          <DeviceAccountList
-            language={language}
-            accounts={deviceAccounts}
-            activeId={null}
-            isPreserved={accounts.vault.hasPreservedSession}
-            onChoose={chooseAccount}
-            onForget={forgetAccount}
-          />
-        ) : null}
-
         {requires2FA ? (
           <form onSubmit={handleTwoFactorSubmit} className="grid w-full gap-4" noValidate>
             <div className="grid gap-1 text-center">
@@ -420,7 +423,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={cancelTwoFactor}
-              className="py-2 text-center text-title font-semibold"
+              className="btn-press py-2 text-center text-title font-semibold"
               style={{ color: 'var(--color-ios-ink-2)', minHeight: 44 }}
             >
               {translate(language, 'login.twoFactor.cancel')}
@@ -436,10 +439,49 @@ export function LoginForm({
             initialEmail={codeSent.email}
             sent={codeSent.sent}
             rememberDevice={rememberDevice}
-            onCancel={() => setCodeSent(null)}
+            onCancel={() => {
+              setCodeSent(null);
+              setFormReturned(true);
+            }}
           />
+        ) : showsPicker ? (
+          <div className="grid w-full gap-3" {...(formReturned ? layerMotion(false, INFORM_FADE) : {})}>
+            <DeviceAccountList
+              language={language}
+              accounts={deviceAccounts}
+              activeId={null}
+              isPreserved={accounts.vault.hasPreservedSession}
+              onChoose={chooseAccount}
+              onForget={forgetAccount}
+              forgetPlacement="menu"
+            />
+            <button
+              type="button"
+              onClick={() => openForm(true)}
+              className="btn-press justify-self-center px-4 text-title font-semibold"
+              style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+            >
+              {translate(language, 'login.otherAccount')}
+            </button>
+          </div>
         ) : (
-          <form onSubmit={handleLoginSubmit} className="grid w-full" style={{ gap: FORM_GAP }} noValidate>
+          <form
+            onSubmit={handleLoginSubmit}
+            className="grid w-full"
+            noValidate
+            {...(formReturned ? layerMotion(false, { ...INFORM_FADE, gap: FORM_GAP } as CSSProperties) : { style: { gap: FORM_GAP } })}
+          >
+            {deviceAccounts.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => openForm(false)}
+                className="btn-press flex items-center gap-1 justify-self-start pe-3 text-body font-semibold"
+                style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+              >
+                <Glyph name="caretLeft" size={18} className="rtl:-scale-x-100" />
+                {translate(language, 'login.savedAccounts')}
+              </button>
+            ) : null}
             <Field
               id="login-username"
               label={translate(language, 'login.username.label')}
@@ -487,9 +529,9 @@ export function LoginForm({
               )}
             </Field>
 
-            {errorMessage !== null ? <AuthRefusal>{errorMessage}</AuthRefusal> : null}
-
             <KeepSignedIn language={language} checked={rememberDevice} onChange={setRememberDevice} />
+
+            {errorMessage !== null ? <AuthRefusal>{errorMessage}</AuthRefusal> : null}
 
             <AuthSubmitButton
               disabled={username.trim() === '' || !online}
@@ -505,9 +547,9 @@ export function LoginForm({
               <Link
                 to="forgotPassword"
                 search={{ [EMAIL_PARAM]: isEmailValid(username) ? username.trim() : undefined }}
-                className="inline-flex items-center justify-self-center font-medium text-title"
-                style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+                className="btn-press inline-flex items-center justify-self-center font-medium text-title"
                 aria-label={translate(language, 'login.forgotPassword.label')}
+                {...layerMotion(false, { '--layer-shift': '0 -6px', minHeight: 44, color: 'var(--color-ios-ink-2)' } as CSSProperties)}
               >
                 {translate(language, 'login.forgotPassword')}
               </Link>
@@ -519,7 +561,7 @@ export function LoginForm({
           to="signup"
           search={nextSearch}
           data-login-signup
-          className="flex w-full items-center justify-center text-title font-semibold"
+          className="btn-press flex w-full items-center justify-center text-title font-semibold"
           style={{ minHeight: 44 }}
         >
           <span style={{ background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>

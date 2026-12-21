@@ -32,6 +32,8 @@ const arPublicEntry = {
   'login.forgotPassword': 'هل نسيت كلمة المرور؟',
   'login.forgotPassword.label': 'نسيت كلمة المرور',
   'login.createAccount': 'أريد إنشاء حساب!',
+  'login.otherAccount': 'حساب آخر',
+  'login.savedAccounts': 'الحسابات المحفوظة',
   'magicLink.title': 'عنوان بريدك الإلكتروني',
   'magicLink.lead': 'نرسل إليك رابطًا عبر البريد الإلكتروني: افتحه لتسجيل دخولك.',
   'magicLink.howItWorks': 'كم تبقى صلاحية الرابط؟',

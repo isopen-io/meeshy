@@ -35,6 +35,8 @@ const frPublicEntry = {
   'login.forgotPassword': 'Mot de passe oublié ?',
   'login.forgotPassword.label': 'Mot de passe oublié',
   'login.createAccount': 'Je veux créer un compte !',
+  'login.otherAccount': 'Autre compte',
+  'login.savedAccounts': 'Comptes sauvegardés',
   'magicLink.title': 'Votre adresse e-mail',
   'magicLink.lead': 'Nous vous envoyons un lien par e-mail : ouvrez-le, vous êtes connecté.',
   'magicLink.howItWorks': 'Combien de temps le lien reste-t-il valable ?',
