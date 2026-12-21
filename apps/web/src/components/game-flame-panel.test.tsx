@@ -267,6 +267,20 @@ describe('l’objectif de Flamme (#20521)', () => {
     expect(asked).toEqual([14]);
   });
 
+  test('choisir est un bouton de verre du kit, teinté chaud, qui dit son attente (#25400)', () => {
+    const html = renderToStaticMarkup(<GameFlamePanel {...props(firstDay, { choosingGoal: true })} />);
+    expect(html).toMatch(/data-kit-button=""[^>]*data-kind="glass"[^>]*data-kit-button-tinted=""[^>]*aria-busy="true"[^>]*data-game-flame-goal="7"/);
+  });
+
+  test('l’objectif choisi rebondit à son arrivée, et le salut aussi (#25400)', async () => {
+    const host = await mount(<GameFlamePanel {...props(firstDay)} />);
+    await rerender(host, <GameFlamePanel {...props({ ...running, streak: 1 })} />);
+    expect(host.querySelector('[data-game-flame-goal-running]')?.hasAttribute('data-game-pop')).toBe(true);
+    const sign = await mount(<GameFlamePanel {...props(running)} />);
+    await rerender(sign, <GameFlamePanel {...props(reached)} />);
+    expect(sign.querySelector('[data-game-flame-goal-sign]')?.hasAttribute('data-game-pop')).toBe(true);
+  });
+
   test('passé le premier jour, sans objectif, rien ne se propose', () => {
     expect(renderToStaticMarkup(<GameFlamePanel {...props({ goal: null })} />)).not.toContain('data-game-flame-goal');
     expect(renderToStaticMarkup(<GameFlamePanel {...props()} />)).not.toContain('data-game-flame-goal');
@@ -310,8 +324,8 @@ describe('l’objectif de Flamme (#20521)', () => {
   });
 
   test('hors ligne, le choix attend ; en vol, il dit qu’il travaille ; un refus se dit à sa place', () => {
-    expect(renderToStaticMarkup(<GameFlamePanel {...props(firstDay, { online: false })} />)).toMatch(/data-game-flame-goal="7" disabled=""/);
-    expect(renderToStaticMarkup(<GameFlamePanel {...props(firstDay, { choosingGoal: true })} />)).toMatch(/data-game-flame-goal="7" disabled="" aria-busy="true"/);
+    expect(renderToStaticMarkup(<GameFlamePanel {...props(firstDay, { online: false })} />)).toMatch(/aria-disabled="true"[^>]*data-game-flame-goal="7"/);
+    expect(renderToStaticMarkup(<GameFlamePanel {...props(firstDay, { choosingGoal: true })} />)).toMatch(/aria-busy="true"[^>]*data-game-flame-goal="7"/);
     const html = renderToStaticMarkup(<GameFlamePanel {...props(firstDay, { errors: { goal: 'Cet objectif ne se propose pas aujourd’hui.' } })} />);
     expect(html).toContain('role="alert"');
     expect(text(html)).toContain('Cet objectif ne se propose pas aujourd’hui.');

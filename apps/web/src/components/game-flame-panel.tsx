@@ -12,7 +12,7 @@ import { freezeDetail } from '@/lib/view/game-detail';
 
 import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_ON_WARM, GAME_WARM, GameCard } from './game-surface';
 import { GameSpendLine, GameTouch } from './game-touch';
-import { gamePopAttributes, useGameRise } from './game-pop';
+import { gamePopAttributes, useGamePop, useGameRise } from './game-pop';
 import { MeeshyButton } from './kit/meeshy-button';
 
 /**
@@ -104,19 +104,7 @@ function PauseChooser({ online, pausing, onPause, error }: { readonly online: bo
 }
 
 function GoalChoice({ target, label, online, choosing, onChoose }: { readonly target: number; readonly label: string; readonly online: boolean; readonly choosing: boolean; readonly onChoose: (target: number) => void }) {
-  return (
-    <button
-      type="button"
-      data-game-flame-goal={target}
-      disabled={!online || choosing}
-      aria-busy={choosing}
-      onClick={() => onChoose(target)}
-      className="game-press rounded-chip px-4 text-body font-bold disabled:opacity-60"
-      style={{ minWidth: 44, minHeight: 44, backgroundColor: GAME_WARM, color: GAME_ON_WARM }}
-    >
-      {label}
-    </button>
-  );
+  return <MeeshyButton kind="glass" tint={GAME_WARM} size={44} title={label} isPending={choosing} disabled={!online} onPress={() => onChoose(target)} data={{ 'data-game-flame-goal': String(target) }} />;
 }
 
 type GoalBlockProps = {
@@ -128,6 +116,8 @@ type GoalBlockProps = {
 };
 
 function GoalBlock({ view, online, choosing, onChoose, onClose }: GoalBlockProps) {
+  const chosen = useGamePop(view.kind === 'running');
+  const saluted = useGamePop(view.kind === 'reached');
   switch (view.kind) {
     case 'choose':
       return (
@@ -153,13 +143,13 @@ function GoalBlock({ view, online, choosing, onChoose, onClose }: GoalBlockProps
       );
     case 'running':
       return (
-        <p data-game-flame-goal-running="" className="text-caption font-semibold" style={{ color: GAME_INK }}>
+        <p key={chosen} data-game-flame-goal-running="" {...gamePopAttributes(chosen)} className="text-caption font-semibold" style={{ color: GAME_INK }}>
           {flameGoalLine(view)}
         </p>
       );
     case 'reached':
       return (
-        <div data-game-flame-goal-sign="" role="status" className="flex flex-col gap-1">
+        <div key={saluted} data-game-flame-goal-sign="" role="status" {...gamePopAttributes(saluted)} className="flex flex-col gap-1">
           <p className="text-body font-bold" style={{ color: GAME_BRAND }}>
             {flameGoalLine(view)}
           </p>
