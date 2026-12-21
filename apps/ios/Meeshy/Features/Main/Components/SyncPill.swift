@@ -60,6 +60,9 @@ struct SyncPill: View {
     let onRetry: ((String) -> Void)?
     /// « Annuler l'envoi » d'une publication en file (#10331), reçu avec son cmid.
     let onCancelPublication: ((String) -> Void)?
+    /// Une annonce (proche, acte du Jeu) touchée, reçue avec son identifiant
+    /// (#25336). Rend `false` quand rien ne s'est ouvert : la rotation avance.
+    let onOpenAnnouncement: ((String) -> Bool)?
 
     /// Le choix ouvert par un doigt sur une publication en file. Capturé au
     /// tap : la rotation peut changer d'entrée pendant que le choix est ouvert.
@@ -142,12 +145,14 @@ struct SyncPill: View {
         entries: [SyncPillEntry],
         onTap: ((OutboxUIItem.Source) -> Bool)? = nil,
         onRetry: ((String) -> Void)? = nil,
-        onCancelPublication: ((String) -> Void)? = nil
+        onCancelPublication: ((String) -> Void)? = nil,
+        onOpenAnnouncement: ((String) -> Bool)? = nil
     ) {
         self.entries = entries
         self.onTap = onTap
         self.onRetry = onRetry
         self.onCancelPublication = onCancelPublication
+        self.onOpenAnnouncement = onOpenAnnouncement
     }
 
     private var isDark: Bool { colorScheme == .dark }
@@ -571,7 +576,7 @@ struct SyncPill: View {
             return String(localized: "sync.pill.a11y.retry.hint", defaultValue: "Touchez pour réessayer l’opération.", bundle: .main)
         case .navigate:
             return String(localized: "sync.pill.a11y.openLocation.hint", defaultValue: "Touchez pour ouvrir l'emplacement de l'opération.", bundle: .main)
-        case .advance, .none:
+        case .openAnnouncement, .advance, .none:
             return ""
         }
     }
@@ -588,6 +593,8 @@ struct SyncPill: View {
             onRetry(outboxId)
         case .navigate(let source):
             guard let onTap, onTap(source) else { return rotator.advance() }
+        case .openAnnouncement(let id):
+            guard let onOpenAnnouncement, onOpenAnnouncement(id) else { return rotator.advance() }
         case .advance:
             // Pure status row (offline/syncing/reconnecting) — single tap
             // just advances the rotation manually.

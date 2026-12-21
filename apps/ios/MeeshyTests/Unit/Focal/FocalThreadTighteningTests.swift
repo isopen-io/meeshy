@@ -104,7 +104,7 @@ final class FocalThreadTighteningTests: XCTestCase {
     func test_wand_drawsTheWandForPictureIt_andTheVerbSymbolsForTheOthers() {
         let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
         XCTAssertEqual(entries.map(FocalAuthorWand.symbol(of:)),
-                       [ComposerWandMenu.wandSymbol, "arrowshape.turn.up.left", "arrowshape.turn.up.right"])
+                       [ComposerWandMenu.wandSymbol, "arrowshape.turn.up.left", MessageActionVerb.forward.symbol])
     }
 
     func test_replyIsAnIcon_andOnlyForwardCarriesItsLegend() throws {
@@ -187,7 +187,7 @@ final class FocalThreadTighteningTests: XCTestCase {
         XCTAssertTrue(overlay.contains("onReply: { actions.reply(msg) }"), "le menu du message cite par la même closure")
         XCTAssertTrue(overlay.contains("onExportImage: { quick in actions.export(msg, quick) }"))
         let sheets = try normalized("Meeshy/Features/Main/Views/ConversationView+MessageSheets.swift")
-        XCTAssertTrue(sheets.contains("onForward: { actions.beginSelection(msg.id) }"), "« Transférer » du menu, même geste")
+        XCTAssertTrue(sheets.contains("onForward: { actions.forward([msg]) }"), "« Envoyer » du menu, même geste : la feuille d'envoi (#25346)")
         XCTAssertTrue(sheets.contains("case .imagine: export(message, false)"))
     }
 

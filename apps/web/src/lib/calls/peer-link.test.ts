@@ -406,6 +406,16 @@ describe('reprise ICE', () => {
     expect(fake.calls).not.toContain('createOffer:restart');
   });
 
+  test('restartIce { firstNegotiation } relance une connexion qui ne s\'établit pas, une seule fois, sans la dire « reconnexion » (#24459)', async () => {
+    const { peer, fake, states, timers } = link();
+    await peer.offer();
+    peer.restartIce({ firstNegotiation: true });
+    await flush();
+    expect(fake.calls.filter((call) => call === 'createOffer:restart')).toHaveLength(1);
+    expect(states).not.toContain('reconnecting');
+    expect(timers.some((timer) => timer.active && timer.ms === ICE_RESTART_WATCHDOG_MS)).toBe(true);
+  });
+
   test('si la veille trouve le lien connecté mais l’offre sans réponse, elle l’annule sans rien renvoyer', async () => {
     const { peer, fake, states, runTimers } = link();
     fake.setState('connected');

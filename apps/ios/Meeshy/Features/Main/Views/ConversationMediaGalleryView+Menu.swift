@@ -80,9 +80,15 @@ enum GallerySaveSubject {
     /// retiré du menu. Un partage HONNÊTE d'une scène demanderait d'attendre
     /// son bake, comme la sheet d'export d'une story — un autre lot. Tant
     /// qu'il n'existe pas, offrir le verbe serait un contrôle inerte (loi 4).
-    var offersExternalShare: Bool {
-        if case .media = self { return true }
-        return false
+    ///
+    /// **Et seulement là où aucune feuille d'envoi ne le porte** (#25346) : dans
+    /// une conversation, « Envoyer » ouvre la feuille d'envoi, où vit « Partager »
+    /// avec le fichier et sa légende (#25184), et le ⋯ ne le redouble pas. Un
+    /// post, un commentaire ou l'onglet Médias de la liste n'en ont pas : le ⋯ y
+    /// garde « Partager », jamais sur un média protégé.
+    func offersExternalShare(hasSendSheet: Bool, piece: MessageAttachment?) -> Bool {
+        guard case .media = self, !hasSendSheet, let piece else { return false }
+        return !ComposableAttachment.isProtected(piece)
     }
 }
 
@@ -167,8 +173,8 @@ extension ConversationMediaGalleryView {
     }
 
     /// **Le menu ⋯ — ce que la page sait faire, et ce que chacun fera dit sous
-    /// lui.** Enregistrer, Imager (une scène, #13871), Transférer (#12420 : aussi dans
-    /// le rail) et Partager.
+    /// lui.** Enregistrer, Imager (une scène, #13871), Envoyer (#12420 : aussi
+    /// dans le rail), et Partager sans feuille d'envoi (#25346).
     ///
     /// **Il n'y a pas d'entrée « Enregistrer sans la marque »** : la marque se
     /// déduit de l'ORIGINE du média (#6146, `MeeshyMediaSaveBranding.stamps`), et
@@ -216,7 +222,7 @@ extension ConversationMediaGalleryView {
                         .accessibilityLabel(MessageActionVerb.forward.label)
                     }
 
-                    if subject.offersExternalShare {
+                    if subject.offersExternalShare(hasSendSheet: onForwardMedia != nil, piece: currentAttachment) {
                         Button {
                             shareCurrentOutsideMeeshy()
                         } label: {
@@ -277,7 +283,7 @@ extension ConversationMediaGalleryView {
         Task { await saveCoordinator.pick(.share, request: request) }
     }
 
-    /// **Transférer** (#12420) : l'hôte résout le porteur et ouvre son écran de
+    /// **Envoyer** (#12420) : l'hôte résout le porteur et ouvre son écran de
     /// partage ; la galerie ne connaît que la pièce.
     var currentOffersForward: Bool {
         guard onForwardMedia != nil, let att = currentAttachment,

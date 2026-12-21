@@ -24,6 +24,10 @@ object StickerSlotFiller {
     const val PLACE_NAME: String = "placeName"
     /** Le détail sous le nom ; vide quand le nom a déjà pris l'adresse. */
     const val PLACE_DETAIL: String = "placeDetail"
+    /** Le lien posé sur la scène (iOS `SceneLink.urlSlot/titleSlot/hostSlot`) : l'adresse voyage, le titre et l'hôte se lisent. */
+    const val LINK_URL: String = "linkUrl"
+    const val LINK_TITLE: String = "linkTitle"
+    const val LINK_HOST: String = "linkHost"
 
     fun timeSlots(instant: Instant, zone: ZoneId, locale: Locale): Map<String, String> {
         val local = instant.atZone(zone)

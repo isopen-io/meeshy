@@ -490,7 +490,7 @@ struct UnifiedMapLocationSettingsSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close,
                                       size: UnifiedMapSizing.chromeButton,
-                                      action: { dismiss() })
+                                      tone: .theme, action: { dismiss() })
                 }
             }
         }

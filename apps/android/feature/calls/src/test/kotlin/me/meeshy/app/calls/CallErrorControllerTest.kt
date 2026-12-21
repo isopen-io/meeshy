@@ -73,4 +73,18 @@ class CallErrorControllerTest {
         controller.handle(host, CallErrorSignal("NOT_A_PARTICIPANT", "c1", null))
         assertThat(dispatched).isEmpty()
     }
+
+    @Test
+    fun `CALL_STATE_CONFLICT during a rejoin is transient - two crossing joins, the next one rules (iOS CallResumePolicy)`() {
+        resuming = true
+        controller.handle(host, CallErrorSignal("CALL_STATE_CONFLICT", "c1", null))
+        assertThat(dispatched).isEmpty()
+        verify(exactly = 0) { host.endMedia() }
+    }
+
+    @Test
+    fun `CALL_STATE_CONFLICT outside a rejoin still ends the call`() {
+        controller.handle(host, CallErrorSignal("CALL_STATE_CONFLICT", "c1", "conflict"))
+        assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("conflict"))
+    }
 }

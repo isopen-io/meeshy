@@ -28,6 +28,7 @@ import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-
 import {
   adoptJoinedSession,
   callStore,
+  CONNECT_TIMEOUT,
   isCallLive,
   meshPhase,
   patchMember,
@@ -49,14 +50,15 @@ import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import { createEngineDepartures } from './engine-departures';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
+import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
 import { createEngineReconnect } from './engine-reconnect';
 import { createTurnCredentials, iceServersOrFallback } from './engine-turn-credentials';
 import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
 import { videoCodecProbe } from './call-codec-probe';
-import { callPreviewConsents, type CallPreviewConsentStore } from './call-preview-consent';
-import { createEnginePreview } from './engine-preview';
+import type { CallPreviewConsentStore } from './call-preview-consent';
+import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
@@ -104,7 +106,8 @@ export type StartCallRequest = {
   readonly peerKey?: string | null;
 };
 
-export type JoinCallRequest = StartCallRequest & { readonly callId: string | null };
+/** `resuming` : la bannière « Reprendre l'appel » — un appel que la passerelle tient encore pour le lecteur (#24459). */
+export type JoinCallRequest = StartCallRequest & { readonly callId: string | null; readonly resuming?: boolean };
 
 /**
  * Un pair revenu (rechargé, relancé, reconnecté) offre depuis un lien NEUF,
@@ -126,7 +129,9 @@ export type CallEngineDeps = {
   /** La sonnerie rejoint la salle et garde l'offre (#24457) ; `false` rend le chemin d'avant (tout au décroché). */
   readonly ringWarmup?: boolean;
   /** Ce que l'appelant laisse voir et entendre avant le décroché (#8796) ; le navigateur par défaut, un témoin y met la mémoire. */
-  readonly previewConsents?: CallPreviewConsentStore;
+  readonly previewConsents: CallPreviewConsentStore;
+  /** L'aperçu avant décroché (#8796) — un chunk à part (`call_engine_preview`), chargé dès que le moteur se construit. */
+  readonly createPreview: (ctx: EnginePreviewDeps) => EnginePreview;
   readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
   /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
   readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;
@@ -158,6 +163,8 @@ export type CallEngineDeps = {
   readonly createQuality: (ctx: EngineQualityDeps) => EngineQuality;
   /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
   readonly createCaptions: (ctx: CaptionsContext) => CaptionsPort;
+  /** Le guet de « Connexion… » (#24459) — un chunk à part, chargé dès que le moteur se construit. */
+  readonly createConnectWatch: (ctx: EngineConnectWatchDeps) => EngineConnectWatch;
   /** Les effets de ma vidéo (#8442) — la caméra passe par eux avant de partir. */
   readonly cameraEffects?: CameraEffectsPort;
   /** Ce que montrent les contrôles d'un appel (#8433, #8438, #8439) — les magasins de l'application par défaut. */
@@ -261,6 +268,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.ringTimer = clear(session.ringTimer);
     session.waitTimer = clear(session.waitTimer);
     session.lostTimer = clear(session.lostTimer);
+    connectWatch.stop();
     if (session.heartbeat !== null) deps.stopRepeat(session.heartbeat);
     session.heartbeat = null;
     if (session.qualityTimer !== null) deps.stopRepeat(session.qualityTimer);
@@ -355,6 +363,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const startHeartbeat = (callId: string): void => {
+    connectWatch.start();
     if (session.heartbeat !== null) return;
     session.heartbeat = deps.repeat(() => emit(CLIENT_EVENTS.CALL_HEARTBEAT, { callId }), HEARTBEAT_INTERVAL_MS);
   };
@@ -497,7 +506,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return link;
   };
 
-  const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop, consents: deps.previewConsents ?? callPreviewConsents });
+  const preview = deps.createPreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop, consents: deps.previewConsents });
 
   const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
     if (joinFlights.abandon(event)) return;
@@ -513,6 +522,24 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const quality = deps.createQuality({ deps, read, update, emit, session: () => session, stream: () => localStream, refreshTurn });
   const startQuality = quality.start;
+
+  /** « Connexion… » a une limite (#24459, iOS `evaluateConnecting`) : une relance ICE à 12 s, l'échec à 25 s, l'offre attendue 30 s. */
+  const connectWatch = deps.createConnectWatch({
+    now: deps.now,
+    repeat: deps.repeat,
+    stopRepeat: deps.stopRepeat,
+    read,
+    answered: () => session.answeredBy.size > 0,
+    resuming: () => session.resuming,
+    restartIce: () => {
+      refreshTurn();
+      for (const link of session.links.values()) link.restartIce({ firstNegotiation: true });
+    },
+    fail: () => {
+      leaveServer();
+      finish('failed', CONNECT_TIMEOUT);
+    },
+  });
 
   /** Le contrôleur des sous-titres de CET appel (#8048), construit au premier besoin : un segment, le bouton, un canal de données. */
   const captions = (): CaptionsPort | null => {
@@ -689,6 +716,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     generation += 1;
     const token = generation;
     session.retry = joinRequest;
+    session.resuming = joinRequest.resuming === true;
     session.telemetry = createTelemetry(deps.now());
     write(baseCall(joinRequest, 'outgoing', { kind: 'connecting' }));
     const callId = joinRequest.callId ?? (await deps.fetchActiveCallId(joinRequest.conversationId).catch(() => null));

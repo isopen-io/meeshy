@@ -35,7 +35,7 @@ const localCall = (phase: ActiveCall['phase']['kind']): Pick<ActiveCall, 'phase'
 const noIdentity = () => undefined;
 
 describe('la bannière « Reprendre l’appel »', () => {
-  test('un appel vivant côté passerelle, rien en local : on le reprend, nommé par l’autre participant', () => {
+  test('un appel vivant côté passerelle, rien en local : on le reprend, nommé par l’autre participant — et la jointure se dit REPRISE (#24459)', () => {
     expect(resumableCall({ active: session(), local: null, viewerId: 'u-me', identityOf: noIdentity })).toEqual({
       conversationId: 'c-1',
       callId: 'call-1',
@@ -43,6 +43,7 @@ describe('la bannière « Reprendre l’appel »', () => {
       title: 'Ada Lovelace',
       avatar: 'a.jpg',
       isGroup: false,
+      resuming: true,
     });
   });
 

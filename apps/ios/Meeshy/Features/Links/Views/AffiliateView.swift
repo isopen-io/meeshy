@@ -170,6 +170,7 @@ struct AffiliateView: View {
                 systemImage: "doc.on.doc",
                 label: String(localized: "affiliate.action.copy", defaultValue: "Copier le lien de parrainage", bundle: .main),
                 size: .s36,
+                tone: .theme,
                 glyphTint: Color(hex: accentColor),
                 haptic: .none,
                 action: { token.affiliateLink.map { LinksClipboard.copy($0) } }
@@ -183,6 +184,7 @@ struct AffiliateView: View {
                 label: String(localized: "affiliate.action.delete", defaultValue: "Supprimer le lien de parrainage", bundle: .main),
                 kind: .destructive,
                 size: .s36,
+                tone: .theme,
                 action: { deleteToken(token) }
             )
         }
@@ -228,7 +230,7 @@ struct AffiliateView: View {
     }
 
     private var shareTokenGlyph: some View {
-        MeeshyGlassButtonFace(systemImage: "square.and.arrow.up", size: .s36, glyphTint: Color(hex: accentColor))
+        MeeshyGlassButtonFace(systemImage: "square.and.arrow.up", size: .s36, tone: .theme, glyphTint: Color(hex: accentColor))
     }
 }
 

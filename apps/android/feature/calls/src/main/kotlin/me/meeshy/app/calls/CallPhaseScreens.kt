@@ -1,5 +1,6 @@
 package me.meeshy.app.calls
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -73,9 +74,17 @@ private fun CallPeerTitle(name: String) {
 private fun callTypeLabel(isVideo: Boolean): String =
     stringResource(if (isVideo) R.string.call_type_video else R.string.call_type_audio)
 
+/** « Sonnerie… » est le mot de la pastille (`call_status_ringing`) : l'écran et la pastille disent le même état. */
+@StringRes
+internal fun outgoingLabelRes(label: OutgoingRingingLabel): Int = when (label) {
+    OutgoingRingingLabel.Placing -> R.string.call_outgoing_ringing
+    OutgoingRingingLabel.WaitingForPeer -> R.string.call_outgoing_waiting
+    OutgoingRingingLabel.PeerRinging -> R.string.call_status_ringing
+}
+
 /**
  * La sonnerie sortante, SANS état : « Appel en cours… » (ou, à [label] `WaitingForPeer`,
- * « En attente du correspondant… » avec son sous-texte, en fondu de 0,3 s), la pastille de
+ * « En attente du correspondant… » avec son sous-texte, à `PeerRinging` « Sonnerie… », en fondu de 0,3 s), la pastille de
  * type d'appel, puis « Raccrocher ». C'est le test qui lui passe le [label].
  */
 @Composable
@@ -100,10 +109,7 @@ internal fun CallOutgoingRingingBody(
         Spacer(Modifier.height(MeeshySpacing.sm))
         Crossfade(targetState = label, animationSpec = tween(fade), label = "ringing-label") { current ->
             Text(
-                text = stringResource(
-                    if (current == OutgoingRingingLabel.WaitingForPeer) R.string.call_outgoing_waiting
-                    else R.string.call_outgoing_ringing,
-                ),
+                text = stringResource(outgoingLabelRes(current)),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = CallPalette.InkSecondary,
@@ -149,11 +155,11 @@ internal fun CallOutgoingRingingScreen(
         delay(CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS * 1_000)
         secondsRinging = CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS
     }
-    val label = CallStatusLabelLaw.outgoing(secondsRinging)
+    val label = CallStatusLabelLaw.outgoing(secondsRinging, peerRinging = state.isPeerRinging)
     val context = LocalContext.current
     val announce = rememberCallAnnouncer()
     LaunchedEffect(label) {
-        if (label == OutgoingRingingLabel.WaitingForPeer) announce(context.getString(R.string.call_outgoing_waiting))
+        if (label != OutgoingRingingLabel.Placing) announce(context.getString(outgoingLabelRes(label)))
     }
     CallOutgoingRingingBody(state, label, peer, reduceMotion, onHangUp, previewPanel = previewPanel)
 }

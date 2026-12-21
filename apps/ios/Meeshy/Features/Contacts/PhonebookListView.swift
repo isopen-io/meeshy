@@ -75,6 +75,7 @@ struct PhonebookListView: View {
         MeeshyGlassButton(
             label: String(localized: "contacts.phonebook.sync-a11y", defaultValue: "Synchroniser le répertoire", bundle: .main),
             size: .s40,
+            tone: .theme,
             glyphTint: MeeshyColors.indigo500,
             action: { offerPhoneThenSearch() }
         ) {

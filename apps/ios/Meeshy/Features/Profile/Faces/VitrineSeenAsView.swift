@@ -78,7 +78,7 @@ struct VitrineSeenAsView: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             ProfileNoveltyReader(feature: .vitrinePreview, accountId: user.id) { badge in
                 HStack(spacing: MeeshySpacing.sm) {
-                    MeeshyGlassButton(systemImage: "xmark", label: VitrineSeenAsCopy.close, action: { dismiss() })
+                    MeeshyGlassButton(systemImage: "xmark", label: VitrineSeenAsCopy.close, tone: .theme, action: { dismiss() })
                     Text(VitrineSeenAsCopy.title)
                         .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .bold))
                         .foregroundStyle(theme.textPrimary)
@@ -96,7 +96,7 @@ struct VitrineSeenAsView: View {
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
-        .meeshyGlass(in: Rectangle(), density: .dense)
+        .meeshyGlass(in: Rectangle(), tone: .theme, density: .dense)
     }
 
     /// Les six cercles d'une rangée (K33 `dots`), jamais des noms écrasés.

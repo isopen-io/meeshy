@@ -8,13 +8,14 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-const TOGGLE_PRESS = 'glass-call call-press flex min-h-11 items-center gap-2 rounded-full px-4 text-mini font-semibold';
+const TOGGLE_PRESS = 'glass-call-disc call-press flex min-h-11 items-center gap-2 rounded-full px-4 text-mini font-semibold';
 
 /**
  * **CE QUE L'APPELÉ VOIT ET ENTEND AVANT DE DÉCROCHER** (#8796) — les deux boutons de l'appelant
  * pendant que ça sonne, miroir d'iOS `CallPreviewOutgoingControls` : « Micro avant le décroché » et,
  * sur un appel vidéo, « Caméra avant le décroché », chacun avec l'indice d'iOS qui nomme le
- * correspondant. Le choix est retenu pour ce correspondant.
+ * correspondant. Le choix est retenu pour ce correspondant. Les boutons se posent sur un disque tracé
+ * (`glass-call-disc`, sans flou à eux) : le verre flouté est au kit, que son cliquet garde (#18412).
  */
 export function CallPreviewConsentToggles({ call, language }: { readonly call: ActiveCall; readonly language: InterfaceLanguage }) {
   const micHint = useId();
