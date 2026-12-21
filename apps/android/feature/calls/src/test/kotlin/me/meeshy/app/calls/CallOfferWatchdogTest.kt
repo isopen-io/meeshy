@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallFailureReason
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallStateMachine
 import me.meeshy.sdk.socket.CallSignalManager
@@ -80,6 +82,20 @@ class CallOfferWatchdogTest {
         assertThat(host.wireEnds).hasSize(1)
         assertThat(host.mediaEnds).isEqualTo(1)
         assertThat(controller.isAwaitingOffer).isFalse()
+    }
+
+    @Test
+    fun `an offer that never comes is told as a timed out connection, like iOS call error timeout`() = runTest {
+        val host = Host(backgroundScope)
+        val controller = controller().also { it.attach(host) }
+
+        controller.armOfferWatchdog()
+        advanceTimeBy(30_001)
+        runCurrent()
+
+        val reason = (host.callState as CallState.Ended).reason
+        assertThat(reason).isInstanceOf(CallEndReason.Failed::class.java)
+        assertThat(CallFailureReason.classify((reason as CallEndReason.Failed).message)).isEqualTo(CallFailureReason.ConnectTimedOut)
     }
 
     @Test

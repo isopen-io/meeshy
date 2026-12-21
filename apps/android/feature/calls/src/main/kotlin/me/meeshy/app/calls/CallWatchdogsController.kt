@@ -4,6 +4,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallFailureReason
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.group.CallTeardownSignal
 import me.meeshy.sdk.model.call.group.GroupReconnectCeiling
@@ -79,7 +80,8 @@ class CallWatchdogsController @Inject constructor(
 
     /**
      * L'appelé vient de décrocher sans l'offre du pair en main (iOS `scheduleSdpOfferTimeout`) : à 30 s sans offre
-     * l'appel se termine, une seule fois, et la passerelle l'apprend. Inerte hors `Connecting` ; une offre déjà tamponnée
+     * l'appel se termine, une seule fois, et la passerelle l'apprend. Le motif est celui d'une connexion qui n'aboutit pas,
+     * comme iOS qui dit `call.error.timeout` pour les deux bornes : l'écran de fin le dit et propose « Réessayer ». Inerte hors `Connecting` ; une offre déjà tamponnée
      * par le préchauffage n'arme rien (l'appelant ne l'appelle pas).
      */
     fun armOfferWatchdog() {
@@ -88,7 +90,7 @@ class CallWatchdogsController @Inject constructor(
         offerJob = host.scope.launch {
             offerWatchdog.countdown().collect {
                 offerJob = null
-                host.dispatch(CallEvent.ConnectionFailed(OFFER_TIMED_OUT))
+                host.dispatch(CallEvent.ConnectionFailed(CallFailureReason.ConnectTimedOut.token))
                 host.endOnWire()
                 host.endMedia()
             }
@@ -240,6 +242,5 @@ class CallWatchdogsController @Inject constructor(
 
     private companion object {
         const val CONNECT_TIMED_OUT = "connect timed out"
-        const val OFFER_TIMED_OUT = "sdp offer timed out"
     }
 }
