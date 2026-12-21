@@ -116,7 +116,7 @@ export const AudienceChip = memo(function AudienceChip({
       aria-expanded={open}
       aria-label={translate(lang, 'story.studio.audience.chip.label')}
       aria-describedby={valueId}
-      className="inline-flex min-w-0 items-center gap-1 rounded-chip px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press inline-flex min-w-0 items-center gap-1 rounded-chip px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
         minWidth: TARGET,
         minHeight: TARGET,

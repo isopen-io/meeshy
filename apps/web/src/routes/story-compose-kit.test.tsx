@@ -38,6 +38,7 @@ describe('les boutons ronds du studio sont le verre du kit', () => {
       expect(classes(control).some((token) => token.startsWith('bg-['))).toBe(false);
       expect(classes(control)).not.toContain('active:opacity-80');
     }
+    expect(classes(el.querySelector('[data-story-audience]'))).toContain('btn-press');
   });
 
   test('une bascule enfoncée prend l’état actif du kit : Cadre ouvert, porte Ajouter ouverte, éclair allumé', async () => {
@@ -162,5 +163,22 @@ describe('les plaques montent par une seule recette', () => {
     HTMLElement.prototype.animate = animate;
     expect(classes(el.querySelector('[data-story-post-text-frame]'))).toContain('studio-plaque-rise');
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('la frise répond au toucher', () => {
+  test('lecture / pause est un disque du kit, Entrée et Sortie du verre du kit, tous enfoncés à l’appui', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Bonjour');
+    click(el.querySelector('[data-story-animated]'));
+    await flush(() => el.querySelector('[data-story-timeline]') !== null);
+    const play = el.querySelector('[data-story-timeline-play]')!;
+    expect(play.classList.contains('kit-btn')).toBe(true);
+    expect(classes(play)).toContain('btn-press');
+    expect(play.getAttribute('style') ?? '').not.toContain('#fff');
+    const enter = el.querySelector('[data-story-timeline-enter]');
+    expect(enter).not.toBeNull();
+    expect(enter?.hasAttribute('data-glass-tone')).toBe(true);
+    expect(classes(enter)).toContain('btn-press');
   });
 });

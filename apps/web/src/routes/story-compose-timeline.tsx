@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 
 import type { SceneClockHandle } from '@/components/scene-clock';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StudioTiming } from '@/lib/stories/studio-text';
@@ -53,7 +55,7 @@ const secondsLabel = (lang: InterfaceLanguage, value: number, digits: number): s
 
 function PlayMark({ playing }: { readonly playing: boolean }) {
   return (
-    <svg aria-hidden="true" width={14} height={14} viewBox="0 0 24 24" fill="#111">
+    <svg aria-hidden="true" width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
       {playing ? (
         <>
           <rect x="5" y="4" width="5" height="16" rx="1" />
@@ -188,18 +190,17 @@ export function StudioTimelinePanel({
   return (
     <section data-story-timeline aria-label={translate(lang, 'story.studio.timeline')} className={`${STUDIO_PLATE} glass flex flex-col gap-1.5 rounded-[20px] px-3 py-2.5`}>
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          data-story-timeline-play={playing ? 'playing' : 'paused'}
-          aria-label={translate(lang, playing ? 'story.studio.timeline.pause' : 'story.studio.timeline.play')}
-          onClick={onPlayPause}
-          className="grid size-11 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <span aria-hidden="true" className="grid size-9 place-items-center rounded-full" style={{ backgroundColor: '#fff' }}>
-            <PlayMark playing={playing} />
-          </span>
-        </button>
+        <span className="grid size-11 shrink-0 place-items-center">
+          <MeeshyGlassButton
+            label={translate(lang, playing ? 'story.studio.timeline.pause' : 'story.studio.timeline.play')}
+            glyph={<PlayMark playing={playing} />}
+            onPress={onPlayPause}
+            size={36}
+            tone="theme"
+            className="btn-press"
+            data={{ 'data-story-timeline-play': playing ? 'playing' : 'paused' }}
+          />
+        </span>
         <p className="flex-1 text-caption font-bold tabular-nums" style={{ color: 'var(--color-ios-ink)' }}>
           <span ref={nowRef} data-story-timeline-now>
             {secondsLabel(lang, 0, 1)}
@@ -210,12 +211,12 @@ export function StudioTimelinePanel({
         </p>
         {selected ? (
           <>
-            <button type="button" data-story-timeline-enter onClick={() => onEnter(head())} className="glass h-11 rounded-xl px-3 text-caption font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+            <MeeshyGlass as="button" type="button" tone="theme" interactive data-story-timeline-enter onClick={() => onEnter(head())} className="btn-press h-11 rounded-xl px-3 text-caption font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
               {translate(lang, 'story.studio.timeline.enter')}
-            </button>
-            <button type="button" data-story-timeline-exit onClick={() => onExit(head())} className="glass h-11 rounded-xl px-3 text-caption font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+            </MeeshyGlass>
+            <MeeshyGlass as="button" type="button" tone="theme" interactive data-story-timeline-exit onClick={() => onExit(head())} className="btn-press h-11 rounded-xl px-3 text-caption font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
               {translate(lang, 'story.studio.timeline.exit')}
-            </button>
+            </MeeshyGlass>
           </>
         ) : null}
       </div>
