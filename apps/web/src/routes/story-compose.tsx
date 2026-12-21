@@ -583,6 +583,7 @@ function StoryStudio({
   async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false): Promise<void> {
     if (!canPublishStudioDraft(draft) || publishing) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
+    if (!resent) cueStudioPublish();
     setChoice(chosen);
     outbox.arm({ choice: chosen, promoted });
     if (!online) {
@@ -1122,7 +1123,7 @@ function StoryStudio({
               layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
               checkedKinds={publishedKinds(armed)}
               toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
-              onPrimary={() => (cueStudioPublish(), requestPublish())}
+              onPrimary={requestPublish}
               onChoose={(chosen) => {
                 reelAuto.authorChose();
                 reelOffer.choose(chosen);

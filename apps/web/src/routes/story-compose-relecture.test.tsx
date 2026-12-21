@@ -1,7 +1,8 @@
 import { act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
-import { flush, harness, mount, publishButton, registerStudioBench, typeText } from '@/test-support/story-studio-bench';
+import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
+import { VIEWER_ID, flush, harness, mount, onePageSnapshot, publishButton, registerStudioBench, typeText } from '@/test-support/story-studio-bench';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
 isolateInterfaceLanguage();
@@ -65,5 +66,45 @@ describe('le retrait de l’envoi paraît en rebondissant', () => {
   test('armer hors ligne pose le rebond sur « Annuler l’envoi »', async () => {
     const el = await armedOffline();
     expect(classes(el.querySelector('[data-studio-cancel-send]'))).toContain('studio-rebound');
+  });
+});
+
+const restoredVideoPost = () => {
+  const drafts = createStudioDraftStore(null);
+  const media = { postMediaId: 'pm-v', fileUrl: '2026/09/u/v.mp4', mediaType: 'video' as const, aspectRatio: 9 / 16, durationMs: 12_000 };
+  drafts.set(VIEWER_ID, { ...onePageSnapshot({ texts: [], visibility: 'FRIENDS', overlay: media }), postText: 'Mon texte' });
+  return harness({ drafts });
+};
+
+const capsuleRebounds = (el: ParentNode) => el.querySelector('[data-publish-split]')?.classList.contains('studio-rebound') === true;
+
+describe('la capsule Publier ne rebondit qu’à un geste', () => {
+  test('un studio rouvert sur un brouillon restauré ne fait pas rebondir Publier', async () => {
+    const el = mount(restoredVideoPost().deps, 'POST');
+    await flush(() => el.querySelector('[data-publish-split]') !== null);
+    await flush();
+    await flush();
+    expect(el.querySelector('[data-publish-split]')).not.toBeNull();
+    expect(capsuleRebounds(el)).toBe(false);
+  });
+
+  test('un studio vierge qui reçoit son premier objet fait rebondir Publier', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Bonjour');
+    await flush(() => capsuleRebounds(el));
+    expect(capsuleRebounds(el)).toBe(true);
+  });
+
+  test('toucher Publier qui ouvre « Publier en réel ? » ne rebondit pas ; répondre au dialogue rebondit', async () => {
+    const bench = restoredVideoPost();
+    const el = mount(bench.deps, 'POST');
+    await flush(() => publishButton(el) !== null);
+    click(publishButton(el));
+    await flush(() => document.querySelector('dialog[data-reel-offer]') !== null);
+    await flush();
+    expect(capsuleRebounds(el)).toBe(false);
+    click(document.querySelector('[data-reel-offer-choice="post"]'));
+    await flush(() => capsuleRebounds(el));
+    expect(capsuleRebounds(el)).toBe(true);
   });
 });
