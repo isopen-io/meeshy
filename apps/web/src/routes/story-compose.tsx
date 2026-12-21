@@ -113,7 +113,7 @@ import { useStudioObjects } from '@/routes/use-studio-objects';
 import { ALL_DOORS, uploadKey, useStudioUploads } from '@/routes/use-studio-uploads';
 import { useStudioTimeline } from '@/routes/use-studio-timeline';
 import { useStudioQuickCapture } from '@/routes/use-studio-quick-capture';
-import { StudioPendingBand, StudioPendingCancel, useStudioPendingSend } from '@/routes/story-compose-pending';
+import { StudioPendingBand, StudioPendingCancel, StudioPendingStatus, useStudioPendingSend } from '@/routes/story-compose-pending';
 import { useStudioOutbox } from '@/routes/use-studio-outbox';
 import { studioChrome, studioOpenTool } from '@/lib/stories/studio-focus';
 import type { StudioBackgroundEdit } from '@/lib/stories/studio-background-tools';
@@ -1081,6 +1081,7 @@ function StoryStudio({
           </StudioSocleCard>
         ) : null}
         <StudioPendingBand lang={lang} online={online} pending={pendingGestures} unsent={outbox.unsent === null ? null : { discard: discardUnsent }} volatile={outbox.volatile} />
+        <StudioPendingStatus pending={pendingGestures} label={publishLabel} />
         {retouching ? (
           <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
         ) : addOpen && !publishing ? (
@@ -1097,7 +1098,7 @@ function StoryStudio({
           <div className="pb-3">{columns.carousel}</div>
         ) : (
           <div data-story-socle-row className={`flex items-center gap-2.5 pb-3 ${chrome.socleRow ? '' : 'hidden'}`}>
-            <AudienceChip lang={lang} value={audienceValue} source={audienceSource} open={audienceOpen} onOpen={openAudience} disabled={publishing} />
+            <AudienceChip lang={lang} value={audienceValue} source={audienceSource} open={audienceOpen} onOpen={openAudience} disabled={publishing} compact={pendingGestures.awaitingNetwork || pendingGestures.sending} />
             <span aria-hidden="true" className="flex-1" />
             <StudioPendingCancel lang={lang} pending={pendingGestures} />
             {kind === 'POST' ? (
