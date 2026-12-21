@@ -263,7 +263,7 @@ export function ViewerDisc({
       glyph={glyph}
       glyphTint={ink}
       disabled={busy}
-      className={`viewer-disc m-0.5${pops === 0 ? '' : ' viewer-disc-pop'}`}
+      className={`viewer-disc${pops === 0 ? '' : ' viewer-disc-pop'}`}
       data={{ 'data-viewer-disc': '', ...(pops === 0 ? {} : { 'data-viewer-pop': '' }), ...(glow === undefined ? {} : { 'data-viewer-glow': '' }) }}
       decor={
         <>

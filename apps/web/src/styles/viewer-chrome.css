@@ -55,7 +55,11 @@
 }
 
 /* LE DISQUE est la face de verre du kit (`ViewerDisc`, #21548) : 40 de verre
-   dans 44 de cible, enfoncé sous le doigt par `kit-glass-button.css`. */
+   dans 44 de cible — la marge tient la cible dans la mise en page —, enfoncé
+   sous le doigt par `kit-glass-button.css`. */
+.viewer-disc {
+  margin: 2px;
+}
 
 /* L'ombre portée du texte posé SUR la scène (compteurs, légende, nom). */
 .viewer-ink-shadow {
