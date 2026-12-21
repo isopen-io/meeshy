@@ -160,16 +160,20 @@ describe('VerifyEmailFlow — `?email=` absent', () => {
 });
 
 describe('VerifyEmailFlow — saisie', () => {
-  test('bouton désactivé sous 6 chiffres, actif à 6 chiffres', () => {
+  test('bouton désactivé sous 6 chiffres, actif pour retenter un code refusé', async () => {
     const { clock, now } = fakeClock();
-    const stub = verifyStub([]);
+    const stub = verifyStub([{ ok: false, status: 400, error: 'Invalid or expired verification code' }]);
     const el = mount('ada@meeshy.example', { verifyEmail: stub.verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
     const button = el.querySelector('button[type="submit"]') as HTMLButtonElement;
 
     fillCode(el, '12345');
     expect(button.disabled).toBe(true);
 
-    fillCode(el, '123456');
+    await act(async () => {
+      fillCode(el, '123456');
+      await Promise.resolve();
+    });
+    expect(stub.calls.length).toBe(1);
     expect(button.disabled).toBe(false);
   });
 
@@ -200,6 +204,10 @@ describe('VerifyEmailFlow — code juste', () => {
     expect(el.textContent).toContain('E-mail vérifié !');
     const anchors = Array.from(el.querySelectorAll('a'));
     expect(anchors.some((a) => a.textContent === 'Continuer')).toBe(true);
+    expect(anchors.find((a) => a.textContent === 'Continuer')?.className).toContain('btn-press');
+    const status = el.querySelector<HTMLElement>('[role="status"]');
+    expect(status?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(status?.querySelector('.kit-toggle-pop svg')).not.toBeNull();
   });
 
   test('un compte déjà vérifié EST un succès (magic-link.ts:349-354), même overlay', async () => {
@@ -244,7 +252,7 @@ describe('VerifyEmailFlow — hors-ligne', () => {
     fillCode(el, '123456');
 
     const button = el.querySelector('button[type="submit"]') as HTMLButtonElement;
-    const resendButton = el.querySelector('[aria-label="Renvoyer le code"]') as HTMLButtonElement;
+    const resendButton = el.querySelector('[data-verify-resend]') as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(resendButton.disabled).toBe(true);
   });
@@ -256,7 +264,7 @@ describe('VerifyEmailFlow — renvoi', () => {
     const stub = verifyStub([]);
     const resend = resendStub();
     const el = mount('ada@meeshy.example', { verifyEmail: stub.verifyEmail, resendVerification: resend.resendVerification, clock, now });
-    const resendButton = () => el.querySelector('[aria-label="Renvoyer le code"]') as HTMLButtonElement;
+    const resendButton = () => el.querySelector('[data-verify-resend]') as HTMLButtonElement;
 
     await act(async () => {
       resendButton().click();
@@ -490,5 +498,21 @@ describe('VerifyEmailFlow — ne dit rien deux fois (épure #17666)', () => {
     const bouton = [...el.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('Renvoyer le code'));
     expect(bouton).toBeDefined();
     expect(bouton?.disabled).toBe(false);
+  });
+});
+
+describe('VerifyEmailFlow — une sortie, et des boutons qui répondent au doigt (#25365)', () => {
+  test('sans adresse : le chevron de l’en-tête est la seule sortie', () => {
+    const { clock, now } = fakeClock();
+    const el = mount(null, { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
+    expect([...el.querySelectorAll('a')].filter((a) => a.textContent?.includes('Retour à la connexion'))).toEqual([]);
+    expect(el.querySelector('a[data-auth-back]')).not.toBeNull();
+  });
+
+  test('« Renvoyer le code » s’estompe sous le doigt', () => {
+    const { clock, now } = fakeClock();
+    const el = mount('ada@meeshy.example', { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
+    const resend = el.querySelector<HTMLButtonElement>('[data-verify-resend]');
+    expect(resend?.className).toContain('btn-press-fade');
   });
 });

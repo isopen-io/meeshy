@@ -92,8 +92,12 @@ const sourcesOfTree = () =>
  * Puis l'inscription épurée (#23998) retire la carte « Votre compte » et son bouton « Valider mon compte maintenant » : 714 et 11.
  * La passe Découvrir, recherche, cloche (#21983) : le ✕ de la bannière s'enfonce à l'appui : 713 et 11 sur l'arbre
  * fusionné avec dev (e26b0922df).
+ * L'entrée iso iOS (#25365) : onze gestes des portes d'accès s'enfoncent à l'appui, deux retours doublés partent :
+ * 702 et 11 sur l'arbre fusionné avec dev. Sa relecture fait répondre au doigt la ligne du menu ⋯ d'un compte : 701 et 11.
+ * La passe Jeu et progression (#25400) : les gestes du guide, de la Flamme, du carnet et de la Ligue s'enfoncent à
+ * l'appui ou passent au kit : 668 et 11 sur l'arbre fusionné avec dev (e80eb35ddf).
  */
-const PLAFOND = { mute: 695, durations: 11 } as const;
+const PLAFOND = { mute: 668, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

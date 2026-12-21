@@ -363,7 +363,7 @@ class ChatComposerParityTest {
     fun `#24429 on a 360 dp phone the text keeps room to type and every door keeps its target, at rest and focused`() {
         compose.setContent { Composer(offersMentions = true) }
         assertLineFits(LINE_DOORS)
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
         assertLineFits(LINE_DOORS)
@@ -384,9 +384,9 @@ class ChatComposerParityTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun `#24429 G5 on a 360 dp phone the photo door yields, and at rest the Camera chip of the Gallery opens the camera`() {
+    fun `#24429 G5 #25394 on a 360 dp phone the camera stays beside the field at rest, and the Camera chip of the Gallery opens the camera`() {
         compose.setContent { Composer(offersMentions = true) }
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed().performClick()

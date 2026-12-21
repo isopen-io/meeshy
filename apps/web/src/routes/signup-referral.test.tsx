@@ -300,3 +300,20 @@ describe('le code de parrainage part AVEC l’inscription (#8058)', () => {
     expect('convertReferral' in affiliateApi).toBe(false);
   });
 });
+
+describe('« J’ai un code de parrainage » répond au doigt (#25365)', () => {
+  test('le contrôle presse, et le champ ouvert par le geste entre en fondu', () => {
+    const el = mountAt('/signup');
+    openIdentity(el);
+    const toggle = el.querySelector<HTMLButtonElement>('[data-signup-referral-toggle]');
+    expect(toggle?.className).toContain('btn-press');
+    act(() => toggle?.click());
+    expect(el.querySelector('#signup-referral')?.closest('[data-layer-motion]')).not.toBeNull();
+  });
+
+  test('ouvert d’office par un lien, le champ ne rejoue aucune entrée', () => {
+    const el = mountAt('/signup?ref=aff_abc123');
+    openIdentity(el);
+    expect(el.querySelector('#signup-referral')?.closest('[data-layer-motion]')).toBeNull();
+  });
+});

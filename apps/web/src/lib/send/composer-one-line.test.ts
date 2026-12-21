@@ -7,6 +7,8 @@ import {
   LINE_LONG_THRESHOLD,
   LINE_OFFER_EVERYTHING,
   LINE_FIELD_TEXT_FLOOR,
+  LINE_BESIDE_GAP,
+  LINE_DOOR_WIDTH,
   LINE_VERY_LONG_THRESHOLD,
   aboveAddOf,
   fieldHasNoIcon,
@@ -39,6 +41,7 @@ const context = (overrides: Partial<LineContext> = {}): LineContext => ({
   aboveAddRoom: 0,
   offer: LINE_OFFER_EVERYTHING,
   rowWidth: 0,
+  atRest: false,
   ...overrides,
 });
 
@@ -88,14 +91,25 @@ describe('le palier ne redescend pas d’un seul caractère au seuil (B5)', () =
 });
 
 describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
-  test('court et sans focus : micro, baguette, @ dans le champ, la photo au bout — aucune porte emoji (iOS #24592)', () => {
+  test('court et sans focus : baguette et @ dans le champ ; caméra et micro À CÔTÉ du champ (#25394, iOS #25386)', () => {
     const placement = linePlacement(context());
-    expect(placement).toEqual({ mic: true, wand: 'field', mention: 'field', fieldEnd: 'photo', stickerOnRight: false });
+    expect(placement).toEqual({ mic: true, camera: true, wand: 'field', mention: 'field', fieldEnd: 'none', stickerOnRight: false });
     expect(aboveAddOf(placement)).toEqual([]);
   });
 
-  test('avec le focus, la pastille de langue remplace la photo (A3)', () => {
+  test('avec le focus, la pastille de langue paraît au bout du champ (A3)', () => {
     expect(linePlacement(context({ fieldFocused: true })).fieldEnd).toBe('language');
+  });
+
+  test('la caméra et le micro restent à côté du champ au focus : le focus ne les retire plus (#25394)', () => {
+    const placement = linePlacement(context({ fieldFocused: true }));
+    expect(placement.camera).toBe(true);
+    expect(placement.mic).toBe(true);
+  });
+
+  test('au repos, le sticker paraît à droite : (+) à gauche, le sticker à droite (#25394)', () => {
+    expect(linePlacement(context({ atRest: true })).stickerOnRight).toBe(true);
+    expect(linePlacement(context({ atRest: true, offer: { ...LINE_OFFER_EVERYTHING, emoji: false } })).stickerOnRight).toBe(false);
   });
 
   test('au-delà de dix mots, la pastille part (A4, H1) — le seuil est celui du verrou du détecteur', () => {
@@ -108,7 +122,7 @@ describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
     const placement = linePlacement(
       context({ offer: { voice: false, effects: false, emoji: false, mentions: false, camera: false, language: false } }),
     );
-    expect(placement).toEqual({ mic: false, wand: 'absent', mention: 'absent', fieldEnd: 'none', stickerOnRight: false });
+    expect(placement).toEqual({ mic: false, camera: false, wand: 'absent', mention: 'absent', fieldEnd: 'none', stickerOnRight: false });
   });
 });
 
@@ -119,7 +133,7 @@ describe('la ligne se libère quand le texte grandit (B2, B3)', () => {
     expect(placement.wand).toBe('aboveAdd');
     expect(placement.stickerOnRight).toBe(true);
     expect(placement.mention).toBe('field');
-    expect(placement.fieldEnd).toBe('photo');
+    expect(placement.camera).toBe(true);
     expect(aboveAddOf(placement)).toEqual(['wand']);
   });
 
@@ -132,12 +146,11 @@ describe('la ligne se libère quand le texte grandit (B2, B3)', () => {
 });
 
 describe('au focus, le champ ne porte que la langue (retour porteur #24546, iOS `ComposerOneLineLayout`)', () => {
-  test('ni micro, ni baguette, ni @ : la langue seule, quel que soit le palier', () => {
+  test('ni baguette, ni @ : la langue seule dans le champ, quel que soit le palier', () => {
     for (const stage of ['short', 'long'] as const) {
       const placement = linePlacement(context({ stage, fieldFocused: true, wordCount: 2, hasText: true }));
-      expect({ stage, mic: placement.mic, wand: placement.wand, mention: placement.mention, fieldEnd: placement.fieldEnd }).toEqual({
+      expect({ stage, wand: placement.wand, mention: placement.mention, fieldEnd: placement.fieldEnd }).toEqual({
         stage,
-        mic: false,
         wand: 'absent',
         mention: 'absent',
         fieldEnd: 'language',
@@ -159,7 +172,7 @@ describe('au focus, le champ ne porte que la langue (retour porteur #24546, iOS 
     const placement = linePlacement(context({ recording: true, fieldFocused: true }));
     expect(placement.wand).toBe('field');
     expect(placement.mention).toBe('field');
-    expect(placement.fieldEnd).toBe('photo');
+    expect(placement.fieldEnd).toBe('none');
   });
 
   test('la place au-dessus de (+) : une porte de 44 px et son écart par palier de hauteur au-delà de la ligne', () => {
@@ -181,8 +194,9 @@ describe('le vocal (I3, I9, I12)', () => {
     expect(linePlacement(context({ audioAttached: true, hasText: false })).mic).toBe(true);
   });
 
-  test('pendant une prise, la fin du champ reste la photo, même avec le focus', () => {
-    expect(linePlacement(context({ recording: true, fieldFocused: true })).fieldEnd).toBe('photo');
+  test('pendant une prise, la caméra reste à côté du champ et la fin du champ reste vide, même avec le focus', () => {
+    expect(linePlacement(context({ recording: true, fieldFocused: true })).fieldEnd).toBe('none');
+    expect(linePlacement(context({ recording: true, fieldFocused: true })).camera).toBe(true);
   });
 });
 
@@ -255,22 +269,29 @@ describe('la place soulage le champ (#24670)', () => {
 
   test('une largeur inconnue ne soulage rien : le palier du texte vaut seul', () => {
     expect(linePlacement(a(0)).mic).toBe(true);
-    expect(linePlacement(a(0)).fieldEnd).toBe('photo');
+    expect(linePlacement(a(0)).camera).toBe(true);
   });
 
-  test('à 375 et 390 px de contenu, les portes du repos tiennent : rien n’est retiré', () => {
+  test('à 375 et 390 px de contenu, les portes du repos tiennent, sticker de droite compris : rien n’est retiré', () => {
     for (const largeur of [375 - 24, 390 - 24, 430 - 24]) {
-      expect(linePlacement(a(largeur)).mic).toBe(true);
-      expect(champ(a(largeur))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
+      expect(linePlacement(a(largeur, { atRest: true })).mic).toBe(true);
+      expect(linePlacement(a(largeur, { atRest: true })).camera).toBe(true);
+      expect(champ(a(largeur, { atRest: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
     }
   });
 
-  test('à 320 px, sans porte emoji (iOS #24592), les quatre portes du repos tiennent : rien n’est retiré', () => {
+  test('les portes posées À CÔTÉ du champ se comptent sur sa place, avec leur écart', () => {
+    const placement = linePlacement(a(1000));
+    const sans = { ...placement, mic: false, camera: false };
+    expect(lineFieldWidth({ context: a(1000), placement }) - lineFieldWidth({ context: a(1000), placement: sans })).toBe(-2 * (LINE_DOOR_WIDTH + LINE_BESIDE_GAP));
+  });
+
+  test('à 320 px, la caméra, la baguette et @ tiennent ; le micro quitte la barre (il reste dans le panneau (+))', () => {
     const placement = linePlacement(a(320 - 24));
-    expect(placement.mic).toBe(true);
+    expect(placement.mic).toBe(false);
+    expect(placement.camera).toBe(true);
     expect(placement.wand).toBe('field');
     expect(placement.mention).toBe('field');
-    expect(placement.fieldEnd).toBe('photo');
     expect(champ(a(320 - 24))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
@@ -287,15 +308,15 @@ describe('la place soulage le champ (#24670)', () => {
     const placement = linePlacement(a(320 - 24, { hasText: true }));
     expect(placement.mic).toBe(false);
     expect(placement.mention).toBe('field');
-    expect(placement.fieldEnd).toBe('photo');
+    expect(placement.camera).toBe(true);
     expect(champ(a(320 - 24, { hasText: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
-  test('plus étroit encore, la fin du champ se vide à son tour', () => {
-    const placement = linePlacement(a(280, { hasText: true }));
+  test('plus étroit encore, au focus, la langue quitte la fin du champ à son tour', () => {
+    const placement = linePlacement(a(240, { hasText: true, fieldFocused: true }));
     expect(placement.mic).toBe(false);
     expect(placement.fieldEnd).toBe('none');
-    expect(champ(a(280, { hasText: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
+    expect(champ(a(240, { hasText: true, fieldFocused: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
   test('le besoin se compte sur les portes OFFERTES : sans caméra ni mention, le micro reste à 320 px', () => {
