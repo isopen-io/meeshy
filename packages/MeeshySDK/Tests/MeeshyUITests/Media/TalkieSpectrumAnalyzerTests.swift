@@ -1,5 +1,5 @@
 import XCTest
-@testable import Meeshy
+@testable import MeeshyUI
 
 /// La voix du talkie lue en 120 bandes de fréquence (#20531), de 80 Hz à 8 kHz sur une échelle logarithmique.
 final class TalkieSpectrumAnalyzerTests: XCTestCase {
@@ -56,7 +56,7 @@ final class TalkieSpectrumAnalyzerTests: XCTestCase {
 
     func test_bands_sineAtMinus6dBBetweenTwoBins_staysAtItsLevel() {
         let bands = analyze(sine(frequency: 4.5 * Self.sampleRate / 1024, amplitude: 0.5))
-        let expected: Float = (20 * log10(0.5) - TalkieWaveLaw.floorDecibels) / -TalkieWaveLaw.floorDecibels
+        let expected: Float = (20 * log10(0.5) - TalkieSpectrumAnalyzer.floorDecibels) / -TalkieSpectrumAnalyzer.floorDecibels
         XCTAssertEqual(bands.max() ?? 0, expected, accuracy: 0.01)
     }
 

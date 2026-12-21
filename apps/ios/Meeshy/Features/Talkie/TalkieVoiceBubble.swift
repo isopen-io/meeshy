@@ -62,7 +62,7 @@ struct TalkieVoiceBubble: View {
     var body: some View {
         let side = Self.frameSide(for: geometry)
         let reduced = reduceMotion
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : nil)) { _ in
+        TimelineView(.animation(minimumInterval: reduced ? AudioSpectrumLaw.reducedMotionFrameInterval : nil)) { _ in
             let bands = Self.bands(stage: stage, userId: userId, direction: direction,
                                    now: TalkieVoiceStage.hostNow() - TalkieVoiceStage.readLag)
             let geometry = geometry
@@ -162,7 +162,7 @@ struct TalkieVoiceRibbon: View {
 
     var body: some View {
         let reduced = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : nil)) { _ in
+        TimelineView(.animation(minimumInterval: reduced ? AudioSpectrumLaw.reducedMotionFrameInterval : nil)) { _ in
             let bands = TalkieVoiceBubble.bands(stage: stage, userId: userId, direction: direction,
                                                 now: TalkieVoiceStage.hostNow() - TalkieVoiceStage.readLag)
             Canvas { graphics, size in

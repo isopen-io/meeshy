@@ -39,6 +39,9 @@ struct AudioPlayerPlayControl: View {
     let isLive: Bool
     /// Le pourcentage de l'anneau, `nil` quand la durée est inconnue.
     let percent: Int?
+    /// La forme pose-t-elle l'anneau de LECTURE et son pourcentage (`AudioKindPresentation.Ornaments`) ? La capsule
+    /// d'un fichier son dit déjà l'avancement : sans anneau, seul un transfert garde le sien (#21694).
+    var showsPlaybackRing: Bool = true
     /// La pièce jointe dont le disque est la zone de lecture de l'aperçu (#11339).
     let anchorAttachmentId: String
     let onPlay: () -> Void
@@ -60,7 +63,7 @@ struct AudioPlayerPlayControl: View {
         let discCenter = CGFloat(recipe.discDiameter) / 2
         disc
             .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
-            .overlay { if voice == .playback { playbackRing } }
+            .overlay { if AudioProgressRingRecipe.showsRing(voice: voice, showsPlaybackRing: showsPlaybackRing) { playbackRing } }
             .overlay(alignment: .top) { underRing }
             .padding(.bottom, CGFloat(recipe.rowBottomReserve(lines: reservedUnderRingLines, clearance: Double(belowClearance))))
             .alignmentGuide(VerticalAlignment.center) { $0[.top] + discCenter }
@@ -79,11 +82,13 @@ struct AudioPlayerPlayControl: View {
 
     /// La place réservée sous l'anneau : celle du pourcentage dès que la durée est
     /// connue, même quand il se tait au repos, pour que la rangée ne saute pas
-    /// quand la lecture démarre.
+    /// quand la lecture démarre. Une forme sans anneau de lecture (la capsule,
+    /// #21694) ne la réserve que pendant un transfert, seul à l'écrire.
     private var reservedUnderRingLines: Int {
         let sizeLine: Int
         if case .ready = availability { sizeLine = 0 } else { sizeLine = 1 }
-        return (percent != nil ? 1 : 0) + sizeLine
+        let percentLine = percent != nil && (showsPlaybackRing || sizeLine == 1) ? 1 : 0
+        return percentLine + sizeLine
     }
 
     /// L'anneau de la lecture, frère du bouton : décoratif (le bouton parle),
@@ -104,7 +109,7 @@ struct AudioPlayerPlayControl: View {
     }
 
     private var shownPercent: Int? {
-        guard let percent else { return nil }
+        guard let percent, AudioProgressRingRecipe.showsPercent(voice: voice, showsPlaybackRing: showsPlaybackRing) else { return nil }
         return AudioProgressRingRecipe.shownPercent(
             voice: voice,
             isLive: isLive,
