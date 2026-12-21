@@ -231,7 +231,7 @@ struct OnboardingFriendsIllustration: View {
             HStack(spacing: -18) {
                 ForEach(Array(names.prefix(3).enumerated()), id: \.offset) { _, name in
                     MeeshyAvatar(name: name, context: .conversationList, isDark: isDark)
-                        .overlay(Circle().stroke(isDark ? MeeshyColors.indigo950 : Color.white, lineWidth: 3))
+                        .avatarCutout(isDark ? MeeshyColors.indigo950 : Color.white, width: 2)
                         .allowsHitTesting(false)
                 }
             }
