@@ -1019,6 +1019,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     reauthenticated: () => undefined,
     dispose: () => {
       unlisten();
+      ring.forgetWaiting();
       resetToIdle();
     },
   };

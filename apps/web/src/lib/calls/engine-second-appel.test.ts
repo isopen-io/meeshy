@@ -138,6 +138,31 @@ describe('second appel entrant (#24469)', () => {
     expect(h.call()).toMatchObject({ callId: 'call-3', phase: { kind: 'incoming' } });
   });
 
+  test('le moteur démonté : la bannière part et rien n’est refusé ni décroché après coup', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, incoming('call-2'));
+    h.engine.dispose();
+    expect(h.store.getState().waiting).toBeNull();
+    h.advance(CALL_WAITING_AUTO_DECLINE_MS + 1);
+    await flush();
+    expect(ends(h.requested)).toHaveLength(0);
+  });
+
+  test('le moteur démonté pendant la passation : rien n’est décroché', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, incoming('call-2'));
+    const answered = h.engine.answerWaiting();
+    await flush();
+    h.engine.dispose();
+    h.advance(CALL_WAITING_HANDOFF_MS);
+    await answered;
+    await flush();
+    expect(joins(h.requested)).toHaveLength(0);
+    expect(h.call()).toBeNull();
+  });
+
   test('75 s de sonnerie perdue : retour au repos', () => {
     const h = harness();
     h.engine.handle(SERVER_EVENTS.CALL_INITIATED, incoming('call-9'));

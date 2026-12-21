@@ -27,7 +27,7 @@ export const INCOMING_RING_SAFETY_MS = CALL_RING_GC_MS;
  * `call:check-active` AVANT de rejouer la dette du refus, et la passerelle traite les
  * deux en parallèle : elle relit l'appel encore `ringing` et rejoue `call:initiated`.
  * Sans mémoire, l'appel qu'on vient de refuser sonnait de nouveau, jusqu'au
- * `call:ended` du refus — ou jusqu'au filet de 70 s si la relecture arrivait après lui.
+ * `call:ended` du refus — ou jusqu'au filet de 75 s si la relecture arrivait après lui.
  * Seule une INVITATION explicite (`invitedBy`) le fait resonner : c'est un geste neuf
  * de quelqu'un, pas une relecture. Bornée comme la dette : une anomalie, pas un journal.
  */
@@ -68,6 +68,8 @@ export type EngineRing = {
   readonly declineWaiting: () => void;
   /** L'appelant en attente a raccroché (ou on a répondu ailleurs) : la bannière part, la passation est annulée. */
   readonly waitingEnded: (callId: string) => void;
+  /** Le moteur se démonte : la bannière part, son minuteur et la passation en vol sont oubliés, sans rien émettre. */
+  readonly forgetWaiting: () => void;
   /** Le filet de sonnerie entrante s'arrête avec l'appel. */
   readonly stopTimer: () => void;
   /** Un `call:signal` de l'appelant pendant la sonnerie se garde-t-il (#24457) ? */
@@ -236,5 +238,11 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     store.setState({ waiting: null });
   };
 
-  return { incoming, accept, decline, answerWaiting, declineWaiting, waitingEnded, stopTimer, holds: warm.holds, heldStream: warm.heldStream };
+  const forgetWaiting = (): void => {
+    answeringId = null;
+    stopWaitingTimer();
+    if (store.getState().waiting !== null) store.setState({ waiting: null });
+  };
+
+  return { incoming, accept, decline, answerWaiting, declineWaiting, waitingEnded, forgetWaiting, stopTimer, holds: warm.holds, heldStream: warm.heldStream };
 }
