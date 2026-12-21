@@ -44,7 +44,7 @@ struct LiveLocationShareOfferRow: View {
             }
         }
         .padding(MeeshySpacing.md)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous), tone: .theme)
         .padding(.horizontal, MeeshySpacing.md)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("location.live")

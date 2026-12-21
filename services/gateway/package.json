@@ -30,11 +30,11 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1179.0",
     "@fastify/cors": "^11.4.2",
-    "@fastify/helmet": "^13.2.0",
+    "@fastify/helmet": "^13.2.1",
     "@fastify/jwt": "^10.2.9",
     "@fastify/multipart": "^10.1.7",
     "@fastify/rate-limit": "^11.2.2",
-    "@fastify/sensible": "^6.0.7",
+    "@fastify/sensible": "^6.0.8",
     "@fastify/static": "^10.1.10",
     "@fastify/swagger": "^9.9.3",
     "@fastify/swagger-ui": "^6.1.5",
@@ -49,7 +49,7 @@
     "@socket.io/redis-adapter": "^8.3.0",
     "@tus/file-store": "^2.1.2",
     "@tus/server": "^2.4.7",
-    "axios": "^1.21.0",
+    "axios": "^1.22.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
     "bullmq": "^5.81.5",
@@ -99,7 +99,7 @@
     "@types/uuid": "^10.0.0",
     "@types/ws": "^8.18.2",
     "@types/zxcvbn": "^4.4.5",
-    "fast-json-stringify": "^7.3.12",
+    "fast-json-stringify": "^7.4.2",
     "glob": "^13.0.7",
     "grpc-tools": "^1.13.1",
     "jest": "^30.5.2",
@@ -109,7 +109,7 @@
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsc-alias": "^1.9.12",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }

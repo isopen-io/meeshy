@@ -23,6 +23,9 @@ export type CallMedia = 'audio' | 'video';
 
 export type CallEndReason = 'local' | 'remote' | 'rejected' | 'missed' | 'connectionLost' | 'failed' | 'busy' | 'permission' | 'removed';
 
+/** Le motif LOCAL d'une fin `failed` par le guet de « Connexion… » (#24459) : « Délai d'appel dépassé » (`call.error.timeout`, iOS). */
+export const CONNECT_TIMEOUT = 'CALL_TIMEOUT';
+
 export type CallPhase =
   | { readonly kind: 'outgoing' }
   | { readonly kind: 'incoming' }

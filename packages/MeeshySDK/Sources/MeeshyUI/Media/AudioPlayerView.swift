@@ -96,6 +96,8 @@ public struct AudioPlayerView: View {
     // to keep the registry clean — see `AudioPlaybackManager.init(registerWithCoordinator:)`.
     @StateObject private var ownedPlayer: AudioPlaybackManager
     @StateObject private var waveformAnalyzer = AudioWaveformAnalyzer()
+    /// Le spectre d'un talkie, analysé sur la piste JOUÉE (#21694) ; vide pour les autres formes.
+    @StateObject private var spectrogram = AudioSpectrogram()
     // External engine, when provided by a parent coordinator. Wrapping it
     // in `@ObservedObject` is required so SwiftUI re-renders the body on
     // `@Published` changes coming from the externally-owned engine.
@@ -134,6 +136,7 @@ public struct AudioPlayerView: View {
     // it (see `ThemeManager.syncWithSystem`).
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     /// « Réduire les animations », système ou forcé par l'app : lu par les
     /// bascules de ce fichier et de AudioPlayerView+Transcription.swift.
@@ -378,7 +381,7 @@ public struct AudioPlayerView: View {
         // le fournisseur capture une valeur, pas une référence, donc il faut le
         // reposer à chaque bascule.
         .adaptiveOnChange(of: selectedAudioLanguage) { _, _ in
-            publishConsumedLanguage()
+            audioLanguageDidChange()
         }
         .adaptiveOnChange(of: player.isPlaying) { _, playing in followPlayback(playing) }
         .adaptiveOnChange(of: externalLanguage?.wrappedValue) { _, newLang in
@@ -399,6 +402,12 @@ public struct AudioPlayerView: View {
                 }
             }
         }
+    }
+
+    /// La langue affichée a changé : le moteur rapporte la nouvelle, et le spectre suit la piste jouée (#21694).
+    private func audioLanguageDidChange() {
+        publishConsumedLanguage()
+        loadSpectrum()
     }
 
     /// La lecture part ou s'arrête : l'hôte l'apprend, l'onde se décode, et le
@@ -472,7 +481,8 @@ public struct AudioPlayerView: View {
             }
 
             if let heading = kindPresentation.heading {
-                AudioKindHeading(heading: heading, accent: accent, isDark: isDark)
+                AudioKindHeading(heading: heading, accent: accent, isDark: isDark,
+                                 onOpenFullscreen: kindPresentation.ornaments.titleOpensFullscreen ? openFullscreen : nil)
                     .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
                     .padding(.top, chromePlan.showsCardBackground ? MeeshySpacing.sm : MeeshySpacing.xs)
             }
@@ -480,10 +490,15 @@ public struct AudioPlayerView: View {
             HStack(alignment: .center, spacing: context.isCompact ? 8 : 10) {
                 playButton
                 waveformProgress
+                if kindPresentation.ornaments.showsRemainingClock {
+                    AudioRemainingClock(total: estimatedDuration, elapsed: displayedProgress.elapsed,
+                                        isCompact: context.isCompact, isDark: isDark)
+                        .equatable()
+                }
                 if chromePlan.showsSpeedChip(forcesSpeed: kindPresentation.forcesSpeed) {
                     speedChip
                 }
-                if chromePlan.showsOnlyProgress {
+                if chromePlan.showsOnlyProgress, !kindPresentation.ornaments.showsRemainingClock {
                     AudioWaveformTotalDuration(total: estimatedDuration, isCompact: context.isCompact, isDark: isDark)
                         .equatable()
                 }
@@ -548,16 +563,23 @@ public struct AudioPlayerView: View {
             playbackFraction: displayedProgress.fraction,
             isLive: displayedProgress.isLive,
             percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration),
+            showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing,
             anchorAttachmentId: attachment.id,
             onPlay: { handlePlayTap() },
             onDownload: onDownload.map { download in
                 { download() }
             },
-            onOpenFullscreen: onFullscreen.map { open in
-                { open() }
-            },
+            onOpenFullscreen: openFullscreen,
             belowClearance: belowClearance
         )
+    }
+
+    /// L'ouverture du plein écran, une seule fermeture pour ses deux portes : le pourcentage sous l'anneau et le titre
+    /// d'un fichier son (#21694).
+    private var openFullscreen: (() -> Void)? {
+        onFullscreen.map { open in
+            { open() }
+        }
     }
 
     /// La marge déjà laissée sous le disque avant le bloc suivant : celle de la
@@ -666,12 +688,16 @@ public struct AudioPlayerView: View {
     /// la position « 0:05 sur 0:09 », réglable par pas comme l'onde du kit.
     private var waveformProgress: some View {
         let shown = displayedProgress
+        let track = kindPresentation.track
+        let isRightToLeft = track == .progressCapsule && layoutDirection == .rightToLeft
         return AudioWaveformTrack(
+            track: track,
             heights: waveformHeights,
             fraction: shown.fraction,
             playedColor: accent.opacity(AudioProgressRingRecipe.tintOpacity(isLive: shown.isLive)),
             isDark: isDark,
-            drawsProgressBar: kindPresentation.track == .progressBar
+            isRightToLeft: isRightToLeft,
+            spectrum: spectrumInput
         )
         .equatable()
         .overlay(
@@ -692,12 +718,12 @@ public struct AudioPlayerView: View {
                                 state = true
                             }
                             .onChanged { value in
-                                player.seek(to: Self.scrubFraction(
-                                    locationX: value.location.x, width: geo.size.width))
+                                player.seek(to: AudioProgressCapsuleGeometry.scrubFraction(
+                                    locationX: value.location.x, width: geo.size.width, isRightToLeft: isRightToLeft))
                             }
                             .onEnded { value in
-                                player.seek(to: Self.scrubFraction(
-                                    locationX: value.location.x, width: geo.size.width))
+                                player.seek(to: AudioProgressCapsuleGeometry.scrubFraction(
+                                    locationX: value.location.x, width: geo.size.width, isRightToLeft: isRightToLeft))
                             }
                     )
             }
@@ -707,11 +733,21 @@ public struct AudioPlayerView: View {
         // le conteneur de swipe de la bulle désengage reply/forward tant que le
         // doigt manipule la waveform.
         .preference(key: MediaScrubbingPreferenceKey.self, value: isUserScrubbing)
-        .overlay(alignment: .center) { waveformCounter }
+        .overlay(alignment: .center) { if kindPresentation.ornaments.showsCenterCounter { waveformCounter } }
+        .environment(\.layoutDirection, track == .progressCapsule ? .leftToRight : layoutDirection)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "media.audio.position", defaultValue: "Position de lecture", bundle: .module))
         .accessibilityValue(MeeshyWavePlayerWords.position(duration: estimatedDuration, progress: shown.fraction))
         .modifier(MeeshyWaveAdjustable(isActive: availability == .ready, progress: shown.fraction, onScrub: { player.seek(to: $0) }))
+        .modifier(AudioFullscreenAccessibilityAction(open: track == .progressCapsule ? openFullscreen : nil))
+    }
+
+    /// Ce que le spectre lit : les trames de la piste jouée et la tête de lecture vive.
+    private var spectrumInput: AudioSpectrumInput {
+        guard kindPresentation.track == .spectrum else { return .empty }
+        return AudioSpectrumInput(frames: spectrogram.frames, restingFrame: spectrogram.restingFrame,
+                                  hop: spectrogram.hop, elapsed: player.currentTime,
+                                  isPlaying: player.isPlaying, rate: Double(player.speed.rawValue))
     }
 
     // MARK: - Waveform Counter
@@ -752,7 +788,10 @@ public struct AudioPlayerView: View {
         return AudioLiveWaveLaw.heights(base: base, level: player.outputLevel)
     }
 
+    /// L'analyse que la forme demande : les échantillons de l'onde, le spectre de la piste jouée, rien pour la
+    /// capsule (#21694).
     private func loadWaveformSamples() {
+        loadSpectrum()
         guard waveformAnalyzer.samples.isEmpty, kindPresentation.track == .waveform else { return }
         // Decode at a higher resolution than we render so the perceived detail
         // stays crisp; `AudioWaveformStripLayout.barHeights` down-maps bar index → sample index.
@@ -762,6 +801,28 @@ public struct AudioPlayerView: View {
             if let data = try? await CacheCoordinator.shared.audio.data(for: resolved) {
                 waveformAnalyzer.analyze(data: data, barCount: barCount)
             }
+        }
+    }
+
+    /// Le spectre analyse la piste JOUÉE — la traduction élue par le Prisme quand elle sonne —, et se recalcule quand
+    /// la langue change.
+    private func loadSpectrum() {
+        guard kindPresentation.track == .spectrum else { return }
+        spectrogram.analyze(urlString: currentAudioUrl)
+    }
+}
+
+/// L'ouverture du plein écran, dite au lecteur d'écran quand aucun pourcentage ne la porte (#21694).
+private struct AudioFullscreenAccessibilityAction: ViewModifier {
+    let open: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let open {
+            content.accessibilityAction(named: Text(String(localized: "media.audio.open.fullscreen.action",
+                                                           defaultValue: "Ouvrir en plein écran", bundle: .module)),
+                                        open)
+        } else {
+            content
         }
     }
 }

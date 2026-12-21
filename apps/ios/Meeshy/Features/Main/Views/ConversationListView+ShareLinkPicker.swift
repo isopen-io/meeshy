@@ -42,7 +42,7 @@ struct ShareLinkPickerSheet: View {
     private var header: some View {
         HStack {
             MeeshyGlassButton(systemImage: "xmark", label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                              size: .s32, action: { dismiss() })
+                              size: .s32, tone: .theme, action: { dismiss() })
             Spacer()
         }
         .frame(minHeight: MeeshyControlSize.tapTarget)

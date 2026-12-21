@@ -259,7 +259,8 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+Captions.swift",  // 2
         // La rangée de langues de la légende a quitté le fichier épinglé avec sa clé
         // (`gallery.caption.languages`) : sa destination s'inscrit dans le même commit.
-        "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+CaptionLanguages.swift",  // 1
+        // #21858 — la rangée de la galerie a rejoint celle des scènes : la clé l'a suivie.
+        "apps/ios/Meeshy/Features/Main/Views/MediaCaptionTranslationRow.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryExportShareSheet.swift",  // 9
         "apps/ios/Meeshy/Features/Contacts/DiscoverViewModel.swift",  // 4
         "apps/ios/Meeshy/Features/Contacts/RequestsViewModel.swift",  // 8
@@ -452,6 +453,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Settings/ViewModels/PhoneChangeFlowModel.swift",  // 2
         "apps/ios/Meeshy/Features/Contacts/PhonePromptSheet.swift",  // 11
         "apps/ios/Meeshy/Features/Settings/Views/NotificationSettingsView.swift",  // 56
+        "apps/ios/Meeshy/Features/Settings/Views/SyncPillSettingsSection.swift",  // #25336
         "apps/ios/Meeshy/Features/Main/Views/ConversationView.swift",  // 49
         // Cohésion de `ConversationView` : le cliquet suit le CODE, pas le chemin (leçon 578). Les
         // clés ont quitté l'hôte avec leur code — le consentement vocal, la bannière d'erreur, les

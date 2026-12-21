@@ -88,7 +88,6 @@ const es = {
   'linkFamilies.tracking.create.preview': 'Tu enlace: {url}',
   'linkFamilies.tracking.create.button': 'Crear el enlace',
   'linkFamilies.affiliate.title': 'Referidos',
-  'linkFamilies.affiliate.stats.links': 'Enlaces',
   'linkFamilies.affiliate.stats.signups': 'Registrados',
   'linkFamilies.affiliate.stats.pending': 'Pendientes',
   'linkFamilies.affiliate.section.referrals': 'Mis referidos',

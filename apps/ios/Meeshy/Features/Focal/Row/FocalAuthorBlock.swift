@@ -13,7 +13,7 @@ struct FocalBlockMember: Equatable {
 enum FocalBlockVerb: Equatable {
     case reply, forward
 
-    /// Répondre n'est qu'une icône ; seul Transférer porte sa légende.
+    /// Répondre n'est qu'une icône ; seul Envoyer porte sa légende (#25346).
     var showsLegend: Bool { self == .forward }
 }
 
@@ -25,8 +25,8 @@ struct FocalBlockChoice: Equatable {
 
 /// **La ligne de l'auteur agit sur le BLOC qu'elle coiffe** (#24913).
 ///
-/// Au toucher, Répondre et Transférer visent l'en-tête. À l'appui long, un menu
-/// nomme chaque message du bloc par son début ; Transférer y ajoute « Tout »,
+/// Au toucher, Répondre et Envoyer visent l'en-tête. À l'appui long, un menu
+/// nomme chaque message du bloc par son début ; Envoyer y ajoute « Tout »,
 /// qui ouvre l'écran de partage avec le bloc. Un bloc d'un seul message n'a pas
 /// de menu : l'appui long revient au toucher.
 enum FocalAuthorBlock {
@@ -58,7 +58,7 @@ enum FocalAuthorBlock {
     }
 
     /// Les entrées du menu, dans l'ordre du fil. « Tout » vient en tête de
-    /// Transférer dès que deux messages au moins peuvent sortir ; il ne porte
+    /// Envoyer dès que deux messages au moins peuvent sortir ; il ne porte
     /// que ceux-là. On répond toujours à UN message.
     static func choices(_ verb: FocalBlockVerb, of members: [FocalBlockMember]) -> [FocalBlockChoice] {
         let allowed = members.filter { allows(verb, $0) }
@@ -79,7 +79,7 @@ enum FocalAuthorBlock {
     static func menuTitle(_ verb: FocalBlockVerb) -> String {
         switch verb {
         case .reply: return String(localized: "focal.author.block.menu.reply", defaultValue: "Répondre à…", bundle: .main)
-        case .forward: return String(localized: "focal.author.block.menu.forward", defaultValue: "Transférer…", bundle: .main)
+        case .forward: return MessageActionVerb.forward.label
         }
     }
 

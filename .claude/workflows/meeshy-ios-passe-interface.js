@@ -1,6 +1,6 @@
 export const meta = {
   name: 'meeshy-ios-passe-interface',
-  description: "Passe d'interface iOS (#21517) : par famille de vues, audit contre les huit règles, contre-analyse adversariale, correction en TDD avec le kit (verre, MeeshyMotion, anneau), relecture, preuve par ios.yml en workflow_dispatch, PR fusionnée dans dev sans rien écraser, issue fermée avec sa preuve.",
+  description: "Passe d'interface iOS (#21517) : par famille de vues, audit contre les neuf règles, contre-analyse adversariale, correction en TDD avec le kit (verre, MeeshyMotion, anneau), relecture, preuve par ios.yml en workflow_dispatch, PR fusionnée dans dev sans rien écraser, issue fermée avec sa preuve.",
   whenToUse: "Lancer ou reprendre la passe d'interface iOS (#21517). Args : { seulement [clés], sauter [clés], parTour (2), attribution (pied de commit), fusionner (true), essais (2), repo, base ('dev'), parapluie (21517), milestone (271) }. Clés : audio, audio-formes, audio-unifie, video, fil, liste, galerie, feed, reels, stories, profil, reglages, contacts, appels, jeu, entree, carte, sang, annexes, composer.",
   phases: [
     { title: 'Auditer', detail: 'issue fille, branche poussée tôt, constats par vue avec fichier et ligne' },
@@ -55,7 +55,7 @@ const CANDIDATS = LOTS_DEF.filter(l => (SEULEMENT.size ? SEULEMENT.has(l.cle) : 
 const LOTS = CANDIDATS.slice(0, PAR_TOUR)
 if (CANDIDATS.length > LOTS.length) log(`Tour borné à ${PAR_TOUR} lots : ${LOTS.map(l => l.cle).join(', ')}. Reportés : ${CANDIDATS.slice(PAR_TOUR).map(l => l.cle).join(', ')}.`)
 
-const REGLES = `LES HUIT RÈGLES DE LA PASSE (#${PARAPLUIE}, directive porteur du 2026-12-04) :
+const REGLES = `LES NEUF RÈGLES DE LA PASSE (#${PARAPLUIE}, directives porteur du 2026-12-04 et du 2026-12-21) :
 1. PETITS BOUTONS ADMIS. Un bouton secondaire peut être DESSINÉ sous 44 pt (28 à 36 pt) quand cela allège la vue ; le porteur l'autorise explicitement, contre la règle d'Apple. La zone de toucher s'étend de façon invisible (contentShape / marge de toucher) partout où la place existe sans chevaucher un voisin ; le nom accessible reste. L'action principale d'un écran garde sa taille.
 2. VUE NON SURCHARGÉE. Au repos, l'action nominale ; le rare derrière ⋯, un appui long ou une fiche. Aéré.
 3. NI BOUTON NI INFORMATION EN DOUBLE sur un même écran (deux chemins visibles vers la même action, la même valeur écrite deux fois, une icône et un libellé qui redisent le titre).
@@ -64,6 +64,7 @@ const REGLES = `LES HUIT RÈGLES DE LA PASSE (#${PARAPLUIE}, directive porteur d
 6. LE VERRE DU KIT POUR LES BOUTONS D'ACTION : MeeshyGlassButton, MeeshyGlassPill, MeeshyGlassSurface, MeeshyGlassGroup (Kit/MeeshyGlass*.swift). Pas de fond flou ni de capsule redessinés à la main.
 7. PLACEMENT ÉLÉGANT : même geste ⇒ même place d'un écran à l'autre, alignements tenus, pouce d'abord.
 8. AUCUNE FEATURE RETIRÉE : tout ce qui quitte le repos reste atteignable, à la souris d'iPad, au clavier et à VoiceOver.
+9. TÉLÉCHARGEMENT ET TAILLE SUR LE BOUTON (directive porteur du 2026-12-21) : l'état de téléchargement d'un média (taille « 2,4 Mo », progression, échec et reprise) se lit SUR le bouton de téléchargement ou de lecture, nulle part ailleurs dans la vue ; UN contrôle du kit mutualisé pour tout média (audio, vidéo, image, fichier), aucun indicateur redessiné localement. Un composant qui ne sert plus à l'instant est DÉCHARGÉ et remplacé par celui qui a du sens (à télécharger → progression → contrôle de lecture → réessayer) : un seul monté à la fois, jamais superposé ni caché par l'opacité, transition MeeshyMotion. Loi pure testée (état du média → contrôle monté) et garde de source.
 PRIMENT sur ces règles : les planches et lois nommées par apps/ios/CLAUDE.md et packages/MeeshySDK/CLAUDE.md (composer, appels, profil), la couleur d'accent de conversation, le Prisme, la SDK Purity (recettes et atomes dans MeeshyUI, orchestration dans l'app), le budget de cohésion.`
 
 const PIED = ATTR ? `Termine chaque message de commit par ces lignes, telles quelles :\n${ATTR}` : "Aucune ligne d'attribution dans les commits."
@@ -93,7 +94,7 @@ const resultats = await pipeline(
 1. Issue fille : cherche une issue OUVERTE portant exactement ce titre (gh api -X GET search/issues -f q='repo:${GH} is:issue is:open in:title "${l.titre.slice(0, 60)}"'). Sinon crée-la : gh api repos/${GH}/issues avec title = le titre du lot, milestone = ${MILESTONE}, body = Contexte (fille de #${PARAPLUIE}, les règles visées), Preuve attendue, Critère de fin (dont « dev fusionnée dans la branche, ses corrections gardées, gardes rejouées sur l'arbre fusionné »), Source. Si l'issue existe déjà et porte des commentaires de tours précédents, lis-les : ne rapporte pas ce qui est déjà livré.
 2. Branche poussée tôt : crée le worktree, pousse ${BR(l)} (git push -u origin ${BR(l)}) même sans commit propre au lot, pour réserver.
 3. LISTE les vues du périmètre (chaque struct … : View qui est un écran, une feuille, une barre ou une cellule, avec son fichier). Aucune n'est sautée en silence : celles que tu n'as pas pu lire, dis-le.
-4. Pour CHAQUE vue, lis le code jusqu'au pixel (ce qui est monté, dans quel ordre, avec quelle taille, quel fond, quelle animation, quel nom accessible) et relève les écarts aux huit règles et aux notes du lot. Un constat = une vue, un fichier, une ligne, la règle, ce qui est observé (cité du code), le remède précis (quel composant du kit, quel jeton de MeeshyMotion, quelle taille, où il se place). Cherche aussi par motif dans le périmètre : .spring( .easeInOut( .ultraThinMaterial .regularMaterial .background(.thin Capsule().fill frame(width: 44 — puis relis chaque occurrence, un motif n'est pas un constat.
+4. Pour CHAQUE vue, lis le code jusqu'au pixel (ce qui est monté, dans quel ordre, avec quelle taille, quel fond, quelle animation, quel nom accessible) et relève les écarts aux neuf règles et aux notes du lot. Un constat = une vue, un fichier, une ligne, la règle, ce qui est observé (cité du code), le remède précis (quel composant du kit, quel jeton de MeeshyMotion, quelle taille, où il se place). Cherche aussi par motif dans le périmètre : .spring( .easeInOut( .ultraThinMaterial .regularMaterial .background(.thin Capsule().fill frame(width: 44 — puis relis chaque occurrence, un motif n'est pas un constat.
 5. Poste la liste des vues et des constats en commentaire de l'issue fille (tableau).
 Rends l'issue, les vues, les constats (id stables « ${l.cle}-01 »…).`, { label: `auditer:${l.cle}`, phase: 'Auditer', schema: AUDIT, ...T(l) }),
 

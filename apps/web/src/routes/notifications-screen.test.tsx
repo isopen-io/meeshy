@@ -153,3 +153,31 @@ describe('une notification supprimée se replie et rend le focus à la suivante,
     expect(next?.contains(document.activeElement)).toBe(true);
   });
 });
+
+describe('la dernière notification d’une catégorie se replie avant l’état vide', () => {
+  test('supprimer l’unique notification : la rangée sort, et l’état vide n’arrive qu’après', async () => {
+    const proto = HTMLElement.prototype;
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('no-preference'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    proto.animate = function () {
+      return { finished: new Promise<void>(() => {}), cancel: () => {} } as unknown as Animation;
+    } as typeof proto.animate;
+    try {
+      seed([joined('fx-notif-message')]);
+      const host = await ouvrir();
+      await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Actions de la notification"]')?.click());
+      await attendre(() => document.querySelector('[data-notification-action="delete"]') !== null);
+      await act(async () => (document.querySelector('[data-notification-action="delete"]') as HTMLButtonElement).click());
+      const ended = Object.defineProperty(new Event('transitionend', { bubbles: true }), 'propertyName', { value: 'transform' });
+      await act(async () => host.querySelector('[data-notification-swipe-content]')?.dispatchEvent(ended));
+      await attendre(() => host.querySelector('li[data-notification="fx-notif-message"]')?.hasAttribute('data-row-exiting') === true || host.querySelector('[data-notifications-empty]') !== null);
+      expect(host.querySelector('li[data-notification="fx-notif-message"]')?.hasAttribute('data-row-exiting')).toBe(true);
+      expect(host.querySelector('[data-notifications-empty]')).toBeNull();
+    } finally {
+      window.matchMedia = realMatchMedia;
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
+    }
+  });
+});

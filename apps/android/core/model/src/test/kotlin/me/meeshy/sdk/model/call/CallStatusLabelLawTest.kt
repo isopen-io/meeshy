@@ -25,6 +25,19 @@ class CallStatusLabelLawTest {
     fun `the hint under the line appears only with the wait for the peer`() {
         assertThat(CallStatusLabelLaw.showsHint(OutgoingRingingLabel.Placing)).isFalse()
         assertThat(CallStatusLabelLaw.showsHint(OutgoingRingingLabel.WaitingForPeer)).isTrue()
+        assertThat(CallStatusLabelLaw.showsHint(OutgoingRingingLabel.PeerRinging)).isFalse()
+    }
+
+    @Test
+    fun `once the callee's device rings the line says it rings, whatever the clock (#24241)`() {
+        assertThat(CallStatusLabelLaw.outgoing(secondsRinging = 0, peerRinging = true)).isEqualTo(OutgoingRingingLabel.PeerRinging)
+        assertThat(CallStatusLabelLaw.outgoing(secondsRinging = 45, peerRinging = true)).isEqualTo(OutgoingRingingLabel.PeerRinging)
+    }
+
+    @Test
+    fun `before the callee's device rings the line is the one of the clock`() {
+        assertThat(CallStatusLabelLaw.outgoing(secondsRinging = 2, peerRinging = false)).isEqualTo(OutgoingRingingLabel.Placing)
+        assertThat(CallStatusLabelLaw.outgoing(secondsRinging = 6, peerRinging = false)).isEqualTo(OutgoingRingingLabel.WaitingForPeer)
     }
 
     @Test

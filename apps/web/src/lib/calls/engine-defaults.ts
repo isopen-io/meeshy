@@ -22,11 +22,14 @@ import { createCallJournalStore } from './call-network-journal-store';
 import { shapeOpusSdp, type OpusShape } from './call-opus-sdp';
 import { shapeVideoSdp, videoShapeFor } from './call-video-sdp';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
+import { callPreviewConsents } from './call-preview-consent';
 import { callStore } from './call-store';
 import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
+import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { browserMediaGranted } from './media-granted';
 import { createPeerLink } from './peer-link';
@@ -155,6 +158,69 @@ export function lazyQuality(ctx: EngineQualityDeps, load: () => Promise<{ readon
 }
 
 /**
+ * Le guet de « Connexion… » (#24459) est un chunk à part (`budgets.json` › `call_connect_watch`),
+ * chargé dès que le moteur se construit : le moteur n'avait plus de marge sous son plafond. Un
+ * armement demandé avant lui passe à son arrivée, un arrêt l'annule ; un chunk qui ne charge pas
+ * ne fige rien, et l'armement suivant retente.
+ */
+type ConnectWatchModule = { readonly createEngineConnectWatch: (deps: EngineConnectWatchDeps) => EngineConnectWatch };
+
+export function lazyConnectWatch(ctx: EngineConnectWatchDeps, load: () => Promise<ConnectWatchModule> = () => import('./engine-connect-watch')): EngineConnectWatch {
+  let ready: EngineConnectWatch | null = null;
+  let wanted = false;
+  let loading: Promise<void> | null = null;
+  const ensure = (): void => {
+    loading ??= load().then(
+      (module) => {
+        ready = module.createEngineConnectWatch(ctx);
+        if (wanted) ready.start();
+      },
+      () => void (loading = null),
+    );
+  };
+  ensure();
+  return {
+    start: () => {
+      wanted = true;
+      if (ready === null) ensure();
+      else ready.start();
+    },
+    stop: () => {
+      wanted = false;
+      ready?.stop();
+    },
+  };
+}
+
+/**
+ * L'aperçu avant décroché (#8796, `engine-preview.ts`) est un chunk à part
+ * (`budgets.json` › `call_engine_preview`), chargé dès que le moteur se construit :
+ * le moteur n'avait plus de marge sous son plafond (#25318). Ce qui arrive avant lui
+ * attend, dans l'ordre (la fermeture comprise), puis passe tout de suite ; un chunk
+ * qui ne charge pas ne fige rien — l'appel continue sans aperçu, et le geste suivant retente.
+ */
+type PreviewModule = { readonly createEnginePreview: (deps: EnginePreviewDeps) => EnginePreview };
+
+export function lazyPreview(ctx: EnginePreviewDeps, load: () => Promise<PreviewModule> = () => import('./engine-preview')): EnginePreview {
+  let ready: EnginePreview | null = null;
+  let loading: Promise<EnginePreview> | null = null;
+  const forget = (): void => void (loading = null);
+  const via = (use: (port: EnginePreview) => void): void =>
+    ready === null ? void (loading ??= load().then((module) => (ready = module.createEnginePreview(ctx)))).then(use, forget) : use(ready);
+  via(() => undefined);
+  return {
+    ringing: () => via((port) => port.ringing()),
+    receive: (event, payload) => via((port) => port.receive(event, payload)),
+    setVideoTrack: (track) => via((port) => port.setVideoTrack(track)),
+    hear: (audible) => via((port) => port.hear(audible)),
+    begin: () => via((port) => port.begin()),
+    setAudio: (sends) => via((port) => port.setAudio(sends)),
+    setVideo: (sends) => via((port) => port.setVideo(sends)),
+    close: () => via((port) => port.close()),
+  };
+}
+
+/**
  * Les effets de ma vidéo (#8442) : le traitement des images est un chunk à
  * part (`budgets.json` › `call_video_effects`), chargé au premier effet qui
  * change l'image — couleur, visage, flou sans caméra qui le fasse, zoom
@@ -204,6 +270,9 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     reports,
     createCaptions: lazyCaptions,
     createExtras: lazyExtras,
+    createConnectWatch: lazyConnectWatch,
+    createPreview: lazyPreview,
+    previewConsents: callPreviewConsents,
     onJoinRefusedEnded: (ended) => repairEndedCall(appQueryClient, ended),
   };
 }
