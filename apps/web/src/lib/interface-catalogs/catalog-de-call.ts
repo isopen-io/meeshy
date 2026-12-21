@@ -79,7 +79,12 @@ const deCall = {
   'call.preview.soundOn': 'Ton einschalten',
   'call.preview.soundOff': 'Ton ausschalten',
   'call.preview.seenBy': '{name} sieht Sie vor dem Annehmen',
-  'call.preview.heardBy': '{name} kann Sie vor dem Annehmen hören',
+  'call.preview.heardBy': '{name} hört Sie vor dem Annehmen',
+  'call.preview.heardAndSeenBy': '{name} hört und sieht Sie vor dem Annehmen',
+  'call.preview.mic.a11y': 'Mikrofon vor dem Annehmen',
+  'call.preview.camera.a11y': 'Kamera vor dem Annehmen',
+  'call.preview.mic.hint': 'Legt fest, ob {name} Sie vor dem Annehmen hört',
+  'call.preview.camera.hint': 'Legt fest, ob {name} Sie vor dem Annehmen sieht',
 } as const;
 
 export default deCall;

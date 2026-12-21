@@ -133,6 +133,14 @@ class WebRtcCallCoordinator @Inject constructor(
     /** Le pair a raccroché in-band (`bye`) : coupure immédiate, le `call:ended` qui suit est dédupliqué. */
     var onRemoteBye: ((reason: String?) -> Unit)? = null
 
+    /** L'offre du pair est posée : l'appelé qui décrochait sans elle n'attend plus (borne de 30 s, libellé d'attente). */
+    var onRemoteOfferApplied: (() -> Unit)?
+        get() = negotiator.onRemoteOfferApplied
+        set(value) { negotiator.onRemoteOfferApplied = value }
+
+    /** `true` quand l'offre du pair attend déjà, retenue par le préchauffage de la sonnerie : le décroché n'a rien à attendre. */
+    fun hasBufferedOffer(callId: String): Boolean = hasWarmPair(callId) && negotiator.hasBufferedOffer
+
     /** L'installation du pair a échoué (fabrique sans pair) : message précis, l'appel est abandonné. */
     var onSetupFailed: ((message: String) -> Unit)? = null
 

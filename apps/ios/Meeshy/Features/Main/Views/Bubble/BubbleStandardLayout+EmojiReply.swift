@@ -19,7 +19,7 @@ extension BubbleStandardLayout {
                     .padding(.vertical, MeeshySpacing.sm)
                     .background(bubbleBackground)
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus))
-                    .onTapGesture { openQuotedTarget(reply) }
+                    .modifier(OpensCard(isEnabled: reply.reference.opensQuotedTarget) { openQuotedTarget(reply) })
                     .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(reply) }
             }
             emojiOnlyContent

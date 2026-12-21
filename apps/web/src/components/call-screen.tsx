@@ -15,7 +15,9 @@ import { CallStage, callGridView, duoCornerView, screenZoomSurfaceView, selfPrev
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
+import { CallPreviewConsentToggles } from '@/components/call-preview-consent';
 import { callActions } from '@/lib/calls/call-actions';
+import { PREVIEW_EXPOSURE_KEY, previewExposure } from '@/lib/calls/call-preview-exposure';
 import type { EffectsCategory } from '@/lib/calls/call-effects-mode-rule';
 import { once, preloadedView } from '@/lib/calls/preloaded-view';
 import { callControlSet, cameraSwitchOf, isVideoScene, tapStowsChrome, type CameraSwitch } from '@/lib/calls/call-controls';
@@ -530,6 +532,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const clock = statusKey === null ? <CallClock call={call} active={joined} /> : endedClock;
   /* P17.2, P17.13 : un appel VIDÉO qui sonne se lit dans l'ordre de la planche — la puce de verre « Appel vidéo entrant » (caméra), le nom, puis la puce « Activer le son » quand l'appelant s'écoute. */
   const videoRinging = phase === 'incoming' && call.media === 'video';
+  const exposure = previewExposure(call);
   const status = (
     <span role="status" aria-live="polite">
       {statusKey === null ? null : t(statusKey)}
@@ -557,9 +560,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         {call.title}
       </h2>
       {phase === 'incoming' ? <CallIncomingNote call={call} language={language} /> : null}
-      {phase === 'outgoing' && call.previewed ? (
+      {phase === 'outgoing' && exposure !== 'nothing' ? (
         <p className={STAGE_CHIP} data-call-previewed="">
-          {translate(language, call.media === 'video' ? 'call.preview.seenBy' : 'call.preview.heardBy', { name: call.title })}
+          {translate(language, PREVIEW_EXPOSURE_KEY[exposure], { name: call.title })}
         </p>
       ) : null}
       {videoRinging ? null : (
@@ -795,21 +798,24 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
             {mode !== null && text === 'captionsAlone' ? standaloneCaptions() : null}
             <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" appear={rang.current} className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
               {() => (
-                <CallControlPill
-                  call={call}
-                  language={language}
-                  rows={pillRows(disposition, set, shown)}
-                  expanded={expanded}
-                  grown={grown}
-                  onToggle={() => send({ type: 'toggle-menu' })}
-                  prominent={sharedScreenShown}
-                  text={text}
-                  captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
-                  panels={panels}
-                  kit={ROWS_KIT}
-                  panel={pillPanel === null ? null : <Suspense fallback={null}>{panelOf(pillPanel)}</Suspense>}
-                  stowed={stowedWithCaptions}
-                />
+                <>
+                  {phase === 'outgoing' && !call.isGroup ? <CallPreviewConsentToggles call={call} language={language} /> : null}
+                  <CallControlPill
+                    call={call}
+                    language={language}
+                    rows={pillRows(disposition, set, shown)}
+                    expanded={expanded}
+                    grown={grown}
+                    onToggle={() => send({ type: 'toggle-menu' })}
+                    prominent={sharedScreenShown}
+                    text={text}
+                    captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
+                    panels={panels}
+                    kit={ROWS_KIT}
+                    panel={pillPanel === null ? null : <Suspense fallback={null}>{panelOf(pillPanel)}</Suspense>}
+                    stowed={stowedWithCaptions}
+                  />
+                </>
               )}
             </HeldSwap>
             {mode === null ? null : <Suspense fallback={held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />}>{mode}</Suspense>}
