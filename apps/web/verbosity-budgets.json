@@ -257,7 +257,7 @@
       "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
-      "total": 155,
+      "total": 156,
       "firstScreen": 100
     },
     "me-progression-vitrine": {
@@ -991,10 +991,10 @@
         "firstScreen": 100
       },
       "a": {
-        "total": 155,
+        "total": 156,
         "firstScreen": 100
       },
-      "motif": "L'en-tête porte déjà le rang : la carte du Rang dit la gloire tenue (« 620 de gloire ») et le rang suivant, au lieu de redire le rang de l'en-tête",
+      "motif": "L'en-tête porte déjà le rang : la carte du Rang dit la gloire tenue (« 620 de gloire ») et le rang suivant (« Jusqu’à Murmure III »), au lieu de redire le rang de l'en-tête ; la capsule de l'en-tête montre le solde de Meeshes, comme MeeshCapsule d'iOS",
       "issue": 25400
     }
   }
