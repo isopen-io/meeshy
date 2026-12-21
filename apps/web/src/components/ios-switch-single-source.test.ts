@@ -12,7 +12,7 @@ import { describe, expect, test } from 'bun:test';
  * qui redessine la pastille glissante.
  */
 const SOURCE_ROOT = new URL('..', import.meta.url).pathname;
-const THUMB_TRAVEL = /insetInlineStart:\s*[\w.]+\s*\?\s*22\s*:\s*2\b/;
+const THUMB_TRAVEL = /insetInlineStart:\s*[\w.]+\s*\?\s*(?:22\s*:\s*2\b|'calc\()/;
 const SHEET = 'styles/ios-switch.css';
 
 const sourcesUnder = (directory: string): readonly string[] =>
