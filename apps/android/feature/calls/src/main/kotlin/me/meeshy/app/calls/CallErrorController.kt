@@ -4,6 +4,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallErrorDisposition
 import me.meeshy.sdk.model.call.CallErrorSignal
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallResumePolicy
 import me.meeshy.sdk.socket.CallSignalManager
 
 /**
@@ -34,7 +35,7 @@ class CallErrorController(
             code = error.code,
             errorCallId = error.callId,
             currentCallId = host.callId.takeIf { it.isNotBlank() },
-            isTransientDuringResume = isResuming() && error.code == NOT_A_PARTICIPANT,
+            isTransientDuringResume = CallResumePolicy.isTransientDuringResume(error.code, isResuming()),
             answersAccessoryRequest = turn.hasPendingRequest || signals.accessoryRequestAnswered(error),
             callIsActive = host.callState.isActive,
         )
@@ -53,7 +54,6 @@ class CallErrorController(
     }
 
     private companion object {
-        const val NOT_A_PARTICIPANT = "NOT_A_PARTICIPANT"
         const val GENERIC = "Call error"
     }
 }
