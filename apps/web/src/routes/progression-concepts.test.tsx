@@ -109,7 +109,7 @@ describe('la première page : une carte par concept, et rien d’autre', () => {
       const card = page().querySelector(`[data-concept-card="${concept}"]`);
       expect(card?.tagName).toBe('A');
       expect(card?.getAttribute('href')).toBe(`/me/progression/concept/${concept}`);
-      const view = conceptView(concept, playing, NOW);
+      const view = conceptView(concept, playing, NOW, { hub: true });
       expect(card?.querySelector('[data-concept-name]')?.textContent).toBe(view.name);
       expect(card?.querySelector('[data-concept-value]')?.textContent).toBe(view.value);
       expect(view.value).not.toBe('');
@@ -120,7 +120,7 @@ describe('la première page : une carte par concept, et rien d’autre', () => {
   for (const concept of PROGRESSION_CONCEPTS) {
     test(`${concept} : une ligne en petit, celle de la vue — ni pastilles, ni pourquoi, ni comment : la fiche les dit (#11178)`, () => {
       const card = page().querySelector(`[data-concept-card="${concept}"]`);
-      const view = conceptView(concept, playing, NOW);
+      const view = conceptView(concept, playing, NOW, { hub: true });
       expect(card?.querySelectorAll('[data-chip]')).toHaveLength(0);
       expect(card?.querySelector('[data-concept-why], [data-concept-how]')).toBeNull();
       expect(card?.querySelector('[data-concept-line]')?.textContent ?? null).toBe(view.line?.text ?? null);
@@ -366,7 +366,7 @@ describe('les deux phrases de la carte tiennent sur deux lignes à 320 px', () =
     test(`${language} : aucune phrase de carte ne dépasse ${SENTENCE_MAX_CHARS} caractères`, () => {
       inLanguage(language);
       for (const concept of PROGRESSION_CONCEPTS) {
-        const view = conceptView(concept, playing, NOW);
+        const view = conceptView(concept, playing, NOW, { hub: true });
         for (const sentence of [view.why, view.how]) {
           expect({ language, concept, sentence, fits: [...sentence].length <= SENTENCE_MAX_CHARS }).toEqual({ language, concept, sentence, fits: true });
         }

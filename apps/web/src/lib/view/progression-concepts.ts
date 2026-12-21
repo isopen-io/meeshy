@@ -580,6 +580,37 @@ function atlas(view: EngagementWithGame): Body {
   };
 }
 
+function meeshOnHub(view: EngagementWithGame): Body {
+  const body = meesh(view);
+  const game = view.game;
+  const wallet = view.meesh;
+  if (game === undefined) {
+    if (wallet === undefined) return body;
+    return { ...body, value: translateGamePlural(currentInterfaceLanguage(), 'game.progression.minted', wallet.mintedLifetime), valueId: 'minted' };
+  }
+  const { treasury, mint } = game;
+  const opens = treasury.next === null ? null : treasuryOpensLine(treasury.next);
+  const next = gameText('game.mint.number_label', { number: formatCount(mint.number) });
+  const value =
+    treasury.tier !== null
+      ? { value: treasuryName(treasury.tier), valueId: 'treasury_tier' as const }
+      : opens !== null
+        ? { value: opens, valueId: 'treasury_next' as const }
+        : { value: next, valueId: 'mint_next' as const };
+  const line = mint.canMint ? chip(next, about('mint_next'), 'mint_next') : chip(toMeesh(mint.missingPoints, mint.number), about('mint_missing'), 'mint_missing', 'mint_next');
+  return { ...body, ...value, line };
+}
+
+function gloryOnHub(view: EngagementWithGame): Body {
+  const served = view.game?.glory;
+  if (served === undefined) return EMPTY;
+  const body = glory(view);
+  const next = served.next === null ? gameText('game.rank.top') : rankLabel(served.next.rank, servedDivision(served.next));
+  return { ...body, value: gameText('game.rank.glory', { glory: formatCount(served.glory) }), valueId: 'glory', line: chip(next, element('rank'), 'rank_next') };
+}
+
+const HUB_BODIES: Partial<Readonly<Record<ProgressionConcept, (view: EngagementWithGame, now: Date) => Body>>> = { meesh: meeshOnHub, glory: gloryOnHub };
+
 const BODIES: Readonly<Record<ProgressionConcept, (view: EngagementWithGame, now: Date) => Body>> = {
   level,
   points,
@@ -604,8 +635,13 @@ function moreOf(concept: ProgressionConcept): readonly ConceptMore[] {
   return page === undefined ? [] : [{ to: page, label: gameText(`game.concept.${SUBPAGE_CONCEPT[page]}.more`) }];
 }
 
-export function conceptView(concept: ProgressionConcept, view: EngagementWithGame, now: Date = new Date()): ConceptView {
-  const body = BODIES[concept](view, now);
+export type ConceptViewOptions = {
+  /** Le sommaire : l'en-tête y dit déjà le rang et le solde, les cartes ne les redisent pas. */
+  readonly hub?: boolean;
+};
+
+export function conceptView(concept: ProgressionConcept, view: EngagementWithGame, now: Date = new Date(), options: ConceptViewOptions = {}): ConceptView {
+  const body = ((options.hub === true ? HUB_BODIES[concept] : undefined) ?? BODIES[concept])(view, now);
   const urgent = body.urgent ?? null;
   const line = urgent ?? body.line;
   return {

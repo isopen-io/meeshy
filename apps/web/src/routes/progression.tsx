@@ -99,7 +99,7 @@ export function ProgressionBody({
       <ul data-progression-concepts="" className={ROW_GAP}>
         {shownConcepts(progress, hidden).map((concept, index) => (
           <li key={concept} {...(entering ? { 'data-game-enter': '', style: { '--game-enter-index': Math.min(index, 8) } as CSSProperties } : {})}>
-            <ConceptCard concept={conceptView(concept, view, clock)} view={view} />
+            <ConceptCard concept={conceptView(concept, view, clock, { hub: true })} view={view} />
           </li>
         ))}
       </ul>

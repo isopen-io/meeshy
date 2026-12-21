@@ -669,11 +669,12 @@ describe('la frappe d’avant le jeu vit dans la fiche des Meeshes', () => {
 
   test('la fiche des Meeshes porte le bouton de frappe', () => expect(fiche).toContain('data-meesh-mint'));
 
-  test('la première page, non : sa carte dit le solde et ouvre la fiche', () => {
+  test('la première page, non : sa carte dit les frappées (l’en-tête dit le solde) et ouvre la fiche', () => {
     const page = premierePage(frappable);
     expect(page).not.toContain('data-meesh-mint');
     expect(page).toContain('data-concept-card="meesh"');
-    expect(page).toContain('2 Meeshes');
+    expect(page).toContain('data-fact="minted"');
+    expect(page).not.toContain('2 Meeshes');
   });
 
   test('la carte des Meeshes vient APRÈS le niveau et AVANT les élans — la séquence partagée la place là', () => {

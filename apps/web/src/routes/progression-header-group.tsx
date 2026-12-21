@@ -42,7 +42,7 @@ export function ProgressionHeaderGroup({ progress }: { readonly progress: Engage
   return (
     <div data-progression-header-group="" role="group" aria-label={gameText('game.detail.header_group')} className="flex shrink-0 items-center" style={SURFACE}>
       {glory === undefined ? null : (
-        <GameTouch detail={rankDetail(glory, view.game === undefined ? null : shownLevelOf(view.game.level).level)} named marker={{ 'data-header-item': 'rank' }} className="grid place-items-center ps-2 pe-1" style={{ minHeight: 44, minWidth: 44 }}>
+        <GameTouch detail={rankDetail(glory, view.game === undefined ? null : shownLevelOf(view.game.level).level)} named marker={{ 'data-header-item': 'rank', 'data-fact': 'rank' }} className="grid place-items-center ps-2 pe-1" style={{ minHeight: 44, minWidth: 44 }}>
           <RankBlason {...shownRank(glory)} size={34} />
         </GameTouch>
       )}
@@ -51,6 +51,7 @@ export function ProgressionHeaderGroup({ progress }: { readonly progress: Engage
           to="progressionConcept"
           params={{ concept: 'meesh' }}
           data-header-item="meesh"
+          data-fact="meesh_held"
           aria-label={`${gameText('game.concept.meesh.name')} — ${meeshCount(meesh.balance)}`}
           className={`${PRESS} flex items-center gap-1.5 ps-1.5 pe-2.5`}
           style={{ minHeight: 44, minWidth: 44, color: GAME_INK }}
