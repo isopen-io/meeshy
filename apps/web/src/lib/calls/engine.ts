@@ -49,6 +49,8 @@ import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import { createEngineDepartures } from './engine-departures';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
+import { CONNECT_TIMEOUT } from './call-connect-watch';
+import { createEngineConnectWatch } from './engine-connect-watch';
 import { createEngineReconnect } from './engine-reconnect';
 import { createTurnCredentials, iceServersOrFallback } from './engine-turn-credentials';
 import { createEngineRing } from './engine-ring';
@@ -261,6 +263,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.ringTimer = clear(session.ringTimer);
     session.waitTimer = clear(session.waitTimer);
     session.lostTimer = clear(session.lostTimer);
+    connectWatch.stop();
     if (session.heartbeat !== null) deps.stopRepeat(session.heartbeat);
     session.heartbeat = null;
     if (session.qualityTimer !== null) deps.stopRepeat(session.qualityTimer);
@@ -355,6 +358,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const startHeartbeat = (callId: string): void => {
+    connectWatch.start();
     if (session.heartbeat !== null) return;
     session.heartbeat = deps.repeat(() => emit(CLIENT_EVENTS.CALL_HEARTBEAT, { callId }), HEARTBEAT_INTERVAL_MS);
   };
@@ -513,6 +517,23 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const quality = deps.createQuality({ deps, read, update, emit, session: () => session, stream: () => localStream, refreshTurn });
   const startQuality = quality.start;
+
+  /** « Connexion… » a une limite (#24459, iOS `evaluateConnecting`) : une relance ICE à 12 s, l'échec à 25 s, l'offre attendue 30 s. */
+  const connectWatch = createEngineConnectWatch({
+    now: deps.now,
+    repeat: deps.repeat,
+    stopRepeat: deps.stopRepeat,
+    read,
+    answered: () => session.answeredBy.size > 0,
+    restartIce: () => {
+      refreshTurn();
+      for (const link of session.links.values()) link.restartIce({ firstNegotiation: true });
+    },
+    fail: () => {
+      leaveServer();
+      finish('failed', CONNECT_TIMEOUT);
+    },
+  });
 
   /** Le contrôleur des sous-titres de CET appel (#8048), construit au premier besoin : un segment, le bouton, un canal de données. */
   const captions = (): CaptionsPort | null => {

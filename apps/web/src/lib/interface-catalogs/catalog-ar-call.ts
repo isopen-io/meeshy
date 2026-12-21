@@ -48,6 +48,7 @@ const arCall = {
   'settings.privacy.calls_non_contacts': 'المكالمات من غير جهات الاتصال',
   'settings.privacy.calls_non_contacts.info': 'عند إيقافه، لا يستطيع إلا أصدقاؤك الاتصال بك. يرى الآخرون أنك لا تقبل إلا المكالمات من جهات اتصالك.',
   'call.ended.relayRequired': 'تعذّر الاتصال مع إخفاء عنوان IP الخاص بك: لا يوجد مرحّل متاح',
+  'call.ended.timeout': 'انتهت مهلة المكالمة',
   'settings.privacy.hide_ip': 'إخفاء عنوان IP الخاص بي',
   'settings.privacy.hide_ip.info': 'تمرّ مكالماتك عبر خادم ترحيل من Meeshy: لا يرى محاورك عنوان IP الخاص بك. قد يكون الاتصال أبطأ قليلاً. ينطبق هذا الإعداد على هذا الجهاز.',
   'settings.privacy.hide_ip.question': 'ماذا يفعل «إخفاء عنوان IP الخاص بي»؟',

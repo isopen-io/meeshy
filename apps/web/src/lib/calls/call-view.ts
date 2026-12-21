@@ -4,6 +4,7 @@ import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { CallControlsCatalogKey } from '@/lib/i18n-call-controls-catalog';
 
 import { RELAY_REQUIRED } from './call-address-privacy';
+import { CONNECT_TIMEOUT } from './call-connect-watch';
 import { type ActiveCall, type CallEndReason, type CallMember } from './call-store';
 
 /**
@@ -64,7 +65,7 @@ export function callStatusKey(call: StatusInput): PlainCallKey | null {
     case 'reconnecting':
       return 'call.reconnecting';
     case 'ended':
-      return refusalKeyOf(call.phase.detail) ?? END_REASON_KEY[call.phase.reason];
+      return refusalKeyOf(call.phase.detail) ?? (call.phase.detail === CONNECT_TIMEOUT ? 'call.ended.timeout' : END_REASON_KEY[call.phase.reason]);
     case 'connected':
       return null;
   }
