@@ -79,7 +79,12 @@ const esCall = {
   'call.preview.soundOn': 'Activar el sonido',
   'call.preview.soundOff': 'Silenciar',
   'call.preview.seenBy': '{name} te ve antes de contestar',
-  'call.preview.heardBy': '{name} puede oírte antes de contestar',
+  'call.preview.heardBy': '{name} te oye antes de contestar',
+  'call.preview.heardAndSeenBy': '{name} te oye y te ve antes de contestar',
+  'call.preview.mic.a11y': 'Micrófono antes de contestar',
+  'call.preview.camera.a11y': 'Cámara antes de contestar',
+  'call.preview.mic.hint': 'Decide si {name} te oye antes de contestar',
+  'call.preview.camera.hint': 'Decide si {name} te ve antes de contestar',
 } as const;
 
 export default esCall;

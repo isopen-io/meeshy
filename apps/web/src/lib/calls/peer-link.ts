@@ -71,6 +71,8 @@ export type PeerLinkDeps = {
   readonly random?: () => number;
   /** Le canal de données `transcription` (#8048) : créé avant l'offre par l'offrant (m=application), reçu par l'autre — comme iOS. */
   readonly onChannel?: (channel: RTCDataChannel) => void;
+  /** Le libellé de ce canal : `transcription` par défaut, `meeshy-preview-control` sur le lien d'aperçu (#8796, contrat d'iOS). */
+  readonly channelLabel?: string;
   /** Le lien d'aperçu de l'appelé (#8480) : il ne fait que RECEVOIR, aucune piste ne s'y attache jamais. */
   readonly receiveOnly?: boolean;
   /**
@@ -260,6 +262,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   let watchdogTimer: unknown = null;
   let relayForced = false;
   let held = deps.holdAnswer === true;
+  const channelLabel = deps.channelLabel ?? 'transcription';
   let servers: readonly RTCIceServer[] = deps.iceServers;
   let pendingCandidates: readonly RTCIceCandidateInit[] = [];
   let resendTimers: readonly unknown[] = [];
@@ -398,7 +401,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   };
 
   pc.ondatachannel = (event) => {
-    if (event.channel.label === 'transcription') deps.onChannel?.(event.channel);
+    if (event.channel.label === channelLabel) deps.onChannel?.(event.channel);
   };
 
   pc.onnegotiationneeded = () => {
@@ -507,7 +510,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
       const video = videoTrack();
       videoTransceiver = pc.addTransceiver(video ?? 'video', { direction: video === null ? 'recvonly' : 'sendrecv', streams: [deps.localStream] });
       preferVideoCodecs(videoTransceiver, codecEfficiency());
-      if (deps.onChannel !== undefined && typeof pc.createDataChannel === 'function') deps.onChannel(pc.createDataChannel('transcription', { ordered: true }));
+      if (deps.onChannel !== undefined && typeof pc.createDataChannel === 'function') deps.onChannel(pc.createDataChannel(channelLabel, { ordered: true }));
       deps.onState('connecting');
       await makeOffer();
     },
