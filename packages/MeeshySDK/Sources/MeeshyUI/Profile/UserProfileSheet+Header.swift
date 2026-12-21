@@ -81,7 +81,7 @@ extension UserProfileSheet {
             progress: progress,
             title: displayUser.resolvedDisplayName,
             subtitle: ProfileHandleLine.text(
-                username: displayUser.username, memberSince: displayUser.createdAt, seen: heroSeenText,
+                username: displayUser.username, memberSince: displayUser.createdAt,
                 locale: Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr"),
                 inBar: ProfileHeroPlan.barShowsRelation(progress: progress, topInset: heroTopInset)),
             alignment: .leading,
@@ -225,17 +225,18 @@ extension UserProfileSheet {
         .padding(.horizontal, MeeshySpacing.xl)
     }
 
-    /// « Vu il y a 5 min », le même état que le point de l'avatar (#19853), posé après l'ancienneté (#24850).
+    /// « Vu il y a 5 min », le même état que le point de l'avatar (#19853), posé après l'heure chez la personne.
     var heroSeenText: String? {
         ProfileHeroPlan.presenceLine(state: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
                                      lastActiveAt: displayUser.lastActiveAt)
             .map { ProfileHeroPlan.seenText($0, now: Date()) }
     }
 
-    /// L'heure chez la personne, juste sous la ligne du pseudo, puis sa ville déclarée.
+    /// L'heure chez la personne, juste sous la ligne du pseudo, puis depuis quand on l'a vue, puis sa ville déclarée.
     @ViewBuilder
     var heroStatusLine: some View {
-        if displayUser.timezone != nil || displayUser.city != nil {
+        let seen = heroSeenText
+        if displayUser.timezone != nil || seen != nil || displayUser.city != nil {
             HStack(spacing: MeeshySpacing.xs) {
                 if let timezone = displayUser.timezone {
                     TimelineView(.everyMinute) { context in
@@ -245,8 +246,16 @@ extension UserProfileSheet {
                             .accessibilityIdentifier("profile.header.localTime")
                     }
                 }
-                if let city = displayUser.city {
+                if let seen {
                     if displayUser.timezone != nil {
+                        Text(verbatim: "·").accessibilityHidden(true)
+                    }
+                    Text(verbatim: seen)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("profile.header.seen")
+                }
+                if let city = displayUser.city {
+                    if displayUser.timezone != nil || seen != nil {
                         Text(verbatim: "·").accessibilityHidden(true)
                     }
                     Image(meeshySymbol: MeeshySymbol.pin)

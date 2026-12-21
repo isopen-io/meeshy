@@ -267,13 +267,15 @@ nonisolated struct ProgressiveImageLoadID: Hashable {
 }
 
 enum MediaFetchGate {
+    /// Les deux dernières questions (le disque, la politique) ne se posent que si les premières n'ont pas tranché :
+    /// un chargement forcé ne coûte aucun `stat` sur le fil principal (#25254).
     nonisolated static func shouldSkipNetworkFetch(
         autoLoad: Bool,
         isLocalFileURL: Bool,
-        hasLocalCacheHit: Bool,
-        policyAllowsAutoLoad: Bool
+        hasLocalCacheHit: @autoclosure () -> Bool,
+        policyAllowsAutoLoad: @autoclosure () -> Bool
     ) -> Bool {
-        !autoLoad && !isLocalFileURL && !hasLocalCacheHit && !policyAllowsAutoLoad
+        !autoLoad && !isLocalFileURL && !hasLocalCacheHit() && !policyAllowsAutoLoad()
     }
 }
 
