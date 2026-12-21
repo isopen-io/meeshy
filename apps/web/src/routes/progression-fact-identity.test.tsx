@@ -285,14 +285,14 @@ describe('la fiche de l’Héritage : le contenant en tête, la frappe dans son 
     expect(plain(page.querySelector('[data-fact="minted"]')?.textContent)).toBe('91 frappées depuis toujours');
   });
 
-  test('la frappe : la scène sur toute la largeur, la Meesh n° 92, le prix UNE fois dans une phrase, la gloire dans le bouton, une phrase de Mee', () => {
+  test('la frappe : la scène sur toute la largeur, la Meesh n° 92, le prix UNE fois dans une phrase, la gloire en légende sous le bouton, une phrase de Mee', () => {
     const page = fiche('meesh', porteur());
     const frame = page.querySelector('#game-mint');
     expect(frame?.querySelector('[data-game-mint-band] [data-game-mint-scene]')).not.toBeNull();
     expect(frame?.querySelector('[data-game-mint-band]')?.className).toContain('w-full');
     expect(plain(frame?.querySelector('[data-fact="mint_next"]')?.textContent)).toBe('La Meesh n° 92');
     expect(plain(frame?.querySelector('[data-facts="mint_price sparks_pocket"]')?.textContent)).toBe('Elle fige 10 423 étincelles de ta lumière, qui en compte 108 233.');
-    expect(plain(frame?.querySelector('[data-game-mint-action] [data-fact="mint_glory"]')?.textContent)).toBe('+1 000 de gloire');
+    expect(plain(frame?.querySelector('[data-game-mint-glory] [data-fact="mint_glory"]')?.textContent)).toBe('+1 000 de gloire');
     expect(plain(frame?.querySelector('[data-game-mint-mee]')?.textContent)).not.toBe('');
     expect(occurrences(page, '10 423')).toBe(1);
     expect(occurrences(page, '108 233')).toBe(1);

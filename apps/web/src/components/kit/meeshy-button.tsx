@@ -102,10 +102,11 @@ export function MeeshyButton({
   const host = useMeeshyGlassHost();
   const hold = useHold(onHoldChange);
   const isHold = shape === 'hold';
-  const recipe = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive });
+  const isTinted = tint !== undefined;
+  const recipe = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive, isTinted });
   const glass =
     recipe.kind === 'glass'
-      ? meeshyGlassRecipe({ tone: host.tone, tint: null, isInteractive: recipe.isActionEnabled, isPressed: isPressed && recipe.isActionEnabled, isNested: host.nested, material: host.opaque ? 'opaque' : 'drawn' })
+      ? meeshyGlassRecipe({ tone: host.tone, tint: null, isTinted, isInteractive: recipe.isActionEnabled, isPressed: isPressed && recipe.isActionEnabled, isNested: host.nested, material: host.opaque ? 'opaque' : 'drawn' })
       : null;
   const reasonId = disabled && disabledReason !== undefined ? `${identity}-reason` : null;
   const busyId = isPending && pendingLabel !== undefined ? `${identity}-busy` : null;
@@ -175,6 +176,7 @@ export function MeeshyButton({
       data-shape={recipe.shape}
       data-size={recipe.shape === 'capsule' ? String(size ?? 50) : recipe.shape}
       data-width={width}
+      {...(glass !== null && isTinted ? { 'data-kit-button-tinted': '' } : {})}
       {...(isPressed && recipe.isActionEnabled ? { 'data-pressed': '' } : {})}
       {...(holdState === undefined ? {} : { 'data-hold-state': holdState })}
       aria-busy={isPending ? 'true' : undefined}

@@ -110,6 +110,21 @@ describe('MeeshyButton — la teinte', () => {
     expect(styleOf('text')['--kit-button-ink']).toContain('var(--color-ios-ink)');
     expect(styleOf('text', { isDestructive: true })['--kit-button-ink']).toBe('var(--color-error)');
   });
+
+  test('verre teinté : l’encre est la teinte reçue, le verre nu garde l’encre du support', () => {
+    const tinted = meeshyButtonStyle(meeshyButtonRecipe({ kind: 'glass', isTinted: true }), '#2BAE66', 'fit') as Record<string, string>;
+    expect(tinted['--kit-button-ink']).toContain('var(--kit-button-tint');
+    expect(styleOf('glass')['--kit-button-ink']).not.toContain('var(--kit-button-tint');
+  });
+
+  test('un bouton de verre qui reçoit une teinte la porte à l’encre et au lavis du verre', () => {
+    const tinted = button(mount(<MeeshyButton kind="glass" tint="#2BAE66" title="Réclamer" onPress={() => {}} />));
+    expect(tinted.style.getPropertyValue('--kit-button-ink')).toContain('var(--kit-button-tint');
+    expect(tinted.style.getPropertyValue('--kit-button-tint')).toBe('#2BAE66');
+    expect(tinted.hasAttribute('data-kit-button-tinted')).toBe(true);
+    const bare = button(mount(<MeeshyButton kind="glass" title="Réclamer" onPress={() => {}} />));
+    expect(bare.hasAttribute('data-kit-button-tinted')).toBe(false);
+  });
 });
 
 describe('MeeshyButton — le composant', () => {

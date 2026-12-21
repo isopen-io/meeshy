@@ -62,10 +62,12 @@ describe('une frappe possible', () => {
     expect(page).toContain('Frapper avec Mee et Meo');
   });
 
-  test('la gloire est DANS le bouton, et rien ne promet le niveau d’après : aucun calcul (#11178)', () => {
+  test('la gloire se lit en légende SOUS le bouton, qui garde son titre entier, et rien ne promet le niveau d’après : aucun calcul (#11178)', () => {
     const sparks = { pocket: 40_000, cycle: 90_000, lifetime: 250_000, debt: 0 };
     const spending = renderToStaticMarkup(<GameMintPreview {...props({ score: sparks.pocket, debitablePoints: sparks.pocket, sparks })} />);
-    expect(spending).toMatch(new RegExp(`data-game-mint-action=""[\\s\\S]*data-fact="mint_glory"[^>]*>\\+${formatCount(GLORY_POINTS.mint, 'fr')} de gloire<`));
+    expect(spending).toMatch(new RegExp(`data-game-mint-action=""[\\s\\S]*data-game-mint-glory=""[^>]*aria-hidden="true"[^>]*><span data-fact="mint_glory">\\+${formatCount(GLORY_POINTS.mint, 'fr')} de gloire<`));
+    expect(spending).not.toContain('kit-button__trailing');
+    expect(spending).toMatch(/class="kit-button__title">Frapper avec Mee et Meo</);
     expect(spending).not.toContain('data-game-mint-impact');
     expect(text(spending)).not.toContain('→');
     expect(text(spending)).not.toMatch(/badge|Restera|Après/i);
@@ -85,6 +87,11 @@ describe('une frappe possible', () => {
   test('frapper est un bouton de verre du kit, à la teinte chaude, qui dit aussi sa gloire au lecteur d’écran (#25400)', () => {
     const html = renderToStaticMarkup(<GameMintPreview {...props()} />);
     expect(html).toMatch(/data-kit-button=""[^>]*data-kind="glass"[^>]*aria-label="[^"]*gloire"[^>]*data-game-mint-action=""/);
+  });
+
+  test('frapper est un verre de thème teinté, jamais la dalle neutre d’un fond de média (#25400)', () => {
+    const html = renderToStaticMarkup(<GameMintPreview {...props()} />);
+    expect(html).toMatch(/data-glass-tone="theme"[^>]*data-kit-button=""[^>]*data-kind="glass"[^>]*data-kit-button-tinted=""[^>]*data-game-mint-action=""/);
   });
 
   test('le toucher frappe', async () => {
