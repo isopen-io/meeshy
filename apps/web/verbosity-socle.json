@@ -313,7 +313,7 @@
       "firstScreen": 16
     },
     "settings-notifications-volet": {
-      "total": 188,
+      "total": 220,
       "firstScreen": 92
     },
     "settings-confidentialite": {
@@ -568,15 +568,15 @@
     },
     "settings-notifications-volet": {
       "de": {
-        "total": 0,
-        "firstScreen": 0
-      },
-      "a": {
         "total": 188,
         "firstScreen": 92
       },
-      "motif": "Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure) : ses bascules en sortent. Son plafond est celui de la parité avec NotificationSettingsView d'iOS — vingt-huit bascules nommées sous quatre titres de section, aucune phrase d'explication — et le premier écran garde celui de sa naissance",
-      "issue": 21807
+      "a": {
+        "total": 220,
+        "firstScreen": 92
+      },
+      "motif": "La parité avec NotificationSettingsView d'iOS porte désormais la section « Pastille de synchronisation » (SyncPillSettingsSection, #25336 ; web #25339) : sept bascules nommées et un titre de section, aucune phrase d'explication. Plafond précédent (#21807) : Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure) : ses bascules en sortent. Son plafond est celui de la parité avec NotificationSettingsView d'iOS — vingt-huit bascules nommées sous quatre titres de section, aucune phrase d'explication — et le premier écran garde celui de sa naissance",
+      "issue": 25339
     },
     "settings-confidentialite": {
       "de": {

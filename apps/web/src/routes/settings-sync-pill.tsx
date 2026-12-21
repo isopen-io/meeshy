@@ -1,6 +1,6 @@
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { GroupedSection, SECTION_INK } from '@/components/grouped-section';
-import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translateCircleNotify, type CircleNotifyCatalogKey } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { SyncPillPreferences } from '@/lib/view/sync-pill-filter';
 import { syncPillPreferences, useSyncPillPreferences, type SyncPillPreferencesStore } from '@/lib/view/sync-pill-preferences';
@@ -11,9 +11,10 @@ import { SettingsSwitch } from '@/routes/settings-switch';
  * dans le volet Notifications : la frappe par destination (l'Inbox par défaut, les groupes et les communautés sur
  * option), puis la connexion, les envois, les proches et le Jeu. Un réglage LOCAL à l'appareil : il ne touche que
  * l'affichage. Les envois échoués et les alertes ne se règlent pas — le (i) du titre le dit, plutôt qu'une ligne de
- * plus sous les bascules.
+ * plus sous les bascules. Ses libellés vivent dans le catalogue des volets (`i18n-circle-notify-catalog.ts`), que le
+ * volet charge avec lui : le catalogue d'interface est à son plafond.
  */
-const ROWS: readonly { readonly field: keyof SyncPillPreferences; readonly label: InterfaceCatalogKey }[] = [
+const ROWS: readonly { readonly field: keyof SyncPillPreferences; readonly label: CircleNotifyCatalogKey }[] = [
   { field: 'typingInDirect', label: 'settings.sync_pill.typing_direct' },
   { field: 'typingInGroups', label: 'settings.sync_pill.typing_groups' },
   { field: 'typingInCommunities', label: 'settings.sync_pill.typing_communities' },
@@ -28,13 +29,13 @@ export function SyncPillSection({ language, store = syncPillPreferences }: { rea
   return (
     <GroupedSection
       id="settings-sync-pill"
-      title={translate(language, 'settings.sync_pill.title')}
+      title={translateCircleNotify(language, 'settings.sync_pill.title')}
       icon={null}
-      note={{ label: translate(language, 'settings.sync_pill.question'), text: translate(language, 'settings.sync_pill.footer'), glyph: SETTINGS_GLYPHS.info }}
+      note={{ label: translateCircleNotify(language, 'settings.sync_pill.question'), text: translateCircleNotify(language, 'settings.sync_pill.footer'), glyph: SETTINGS_GLYPHS.info }}
     >
       <div data-settings-sync-pill className="grid">
         {ROWS.map(({ field, label }) => {
-          const name = translate(language, label);
+          const name = translateCircleNotify(language, label);
           return (
             <div key={field} className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 52 }}>
               <span className="min-w-0 flex-1 break-words text-body font-medium" style={{ color: SECTION_INK }}>

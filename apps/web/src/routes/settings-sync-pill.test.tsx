@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act } from 'react';
 
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import type { SafeStorage } from '@/lib/storage';
 import { SYNC_PILL_DEFAULTS } from '@/lib/view/sync-pill-filter';
 import { createSyncPillPreferencesStore } from '@/lib/view/sync-pill-preferences';
@@ -14,9 +15,10 @@ import { SyncPillSection } from './settings-sync-pill';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const { mount, unmountAll } = createActMounter();
 
-beforeAll(() => {
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadCircleNotifyCatalog('fr');
 });
 
 afterAll(async () => {
