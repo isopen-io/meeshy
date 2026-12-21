@@ -141,13 +141,27 @@ describe('quels gestes, dans quel état', () => {
     expect(items[2]?.style.color).toBe('var(--color-danger)');
   });
 
-  test('« Classer » n’est offert qu’une fois : par la barre des actes, jamais en double par « Classer sans suite »', async () => {
+  test('« Classer » n’est offert qu’une fois, derrière le même ⋯ que les gestes rares, jamais en double par « Classer sans suite »', async () => {
+    const host = await open(fakeServer());
+
+    expect(host.querySelectorAll('[data-admin-identity] [data-admin-report-act]')).toHaveLength(0);
+    const items = await hidden(host);
+    const all = [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-overflow-item]')];
+    expect(all.filter((button) => (button.textContent ?? '').startsWith('Classer'))).toHaveLength(1);
+    expect(items.some((item) => item.getAttribute('data-admin-action') === 'dismiss')).toBe(false);
+  });
+
+  test('une seule rangée de gestes : le nominal en clair, puis UN ⋯ qui porte les actes sur le contenu et les gestes rares, le destructif en dernier (#25402)', async () => {
     const host = await open(fakeServer());
 
     const identity = host.querySelector('[data-admin-identity]');
-    const classers = [...(identity?.querySelectorAll('button') ?? [])].filter((button) => (button.textContent ?? '').startsWith('Classer'));
-    expect(classers).toHaveLength(1);
-    expect((await hidden(host)).some((item) => item.getAttribute('data-admin-action') === 'dismiss')).toBe(false);
+    expect(identity?.querySelectorAll('[data-admin-overflow]')).toHaveLength(1);
+    const danger = [...(identity?.querySelectorAll<HTMLButtonElement>('button') ?? [])].filter((button) => button.style.color === 'var(--color-danger)');
+    expect(danger).toHaveLength(0);
+    await mounter.click(overflowOf(host));
+    const order = [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-overflow-item]')].map((item) => item.getAttribute('data-admin-overflow-item'));
+    expect(order.at(-1)).toBe('delete');
+    expect(order).toContain('act-dismiss');
   });
 
   test('un dossier clos se rouvre ou se supprime — il ne se résout pas deux fois, et les deux vivent derrière ⋯', async () => {

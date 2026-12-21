@@ -314,9 +314,12 @@ describe('À traiter — la file de modération et les diffusions en cours', () 
   test('les signalements récents sont NOMMÉS — l’entité, le motif, le moment, le statut — jamais leur contenu', async () => {
     const { host } = await dashboard({ open: 'todo' });
     const rows = [...host.querySelectorAll('[data-admin-block="moderation"] li[data-admin-row]')].map((row) => flat(row.textContent));
-    expect(rows).toEqual(['Message de Awa DiopHarcèlement · il y a 3 minutesEn attenteClasser', 'Jean DupontMembre · Indésirable · il y a 3 heuresEn cours d’examenClasser']);
-    // #10394 — chaque signalement ouvert se traite depuis la ligne : « Classer » pour un message ou un membre.
-    expect(host.querySelectorAll('[data-admin-block="moderation"] [data-admin-report-act="dismiss"]').length).toBe(2);
+    expect(rows).toEqual(['Message de Awa DiopHarcèlement · il y a 3 minutesEn attente', 'Jean DupontMembre · Indésirable · il y a 3 heuresEn cours d’examen']);
+    // #10394, #25402 — chaque signalement ouvert se traite depuis la ligne, derrière son ⋯ : « Classer » pour un message ou un membre.
+    expect(host.querySelectorAll('[data-admin-block="moderation"] [data-admin-report-acts] [data-admin-overflow]').length).toBe(2);
+    expect(host.querySelectorAll('[data-admin-block="moderation"] [data-admin-report-act]').length).toBe(0);
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-block="moderation"] [data-admin-overflow]'));
+    expect([...document.querySelectorAll('[data-admin-overflow-sheet] [data-admin-report-act]')].map((item) => item.getAttribute('data-admin-report-act'))).toEqual(['dismiss']);
 
     expect(host.textContent).not.toContain('EXTRAIT-SECRET');
     expect(host.textContent).not.toContain('note interne');
@@ -335,7 +338,8 @@ describe('À traiter — la file de modération et les diffusions en cours', () 
     ];
     const { host } = await dashboard({ open: 'todo', replies });
     const row = host.querySelector('[data-admin-block="moderation"] li[data-admin-row]');
-    await mounter.click(row?.querySelector<HTMLElement>('[data-admin-report-act="dismiss"]') ?? null);
+    await mounter.click(row?.querySelector<HTMLElement>('[data-admin-overflow]') ?? null);
+    await mounter.click(document.querySelector<HTMLElement>('[data-admin-overflow-sheet] [data-admin-report-act="dismiss"]'));
     await mounter.click(document.querySelector<HTMLElement>('[data-admin-action="confirm"]'));
     await settle(host);
     expect(flat(host.querySelector('[data-admin-block="moderation"] li[data-admin-row]')?.textContent)).toContain('Classé sans suite');

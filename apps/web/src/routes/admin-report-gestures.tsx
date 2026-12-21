@@ -81,6 +81,7 @@ export function ReportGestures({
   online,
   announce,
   onDeleted,
+  extraItems = [],
 }: {
   readonly language: AdminLanguage;
   readonly report: AdminReport;
@@ -91,6 +92,7 @@ export function ReportGestures({
   readonly online: boolean;
   readonly announce: (message: string, tone?: AnnouncementTone) => void;
   readonly onDeleted: () => void;
+  readonly extraItems?: readonly AdminOverflowItem[];
 }) {
   const action = useAdminAction<AdminReportAck>({ language, onAnnounce: announce });
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -242,7 +244,7 @@ export function ReportGestures({
   const nominal = offered.find((gesture) => gesture === 'assign') ?? offered.find((gesture) => gesture === 'resolve') ?? null;
   const press = (gesture: ReportGesture) => (gesture === 'assign' ? assign() : open(gesture));
   const label = (gesture: ReportGesture) => translateAdmin(language, `admin.moderation.gesture.${gesture}`);
-  const rare: readonly AdminOverflowItem[] = offered
+  const rare: readonly AdminOverflowItem[] = [...extraItems, ...offered
     .filter((gesture) => gesture !== nominal)
     .map((gesture) => ({
       id: gesture,
@@ -251,7 +253,7 @@ export function ReportGestures({
       ...(gesture === 'delete' ? { tone: 'danger' as const } : {}),
       data: { 'data-admin-action': gesture },
       onSelect: () => press(gesture),
-    }));
+    }))];
 
   return (
     <>
