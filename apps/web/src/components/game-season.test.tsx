@@ -232,3 +232,20 @@ describe('la rangée du Sceau est UN élément (#25400)', () => {
     expect(row?.querySelector('ul')?.className).toContain('grid-cols-5');
   });
 });
+
+const glidingGauges = (html: string): readonly { readonly glides: boolean; readonly jumps: boolean }[] => {
+  const host = document.createElement('div');
+  host.innerHTML = html;
+  return [...host.querySelectorAll('[role="progressbar"]')].map((bar) => ({
+    glides: bar.querySelector('[data-game-gauge-fill]') !== null,
+    jumps: /width:\s*\d/.test(bar.innerHTML),
+  }));
+};
+
+describe('la Saison : chaque jauge glisse depuis sa valeur d’avant, jamais un saut de largeur (#25400)', () => {
+  test('toutes les jauges sont la jauge du jeu, translatée', () => {
+    const gauges = glidingGauges(renderToStaticMarkup(<GameSeason {...props()} />));
+    expect(gauges.length).toBeGreaterThan(0);
+    for (const gauge of gauges) expect(gauge).toEqual({ glides: true, jumps: false });
+  });
+});

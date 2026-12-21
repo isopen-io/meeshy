@@ -101,6 +101,7 @@ describe('la page Saison sous un lien (#10018)', () => {
     expect(host.querySelector('[data-game-season-archive-seal]')).not.toBeNull();
     expect(host.textContent).toContain('3 récompenses réclamées');
     expect(host.querySelector('[data-game-season-path]')).toBeNull();
+    expect(host.querySelector('#game-season-archive [role="progressbar"] [data-game-gauge-fill]')).not.toBeNull();
   });
 
   test('une saison passée non jouée le dit', async () => {

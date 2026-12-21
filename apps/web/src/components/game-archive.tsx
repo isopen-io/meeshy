@@ -15,6 +15,7 @@ import { dayLabel, leagueName, seasonThemeName, weekLabel, zoneLabel } from '@/l
 import { LeagueGem } from './game/league-gem';
 import { GameSeasonOpened, GameSeasonPaused, GameSeasonUpcoming } from './game-season';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { ConceptGauge } from './game-gauge';
 
 /**
  * UNE SAISON PASSÉE OU FUTURE, UNE SEMAINE PASSÉE, QUAND UN LIEN LES OUVRE
@@ -192,17 +193,12 @@ export function GameSeasonRecord({ season }: { readonly season: GameSeasonArchiv
             {translateGamePlural(language, 'game.season.stars', progress.stars)} ·{' '}
             {gameText('game.season.steps_line', { steps: formatCount(progress.steps), total: formatCount(SEASON_STEPS) })}
           </p>
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={SEASON_STEPS}
-            aria-valuenow={progress.steps}
-            aria-label={gameText('game.season.steps_line', { steps: formatCount(progress.steps), total: formatCount(SEASON_STEPS) })}
-            className="h-2 overflow-hidden rounded-full"
-            style={{ backgroundColor: 'var(--game-track)' }}
-          >
-            <div className="h-full rounded-full" style={{ width: `${Math.round((progress.steps / SEASON_STEPS) * 100)}%`, backgroundColor: GAME_BRAND }} />
-          </div>
+          <ConceptGauge
+            gaugeKey={`archive-${season.number}`}
+            progress={progress.steps / SEASON_STEPS}
+            label={gameText('game.season.steps_line', { steps: formatCount(progress.steps), total: formatCount(SEASON_STEPS) })}
+            tint={GAME_BRAND}
+          />
           <p className="text-caption" style={{ color: GAME_INK_2 }}>
             {translateGamePlural(language, 'game.archive.season.rewards', progress.claimedSteps.length)}
           </p>

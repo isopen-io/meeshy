@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import type { ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 
@@ -21,7 +21,6 @@ import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
 import { shownLevelOf } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import { shownRank } from '@/lib/view/game-copy';
-import { progressPercent } from '@/lib/view/progression';
 import type { ElementDetail } from '@/lib/view/game-detail';
 import type { ConceptView, FactId } from '@/lib/view/progression-concepts';
 import { Link } from '@/routes/route-table';
@@ -94,41 +93,7 @@ export function ConceptEmblem({ concept, view, size }: { readonly concept: Progr
   }
 }
 
-/**
- * LA JAUGE D'UN CONCEPT — elle se remplit DEPUIS SA VALEUR PRÉCÉDENTE (#9563,
- * amendement n° 2) : à la première ouverture elle monte de zéro, après un geste
- * elle avance de l'ancienne valeur à la nouvelle, et au retour arrière — même
- * valeur — elle ne rejoue rien. La valeur précédente est gardée par `gaugeKey`
- * le temps de la visite ; `prefers-reduced-motion` la pose sans transition
- * (`[data-game-gauge-fill]`, `styles/game.css`).
- *
- * `role="progressbar"` avec ses trois valeurs, comme `ProgressBar` : la jauge
- * EST une information, et `aria-valuenow` dit la valeur vraie dès le premier
- * rendu, pas celle que l'œil voit monter.
- */
-const previousGauge = new Map<string, number>();
-
-export function ConceptGauge({ gaugeKey, progress, label, tint = GAME_BRAND }: { readonly gaugeKey: string; readonly progress: number; readonly label: string; readonly tint?: string }) {
-  const percent = progressPercent(progress);
-  const [shown, setShown] = useState(() => previousGauge.get(gaugeKey) ?? 0);
-  useEffect(() => {
-    previousGauge.set(gaugeKey, percent);
-    setShown(percent);
-  }, [gaugeKey, percent]);
-  return (
-    <span
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      aria-label={label}
-      className="block h-1.5 w-full overflow-hidden rounded-chip"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 28%, transparent)' }}
-    >
-      <span data-game-gauge-fill="" className="block h-full w-full rounded-chip" style={{ ['--gauge-shown' as string]: `${shown}%`, backgroundColor: tint }} />
-    </span>
-  );
-}
+export { ConceptGauge } from './game-gauge';
 
 function Chevron() {
   return (

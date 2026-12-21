@@ -12,6 +12,7 @@ import { translateGamePlural } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { ConceptGauge } from './game-gauge';
 import { gamePopAttributes, useGamePop } from './game-pop';
 import { MeeshyButton } from './kit/meeshy-button';
 import { SealMark } from './game/seal-mark';
@@ -225,17 +226,12 @@ export function GameSeason(props: GameSeasonProps) {
         <p className="text-body font-semibold" style={{ color: GAME_INK }}>
           {translateGamePlural(language, 'game.season.stars', season.stars)} · {gameText('game.season.steps_line', { steps: formatCount(season.steps), total: formatCount(season.stepsTotal) })}
         </p>
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          aria-label={gameText('game.season.steps_line', { steps: formatCount(season.steps), total: formatCount(season.stepsTotal) })}
-          className="h-2 overflow-hidden rounded-full"
-          style={{ backgroundColor: 'var(--game-track)' }}
-        >
-          <div className="h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: GAME_BRAND }} />
-        </div>
+        <ConceptGauge
+          gaugeKey={`season-${season.number}`}
+          progress={percent / 100}
+          label={gameText('game.season.steps_line', { steps: formatCount(season.steps), total: formatCount(season.stepsTotal) })}
+          tint={GAME_BRAND}
+        />
         {season.completed ? (
           <p className="text-caption font-semibold" style={{ color: GAME_GOOD }}>
             {gameText('game.season.completed', { glory: formatCount(GLORY_POINTS.season) })}

@@ -12,7 +12,7 @@ import { timerLabel } from '@/lib/view/game-copy-v2';
 
 import { Chest, useChoreography } from '@/components/game';
 import { Glyph } from '@/components/glyph';
-import { ProgressBar } from '@/components/progress-bar';
+import { ConceptGauge } from './game-gauge';
 import { difficultyName, formatCount, fullDreamLine, gameText, meeshCount, missionTitle, pointsLabel } from '@/lib/view/game-copy';
 import { chestRewardLines, starFragmentsLabel } from '@/lib/view/game-chest-copy';
 import { chestDetail, missionDetail } from '@/lib/view/game-detail';
@@ -133,7 +133,7 @@ function MissionRow({
       <p className="text-body font-semibold" style={{ color: GAME_INK }}>
         {title}
       </p>
-      <ProgressBar progress={mission.progress / mission.target} tint={done ? GAME_GOOD : GAME_BRAND} label={title} />
+      <ConceptGauge gaugeKey={`mission-${mission.id}`} progress={mission.progress / mission.target} tint={done ? GAME_GOOD : GAME_BRAND} label={title} />
       </GameTouch>
       {timer?.phase !== 'active' || timer.remainingMs === null ? null : (
         <p data-game-mission-timer="" className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
@@ -263,7 +263,7 @@ function PersonalMissionRow({
       <p className="text-body font-semibold" style={{ color: GAME_INK }}>
         {title}
       </p>
-      <ProgressBar progress={mission.progress / mission.target} tint={done ? GAME_GOOD : GAME_BRAND} label={title} />
+      <ConceptGauge gaugeKey={`mission-${mission.id}`} progress={mission.progress / mission.target} tint={done ? GAME_GOOD : GAME_BRAND} label={title} />
       <p className="text-caption" style={{ color: GAME_INK_2 }}>
         {gameText('game.fmt.fraction', { done: formatCount(Math.min(mission.progress, mission.target)), total: formatCount(mission.target) })}
         {' · '}
