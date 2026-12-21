@@ -342,26 +342,15 @@ struct ReelFeedCard: View, Equatable {
         VStack {
             HStack {
                 Spacer()
-                Menu {
+                // **Le ⋯ du lecteur** (charte § 6.2, #25461) : le même disque de
+                // verre que le bouton de son de la carte, qui se nomme lui-même
+                // « Plus d'options ». Ton `.adaptive` : le glyphe suit le schéma
+                // que la luminance du réel pose (#6693).
+                FullscreenMoreMenu(tone: .adaptive) {
                     moreOptionsMenuContent
-                } label: {
-                    // **Le glyphe suit la luminance du réel** (#6693) : blanc d'office sur
-                    // un verre qui prend la couleur du média, il tombait à 1,45:1 sur une
-                    // mire cyan. Le schéma se pose sur le LIBELLÉ — posé sur le `Menu`, il
-                    // habillerait aussi sa feuille.
-                    Image(systemName: "ellipsis")
-                        .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                        .glassControlForeground()
-                        .padding(MeeshySpacing.sm)
-                        .background(Circle().fill(.ultraThinMaterial))
-                        .overlay(Circle().stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                        .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 3, y: 1)
-                        .contentShape(Circle())
-                        .mediaChromeTinted()
                 }
-                .padding(MeeshySpacing.smPlus)
-                .accessibilityLabel(String(localized: "feed.post.more_options", defaultValue: "Plus d'options", bundle: .main))
                 .accessibilityHint(String(localized: "feed.post.more_options.hint", defaultValue: "Ouvre le menu des actions", bundle: .main))
+                .padding(MeeshySpacing.smPlus)
             }
             Spacer()
         }
