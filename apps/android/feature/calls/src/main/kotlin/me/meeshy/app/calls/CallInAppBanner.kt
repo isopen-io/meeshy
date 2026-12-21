@@ -152,6 +152,7 @@ private fun CallInAppBannerCard(
     val typeLabel = stringResource(if (isVideo) R.string.call_incoming_video else R.string.call_incoming_audio)
     val announcement = stringResource(R.string.call_incoming_a11y, typeLabel, callerName)
     val stowLabel = stringResource(R.string.call_banner_stow)
+    val fullScreenLabel = stringResource(R.string.call_group_fullscreen_enter)
     val drag = rememberDraggableState { delta -> travelled += delta }
     CallGlassPlate(
         modifier = Modifier
@@ -193,7 +194,7 @@ private fun CallInAppBannerCard(
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BannerHeader(callerName, peerAvatarUrl, typeLabel, callerPreview, soundOffered, soundAudible, actions.onToggleSound)
+            BannerHeader(callerName, peerAvatarUrl, typeLabel, callerPreview, soundOffered, soundAudible, fullScreenLabel, actions.onOpen, actions.onToggleSound)
             if (filterTrayOpen) {
                 BannerFilterTray(isVideo, selectedFilter, actions.onApplyFilter, onClose = { filterTrayOpen = false })
             } else {
@@ -206,7 +207,9 @@ private fun CallInAppBannerCard(
 
 /**
  * L'appelant : sa vidéo d'aperçu REMPLACE l'avatar dès qu'elle joue ([callerPreview] non nul, iOS `CallParticipantVisual`
- * derrière la carte), le nom et le type, puis le bouton de son de l'aperçu quand il est offert. L'aperçu n'arrive que
+ * derrière la carte), le nom et le type, puis le bouton de son de l'aperçu quand il est offert. Toucher l'aperçu, l'avatar
+ * ou le nom ouvre le plein écran (iOS `Button(action: actions.expand)`), lu « Plein écran » par TalkBack ; le bouton du
+ * son reste hors de la zone touchable. L'aperçu n'arrive que
  * sous le consentement de l'appelant : sans lui, [callerPreview] est nul et rien d'autre que l'avatar ne se montre.
  */
 @Composable
@@ -217,6 +220,8 @@ private fun BannerHeader(
     callerPreview: (@Composable () -> Unit)?,
     soundOffered: Boolean,
     soundAudible: Boolean,
+    fullScreenLabel: String,
+    onOpen: () -> Unit,
     onToggleSound: () -> Unit,
 ) {
     val tokens = MeeshyTheme.tokens
@@ -226,7 +231,10 @@ private fun BannerHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier.weight(1f).clearAndSetSemantics { },
+            modifier = Modifier
+                .weight(1f)
+                .clickable(role = Role.Button, onClick = onOpen)
+                .clearAndSetSemantics { contentDescription = fullScreenLabel },
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -351,7 +359,7 @@ private fun BannerControl(
             // Le look en cours se dit comme un état (iOS `accessibilityValue(presetName)`), le nom du contrôle reste.
             val look = stringResource(presetName(selectedFilter))
             CallPillButton(
-                icon = if (isVideo) MeeshyIcons.PhotoFilter else MeeshyIcons.Waveform,
+                icon = MeeshyIcons.PhotoFilter,
                 kind = if (CallInAppBannerRule.filterIsLit(selectedFilter)) CallPillKind.Active else CallPillKind.Normal,
                 label = stringResource(R.string.call_banner_filter),
                 diameter = CALL_BANNER_TARGET,
@@ -411,9 +419,9 @@ private fun BannerGrabber(stowLabel: String, hint: String, onStow: () -> Unit) {
 
 /**
  * Le tiroir du filtre (iOS `filters` + `trayRow`) : « Annuler » le referme, puis la voix d'abord et les looks de
- * l'image en vidéo, dans [CallInAppBannerRule.filterTray]. Sur Android l'isolation de la voix n'a pas de sélecteur
- * système : la chaîne audio de l'appel la porte toujours (bruit, écho, gain), donc sa puce se lit « activée » et ne se
- * touche pas — un contrôle qui ne ferait rien n'existerait pas.
+ * l'image, dans [CallInAppBannerRule.filterTray]. Sur Android l'isolation de la voix n'a pas de sélecteur
+ * système : la chaîne audio de l'appel la porte toujours (bruit, écho, gain), donc elle se DIT en texte d'état
+ * ([CallInAppBannerRule.statesVoiceIsolation]) et ne se touche pas — un contrôle qui ne ferait rien n'existerait pas.
  */
 @Composable
 private fun BannerFilterTray(
@@ -434,27 +442,35 @@ private fun BannerFilterTray(
             diameter = CALL_BANNER_TARGET,
             onClick = onClose,
         )
-        Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-            CallInAppBannerRule.filterTray(isVideo).forEach { entry ->
-                when (entry) {
-                    CallBannerFilterEntry.VoiceIsolation ->
-                        BannerChip(stringResource(R.string.call_banner_voice_isolation_on), isSelected = true, onClick = null)
-                    is CallBannerFilterEntry.Look ->
-                        BannerChip(stringResource(presetName(entry.preset)), isSelected = entry.preset == selected, onClick = { onApply(entry.preset) })
-                }
+        Row(
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (CallInAppBannerRule.statesVoiceIsolation(isVideo)) {
+                Text(
+                    text = stringResource(R.string.call_banner_voice_isolation_on),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MeeshyTheme.tokens.textSecondary,
+                    maxLines = 1,
+                )
+            }
+            CallInAppBannerRule.filterTray(isVideo).forEach { preset ->
+                BannerChip(stringResource(presetName(preset)), isSelected = preset == selected, onClick = { onApply(preset) })
             }
         }
     }
 }
 
 @Composable
-private fun BannerChip(text: String, isSelected: Boolean, onClick: (() -> Unit)?) {
+private fun BannerChip(text: String, isSelected: Boolean, onClick: () -> Unit) {
     val base = Modifier
         .defaultMinSize(minHeight = CALL_BANNER_TARGET)
         .clip(CircleShape)
         .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.12f))
     Box(
-        modifier = (if (onClick != null) base.clickable(role = Role.Button, onClick = onClick) else base)
+        modifier = base
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { selected = isSelected }
             .padding(horizontal = MeeshySpacing.lg),
         contentAlignment = Alignment.Center,

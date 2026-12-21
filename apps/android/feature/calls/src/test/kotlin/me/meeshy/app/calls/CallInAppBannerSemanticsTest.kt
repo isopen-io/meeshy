@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -157,21 +159,46 @@ class CallInAppBannerSemanticsTest {
         assertThat(spy.answered).isEqualTo(0)
     }
 
-    @Test fun `the filter control opens a tray with the voice first then the looks on a video call`() {
+    @Test fun `the filter control opens a tray of the looks on a video call, the voice stated and not touchable`() {
         show(Spy(), isVideo = true)
         rule.onNodeWithContentDescription("Filter").performClick()
 
-        rule.onNodeWithText("Voice Isolation on").assertIsDisplayed()
+        rule.onNodeWithText("Voice Isolation on").assertIsDisplayed().assertHasNoClickAction()
         CallEffectsModeRule.colors.forEach { rule.onNodeWithText(context.getString(presetName(it))).assertExists() }
         rule.onNodeWithContentDescription("Answer the call").assertDoesNotExist()
     }
 
-    @Test fun `on an audio call the tray holds the voice alone, with no look`() {
+    @Test fun `an audio call draws no filter control and says nothing of the voice`() {
         show(Spy(), isVideo = false)
-        rule.onNodeWithContentDescription("Filter").performClick()
 
-        rule.onNodeWithText("Voice Isolation on").assertIsDisplayed()
-        rule.onNodeWithText("Golden").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Filter").assertDoesNotExist()
+        rule.onNodeWithText("Voice Isolation on").assertDoesNotExist()
+    }
+
+    @Test fun `touching the caller header opens full screen with its TalkBack label, and answers nothing else`() {
+        val spy = Spy()
+        show(spy)
+        rule.onNodeWithContentDescription("Full screen").assertHasClickAction().performClick()
+
+        assertThat(spy.opened).isEqualTo(1)
+        assertThat(spy.stowed).isEqualTo(0)
+        assertThat(spy.declined).isEqualTo(0)
+    }
+
+    @Test fun `the caller preview is inside the touchable header`() {
+        val spy = Spy()
+        show(spy, isVideo = true, callerPreview = { Box(Modifier.testTag("caller-video")) })
+        rule.onNodeWithTag("caller-video", useUnmergedTree = true).performClick()
+
+        assertThat(spy.opened).isEqualTo(1)
+    }
+
+    @Test fun `the preview sound button does not open full screen`() {
+        val spy = Spy()
+        show(spy, isVideo = true, soundOffered = true)
+        rule.onNodeWithContentDescription("Turn sound on").performClick()
+
+        assertThat(spy.opened).isEqualTo(0)
     }
 
     @Test fun `choosing a look applies it and cancel brings the controls back`() {
