@@ -60,14 +60,16 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
     let onVoiceConsentLater: () -> Void
     @ViewBuilder let deleteAnchor: () -> Anchor
     @ViewBuilder let forwardPicker: (Message) -> Picker
+    /// La galerie que la fiche présente par-dessus elle (#25189).
+    let infoGallery: (Binding<MessageAttachment?>) -> ConversationMediaGalleryLayer
 
     func body(content: Content) -> some View {
         content
             .modifier(ConversationStoryViewerCovers(headerState: $headerState, overlayState: $overlayState))
             .modifier(ConversationInfoSheetLayer(
-                isPresented: $composerState.showConversationInfo, scrollState: $scrollState,
+                composerState: $composerState,
                 conversation: conversation, accentColor: accentColor, messages: messages,
-                router: router, onConversationUpdated: onConversationUpdated))
+                router: router, onConversationUpdated: onConversationUpdated, gallery: infoGallery))
             .modifier(FileImportIssueAlert(composerState: $composerState, host: .conversation, allowance: fileDoorAllowance))
             .modifier(ConversationVoiceConsentAlert(
                 isPresented: $composerState.showVoiceAutoTranslateConsent,

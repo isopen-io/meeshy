@@ -211,7 +211,7 @@ struct ThemedFeedOverlay: View {
                 // Handoff : le viewer prend la session via son propre usage de
                 // SharedAVPlayerManager ; on stoppe d'abord la lecture muette du
                 // feed pour éviter un conflit de moteur.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },
@@ -224,7 +224,7 @@ struct ThemedFeedOverlay: View {
             onComment: { _ in
                 // Les commentaires d'un réel vivent dans le viewer plein écran :
                 // même handoff que le tap média.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },

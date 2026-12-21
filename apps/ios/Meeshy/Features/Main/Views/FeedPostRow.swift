@@ -151,7 +151,7 @@ struct FeedPostRow: View {
                 // Handoff : le viewer prend la session via son propre usage de
                 // SharedAVPlayerManager ; on stoppe d'abord la lecture muette du
                 // feed pour éviter un conflit de moteur.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
                     ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
