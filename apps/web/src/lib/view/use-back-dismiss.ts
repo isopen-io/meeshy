@@ -94,6 +94,15 @@ import { openModalLayer } from './modal-layers';
  * se referment que par leur propre geste. L'appelant apprend si l'entrée
  * courante de l'historique est celle d'une couche refermée : il la REMPLACE
  * par sa destination plutôt que de l'enterrer dessous (§ #6313).
+ *
+ * **UNE COUCHE ROUVERTE PENDANT QUE SON RETOUR EST EN VOL REPREND SA PLACE
+ * APRÈS LUI** (#21602). Le retour rendu est POSTÉ ; Chromium le joue APRÈS un
+ * `pushState` survenu entre-temps et revient sur l'entrée du dessous (mesuré :
+ * l'entrée poussée passe devant, l'entrée courante est celle de la
+ * visionneuse). Le menu rouvert aussitôt fermé recevait ce `popstate` comme le
+ * sien et se refermait, son entrée perdue. Ce `popstate` — reconnu par son
+ * objet — n'est à personne, et la couche posée pendant le vol repose son
+ * entrée si la traversée l'a laissée devant.
  */
 let nextMarker = 0;
 
@@ -126,6 +135,12 @@ function isTopOpenLayer(layer: symbol): boolean {
 let pendingRelease: readonly string[] = [];
 
 type LeftLayer = { readonly marker: string; readonly layer: symbol };
+
+/** Un retour rendu n'a pas encore été traversé (#21602). */
+let releaseInFlight = false;
+
+/** Le `popstate` du dernier retour rendu — il n'appartient à aucune couche. */
+let releaseEvent: Event | null = null;
 
 /** Les couches démontées depuis la dernière micro-tâche, et leur entrée. */
 let leftLayers: readonly LeftLayer[] = [];
@@ -181,7 +196,16 @@ function releaseLeftEntries(): void {
   const released = releasedRun(stillLeft);
   stillLeft.filter((entry) => !released.includes(entry)).forEach(({ layer }) => dropLayer(layer));
   if (released.length === 0) return;
-  window.addEventListener('popstate', () => released.forEach(({ layer }) => dropLayer(layer)), { once: true });
+  releaseInFlight = true;
+  window.addEventListener(
+    'popstate',
+    (event) => {
+      released.forEach(({ layer }) => dropLayer(layer));
+      releaseInFlight = false;
+      releaseEvent = event;
+    },
+    { once: true },
+  );
   if (released.length === 1) window.history.back();
   else window.history.go(-released.length);
 }
@@ -288,6 +312,7 @@ export function useBackDismiss(onClose: () => void, options: BackDismissOptions 
     if (!withHistory) return declare(null);
     const adopted = adoptLeftEntry();
     let marker = adopted;
+    const pushedInFlight = adopted === null && releaseInFlight;
     if (marker === null) {
       nextMarker += 1;
       marker = `back-dismiss-${nextMarker}`;
@@ -299,7 +324,11 @@ export function useBackDismiss(onClose: () => void, options: BackDismissOptions 
     const layer = Symbol(ownMarker);
     layerStack = [...layerStack, layer];
     let consumedByHistory = false;
-    const onPopState = () => {
+    const onPopState = (event: Event) => {
+      if (event === releaseEvent && pushedInFlight && layerMarkerOf(window.history.state) !== ownMarker) {
+        window.history.pushState(layerEntryState(ownMarker), '');
+        return;
+      }
       if (!isTopLayer(layer)) return;
       consumedByHistory = true;
       onCloseRef.current();
