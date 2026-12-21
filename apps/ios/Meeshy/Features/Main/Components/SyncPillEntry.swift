@@ -8,7 +8,7 @@ import MeeshyUI
 /// here so `SyncPillEntry` stays `Equatable`/`Sendable` without depending
 /// on SwiftUI `Color` / `LinearGradient` types (which are not stable
 /// `Equatable` across iOS versions).
-enum SyncPillDotStyle: Equatable, Sendable {
+nonisolated enum SyncPillDotStyle: Equatable, Sendable {
     case brand     // Indigo brand gradient — default for "in-flight" ops
     case warning   // Amber — used for offline / transient reconnection states
     case success   // Green — used for the transient "En ligne" entry that
