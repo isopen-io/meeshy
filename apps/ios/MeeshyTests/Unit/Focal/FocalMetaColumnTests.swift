@@ -189,7 +189,7 @@ final class FocalMetaColumnWidthTests: XCTestCase {
         let sansAccuse = height(of: FocalMetaColumn(isMe: false, timeString: "23:59", deliveryStatus: nil, isDark: false))
         XCTAssertLessThan(enCours, sansAccuse + 6, "l'accusé ne passe jamais sous l'heure : une seconde ligne ajouterait sa hauteur")
         XCTAssertLessThan(lu, sansAccuse + 6)
-        let source = AppSourceGuard.stripComments(try rowSource("FocalMetaRow.swift"))
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Focal/Row/FocalMetaRow.swift"))
         let compact = source.filter { !$0.isWhitespace }
         XCTAssertTrue(compact.contains("editedIndicatordeliverystamp}"), "les coches précèdent l'heure")
         XCTAssertFalse(source.contains("VStack"), "aucun repli sur deux lignes")

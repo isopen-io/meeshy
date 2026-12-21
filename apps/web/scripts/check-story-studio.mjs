@@ -120,7 +120,14 @@ const twoFrames = (page) =>
 
 /** Le rebond d'une scène ajoutée ou de la capsule (#25401) se lit à son
  * terme : mesurée en vol, une tuile n'a pas encore sa taille. */
-const settledMotion = (page) => auRepos(page, { selecteur: '*', timeout: 4000 });
+const settledMotion = async (page) => {
+  // Le rebond d'un ajout part d'un effet PUIS d'un `requestAnimationFrame`
+  // (`playStudioRebound`) : lu avant ces deux images, le repos est déjà « au
+  // repos » alors que l'animation n'a pas commencé (37,18 px pour 39 en CI).
+  await twoFrames(page);
+  await twoFrames(page);
+  await auRepos(page, { selecteur: '*', timeout: 4000 });
+};
 
 const readBox = async (page, selector) => {
   await auRepos(page);
