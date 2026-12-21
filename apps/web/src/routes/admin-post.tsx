@@ -5,10 +5,11 @@ import { AdminBadge, AdminInterpretedBadge, AdminLanguageBadge } from '@/compone
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminEntityChip, AdminLink } from '@/components/admin/entity-chip';
 import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton, AdminRetryButton } from '@/components/admin/states';
+import { AdminInlineNotice, AdminOfflineNotice, AdminRetryButton } from '@/components/admin/states';
 import { AdminSummaryCard, AdminSummaryGrid } from '@/components/admin/summary-card';
 import { BRAND, INK2 } from '@/components/admin/tone';
 import { interpretPostState, interpretPostType, interpretPostVisibility } from '@/lib/admin/interpret/enums';
@@ -23,7 +24,7 @@ import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
 import type { AdminDeps } from '@/lib/api/admin';
 import { adminPostQueryKey, loadAdminPost, type AdminPostFiche } from '@/lib/api/admin-posts-detail';
-import { ApiError, unwrap } from '@/lib/api/client';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useParams } from '@/lib/router';
@@ -205,29 +206,16 @@ export function AdminPostPanel({
   });
 
   const fiche = query.data;
-  const section = translateAdmin(language, 'admin.nav.posts');
-  const header = (name: string | null) => (
-    <AdminPageHeader
-      language={language}
-      title={name ?? section}
-      place={{ section: 'posts', fiche: true }}
-    />
-  );
-
   if (fiche === undefined || fiche === null) {
-    const failure = query.error;
     return (
-      <div className="grid gap-6" data-admin-screen="post">
-        {header(null)}
-        {query.isPending ? (
-          <AdminSkeleton rows={4} />
-        ) : failure instanceof ApiError && failure.status === 403 ? (
-          <AdminDeniedInline language={language} />
-        ) : failure instanceof ApiError && failure.status === 404 ? (
-          <AdminEmptyState title={translateAdmin(language, 'admin.posts.notFound')} glyph="newspaper" />
-        ) : (
-          <AdminErrorState language={language} onRetry={() => void query.refetch()} />
-        )}
+      <div data-admin-screen="post">
+        <AdminFicheState
+          language={language}
+          section="posts"
+          status={adminFicheStatusOf(query)}
+          notFound={translateAdmin(language, 'admin.posts.notFound')}
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }
@@ -284,7 +272,7 @@ export function AdminPostPanel({
 
   return (
     <div className="grid gap-6" data-admin-screen="post">
-      {header(label)}
+      <AdminPageHeader language={language} title={label} place={{ section: 'posts', fiche: true }} />
       <AdminOfflineNotice language={language} />
       {query.isError ? (
         <AdminInlineNotice

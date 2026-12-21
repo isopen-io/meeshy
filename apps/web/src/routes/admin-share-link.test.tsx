@@ -255,6 +255,7 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => new Promise<never>(() => undefined) as unknown as ApiResult<unknown> }));
 
     expect(host.querySelector('[data-admin-share-link-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Lien de partage');
   });
 
   test('404 : « ce lien n’existe plus », avec le retour à la liste — pas une panne', async () => {

@@ -75,7 +75,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Chargement de la diffusion',
   'admin.broadcast.fiche.notFound': 'Cette diffusion n’existe plus',
-  'admin.broadcast.fiche.back': 'Retour aux diffusions',
   'admin.broadcast.fiche.created': 'Créée {when}',
   'admin.broadcast.fiche.createdBy': 'Créée {when} par {author}',
   'admin.broadcast.stat.recipients': 'Destinataires',

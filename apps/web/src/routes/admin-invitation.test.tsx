@@ -184,6 +184,7 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => new Promise<never>(() => undefined) as unknown as ApiResult<unknown> }));
 
     expect(host.querySelector('[data-admin-invitation-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Demande de contact');
   });
 
   test('404 : « cette demande n’existe plus », avec le retour à la liste — pas une panne', async () => {

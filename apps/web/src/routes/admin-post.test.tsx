@@ -537,10 +537,11 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
 });
 
 describe('AdminPostPanel — les états dessinés', () => {
-  test('squelette tant que la fiche n’est pas arrivée ; le titre de page est déjà là', async () => {
+  test('squelette tant que la fiche n’est pas arrivée ; le titre nomme le genre, le fil ne redit pas la section', async () => {
     const { host } = await ouvrir([served(), { get: () => new Promise(() => undefined) }]);
     expect(host.querySelector('[data-admin-fiche]') === null).toBe(true);
-    expect(text(host, '[data-admin-page-title]')).toBe('Publications');
+    expect(text(host, '[data-admin-page-title]')).toBe('Publication');
+    expect([...host.querySelectorAll('[data-admin-trail-step]')].map((step) => step.getAttribute('data-admin-trail-step'))).toEqual(['group', 'section']);
   });
 
   test('introuvable (404) : un état dessiné, pas une panne', async () => {

@@ -70,7 +70,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Carregando a difusão',
   'admin.broadcast.fiche.notFound': 'Esta difusão não existe mais',
-  'admin.broadcast.fiche.back': 'Voltar às difusões',
   'admin.broadcast.fiche.created': 'Criada {when}',
   'admin.broadcast.fiche.createdBy': 'Criada {when} por {author}',
   'admin.broadcast.stat.recipients': 'Destinatários',

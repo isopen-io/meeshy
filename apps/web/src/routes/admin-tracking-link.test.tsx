@@ -366,6 +366,7 @@ describe('les états dessinés', () => {
     const host = await open(fakeServer({ read: () => new Promise<never>(() => undefined) as unknown as ApiResult<unknown> }));
 
     expect(host.querySelector('[data-admin-tracking-link-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Lien de suivi');
   });
 
   test('404 : « ce lien de suivi n’existe plus », avec le retour à la liste — pas une panne', async () => {

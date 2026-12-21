@@ -487,10 +487,11 @@ describe('AdminCommunityPanel — les gestes', () => {
 });
 
 describe('AdminCommunityPanel — les états dessinés', () => {
-  test('squelette tant que la fiche n’est pas arrivée ; le titre de page est déjà là', async () => {
+  test('squelette tant que la fiche n’est pas arrivée ; le titre nomme le genre, le fil ne redit pas la section', async () => {
     const { host } = await ouvrir([fiche(), { get: () => new Promise(() => undefined) }]);
     expect(host.querySelector('[data-admin-fiche]')).toBeNull();
-    expect(text(host, '[data-admin-page-title]')).toBe('Communautés');
+    expect(text(host, '[data-admin-page-title]')).toBe('Communauté');
+    expect([...host.querySelectorAll('[data-admin-trail-step]')].map((step) => step.getAttribute('data-admin-trail-step'))).toEqual(['group', 'section']);
   });
 
   test('introuvable (404) : un état dessiné, pas une panne', async () => {

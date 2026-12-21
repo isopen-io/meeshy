@@ -3,11 +3,11 @@ import { useId, type ReactNode } from 'react';
 
 import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
-import { AdminLink } from '@/components/admin/entity-chip';
 import { AdminFiche, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
+import { AdminInlineNotice, AdminOfflineNotice } from '@/components/admin/states';
 import { AdminSummaryCard, AdminSummaryGrid } from '@/components/admin/summary-card';
 import { BROADCAST_POLL_MS, broadcastPollInterval, inAppStateOf, recipientsToReach } from '@/lib/admin/broadcast-gestures';
 import { broadcastLabel } from '@/lib/admin/broadcast-labels';
@@ -26,7 +26,7 @@ import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
 import type { AdminDeps } from '@/lib/api/admin';
 import { adminBroadcastKey, adminBroadcastPreviewKey, loadAdminBroadcast, type AdminBroadcast, type AdminBroadcastPreview } from '@/lib/api/admin-broadcasts';
-import { ApiError, unwrap } from '@/lib/api/client';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useOnline } from '@/lib/net/online';
@@ -100,37 +100,17 @@ export function AdminBroadcastPanel({ language, broadcastId, deps = apiDeps, now
   });
   const preview = prepared.data;
 
-  const listTarget = { kind: 'section', section: 'broadcasts' } as const;
-
   if (broadcast === undefined) {
-    if (query.isPending) {
-      return (
-        <div aria-busy="true" aria-label={translateAdmin(language, 'admin.broadcast.fiche.loading')} data-admin-broadcast-loading>
-          <AdminSkeleton rows={4} />
-        </div>
-      );
-    }
-    const status = query.error instanceof ApiError ? query.error.status : 0;
-    if (status === 403) return <AdminDeniedInline language={language} />;
-    if (status === 404) {
-      return (
-        <AdminEmptyState
-          glyph="megaphone"
-          title={translateAdmin(language, 'admin.broadcast.fiche.notFound')}
-          action={
-            <AdminLink
-              target={listTarget}
-              anchor="back-to-list"
-              className="inline-flex items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.broadcast.fiche.back')}
-            </AdminLink>
-          }
-        />
-      );
-    }
-    return <AdminErrorState language={language} onRetry={() => void query.refetch()} />;
+    return (
+      <AdminFicheState
+        language={language}
+        section="broadcasts"
+        status={adminFicheStatusOf(query)}
+        notFound={translateAdmin(language, 'admin.broadcast.fiche.notFound')}
+        loading={{ anchor: 'broadcast-loading', label: translateAdmin(language, 'admin.broadcast.fiche.loading') }}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const clock = now();

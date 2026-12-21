@@ -70,7 +70,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Loading the broadcast',
   'admin.broadcast.fiche.notFound': 'This broadcast no longer exists',
-  'admin.broadcast.fiche.back': 'Back to broadcasts',
   'admin.broadcast.fiche.created': 'Created {when}',
   'admin.broadcast.fiche.createdBy': 'Created {when} by {author}',
   'admin.broadcast.stat.recipients': 'Recipients',

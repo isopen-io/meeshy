@@ -219,7 +219,8 @@ describe('AdminAnonymousFiche — aucun geste, des états dessinés', () => {
 
   test('un participant introuvable se dit comme tel (404) ; un refus comme un refus (403)', async () => {
     const missing = await open({ reply: { ok: false, status: 404, error: 'x' } });
-    expect(textOf(missing.host.querySelector('[data-admin-error]'))).toContain('n’existe pas');
+    expect(textOf(missing.host.querySelector('[data-admin-empty]'))).toContain('n’existe pas');
+    expect(missing.host.querySelector('[data-admin-page-title]')?.textContent).toBe('Invité anonyme');
     const denied = await open({ reply: { ok: false, status: 403, error: 'x' } });
     expect(denied.host.querySelector('[data-admin-denied-inline]')).not.toBeNull();
   });

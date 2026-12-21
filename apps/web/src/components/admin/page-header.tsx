@@ -44,7 +44,7 @@ export function AdminPageHeader({
   readonly actions?: ReactNode;
 }) {
   const trail = place === undefined ? [] : adminTrailOf(place, place.object === null ? undefined : (place.object ?? title));
-  const entity = place?.fiche === true ? adminEntityOfSection(place.section) : null;
+  const entity = place?.fiche === true && place.object !== null ? adminEntityOfSection(place.section) : null;
   return (
     <header className="grid gap-3" data-admin-page-header>
       {trail.length === 0 ? null : (
