@@ -240,6 +240,12 @@ const ptShellLabels = {
   'hashtag.loading': 'Carregando publicações',
   'hashtag.error': 'Não foi possível carregar esta hashtag',
   'hashtag.empty.title': 'Nada em #{tag}',
+  'syncPill.syncing.one': 'Enviando mensagem',
+  'syncPill.syncing.other': 'Enviando {count} mensagens',
+  'syncPill.failed.one': 'Falha no envio',
+  'syncPill.failed.other': '{count} envios falharam',
+  'syncPill.offline': 'Sem conexão',
+  'syncPill.offline.pending': 'Sem conexão — {count} na fila',
 } satisfies ShellLabelsCatalogSlice;
 
 export default ptShellLabels;

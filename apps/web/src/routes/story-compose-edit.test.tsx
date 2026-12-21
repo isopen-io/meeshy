@@ -101,6 +101,7 @@ describe('StoryComposeScreen — modifier une publication (#9317)', () => {
     act(() => pageTiles(el)[1]!.click());
     await flush(() => pageDelete(el) !== null);
     act(() => pageDelete(el)!.click());
+    act(() => document.querySelector<HTMLButtonElement>('dialog[data-confirm-dialog="studio-page-delete"] [data-confirm="confirm"]')!.click());
     await flush(() => pageTiles(el).length === 0);
     expect(pageDelete(el)).toBeNull();
     act(() => publishButton(el)!.click());

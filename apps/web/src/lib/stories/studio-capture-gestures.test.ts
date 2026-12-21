@@ -6,6 +6,10 @@ import {
   digitalZoomCrop,
   flashFloorColor,
   flashIntensityOf,
+  cameraHintSeen,
+  cameraHintShown,
+  markCameraHintSeen,
+  filmClock,
   flashSliderShown,
   readFlashIntensity,
   writeFlashIntensity,
@@ -143,5 +147,57 @@ describe('le curseur du flash — l’intensité du blanc du sol', () => {
     expect(readFlashIntensity(refusing)).toBe(1);
     expect(() => writeFlashIntensity(refusing, 0.5)).not.toThrow();
     expect(readFlashIntensity(null)).toBe(1);
+  });
+});
+
+describe('cameraHintShown — la phrase du geste ne dure que jusqu’à la première photo', () => {
+  test('dite au repos tant qu’aucune photo n’a été prise', () => {
+    expect(cameraHintShown({ base: true, hasTakenAPhoto: false })).toBe(true);
+  });
+
+  test('tue après une première photo, ou quand le viseur n’a pas à la dire', () => {
+    expect(cameraHintShown({ base: true, hasTakenAPhoto: true })).toBe(false);
+    expect(cameraHintShown({ base: false, hasTakenAPhoto: false })).toBe(false);
+  });
+});
+
+describe('filmClock — la durée filmée, en minutes et secondes', () => {
+  test('arrondie à la seconde entamée vers le bas, les secondes sur deux chiffres', () => {
+    expect(filmClock(0)).toBe('0:00');
+    expect(filmClock(7_900)).toBe('0:07');
+    expect(filmClock(65_000)).toBe('1:05');
+  });
+
+  test('une durée illisible ou négative rend zéro', () => {
+    expect(filmClock(-5)).toBe('0:00');
+    expect(filmClock(Number.NaN)).toBe('0:00');
+  });
+});
+
+describe('cameraHintSeen — la première photo se retient, un stockage refusé ne casse rien', () => {
+  const memory = () => {
+    const values = new Map<string, string>();
+    return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
+  };
+
+  test('absente, puis retenue après la première photo', () => {
+    const storage = memory();
+    expect(cameraHintSeen(storage)).toBe(false);
+    markCameraHintSeen(storage);
+    expect(cameraHintSeen(storage)).toBe(true);
+  });
+
+  test('un stockage qui lève : la phrase reste dite, l’écriture se tait', () => {
+    const blocked = {
+      getItem: (): string | null => {
+        throw new Error('bloqué');
+      },
+      setItem: (): void => {
+        throw new Error('bloqué');
+      },
+    };
+    expect(cameraHintSeen(blocked)).toBe(false);
+    expect(() => markCameraHintSeen(blocked)).not.toThrow();
+    expect(cameraHintSeen(null)).toBe(false);
   });
 });

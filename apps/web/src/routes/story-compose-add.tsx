@@ -37,17 +37,7 @@ export function StudioAddPanel({
   useBackDismiss(onClose, { escape: true });
 
   useEffect(() => {
-    const frame = frameRef.current;
-    frame?.querySelector<HTMLElement>('[data-composer-source] input, button[data-composer-source]')?.focus();
-    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (frame === null || still || typeof frame.animate !== 'function') return;
-    frame.animate(
-      [
-        { transform: 'translateY(24px)', opacity: 0 },
-        { transform: 'none', opacity: 1 },
-      ],
-      { duration: 240, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' },
-    );
+    frameRef.current?.querySelector<HTMLElement>('[data-composer-source] input, button[data-composer-source]')?.focus();
   }, []);
 
   const take = (files: readonly File[]) => {
@@ -56,7 +46,7 @@ export function StudioAddPanel({
   };
 
   return (
-    <div ref={frameRef} data-story-studio-add aria-label={translate(lang, 'story.studio.add')} role="group" className={STUDIO_PLATE}>
+    <div ref={frameRef} data-story-studio-add aria-label={translate(lang, 'story.studio.add')} role="group" className={`${STUDIO_PLATE} studio-plaque-rise`}>
       <MeeshyGlass className="rounded-[22px]">
         <ComposerAttachmentPanel
           onPickPhotos={(files) => take([...(files ?? [])])}
