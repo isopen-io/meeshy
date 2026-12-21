@@ -11,6 +11,12 @@ public struct EmojiFullPickerSheet: View {
     @State private var sheetHeight: CGFloat = 340
     @State private var dragOffset: CGFloat = 0
     @State private var dismissal: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
     /// Dernière hauteur du conteneur lue dans le `GeometryReader` du body.
     /// Captée ici parce que `sheetDragGesture` et `dismiss()` tournent en
     /// dehors du scope du `GeometryReader` (computed properties) et ont
@@ -77,7 +83,7 @@ public struct EmojiFullPickerSheet: View {
             HStack(spacing: MeeshySpacing.xxs) {
                 ForEach(Array(EmojiCategory.all.enumerated()), id: \.element.id) { index, category in
                     Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { selectedCategory = index }
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { selectedCategory = index }
                     } label: {
                         VStack(spacing: MeeshySpacing.xxs) {
                             Text(category.icon).font(MeeshyFont.relative(MeeshyFont.title3Size))
@@ -108,7 +114,7 @@ public struct EmojiFullPickerSheet: View {
                     Button { selectEmoji(emoji) } label: {
                         Text(emoji).font(.system(size: MeeshyFont.displaySize)).frame(maxWidth: .infinity)
                             .scaleEffect(reactedEmoji == emoji ? 1.35 : 1.0)
-                            .animation(.spring(response: 0.2, dampingFraction: 0.5), value: reactedEmoji)
+                            .meeshyMotion(.morph, value: reactedEmoji)
                     }
                 }
             }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.sm)
@@ -135,7 +141,7 @@ public struct EmojiFullPickerSheet: View {
             .onEnded { value in
                 let dy = value.translation.height
                 let velocity = value.predictedEndTranslation.height
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     if dy > 100 || velocity > 300 {
                         if sheetHeight > minHeight + 50 { sheetHeight = minHeight }
                         else { dismiss(); return }
@@ -146,12 +152,12 @@ public struct EmojiFullPickerSheet: View {
     }
 
     private func selectEmoji(_ emoji: String) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { reactedEmoji = emoji }
         onReact?(emoji)
     }
 
     private func dismiss() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { dragOffset = maxHeight(for: containerHeight) }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dragOffset = maxHeight(for: containerHeight) }
         dismissal = Task { await DelayedUI.perform(after: .milliseconds(300)) { onDismiss?() } }
     }
 }

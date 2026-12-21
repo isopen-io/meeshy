@@ -83,7 +83,7 @@ public struct ProtectedVeilAffordance: View, Equatable {
     // MARK: - Libellés (catalogue MeeshyUI, 7 langues)
 
     /// Ce que le voile d'une vue unique ÉCRIT : le geste seul, celui de la
-    /// puce scellée (`ViewOnceChip`, directive du 2026-09-23) — le « 1 » cerclé
+    /// puce scellée (`ViewOnceChip`) — le « 1 » cerclé
     /// vit dans le chrome et remplace le mot « Vue unique » (#25399).
     public static var viewOnceVeilText: String {
         ViewOnceChip.label(for: .sealed)

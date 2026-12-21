@@ -99,6 +99,8 @@ public struct EmojiReactionPicker: View {
     public var onTileFrames: (([Int: CGRect]) -> Void)?
 
     @State private var reactedEmoji: String?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     /// Pilote l'entree en vague sinusoidale des tuiles : `false` au montage,
     /// passe a `true` dans `onAppear` ce qui declenche, tuile par tuile et
     /// avec un decalage croissant, la montee de chaque emoji.
@@ -171,8 +173,8 @@ public struct EmojiReactionPicker: View {
             Text(emoji)
                 .font(.system(size: (reactedEmoji == emoji ? 28 : 22) * scale))
                 .scaleEffect(tileScale(for: index, reactedTo: emoji))
-                .animation(.spring(response: 0.25, dampingFraction: 0.5), value: reactedEmoji)
-                .animation(.spring(response: 0.25, dampingFraction: 0.5), value: highlightedIndex)
+                .meeshyMotion(.morph, value: reactedEmoji)
+                .meeshyMotion(.morph, value: highlightedIndex)
                 .background(tileFrameReader(index: index))
         }
         // Entree en vague sinusoidale : la tuile `index` apparait
@@ -196,7 +198,7 @@ public struct EmojiReactionPicker: View {
                         .foregroundColor(style == .dark ? .white.opacity(MeeshyOpacity.intense) : .gray)
                 }
                 .scaleEffect(highlightedIndex == quickEmojis.count ? 1.35 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.5), value: highlightedIndex)
+                .meeshyMotion(.morph, value: highlightedIndex)
                 .background(tileFrameReader(index: quickEmojis.count))
             }
             .accessibilityLabel(String(localized: "reaction.picker.more.a11y", bundle: .module))
@@ -289,7 +291,8 @@ public struct EmojiReactionPicker: View {
     }
 
     private func reactToEmoji(_ emoji: String) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+        meeshyWithMotion(.morph, reduceMotion: reduce) { reactedEmoji = emoji }
         onReact?(emoji)
     }
 
@@ -347,32 +350,16 @@ public nonisolated enum ReactionStripEdgeFade {
 private struct QuickReactionStripChrome: ViewModifier {
     let style: EmojiReactionPicker.Style
 
+    /// Le verre du kit (#25399) : Liquid Glass sur iOS 26, verre dessiné
+    /// dessous. Le ton `.deep` garde sombres les contextes forcés en `.dark`.
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .adaptiveGlass(in: Capsule())
-                .shadow(
-                    color: .black.opacity(style == .dark ? 0.3 : 0.08),
-                    radius: style == .dark ? 12 : 8,
-                    y: style == .dark ? 4 : 2
-                )
-        } else {
-            content.background(legacyBackground)
-        }
-    }
-
-    @ViewBuilder
-    private var legacyBackground: some View {
-        if style == .dark {
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Color.black.opacity(0.2)))
-                .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
-                .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 12, y: 4)
-        } else {
-            Capsule().fill(.regularMaterial)
-                .overlay(Capsule().stroke(Color.gray.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
-                .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 8, y: 2)
-        }
+        content
+            .meeshyGlass(in: Capsule(), tone: style == .dark ? .deep : .theme)
+            .shadow(
+                color: .black.opacity(style == .dark ? 0.3 : 0.08),
+                radius: style == .dark ? 12 : 8,
+                y: style == .dark ? 4 : 2
+            )
     }
 }
 
@@ -415,6 +402,8 @@ private struct WaveTileModifier: ViewModifier {
 
     /// `t` va de 0 (tuile cachee, sous la ligne) a 1 (tuile posee).
     @State private var t: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var staggerDelay: Double { ReactionStripWave.delay(rank: index) }
 
@@ -445,10 +434,8 @@ private struct WaveTileModifier: ViewModifier {
         // Ressort rebondissant declenche apres le delai de cascade : le
         // rebond de la tuile, decale d'une tuile a l'autre, dessine la
         // vague sinusoidale qui parcourt la barre de gauche a droite.
-        withAnimation(
-            .spring(response: 0.42, dampingFraction: 0.62)
-                .delay(staggerDelay)
-        ) {
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduce)?.delay(reduce ? 0 : staggerDelay)) {
             t = 1
         }
     }
