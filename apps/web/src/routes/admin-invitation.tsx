@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminLink } from '@/components/admin/entity-chip';
-import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminNoted } from '@/components/admin/admin-glyph';
+import { AdminFiche, AdminFicheSection, AdminIdentityHeader } from '@/components/admin/fiche';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
-import { interpretInvitationStatus } from '@/lib/admin/interpret/enums';
 import { invitationLabel } from '@/lib/admin/interpret/labels';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { invitationStatusExplain } from '@/lib/admin/invitation-model';
@@ -94,8 +93,6 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
   const title = invitationLabel({ sender: invitation.sender, recipient: invitation.receiver }, language);
   const sent = adminMomentOf(invitation.createdAt, clock, language);
   const updated = adminMomentOf(invitation.updatedAt, clock, language);
-  const status = interpretInvitationStatus(invitation.status, language);
-  const hasMessage = invitation.message !== null;
 
   return (
     <div className="grid gap-6" data-admin-invitation-fiche>
@@ -113,31 +110,16 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
             name={title}
             secondary={translateAdmin(language, 'admin.invitation.fiche.secondary', { when: sent?.relative ?? '—' })}
             glyph="handshake"
-            badges={<InvitationStatusBadge language={language} status={invitation.status} />}
+            badges={
+              <AdminNoted inline question={translateAdmin(language, 'admin.invitation.meta.status')} text={invitationStatusExplain(invitation.status, language)}>
+                <InvitationStatusBadge language={language} status={invitation.status} />
+              </AdminNoted>
+            }
             actions={<InvitationGestures language={language} invitation={invitation} deps={deps} online={online} announce={announcer.announce} />}
-          />
-        }
-        stats={
-          <AdminStatStrip
-            items={[
-              { id: 'sent', label: translateAdmin(language, 'admin.invitation.strip.sent'), value: sent?.relative ?? '—' },
-              { id: 'updated', label: translateAdmin(language, 'admin.invitation.strip.updated'), value: updated?.relative ?? '—' },
-              {
-                id: 'message',
-                label: translateAdmin(language, 'admin.invitation.strip.message'),
-                value: translateAdmin(language, hasMessage ? 'admin.invitation.message.yes' : 'admin.invitation.message.no'),
-              },
-            ]}
           />
         }
         aside={
           <AdminMetaPanel title={translateAdmin(language, 'admin.kit.meta.title')}>
-            <AdminMetaRow
-              anchor="status"
-              label={translateAdmin(language, 'admin.invitation.meta.status')}
-              value={<AdminInterpretedBadge value={status} />}
-              explain={invitationStatusExplain(invitation.status, language)}
-            />
             <AdminMetaRow anchor="sent" label={translateAdmin(language, 'admin.invitation.meta.sent')} value={<AdminMomentText moment={sent} variant="both" />} />
             <AdminMetaRow
               anchor="updated"
