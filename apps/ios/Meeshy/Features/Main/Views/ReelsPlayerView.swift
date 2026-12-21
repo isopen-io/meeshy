@@ -68,12 +68,9 @@ struct ReelsPlayerView: View {
     /// action rail, scrub) is hidden for distraction-free viewing. Toggled on
     /// by a long-press; any tap restores it (mirrors the Story viewer).
     @State private var chromeHidden = false
-    /// « Partager » (menu « … ») : la feuille du système, avec le lien suivi.
-    @State private var shareableLink: ShareableLink?
-    /// « Envoyer » du rail (#14310) : la carte remise à la feuille Meeshy.
+    /// « Envoyer » du rail et du ⋯ (#14310) : la carte remise à la vue d'envoi,
+    /// qui porte aussi « Partager » hors de Meeshy (#21306).
     @State private var sentReel: SharedContentWrapper?
-    /// Reel ids whose share request is currently in flight, so a double-tap of the
-    /// share button can't fire two mints (mirrors the feed's `postShareInFlightIds`).
     /// Flux « Enregistrer en local » du menu « … » de la barre haute.
     @StateObject private var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
     /// La fenêtre de préchargement (#9702) : l'horloge des visites traverse
@@ -187,7 +184,7 @@ struct ReelsPlayerView: View {
                 onCommentSent: { viewModel.didSendComment(postId: $0) }, entity: .reel(reel.id)
             )
         }
-        .modifier(ReelShareSheets(outgoing: $shareableLink, sent: $sentReel, onClose: onClose, onSave: sentReelSave))
+        .modifier(ReelShareSheets(sent: $sentReel, onClose: onClose, onSave: sentReelSave))
         .mediaSaveFlow(mediaSaveCoordinator)
         .postEditCover(item: $editingReel) { reel, draft in
             await viewModel.updatePost(reel.id, content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)

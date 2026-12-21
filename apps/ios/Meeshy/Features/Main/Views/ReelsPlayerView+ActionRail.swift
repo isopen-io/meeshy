@@ -27,8 +27,8 @@ struct ReelActionRail: View {
     @ObservedObject var viewModel: ReelsViewModel
     let reel: FeedPost
     var onComment: () -> Void
-    /// « Envoyer » (#14310) : la feuille de partage MEESHY, avec le lien de
-    /// l'utilisateur. « Partager » (hors de Meeshy) vit dans le menu « … ».
+    /// « Envoyer » (#14310) : la vue d'envoi MEESHY, avec le lien de
+    /// l'utilisateur. « Partager » (hors de Meeshy) vit DANS cette vue (#21306).
     var onSend: () -> Void
     /// « Citer » du choix Repost (#15869) — `nil` = absent du choix.
     var onQuote: (() -> Void)? = nil
