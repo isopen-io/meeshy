@@ -74,7 +74,7 @@ nonisolated struct UnifiedMapCardVitals: Equatable, Sendable {
 
 /// Ce qui vit derrière ⋯, dans l'ordre du menu.
 nonisolated enum UnifiedMapCardOverflow: String, CaseIterable, Sendable {
-    case shareMine, askExtend, askWhere, history, pullBattery, withdrawMine
+    case shareMine, askExtend, askWhere, history, pullBattery, askWellbeing, askCall, withdrawMine
 }
 
 /// Ce que l'hôte tient de SERVI sur une personne, en valeurs : la fiche ne lit aucun centre.
@@ -210,6 +210,9 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
             case .withdrawMine: return served.sentMine && !isOffline
             case .history: return opens(.locationHistory, for: circle)
             case .pullBattery: return opens(.deviceBatteryPull, for: circle) && !isOffline
+            // « Tu vas bien ? » suit le Bring, « Dispo pour un appel ? » la dispo d'appel (#25269).
+            case .askWellbeing: return opens(.bring, for: circle) && !isOffline
+            case .askCall: return opens(.presenceCallAvailability, for: circle) && !isOffline
             }
         }
     }

@@ -205,6 +205,10 @@ final class UnifiedMapScreenActions: ObservableObject {
         case .askWhere:
             let asker = locationAsker
             Task { await LocationAskGestures.ask(personId, asker: asker) }
+        case .askWellbeing:
+            Task { await RelationCheckGestures.ask(personId, kind: .wellbeing) }
+        case .askCall:
+            Task { await RelationCheckGestures.ask(personId, kind: .call) }
         case .withdrawMine:
             let asker = locationAsker
             Task { await LocationAskGestures.withdraw(personId, asker: asker) }

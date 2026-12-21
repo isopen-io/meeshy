@@ -325,16 +325,28 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
 
     // MARK: - Derrière ⋯
 
-    func test_make_friendCircle_overflowHoldsShareMineAndAskWhere() {
+    func test_make_friendCircle_overflowHoldsShareMineAskWhereAndBothChecks() {
         let model = card(pin(circle: .friend))
 
-        XCTAssertEqual(model.overflow, [.shareMine, .askWhere])
+        XCTAssertEqual(model.overflow, [.shareMine, .askWhere, .askWellbeing, .askCall])
     }
 
     func test_make_askExtendOffered_overflowHoldsIt() {
         let model = card(pin(circle: .friend), served: UnifiedMapCardServed(canAskExtend: true))
 
-        XCTAssertEqual(model.overflow, [.shareMine, .askExtend, .askWhere])
+        XCTAssertEqual(model.overflow, [.shareMine, .askExtend, .askWhere, .askWellbeing, .askCall])
+    }
+
+    // MARK: - « Tu vas bien ? » et « Dispo pour un appel ? » (#25269)
+
+    func test_make_checks_offeredFromFriend_neverOfflineNorWithoutCircle() {
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.askWellbeing))
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.askCall))
+        XCTAssertFalse(card(pin(circle: nil)).overflow.contains(.askWellbeing), "sans cercle servi, rien")
+        XCTAssertFalse(card(pin(circle: nil)).overflow.contains(.askCall), "sans cercle servi, rien")
+        let offline = card(pin(circle: .friend), isOffline: true).overflow
+        XCTAssertFalse(offline.contains(.askWellbeing), "une demande ne part pas hors ligne")
+        XCTAssertFalse(offline.contains(.askCall), "une demande ne part pas hors ligne")
     }
 
     // MARK: - « Tu es où ? » (#23175)

@@ -327,6 +327,8 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .history: return LocationMapCopy.history
         case .pullBattery: return BatteryAskWording.action
         case .askWhere: return LocationAskWording.action
+        case .askWellbeing: return RelationCheckWording.menuTitle(.wellbeing)
+        case .askCall: return RelationCheckWording.menuTitle(.call)
         case .withdrawMine: return LocationKnownWording.withdraw
         }
     }
@@ -338,6 +340,8 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .history: return "clock.arrow.circlepath"
         case .pullBattery: return "battery.50"
         case .askWhere: return "location.magnifyingglass"
+        case .askWellbeing: return "heart.text.square"
+        case .askCall: return "phone.arrow.up.right"
         case .withdrawMine: return "location.slash"
         }
     }
