@@ -64,6 +64,25 @@ struct ConversationComposerState {
     @Indirect var pendingComposeTarget: ComposerSeedTarget? = nil
     var showConversationInfo = false
 
+    /// Un geste du plein écran attend d'être repris par le FIL (#25189).
+    var hasDeferredHandoff: Bool { pendingComposeTarget != nil || pendingForward != nil }
+
+    /// Le plein écran est DÉMONTÉ : le meuble et l'écran de partage peuvent
+    /// prendre sa place. Appelé par la fermeture de la galerie du fil, ou par
+    /// celle de la fiche quand la galerie s'ouvrait par-dessus elle.
+    mutating func promoteDeferredHandoffs() {
+        if let attendue = pendingComposeTarget {
+            pendingComposeTarget = nil
+            composeMediaTarget = attendue
+        }
+        if let attendu = pendingForward {
+            pendingForward = nil
+            forwardAdditionalMessages = []
+            forwardPieceId = attendu.pieceId
+            forwardMessage = attendu.message
+        }
+    }
+
     // Popup consentement vocal à l'envoi d'audio: proposé UNE
     // fois par session de conversation ; quelle que soit la décision, l'envoi
     // repart — le refus envoie l'audio sans transcription/traduction.

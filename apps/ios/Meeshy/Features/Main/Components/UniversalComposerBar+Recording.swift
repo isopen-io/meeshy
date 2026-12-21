@@ -159,7 +159,6 @@ extension UniversalComposerBar {
     func startRecording() {
         onAnyInteraction?()
         onStartRecording()
-        HapticFeedback.medium()
     }
 
     /// Arrêter et poser l'audio dans le tiroir — le contrôle `[stop]`. Ce qui
@@ -168,7 +167,6 @@ extension UniversalComposerBar {
     func stopRecordingToAttachment() {
         onAnyInteraction?()
         onStopRecordingToAttachment()
-        HapticFeedback.light()
     }
 
     /// Arrêter et envoyer tout de suite : relâcher le micro, ou Envoyer pendant la prise. Le texte part AVEC
@@ -181,7 +179,6 @@ extension UniversalComposerBar {
             text = ""
             textAnalyzer.reset()
         }
-        HapticFeedback.medium()
     }
 
     /// Annuler — l'audio est jeté, aucune pièce jointe n'est créée.

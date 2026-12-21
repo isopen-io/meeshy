@@ -36,7 +36,6 @@ extension ConversationView {
         let recorder = audioRecorder
         recorder.configure(settings: .voiceMessage, onMaxDurationReached: { _ = stopRecordingToAttachment() })
         recorder.startRecording()
-        HapticFeedback.medium()
         // #9784 — la prise se suit dans l'îlot quand on quitte l'app, et s'y arrête par les MÊMES gestes que le composeur.
         VoiceRecordingLiveActivityCoordinator.shared.track(
             recorder: recorder,

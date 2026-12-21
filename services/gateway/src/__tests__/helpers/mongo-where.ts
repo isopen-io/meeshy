@@ -125,7 +125,7 @@ export function negatedFieldsOf(clause: Record<string, unknown>): string[] {
   );
 }
 
-const FIELD_OPERATORS = new Set(['isSet', 'equals', 'not', 'gt', 'lt', 'gte', 'lte', 'in', 'notIn', 'is', 'has', 'isEmpty', 'some', 'none', 'startsWith']);
+const FIELD_OPERATORS = new Set(['isSet', 'equals', 'not', 'gt', 'lt', 'gte', 'lte', 'in', 'notIn', 'is', 'has', 'isEmpty', 'some', 'none', 'startsWith', 'contains', 'mode']);
 
 const isPlainDocument = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && !(value instanceof Date) && !Array.isArray(value);
@@ -153,6 +153,16 @@ function matchesFieldFilter(row: MongoDocument, key: string, filter: MongoDocume
     // qui apparie, c'est-à-dire exactement le cas qu'un témoin veut voir.
     if (operator === 'startsWith') {
       return typeof row[key] === 'string' && typeof operand === 'string' && (row[key] as string).startsWith(operand);
+    }
+    // `contains` et son modificateur `mode`, ajoutés par #25192 : la recherche
+    // dans une conversation apparie le texte et le nom d'une pièce jointe. Un
+    // champ ABSENT ou non textuel n'apparie rien, comme partout ici.
+    if (operator === 'mode') return true;
+    if (operator === 'contains') {
+      if (typeof row[key] !== 'string' || typeof operand !== 'string') return false;
+      const insensitive = filter.mode === 'insensitive';
+      const value = insensitive ? (row[key] as string).toLowerCase() : (row[key] as string);
+      return value.includes(insensitive ? operand.toLowerCase() : operand);
     }
     if (operator === 'equals') {
       if (operand === null) return has(row, key) && row[key] === null;

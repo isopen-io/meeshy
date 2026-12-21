@@ -52,7 +52,9 @@ extension UniversalComposerBar {
             if showAttachOptions { closeAttachMenu() }
         }
         .onDisappear { if showAttachOptions { ComposerAddPanelPresence.announce(isOpen: false) } }
-        // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560).
+        // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560) ; la barre la voit
+        // basculer et en joue les deux voix, quel que soit le chemin qui la démarre ou l'arrête (#25289).
+        .recordingHaptics(isRecording: effectiveIsRecording)
     }
 
     /// Clavier fermé, au moins un bouton d'air sous la barre (#11565).
