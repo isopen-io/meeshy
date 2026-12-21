@@ -37,6 +37,12 @@ struct GalleryReplyComposerLayer: View {
     /// C'est la même raison que `captionLanguage` de la racine —
     /// ce qui appartient à un média se range par média.
     @State private var replyDrafts: [String: String] = [:]
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var motionReduced: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     @ViewBuilder
     var body: some View {
@@ -62,7 +68,7 @@ struct GalleryReplyComposerLayer: View {
                         // parle de la pièce en la regardant. La barre redescend
                         // pour rendre le média entier, et un second tap sur
                         // « répondre » la remonte.
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                                 replyTarget = nil
                             }
                         }
@@ -70,14 +76,14 @@ struct GalleryReplyComposerLayer: View {
                     },
                     onCancel: {
                         MediaReplyKeyboardInset.apply(MediaReplyKeyboardInset.cancelEffects) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                                 replyTarget = nil
                             }
                         }
                     }
                 )
             }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .meeshyTransition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 }

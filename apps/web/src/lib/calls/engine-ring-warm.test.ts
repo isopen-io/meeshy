@@ -286,6 +286,21 @@ describe('au décroché : réponse immédiate', () => {
     expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_TOGGLE_AUDIO);
   });
 
+  test('masqué sans relais (#25358) : l’échec se dit au décroché, et le décroché ne rejoint pas la salle qu’il vient de quitter', async () => {
+    const h = warm();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    await flush();
+    const link = h.links[0] as FakeLink;
+    Object.assign(link, { answer: async () => link.deps.onRelayMissing?.() });
+    expect(h.call()?.phase.kind).toBe('incoming');
+    await h.engine.accept();
+    await flush();
+    expect(h.call()?.phase).toMatchObject({ kind: 'ended', reason: 'failed', detail: 'RELAY_REQUIRED' });
+    expect(h.names(h.requested).filter((event) => event === CLIENT_EVENTS.CALL_END)).toHaveLength(1);
+    expect(joins(h)).toEqual([{ callId: 'call-9', onRing: true, settings: { audioEnabled: true, videoEnabled: false } }]);
+  });
+
   test('décrocher avant l’accusé du join de sonnerie : une seule réponse, aucun départ', async () => {
     let release: (value: unknown) => void = () => undefined;
     const slow = new Promise((resolve) => (release = resolve));
