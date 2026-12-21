@@ -14,7 +14,8 @@ export function useStoryActs(params: {
   readonly visitor?: boolean;
   readonly authorName: string;
   readonly announce: (message: string) => void;
-  readonly onDeleted: () => void;
+  /** La suppression faite : le lecteur se ferme en emportant sa confirmation (#21855). */
+  readonly onDeleted: (notice: string) => void;
   readonly report?: (postId: string, reason: ReportReason) => Promise<ReportOutcome>;
   readonly remove?: (postId: string) => Promise<PostActionOutcome>;
 }): {

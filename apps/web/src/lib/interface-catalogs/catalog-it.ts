@@ -882,7 +882,7 @@ const it = {
   'story.viewer.repost': 'Ripubblicazione',
   'story.viewer.repostOf': 'Ripubblicato da @{handle}',
   'story.action.views': 'Visualizzazioni',
-  'story.action.share': 'Invia',
+  'story.action.share': 'Condividi',
   'story.action.save': 'Salva',
   'story.action.bookmark': 'Preferito',
   'story.viewer.fullscreen.enter': 'Schermo intero',
