@@ -12,7 +12,7 @@ import { preloadedView } from '@/lib/calls/preloaded-view';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { readyForFirstRender } from './call-overlay';
-import { CallScreen } from './call-screen';
+import { CallScreen, isLivePhase } from './call-screen';
 import { OptionalChunk } from './optional-chunk';
 
 /**
@@ -70,8 +70,13 @@ const base: ActiveCall = {
 const SRC = join(import.meta.dirname, '..');
 
 describe("l'écran d'appel et ses chunks", () => {
+  test('seule une phase qui peint la rangée des icônes la fait attendre : la sonnerie d’un appel entrant ne paie pas un aller-retour de plus', () => {
+    const phases = ['outgoing', 'incoming', 'connecting', 'connected', 'reconnecting', 'ended'] as const;
+    expect(phases.filter(isLivePhase)).toEqual(['outgoing', 'connecting', 'connected', 'reconnecting']);
+  });
+
   test('l’overlay attend les icônes d’état avant son premier rendu : un appel sortant se peint « micro coupé » dès ce rendu', async () => {
-    await readyForFirstRender();
+    await readyForFirstRender(base);
     const outgoing = renderToStaticMarkup(<CallScreen call={base} />);
     expect(outgoing).toContain('data-call-pill="mic-muted"');
   });

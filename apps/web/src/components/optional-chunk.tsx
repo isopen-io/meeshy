@@ -13,7 +13,9 @@ import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react';
  */
 type State = { readonly failed: boolean };
 
-class ChunkFailureBoundary extends Component<{ readonly children: ReactNode }, State> {
+type BoundaryProps = { readonly children: ReactNode; readonly failed: ReactNode };
+
+class ChunkFailureBoundary extends Component<BoundaryProps, State> {
   override state: State = { failed: false };
 
   static getDerivedStateFromError(): State {
@@ -25,13 +27,14 @@ class ChunkFailureBoundary extends Component<{ readonly children: ReactNode }, S
   }
 
   override render(): ReactNode {
-    return this.state.failed ? null : this.props.children;
+    return this.state.failed ? this.props.failed : this.props.children;
   }
 }
 
-export function OptionalChunk({ children, fallback = null }: { readonly children: ReactNode; readonly fallback?: ReactNode }) {
+/** `failed` : ce qui reste à la place d'un chunk qui ne vient pas — rien par défaut ; la sortie d'un mode, qui ne doit jamais enfermer (#24632). */
+export function OptionalChunk({ children, fallback = null, failed = null }: { readonly children: ReactNode; readonly fallback?: ReactNode; readonly failed?: ReactNode }) {
   return (
-    <ChunkFailureBoundary>
+    <ChunkFailureBoundary failed={failed}>
       <Suspense fallback={fallback}>{children}</Suspense>
     </ChunkFailureBoundary>
   );

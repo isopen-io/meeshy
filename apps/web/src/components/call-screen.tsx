@@ -32,7 +32,7 @@ import { selfTileCornerFor, selfTileFootprint, selfTileScaleFor, selfTileStore }
 import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color';
 import { autoSharer, resolveSpotlight, type FullScreenLevel } from '@/lib/calls/call-spotlight';
 import type { CallCaption } from '@/lib/calls/call-captions';
-import { formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
+import { formatCallClock, type ActiveCall, type CallPhase } from '@/lib/calls/call-store';
 import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
@@ -156,6 +156,9 @@ const CallPeerAlerts = peerAlerts.View;
 /* Les icônes d'état (#24129) ont leur chunk (#18528) : chargées dès que l'appel vit, car un réseau perdu ne les chargerait plus. */
 const stateIconRow = preloadedView(() => import('./call-state-icon-row').then((module) => module.CallStateIconRow));
 const CallStateIconRow = stateIconRow.View;
+
+/** L'appel VIT — tout sauf la sonnerie et la fin : l'écran y peint sa pilule, et la rangée des icônes d'état avec elle. */
+export const isLivePhase = (phase: CallPhase['kind']): boolean => phase !== 'ended' && phase !== 'incoming';
 
 /** Les icônes d'état, prêtes avant le premier rendu de l'écran : un échec de chargement se tait, la rangée s'effacera d'elle-même (`OptionalChunk`). */
 export const loadStateIcons = (): Promise<void> => stateIconRow.load().then(() => undefined, () => undefined);
@@ -428,7 +431,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const statusKey = callStatusKey(call);
   const hintKey = callStatusHintKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
-  const live = phase !== 'ended' && phase !== 'incoming';
+  const live = isLivePhase(phase);
   const rang = useRef(phase === 'incoming');
   if (phase === 'incoming') rang.current = true;
   const endedClock = phase === 'ended' && call.endedDurationSec !== null && call.endedDurationSec > 0 ? formatCallClock(call.endedDurationSec) : null;
@@ -736,6 +739,8 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     ) : held.mode === 'montage' ? (
       <CallMontageMode language={language} onExit={exitMode} stage={() => root.current} call={call} loadFrames={loadFrameStudio} hold={liveFrameHold(call, liveFrame)} leaving={held.leaving} onGone={held.gone} colorAvailable={support.color} blurAvailable={support.blur} onAddLook={offer.effects ? openEffectsOn : undefined} />
     ) : null;
+  /* Le mode qui se charge, ou qui ne viendra pas : sa coquille garde « Fermer », car le mode range la pilule et ne doit jamais enfermer (#24632). */
+  const modeShell = held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />;
   /* LE CHROME SE RANGE VERS SES BORDS, ET REVIENT PAR LE MÊME CHEMIN (G1.11, G2.8, #17406) : l'en-tête par le haut, la pilule par le bas, les bandeaux en fondu (`data-call-stow`, `call-motion.css`). Il ne retire JAMAIS le doigt à un bouton encore visible (#8735) : rangés d'un toucher, ils deviennent `invisible` à la FIN du mouvement, et reviennent d'un coup. Sous « Réduire les animations » : un fondu court, sans déplacement (`useStowFade`). */
   useStowFade(root, hidden);
   useViewMotion(root, motion);
@@ -831,7 +836,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
                 </>
               )}
             </HeldSwap>
-            {mode === null ? null : <OptionalChunk fallback={held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />}>{mode}</OptionalChunk>}
+            {mode === null ? null : <OptionalChunk fallback={modeShell} failed={modeShell}>{mode}</OptionalChunk>}
           </div>
         ) : (
           <div className="pb-6">

@@ -3,7 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
 import { StreamAudio } from '@/components/call-media-elements';
-import { CallScreen, loadStateIcons } from '@/components/call-screen';
+import { CallScreen, isLivePhase, loadStateIcons } from '@/components/call-screen';
 import { callActions } from '@/lib/calls/call-actions';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { type CallView, useViewHold } from '@/lib/calls/use-pill-motion';
@@ -29,8 +29,11 @@ const SecondCallLayer = lazy(() => import('./call-waiting-banner').then((module)
 /* La pastille de l'appel réduit (`FloatingCallPillView.swift`) : son chunk, chargé dès que l'appel vit (`call-screen.tsx`), si bien que réduire ne l'attend pas. */
 const CallPill = lazy(() => import('./call-floating-pill').then((module) => ({ default: module.CallPill })));
 
-/** Ce que l'overlay attend avant son premier rendu : la rangée des icônes d'état (#24632) — un appel sortant se peint « live » dès son premier rendu, sa rangée y compris. */
-export const readyForFirstRender = loadStateIcons;
+/**
+ * Ce que l'overlay attend avant son premier rendu (#24632) : la rangée des icônes d'état, quand l'appel VIT déjà — un appel sortant se peint
+ * « live » dès son premier rendu, sa rangée y compris. La sonnerie ne l'attend pas : elle ne la peint pas, et l'écran monté la précharge.
+ */
+export const readyForFirstRender = (call: ActiveCall | null): Promise<void> => (call !== null && isLivePhase(call.phase.kind) ? loadStateIcons() : Promise.resolve());
 
 /** Ce que la couche montre pour cet appel : la sonnerie et la fin reprennent toujours l'écran plein ; la bulle est un chunk frère (`call-layer.tsx`), elle ne montre ni l'un ni l'autre. */
 const viewOf = (call: ActiveCall): CallView | null => {

@@ -1,8 +1,8 @@
 import { lazy, useRef, type CSSProperties, type ReactNode } from 'react';
-import { OptionalChunk } from '@/components/optional-chunk';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
+import { OptionalChunk } from '@/components/optional-chunk';
 import { callBackPromptStore } from '@/lib/calls/call-back-prompt';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
@@ -26,7 +26,7 @@ import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
 const loadCallControlsCatalog = () => import('@/lib/i18n-call-controls-catalog').then((catalog) => catalog.loadCallControlsCatalog(currentInterfaceLanguage()));
 const loadOverlay = () =>
   Promise.all([import('./call-overlay'), loadCallControlsCatalog()]).then(async ([module]) => {
-    await module.readyForFirstRender();
+    await module.readyForFirstRender(callStore.getState().call);
     return { default: module.CallOverlay };
   });
 const CallOverlay = lazy(loadOverlay);
