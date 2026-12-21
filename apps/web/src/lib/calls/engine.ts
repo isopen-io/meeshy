@@ -10,6 +10,7 @@ import {
   decodeError,
   decodeIceRefresh,
   decodeIceServers,
+  decodeIceTtl,
   decodeInitiated,
   decodeMediaToggled,
   decodeParticipantJoined,
@@ -49,6 +50,7 @@ import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import { createEngineDepartures } from './engine-departures';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { createEngineReconnect } from './engine-reconnect';
+import { createTurnCredentials, iceServersOrFallback } from './engine-turn-credentials';
 import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
@@ -225,6 +227,25 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     }
   };
 
+  const turn = createTurnCredentials({ schedule: deps.schedule, cancel: deps.cancel, request: (callId) => emit(CLIENT_EVENTS.CALL_REQUEST_ICE_SERVERS, { callId }) });
+  /** Des serveurs reçus (accusé, rafraîchissement), comme iOS les applique (#24464) : tenus, poussés aux liens, ICE relancé en douceur sur chaque lien établi d'un appel connecté (un lien en reprise a déjà sa relance, #17955), échéance réarmée. Une liste vide garde ceux qu'on tient et se redemande. */
+  const adoptServers = (servers: readonly RTCIceServer[], ttl: number | null): void => {
+    const callId = read()?.callId ?? null;
+    if (callId === null) return;
+    turn.adopt(callId, servers, ttl);
+    if (servers.length === 0) return;
+    session.iceServers = servers;
+    for (const link of session.links.values()) link.setIceServers(servers);
+    const call = read();
+    if (call?.phase.kind !== 'connected') return;
+    for (const [userId, link] of session.links) if (call.members[userId]?.link === 'connected') link.restartIce();
+  };
+  /** Des identifiants frais avant toute relance de reprise : l'ICE relancé collecte avec eux, pas avec ceux qui expirent. */
+  const refreshTurn = (): void => {
+    const callId = read()?.callId ?? null;
+    if (callId !== null) turn.request(callId);
+  };
+
   const clear = (handle: unknown): null => {
     if (handle !== null) deps.cancel(handle);
     return null;
@@ -245,6 +266,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.alertTimers.clear();
     session.recordingPeers.clear();
     session.captions?.stop(false);
+    turn.stop();
     ring.stopTimer();
     extras.reset();
   };
@@ -407,6 +429,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const callId = call.callId;
     if (callId !== null && state === 'reconnecting' && before === 'connected') {
       session.telemetry = markReconnecting(session.telemetry);
+      refreshTurn();
       emit(CLIENT_EVENTS.CALL_RECONNECTING, { callId, participantId: deps.viewerId(), attempt: 1 });
     }
     if (callId !== null && state === 'connected' && before === 'reconnecting') {
@@ -437,7 +460,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const link = deps.createLink({
       localUserId: deps.viewerId(),
       remoteUserId: userId,
-      iceServers: session.iceServers,
+      iceServers: iceServersOrFallback(session.iceServers),
       localStream: stream,
       ...(held ? { holdAnswer: true } : {}),
       send: (signal: OutgoingSignal) => {
@@ -468,7 +491,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return link;
   };
 
-  const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => session.iceServers, silenceRing: deps.tones.stop });
+  const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop });
 
   const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
     if (joinFlights.abandon(event)) return;
@@ -482,7 +505,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     finish(reason);
   };
 
-  const quality = deps.createQuality({ deps, read, update, emit, session: () => session, stream: () => localStream });
+  const quality = deps.createQuality({ deps, read, update, emit, session: () => session, stream: () => localStream, refreshTurn });
   const startQuality = quality.start;
 
   /** Le contrôleur des sous-titres de CET appel (#8048), construit au premier besoin : un segment, le bouton, un canal de données. */
@@ -534,7 +557,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       else finish('failed', ack.code);
       return false;
     }
-    session.iceServers = decodeIceServers(ack.data.iceServers) ?? session.iceServers;
+    adoptServers(decodeIceServers(ack.data.iceServers) ?? [], decodeIceTtl(ack.data.ttl));
     for (const member of decodeSessionMembers(ack.data.callSession)) remember(member, member.participantId, member.flags);
     update((call) => adoptJoinedSession(call, decodeSessionPlace(ack.data.callSession)));
     return true;
@@ -638,8 +661,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       finish('failed', 'NO_CALL_ID');
       return;
     }
-    session.iceServers = decodeIceServers(ack.data.iceServers) ?? [];
     update((call) => ({ ...call, callId, initiatorId: deps.viewerId() }));
+    adoptServers(decodeIceServers(ack.data.iceServers) ?? [], decodeIceTtl(ack.data.ttl));
     deps.tones.start('ringback');
     startHeartbeat(callId);
     armOutgoingRing({ deps, session: () => session, read, update, unanswered: () => hangupWith('missed') }, callId);
@@ -698,7 +721,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const call = read();
     if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended' || call.phase.kind === 'incoming') return;
     if (joined.person.userId === deps.viewerId()) return;
-    if (joined.iceServers !== null) session.iceServers = joined.iceServers;
+    if (joined.iceServers !== null && joined.iceServers.length > 0) session.iceServers = joined.iceServers;
     const existing = session.links.get(joined.person.userId);
     const sameRow = joined.participantId !== null && session.currentRows.get(joined.person.userId) === joined.participantId;
     const stillNegotiating = existing !== undefined && call.members[joined.person.userId]?.link === 'connecting';
@@ -794,9 +817,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       }
       case SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED: {
         const refresh = decodeIceRefresh(payload);
-        if (refresh === null || read()?.callId !== refresh.callId) return;
-        session.iceServers = refresh.iceServers;
-        for (const link of session.links.values()) link.setIceServers(refresh.iceServers);
+        if (refresh !== null && read()?.callId === refresh.callId) adoptServers(refresh.iceServers, refresh.ttl);
         return;
       }
       case SERVER_EVENTS.CALL_TRANSLATED_SEGMENT:

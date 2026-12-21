@@ -25,7 +25,9 @@ struct ProfileHeaderLayoutSourceGuardTests {
         #expect(!header.contains("seen: heroSeenText"))
         let line = Self.body(of: "var heroStatusLine: some View {", in: header)
         let clock = try #require(line.range(of: "ProfileVitrineCopy.localTime"))
-        let seen = try #require(line.range(of: "heroSeenText"))
+        // Le texte est lu UNE fois en tête de la ligne (`let seen = heroSeenText`) : l'ordre se juge là où il est RENDU.
+        #expect(line.contains("heroSeenText"))
+        let seen = try #require(line.range(of: "Text(verbatim: seen)"))
         let city = try #require(line.range(of: "displayUser.city {"))
         #expect(clock.lowerBound < seen.lowerBound)
         #expect(seen.lowerBound < city.lowerBound)
