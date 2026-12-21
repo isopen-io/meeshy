@@ -2,6 +2,7 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { SUPPORTED_LANGUAGES } from '@meeshy/shared/utils/languages';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
+import { AuthBusyRing } from '@/components/auth-busy-ring';
 import { Avatar } from '@/components/avatar';
 import { Glyph, GlyphSvg, type GlyphShape } from '@/components/glyph';
 import { DISCOVER_GLYPHS } from '@/components/glyphs-discover';
@@ -165,7 +166,7 @@ export function PrimaryButton({
 }) {
   return (
     <button type="button" data-onb-action={id} className="onb-primary" onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined}>
-      {busy ? <span className="onb-spinner" aria-hidden="true" /> : null}
+      {busy ? <AuthBusyRing /> : null}
       <span>{children}</span>
     </button>
   );

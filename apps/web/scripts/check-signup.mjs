@@ -87,7 +87,7 @@ const ERREUR = '#signup-phone-error';
 const PRIMAIRE = '[data-signup-primary]';
 
 const present = (selecteur) => page.$(selecteur).then((el) => el !== null);
-const inactif = () => page.$eval(PRIMAIRE, (b) => b.disabled);
+const inactif = () => page.$eval(PRIMAIRE, (b) => b.getAttribute('aria-disabled') === 'true');
 const refus = () => page.$eval(ERREUR, (p) => p.textContent?.trim() ?? '');
 const saisit = (valeur) => page.fill(PHONE, valeur);
 /** Quitter le champ : le refus ne se dit qu'une fois la saisie quittée. */
@@ -148,12 +148,12 @@ if (pret) {
     // 5. Les puces, puis le numéro effacé.
     await page.fill(EMAIL_FIELD, EMAIL);
     const actif = await page
-      .waitForFunction((sel) => document.querySelector(sel)?.disabled === false, PRIMAIRE, ATTENTE)
+      .waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-disabled') === null, PRIMAIRE, ATTENTE)
       .then(() => true, () => false);
     constate(actif, '5 — numéro et adresse donnés, « Créer mon compte » reste inactif');
     await saisit('');
     const eteint = await page
-      .waitForFunction((sel) => document.querySelector(sel)?.disabled === true, PRIMAIRE, ATTENTE)
+      .waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-disabled') === 'true', PRIMAIRE, ATTENTE)
       .then(() => true, () => false);
     constate(eteint, '5 — le numéro effacé, « Créer mon compte » reste actif');
     const absenceDite = await page
@@ -163,7 +163,7 @@ if (pret) {
 
     // 6. Le numéro rendu, l'inscription part avec le couple.
     await saisit('0612345678');
-    await page.waitForFunction((sel) => document.querySelector(sel)?.disabled === false, PRIMAIRE, ATTENTE).catch(() => undefined);
+    await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-disabled') === null, PRIMAIRE, ATTENTE).catch(() => undefined);
     const envoi = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/v1/auth/register'), ATTENTE);
     await page.click(PRIMAIRE);
     const parti = await envoi.then(() => true, () => false);

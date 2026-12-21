@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const itSignup = {
-  'signup.emailTaken.message': 'Esiste già un account con questo indirizzo.',
+  'signup.emailTaken.message': 'Questo indirizzo non può essere usato. Inseriscine un altro o accedi.',
   'signup.emailTaken.sendLink': 'Ricevi un link di accesso',
   'signup.emailTaken.forgotPassword': 'Password dimenticata?',
   'signup.emailTaken.isItYou': 'Sei tu?',
@@ -40,7 +40,7 @@ const itSignup = {
   'signup.referral.checking': 'Verifica del codice…',
   'signup.offline': 'Offline — al momento non è possibile creare un account.',
   'signup.error.offline': 'Nessuna connessione. Controlla la rete e riprova.',
-  'signup.error.phoneConflict': 'Questo numero è già collegato a un account. Inseriscine un altro o accedi.',
+  'signup.error.phoneConflict': 'Questo numero non può essere usato. Inseriscine un altro o accedi.',
   'signup.error.usernameRule': 'Da {min} a {max} caratteri: lettere senza accenti, cifre, - e _.',
   'signup.error.rateLimited': 'Troppi tentativi di registrazione. Riprova più tardi.',
   'signup.error.rateLimitedIn.one': 'Troppi tentativi di registrazione. Riprova tra un minuto.',
