@@ -6,7 +6,14 @@
  * mise en page), et la loupe à 1,15. L'effacement entre en pop ; la bande des communautés monte en glissé amorti
  * et redescend en fondu. Seuls `scale`, `transform` et `opacity` s'animent ; les jetons de `kit-motion.css`
  * portent la réduction de mouvement, et sous mouvement réduit il ne reste que des fondus.
+ *
+ * UNE plaque (#25393) : au repos une capsule de la moitié de la largeur, agrandie au focus. Sa largeur se morphe en
+ * transition (jamais en image clé) ; sous mouvement réduit, elle bascule sans glisser.
  */
+[data-search-plate] {
+  transition: width var(--motion-morph-duration) var(--motion-morph);
+}
+
 [data-search-box] {
   transition: scale var(--motion-morph-duration) var(--motion-morph);
 }
@@ -71,6 +78,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-search-plate] {
+    transition: none;
+  }
+
   [data-search-box]:focus-within,
   [data-search-box]:focus-within [data-search-loupe] {
     scale: none;
