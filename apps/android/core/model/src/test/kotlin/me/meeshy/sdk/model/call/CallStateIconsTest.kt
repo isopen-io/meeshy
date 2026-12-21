@@ -49,10 +49,4 @@ class CallStateIconsTest {
     fun `the network coming back removes the icon`() {
         assertThat(CallStateIcons.stage(isReconnecting = false, isPeerMuted = false, isSignalingDegraded = false, isNetworkLost = false)).isEmpty()
     }
-
-    @Test
-    fun `the reduced frame ranks a lost network above every other state`() {
-        assertThat(CallStateIcons.mostSerious(isReconnecting = true, isSignalingDegraded = true, isPeerMuted = true, isNetworkLost = true))
-            .isEqualTo(CallStateIcon.NETWORK_LOST)
-    }
 }

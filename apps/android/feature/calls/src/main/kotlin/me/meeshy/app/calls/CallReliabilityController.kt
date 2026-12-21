@@ -144,11 +144,7 @@ class CallReliabilityController @Inject constructor(
         val trigger = CallReconnectionTrigger(signals)
         networkJob = host.scope.launch {
             networkWatcher.edges().collect { edge ->
-                when (edge) {
-                    CallNetworkEdge.Lost -> _networkLost.value = true
-                    CallNetworkEdge.Restored -> _networkLost.value = false
-                    CallNetworkEdge.InterfaceChanged -> Unit
-                }
+                _networkLost.value = edge == CallNetworkEdge.Lost
                 edgeListener(edge)
                 trigger.request(host, media)
             }

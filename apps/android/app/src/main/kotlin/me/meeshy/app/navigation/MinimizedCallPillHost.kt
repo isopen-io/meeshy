@@ -131,7 +131,6 @@ internal fun MinimizedCallVignette(
     val peerVisual by callViewModel.peerVisual.collectAsStateWithLifecycle()
     val share by screenShare.state.collectAsStateWithLifecycle()
     val signalingDegraded by callViewModel.signalingDegraded.collectAsStateWithLifecycle()
-    val networkLost by callViewModel.networkLost.collectAsStateWithLifecycle()
     val remoteVideo by callViewModel.remoteVideoTracks.collectAsStateWithLifecycle(initialValue = null)
     val track = remoteVideo
     val localTrack = callViewModel.localVideoTrack
@@ -163,6 +162,5 @@ internal fun MinimizedCallVignette(
         isSharingScreen = share.phase == CallScreenSharePhase.Sharing,
         onStopScreenShare = screenShare::stop,
         signalingDegraded = signalingDegraded,
-        networkLost = networkLost,
     )
 }

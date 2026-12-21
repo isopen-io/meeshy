@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +38,7 @@ import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallAudioStageLayout
 import me.meeshy.sdk.model.call.CallStateIcon
 import me.meeshy.sdk.model.call.CallStateIcons
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -205,7 +205,7 @@ internal fun CallStateIconBadge(
 }
 
 internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon) {
-    CallStateIcon.NETWORK_LOST -> Icons.Filled.WifiOff
+    CallStateIcon.NETWORK_LOST -> MeeshyIcons.WifiOff
     CallStateIcon.RECONNECTING -> Icons.Filled.Sync
     CallStateIcon.SIGNALING_DEGRADED -> Icons.Filled.CloudOff
     CallStateIcon.PEER_MUTED -> Icons.Filled.MicOff

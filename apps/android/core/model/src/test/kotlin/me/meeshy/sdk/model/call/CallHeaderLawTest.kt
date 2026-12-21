@@ -58,7 +58,10 @@ class CallHeaderLawTest {
         groupName: String? = null,
         participantCount: Int = 0,
         receivesScreen: Boolean = false,
-    ) = CallHeaderCapsuleInput(layout, isEstablished, isNetworkDegraded, givenName, displayName, groupName, participantCount, receivesScreen)
+        isNetworkLost: Boolean = false,
+    ) = CallHeaderCapsuleInput(
+        layout, isEstablished, isNetworkDegraded, givenName, displayName, groupName, participantCount, receivesScreen, isNetworkLost,
+    )
 
     @Test
     fun `en video la capsule dit le nom donne puis la duree, sinon le nom d'affichage`() {
@@ -102,6 +105,24 @@ class CallHeaderLawTest {
     }
 
     @Test
+    fun `en audio la rangee sous l'avatar dit le reseau perdu, la capsule ne le repete jamais`() {
+        assertThat(CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Audio, isNetworkLost = true))).isNull()
+        assertThat(CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Audio, isNetworkDegraded = true, isNetworkLost = true)))
+            .isEqualTo(CallHeaderCapsule(title = null, participantCount = null, showsDuration = false, showsNetwork = true, showsNetworkLost = false))
+    }
+
+    @Test
+    fun `en video et en groupe, sans rangee d'etats, la capsule porte l'icone du reseau perdu`() {
+        val video = CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Video, givenName = "Awa", isNetworkLost = true))
+        assertThat(video?.showsNetwork).isTrue()
+        assertThat(video?.showsNetworkLost).isTrue()
+        val group = CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Group, groupName = "G", participantCount = 3, isNetworkLost = true))
+        assertThat(group?.showsNetwork).isTrue()
+        assertThat(group?.showsNetworkLost).isTrue()
+        assertThat(CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Video, givenName = "Awa", isNetworkDegraded = true))?.showsNetworkLost).isFalse()
+    }
+
+    @Test
     fun `en groupe la capsule dit le nom du groupe, le nombre puis la duree, meme en audio`() {
         assertThat(CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Group, groupName = "Les Copains", participantCount = 5)))
             .isEqualTo(CallHeaderCapsule(title = "Les Copains", participantCount = 5, showsDuration = true, showsNetwork = false))
@@ -113,7 +134,7 @@ class CallHeaderLawTest {
     @Test
     fun `avant l'etablissement de l'appel la capsule n'existe jamais`() {
         for (layout in CallHeaderCapsuleLayout.values()) {
-            assertThat(CallHeaderLaw.capsule(input(layout, isEstablished = false, isNetworkDegraded = true, givenName = "A", groupName = "G", participantCount = 4))).isNull()
+            assertThat(CallHeaderLaw.capsule(input(layout, isEstablished = false, isNetworkDegraded = true, isNetworkLost = true, givenName = "A", groupName = "G", participantCount = 4))).isNull()
         }
     }
 

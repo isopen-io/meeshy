@@ -15,9 +15,10 @@ enum class CallStateIcon {
 object CallStateIcons {
 
     /**
- * La rangée de la scène audio, dans l'ordre où elle se lit (iOS `CallStateIcon.statusRow`) : le réseau perdu, puis la
- * reconnexion. Sans réseau la reprise n'a rien à dire de plus : l'icône du réseau perdu la remplace.
- */
+     * La rangée de la scène audio, dans l'ordre où elle se lit (iOS `CallStateIcon.statusRow`, qui déclare `networkLost`
+     * sans encore le produire) : le réseau perdu, puis la reconnexion. Sans réseau la reprise n'a rien à dire de plus :
+     * l'icône du réseau perdu la remplace.
+     */
     fun stage(
         isReconnecting: Boolean,
         isPeerMuted: Boolean,
@@ -31,13 +32,7 @@ object CallStateIcons {
     )
 
     /** Un seul état à la fois, le plus grave d'abord : une coupure du lien prime sur le micro de l'autre. */
-    fun mostSerious(
-        isReconnecting: Boolean,
-        isSignalingDegraded: Boolean,
-        isPeerMuted: Boolean,
-        isNetworkLost: Boolean = false,
-    ): CallStateIcon? = when {
-        isNetworkLost -> CallStateIcon.NETWORK_LOST
+    fun mostSerious(isReconnecting: Boolean, isSignalingDegraded: Boolean, isPeerMuted: Boolean): CallStateIcon? = when {
         isReconnecting -> CallStateIcon.RECONNECTING
         isSignalingDegraded -> CallStateIcon.SIGNALING_DEGRADED
         isPeerMuted -> CallStateIcon.PEER_MUTED

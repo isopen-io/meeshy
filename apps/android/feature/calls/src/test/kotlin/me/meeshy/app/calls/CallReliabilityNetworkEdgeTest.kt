@@ -134,6 +134,27 @@ class CallReliabilityNetworkEdgeTest {
     }
 
     @Test
+    fun `a return that lands on another interface inside the coalescing window still clears the lost flag`() = runTest {
+        val source = InMemoryNetworkPathSource(wifi)
+        val controller = controllerOn(source)
+        controller.attach(FakeHost(backgroundScope), mockk(relaxed = true))
+        controller.onTransition(CallState.Connected)
+        runCurrent()
+        source.simulateOffline()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertThat(controller.networkLost.value).isTrue()
+
+        source.publish(wifi)
+        advanceTimeBy(100)
+        source.publish(cellular)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertThat(controller.networkLost.value).isFalse()
+    }
+
+    @Test
     fun `the lost flag does not outlive the call`() = runTest {
         val source = InMemoryNetworkPathSource(wifi)
         val controller = controllerOn(source)

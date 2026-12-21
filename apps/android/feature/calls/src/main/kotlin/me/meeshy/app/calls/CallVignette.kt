@@ -93,7 +93,6 @@ fun CallVignetteLayer(
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
     signalingDegraded: Boolean = false,
-    networkLost: Boolean = false,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val density = LocalDensity.current
@@ -151,7 +150,6 @@ fun CallVignetteLayer(
             isSharingScreen = isSharingScreen,
             onStopScreenShare = onStopScreenShare,
             signalingDegraded = signalingDegraded,
-            networkLost = networkLost,
             width = dims.width.dp,
             height = dims.height.dp,
             sizeLabel = stringResource(callVignetteTierLabel(sizeTier)),
@@ -189,7 +187,6 @@ fun CallVignette(
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
     signalingDegraded: Boolean = false,
-    networkLost: Boolean = false,
     width: Dp = 90.dp,
     height: Dp = 160.dp,
     sizeLabel: String? = null,
@@ -206,7 +203,6 @@ fun CallVignette(
             isSharingScreen = isSharingScreen,
             isReconnecting = state.status == CallStatus.RECONNECTING,
             isSignalingDegraded = signalingDegraded,
-            isNetworkLost = networkLost,
             isPeerMuted = state.isPeerMuted,
         ),
     )

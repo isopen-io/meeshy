@@ -26,8 +26,6 @@ data class CallReducedFrame(
         val isReconnecting: Boolean,
         val isSignalingDegraded: Boolean,
         val isPeerMuted: Boolean,
-        /** Le réseau de l'appareil est absent (iOS `networkLost`) : l'état le plus grave de la vignette. */
-        val isNetworkLost: Boolean = false,
     )
 
     companion object {
@@ -35,7 +33,7 @@ data class CallReducedFrame(
             showsPeerVideo = input.isVideoCall && (!input.isPeerCameraOff || input.isPeerScreenSharing),
             showsSelfInset = input.isVideoCall && input.isLocalVideoEnabled && input.hasLocalVideoTrack && !input.isLocalVideoSuspended,
             showsShareBadge = input.isSharingScreen,
-            abnormal = CallStateIcons.mostSerious(input.isReconnecting, input.isSignalingDegraded, input.isPeerMuted, input.isNetworkLost),
+            abnormal = CallStateIcons.mostSerious(input.isReconnecting, input.isSignalingDegraded, input.isPeerMuted),
         )
     }
 }
