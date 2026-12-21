@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+import os
 
 /// In-memory cache des aspect ratios d'affichage (post-rotation `preferredTransform`)
 /// par URL d'attachment vidéo. Évite de re-résoudre l'`AVAsset` à chaque apparition
@@ -24,5 +25,24 @@ public actor VideoDisplayAspectCache {
 
     public func store(_ ratio: CGFloat, for url: String) {
         cache[url] = ratio
+        Self.memorize(ratio, for: url)
+    }
+
+    // MARK: - Lecture SYNCHRONE (#25459)
+
+    /// Le même savoir, lisible SANS attendre l'acteur : une bulle qui se monte
+    /// lit son ratio mesuré à sa construction, et se pose dans sa forme finale
+    /// dès la première image au lieu de rendre un ratio provisoire puis de
+    /// changer de hauteur une fois l'`await` revenu.
+    private static let memo = OSAllocatedUnfairLock(
+        initialState: BoundedFIFOMap<String, CGFloat>(capacity: VideoDisplayAspectCache.capacity))
+
+    public nonisolated static func memorized(for url: String) -> CGFloat? {
+        memo.withLock { $0[url] }
+    }
+
+    public nonisolated static func memorize(_ ratio: CGFloat, for url: String) {
+        guard ratio.isFinite, ratio > 0, !url.isEmpty else { return }
+        memo.withLock { $0[url] = ratio }
     }
 }
