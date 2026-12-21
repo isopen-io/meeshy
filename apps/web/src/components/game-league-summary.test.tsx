@@ -1,8 +1,9 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { gameBlockFixture, gameBlockWithExtrasFixture, gameExtrasFactsFixture } from '@/lib/api/game-fixture';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { GameLeagueSummary } from './game-league-summary';
 
@@ -12,7 +13,11 @@ import { GameLeagueSummary } from './game-league-summary';
  * PLACÉ dans la ligue publique.
  */
 beforeAll(async () => {
+  ensureHappyDomRegistered({ url: 'http://localhost/me/progression' });
   await loadGameCatalog('fr');
+});
+afterAll(async () => {
+  await releaseHappyDomIfRegistered();
 });
 
 const text = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -27,10 +32,23 @@ describe('placé dans la ligue publique', () => {
     expect(league?.current).not.toBeNull();
     expect(html).toContain('data-game-league-summary="jade"');
     expect(html).toContain('data-game-league-gem="jade"');
-    expect(text(html)).toContain('Joute · Jade');
     expect(html).toMatch(/data-game-league-place=""[^>]*>Place \d+ sur \d+</);
     expect(html).toMatch(/data-game-league-points=""[^>]*>[\d\s  ]+ étincelles? cette semaine</);
     expect(html).toMatch(/data-game-league-closes=""[^>]*>Se ferme dans /);
+  });
+
+  test('comme iOS : le nom de la ligue seul en titre, la place et les points sur UNE ligne, un chevron qui suit le sens de lecture (#25400)', () => {
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    const title = host.querySelector('[data-game-league-title]');
+    expect(title?.textContent).toBe('Jade');
+    expect(title?.className).toContain('text-title');
+    const line = host.querySelector('[data-game-league-place]')?.parentElement;
+    expect(line?.querySelector('[data-game-league-points]')).not.toBeNull();
+    expect(text(line?.innerHTML ?? '')).toMatch(/Place \d+ sur \d+ · [\d\s  ]+ étincelles? cette semaine/);
+    expect(host.textContent).not.toContain('›');
+    expect(host.querySelector('svg.rtl\\:-scale-x-100, [class*="rtl:-scale-x-100"]')).not.toBeNull();
+    expect(host.querySelector('a')?.className).toContain('game-press');
   });
 
   test('un toucher mène à la ligue, d’une cible de 44 points', () => {

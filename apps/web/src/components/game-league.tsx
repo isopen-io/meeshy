@@ -209,7 +209,7 @@ export function GameLeague(props: GameLeagueProps) {
   return (
     <>
       <GameCard id="game-league" labelledBy="game-league-title" tint={GAME_BRAND}>
-        <h2 id="game-league-title" className="text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
+        <h2 id="game-league-title" className="text-body font-bold" style={{ color: GAME_INK }}>
           {weekLabel(league.weekKey)}
         </h2>
         <PlacedHeader league={league} now={now} />

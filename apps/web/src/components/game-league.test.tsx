@@ -53,6 +53,10 @@ const props = (patch: Partial<GameLeagueProps> = {}): GameLeagueProps => ({
 describe('une ligue ouverte', () => {
   const page = renderToStaticMarkup(<GameLeague {...props()} />);
 
+  test('comme iOS : la semaine en titre de carte (#25400)', () => {
+    expect(page).toMatch(/id="game-league-title" class="text-body font-bold"/);
+  });
+
   test('la gemme, le nom de la ligue, le rang et la zone', () => {
     expect(page).toContain('data-game-league-gem="jade"');
     const t = text(page);
