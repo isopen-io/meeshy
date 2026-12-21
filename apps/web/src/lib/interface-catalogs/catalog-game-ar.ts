@@ -472,6 +472,7 @@ const ar = {
   'game.door.league.rank': '{league} · المركز \u2066{rank}\u2069 من \u2066{size}\u2069',
   'game.door.league.open': 'مبارزة الأسبوع',
   'game.door.season': 'الرحلة \u2066{number}\u2069',
+  'game.door.season.upcoming': 'تبدأ الرحلة في \u2066{date}\u2069',
   'game.door.season.steps': 'المحطة \u2066{steps}\u2069 من \u2066{total}\u2069',
   'game.door.season.none': 'لا رحلة جارية',
   'game.door.showcase': 'الكؤوس',

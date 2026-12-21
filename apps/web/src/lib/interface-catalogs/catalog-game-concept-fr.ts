@@ -111,7 +111,7 @@ const fr = {
   'game.concept.chip.chest.claimed': 'Offrande ouverte',
   'game.concept.chip.can_mint': 'Frappe possible',
   'game.concept.chip.mint_covered': 'De quoi frapper une Meesh',
-  'game.concept.chip.week': 'Semaine {week}',
+  'game.concept.chip.week': 'Semaine {week} / {total}',
   'game.concept.chip.no_elan': 'Pas d’élan en cours',
   'game.concept.chip.factor': 'Étincelles ×{factor}',
   'game.concept.chip.seen_by': 'Vue par : {who}',

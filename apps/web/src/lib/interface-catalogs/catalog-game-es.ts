@@ -460,6 +460,7 @@ const es = {
   'game.door.league.rank': '{league} · puesto {rank} de {size}',
   'game.door.league.open': 'La justa de la semana',
   'game.door.season': 'Viaje {number}',
+  'game.door.season.upcoming': 'El viaje se abre el {date}',
   'game.door.season.steps': 'Parada {steps} de {total}',
   'game.door.season.none': 'Ningún viaje en curso',
   'game.door.showcase': 'Trofeos',

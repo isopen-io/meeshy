@@ -2,6 +2,7 @@ import { LEAGUE_MIN_LEVEL } from '@meeshy/shared/utils/game/league';
 import { sparksReading } from '@/lib/game/ladder';
 import { meeshDisplayEdition } from '@meeshy/shared/utils/game/mint';
 import { MISSIONS_MIN_LEVEL } from '@meeshy/shared/utils/game/missions';
+import { SEASON_WEEKS, liveSeasonTense } from '@meeshy/shared/utils/game/season';
 import { SHOWCASE_DEFAULT_VISIBILITY } from '@meeshy/shared/utils/game/trophies';
 import { progressionConcepts, type ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 import type { EngagementAxisFamily } from '@meeshy/shared/types/engagement';
@@ -10,6 +11,7 @@ import type { TreasuryTierKey } from '@meeshy/shared/utils/game/treasury';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import type { GameDetailFact, GameDetailFamily } from '@/lib/game/detail-families';
 import { shownLevelOf } from '@/lib/game/ladder';
+import { localMoment } from '@/lib/game/local-moment';
 import { personalMissionClock } from '@/lib/game/personal-mission-clock';
 import { SUBPAGE_CONCEPT, subpageOf } from '@/lib/game/progression-nav';
 import { translateGamePlural } from '@/lib/i18n-game-catalog';
@@ -32,7 +34,7 @@ import {
   shownRank,
   sparksCumulLine,
 } from '@/lib/view/game-copy';
-import { leagueName, remainingLabel, timerLabel, visibilityLabel, zoneLabel } from '@/lib/view/game-copy-v2';
+import { dayLabel, leagueName, remainingLabel, timerLabel, visibilityLabel, zoneLabel } from '@/lib/view/game-copy-v2';
 import { conceptStateOf, type ConceptState, type FactId } from '@/lib/view/progression-state';
 
 /**
@@ -454,18 +456,28 @@ function league(view: EngagementWithGame, now: Date): Body {
   };
 }
 
-function season(view: EngagementWithGame): Body {
+/** Sans saison en cours, comme iOS : le prochain voyage par sa date d'ouverture, ou son numéro s'il est déjà ouvert à l'horloge locale. */
+function seasonAwaited(view: EngagementWithGame, now: Date): string {
+  const upcoming = view.game?.seasonUpcoming;
+  if (upcoming === undefined || upcoming === null) return gameText('game.concept.season.none');
+  const tense = liveSeasonTense({ served: 'upcoming', startDay: upcoming.startDay, endDay: upcoming.endDay }, localMoment(now));
+  return tense === 'upcoming'
+    ? gameText('game.door.season.upcoming', { date: dayLabel(upcoming.startDay, currentInterfaceLanguage()) })
+    : gameText('game.door.season', { number: formatCount(upcoming.number) });
+}
+
+function season(view: EngagementWithGame, now: Date): Body {
   const served = view.game?.season;
   if (served === undefined || served === null) {
     const none = note(gameText('game.season.none'));
-    return { value: gameText('game.concept.season.none'), valueId: 'season', line: chip(gameText('game.season.path'), none, 'season_path'), gauge: null, facts: [], primary: none };
+    return { value: seasonAwaited(view, now), valueId: 'season', line: null, gauge: null, facts: [], primary: none };
   }
   const steps = fraction(served.steps, served.stepsTotal);
   const week = formatCount(served.week);
   return {
     value: steps,
     valueId: 'season_steps',
-    line: chip(gameText('game.concept.chip.week', { week }), about('season_week'), 'season_week'),
+    line: chip(gameText('game.concept.chip.week', { week, total: formatCount(SEASON_WEEKS) }), about('season_week'), 'season_week'),
     gauge: ratio(served.steps, served.stepsTotal),
     primary: element('seal'),
     facts: [

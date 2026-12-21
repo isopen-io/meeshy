@@ -113,7 +113,7 @@ const es = {
   'game.concept.chip.chest.claimed': 'Ofrenda abierta',
   'game.concept.chip.can_mint': 'Puedes acuñar',
   'game.concept.chip.mint_covered': 'Basta para acuñar una Meesh',
-  'game.concept.chip.week': 'Semana {week}',
+  'game.concept.chip.week': 'Semana {week} / {total}',
   'game.concept.chip.no_elan': 'Sin impulso activo',
   'game.concept.chip.factor': 'Chispas ×{factor}',
   'game.concept.chip.seen_by': 'La ven: {who}',

@@ -113,7 +113,7 @@ const ar = {
   'game.concept.chip.chest.claimed': 'العطيّة مفتوحة',
   'game.concept.chip.can_mint': 'السكّ ممكن',
   'game.concept.chip.mint_covered': 'يكفي لسكّ Meesh',
-  'game.concept.chip.week': 'الأسبوع {week}',
+  'game.concept.chip.week': 'الأسبوع \u2066{week}\u2069 / \u2066{total}\u2069',
   'game.concept.chip.no_elan': 'لا زخم الآن',
   'game.concept.chip.factor': 'الشرارات ⁦×{factor}⁩',
   'game.concept.chip.seen_by': 'يراها: {who}',

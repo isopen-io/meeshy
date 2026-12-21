@@ -113,7 +113,7 @@ const de = {
   'game.concept.chip.chest.claimed': 'Gabe geöffnet',
   'game.concept.chip.can_mint': 'Prägen möglich',
   'game.concept.chip.mint_covered': 'Genug zum Prägen einer Meesh',
-  'game.concept.chip.week': 'Woche {week}',
+  'game.concept.chip.week': 'Woche {week} / {total}',
   'game.concept.chip.no_elan': 'Kein Schwung aktiv',
   'game.concept.chip.factor': 'Funken ×{factor}',
   'game.concept.chip.seen_by': 'Sichtbar für: {who}',

@@ -113,7 +113,7 @@ const en = {
   'game.concept.chip.chest.claimed': 'Offering opened',
   'game.concept.chip.can_mint': 'Ready to mint',
   'game.concept.chip.mint_covered': 'Enough to mint a Meesh',
-  'game.concept.chip.week': 'Week {week}',
+  'game.concept.chip.week': 'Week {week} / {total}',
   'game.concept.chip.no_elan': 'No momentum right now',
   'game.concept.chip.factor': 'Sparks ×{factor}',
   'game.concept.chip.seen_by': 'Seen by: {who}',

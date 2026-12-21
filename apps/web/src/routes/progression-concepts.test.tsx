@@ -671,3 +671,38 @@ describe('la tête du Rêve sous le niveau 5', () => {
     expect(view.gauge).toBeNull();
   });
 });
+
+/**
+ * LA CARTE SAISON SUIT iOS (#25400, `ProgressionConceptModel.swift`) : en cours, la semaine sur le total ; sans saison
+ * en cours, la date d'ouverture du prochain voyage, ou son numéro s'il est déjà ouvert à l'horloge locale — et aucune
+ * ligne.
+ */
+describe('la carte Saison du sommaire', () => {
+  const game = playing.game;
+  if (game === undefined) throw new Error('fixture sans jeu');
+  const upcoming = { number: 2, themeKey: 'language:es', startDay: '2027-02-15', endDay: '2027-04-11' };
+  const without = (patch: Partial<NonNullable<EngagementWithGame['game']>>): EngagementWithGame => ({ ...playing, game: { ...game, season: null, ...patch } });
+
+  test('en cours : la semaine sur le total', () => {
+    expect(conceptView('season', playing, NOW, { hub: true }).line?.text).toBe(`Semaine ${playing.game?.season?.week ?? 0} / 8`);
+  });
+
+  test('à venir : la date d’ouverture, sans ligne', () => {
+    const shown = conceptView('season', without({ seasonUpcoming: upcoming }), NOW, { hub: true });
+    expect(shown.value).toContain('15');
+    expect(shown.value).not.toBe('Aucun en cours');
+    expect(shown.line).toBeNull();
+  });
+
+  test('déjà ouverte à l’horloge locale : son numéro, sans ligne', () => {
+    const shown = conceptView('season', without({ seasonUpcoming: upcoming }), new Date('2027-02-16T10:00:00'), { hub: true });
+    expect(shown.value).toBe('Voyage 2');
+    expect(shown.line).toBeNull();
+  });
+
+  test('rien de servi : « Aucun en cours », sans « Chemin gratuit »', () => {
+    const shown = conceptView('season', without({ seasonUpcoming: null }), NOW, { hub: true });
+    expect(shown.value).toBe('Aucun en cours');
+    expect(shown.line).toBeNull();
+  });
+});

@@ -460,6 +460,7 @@ const it = {
   'game.door.league.rank': '{league} · posto {rank} su {size}',
   'game.door.league.open': 'Il torneo della settimana',
   'game.door.season': 'Viaggio {number}',
+  'game.door.season.upcoming': 'Il viaggio si apre il {date}',
   'game.door.season.steps': 'Sosta {steps} su {total}',
   'game.door.season.none': 'Nessun viaggio in corso',
   'game.door.showcase': 'Trofei',

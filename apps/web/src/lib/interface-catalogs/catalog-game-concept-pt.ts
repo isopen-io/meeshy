@@ -113,7 +113,7 @@ const pt = {
   'game.concept.chip.chest.claimed': 'Oferenda aberta',
   'game.concept.chip.can_mint': 'Dá para cunhar',
   'game.concept.chip.mint_covered': 'Dá para cunhar uma Meesh',
-  'game.concept.chip.week': 'Semana {week}',
+  'game.concept.chip.week': 'Semana {week} / {total}',
   'game.concept.chip.no_elan': 'Nenhum impulso ativo',
   'game.concept.chip.factor': 'Faíscas ×{factor}',
   'game.concept.chip.seen_by': 'Vista por: {who}',
