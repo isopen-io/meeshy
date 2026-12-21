@@ -47,6 +47,12 @@ enum MediaGalleryStage {
     /// hasard.
     static let gutter: CGFloat = 12
 
+    /// **La marge du couloir haut se DÉRIVE du plateau** (#21858, règle 7) : la
+    /// gouttière du plateau plus celle de la colonne d'actions. Le disque du ⋯
+    /// tombe ainsi sur l'axe des disques du rail, et celui du ✕ sur le bord de
+    /// début du bloc auteur — une seule colonne de chaque côté.
+    static var topCorridorInset: CGFloat { gutter + gutter }
+
     static let cornerRadius: CGFloat = MeeshyRadius.xlPlus
 
     /// Hauteur de ce qui se pose sur le cadre — transport, légende, auteur,
@@ -636,8 +642,8 @@ extension ConversationMediaGalleryView {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, MediaGalleryStage.gutter)
                 .padding(.bottom, MediaStageActionColumn.spacing)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: modèle)
+                .meeshyTransition(.scale(scale: 0.6).combined(with: .opacity))
+                .meeshyMotion(.morph, value: modèle)
         }
     }
 
