@@ -14,6 +14,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ProgressionBody } from './progression';
+import { ProgressionHeaderGroup } from './progression-header-group';
 import { ConceptFiche } from './progression-concept';
 import type { GameActions } from './progression-game-actions';
 
@@ -92,6 +93,8 @@ const dom = (html: string): HTMLElement => {
 };
 
 const hub = (progress: EngagementWithGame): HTMLElement => dom(renderToStaticMarkup(<ProgressionBody progress={progress} now={NOW} />));
+const summary = (progress: EngagementWithGame): HTMLElement =>
+  dom(renderToStaticMarkup(<><ProgressionHeaderGroup progress={progress} /><ProgressionBody progress={progress} now={NOW} /></>));
 const fiche = (concept: ProgressionConcept, progress: EngagementWithGame): HTMLElement =>
   dom(renderToStaticMarkup(<ConceptFiche concept={concept} progress={progress} host={{ actions: idle, online: true }} now={NOW} />));
 
@@ -177,12 +180,32 @@ describe('la première page : un nom en petit, une valeur en grand, une seule li
     expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-fact')).toBe('sparks_debt');
   });
 
-  test('la carte de l’Héritage : les Meeshes gardées en grand, le contenant et le suivant en une ligne', () => {
+  test('la carte de l’Héritage : l’en-tête dit le solde, la carte dit le contenant et la prochaine Meesh', () => {
     const calm = porteur((game) => ({ ...game, mint: { ...game.mint, canMint: false, missingPoints: 10 } }));
     const card = hub(calm).querySelector('[data-concept-card="meesh"]');
-    expect(plain(card?.querySelector('[data-concept-value]')?.textContent)).toBe('88 Meeshes');
-    expect(plain(card?.querySelector('[data-concept-line]')?.textContent)).toBe('Coffret · le Coffre s’ouvre à 100');
+    expect(card?.querySelector('[data-concept-value]')?.getAttribute('data-fact')).toBe('treasury_tier');
+    expect(plain(card?.querySelector('[data-concept-value]')?.textContent)).toBe('Coffret');
+    expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-facts')).toBe('mint_missing mint_next');
   });
+
+  test('la carte de la Gloire : l’en-tête dit le rang, la carte dit la gloire et le rang suivant', () => {
+    const card = hub(porteur()).querySelector('[data-concept-card="glory"]');
+    expect(card?.querySelector('[data-concept-value]')?.getAttribute('data-fact')).toBe('glory');
+    expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-fact')).toBe('rank_next');
+  });
+});
+
+describe('un seul en-tête : ce qu’il dit, aucune carte du sommaire ne le redit', () => {
+  for (const [name, progress] of FIXTURES()) {
+    test(`${name} : le rang et le solde de l’en-tête ne reparaissent dans aucune carte`, () => {
+      const page = summary(progress);
+      const header = page.querySelector('[data-progression-header-group]');
+      const told = header === null ? [] : identities(header);
+      if (progress.game !== undefined) expect(told).toEqual(expect.arrayContaining(['rank', 'meesh_held']));
+      const cards = identities(page.querySelector('[data-progression-concepts]') as Element);
+      expect({ name, repeated: told.filter((id) => cards.includes(id)) }).toEqual({ name, repeated: [] });
+    });
+  }
 });
 
 describe('chaque fiche du jeu : un fait, un rendu', () => {
