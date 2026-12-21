@@ -56,7 +56,6 @@ export function AdminCommunitiesPanel({
   });
 
   const all = { value: '', label: translateAdmin(language, 'admin.list.all') };
-  const total = list.query.data?.total;
 
   const columns: readonly AdminColumn<AdminCommunityRow>[] = [
     {
@@ -164,7 +163,6 @@ export function AdminCommunitiesPanel({
               },
             ]}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.community.count', { count: formatCount(total, language) }) })}
           />
         }
       />

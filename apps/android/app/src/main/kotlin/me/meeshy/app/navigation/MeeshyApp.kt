@@ -340,7 +340,7 @@ fun MeeshyApp(
         ArrivalCelebrationHost()
 
         // #23185 — la grande bannière de l'appel qui sonne : décroche en place (audio ⇒ bandeau, vidéo ⇒ vignette),
-        // glissé vers le bas ⇒ décroche en plein écran, vers le haut ⇒ range sans refuser.
+        // glissé vers le bas ⇒ décroche en plein écran, aperçu touché ⇒ plein écran sans décrocher (#25564), haut ⇒ range.
         IncomingCallBanner(
             viewModel = callViewModel,
             shown = CallInAppBannerRule.showsBanner(callStatus, onCallScreen, bannerStowed),

@@ -106,8 +106,10 @@ const sourcesOfTree = () =>
  * avec dev (c362f6cf17b).
  * Les liens et les invitations (#25443, #25449) : « Réinitialiser » de la barre, du vide filtré et des avis de filtre
  * passent sur AdminButton : 584 et 10 sur l'arbre fusionné avec dev.
+ * Communautés, diffusions et classement (#25442, #25444, #25445) : « élargir la période » et le retrait d'un choix de
+ * diffusion passent sur AdminButton : 582 et 10 sur l'arbre fusionné avec dev.
  */
-const PLAFOND = { mute: 584, durations: 10 } as const;
+const PLAFOND = { mute: 582, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
