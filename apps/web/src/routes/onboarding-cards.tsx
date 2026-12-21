@@ -1,6 +1,6 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import type { OnboardingSuggestion, StoryDefaultVisibility } from '@meeshy/shared/types/onboarding';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { GlyphSvg } from '@/components/glyph';
@@ -14,6 +14,7 @@ import type { GreetingOutcome } from '@/lib/onboarding/greeting-send';
 import { greetingTemplates } from '@/lib/onboarding/greetings';
 import { greetingDraft, LEVEL_ONE_POINTS, type GreetingDraft } from '@/lib/onboarding/journey';
 import { initialsOf } from '@/lib/view/conversation';
+import { layerMotion } from '@/lib/view/layer-presence';
 
 import {
   BellIllustration,
@@ -39,6 +40,8 @@ import {
  * le studio, les demandes d'ami partent par le geste de Découvrir. Aucune
  * récompense n'est annoncée avant l'accusé qui la fonde.
  */
+
+export const NOTE_SHIFT = { '--layer-shift': '0 -6px' } as CSSProperties;
 
 export type CardHost = {
   readonly lang: InterfaceLanguage;
@@ -178,7 +181,7 @@ export function LanguagesCard({
         </div>
       </div>
       {failed ? (
-        <p role="alert" className="onb-error">
+        <p role="alert" className="onb-error" {...layerMotion(false, NOTE_SHIFT)}>
           {translateOnboarding(lang, 'onboarding.languages.failed')}
         </p>
       ) : null}
@@ -224,7 +227,7 @@ function ResendButton({ host, resend }: { readonly host: CardHost; readonly rese
         {phase === 'sending' ? translateOnboarding(lang, 'onboarding.email.sending') : translateOnboarding(lang, 'onboarding.email.resend')}
       </PrimaryButton>
       {phase === 'sent' || phase === 'failed' ? (
-        <p role={phase === 'failed' ? 'alert' : 'status'} className={phase === 'failed' ? 'onb-error' : 'onb-note'} data-onb-resend-status>
+        <p role={phase === 'failed' ? 'alert' : 'status'} className={phase === 'failed' ? 'onb-error' : 'onb-note'} data-onb-resend-status {...layerMotion(false, NOTE_SHIFT)}>
           {phase === 'failed' ? translateOnboarding(lang, 'onboarding.email.failed') : translateOnboarding(lang, 'onboarding.email.sent')}
         </p>
       ) : null}
@@ -408,7 +411,7 @@ export function GlobalCard({
           </div>
           {!host.online ? <p className="onb-note">{translateOnboarding(lang, 'onboarding.offline')}</p> : null}
           {phase === 'failed' ? (
-            <p role="alert" className="onb-error">
+            <p role="alert" className="onb-error" {...layerMotion(false, NOTE_SHIFT)}>
               {offline ? translateOnboarding(lang, 'onboarding.offline') : translateOnboarding(lang, 'onboarding.global.failed')}
             </p>
           ) : null}
@@ -518,7 +521,7 @@ export function StoryCard({
 
 const FRIENDS_GOAL = 3;
 
-type RequestPhase = 'idle' | 'sending' | 'sent' | 'failed';
+type RequestPhase = 'idle' | 'sent' | 'failed';
 
 export function FriendsCard({
   host,
@@ -545,14 +548,19 @@ export function FriendsCard({
     Object.fromEntries(alreadySent.map((id) => [id, 'sent' as const])),
   );
   const sentCount = Object.values(phases).filter((phase) => phase === 'sent').length;
+  const inFlight = useRef<ReadonlySet<string>>(new Set());
 
   const request = async (suggestion: OnboardingSuggestion) => {
-    const current = phases[suggestion.id];
-    if (current === 'sending' || current === 'sent') return;
-    setPhases((all) => ({ ...all, [suggestion.id]: 'sending' }));
+    if (inFlight.current.has(suggestion.id) || phases[suggestion.id] === 'sent') return;
+    inFlight.current = new Set([...inFlight.current, suggestion.id]);
+    setPhases((all) => ({ ...all, [suggestion.id]: 'sent' }));
     const outcome = await add(suggestion);
-    setPhases((all) => ({ ...all, [suggestion.id]: outcome === 'done' ? 'sent' : 'failed' }));
-    if (outcome === 'done') onSent(suggestion.id);
+    inFlight.current = new Set([...inFlight.current].filter((id) => id !== suggestion.id));
+    if (outcome === 'done') {
+      onSent(suggestion.id);
+      return;
+    }
+    setPhases((all) => ({ ...all, [suggestion.id]: 'failed' }));
   };
 
   const speaks = (languages: readonly string[]) =>
@@ -615,7 +623,7 @@ export function FriendsCard({
                     data-onb-action="friends.add"
                     aria-label={phase === 'sent' ? `${suggestion.displayName} — ${translateOnboarding(lang, 'onboarding.friends.added')}` : translateOnboarding(lang, 'onboarding.friends.addNamed', { name: suggestion.displayName })}
                     aria-pressed={phase === 'sent'}
-                    disabled={phase === 'sending' || !host.online}
+                    disabled={!host.online}
                     onClick={() => void request(suggestion)}
                   >
                     {phase === 'sent' ? (
