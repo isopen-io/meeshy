@@ -300,17 +300,6 @@ export function MonitoringRoutes({ language, deps, now = defaultNow }: Monitorin
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.kit.cached')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void query.refetch()}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
         />
       ) : null}
       {body()}

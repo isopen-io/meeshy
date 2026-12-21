@@ -151,6 +151,23 @@ export function AdminEmptyState({
   );
 }
 
+export function AdminRetryButton({
+  language,
+  retrying = false,
+  onRetry,
+}: {
+  readonly language: AdminLanguage;
+  readonly retrying?: boolean;
+  readonly onRetry: () => void;
+}) {
+  return (
+    <AdminButton tone="secondary" wrap busy={retrying} data={{ 'data-admin-retry': '' }} onClick={onRetry}>
+      {retrying ? null : <AdminGlyph name="arrowClockwise" size={16} />}
+      {translateAdmin(language, 'admin.kit.retry')}
+    </AdminButton>
+  );
+}
+
 /** L'ERREUR avec son « Réessayer » : jamais un écran qui échoue sans issue. */
 export function AdminErrorState({
   language,

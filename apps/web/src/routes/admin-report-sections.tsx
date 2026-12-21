@@ -5,7 +5,7 @@ import { AdminBadge } from '@/components/admin/badges';
 import { AdminEntityChip, AdminLink } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
-import { AdminDeniedInline, AdminInlineNotice } from '@/components/admin/states';
+import { AdminDeniedInline, AdminInlineNotice, AdminRetryButton } from '@/components/admin/states';
 import { TONE_COLOR, toneBackground } from '@/components/admin/tone';
 import { sectionOfEntity } from '@/lib/admin/admin-routes';
 import { interpretReportAction, interpretReportStatus, interpretReportedEntity } from '@/lib/admin/interpret/enums';
@@ -296,17 +296,7 @@ export function SiblingsSection({
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.moderation.siblings.error')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void siblings.refetch()}
-              className={`rounded-chip px-3 text-caption font-medium ${FOCUS}`}
-              style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
+          action={<AdminRetryButton language={language} retrying={siblings.isFetching} onRetry={() => void siblings.refetch()} />}
         />
       );
     }

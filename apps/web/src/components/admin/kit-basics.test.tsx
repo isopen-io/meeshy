@@ -11,9 +11,9 @@ import { AdminBadge, AdminInterpretedBadge, AdminLanguageBadge, AdminRoleBadge, 
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from './meta';
 import { AdminPageHeader } from './page-header';
 import { AdminAnnouncement } from './announcement';
-import { AdminDeniedInline, AdminDeniedScreen, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from './states';
+import { AdminDeniedInline, AdminDeniedScreen, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminRetryButton, AdminSkeleton } from './states';
 
-const { mount } = setupAdminKitTests({ languages: ['fr', 'en'] });
+const { mount, mounter } = setupAdminKitTests({ languages: ['fr', 'en'] });
 
 const ID = '64f1c2a9e8b7d6c5b4a39281';
 const NOW = new Date('2026-09-30T14:03:00Z');
@@ -290,6 +290,19 @@ describe('les états', () => {
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Tout est traité.');
     expect(host.querySelector('svg')).not.toBeNull();
     expect(host.querySelector('button')?.textContent).toBe('Actualiser');
+  });
+
+  test('le « Réessayer » d’un avis de cache est le bouton du kit : appui, occupé pendant la relecture (#25402)', async () => {
+    let calls = 0;
+    const host = await mount(<AdminRetryButton language="fr" retrying={false} onRetry={() => { calls += 1; }} />);
+    const retry = host.querySelector<HTMLButtonElement>('[data-admin-retry]');
+    expect(retry?.textContent).toContain('Réessayer');
+    expect(retry?.className.split(' ')).toContain('btn-press');
+    await mounter.click(retry);
+    expect(calls).toBe(1);
+
+    const busy = await mount(<AdminRetryButton language="fr" retrying onRetry={() => undefined} />);
+    expect(busy.querySelector('[data-admin-retry]')?.getAttribute('aria-busy')).toBe('true');
   });
 
   test('« Réessayer » en cours se dit occupé, avec l’anneau du kit', async () => {
