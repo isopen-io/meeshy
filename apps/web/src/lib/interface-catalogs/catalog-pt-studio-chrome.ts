@@ -150,6 +150,7 @@ const ptStudioChrome = {
   'story.studio.publish.as.storyAndReel': 'Publicar story e reel',
   'story.studio.unsent': 'Publicação não enviada.',
   'story.studio.unsent.discard': 'Excluir',
+  'story.studio.unsent.offline': 'Publicação não enviada — sem conexão.',
   'story.studio.volatile': 'Este dispositivo não guarda as suas mídias: não recarregue a página antes de publicar.',
 } satisfies StudioChromeCatalogSlice;
 

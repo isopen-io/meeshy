@@ -150,6 +150,7 @@ const arStudioChrome = {
   'story.studio.publish.as.storyAndReel': 'نشر القصة والريل',
   'story.studio.unsent': 'لم يُرسَل المنشور.',
   'story.studio.unsent.discard': 'حذف',
+  'story.studio.unsent.offline': 'لم يُرسَل المنشور — غير متصل.',
   'story.studio.volatile': 'هذا الجهاز لا يحتفظ بالوسائط: لا تُعِد تحميل الصفحة قبل النشر.',
 } satisfies StudioChromeCatalogSlice;
 

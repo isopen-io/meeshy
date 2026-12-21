@@ -150,6 +150,7 @@ const enStudioChrome = {
   'story.studio.publish.as.storyAndReel': 'Publish story and reel',
   'story.studio.unsent': 'Post not sent.',
   'story.studio.unsent.discard': 'Delete',
+  'story.studio.unsent.offline': 'Post not sent — offline.',
   'story.studio.volatile': 'This device can’t keep your media: don’t reload the page before publishing.',
 } satisfies StudioChromeCatalogSlice;
 

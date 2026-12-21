@@ -150,6 +150,7 @@ const itStudioChrome = {
   'story.studio.publish.as.storyAndReel': 'Pubblica storia e reel',
   'story.studio.unsent': 'Pubblicazione non inviata.',
   'story.studio.unsent.discard': 'Elimina',
+  'story.studio.unsent.offline': 'Pubblicazione non inviata — offline.',
   'story.studio.volatile': 'Questo dispositivo non conserva i tuoi media: non ricaricare la pagina prima di pubblicare.',
 } satisfies StudioChromeCatalogSlice;
 

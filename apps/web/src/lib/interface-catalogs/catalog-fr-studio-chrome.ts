@@ -155,6 +155,7 @@ const frStudioChrome = {
   'story.studio.publish.as.storyAndReel': 'Publier la story et le réel',
   'story.studio.unsent': 'Publication non envoyée.',
   'story.studio.unsent.discard': 'Supprimer',
+  'story.studio.unsent.offline': 'Publication non envoyée — hors ligne.',
   'story.studio.volatile': 'Cet appareil ne garde pas les médias : ne rechargez pas la page avant la publication.',
 } as const;
 

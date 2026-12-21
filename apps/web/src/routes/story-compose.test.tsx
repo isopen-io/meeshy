@@ -346,7 +346,7 @@ describe('StoryComposeScreen — les états refus, hors-ligne et échec de mont�
     act(() => publishButton(el)!.click());
     await flush();
     expect(bench.posts).toHaveLength(0);
-    expect(publishButton(el)?.textContent).toBe('En attente du réseau…');
+    expect(publishButton(el)?.textContent).toBe('En attente…');
 
     act(() => {
       Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
