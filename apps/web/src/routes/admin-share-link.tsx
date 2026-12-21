@@ -216,7 +216,7 @@ export function AdminShareLinkPanel({ language, shareLinkId, reach, deps = apiDe
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

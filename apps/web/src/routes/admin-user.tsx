@@ -325,7 +325,7 @@ export function AdminUserFiche({
         <AdminUserBanSheet userId={membre.id} language={language} onClose={() => setBannissement(false)} onAnnounce={annonceur.announce} deps={deps} />
       ) : null}
 
-      <AdminAnnouncement text={annonceur.text} />
+      <AdminAnnouncement text={annonceur.text} tone={annonceur.tone} />
     </div>
   );
 }

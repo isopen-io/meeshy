@@ -184,7 +184,7 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow }
         empty={{ title: translateAdmin(language, 'admin.moderation.list.empty') }}
         filteredEmpty={{ title: translateAdmin(language, 'admin.moderation.list.filteredEmpty') }}
       />
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

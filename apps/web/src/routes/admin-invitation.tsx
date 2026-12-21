@@ -185,7 +185,7 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
           )}
         </AdminFicheSection>
       </AdminFiche>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

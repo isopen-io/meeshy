@@ -391,7 +391,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
           onChanged={relire}
         />
       ) : null}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

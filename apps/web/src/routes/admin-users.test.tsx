@@ -352,7 +352,8 @@ describe('AdminUsersPanel — les gestes sur la ligne (#11410)', () => {
   test('seuls les gestes qui ont un effet : rien pour Alice, « Activer » et « Valider l’e-mail » pour Bob, « Déverrouiller » et « Valider l’e-mail » pour Cléo', async () => {
     const { host } = await open();
     expect(gesturesOf(host, ALICE)).toEqual([]);
-    expect(textOf(rowOf(host, ALICE))).toContain('Rien à faire');
+    expect(textOf(rowOf(host, ALICE))).not.toContain('Rien à faire');
+    expect(rowOf(host, ALICE)?.querySelector('[data-admin-row-actions]') ?? null).toBeNull();
     expect(gesturesOf(host, BOB)).toEqual(['activate', 'verify-email']);
     expect(gesturesOf(host, CLEO)).toEqual(['unlock', 'verify-email']);
     expect(actionOf(host, CLEO, 'unlock')?.getAttribute('aria-label')).toBe('Déverrouiller — @cleo');
@@ -383,6 +384,7 @@ describe('AdminUsersPanel — les gestes sur la ligne (#11410)', () => {
     await mounter.settle();
     expect(gesturesOf(host, CLEO)).toEqual(['unlock', 'verify-email']);
     expect(textOf(host.querySelector('[data-admin-users-panel]'))).toContain('Refusé : votre rôle ne permet pas de modifier ce membre');
+    expect(host.querySelector('[data-admin-announcement]')?.getAttribute('data-announce-tone')).toBe('error');
   });
 
   test('sans `canManageUsers` (modérateur), la colonne n’existe pas', async () => {

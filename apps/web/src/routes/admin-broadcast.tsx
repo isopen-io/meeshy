@@ -274,7 +274,7 @@ export function AdminBroadcastPanel({ language, broadcastId, deps = apiDeps, now
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

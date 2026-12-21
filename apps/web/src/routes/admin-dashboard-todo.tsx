@@ -74,7 +74,7 @@ export function ModerationBlock(context: DashContext) {
           );
         }}
       </DashBody>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
       {block.status === 'ready' ? <DashMore language={language} target={{ kind: 'section', section: 'reports' }} /> : null}
     </DashSection>
   );

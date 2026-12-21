@@ -336,6 +336,17 @@ describe('les pièces reprises de routes/admin-parts', () => {
     expect(dite.querySelector('[data-admin-announcement]')?.textContent).toBe('Compte créé');
   });
 
+  test('l’annonce d’un refus se lit comme un refus, et se pose au-dessus de la zone sûre', async () => {
+    const refus = await mount(<AdminAnnouncement text="Copie impossible" tone="error" />);
+    const region = refus.querySelector<HTMLElement>('[data-admin-announcement]');
+    expect(region?.getAttribute('data-announce-tone')).toBe('error');
+    expect(region?.style.backgroundColor).toBe('var(--color-error)');
+    expect(region?.style.color).toBe('var(--color-on-status)');
+    expect(region?.style.bottom).toContain('safe-area-inset-bottom');
+    const reussite = await mount(<AdminAnnouncement text="Compte créé" />);
+    expect(reussite.querySelector('[data-admin-announcement]')?.getAttribute('data-announce-tone')).toBe('neutral');
+  });
+
   test('l’état vide porte l’ancre de l’écran qui le monte', async () => {
     const host = await mount(<AdminEmptyState title="Aucune image publique" data={{ 'data-admin-image-candidates-empty': '' }} />);
     expect(host.querySelector('[data-admin-image-candidates-empty]')?.textContent).toBe('Aucune image publique');

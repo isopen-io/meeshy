@@ -221,7 +221,7 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
           onCancel={() => setComposing(false)}
         />
       ) : null}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

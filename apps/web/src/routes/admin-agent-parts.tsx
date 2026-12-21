@@ -258,7 +258,7 @@ export function AdminAgentPanel({
       {modal('topics', translateAdmin(language, 'admin.agentPanel.card.topics'), <AgentTopicsDetail language={language} deps={deps} />)}
       {modal('reset', translateAdmin(language, 'admin.agentPanel.card.reset'), <AgentResetDetail language={language} deps={deps} />)}
 
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

@@ -299,7 +299,7 @@ export function AdminPostsPanel({
           listOptimistic={{ key: listKey, apply: (before, postId, intent, at) => applyGestureToRows(before as AdminPage<AdminPostRow>, postId, intent, at) }}
         />
       )}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

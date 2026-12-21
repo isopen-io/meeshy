@@ -268,7 +268,7 @@ export function AdminUsersPanel({
           { value: 'lastName', label: translateAdmin(language, SORT_LABELS.lastName) },
         ]}
       />
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }
@@ -315,7 +315,7 @@ export default function AdminUsersScreen() {
               }}
             />
           ) : null}
-          <AdminAnnouncement text={announcer.text} />
+          <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
         </div>
       )}
     </AdminSectionScreen>

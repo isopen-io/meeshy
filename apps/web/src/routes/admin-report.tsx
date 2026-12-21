@@ -297,7 +297,7 @@ export function AdminReportPanel({ language, reportId, deps = apiDeps, now = def
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

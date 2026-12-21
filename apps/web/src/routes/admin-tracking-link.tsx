@@ -205,7 +205,7 @@ export function AdminTrackingLinkPanel({ language, linkId, reach, deps = apiDeps
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }
