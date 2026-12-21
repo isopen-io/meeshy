@@ -88,14 +88,15 @@ const BAND = `${STUDIO_PLATE} studio-plaque-rise flex items-center gap-3 rounded
 /** Le bandeau du SOCLE, juste au-dessus de la rangée Publier (#25401) : hors
  * ligne sans rien d'armé, il le dit ; une publication armée ou en vol n'y
  * garde que son retrait, la capsule portant l'état ; une publication NON
- * ENVOYÉE d'une session précédente (#13416), et ses deux gestes ; un appareil
+ * ENVOYÉE d'une session précédente (#13416), et son abandon — la reprise
+ * est Publier, réarmé sur son choix ; un appareil
  * qui ne garde pas les médias (navigation privée, quota), dit tant qu'il y en
  * a. */
 export function StudioPendingBand(props: {
   readonly lang: InterfaceLanguage;
   readonly online: boolean;
   readonly pending: Pick<StudioPendingSend, 'awaitingNetwork' | 'sending' | 'cancel'>;
-  readonly unsent?: { readonly retry: () => void; readonly discard: () => void } | null;
+  readonly unsent?: { readonly discard: () => void } | null;
   readonly volatile?: boolean;
 }) {
   const { awaitingNetwork, sending, cancel } = props.pending;
@@ -107,9 +108,6 @@ export function StudioPendingBand(props: {
         <p className="min-w-0 flex-1">{translate(props.lang, 'story.studio.unsent')}</p>
         <button type="button" data-studio-unsent-discard onClick={unsent.discard} className="btn-press min-h-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
           {translate(props.lang, 'story.studio.unsent.discard')}
-        </button>
-        <button type="button" data-studio-unsent-retry onClick={unsent.retry} className="btn-press min-h-11 shrink-0 font-semibold">
-          {translate(props.lang, 'story.studio.unsent.retry')}
         </button>
       </MeeshyGlass>
     );

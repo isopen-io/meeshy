@@ -383,7 +383,7 @@ function StoryStudio({
   /** Chaque aperçu local créé — révoqués au DÉPART du studio seulement : un
    * média retiré peut revenir par Annuler, son `blob:` doit vivre jusque-là. */
   const blobsRef = useRef(new Set<string>());
-  const outbox = useStudioOutbox({ outbox: deps.outbox ?? null, viewerId, draft, setDraft, language, blobs: blobsRef, purged: purgedRef, keyring: pending.keyring, onResume: (intent) => (setChoice(intent.choice), pending.arm()) });
+  const outbox = useStudioOutbox({ outbox: deps.outbox ?? null, viewerId, draft, setDraft, language, blobs: blobsRef, purged: purgedRef, keyring: pending.keyring, onResume: (intent) => (setChoice(intent.choice), pending.arm()), onUnsent: (intent) => (reelAuto.authorChose(), reelOffer.restore(intent)) });
   /** SUPPRIMER une publication non envoyée — le geste EXPLICITE qui efface brouillon et médias de l'appareil. */
   const discardUnsent = () => {
     latestDraft.current.pages.forEach((p) => (ALL_DOORS.forEach((door) => forgetUpload(p.id, door)), revokePageMedia(p)));
@@ -1079,7 +1079,7 @@ function StoryStudio({
             <StudioFooterMessage lang={lang} placeRefusal={placeRefusal} kindRefusal={kindRefusal} publishFailure={publishFailure} />
           </StudioSocleCard>
         ) : null}
-        <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { retry: () => void publish(outbox.unsent!.choice, outbox.unsent!.promoted), discard: discardUnsent }} volatile={outbox.volatile} />
+        <StudioPendingBand lang={lang} online={online} pending={{ ...pending, cancel: () => (pending.cancel(), outbox.disarm()) }} unsent={outbox.unsent === null ? null : { discard: discardUnsent }} volatile={outbox.volatile} />
         {retouching ? (
           <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
         ) : addOpen && !publishing ? (
