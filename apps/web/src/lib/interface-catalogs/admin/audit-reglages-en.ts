@@ -12,7 +12,7 @@ const f = {
   'admin.audit.list.onAdminGeneric': 'Actions by a single administrator',
   'admin.audit.list.onSubject': 'Actions concerning {name}',
   'admin.audit.list.onSubjectGeneric': 'Actions concerning a single member',
-  'admin.audit.list.onReset': 'See the whole trail',
+  'admin.audit.list.onRemove': 'Remove',
   'admin.audit.filter.family': 'Action family',
   'admin.audit.filter.entity': 'Item concerned',
   'admin.audit.filter.period': 'Period',

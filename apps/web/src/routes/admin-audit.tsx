@@ -1,4 +1,3 @@
-import { useState } from 'react';
 
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
 import { AdminListToolbar, type AdminToolbarFilter } from '@/components/admin/list-toolbar';
@@ -10,6 +9,7 @@ import { BRAND } from '@/components/admin/tone';
 import { AUDIT_ENTITIES, AUDIT_LIST_SPEC, auditFamilyFilter, type AuditFilterKey, type AuditIdFilterKey, type AuditSortKey } from '@/lib/admin/audit-list';
 import { auditEntityLabel, auditPersonRef } from '@/lib/admin/audit-target';
 import { useAuditList } from '@/lib/admin/audit-use-list';
+import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { AUDIT_FILTER_FAMILIES, interpretAuditAction, isAuditFilterFamily } from '@/lib/admin/audit-vocabulary';
 import { excerptOf } from '@/lib/admin/interpret/labels';
 import { formatCount } from '@/lib/admin/interpret/numbers';
@@ -52,7 +52,9 @@ type AuditPanelProps = {
 
 export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: AuditPanelProps) {
   const list = useAuditList({ deps, enabled: true, now });
-  const [selected, setSelected] = useState<AdminAuditEntry | null>(null);
+  const rows = list.query.data?.rows ?? [];
+  const opened = useAdminOpen(rows.map((row) => row.id));
+  const selected = rows.find((row) => row.id === opened.active) ?? null;
 
   const family = list.state.filters.family;
   const gaps = family !== undefined && isAuditFilterFamily(family) ? auditFamilyFilter(family).gaps : [];
@@ -101,7 +103,7 @@ export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: 
       id: 'action',
       header: translateAdmin(language, 'admin.audit.col.action'),
       primary: true,
-      cell: (row) => <AuditActionCell language={language} entry={row} onOpen={setSelected} />,
+      cell: (row) => <AuditActionCell language={language} entry={row} onOpen={(entry) => opened.open(entry.id)} />,
     },
     { id: 'target', header: translateAdmin(language, 'admin.audit.col.target'), cell: (row) => <AuditTarget language={language} target={row.target} /> },
     {
@@ -122,27 +124,28 @@ export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: 
   ];
 
   const total = list.query.data?.total;
-  const rows = list.query.data?.rows ?? [];
   const adminId = list.state.ids.admin;
   const subjectId = list.state.ids.subject;
   const namedAdmin = adminId === undefined ? null : (rows.find((row) => row.admin?.id === adminId)?.admin ?? null);
   const namedSubject = subjectId === undefined ? null : (rows.find((row) => row.subject?.id === subjectId)?.subject ?? null);
 
-  const resetAction = (
-    <button
-      type="button"
-      data-admin-list-reset
-      onClick={list.reset}
-      className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-    >
-      {translateAdmin(language, 'admin.audit.list.onReset')}
-    </button>
-  );
-
-  const notice = (tone: 'info', text: string, anchor: string) => (
+  const notice = (tone: 'info', text: string, anchor: 'admin' | 'subject') => (
     <div data-admin-audit-scope={anchor}>
-      <AdminInlineNotice tone={tone} text={text} action={resetAction} />
+      <AdminInlineNotice
+        tone={tone}
+        text={text}
+        action={
+          <button
+            type="button"
+            data-admin-audit-scope-remove
+            onClick={() => list.filterId(anchor, null)}
+            className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
+          >
+            {translateAdmin(language, 'admin.audit.list.onRemove')}
+          </button>
+        }
+      />
     </div>
   );
 
@@ -201,7 +204,7 @@ export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: 
         empty={{ title: translateAdmin(language, 'admin.audit.list.empty') }}
         filteredEmpty={{ title: translateAdmin(language, 'admin.audit.list.filteredEmpty') }}
       />
-      {selected === null ? null : <AuditDetailSheet language={language} entry={selected} now={clock} onClose={() => setSelected(null)} />}
+      {selected === null ? null : <AuditDetailSheet language={language} entry={selected} now={clock} inAddress={opened.inAddress} onClose={opened.close} />}
     </div>
   );
 }

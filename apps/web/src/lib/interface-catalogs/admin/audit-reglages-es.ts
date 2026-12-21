@@ -14,7 +14,7 @@ const f = {
   'admin.audit.list.onAdminGeneric': 'Acciones de un único administrador',
   'admin.audit.list.onSubject': 'Acciones que afectan a {name}',
   'admin.audit.list.onSubjectGeneric': 'Acciones que afectan a un único miembro',
-  'admin.audit.list.onReset': 'Ver todo el rastro',
+  'admin.audit.list.onRemove': 'Quitar',
   'admin.audit.filter.family': 'Familia de acción',
   'admin.audit.filter.entity': 'Elemento afectado',
   'admin.audit.filter.period': 'Período',
