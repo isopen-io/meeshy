@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import type { CSSProperties } from 'react';
 
 import { GameDetailHost } from '@/components/game-detail-sheet';
 import { RulesDoor } from '@/components/game-rules-door';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress, type EngagementWithGame } from '@/lib/api/engagement';
@@ -65,9 +67,11 @@ export function ProgressionPage({
       title={titre}
       trailing={
         total === null ? null : (
-          <span className="shrink-0 text-body font-bold" style={{ color: teinte }}>
-            {total}
-          </span>
+          <MeeshyGlass as="span" tone="theme" tint="accent" className="shrink-0 rounded-full px-3 py-1" style={{ '--accent': `color-mix(in srgb, ${teinte} 18%, var(--color-ios-surface))` } as CSSProperties}>
+            <span data-progression-count="" className="text-body font-bold tabular-nums" style={{ color: teinte }}>
+              {total}
+            </span>
+          </MeeshyGlass>
         )
       }
       notice={online ? null : <ProgressionOfflineNotice scope="page" />}

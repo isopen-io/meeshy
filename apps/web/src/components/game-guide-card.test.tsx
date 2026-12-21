@@ -1,9 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ONBOARDING_STEPS, guideMoment, type GuideEvent } from '@meeshy/shared/utils/game/guide';
 
 import { cardOfMoment, cardOfStep, type GuideCard } from '@/lib/game-guide/card';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -83,7 +85,7 @@ describe('la première fois : la version complète', () => {
 
   test('les boutons font 44 points au moins', () => {
     const html = renderToStaticMarkup(<GameGuideCard card={full(firstMint)} {...handlers} />);
-    for (const button of html.match(/<button[^>]*>/g) ?? []) expect(button).toContain('min-height:44px');
+    for (const button of html.match(/<button[^>]*>/g) ?? []) expect(button).toMatch(/min-height:44px|--kit-button-h:2\.75rem/);
   });
 });
 
@@ -120,11 +122,36 @@ describe('les gestes de la carte', () => {
     expect(acted).toEqual(['flame-at-risk']);
   });
 
-  test('« Plus tard » écarte la carte', async () => {
+  test('« Plus tard » fait sortir la carte en mouvement, puis l’écarte', async () => {
     const dismissed: string[] = [];
     const host = await mount(<GameGuideCard card={full(atRisk)} {...handlers} onDismiss={(card) => dismissed.push(card.key)} />);
+    expect(host.querySelector('[data-game-guide-layer]')?.hasAttribute('data-layer-motion')).toBe(true);
     await click(host.querySelector('[data-game-guide-dismiss]'));
+    expect(host.querySelector('[data-game-guide-layer]')?.hasAttribute('data-leaving')).toBe(true);
+    expect(dismissed).toEqual([]);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
     expect(dismissed).toEqual(['flame-at-risk']);
+  });
+
+  test('le bouton principal est le bouton plein du kit', () => {
+    const html = renderToStaticMarkup(<GameGuideCard card={full(atRisk)} {...handlers} />);
+    expect(html).toMatch(/data-kit-button=""[^>]*data-kind="primary"[^>]*data-game-guide-action=""|data-game-guide-action=""[^>]*data-kit-button=""/);
+  });
+
+  test('chaque geste secondaire rebondit au toucher', () => {
+    const html = renderToStaticMarkup(<GameGuideCard card={stepCard(2)} {...handlers} onSkipAll={() => undefined} onPhoto={() => undefined} />);
+    for (const marker of ['data-game-guide-dismiss', 'data-game-guide-skip-all']) {
+      expect(html).toMatch(new RegExp(`<button[^>]*class="game-press[^"]*"[^>]*${marker}=""|<button[^>]*${marker}=""[^>]*class="game-press`));
+    }
+    const shortHtml = renderToStaticMarkup(<GameGuideCard card={short(atRisk)} {...handlers} />);
+    expect(shortHtml).toMatch(/<button[^>]*class="game-press[^"]*"[^>]*data-game-guide-help=""|<button[^>]*data-game-guide-help=""[^>]*class="game-press/);
+  });
+
+  test('ce que « ? » déplie arrive en glissant', async () => {
+    const host = await mount(<GameGuideCard card={short(atRisk)} {...handlers} />);
+    expect(host.querySelector('[data-game-mission-arrival]')).toBeNull();
+    await click(host.querySelector('[data-game-guide-help]'));
+    expect(host.querySelector('[data-game-mission-arrival]')?.textContent).toContain('Réalise le premier acte');
   });
 });
 

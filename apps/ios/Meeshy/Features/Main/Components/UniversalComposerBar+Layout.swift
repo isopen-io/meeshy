@@ -88,6 +88,7 @@ extension UniversalComposerBar {
                     // Sa hauteur dit combien de portes tiennent au-dessus de (+) au focus.
                     textInputField
                         .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }.modifier(ComposerRestField(atRest: restsCompact))
+                    besideDoors // la caméra et le micro, à côté du champ (#25386)
 
                     // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
                     VStack(spacing: MeeshySpacing.xxs) {

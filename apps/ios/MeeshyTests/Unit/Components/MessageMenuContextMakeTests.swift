@@ -427,12 +427,13 @@ final class MessageMenuContextMakeTests: XCTestCase {
     }
 
     /// La loi refuse le transfert en E2EE : le clair repartirait vers une
-    /// conversation que le serveur lit.
+    /// conversation que le serveur lit. « Envoyer » ne reste offert que hors de
+    /// Meeshy, par la feuille d'envoi sans destinataire (#21305).
     func test_make_endToEnd_offersNoForward() {
         let ctx = make(message(mine: false, attachments: [photo()]), authority(viewer(), encryptionMode: "e2ee"))
         XCTAssertFalse(ctx.canForward)
-        XCTAssertFalse(actionItems(ctx).contains(.forward))
-        XCTAssertFalse(MessagePieceMenu.actions(MessagePieceMenu.Context(isProtected: false, menu: ctx)).contains(.forwardPiece))
+        XCTAssertFalse(ctx.sendsInMeeshy, "aucun destinataire Meeshy n'est offert en E2EE")
+        XCTAssertEqual(actionItems(ctx).contains(.forward), ctx.exits.offers(.share), "« Envoyer » n'est que la sortie hors de Meeshy")
     }
 
     func test_make_aPlainMessage_forwards() {

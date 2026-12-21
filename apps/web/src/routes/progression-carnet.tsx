@@ -9,11 +9,11 @@ import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { GameBird } from '@/components/game';
 import { gameHint } from '@/components/game-hint';
-import { GlyphSvg } from '@/components/glyph';
 import { InfoNoted } from '@/components/info-hint';
-import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
-import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
+import { GAME_BRAND, GAME_CARD, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { GamePhotoButton } from '@/components/game-photo-button';
 import { appPhotoAlerts } from '@/lib/game-photo/app-alerts';
 import { appPhotoEnv } from '@/lib/game-photo/app-env';
 import type { PhotoEnv } from '@/lib/game-photo/env';
@@ -100,19 +100,36 @@ function KeptEntry({ entry, env, onRemoved, onRetake }: { readonly entry: Notebo
     return () => clearTimeout(timer);
   }, [confirming]);
 
-  /* L'image gardée redit le lien de parrainage en texte (#7742) ; sans lien, elle part seule. */
+  const [sharing, setSharing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeFailed, setRemoveFailed] = useState(false);
+
   const share = async (file: File) => {
-    const link = await (env.referral?.() ?? Promise.resolve(null)).catch(() => null);
-    const referral = referralOf(link, null);
-    await env.share(file, title, referral === null ? undefined : referralShareText(referral));
+    setSharing(true);
+    try {
+      const link = await (env.referral?.() ?? Promise.resolve(null)).catch(() => null);
+      const referral = referralOf(link, null);
+      await env.share(file, title, referral === null ? undefined : referralShareText(referral));
+    } finally {
+      setSharing(false);
+    }
   };
 
   const remove = async () => {
     if (!confirming) {
+      setRemoveFailed(false);
       setConfirming(true);
       return;
     }
-    if (await env.notebook.remove(entry.id)) onRemoved(entry.id);
+    setRemoving(true);
+    const removed = await env.notebook.remove(entry.id).catch(() => false);
+    setRemoving(false);
+    setConfirming(false);
+    if (removed) {
+      onRemoved(entry.id);
+      return;
+    }
+    setRemoveFailed(true);
   };
 
   return (
@@ -131,46 +148,45 @@ function KeptEntry({ entry, env, onRemoved, onRetake }: { readonly entry: Notebo
           {dateLabelOf(new Date(entry.createdAt))}
         </p>
         <div className="mt-1 flex flex-wrap gap-2">
-          <button
-            type="button"
-            data-carnet-share=""
-            disabled={entry.story === undefined}
-            onClick={() => {
+          <MeeshyButton
+            kind="glass"
+            tint={GAME_BRAND}
+            title={gameText('game.photo.share')}
+            disabled={entry.story === undefined || sharing}
+            isPending={sharing}
+            onPress={() => {
               const file = storyFile(entry);
               if (file !== null) void share(file);
             }}
-            className="rounded-chip px-3 text-check font-semibold disabled:opacity-60"
-            style={{ minHeight: 44, color: GAME_BRAND, backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)' }}
-          >
-            {gameText('game.photo.share')}
-          </button>
-          <button
-            type="button"
-            data-carnet-retake=""
-            onClick={() => onRetake({ moment: momentOf(entry), retake: retakeSessionOf(entry) })}
-            className="rounded-chip px-3 text-check font-semibold"
-            style={{ minHeight: 44, color: GAME_BRAND }}
-          >
-            {gameText('game.photo.retake')}
-          </button>
-          <button
-            type="button"
-            data-carnet-remove=""
-            onClick={() => void remove()}
-            className="rounded-chip px-3 text-check font-semibold"
-            style={{ minHeight: 44, color: confirming ? GAME_WARM : GAME_INK_2 }}
-          >
-            {confirming ? gameText('game.notebook.remove_confirm') : gameText('game.notebook.remove')}
-          </button>
+            data={{ 'data-carnet-share': '' }}
+          />
+          <MeeshyButton
+            kind="glass"
+            tint={GAME_BRAND}
+            title={gameText('game.photo.retake')}
+            onPress={() => onRetake({ moment: momentOf(entry), retake: retakeSessionOf(entry) })}
+            data={{ 'data-carnet-retake': '' }}
+          />
+          <MeeshyButton
+            kind="glass"
+            isDestructive
+            title={confirming ? gameText('game.notebook.remove_confirm') : gameText('game.notebook.remove')}
+            isPending={removing}
+            disabled={removing}
+            onPress={() => void remove()}
+            data={{ 'data-carnet-remove': '' }}
+          />
         </div>
+        {removeFailed ? (
+          <p role="alert" className="text-caption" style={{ color: GAME_ERROR }}>
+            {gameText('game.notebook.remove_failed')}
+          </p>
+        ) : null}
       </div>
     </li>
   );
 }
 
-/** Un seul geste nominal par carte : l'appareil photo, nommé « Photographier — titre » pour le lecteur d'écran. */
-const TAKE_CLASS = 'grid size-11 shrink-0 place-items-center rounded-chip';
-const TAKE_STYLE = { color: 'var(--color-ios-surface)', backgroundColor: GAME_BRAND } as const;
 
 function PendingEntry({ entry, onTake }: { readonly entry: NotebookEntry; readonly onTake: (moment: PhotoMoment) => void }) {
   const { kicker, title } = momentOf(entry);
@@ -184,19 +200,10 @@ function PendingEntry({ entry, onTake }: { readonly entry: NotebookEntry; readon
           {title}
         </p>
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
-          {gameText('game.notebook.pending_until')}
+          {dateLabelOf(new Date(entry.createdAt))}
         </p>
       </div>
-      <button
-        type="button"
-        data-carnet-take=""
-        aria-label={`${gameText('game.photo.offer.start')} — ${title}`}
-        onClick={() => onTake(momentOf(entry))}
-        className={TAKE_CLASS}
-        style={TAKE_STYLE}
-      >
-        <GlyphSvg glyph={PROGRESSION_GLYPHS.camera} size={18} />
-      </button>
+      <GamePhotoButton label={`${gameText('game.photo.offer.start')} — ${title}`} marker={{ 'data-carnet-take': '' }} onPress={() => onTake(momentOf(entry))} />
     </li>
   );
 }
@@ -254,16 +261,7 @@ function CatchUpEntry({ entry, firstTitle, groupLabel, onTake }: { readonly entr
           {title}
         </p>
       </div>
-      <button
-        type="button"
-        data-carnet-catch-up-take=""
-        aria-label={`${gameText('game.photo.offer.start')} — ${title}`}
-        onClick={() => onTake(entry.moment)}
-        className={TAKE_CLASS}
-        style={TAKE_STYLE}
-      >
-        <GlyphSvg glyph={PROGRESSION_GLYPHS.camera} size={18} />
-      </button>
+      <GamePhotoButton label={`${gameText('game.photo.offer.start')} — ${title}`} marker={{ 'data-carnet-catch-up-take': '' }} onPress={() => onTake(entry.moment)} />
     </li>
   );
 }
@@ -336,12 +334,6 @@ export function CarnetBody({
 
   return (
     <div className="flex flex-col gap-4 px-4 py-3">
-      <InfoNoted note={gameHint('game.notebook.device_q', 'game.notebook.device_only')} className="px-1">
-        <p className="text-caption" style={{ color: GAME_INK_2 }}>
-          {gameText('game.notebook.intro')}
-        </p>
-      </InfoNoted>
-
       {legacy === 'quarantined' ? (
         <section data-carnet-legacy="" className="flex flex-col gap-2 rounded-card px-3 py-3" style={{ backgroundColor: GAME_CARD }}>
           <p className="text-body" style={{ color: GAME_INK }}>
@@ -362,14 +354,14 @@ export function CarnetBody({
       {pending.length === 0 && kept.length === 0 && catchUp.length === 0 ? (
         <section className="flex items-end gap-2 px-1">
           <GameBird bird="meeGuide" size={80} />
-          <p className="flex-1 pb-2 text-body" style={{ color: GAME_INK }}>
-            {gameText('game.notebook.empty')}
-          </p>
+          <InfoNoted note={gameHint('game.fiche.what', 'game.notebook.intro')} className="flex-1 pb-2">
+            <p className="text-body" style={{ color: GAME_INK }}>
+              {gameText('game.notebook.empty')}
+            </p>
+          </InfoNoted>
           <GameBird bird="meoGuide" size={80} flip />
         </section>
       ) : null}
-
-      {catchUp.length === 0 ? null : <CatchUpSection entries={catchUp} onTake={take} />}
 
       {pending.length === 0 ? null : (
         <section aria-labelledby="carnet-attente" className="flex flex-col gap-2">
@@ -384,6 +376,8 @@ export function CarnetBody({
         </section>
       )}
 
+      {catchUp.length === 0 ? null : <CatchUpSection entries={catchUp} onTake={take} />}
+
       {kept.length === 0 ? null : (
         <section aria-labelledby="carnet-gardees" className="flex flex-col gap-2">
           <h2 id="carnet-gardees" className="text-title font-bold" style={{ color: GAME_INK }}>
@@ -397,11 +391,11 @@ export function CarnetBody({
         </section>
       )}
 
-      {kept.length === 0 ? null : (
-        <p data-carnet-size="" className="px-1 text-caption" style={{ color: GAME_INK_2 }}>
-          {gameText('game.notebook.size', { size: notebookSizeLabel(notebookBytes(kept), currentInterfaceLanguage()) })}
-        </p>
-      )}
+      <p data-carnet-size="" className="px-1 text-caption" style={{ color: GAME_INK_2 }}>
+        {kept.length === 0
+          ? gameText('game.notebook.device_only')
+          : `${gameText('game.notebook.size', { size: notebookSizeLabel(notebookBytes(kept), currentInterfaceLanguage()) })} ${gameText('game.notebook.device_only')}`}
+      </p>
 
       {taking === null ? null : (
         <GamePhotoFlow

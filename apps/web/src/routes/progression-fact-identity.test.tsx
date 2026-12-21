@@ -11,9 +11,11 @@ import { ENGAGEMENT_LONG_FIXTURE, gameBlockLongFixture } from '@/lib/api/game-fi
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { interfaceDirection, SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { rankLabel, servedDivision } from '@/lib/view/game-copy';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ProgressionBody } from './progression';
+import { ProgressionHeaderGroup } from './progression-header-group';
 import { ConceptFiche } from './progression-concept';
 import type { GameActions } from './progression-game-actions';
 
@@ -92,6 +94,8 @@ const dom = (html: string): HTMLElement => {
 };
 
 const hub = (progress: EngagementWithGame): HTMLElement => dom(renderToStaticMarkup(<ProgressionBody progress={progress} now={NOW} />));
+const summary = (progress: EngagementWithGame): HTMLElement =>
+  dom(renderToStaticMarkup(<><ProgressionHeaderGroup progress={progress} /><ProgressionBody progress={progress} now={NOW} /></>));
 const fiche = (concept: ProgressionConcept, progress: EngagementWithGame): HTMLElement =>
   dom(renderToStaticMarkup(<ConceptFiche concept={concept} progress={progress} host={{ actions: idle, online: true }} now={NOW} />));
 
@@ -177,11 +181,62 @@ describe('la première page : un nom en petit, une valeur en grand, une seule li
     expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-fact')).toBe('sparks_debt');
   });
 
-  test('la carte de l’Héritage : les Meeshes gardées en grand, le contenant et le suivant en une ligne', () => {
+  test('la carte de l’Héritage : l’en-tête dit le solde, la carte dit le contenant et la prochaine Meesh', () => {
     const calm = porteur((game) => ({ ...game, mint: { ...game.mint, canMint: false, missingPoints: 10 } }));
     const card = hub(calm).querySelector('[data-concept-card="meesh"]');
-    expect(plain(card?.querySelector('[data-concept-value]')?.textContent)).toBe('88 Meeshes');
-    expect(plain(card?.querySelector('[data-concept-line]')?.textContent)).toBe('Coffret · le Coffre s’ouvre à 100');
+    expect(card?.querySelector('[data-concept-value]')?.getAttribute('data-fact')).toBe('treasury_tier');
+    expect(plain(card?.querySelector('[data-concept-value]')?.textContent)).toBe('Coffret');
+    expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-facts')).toBe('mint_missing mint_next');
+  });
+
+  test('la carte de la Gloire : l’en-tête dit le rang, la carte dit la gloire et le rang suivant', () => {
+    const card = hub(porteur()).querySelector('[data-concept-card="glory"]');
+    expect(card?.querySelector('[data-concept-value]')?.getAttribute('data-fact')).toBe('glory');
+    expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-fact')).toBe('rank_next');
+  });
+
+  test('la carte de la Gloire dit le rang suivant comme une destination, jamais un nom de rang nu que l’on prendrait pour le sien', () => {
+    const progress = porteur();
+    const next = progress.game?.glory.next;
+    if (next === null || next === undefined) throw new Error('un rang suivant attendu');
+    const card = hub(progress).querySelector('[data-concept-card="glory"]');
+    const line = plain(card?.querySelector('[data-concept-line]')?.textContent);
+    expect(line.startsWith('Jusqu’à ')).toBe(true);
+    expect(line).toContain(rankLabel(next.rank, servedDivision(next)));
+    expect(identities(card as Element)).not.toContain('rank');
+  });
+});
+
+describe('un seul en-tête : ce qu’il dit, aucune carte du sommaire ne le redit', () => {
+  for (const [name, progress] of FIXTURES()) {
+    test(`${name} : le rang et le solde de l’en-tête ne reparaissent dans aucune carte`, () => {
+      const page = summary(progress);
+      const header = page.querySelector('[data-progression-header-group]');
+      const told = header === null ? [] : identities(header);
+      if (progress.game !== undefined) expect(['rank', 'meesh_held'].filter((id) => told.includes(id))).toEqual(['rank', 'meesh_held']);
+      const cards = identities(page.querySelector('[data-progression-concepts]') as Element);
+      expect({ name, repeated: told.filter((id) => cards.includes(id)) }).toEqual({ name, repeated: [] });
+    });
+  }
+});
+
+describe('une fiche ne redit pas ce que ses gestes montrent (#25400)', () => {
+  const count = (root: Element, id: string): number => identities(root).filter((one) => one === id).length;
+
+  test('Flamme : les gels ne se disent qu’une fois, dans le panneau', () => {
+    for (const form of [null, 'braise'] as const) {
+      const page = fiche('flame', porteur((game) => ({ ...game, flame: { ...game.flame, form } })));
+      expect({ form, freezes: count(page, 'freezes') }).toEqual({ form, freezes: 1 });
+      expect(page.querySelector('#game-flame-panel [data-fact="freezes"]')).not.toBeNull();
+    }
+  });
+
+  test('Missions : le coffre et le jour de prisme ne se disent qu’une fois, dans la carte des gestes', () => {
+    const page = fiche('missions', porteur((game) => ({ ...game, missions: { ...game.missions, prismDay: true } })));
+    expect(count(page, 'chest')).toBe(1);
+    expect(count(page, 'prism_day')).toBe(1);
+    expect(page.querySelector('#game-missions [data-fact="chest"]')).not.toBeNull();
+    expect(page.querySelector('#game-missions [data-fact="prism_day"]')).not.toBeNull();
   });
 });
 
@@ -262,14 +317,14 @@ describe('la fiche de l’Héritage : le contenant en tête, la frappe dans son 
     expect(plain(page.querySelector('[data-fact="minted"]')?.textContent)).toBe('91 frappées depuis toujours');
   });
 
-  test('la frappe : la scène sur toute la largeur, la Meesh n° 92, le prix UNE fois dans une phrase, la gloire dans le bouton, une phrase de Mee', () => {
+  test('la frappe : la scène sur toute la largeur, la Meesh n° 92, le prix UNE fois dans une phrase, la gloire en légende sous le bouton, une phrase de Mee', () => {
     const page = fiche('meesh', porteur());
     const frame = page.querySelector('#game-mint');
     expect(frame?.querySelector('[data-game-mint-band] [data-game-mint-scene]')).not.toBeNull();
     expect(frame?.querySelector('[data-game-mint-band]')?.className).toContain('w-full');
     expect(plain(frame?.querySelector('[data-fact="mint_next"]')?.textContent)).toBe('La Meesh n° 92');
     expect(plain(frame?.querySelector('[data-facts="mint_price sparks_pocket"]')?.textContent)).toBe('Elle fige 10 423 étincelles de ta lumière, qui en compte 108 233.');
-    expect(plain(frame?.querySelector('[data-game-mint-action] [data-fact="mint_glory"]')?.textContent)).toBe('+1 000 de gloire');
+    expect(plain(frame?.querySelector('[data-game-mint-glory] [data-fact="mint_glory"]')?.textContent)).toBe('+1 000 de gloire');
     expect(plain(frame?.querySelector('[data-game-mint-mee]')?.textContent)).not.toBe('');
     expect(occurrences(page, '10 423')).toBe(1);
     expect(occurrences(page, '108 233')).toBe(1);

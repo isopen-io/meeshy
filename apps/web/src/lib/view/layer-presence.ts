@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import '@/styles/sheet-motion.css';
 
@@ -44,6 +44,41 @@ export function useLayerPresence<T>(value: T | null, exitMs: number = LAYER_MOTI
   }, [leaving, exitMs]);
 
   return { value: held.current, leaving };
+}
+
+export type LayerLeave = { readonly leaving: boolean; readonly leave: (then: () => void) => void };
+
+/**
+ * La couche qui se ferme D'ELLE-MÊME (son bouton, Échap, le retour) : elle joue sa sortie, puis rend la main à son
+ * hôte, qui la démonte. Un second appel pendant la sortie ne relance rien ; sous « Réduire les animations », la main
+ * revient tout de suite.
+ */
+export function useLayerLeave(exitMs: number = LAYER_MOTION_MS): LayerLeave {
+  const [leaving, setLeaving] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const leave = useCallback(
+    (then: () => void) => {
+      if (exitMs <= 0 || prefersReducedMotion()) {
+        then();
+        return;
+      }
+      if (timer.current !== null) return;
+      setLeaving(true);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        then();
+        setLeaving(false);
+      }, exitMs);
+    },
+    [exitMs],
+  );
+  return { leaving, leave };
 }
 
 /** Les attributs d'une couche animée : la prise de la feuille, sa durée, et l'inertie de sa sortie. */
