@@ -47,6 +47,22 @@ export function searchBarHidden({
 }
 
 /**
+ * AU REPOS, LA BARRE EST COMPACTE (#25393) : une capsule de la moitié de la
+ * largeur, qui ne s'agrandit qu'au focus — ou tant qu'une requête filtre la
+ * liste. Miroir `ConversationSearchRestLaw` (iOS, #25385).
+ */
+export const SEARCH_REST_SHARE = 0.5;
+
+export function searchBarExpanded({ focused, query }: { readonly focused: boolean; readonly query: string }): boolean {
+  return focused || query !== '';
+}
+
+/** La part de la largeur offerte que la plaque occupe. */
+export function searchPlateShare(expanded: boolean): number {
+  return expanded ? 1 : SEARCH_REST_SHARE;
+}
+
+/**
  * La bande des communautés vit au focus, champ VIDE : dès le premier caractère
  * elle se replie pour laisser voir les résultats, et revient quand le champ est
  * vidé. Miroir `ConversationSearchCommunitiesBandLaw.drawsBand` (iOS).

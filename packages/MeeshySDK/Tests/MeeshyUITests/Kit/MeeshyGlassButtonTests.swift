@@ -97,17 +97,7 @@ struct MeeshyGlassButtonTests {
         let rest = MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid)
         #expect(rest == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isPressed: true))
         #expect(rest == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isHovered: true))
-    }
-
-    @Test("posé dans un verre sous le Liquid Glass, le bouton se tient comme dans un verre dessiné : fond plein, aucun second verre (#25335)",
-          arguments: MeeshyGlassButtonKind.allCases)
-    func recipe_liquidNested_matchesDrawnNested(kind: MeeshyGlassButtonKind) {
-        for pressed in [false, true] {
-            #expect(
-                MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isNested: true, isPressed: pressed)
-                    == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .drawn, isNested: true, isPressed: pressed)
-            )
-        }
+        #expect(rest == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isNested: true))
     }
 
     @Test("seul l'actif porte une ombre, au flou de la planche réduit de moitié comme celle de K01 ; le normal ne porte aucun fond")

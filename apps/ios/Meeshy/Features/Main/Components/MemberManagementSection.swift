@@ -150,15 +150,13 @@ struct MemberManagementSection: View {
         return HStack(spacing: MeeshySpacing.md) {
             LivePresence { MeeshyAvatar(
                 name: displayName,
-                context: .userListItem,
+                context: .custom(MeeshyControlSize.regular),
                 accentColor: avatarColor,
                 avatarURL: participant.resolvedAvatar,
                 presenceState: PresenceManager.shared.resolvedState(userId: participant.userId, isOnline: participant.isOnline, lastActiveAt: participant.lastActiveAt),
                 ring: participant.avatarRing,
                 personId: participant.personId
             ) }
-            .frame(width: 36, height: 36)
-            .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(displayName)
