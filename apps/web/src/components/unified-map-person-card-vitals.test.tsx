@@ -125,7 +125,7 @@ describe('la ligne de ce que vit la personne', () => {
 describe('l’avatar de la plaque est l’avatar complet', () => {
   test('son humeur se peint', async () => {
     const node = await mount(card({ person: model({ mood: '🌞' }) }));
-    expect(node.querySelector('[data-mood]')?.textContent).toContain('🌞');
+    expect(node.querySelector('[data-mood] [data-drawn-glyph]')?.getAttribute('data-drawn-glyph')).toBe('🌞');
   });
 
   test('une story non vue : l’anneau, et l’avatar l’ouvre', async () => {
