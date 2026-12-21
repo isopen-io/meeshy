@@ -94,6 +94,8 @@ describe('raccroché avant l’accusé de call:join — les bords', () => {
 
     const second = h.engine.answerWaiting();
     await flush();
+    h.advance(500);
+    await flush();
     expect(departures(h.requested)).toHaveLength(0);
     expect(joins(h.requested).map(([, payload]) => (payload as { callId: string }).callId)).toEqual(['call-7', 'call-9']);
 
