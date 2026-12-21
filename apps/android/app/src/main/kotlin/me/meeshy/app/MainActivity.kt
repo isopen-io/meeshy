@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -34,6 +35,8 @@ import me.meeshy.app.navigation.LaunchExtras
 import me.meeshy.app.navigation.LaunchRouter
 import me.meeshy.app.unwell.CircleSignalTapRoute
 import me.meeshy.app.callavailability.CallAvailabilityTapRoute
+import me.meeshy.app.relationcheck.RelationCheckCallBackRequest
+import me.meeshy.app.relationcheck.RelationCheckCallBackRoute
 import me.meeshy.app.navigation.LaunchShortcut
 import me.meeshy.app.navigation.MeeshyApp
 import me.meeshy.app.navigation.ProvideRootSplash
@@ -299,6 +302,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var wellnessTapAnswer: WellnessTapAnswer
 
+    /** « Appeler » sous « Dispo pour un appel ? » répond « Oui, dispo » et ouvre l'appel vers le demandeur (#25270). */
+    @Inject
+    lateinit var relationCheckCallBack: RelationCheckCallBackRoute
+
     /** Les cercles de mes liens (#20178) : [LocalAvatarCircleStore] pose la pastille en bas à gauche des avatars. */
     @Inject
     lateinit var avatarCircles: AvatarCircleStore
@@ -510,6 +517,10 @@ class MainActivity : ComponentActivity() {
      * que ni une restauration de l'activite ni une relecture ne rejoue un jeton a usage unique.
      */
     private fun launchRouteOf(intent: Intent, acts: Boolean = true): String? {
+        RelationCheckCallBackRequest.take(intent, launchProof::admitsRelationCheckCallBack)?.let { request ->
+            if (acts) callBack(request)
+            return null
+        }
         val extras = intent.launchExtras()
         val accountRoute = otherAccountTap.route(extras.tap.recipientUserId)
         if (accountRoute != PushAccountRoute.Active) {
@@ -549,6 +560,13 @@ class MainActivity : ComponentActivity() {
         val route = tapRoute ?: LaunchRouter.routeForDeepLink(intent.dataString)
         if (LaunchRouter.opensWithoutSession(route)) intent.data = null
         return route
+    }
+
+    /** La bannière se retire, « Oui, dispo » part, puis l'appel s'ouvre sur le direct du demandeur (sinon son profil). */
+    private fun callBack(request: RelationCheckCallBackRequest) {
+        NotificationManagerCompat.from(this).cancel(request.bannerId)
+        val fallbackName = getString(R.string.push_someone)
+        lifecycleScope.launch { launchRoute = relationCheckCallBack.route(request, fallbackName) }
     }
 
     /**
