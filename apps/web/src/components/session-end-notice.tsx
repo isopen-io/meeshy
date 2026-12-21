@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 import { loadSessionsCatalog, sessionsTextOf } from '@/lib/i18n-sessions-catalog';
 import { appInstitutionalHref } from '@/lib/institutional-href';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { sessionEnd as defaultMemory, type SessionEndReason } from '@/lib/session-end';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 /**
  * **L'EXPLICATION D'UNE SESSION FERMÉE** (#9613) — en tête de l'écran de
@@ -44,7 +45,9 @@ export function SessionEndNotice({ language, memory = defaultMemory }: { readonl
     };
   }, [reason, language]);
 
-  if (reason === null || !ready) return null;
+  const presence = useLayerPresence(reason);
+  const shown = presence.value;
+  if (shown === null || !ready) return null;
   const t = sessionsTextOf(language);
   const dismiss = () => {
     memory.dismiss();
@@ -54,19 +57,24 @@ export function SessionEndNotice({ language, memory = defaultMemory }: { readonl
   return (
     <section
       role="alert"
-      data-session-end={reason}
+      data-session-end={shown}
       className="grid w-full gap-2 rounded-card p-4"
-      style={{ backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)', color: 'var(--color-ios-ink)' }}
+      {...layerMotion(presence.leaving, {
+        '--layer-shift': '0 -6px',
+        backgroundColor: 'var(--color-ios-card)',
+        border: '1px solid var(--color-edge)',
+        color: 'var(--color-ios-ink)',
+      } as CSSProperties)}
     >
       <h2 className="text-body font-semibold">{t('sessionEnd.title')}</h2>
-      <p className="text-caption">{t(BODY[reason])}</p>
-      {reason === 'admin_revoke' ? <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>{t('sessionEnd.admin_revoke.help')}</p> : null}
+      <p className="text-caption">{t(BODY[shown])}</p>
+      {shown === 'admin_revoke' ? <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>{t('sessionEnd.admin_revoke.help')}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        {reason === 'admin_revoke' ? (
+        {shown === 'admin_revoke' ? (
           <a
             href={appInstitutionalHref('contact')}
             data-session-end-contact
-            className="inline-flex items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2"
+            className="btn-press inline-flex items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2"
             style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
           >
             {t('sessionEnd.contact')}
@@ -76,7 +84,7 @@ export function SessionEndNotice({ language, memory = defaultMemory }: { readonl
           type="button"
           data-session-end-dismiss
           onClick={dismiss}
-          className="inline-flex items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2"
+          className="btn-press inline-flex items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2"
           style={{ minHeight: 44, color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)', border: '1px solid var(--color-edge)' }}
         >
           {t('sessionEnd.ok')}
