@@ -46,10 +46,7 @@ extension FeedPostCard {
                                         presenceState: PresenceManager.shared.knownPresenceState(for: comment.authorId),
                                         ring: comment.authorRing
                                     ) }
-                                        .overlay(
-                                            Circle()
-                                                .stroke(theme.backgroundPrimary, lineWidth: MeeshyBorder.emphasis)
-                                        )
+                                        .avatarCutout(theme.backgroundPrimary, width: MeeshyBorder.emphasis)
                                         .zIndex(Double(3 - index))
                                 }
                             }

@@ -844,7 +844,7 @@ export default function ConversationsScreen() {
         barRef={searchBarRef}
         communities={
           searchCommunitiesShown({ focused: searchFocused, query: search })
-            ? (glassClass: string) => <SearchCommunitiesBand language={interfaceLanguage} className={glassClass} />
+            ? () => <SearchCommunitiesBand language={interfaceLanguage} />
             : null
         }
       />
