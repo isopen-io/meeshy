@@ -99,7 +99,7 @@ export function ConversationPinnedSection({
           <span className="flex-1 text-body font-medium" style={{ color: 'var(--accent)' }}>
             {translateConversationManage(language, 'conversationManage.pinned.see_all', { count: String(messages.length) })}
           </span>
-          <Glyph name="caretDown" size={14} style={{ color: 'var(--color-ios-ink-3)', transform: 'rotate(-90deg)' }} />
+          <Glyph name="caretDown" size={14} className="-rotate-90 rtl:rotate-90" style={{ color: 'var(--color-ios-ink-3)' }} />
         </button>
       ) : null}
       {sheetOpen ? (

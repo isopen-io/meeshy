@@ -103,16 +103,10 @@ export function AdminListToolbar({
         </AdminButton>
       )}
       {active && onReset !== undefined ? (
-        <button
-          type="button"
-          data-admin-list-reset
-          onClick={onReset}
-          className={`inline-flex items-center gap-1 rounded-chip px-4 text-body font-medium ${FOCUS}`}
-          style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-        >
+        <AdminButton data={{ 'data-admin-list-reset': '' }} onClick={onReset}>
           <AdminGlyph name="x" size={14} />
           {translateAdmin(language, 'admin.list.reset')}
-        </button>
+        </AdminButton>
       ) : null}
       {trailing === undefined ? null : (
         <span data-admin-toolbar-count className="ms-auto text-caption tabular-nums" style={{ color: INK2 }}>
