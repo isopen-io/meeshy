@@ -52,6 +52,8 @@ data class CallMedia(
     val isMuted: Boolean = false,
     val isCameraOn: Boolean = true,
     val isSpeakerOn: Boolean = false,
+    /** L'appelé a décroché et l'offre du pair n'est pas encore posée : après 6 s l'écran dit qu'il attend le correspondant. */
+    val isAwaitingPeerOffer: Boolean = false,
     /** La caméra avant capte : seul son aperçu local se rend en miroir. */
     val isFrontCamera: Boolean = true,
 )
