@@ -74,11 +74,11 @@ final class SyncPillAnnouncements: ObservableObject, SyncPillAnnouncing {
     private var expiries: [String: Task<Void, Never>] = [:]
     private let preferences: @MainActor () -> SyncPillPreferences
     private let speak: @MainActor (String) -> Void
-    private let sleep: @Sendable (TimeInterval) async -> Bool
+    private let sleep: @concurrent @Sendable (TimeInterval) async -> Bool
 
     init(preferences: @escaping @MainActor () -> SyncPillPreferences = { SyncPillPreferencesStore.shared.preferences },
          speak: @escaping @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) },
-         sleep: @escaping @Sendable (TimeInterval) async -> Bool = { await cancellableSleep(for: .seconds($0)) }) {
+         sleep: @escaping @concurrent @Sendable (TimeInterval) async -> Bool = { await cancellableSleep(for: .seconds($0)) }) {
         self.preferences = preferences
         self.speak = speak
         self.sleep = sleep
