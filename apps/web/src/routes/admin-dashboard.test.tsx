@@ -95,6 +95,15 @@ describe('le hub : la bande « À traiter », six cartes résumées, le détail 
     expect(text(host, '[data-admin-summary="system"] [data-admin-summary-sentence]')).toBe('Tous les services répondent.');
   });
 
+  test('aucun chiffre n’est dit par deux cartes, et les notes des zones restent derrière leur (i)', async () => {
+    const { host } = await dashboard();
+    const values = (zone: Zone) => [...host.querySelectorAll(`[data-admin-summary="${zone}"] dl > div`)].map((pair) => flat(pair.textContent));
+    expect(values('people').some((value) => value.startsWith('Comptes1 200'))).toBe(false);
+    expect(values('trends')).toEqual([]);
+    expect(host.querySelector('[data-admin-summary="usage"] [data-admin-summary-sentence]')).toBeNull();
+    expect(host.querySelector('[data-admin-summary="trends"] [data-admin-summary-sentence]')).toBeNull();
+  });
+
   test('la bande « À traiter » : une pastille par file non vide, chacune vers la liste filtrée', async () => {
     const { host } = await dashboard();
     const pills = [...host.querySelectorAll('[data-admin-todo]')];
