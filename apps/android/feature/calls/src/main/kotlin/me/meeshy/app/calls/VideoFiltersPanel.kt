@@ -245,7 +245,7 @@ private fun PerformanceIndicator() {
     }
 }
 
-private fun presetName(preset: VideoFilterPreset): Int = when (preset) {
+internal fun presetName(preset: VideoFilterPreset): Int = when (preset) {
     VideoFilterPreset.Natural -> R.string.video_filter_preset_natural
     VideoFilterPreset.Warm -> R.string.video_filter_preset_warm
     VideoFilterPreset.Cool -> R.string.video_filter_preset_cool
