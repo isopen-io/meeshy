@@ -6,12 +6,16 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.interlocutor
@@ -48,6 +52,7 @@ data class ProfileSharedConversationsState(
 class ProfileSharedConversationsViewModel @Inject constructor(
     private val conversations: ConversationRepository,
     private val session: SessionRepository,
+    @DefaultDispatcher private val work: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProfileSharedConversationsState())
@@ -69,20 +74,26 @@ class ProfileSharedConversationsViewModel @Inject constructor(
         loadSucceeded = false
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            val result = try {
-                conversations.listSharedWith(userId)
+            val rows = try {
+                withContext(work) { readRows(userId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
-            if (result is NetworkResult.Success) {
+            if (rows != null) {
                 loadSucceeded = true
-                val readerId = session.currentUserId
-                val rows = result.data.map { it.toRow(readerId) }
                 _state.update { if (it.userId == userId) it.copy(rows = rows, isLoaded = true) else it }
             }
         }
+    }
+
+    /** La lecture et sa projection en rangées ; `null` quand le serveur n'a pas servi la liste. */
+    private suspend fun readRows(userId: String): List<SharedConversationRow>? {
+        val result = conversations.listSharedWith(userId)
+        if (result !is NetworkResult.Success) return null
+        val readerId = session.currentUserId
+        return result.data.map { it.toRow(readerId) }
     }
 
     private fun ApiConversation.toRow(readerId: String?) = SharedConversationRow(
