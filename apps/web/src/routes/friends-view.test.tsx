@@ -235,6 +235,10 @@ describe('une ligne retirée se replie et rend le focus à sa voisine', () => {
     const dismiss = section('suggestions')?.querySelector<HTMLButtonElement>('[data-suggestion="u-nora"] [data-suggestion-dismiss]');
     dismiss?.focus();
     await act(async () => dismiss?.click());
+    await attendre(() => {
+      const leaving = container.querySelector('[data-suggestion="u-nora"]');
+      return leaving === null || leaving.hasAttribute('data-row-exiting');
+    });
     expect(document.activeElement?.closest('[data-friends-section]')).not.toBeNull();
     expect(document.activeElement?.closest('[data-suggestion]') ?? null).toBeNull();
   });
