@@ -220,10 +220,10 @@ function PendingReview({
           body={translateAdmin(language, 'admin.gameSeasons.proposal.rejectBody')}
           confirmLabel={translateAdmin(language, 'admin.gameSeasons.proposal.reject')}
           tone="danger"
-          motive={{ label: translateAdmin(language, 'admin.gameSeasons.proposal.rejectReason'), minLength: 0, required: false, kind: 'note' }}
+          motive={{ label: translateAdmin(language, 'admin.gameSeasons.proposal.rejectReason'), minLength: 0, required: false, kind: 'note', maxLength: REJECT_REASON_MAX }}
           busy={reject.isPending}
           error={rejectError}
-          onConfirm={(note) => reject.mutate((note ?? '').slice(0, REJECT_REASON_MAX))}
+          onConfirm={(note) => reject.mutate(note ?? '')}
           onCancel={() => {
             setConfirming(false);
             setRejectError('');

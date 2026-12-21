@@ -81,6 +81,8 @@ export function AdminConfirmSheet({
     readonly required: boolean;
     /** `'motive'` (défaut) : une justification, que le rang souverain n'écrit pas. `'note'` : un contenu du dossier, offert à tous. */
     readonly kind?: 'motive' | 'note';
+    /** La borne de la passerelle : la saisie s'y arrête, et le compteur la dit une fois le minimum atteint (#25549). */
+    readonly maxLength?: number;
   };
   readonly busy: boolean;
   readonly error?: string | null;
@@ -118,6 +120,8 @@ export function AdminConfirmSheet({
   const trimmed = state.trimmed;
   const tooShort = motive !== undefined && state.tooShort;
   const sent = motive === undefined ? null : fallback === undefined ? trimmed : state.sent;
+  const maxLength = motive?.maxLength;
+  const bounded = (value: string) => (maxLength === undefined ? value : value.slice(0, maxLength));
 
   return (
     <Sheet title={title} presentation="centered" bodyAs="div" closeLabel={translateAdmin(language, 'admin.kit.close')} onClose={onCancel}>
@@ -163,19 +167,28 @@ export function AdminConfirmSheet({
               {...(fallback === undefined ? {} : { 'data-admin-motive-proposed': text.trim() === fallback.trim() ? 'intact' : 'rewritten' })}
               rows={3}
               value={text}
+              {...(maxLength === undefined ? {} : { maxLength })}
               {...(fallback === undefined ? {} : { placeholder: fallback })}
-              onInput={(event) => setText(event.currentTarget.value)}
+              onInput={(event) => setText(bounded(event.currentTarget.value))}
               onChange={() => undefined}
               aria-describedby={`${motiveId}-count`}
               className={`rounded-card px-4 py-3 text-body ${FOCUS}`}
               style={{ backgroundColor: SURFACE, border: `1px solid ${EDGE}`, color: INK, outlineColor: BRAND }}
             />
-            <span id={`${motiveId}-count`} data-admin-motive-count className="text-caption tabular-nums" style={{ color: tooShort ? 'var(--color-danger)' : INK2 }}>
+            <span
+              id={`${motiveId}-count`}
+              data-admin-motive-count
+              {...(maxLength === undefined ? {} : { 'data-admin-motive-full': String(text.length >= maxLength) })}
+              className="text-caption tabular-nums"
+              style={{ color: tooShort ? 'var(--color-danger)' : INK2 }}
+            >
               {state.defaulted
                 ? translateAdmin(language, 'admin.kit.motiveDefaultNote')
                 : fallback !== undefined && trimmed === fallback.trim()
                   ? translateAdmin(language, 'admin.kit.motiveProposedNote')
-                  : translateAdmin(language, 'admin.kit.confirm.motiveCount', { count: String(trimmed.length), min: String(motive.minLength) })}
+                  : maxLength !== undefined && trimmed.length >= motive.minLength
+                    ? translateAdmin(language, 'admin.kit.confirm.motiveCountMax', { count: String(text.length), max: String(maxLength) })
+                    : translateAdmin(language, 'admin.kit.confirm.motiveCount', { count: String(trimmed.length), min: String(motive.minLength) })}
             </span>
           </label>
         )}
