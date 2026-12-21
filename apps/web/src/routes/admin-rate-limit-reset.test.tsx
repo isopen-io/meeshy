@@ -192,4 +192,13 @@ describe('les opérations du serveur — « Réinitialiser toutes les limites »
     await confirm();
     expect(textOf(document.querySelector('[data-admin-confirm-error]'))).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
   });
+
+  test('le refus passe aussi par la pastille, à l’encre d’erreur, jamais comme une réussite (#25402)', async () => {
+    const { host } = await openOperations({ replies: [post(ALL_PATH, () => ({ ok: false, status: 403, error: 'Rang' }))] });
+    await openSheet(host, 'all');
+    await confirm();
+    const pastille = host.querySelector('[data-admin-announcement]');
+    expect(textOf(pastille)).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
+    expect(pastille?.getAttribute('data-announce-tone')).toBe('error');
+  });
 });

@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { PACK_DOMAINS, type PackDomain } from '@meeshy/shared/types/content-pack';
 import type { PackRegistryOverride } from '@meeshy/shared/types/pack-registry-override';
 
-import { AdminSkeleton } from '@/components/admin/states';
+import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { formOfRow, patchOfForm, type RegistryForm } from '@/lib/admin/packs-registry-form';
-import { registryDomainText, registryFailureText, registryText } from '@/lib/admin/packs-registry-texts';
+import { registryDomainText, registryFailureText, registryText, type RegistryTextKey } from '@/lib/admin/packs-registry-texts';
 import {
   ADMIN_PACKS_REGISTRY_QUERY_KEY,
   loadPacksRegistry,
@@ -19,6 +19,7 @@ import {
 import type { AdminDeps } from '@/lib/api/admin';
 import { apiDeps } from '@/lib/api/deps';
 import type { AdminLanguage } from '@/lib/i18n-admin-catalog';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
  * **LE REGISTRE DES PACKS, BLOC DU BARÈME** (W17, #11323) — publier, retirer,
@@ -116,7 +117,19 @@ function RegistryEditor({
 
 type Gesture = { readonly key: string; readonly failure: RegistryFailure | null };
 
-export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonly language: AdminLanguage; readonly deps: AdminDeps; readonly auditHref: string | null }) {
+type Announce = (message: string, tone?: AnnouncementTone) => void;
+
+export function AdminPacksRegistryPanel({
+  language,
+  deps,
+  auditHref,
+  onAnnounce,
+}: {
+  readonly language: AdminLanguage;
+  readonly deps: AdminDeps;
+  readonly auditHref: string | null;
+  readonly onAnnounce: Announce;
+}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ADMIN_PACKS_REGISTRY_QUERY_KEY,
@@ -140,7 +153,7 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
   const reload = (): Promise<void> => queryClient.invalidateQueries({ queryKey: ADMIN_PACKS_REGISTRY_QUERY_KEY });
 
   /* Une réponse écrite remplace sa ligne ; un retour au dépôt relit le registre ; une révision périmée aussi. */
-  const settle = async (row: RegistryRow, run: () => Promise<{ readonly ok: true; readonly row?: RegistryRow } | { readonly ok: false; readonly failure: RegistryFailure }>): Promise<void> => {
+  const settle = async (row: RegistryRow, done: RegistryTextKey, run: () => Promise<{ readonly ok: true; readonly row?: RegistryRow } | { readonly ok: false; readonly failure: RegistryFailure }>): Promise<void> => {
     const key = keyOf(row);
     setBusy(key);
     const outcome = await run();
@@ -152,32 +165,26 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
     }
     setGesture(null);
     setEditing(null);
+    onAnnounce(registryText(language, done));
     if (outcome.row === undefined) await reload();
     else replace(outcome.row);
   };
 
-  const update = (row: RegistryRow, patch: PackRegistryOverride): Promise<void> =>
-    settle(row, async () => {
+  const update = (row: RegistryRow, patch: PackRegistryOverride, done: RegistryTextKey): Promise<void> =>
+    settle(row, done, async () => {
       const result = await updatePackRegistry(deps, { domain: row.domain, slug: row.slug, expectedRevision: row.revision, patch });
       return result.ok ? { ok: true, row: result.data } : { ok: false, failure: registryFailureOf(result) };
     });
 
   const reset = (row: RegistryRow): Promise<void> =>
-    settle(row, async () => {
+    settle(row, 'done.reset', async () => {
       const result = await resetPackRegistry(deps, { domain: row.domain, slug: row.slug, expectedRevision: row.revision });
       return result.ok ? { ok: true } : { ok: false, failure: registryFailureOf(result) };
     });
 
   if (query.isPending) return <AdminSkeleton rows={4} language={language} />;
   if (query.isError) {
-    return (
-      <div role="alert" data-packs-registry-error className="grid gap-2">
-        <p>{registryText(language, 'load.failed')}</p>
-        <button type="button" onClick={() => void query.refetch()} className="min-h-11 justify-self-start rounded-full px-4" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
-          {registryText(language, 'retry')}
-        </button>
-      </div>
-    );
+    return <AdminErrorState language={language} message={registryText(language, 'load.failed')} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
   }
 
   const rows = query.data;
@@ -214,7 +221,7 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
                       </p>
                     )}
                     {editing === key ? (
-                      <RegistryEditor language={language} row={row} busy={busy === key} onSave={(patch) => void update(row, patch)} onCancel={() => setEditing(null)} />
+                      <RegistryEditor language={language} row={row} busy={busy === key} onSave={(patch) => void update(row, patch, 'done.updated')} onCancel={() => setEditing(null)} />
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -222,7 +229,7 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
                           data-packs-registry-toggle={key}
                           disabled={busy === key}
                           aria-busy={busy === key}
-                          onClick={() => void update(row, { hidden: !row.effective.hidden })}
+                          onClick={() => void update(row, { hidden: !row.effective.hidden }, row.effective.hidden ? 'done.published' : 'done.withdrawn')}
                           className="min-h-11 rounded-full px-4 font-semibold"
                           style={{ backgroundColor: 'var(--color-ios-fill)' }}
                         >
@@ -248,7 +255,7 @@ export function AdminPacksRegistryPanel({ language, deps, auditHref }: { readonl
   );
 }
 
-export default function AdminPacksRegistryBlock({ language, auditHref }: { readonly language: AdminLanguage; readonly auditHref: string | null }) {
+export default function AdminPacksRegistryBlock({ language, auditHref, onAnnounce }: { readonly language: AdminLanguage; readonly auditHref: string | null; readonly onAnnounce: Announce }) {
   return (
     <section aria-labelledby="packs-registry-title" className="grid gap-4" data-admin-packs-registry-block>
       <div className="grid gap-1">
@@ -259,7 +266,7 @@ export default function AdminPacksRegistryBlock({ language, auditHref }: { reado
           {registryText(language, 'hint')}
         </p>
       </div>
-      <AdminPacksRegistryPanel language={language} deps={apiDeps} auditHref={auditHref} />
+      <AdminPacksRegistryPanel language={language} deps={apiDeps} auditHref={auditHref} onAnnounce={onAnnounce} />
     </section>
   );
 }

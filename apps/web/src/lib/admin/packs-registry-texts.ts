@@ -51,9 +51,12 @@ const fr = {
   'failure.forbidden': 'Ce geste demande le droit de conduire le Jeu.',
   'failure.failed': 'Le registre n’a pas pu être modifié. Réessayez.',
   'load.failed': 'Le registre n’a pas pu être lu.',
-  retry: 'Réessayer',
   audit: 'Voir le journal d’audit des packs',
   empty: 'Aucun pack au registre.',
+  'done.published': 'Pack publié',
+  'done.withdrawn': 'Pack retiré',
+  'done.updated': 'Pack mis à jour',
+  'done.reset': 'Pack remis au dépôt',
 } as const;
 
 export type RegistryTextKey = keyof typeof fr;
@@ -100,9 +103,12 @@ const en = {
   'failure.forbidden': 'This action requires the right to run the Game.',
   'failure.failed': 'The registry could not be changed. Try again.',
   'load.failed': 'The registry could not be read.',
-  retry: 'Try again',
   audit: 'See the pack audit log',
   empty: 'No pack in the registry.',
+  'done.published': 'Pack published',
+  'done.withdrawn': 'Pack withdrawn',
+  'done.updated': 'Pack updated',
+  'done.reset': 'Pack reverted to the repository',
 } satisfies Texts;
 
 const es = {
@@ -145,9 +151,12 @@ const es = {
   'failure.forbidden': 'Esta acción requiere el derecho de dirigir el Juego.',
   'failure.failed': 'No se pudo modificar el registro. Inténtelo de nuevo.',
   'load.failed': 'No se pudo leer el registro.',
-  retry: 'Reintentar',
   audit: 'Ver el registro de auditoría de los packs',
   empty: 'Ningún pack en el registro.',
+  'done.published': 'Pack publicado',
+  'done.withdrawn': 'Pack retirado',
+  'done.updated': 'Pack actualizado',
+  'done.reset': 'Pack devuelto al repositorio',
 } satisfies Texts;
 
 const pt = {
@@ -190,9 +199,12 @@ const pt = {
   'failure.forbidden': 'Esta ação exige o direito de conduzir o Jogo.',
   'failure.failed': 'Não foi possível alterar o registro. Tente novamente.',
   'load.failed': 'Não foi possível ler o registro.',
-  retry: 'Tentar novamente',
   audit: 'Ver o registro de auditoria dos pacotes',
   empty: 'Nenhum pacote no registro.',
+  'done.published': 'Pacote publicado',
+  'done.withdrawn': 'Pacote retirado',
+  'done.updated': 'Pacote atualizado',
+  'done.reset': 'Pacote devolvido ao repositório',
 } satisfies Texts;
 
 const TEXTS: Readonly<Record<AdminLanguage, Texts>> = { fr, en, es, pt };
