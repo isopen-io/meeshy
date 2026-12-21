@@ -58,9 +58,6 @@ struct FocalMetaRow: View, Equatable {
     var pinsPendingDelivery: Bool = false
     /// Retient l'horloge d'un envoi de moins de 200 ms, qui clignoterait au repos.
     var sendStartedAt: Date? = nil
-    /// L'accusé passe SOUS l'heure : le repli de `FocalMetaColumn` quand la ligne
-    /// déborderait de sa réserve (l'anneau d'envoi, #16672).
-    var stacksDelivery: Bool = false
     /// L'appareil est hors ligne : un envoi en cours s'affiche en sablier, comme dans le pied de la
     /// bulle classique (`BubbleFooter`). Sans cette entrée, Focal/Script disaient « horloge » hors ligne.
     var isOffline: Bool = false
@@ -84,7 +81,6 @@ struct FocalMetaRow: View, Equatable {
             && lhs.fillsWidth == rhs.fillsWidth
             && lhs.pinsPendingDelivery == rhs.pinsPendingDelivery
             && lhs.sendStartedAt == rhs.sendStartedAt
-            && lhs.stacksDelivery == rhs.stacksDelivery
             && lhs.isOffline == rhs.isOffline
     }
 
@@ -106,25 +102,17 @@ struct FocalMetaRow: View, Equatable {
         isDark ? MeeshyColors.indigo400 : MeeshyColors.indigo600
     }
 
+    /// UNE ligne, l'accusé AVANT l'heure (directive porteur,
+    /// #25458) : jamais l'heure au-dessus et les coches dessous.
     var body: some View {
-        Group {
-            if stacksDelivery {
-                VStack(alignment: .trailing, spacing: 2) {
-                    HStack(spacing: 4) {
-                        editedIndicator
-                        stamp
-                    }
-                    delivery
-                }
-            } else {
-                HStack(spacing: 4) {
-                    if fillsWidth { Spacer(minLength: 0) }
-                    editedIndicator
-                    stamp
-                    delivery
-                }
-            }
+        HStack(spacing: 4) {
+            if fillsWidth { Spacer(minLength: 0) }
+            editedIndicator
+            delivery
+            stamp
         }
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.leading, fillsWidth ? indent : 0)
         .accessibilityHidden(true)
     }

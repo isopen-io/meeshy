@@ -51,9 +51,9 @@ struct FeedRepostQuoteCard: View {
     static func bodyText(for repost: RepostContent) -> String { repost.displayContent }
 
     var body: some View {
-        Button {
+        CardBounceButton(action: {
             onTapOriginal?(Self.tapTargetId(for: repost))
-        } label: {
+        }) {
             VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
                 authorRow
 
@@ -95,7 +95,8 @@ struct FeedRepostQuoteCard: View {
             .padding(.vertical, MeeshySpacing.smPlus)
             .background(quoteBackground)
         }
-        .buttonStyle(ElasticPressButtonStyle())
+        .buttonStyle(.plain)
+        .modifier(ElasticPress())
         .accessibilityLabel(String(localized: "feed.post.original.label", defaultValue: "Publication originale de \(repost.author)", bundle: .main))
         .accessibilityHint(String(localized: "feed.post.original.hint", defaultValue: "Ouvre la publication originale", bundle: .main))
     }

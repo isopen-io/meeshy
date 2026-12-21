@@ -304,64 +304,60 @@ private struct MyStoryButton: View {
 
         VStack(spacing: StoryEntryMetrics.labelSpacing) {
             ZStack {
-                MeeshyAvatar(
-                    name: userName,
-                    context: StoryEntryMetrics.avatarContext,
-                    accentColor: accentColor,
-                    avatarURL: myGroup.flatMap { latestStoryThumbnailURL($0) } ?? currentUser?.avatar,
-                    storyState: storyState,
-                    moodEmoji: myMoodEmoji,
-                    ring: currentUser?.profileDecor?.avatarRing,
-                    onTap: {
-                        // Une seule règle, testable, pour le routage ET pour
-                        // l'annonce VoiceOver (cf. `StoryTrayActionResolver`).
-                        // Supersession 2026-08-02 : le tap ouvre la LISTE —
-                        // les onglets Publiées / Brouillons vivent là.
-                        switch StoryTrayActionResolver.avatarTap(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) {
-                        case .manageStories: onManageStories?()
-                        case .createStory:   viewModel.showStoryComposer = true
-                        }
-                    },
-                    onMoodTap: { _ in
-                        onAddStatus?()
-                    },
-                    contextMenuItems: {
-                        // Supersession 2026-08-02 : le TAP ouvre la liste de
-                        // gestion (onglets Publiées / Brouillons) — la lecture
-                        // DIRECTE, elle, retrouve sa porte ici.
-                        var items: [AvatarContextMenuItem] = []
-                        if hasMyStory {
-                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewMyStory, icon: "play.circle.fill") {
-                                onViewMyStory()
-                            })
-                        }
-                        // Découplé de `hasMyStory` : un envoi en cours, une
-                        // publication échouée, ou un historique entièrement
-                        // expiré (`hasAnyStory`) n'a produit AUCUNE story
-                        // ACTIVE, et c'est précisément ce travail-là qu'on
-                        // vient gérer.
-                        if !hasMyStory,
-                           hasAnyStory
-                            || !viewModel.activeUploads.isEmpty
-                            || !StoryPublishService.shared.failedItems.isEmpty {
-                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.manageStories, icon: "rectangle.stack.fill") {
-                                onManageStories?()
-                            })
-                        }
-                        items.append(contentsOf: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true })
-                        items.append(AvatarContextMenuItem(label: StoryTrayCopy.changeMood, icon: "face.smiling.inverse") {
+                CardBounceReader { bounce in
+                    MeeshyAvatar(
+                        name: userName,
+                        context: StoryEntryMetrics.avatarContext,
+                        accentColor: accentColor,
+                        avatarURL: myGroup.flatMap { latestStoryThumbnailURL($0) } ?? currentUser?.avatar,
+                        storyState: storyState,
+                        moodEmoji: myMoodEmoji,
+                        ring: currentUser?.profileDecor?.avatarRing,
+                        onTap: {
+                            CardBounceAction.perform({ openMyStories(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) }, through: bounce)
+                        },
+                        onMoodTap: { _ in
                             onAddStatus?()
-                        })
-                        // Parité avec `StoryRingCell` (les AUTRES utilisateurs) :
-                        // accès à sa PROPRE feuille de profil (posts, bio…)
-                        // depuis le même avatar, sans passer par les
-                        // paramètres. Directive user 2026-08-11.
-                        items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewProfile, icon: "person.fill") {
-                            onShowProfile?()
-                        })
-                        return items
-                    }()
-                )
+                        },
+                        contextMenuItems: {
+                            // Supersession 2026-08-02 : le TAP ouvre la liste de
+                            // gestion (onglets Publiées / Brouillons) — la lecture
+                            // DIRECTE, elle, retrouve sa porte ici.
+                            var items: [AvatarContextMenuItem] = []
+                            if hasMyStory {
+                                items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewMyStory, icon: "play.circle.fill") {
+                                    onViewMyStory()
+                                })
+                            }
+                            // Découplé de `hasMyStory` : un envoi en cours, une
+                            // publication échouée, ou un historique entièrement
+                            // expiré (`hasAnyStory`) n'a produit AUCUNE story
+                            // ACTIVE, et c'est précisément ce travail-là qu'on
+                            // vient gérer.
+                            if !hasMyStory,
+                               hasAnyStory
+                                || !viewModel.activeUploads.isEmpty
+                                || !StoryPublishService.shared.failedItems.isEmpty {
+                                items.append(AvatarContextMenuItem(label: StoryTrayCopy.manageStories, icon: "rectangle.stack.fill") {
+                                    onManageStories?()
+                                })
+                            }
+                            items.append(contentsOf: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true })
+                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.changeMood, icon: "face.smiling.inverse") {
+                                onAddStatus?()
+                            })
+                            // Parité avec `StoryRingCell` (les AUTRES utilisateurs) :
+                            // accès à sa PROPRE feuille de profil (posts, bio…)
+                            // depuis le même avatar, sans passer par les
+                            // paramètres. Directive user 2026-08-11.
+                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewProfile, icon: "person.fill") {
+                                onShowProfile?()
+                            })
+                            return items
+                        }()
+                    )
+                }
+                .modifier(ElasticPress())
                 // Le libellé porte sur la cible RÉELLEMENT tapée — l'avatar — et
                 // sur elle seule. `MeeshyAvatar` s'annonce avec le nom de la
                 // personne (« Moi »), ce qui ne dit rien de la destination ;
@@ -445,6 +441,15 @@ private struct MyStoryButton: View {
             Text(String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
                 .foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    /// Une seule règle, testable, pour le routage ET pour l'annonce VoiceOver (cf. `StoryTrayActionResolver`).
+    /// Supersession 2026-08-02 : le toucher ouvre la LISTE — les onglets Publiées / Brouillons vivent là.
+    private func openMyStories(hasMyStory: Bool, hasAnyStory: Bool) {
+        switch StoryTrayActionResolver.avatarTap(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) {
+        case .manageStories: onManageStories?()
+        case .createStory:   viewModel.showStoryComposer = true
         }
     }
 
