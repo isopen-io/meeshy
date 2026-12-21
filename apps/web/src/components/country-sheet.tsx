@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Glyph } from '@/components/glyph';
 import { COUNTRIES, countryName, type Country } from '@/lib/countries';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -15,7 +16,15 @@ import { Sheet, SheetEmpty } from './sheet';
  * `Sheet` — voir son doc-comment : il n'est pas recopié ici, et sa jumelle
  * `LanguageSheet` le partage.
  */
-export function CountrySheet({ onSelect, onClose }: { onSelect: (country: Country) => void; onClose: () => void }) {
+export function CountrySheet({
+  selected,
+  onSelect,
+  onClose,
+}: {
+  readonly selected?: string;
+  readonly onSelect: (country: Country) => void;
+  readonly onClose: () => void;
+}) {
   const [search, setSearch] = useState('');
   const language = currentInterfaceLanguage();
   const locale = typeof document === 'object' ? document.documentElement.lang || 'fr' : 'fr';
@@ -45,6 +54,7 @@ export function CountrySheet({ onSelect, onClose }: { onSelect: (country: Countr
           <button
             type="button"
             onClick={() => onSelect(country)}
+            aria-current={country.id === selected ? 'true' : undefined}
             className="btn-press flex w-full items-center gap-3 px-4 text-start"
             style={{ minHeight: 44 }}
           >
@@ -55,6 +65,7 @@ export function CountrySheet({ onSelect, onClose }: { onSelect: (country: Countr
             <span className="text-title" style={{ color: 'var(--color-ios-ink-2)' }}>
               {country.dialCode}
             </span>
+            {country.id === selected ? <Glyph name="check" size={14} style={{ color: 'var(--color-ios-brand)' }} /> : null}
           </button>
         </li>
       ))}

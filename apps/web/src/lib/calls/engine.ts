@@ -34,6 +34,7 @@ import {
   patchMember,
   withMember,
   withoutMember,
+  withoutPeerReconnecting,
   type ActiveCall,
   type CallEndReason,
   type CallMedia,
@@ -349,7 +350,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     deps.tones.stop();
     if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
-    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false };
+    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false, members: withoutPeerReconnecting(call.members) };
     write(ended);
     const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
@@ -869,6 +870,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         return;
       case SERVER_EVENTS.CALL_QUALITY_ALERT:
       case SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT:
+      case SERVER_EVENTS.CALL_PEER_RECONNECTING:
+      case SERVER_EVENTS.CALL_PEER_RECONNECTED:
         extras.onPeerAlert(event, payload);
         return;
       case SERVER_EVENTS.CALL_RECORDING_STARTED:

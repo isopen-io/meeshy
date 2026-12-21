@@ -1,5 +1,5 @@
-import { Glyph } from './glyph';
 import { BrandMark } from './brand-mark';
+import { AuthBusyRing } from './auth-busy-ring';
 import { useInterfaceLanguage } from './public-header';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -146,6 +146,10 @@ export function AuthSubmitButton({
   label,
   busyLabel,
   background = 'linear-gradient(90deg, var(--ios-error), var(--ios-indigo-400))',
+  form,
+  onInactivePress,
+  describedBy,
+  marker,
 }: {
   disabled: boolean;
   isSubmitting: boolean;
@@ -157,12 +161,28 @@ export function AuthSubmitButton({
    * « Valider ». */
   busyLabel: string;
   background?: string;
+  readonly form?: string;
+  /** Inactif à l'œil, jamais sourd au doigt (#9362) : fourni, le bouton
+   * inactif reste touchable (`aria-disabled`) et dit pourquoi il attend. */
+  readonly onInactivePress?: () => void;
+  readonly describedBy?: string;
+  readonly marker?: Readonly<Record<`data-${string}`, string>>;
 }) {
+  const softDisabled = disabled && !isSubmitting && onInactivePress !== undefined;
   return (
     <button
       type="submit"
-      disabled={disabled || isSubmitting}
+      {...(form === undefined ? {} : { form })}
+      {...marker}
+      disabled={isSubmitting || (disabled && onInactivePress === undefined)}
+      aria-disabled={softDisabled ? 'true' : undefined}
+      aria-describedby={describedBy}
       aria-busy={isSubmitting}
+      onClick={(event) => {
+        if (!softDisabled) return;
+        event.preventDefault();
+        onInactivePress?.();
+      }}
       className="btn-press grid w-full place-items-center rounded-field font-bold text-ios-on-brand transition-opacity"
       style={{
         minHeight: 52,
@@ -172,7 +192,7 @@ export function AuthSubmitButton({
     >
       {isSubmitting ? (
         <span className="flex items-center gap-2">
-          <Glyph name="clock" size={18} className="animate-pulse" />
+          <AuthBusyRing />
           {busyLabel}
         </span>
       ) : (
@@ -184,9 +204,25 @@ export function AuthSubmitButton({
 
 /** Un refus d'accès entre en fondu en glissant depuis le haut, comme `.transition(.opacity.combined(with: .move(edge: .top)))`
  * de `LoginView.swift` et `MagicLinkView.swift` (#18322). */
-export function AuthRefusal({ children, className = 'text-center text-caption' }: { readonly children: ReactNode; readonly className?: string }) {
+export function AuthRefusal({
+  children,
+  className = 'text-center text-caption',
+  id,
+  marker,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly id?: string;
+  readonly marker?: Readonly<Record<`data-${string}`, string>>;
+}) {
   return (
-    <p role="alert" className={className} {...layerMotion(false, { '--layer-shift': '0 -6px', color: 'var(--ios-error)' } as CSSProperties)}>
+    <p
+      role="alert"
+      {...(id === undefined ? {} : { id })}
+      {...marker}
+      className={className}
+      {...layerMotion(false, { '--layer-shift': '0 -6px', color: 'var(--ios-error)' } as CSSProperties)}
+    >
       {children}
     </p>
   );

@@ -14,14 +14,19 @@ import {
   resolveResetTokenState,
   type ResetPasswordOutcome,
 } from '@/lib/view/auth-feedback';
+import { prefersReducedMotion } from '@/lib/view/effects-runner';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
+import '@/styles/kit-motion.css';
 import { Link } from '@/routes/route-table';
 
-import { AuthBrandFooter, AuthSubmitButton } from './auth-chrome';
+import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from './auth-chrome';
 import { AuthColumn } from './auth-column';
 import { AuthHeader } from './auth-header';
 import { Field } from './field';
 import { Glyph } from './glyph';
 import { PasswordInput } from './password-input';
+import { PasswordStrength } from './password-strength';
+import { RungReveal } from './rung-reveal';
 
 /**
  * LE FLUX DE RÉINITIALISATION DU MOT DE PASSE (T-reset, #5672) — extrait en
@@ -110,6 +115,14 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
+  const secondFactorInput = useRef<HTMLInputElement>(null);
+  const shownBefore = useRef({ form: false, secondFactor: false });
+  useEffect(() => {
+    const before = shownBefore.current;
+    shownBefore.current = { form: state === 'form', secondFactor: needsSecondFactor };
+    if (before.form && !before.secondFactor && needsSecondFactor) secondFactorInput.current?.focus();
+  }, [needsSecondFactor, state]);
+
   const passwordOk = isPasswordValid(password);
   const mismatch = confirm.length > 0 && confirm !== password;
   const codeOk = !needsSecondFactor || secondFactorCode.length === SECOND_FACTOR_LENGTH;
@@ -146,11 +159,11 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
 
   return (
     <AuthColumn>
-      <AuthHeader back="login" title={translateRecovery(language, 'recovery.reset.newPassword')} />
+      <AuthHeader {...(state === 'done' ? {} : { back: 'login' as const })} title={translateRecovery(language, 'recovery.reset.newPassword')} />
 
       {state === 'checking' ? (
-        <div className="grid flex-1 place-items-center gap-4 px-8 text-center">
-          <span aria-hidden="true" style={{ color: RESET_TINT }}>
+        <div className="grid flex-1 place-items-center gap-4 px-8 text-center" data-reset-checking {...layerMotion(false, INFORM_FADE)}>
+          <span aria-hidden="true" className="auth-wait-pulse" style={{ color: RESET_TINT }}>
             <Glyph name="key" size={48} />
           </span>
           <p aria-busy="true" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -160,7 +173,7 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
       ) : null}
 
       {state === 'invalid' || state === 'exhausted' ? (
-        <div className="grid flex-1 content-center gap-6 px-8 text-center">
+        <div className="grid flex-1 content-center gap-6 px-8 text-center" data-reset-refused {...layerMotion(false, INFORM_FADE)}>
           <Glyph name="warningCircle" size={48} className="mx-auto" style={{ color: 'var(--ios-error)' }} />
           <h2 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
             {translateRecovery(language, state === 'exhausted' ? 'recovery.reset.exhausted.title' : 'recovery.reset.invalid.title')}
@@ -171,7 +184,7 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
           <Link
             to="forgotPassword"
             replace
-            className="grid place-items-center rounded-field font-bold text-ios-on-brand"
+            className="btn-press grid place-items-center rounded-field font-bold text-ios-on-brand"
             style={{ minHeight: 52, background: RESET_TINT }}
           >
             {translateRecovery(language, 'recovery.reset.invalid.action')}
@@ -180,14 +193,12 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
       ) : null}
 
       {state === 'offline-check' ? (
-        <div className="grid flex-1 content-center gap-4 px-8 text-center">
-          <p role="alert" style={{ color: 'var(--ios-error)' }}>
-            {translate(language, 'verifyEmail.error.offline')}
-          </p>
+        <div className="grid flex-1 content-center gap-4 px-8 text-center" data-reset-offline {...layerMotion(false, INFORM_FADE)}>
+          <AuthRefusal className="text-center">{translate(language, 'verifyEmail.error.offline')}</AuthRefusal>
           <button
             type="button"
             onClick={retryCheck}
-            className="mx-auto grid place-items-center rounded-field px-6 font-semibold text-ios-on-brand"
+            className="btn-press mx-auto grid place-items-center rounded-field px-6 font-semibold text-ios-on-brand"
             style={{ minHeight: 44, background: RESET_TINT }}
           >
             {translate(language, 'common.retry')}
@@ -196,18 +207,17 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
       ) : null}
 
       {state === 'done' ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status">
-          <span aria-hidden="true" style={{ color: 'var(--ios-success)' }}>
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status" {...layerMotion(false, INFORM_FADE)}>
+          <span aria-hidden="true" className={prefersReducedMotion() ? undefined : 'kit-toggle-pop'} style={{ color: 'var(--ios-success)' }}>
             <Glyph name="checks" size={48} />
           </span>
           <h2 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
             {translateRecovery(language, 'recovery.reset.done.title')}
           </h2>
-          <p style={{ color: 'var(--color-ios-ink-2)' }}>{translateRecovery(language, 'recovery.reset.done.text')}</p>
           <Link
             to="login"
             replace
-            className="grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
+            className="btn-press grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
             style={{ minHeight: 52, background: RESET_TINT }}
           >
             {translate(language, 'login.submit')}
@@ -241,6 +251,8 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
             )}
           </Field>
 
+          <PasswordStrength language={language} password={password} />
+
           <Field
             id="reset-password-confirm"
             label={translateRecovery(language, 'recovery.reset.confirm')}
@@ -262,10 +274,11 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
             )}
           </Field>
 
-          {needsSecondFactor ? (
+          <RungReveal shown={needsSecondFactor}>
             <Field id="reset-2fa-code" label={translateRecovery(language, 'recovery.reset.code')} icon="key" tint={RESET_TINT} focused={focused === 'code'}>
               {({ id, describedBy }) => (
                 <input
+                  ref={secondFactorInput}
                   id={id}
                   aria-describedby={[describedBy, 'reset-2fa-code-lead'].filter(Boolean).join(' ')}
                   type="text"
@@ -281,18 +294,12 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
                 />
               )}
             </Field>
-          ) : null}
-          {needsSecondFactor ? (
             <p id="reset-2fa-code-lead" className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
               {translateRecovery(language, 'recovery.reset.code.lead')}
             </p>
-          ) : null}
+          </RungReveal>
 
-          {banner !== null ? (
-            <p role="alert" className="text-center text-caption" style={{ color: 'var(--ios-error)' }}>
-              {banner}
-            </p>
-          ) : null}
+          {banner !== null ? <AuthRefusal>{banner}</AuthRefusal> : null}
 
           <AuthSubmitButton
             disabled={!canSubmit}

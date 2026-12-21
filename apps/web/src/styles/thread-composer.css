@@ -85,6 +85,29 @@
   }
 }
 
+/*
+ * PETITE AU REPOS, UN COMPOSANT AU FOCUS (#25394, iOS #25386) : la mise en page bascule UNE fois, et la capsule s'ouvre
+ * en découpe depuis sa largeur de repos — jamais une largeur animée (#11314). Sous mouvement réduit, elle bascule.
+ */
+[data-composer-line][data-at-rest='false'] .composer-capsule {
+  animation: composer-capsule-open var(--motion-morph-duration) var(--motion-morph);
+}
+
+@keyframes composer-capsule-open {
+  from {
+    clip-path: inset(0 25% round 22px);
+  }
+  to {
+    clip-path: inset(0 0 round 22px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-composer-line][data-at-rest='false'] .composer-capsule {
+    animation: none;
+  }
+}
+
 .composer-capsule:has(textarea:focus-visible) {
   outline: var(--stroke-focus) solid var(--accent, var(--color-focus));
   outline-offset: var(--stroke-strong);
