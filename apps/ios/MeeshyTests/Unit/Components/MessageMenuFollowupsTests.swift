@@ -568,4 +568,22 @@ final class MessageMenuRecetteTests: XCTestCase {
         let sheet = try source("Features/Share/ShareSheetView.swift")
         XCTAssertTrue(sheet.contains("if actions.sendsInMeeshy"), "sans envoi Meeshy, ni destinataires ni barre d'envoi")
     }
+
+    func test_focalAuthorBlockMenu_forward_saysTheMessageSendVerb() {
+        XCTAssertEqual(FocalAuthorBlock.menuTitle(.forward), MessageActionVerb.forward.label,
+                       "l'appui long de la ligne de l'auteur dit « Envoyer », le mot du menu du message")
+    }
+
+    func test_myStoryMenu_forward_saysSendWithThePaperPlane() throws {
+        let menu = try source("Features/Stories/Views/MyStoryActionMenu.swift")
+        XCTAssertFalse(menu.contains("\"story.mine.forward\""), "ma story ne dit plus « Transférer »")
+        XCTAssertTrue(menu.contains("String(localized: \"story.viewer.action.send\", defaultValue: \"Envoyer\", bundle: .main), systemImage: \"paperplane\""),
+                      "« Envoyer » de ma story : le mot et l'avion en papier du lecteur de stories")
+    }
+
+    func test_composerOverflowShare_isAnOutsideShare_neverForward() {
+        XCTAssertEqual(ComposerOverflowCopy.label(.share),
+                       String(localized: "composer.rail.title.share", defaultValue: "Partager", bundle: .main),
+                       "l'export du composer sort de Meeshy : « Partager », jamais « Transférer »")
+    }
 }
