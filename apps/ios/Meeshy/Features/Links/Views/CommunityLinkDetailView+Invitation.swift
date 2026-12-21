@@ -49,6 +49,7 @@ extension CommunityLinkDetailView {
             label: CommunityLinkDetailCopy.inviteRailLabel,
             caption: { candidates[$0].shortName },
             tint: Self.accent,
+            clipsCells: false,
             cell: { index, size in
                 LivePresence { MeeshyAvatar(name: candidates[index].name, context: .custom(size),
                              avatarURL: candidates[index].avatar,

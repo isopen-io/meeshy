@@ -352,10 +352,8 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
             accentColor: color,
             avatarURL: community.avatar
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus)
-                .stroke(theme.backgroundPrimary, lineWidth: 3)
-        )
+        .avatarCutout(theme.backgroundPrimary, width: 1.5,
+                      shape: RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus))
     }
 
     // MARK: - Stats

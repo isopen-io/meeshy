@@ -60,6 +60,7 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
+import me.meeshy.ui.component.avatar.avatarCutout
 
 /**
  * La page plein écran d'une humeur reçue (iOS `MoodSpotlightView`, #10814), ouverte par la
@@ -193,8 +194,8 @@ private fun MoodCard(entry: StatusEntry, avatarUrl: String?) {
                 size = 112.dp,
                 containerColor = accent,
                 imageUrl = avatarUrl,
-                modifier = Modifier.shadow(24.dp, CircleShape, ambientColor = accent, spotColor = accent)
-                    .border(3.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                modifier = Modifier.shadow(24.dp, CircleShape, clip = false, ambientColor = accent, spotColor = accent)
+                    .avatarCutout(1.5.dp, Color.White.copy(alpha = 0.9f)),
             )
             Text(
                 entry.moodEmoji,

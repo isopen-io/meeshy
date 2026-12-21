@@ -8,7 +8,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +75,7 @@ import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.component.avatar.avatarCutout
 
 /**
  * Ce que la barre dit du vocal qui joue : la personne qui l'a envoye, la conversation, et la couleur de son
@@ -311,7 +311,7 @@ private fun MiniAudioPlayerBarBody(
             containerColor = model.avatarColor,
             presence = null,
             imageUrl = model.senderAvatarUrl,
-            modifier = Modifier.border(1.dp, MeeshyPalette.White.copy(alpha = AVATAR_RIM_ALPHA), CircleShape),
+            modifier = Modifier.avatarCutout(1.dp, MeeshyPalette.White.copy(alpha = AVATAR_RIM_ALPHA)),
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
