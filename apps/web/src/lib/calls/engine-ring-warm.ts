@@ -85,7 +85,8 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
     if (ack === null || !ack.ok || token !== deps.generation() || warmCallId !== callId) return;
     joined = true;
     const servers = decodeIceServers(ack.data.iceServers);
-    if (servers === null) return;
+    /* Une liste vide n'est pas une configuration : elle garderait le lien retenu sans relais ni STUN (#24464). */
+    if (servers === null || servers.length === 0) return;
     deps.session().iceServers = servers;
     for (const link of deps.session().links.values()) link.setIceServers(servers);
   };
