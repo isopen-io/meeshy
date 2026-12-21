@@ -4,11 +4,20 @@ import os
 import UniformTypeIdentifiers
 
 /// Sert à AVFoundation les octets d'un média tenu en mémoire — souvent PROJETÉ depuis son fichier — PAR TRANCHES
-/// (#25159). Une demande « jusqu'à la fin » ne recopie jamais le média entier : chaque tranche part à son tour sur
-/// la file du chargeur, et AVFoundation annule la demande dès qu'il en a assez (l'affiche d'une vidéo n'en lit
-/// que l'en-tête et la première image). La file est la sienne : rien ne passe par le fil principal.
+/// (#25159). Une demande « jusqu'à la fin » ne recopie jamais le média entier : elle est servie par FENÊTRE, tranche
+/// après tranche sur la file du chargeur, puis close ; AVFoundation redemande la suite s'il en a besoin, ou annule
+/// plus tôt (l'affiche d'une vidéo n'en lit que l'en-tête, l'index et la première image). Sans la fenêtre, iOS 26.1
+/// laissait courir la première demande pendant qu'il allait lire l'index en fin de fichier, et la vidéo entière
+/// partait. La file est la sienne : rien ne passe par le fil principal.
 nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
     static let chunk = 1_048_576
+    /// Ce qu'une demande « jusqu'à la fin » reçoit avant d'être close.
+    static let window = 4 * chunk
+
+    /// Où s'arrête ce qu'on sert d'une demande : la plage demandée, ou la fenêtre pour une demande « jusqu'à la fin ».
+    static func servedEnd(start: Int, requestedLength: Int, toEnd: Bool, count: Int) -> Int {
+        toEnd ? min(count, start + window) : min(count, start + max(0, requestedLength))
+    }
 
     let queue: DispatchQueue
     private let data: Data
@@ -45,7 +54,8 @@ nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoa
             return true
         }
         let start = Int(wanted.requestedOffset)
-        let end = wanted.requestsAllDataToEndOfResource ? data.count : min(data.count, start + max(0, wanted.requestedLength))
+        let end = Self.servedEnd(start: start, requestedLength: wanted.requestedLength,
+                                 toEnd: wanted.requestsAllDataToEndOfResource, count: data.count)
         let id = state.withLockUnchecked { $0.admit(loadingRequest) }
         pump(id, end: end)
         return true

@@ -42,6 +42,22 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertLessThan(result.servedBytes, data.count / 2, "servi \(result.servedBytes) sur \(data.count) octets")
     }
 
+    /// Une demande « jusqu'à la fin » est servie par FENÊTRE, puis close : AVFoundation redemande la suite s'il en
+    /// a besoin. Sur iOS 26.1, il n'annulait pas la première demande avant d'aller lire l'index en fin de fichier,
+    /// et le chargeur poussait la vidéo entière (24,9 Mo servis sur 24,9 Mo). Une plage explicite reste servie
+    /// telle quelle.
+    func test_servedEnd_ofAnOpenEndedRequest_stopsAtTheWindow() {
+        let count = 40 * KernelMemoryResourceLoader.chunk
+        let window = KernelMemoryResourceLoader.window
+        XCTAssertEqual(KernelMemoryResourceLoader.servedEnd(start: 0, requestedLength: count, toEnd: true, count: count),
+                       window)
+        XCTAssertEqual(KernelMemoryResourceLoader.servedEnd(start: count - 10, requestedLength: 2, toEnd: true, count: count),
+                       count, "une fenêtre ne dépasse jamais la fin du média")
+        XCTAssertEqual(KernelMemoryResourceLoader.servedEnd(start: 100, requestedLength: 3 * window, toEnd: false, count: count),
+                       100 + 3 * window, "une plage explicite est servie entière")
+        XCTAssertLessThan(window, count / 2)
+    }
+
     /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).
     static func tinyMovie() async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")

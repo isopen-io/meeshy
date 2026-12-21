@@ -133,7 +133,11 @@ final class GameArchiveTests: XCTestCase {
 
     func test_season_focusedOnTheUpcomingSeason_isPaintedFromTheBlock_beforeAnyRead() {
         let game = GameWave2Fixture.game(season: nil, seasonUpcoming: GameWave2Fixture.upcoming)
-        XCTAssertEqual(GameSeasonShown.of(focus: 1, game: game, load: GameLoad(isLoading: true)), .upcoming(GameWave2Fixture.upcoming))
+        // L'instant est ÉPINGLÉ avant le début de la saison à venir (le 2026-12-21) : lu sur l'horloge du poste, ce
+        // témoin basculait à `.opened` le jour même de l'ouverture.
+        let before = LeagueMoment(dayKey: "2026-12-01", minuteOfDay: 600)
+        XCTAssertEqual(GameSeasonShown.of(focus: 1, game: game, load: GameLoad(isLoading: true), moment: before),
+                       .upcoming(GameWave2Fixture.upcoming))
         XCTAssertFalse(GameSeasonShown.needsArchive(focus: 1, game: game))
     }
 

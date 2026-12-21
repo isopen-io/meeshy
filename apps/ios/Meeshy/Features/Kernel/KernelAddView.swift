@@ -63,22 +63,12 @@ nonisolated enum KernelThumbnail {
 
     private static func thumbnail(of source: CGImageSource) -> CGImage? {
         let wanted = min(side, longSide(of: source) ?? side)
-        if let embedded = CGImageSourceCreateThumbnailAtIndex(source, 0, options(fromImage: false)),
+        if let embedded = ImageDownsampler.thumbnail(source: source, maxPixelSize: CGFloat(side), decodeImmediately: true,
+                                                     allowsEmbeddedThumbnail: true),
            max(embedded.width, embedded.height) >= wanted {
             return embedded
         }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options(fromImage: true))
-    }
-
-    private static func options(fromImage: Bool) -> CFDictionary {
-        let origin = fromImage ? kCGImageSourceCreateThumbnailFromImageAlways : kCGImageSourceCreateThumbnailFromImageIfAbsent
-        let options: [CFString: Any] = [
-            origin: true,
-            kCGImageSourceThumbnailMaxPixelSize: side,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        return options as CFDictionary
+        return ImageDownsampler.thumbnail(source: source, maxPixelSize: CGFloat(side), decodeImmediately: true)
     }
 
     private static func longSide(of source: CGImageSource) -> Int? {
