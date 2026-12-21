@@ -203,6 +203,16 @@ describe('réclamer et prendre le Sceau répondent au geste (#25400)', () => {
     expect([...host.querySelectorAll('[data-game-pop]')].map((node) => node.closest('[data-game-season-step]')?.getAttribute('data-game-season-step') ?? node.getAttribute('data-game-season-step'))).toEqual(['4']);
   });
 
+  test('l’étape réclamée au clavier garde le focus : le rebond ne remonte pas le bouton', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    const step = host.querySelector<HTMLButtonElement>('[data-game-season-step="4"]');
+    step?.focus();
+    const before = season();
+    await rerender(host, <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />);
+    const after = host.querySelector('[data-game-season-step="4"]');
+    expect({ same: after === step, focused: document.activeElement === after, popped: after?.hasAttribute('data-game-pop') }).toEqual({ same: true, focused: true, popped: true });
+  });
+
   test('le Sceau pris : sa rangée rebondit', async () => {
     const host = await mount(<GameSeason {...props()} />);
     await rerender(host, <GameSeason {...props({ season: season({ sealOwned: true }) })} />);

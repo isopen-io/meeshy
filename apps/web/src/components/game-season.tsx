@@ -73,7 +73,6 @@ function Step({ season, step, online, busy, onClaim }: { readonly season: GameSe
   return (
     <li className="contents">
       <button
-        key={pop}
         type="button"
         {...gamePopAttributes(pop)}
         data-game-season-step={step}
