@@ -34,7 +34,7 @@ public actor VideoDisplayAspectCache {
     /// lit son ratio mesuré à sa construction, et se pose dans sa forme finale
     /// dès la première image au lieu de rendre un ratio provisoire puis de
     /// changer de hauteur une fois l'`await` revenu.
-    private static let memo = OSAllocatedUnfairLock(
+    private nonisolated static let memo = OSAllocatedUnfairLock(
         initialState: BoundedFIFOMap<String, CGFloat>(capacity: VideoDisplayAspectCache.capacity))
 
     public nonisolated static func memorized(for url: String) -> CGFloat? {

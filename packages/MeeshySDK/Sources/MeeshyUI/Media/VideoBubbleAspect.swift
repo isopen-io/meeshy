@@ -9,7 +9,7 @@ import CoreGraphics
 /// de la vignette) ne les remplacent que si elles les CONTREDISENT : une vidéo
 /// portrait enregistrée en paysage + rotation par un ancien client. Un écart
 /// d'arrondi (pixels impairs, recadrage d'encodeur) ne redessine rien.
-public enum VideoBubbleAspect {
+public nonisolated enum VideoBubbleAspect {
 
     /// En deçà, une mesure CONFIRME les dimensions connues.
     public static let tolerance: CGFloat = 0.03
