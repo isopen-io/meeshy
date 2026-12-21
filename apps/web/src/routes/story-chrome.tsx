@@ -276,7 +276,7 @@ export function StoryTopBar({
                 onSelect: onToggleFullscreen,
               },
               { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: ownStory ? undefined : onSave },
-              { key: 'share', label: translate(language, 'story.action.share'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
+              { key: 'share', label: translate(language, 'story.action.forward'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
               { key: 'imager', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
               {
                 key: 'comments',
