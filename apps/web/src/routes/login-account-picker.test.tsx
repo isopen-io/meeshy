@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -88,10 +89,11 @@ describe('/login avec des comptes sur l’appareil — la liste remplace le form
     expect(el.querySelector('[data-device-account="bob"]')).not.toBeNull();
   });
 
-  test('choisir un compte déconnecté ouvre le formulaire, identifiant prérempli', () => {
+  test('choisir un compte déconnecté montre ce compte et attend son mot de passe', () => {
     const el = mount({ accounts: makeAccounts([bob]) });
     click(el.querySelector('[data-device-account="bob"]'));
-    expect(el.querySelector<HTMLInputElement>('#login-username')?.value).toBe('bob');
+    expect(el.querySelector('[data-login-selected-account]')?.textContent).toContain('@bob');
+    expect(el.querySelector<HTMLInputElement>('[data-login-selected-account] input[autocomplete="username"]')?.value).toBe('bob');
   });
 
   test('une adresse transmise ouvre directement le formulaire', () => {
@@ -99,7 +101,7 @@ describe('/login avec des comptes sur l’appareil — la liste remplace le form
     expect(el.querySelector<HTMLInputElement>('#login-username')?.value).toBe('bob@meeshy.example');
   });
 
-  test('retirer un compte passe par le ⋯ de sa ligne, jamais par une croix au repos', () => {
+  test('retirer un compte passe par le ⋯ de sa ligne, jamais par une croix au repos', async () => {
     const accounts = makeAccounts([bob]);
     const el = mount({ accounts });
     expect(el.querySelector('[data-device-account-forget="bob"]')).toBeNull();
@@ -114,6 +116,7 @@ describe('/login avec des comptes sur l’appareil — la liste remplace le form
     expect(item?.textContent).toBe('Retirer Bob de cet appareil');
     expect(item?.className).toContain('btn-press-fade');
     click(item);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 20)));
     expect(accounts.vault.list()).toEqual([]);
     expect(el.querySelector('#login-username')).not.toBeNull();
   });

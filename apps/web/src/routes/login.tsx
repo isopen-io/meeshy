@@ -20,6 +20,8 @@ import { resolveMagicLinkRequest } from '@/lib/view/magic-link';
 import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { useShortViewport } from '@/lib/view/short-viewport';
 import { Glyph } from '@/components/glyph';
+import { Avatar } from '@/components/avatar';
+import { initialsOf } from '@/lib/view/conversation';
 import { Link, href, navigate } from '@/routes/route-table';
 import { PasswordInput } from '@/components/password-input';
 import { DeviceAccountList } from '@/components/device-account-list';
@@ -201,6 +203,7 @@ export function LoginForm({
   const [deviceAccounts, setDeviceAccounts] = useState<readonly DeviceAccount[]>(() => accounts.vault.list());
   const [showsForm, setShowsForm] = useState(() => email !== null || accounts.vault.list().length === 0);
   const [formReturned, setFormReturned] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<DeviceAccount | null>(null);
   /** « RESTER CONNECTÉ » (#24012, D-253) : cochée par défaut, au premier
    * compte du navigateur comme à un compte supplémentaire ; elle voyage en
    * `rememberDevice` avec le mot de passe comme avec la demande de code. */
@@ -241,16 +244,20 @@ export function LoginForm({
     setPasswordError(null);
     setPasswordRefused(false);
     openForm(true);
+    setSelectedAccount(account);
   }
 
   function openForm(open: boolean) {
     setShowsForm(open);
     setFormReturned(true);
+    setSelectedAccount(null);
   }
 
   function forgetAccount(account: DeviceAccount) {
     accounts.vault.forget(account.user.id);
-    setDeviceAccounts(accounts.vault.list());
+    const remaining = accounts.vault.list();
+    setDeviceAccounts(remaining);
+    if (remaining.length === 0) setFormReturned(true);
   }
 
   function typePassword(value: string) {
@@ -341,6 +348,7 @@ export function LoginForm({
     sessionStore.getState().clearSession();
     setTwoFactorCode('');
     setErrorMessage(null);
+    setFormReturned(true);
   }
 
   if (ageBlocked) {
@@ -376,13 +384,18 @@ export function LoginForm({
         )}
 
         {!online ? (
-          <p className="w-full rounded-field px-4 py-2 text-center text-caption" style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' }}>
+          <p
+            role="status"
+            data-login-offline
+            className="w-full rounded-field px-4 py-2 text-center text-caption"
+            {...layerMotion(false, { '--layer-shift': '0 -6px', backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' } as CSSProperties)}
+          >
             {translate(language, 'login.offline')}
           </p>
         ) : null}
 
         {requires2FA ? (
-          <form onSubmit={handleTwoFactorSubmit} className="grid w-full gap-4" noValidate>
+          <form onSubmit={handleTwoFactorSubmit} className="grid w-full gap-4" noValidate {...layerMotion(false, INFORM_FADE)}>
             <div className="grid gap-1 text-center">
               <h2 className="text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
                 {translate(language, 'login.twoFactor.title')}
@@ -471,7 +484,9 @@ export function LoginForm({
             noValidate
             {...(formReturned ? layerMotion(false, { ...INFORM_FADE, gap: FORM_GAP } as CSSProperties) : { style: { gap: FORM_GAP } })}
           >
-            {deviceAccounts.length > 0 ? (
+            {selectedAccount !== null ? (
+              <SelectedAccountRow language={language} account={selectedAccount} onBack={() => openForm(false)} />
+            ) : deviceAccounts.length > 0 ? (
               <button
                 type="button"
                 onClick={() => openForm(false)}
@@ -482,30 +497,32 @@ export function LoginForm({
                 {translate(language, 'login.savedAccounts')}
               </button>
             ) : null}
-            <Field
-              id="login-username"
-              label={translate(language, 'login.username.label')}
-              icon="user"
-              tint={FOCUS_TINT}
-              focused={focused === 'username'}
-            >
-              {({ id }) => (
-                <input
-                  id={id}
-                  type="text"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  value={username}
-                  onInput={(e) => setUsername(e.currentTarget.value)}
-                  onFocus={() => setFocused('username')}
-                  onBlur={() => setFocused(null)}
-                  className="w-full bg-transparent py-3 text-input outline-none"
-                  style={{ color: 'var(--color-ios-ink)' }}
-                />
-              )}
-            </Field>
+            {selectedAccount !== null ? null : (
+              <Field
+                id="login-username"
+                label={translate(language, 'login.username.label')}
+                icon="user"
+                tint={FOCUS_TINT}
+                focused={focused === 'username'}
+              >
+                {({ id }) => (
+                  <input
+                    id={id}
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={username}
+                    onInput={(e) => setUsername(e.currentTarget.value)}
+                    onFocus={() => setFocused('username')}
+                    onBlur={() => setFocused(null)}
+                    className="w-full bg-transparent py-3 text-input outline-none"
+                    style={{ color: 'var(--color-ios-ink)' }}
+                  />
+                )}
+              </Field>
+            )}
 
             <Field
               id="login-password"
@@ -523,6 +540,7 @@ export function LoginForm({
                   onValue={typePassword}
                   describedBy={describedBy}
                   invalid={passwordError !== null}
+                  autoFocus={selectedAccount !== null}
                   onFocus={() => setFocused('password')}
                   onBlur={() => setFocused(null)}
                 />
@@ -557,19 +575,21 @@ export function LoginForm({
           </form>
         )}
 
-        <Link
-          to="signup"
-          search={nextSearch}
-          data-login-signup
-          className="btn-press flex w-full items-center justify-center text-title font-semibold"
-          style={{ minHeight: 44 }}
-        >
-          <span style={{ background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
-            {translate(language, 'login.createAccount')}
-          </span>
-        </Link>
+        {codeSent !== null ? null : (
+          <Link
+            to="signup"
+            search={nextSearch}
+            data-login-signup
+            className="btn-press flex w-full items-center justify-center text-title font-semibold"
+            style={{ minHeight: 44 }}
+          >
+            <span style={{ background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+              {translate(language, 'login.createAccount')}
+            </span>
+          </Link>
+        )}
 
-        {serverLabel === null ? null : (
+        {serverLabel === null || codeSent !== null ? null : (
           <p data-login-server className="font-mono text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
             {translate(language, 'login.server_origin', { origin: serverLabel })}
           </p>
@@ -579,5 +599,32 @@ export function LoginForm({
       </div>
       <AuthSiteFooter />
     </AuthColumn>
+  );
+}
+
+function SelectedAccountRow({ language, account, onBack }: { readonly language: InterfaceLanguage; readonly account: DeviceAccount; readonly onBack: () => void }) {
+  const name = account.user.displayName?.trim() || account.user.username;
+  return (
+    <div data-login-selected-account className="flex items-center gap-3">
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label={translate(language, 'login.savedAccounts')}
+        className="btn-press grid shrink-0 place-items-center rounded-full focus-visible:outline-2"
+        style={{ width: 44, height: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Glyph name="caretLeft" size={18} className="rtl:-scale-x-100" />
+      </button>
+      <Avatar initials={initialsOf(name)} color="var(--color-ios-brand)" size={44} {...(account.user.avatar ? { src: account.user.avatar } : {})} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+          {name}
+        </span>
+        <span className="truncate text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+          {`@${account.user.username}`}
+        </span>
+      </span>
+      <input type="text" autoComplete="username" hidden readOnly value={account.user.username} />
+    </div>
   );
 }
