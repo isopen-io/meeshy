@@ -186,7 +186,7 @@ export function AdminConfirmSheet({
           <AdminButton size="lg" disabled={busy} data={{ 'data-admin-action': 'cancel' }} onClick={onCancel}>
             {translateAdmin(language, 'admin.kit.cancel')}
           </AdminButton>
-          <AdminButton size="lg" tone={tone} busy={busy} disabled={tooShort} data={{ 'data-admin-action': 'confirm' }} onClick={() => onConfirm(sent)}>
+          <AdminButton size="lg" tone={tone} filled={tone === 'danger'} busy={busy} disabled={tooShort} data={{ 'data-admin-action': 'confirm' }} onClick={() => onConfirm(sent)}>
             {busy ? translateAdmin(language, 'admin.kit.confirm.busy') : confirmLabel}
           </AdminButton>
         </div>

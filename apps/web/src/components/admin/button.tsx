@@ -20,6 +20,8 @@ const SIZE: Readonly<Record<AdminButtonSize, { readonly height: number; readonly
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
+const DANGER_FILLED = { className: 'text-ios-on-brand', style: { backgroundColor: 'var(--color-danger)', border: '1px solid transparent' } } as const;
+
 const WRAP = { whiteSpace: 'normal', maxWidth: '100%', flexWrap: 'wrap', paddingInline: 'clamp(0.75rem, 3vw, 1rem)' } as const;
 
 const TONE_STYLE: Readonly<Record<AdminButtonTone, { readonly className: string; readonly style: Readonly<Record<string, string>> }>> = {
@@ -49,6 +51,7 @@ export function AdminButton({
   disabled = false,
   busy = false,
   wrap = false,
+  filled = false,
   label,
   popup,
   onClick,
@@ -65,6 +68,8 @@ export function AdminButton({
    * seule sur sa ligne à 195 px (zoom de 200 % sur un téléphone, #22164).
    */
   readonly wrap?: boolean;
+  /** Le danger en aplat : la confirmation d'un geste irréversible, qui ne doit pas se lire comme « Annuler ». */
+  readonly filled?: boolean;
   /** Le nom accessible quand le texte visible ne le dit pas assez. */
   readonly label?: string;
   readonly popup?: 'dialog';
@@ -72,7 +77,7 @@ export function AdminButton({
   readonly data?: Readonly<Record<`data-${string}`, string>>;
   readonly children: ReactNode;
 }) {
-  const palette = TONE_STYLE[tone];
+  const palette = filled && tone === 'danger' ? DANGER_FILLED : TONE_STYLE[tone];
   const inactive = disabled || busy;
   return (
     <button

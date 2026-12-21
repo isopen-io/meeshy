@@ -62,6 +62,12 @@ describe('AdminButton — le bouton commun de l’administration', () => {
     for (const button of [secondary, danger]) expect(button?.style.minHeight).toBe('44px');
   });
 
+  test('le danger PLEIN (`filled`) : un aplat du danger, texte clair — la confirmation d’un geste irréversible (#25402)', async () => {
+    const host = await mount(<AdminButton tone="danger" filled>Supprimer</AdminButton>);
+    expect(buttonOf(host).style.backgroundColor).toBe('var(--color-danger)');
+    expect(buttonOf(host).className).toContain('text-ios-on-brand');
+  });
+
   test('désactivé ou occupé : le bouton ne part pas, et l’occupation se dit', async () => {
     let clicks = 0;
     const host = await mount(

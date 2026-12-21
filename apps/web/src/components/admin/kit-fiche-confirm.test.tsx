@@ -268,10 +268,10 @@ describe('AdminConfirmSheet — tout geste sensible passe par ici', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Le lien est déjà fermé.');
   });
 
-  test('le ton danger écrit le rouge sur la carte (lisible dans les deux schémas), le ton primary pose l’aplat de la marque', async () => {
+  test('le ton danger pose l’aplat du danger (le dessin d’avant #25402, au contraste éprouvé), le ton primary l’aplat de la marque', async () => {
     const danger = await ouvrir();
-    expect(confirmer(danger.host)?.style.color).toBe('var(--color-danger)');
-    expect(confirmer(danger.host)?.className).not.toContain('text-ios-on-brand');
+    expect(confirmer(danger.host)?.style.backgroundColor).toBe('var(--color-danger)');
+    expect(confirmer(danger.host)?.className).toContain('text-ios-on-brand');
     expect(confirmer(danger.host)?.className.split(' ')).toContain('btn-press');
     expect(annuler(danger.host)?.className.split(' ')).toContain('btn-press');
     mounter.unmountAll();
@@ -304,6 +304,15 @@ describe('AdminConfirmSheet — le rang souverain n’écrit pas de motif (spec 
     });
     return { host, confirmations };
   }
+
+  test('le geste irréversible se distingue d’« Annuler » : un aplat du danger, texte clair (#25402)', async () => {
+    const { host } = await ouvrirEnTantQue(BIGBOSS, true);
+    const bouton = host.querySelector<HTMLButtonElement>('[data-admin-action="confirm"]');
+    const annuler = host.querySelector<HTMLButtonElement>('[data-admin-action="cancel"]');
+    expect(bouton?.style.backgroundColor).toBe('var(--color-danger)');
+    expect(bouton?.className).toContain('text-ios-on-brand');
+    expect(annuler?.style.backgroundColor).not.toBe('var(--color-danger)');
+  });
 
   test('souverain : aucun champ, confirmation directe, le geste part SANS motif (null)', async () => {
     const { host, confirmations } = await ouvrirEnTantQue(BIGBOSS, true);
