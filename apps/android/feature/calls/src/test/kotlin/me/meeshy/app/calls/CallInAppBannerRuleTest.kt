@@ -3,6 +3,8 @@ package me.meeshy.app.calls
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.call.IncomingCallAnswer
 import me.meeshy.sdk.model.call.IncomingPreAnswer
+import me.meeshy.sdk.model.call.VideoFilterPreset
+import me.meeshy.sdk.model.call.effects.CallEffectsModeRule
 import org.junit.Test
 
 class CallInAppBannerRuleTest {
@@ -43,14 +45,38 @@ class CallInAppBannerRuleTest {
         ).inOrder()
     }
 
-    @Test fun `the banner draws every incoming control but the filter, in the same order`() {
+    @Test fun `the banner draws the filter at its place, for a video call`() {
         assertThat(CallInAppBannerRule.shown(isVideo = true, canReply = true)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Camera,
+            CallBannerControl.Microphone, CallBannerControl.Camera, CallBannerControl.Filter,
             CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
+    }
+
+    @Test fun `the banner draws the filter at its place, for an audio call too`() {
         assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = true)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
+            CallBannerControl.Microphone, CallBannerControl.Filter,
+            CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
+    }
+
+    @Test fun `the filter tray of a video call lists the voice isolation then every look`() {
+        assertThat(CallInAppBannerRule.filterTray(isVideo = true)).isEqualTo(
+            listOf(CallBannerFilterEntry.VoiceIsolation) + CallEffectsModeRule.colors.map { CallBannerFilterEntry.Look(it) },
+        )
+    }
+
+    @Test fun `the filter tray of an audio call is the voice alone`() {
+        assertThat(CallInAppBannerRule.filterTray(isVideo = false)).containsExactly(CallBannerFilterEntry.VoiceIsolation)
+    }
+
+    @Test fun `only a look other than natural lights the filter control`() {
+        assertThat(CallInAppBannerRule.filterIsLit(VideoFilterPreset.Natural)).isFalse()
+        assertThat(CallInAppBannerRule.filterIsLit(VideoFilterPreset.Warm)).isTrue()
+    }
+
+    @Test fun `the caller video replaces the avatar only once it plays`() {
+        assertThat(CallInAppBannerRule.showsAvatar(previewPlaysVideo = false)).isTrue()
+        assertThat(CallInAppBannerRule.showsAvatar(previewPlaysVideo = true)).isFalse()
     }
 
     @Test fun `a decline with nowhere to write drops the message control`() {
