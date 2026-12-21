@@ -20,8 +20,12 @@ import MeeshyUI
 ///   5. Each pending outbox item — one entry per item, label = the concrete
 ///      French operation (`Envoi d'audio`, `Envoi d'image`, …), carries
 ///      `source` so taps route to the conversation / post / story.
-///   6. Chaque conversation NON ouverte où quelqu'un écrit — `@pseudo` +
-///      points animés, tap pour l'ouvrir.
+///   6. Les annonces passagères (#25336) : proches (batterie, appel en cours,
+///      téléphone injoignable…), acte du Jeu ; une alerte de sécurité passe en
+///      tête de rotation (`SyncPillFilter`).
+///   7. Chaque conversation NON ouverte où quelqu'un écrit — `@pseudo` +
+///      points animés, tap pour l'ouvrir — selon la destination réglée
+///      (Inbox par défaut, groupes et communautés sur option).
 ///
 /// The pill collapses to `EmptyView` automatically when every signal
 /// clears — there is no 3-cycle auto-hide; the rotation runs as long as
@@ -36,6 +40,14 @@ struct ConnectionBanner: View {
     @ObservedObject private var inAppNotices: NotificationToastManager
     @StateObject private var statusVM = ConnectionStatusViewModel()
     @StateObject private var syncPillVM = SyncPillViewModel()
+    /// Les annonces passagères (proches, alertes, acte du Jeu) — #25336.
+    @ObservedObject private var announcements: SyncPillAnnouncements
+    /// Ce que l'utilisateur a choisi de voir (#25336).
+    @ObservedObject private var pillPreferences: SyncPillPreferencesStore
+    /// La destination d'une conversation où quelqu'un écrit (Inbox, groupe,
+    /// communauté), lue À LA DEMANDE dans la liste : une recherche, jamais un
+    /// abonnement — la bannière ne se ré-évalue pas pour le churn de la liste.
+    private let typingDestination: (String) -> SyncPillTypingDestination
     /// Source des frappes hors conversation. Injectée EXPLICITEMENT par
     /// l'appelant (point de montage unique par plateforme), JAMAIS via
     /// `@EnvironmentObject` : un `.overlay` posé sur la même chaîne de
@@ -139,9 +151,18 @@ struct ConnectionBanner: View {
         isStoryViewerPresenting: Bool,
         onItemTap: ((OutboxUIItem.Source) -> Bool)? = nil,
         activeConversationId: (() -> String?)? = nil,
-        inAppNotices: NotificationToastManager = .shared
+        inAppNotices: NotificationToastManager = .shared,
+        announcements: SyncPillAnnouncements = .shared,
+        pillPreferences: SyncPillPreferencesStore = .shared
     ) {
         self.inAppNotices = inAppNotices
+        self.announcements = announcements
+        self.pillPreferences = pillPreferences
+        self.typingDestination = { [weak conversationListViewModel] conversationId in
+            SyncPillTypingDestination.of(
+                conversationListViewModel?.conversations.first { $0.id == conversationId }?.type
+            )
+        }
         self.isStoryViewerPresenting = isStoryViewerPresenting
         self.onItemTap = onItemTap
         self.activeConversationId = activeConversationId
@@ -167,9 +188,20 @@ struct ConnectionBanner: View {
         syncPillVM.state.items
     }
 
+    /// Ce que la pastille montre : toutes les familles, triées par les
+    /// réglages de l'utilisateur, les alertes en tête (#25336).
+    private var entries: [SyncPillEntry] {
+        let typingIds = typingSource.typingUsers.keys
+        return SyncPillFilter.visible(
+            allEntries,
+            preferences: pillPreferences.preferences,
+            typingDestinations: Dictionary(uniqueKeysWithValues: typingIds.map { ($0, typingDestination($0)) })
+        )
+    }
+
     /// Compose the unified rotation list. Empty when there is nothing to
     /// surface — the pill collapses to `EmptyView` automatically.
-    private var entries: [SyncPillEntry] {
+    private var allEntries: [SyncPillEntry] {
         var result: [SyncPillEntry] = []
 
         if isOffline {
@@ -232,6 +264,8 @@ struct ConnectionBanner: View {
             ))
         }
 
+        result.append(contentsOf: announcements.current.map { $0.entry })
+
         result.append(contentsOf: Self.typingEntries(
             typingUsers: typingSource.typingUsers,
             excluding: activeConversationId?()
@@ -280,7 +314,8 @@ struct ConnectionBanner: View {
             SyncPill(entries: entries,
                      onTap: onItemTap,
                      onRetry: { StuckPublicationRetry.retry(outboxId: $0) },
-                     onCancelPublication: { PendingPublicationCancel.start($0) })
+                     onCancelPublication: { PendingPublicationCancel.start($0) },
+                     onOpenAnnouncement: { announcements.open(id: $0) })
                 .adaptiveOnChange(of: statusVM.status) { oldValue, newValue in
                     handleStatusTransition(from: oldValue, to: newValue)
                 }

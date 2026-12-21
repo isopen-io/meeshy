@@ -135,14 +135,17 @@ nonisolated struct SyncPillPreferences: Codable, Equatable, Sendable {
 /// **La loi qui trie les entrées de la pastille** : ce qui se montre selon les
 /// réglages, et dans quel ordre. Pure, sans horloge ni SwiftUI.
 nonisolated enum SyncPillFilter {
+    /// `typingDestinations` : conversation → destination ; une conversation
+    /// absente se lit comme un groupe (`SyncPillTypingDestination.of(nil)`).
     static func visible(_ entries: [SyncPillEntry],
                         preferences: SyncPillPreferences,
-                        typingDestination: (String) -> SyncPillTypingDestination) -> [SyncPillEntry] {
+                        typingDestinations: [String: SyncPillTypingDestination]) -> [SyncPillEntry] {
         let kept = entries.filter { entry in
             guard preferences.shows(entry.category) else { return false }
             guard entry.category == .typing,
                   let conversationId = TypingAnnouncementLaw.conversationId(fromEntryId: entry.id) else { return true }
-            return preferences.showsTyping(in: typingDestination(conversationId))
+            let destination = typingDestinations[conversationId] ?? .of(nil)
+            return preferences.showsTyping(in: destination)
         }
         return kept.filter { $0.category.leadsRotation } + kept.filter { !$0.category.leadsRotation }
     }
