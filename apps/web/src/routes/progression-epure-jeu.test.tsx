@@ -112,15 +112,17 @@ describe('rien n’est dit deux fois', () => {
 describe('le carnet : la Chronique se dit, les cartes ne se répètent pas', () => {
   const standing = gameBlockFixture({ mintedLifetime: 21, flameRecord: 8, streak: 6 });
 
-  test('une phrase sous le titre dit ce qu’est la Chronique ; « sur cet appareil » est derrière « Où vivent mes photos ? »', async () => {
+  test('la Chronique vide dit son attente ; ce qu’elle est est derrière « C’est quoi ? » ; « sur cet appareil » est dit une fois, au pied', async () => {
     const host = await mount(<CarnetBody env={emptyNotebookEnv()} />);
     await settle();
     const shown = visibleText(host);
-    expect(shown).toContain('La Chronique garde en photo les moments où tes aïeux se manifestent.');
-    expect(shown).not.toContain('sur cet appareil');
-    const button = [...host.querySelectorAll('button')].find((candidate) => candidate.getAttribute('aria-label') === 'Où vivent mes photos ?');
+    expect(shown).toContain('Ta Chronique attend sa première page.');
+    expect(shown).not.toContain('La Chronique garde en photo les moments où tes aïeux se manifestent.');
+    const button = [...host.querySelectorAll('button')].find((candidate) => candidate.getAttribute('aria-label') === 'C’est quoi ?');
     expect(button).toBeDefined();
-    expect(host.querySelector(`[id="${button?.getAttribute('aria-controls')}"]`)?.textContent).toBe('Tes photos vivent sur cet appareil.');
+    expect(host.querySelector(`[id="${button?.getAttribute('aria-controls')}"]`)?.textContent).toBe('La Chronique garde en photo les moments où tes aïeux se manifestent.');
+    expect(shown.match(/sur cet appareil/g)).toHaveLength(1);
+    expect(host.querySelector('[data-carnet-size]')?.textContent).toBe('Tes photos vivent sur cet appareil.');
   });
 
   test('« Premiers pas » n’est dit qu’une fois : le surtitre de la carte ne répète pas son groupe', async () => {

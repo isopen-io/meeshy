@@ -395,7 +395,7 @@ const ar = {
   'game.photo.notice.no_space': 'لا توجد مساحة كافية على هذا الجهاز: لم يتم حفظ الصورة.',
   'game.photo.notice.no_space_save': 'احفظها في المعرض',
   'game.notebook.remove_confirm': 'تأكيد الإزالة',
-  'game.notebook.remove_failed': 'تعذّر على السيرة إزالة هذه الصورة.',
+  'game.notebook.remove_failed': 'تعذّر على السيرة حذف هذه الصورة.',
   'game.notebook.catch_up': 'للاستدراك',
   'game.notebook.catch_up_locked': 'التقط أولاً: {title}',
   'game.notebook.catch_up_locked_a11y': '{title} — مقفلة. التقط أولاً: {first}',
