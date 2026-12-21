@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, Suspense } from 'react';
 
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { apiDeps } from '@/lib/api/deps';
 import { gameBlockFixture } from '@/lib/api/game-fixture';
 import type { HttpTransport } from '@/lib/api/http';
@@ -32,6 +33,7 @@ afterAll(async () => {
 afterEach(unmountAll);
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 15)));
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
 const by = (host: ParentNode, attribute: string) => host.querySelector<HTMLElement>(`[${attribute}]`);
 
 const kept = (moment: PhotoMoment, createdAt: string): NotebookEntry => ({
@@ -235,7 +237,7 @@ describe('reprendre une photo gardée (#10166)', () => {
     await click(by(host, 'data-carnet-retake'));
     state.entries = [{ ...withSource, frameId: 'royaumes.voix-2' }];
     await click(host.querySelector<HTMLElement>('[data-photo-close]'));
-    await settle();
+    await afterExit();
     expect(host.querySelectorAll('[data-carnet-entry]')).toHaveLength(1);
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });

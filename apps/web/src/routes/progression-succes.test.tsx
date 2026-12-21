@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act } from 'react';
 
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { ENGAGEMENT_ACHIEVEMENT_KEYS } from '@meeshy/shared/types/engagement';
 import { resolveEngagementProgress } from '@meeshy/shared/utils/engagement-progress';
 
@@ -28,6 +29,7 @@ afterAll(async () => {
 afterEach(unmountAll);
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 15)));
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
 const progress = resolveEngagementProgress(ENGAGEMENT_PROGRESS_FIXTURE);
 
 const env = {
@@ -91,7 +93,7 @@ describe('les succès proposent la carte', () => {
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain('Haut fait accompli');
     await click(host.querySelector('[data-photo-close]'));
-    await settle();
+    await afterExit();
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 });
