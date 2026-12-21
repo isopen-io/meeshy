@@ -138,10 +138,10 @@ struct ConversationSelectionBar: View {
         Button(action: onForward) {
             Group {
                 if compact {
-                    Image(systemName: "arrowshape.turn.up.right.fill")
+                    Image(systemName: MessageActionVerb.forward.filledSymbol)
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                 } else {
-                    Label(Self.forwardTitle, systemImage: "arrowshape.turn.up.right.fill")
+                    Label(Self.forwardTitle, systemImage: MessageActionVerb.forward.filledSymbol)
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
@@ -164,9 +164,8 @@ struct ConversationSelectionBar: View {
         String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)
     }
 
-    private static var forwardTitle: String {
-        String(localized: "message-detail.tab.forward", defaultValue: "Transférer", bundle: .main)
-    }
+    /// « Envoyer », le verbe de la table (#25346) — jamais un second mot.
+    private static var forwardTitle: String { MessageActionVerb.forward.label }
 
     /// Un simple `%d` suffit : le compte ne dépasse jamais `selectionCap`.
     private static func countTitle(_ count: Int) -> String {

@@ -2,9 +2,9 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Les feuilles d'un message : « Plus… », détail d'appel, réaction, partage, fil
+// MARK: - Les feuilles d'un message : « Plus… », détail d'appel, réaction, fil
 //
-// Extrait de `ConversationView.swift` (cohésion). Cinq feuilles, une seule
+// Extrait de `ConversationView.swift` (cohésion). Quatre feuilles, une seule
 // source de présentation (`ConversationOverlayState`) et un seul message visé :
 // elles se lisent d'un tenant. Ce que la feuille « Plus… » DÉCLENCHE hors de
 // son périmètre (citer, éditer, supprimer, exporter, armer la sélection) reste
@@ -65,11 +65,10 @@ struct ConversationMessageSheets: ViewModifier {
                     translatedAudios: UnencryptedMessageGate.translatedAudios(of: msg, in: viewModel),
                     editRevisions: viewModel.editRevisions(for: msg.id),
                     onReply: { actions.reply(msg) },
-                    // #4021 — transférer ARME la sélection multiple au lieu d'ouvrir directement
-                    // le picker pour ce seul message : l'utilisateur peut revenir cocher d'autres
-                    // messages, ou transférer juste celui-ci via le bouton de la barre de
-                    // sélection (qui, lui, ouvre réellement le picker).
-                    onForward: { actions.beginSelection(msg.id) },
+                    // #25346 — « Envoyer » ouvre la feuille d'envoi (décision du porteur
+                    // sur #21305), où vit « Partager ». La sélection multiple reste à
+                    // « Sélectionner » et au glissé (#4021).
+                    onForward: { actions.forward([msg]) },
                     onThread: {
                         overlayState.replyThreadParentId = msg.id
                         overlayState.showReplyThread = true
@@ -84,7 +83,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
                     onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
-                    onShare: { if shareOutPayload(of: msg) != nil { overlayState.shareMessage = msg } }, onImagine: { actions.export(msg, false) },
+                    onImagine: { actions.export(msg, false) },
                     onReact: { emoji in viewModel.toggleReaction(messageId: msg.id, emoji: emoji) },
                     onSelectTranslation: { translation in
                         viewModel.setActiveTranslation(for: msg.id, translation: translation)
@@ -137,7 +136,6 @@ struct ConversationMessageSheets: ViewModifier {
             .sheet(item: $overlayState.fullReactionPickerMessage) { msg in
                 fullReactionPicker(for: msg)
             }
-            .sheet(item: $overlayState.shareMessage) { shareOutSheet(for: $0) }
             .sheet(isPresented: $overlayState.showReplyThread) {
                 if let parentId = overlayState.replyThreadParentId,
                    let parent = viewModel.messages.first(where: { $0.id == parentId }) {
@@ -146,19 +144,6 @@ struct ConversationMessageSheets: ViewModifier {
                 }
             }
             .modifier(ConversationPollResultsHost(viewModel: viewModel, accentColor: accentColor, isDark: isDark))
-    }
-
-    /// « Partager » emporte le média et le texte que la bulle affiche (#25184).
-    private func shareOutPayload(of msg: Message) -> MessageShareOutPayload? {
-        MessageExitTransport.shareOutPayload(for: msg, caption: MessageExitTransport.displayedText(msg, in: viewModel))
-    }
-
-    @ViewBuilder
-    private func shareOutSheet(for msg: Message) -> some View {
-        if let payload = shareOutPayload(of: msg) {
-            MessageShareOutSheet(payload: payload, message: msg, coordinator: mediaSaveCoordinator)
-                .presentationDetents([.medium, .large])
-        }
     }
 
     /// Le picker CATÉGORISÉ du « + » de la barre de réactions, et non le
@@ -184,57 +169,5 @@ struct ConversationMessageSheets: ViewModifier {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-    }
-}
-
-// MARK: - « Partager » hors de Meeshy (#25184)
-
-/// La feuille système d'un message : le texte part aussitôt ; un média se
-/// prépare d'abord — depuis le cache, sinon téléchargé — sous un indicateur
-/// visible, puis part en FICHIER avec sa légende. Si le fichier ne vient pas,
-/// la feuille se referme sur un toast : jamais la légende seule à sa place.
-struct MessageShareOutSheet: View {
-    let payload: MessageShareOutPayload
-    let message: Message
-    let coordinator: MediaSaveCoordinator
-
-    @State private var items: [Any]?
-    @Environment(\.dismiss) private var dismiss
-
-    init(payload: MessageShareOutPayload, message: Message, coordinator: MediaSaveCoordinator) {
-        self.payload = payload
-        self.message = message
-        self.coordinator = coordinator
-        if case .text(let text) = payload { _items = State(initialValue: [text]) }
-    }
-
-    var body: some View {
-        Group {
-            if let items {
-                ShareSheet(activityItems: items)
-            } else {
-                preparing
-            }
-        }
-        .task {
-            guard items == nil else { return }
-            guard let prepared = await MessageExitTransport.shareOutItems(payload, of: message, through: coordinator) else {
-                dismiss()
-                return
-            }
-            items = prepared
-        }
-    }
-
-    private var preparing: some View {
-        VStack(spacing: MeeshySpacing.md) {
-            ProgressView()
-            Text(NSLocalizedString("media.save.preparing", value: "Préparation…", comment: "Shown while the media is being resolved and watermarked before saving"))
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("message-share-out-preparing")
     }
 }
