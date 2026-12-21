@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminGlyph, type AdminGlyphName } from '@/components/admin/admin-glyph';
-import { AdminMetaRow } from '@/components/admin/meta';
+import { AdminCopyButton, AdminMetaRow } from '@/components/admin/meta';
 import { Sheet } from '@/components/sheet';
 import { shareLinkGestures, type ShareLinkGesture } from '@/lib/admin/share-link-model';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
@@ -19,7 +19,6 @@ import {
 } from '@/lib/api/admin-share-links';
 import type { AdminLinkAck } from '@/lib/api/admin-share-links-person';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
-import { copyPlainText } from '@/lib/view/copy-text';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
@@ -90,11 +89,6 @@ function SecretRow({ language, label, value, onAnnounce }: {
   readonly value: string;
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
 }) {
-  const copy = async () => {
-    const outcome = await copyPlainText(value);
-    onAnnounce(translateAdmin(language, outcome === 'copied' ? 'admin.shareLink.secret.copied' : 'admin.kit.copyFailed'), outcome === 'copied' ? 'neutral' : 'error');
-  };
-
   return (
     <AdminMetaRow
       label={label}
@@ -103,16 +97,14 @@ function SecretRow({ language, label, value, onAnnounce }: {
           <code data-admin-technical-id className="font-mono text-caption" style={{ color: 'var(--color-ios-ink)', overflowWrap: 'anywhere' }}>
             {value}
           </code>
-          <button
-            type="button"
-            data-admin-action="copy-secret"
-            onClick={() => void copy()}
-            className={`inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium ${FOCUS}`}
-            style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-          >
-            <AdminGlyph name="copy" size={14} />
-            {translateAdmin(language, 'admin.shareLink.secret.copy')}
-          </button>
+          <AdminCopyButton
+            language={language}
+            value={value}
+            anchor="copy-secret"
+            label={translateAdmin(language, 'admin.shareLink.secret.copy')}
+            copiedMessage={translateAdmin(language, 'admin.shareLink.secret.copied')}
+            onAnnounce={onAnnounce}
+          />
         </span>
       }
     />

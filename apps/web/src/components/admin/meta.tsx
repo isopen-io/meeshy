@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import type { AdminMoment } from '@/lib/admin/interpret/types';
 import { currentAdminLanguage, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { copyPlainText } from '@/lib/view/copy-text';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 import { AdminGlyph } from './admin-glyph';
 import { BRAND, EDGE, INK, INK2, INK3, SURFACE } from './tone';
@@ -52,10 +53,70 @@ export function AdminMetaRow({
   );
 }
 
+const COPIED_MS = 1500;
+
+/**
+ * **LE BOUTON « COPIER » DE L'ADMINISTRATION** (#25402) — un seul dessin pour l'identifiant
+ * technique, les adresses d'un lien de suivi et la clé révélée d'un lien de partage. Une copie
+ * réussie se VOIT (« Copié » et la coche pendant 1,5 s) et se DIT dans le bouton même, pour
+ * rester audible sous un dialogue modal qui rend la page inerte ; un échec s'annonce au ton du
+ * refus.
+ */
+export function AdminCopyButton({
+  language,
+  value,
+  anchor,
+  label,
+  copiedMessage,
+  onAnnounce,
+}: {
+  readonly language: AdminLanguage;
+  readonly value: string;
+  readonly anchor: string;
+  readonly label: string;
+  readonly copiedMessage: string;
+  readonly onAnnounce?: (message: string, tone?: AnnouncementTone) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    const outcome = await copyPlainText(value);
+    if (outcome !== 'copied') {
+      setCopied(false);
+      onAnnounce?.(translateAdmin(language, 'admin.kit.copyFailed'), 'error');
+      return;
+    }
+    setCopied(true);
+    onAnnounce?.(copiedMessage, 'neutral');
+  };
+
+  return (
+    <button
+      type="button"
+      data-admin-action={anchor}
+      data-admin-copied={copied ? 'true' : 'false'}
+      onClick={() => void copy()}
+      className="btn-press inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
+    >
+      <AdminGlyph name={copied ? 'check' : 'copy'} size={14} />
+      {copied ? translateAdmin(language, 'admin.kit.copiedShort') : label}
+      <span role="status" className="sr-only">
+        {copied ? copiedMessage : ''}
+      </span>
+    </button>
+  );
+}
+
 /**
  * LA LIGNE « IDENTIFIANT TECHNIQUE » (#8876) — le SEUL endroit où un
- * identifiant s'écrit. Il est copiable, et la copie s'ANNONCE (réussie ou non) :
- * un geste sans retour ne se tait pas.
+ * identifiant s'écrit. Il est copiable, et la copie se voit et s'annonce.
  */
 export function AdminTechnicalId({
   language,
@@ -66,16 +127,8 @@ export function AdminTechnicalId({
   readonly language: AdminLanguage;
   readonly id: string;
   readonly label?: string;
-  readonly onAnnounce?: (message: string) => void;
+  readonly onAnnounce?: (message: string, tone?: AnnouncementTone) => void;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    const outcome = await copyPlainText(id);
-    setCopied(outcome === 'copied');
-    onAnnounce?.(translateAdmin(language, outcome === 'copied' ? 'admin.kit.copied' : 'admin.kit.copyFailed'));
-  };
-
   return (
     <AdminMetaRow
       anchor="technicalId"
@@ -85,16 +138,14 @@ export function AdminTechnicalId({
           <code data-admin-technical-id className="font-mono text-caption" style={{ color: INK2, overflowWrap: 'anywhere' }}>
             {id}
           </code>
-          <button
-            type="button"
-            data-admin-action="copy-technical-id"
-            onClick={() => void copy()}
-            className="inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-          >
-            <AdminGlyph name={copied ? 'check' : 'copy'} size={14} />
-            {translateAdmin(language, 'admin.kit.copy')}
-          </button>
+          <AdminCopyButton
+            language={language}
+            value={id}
+            anchor="copy-technical-id"
+            label={translateAdmin(language, 'admin.kit.copy')}
+            copiedMessage={translateAdmin(language, 'admin.kit.copied')}
+            {...(onAnnounce === undefined ? {} : { onAnnounce })}
+          />
         </span>
       }
     />

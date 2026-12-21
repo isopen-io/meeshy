@@ -157,6 +157,35 @@ describe('le panneau de métadonnées', () => {
     expect(annonces).toEqual(['Identifiant copié']);
   });
 
+  test('le bouton Copier MONTRE la copie : « Copié » et la coche, audible même sous un dialogue, puis il revient', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } });
+    const host = await mount(<AdminTechnicalId language="fr" id={ID} />);
+    const button = () => host.querySelector<HTMLButtonElement>('[data-admin-action="copy-technical-id"]');
+    expect(button()?.className.split(' ')).toContain('btn-press');
+    await act(async () => {
+      button()?.click();
+    });
+    expect(button()?.getAttribute('data-admin-copied')).toBe('true');
+    expect(button()?.textContent).toContain('Copié');
+    expect(button()?.querySelector('[role="status"]')?.textContent).toBe('Identifiant copié');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1600));
+    });
+    expect(button()?.getAttribute('data-admin-copied')).toBe('false');
+    expect(button()?.textContent).toContain('Copier');
+  });
+
+  test('une copie impossible s’annonce aussi, au ton du refus', async () => {
+    const tones: (string | undefined)[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('refusé')) } });
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false });
+    const host = await mount(<AdminTechnicalId language="fr" id={ID} onAnnounce={(_message, tone) => tones.push(tone)} />);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-admin-action="copy-technical-id"]')?.click();
+    });
+    expect(tones).toEqual(['error']);
+  });
+
   test('une copie impossible s’annonce aussi', async () => {
     const annonces: string[] = [];
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('refusé')) } });
