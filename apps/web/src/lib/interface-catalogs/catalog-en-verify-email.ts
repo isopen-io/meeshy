@@ -6,7 +6,6 @@
  * (#8034, contrat #8033).
  */
 const enVerifyEmail = {
-  'verifyEmail.backToLogin': 'Back to sign in',
   'verifyEmail.verified': 'Email verified!',
   'verifyEmail.code.label': 'Verification code',
   'verifyEmail.submit': 'Verify',

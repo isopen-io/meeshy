@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const ptSignup = {
-  'signup.emailTaken.message': 'Já existe uma conta com este endereço.',
+  'signup.emailTaken.message': 'Este endereço não pode ser utilizado. Introduza outro ou inicie sessão.',
   'signup.emailTaken.sendLink': 'Receber um link de acesso',
   'signup.emailTaken.forgotPassword': 'Esqueceu a senha?',
   'signup.emailTaken.isItYou': 'É você?',
@@ -40,7 +40,7 @@ const ptSignup = {
   'signup.referral.checking': 'Verificando o código…',
   'signup.offline': 'Offline — não é possível criar uma conta agora.',
   'signup.error.offline': 'Sem conexão. Verifique a sua rede e tente novamente.',
-  'signup.error.phoneConflict': 'Este número já está associado a uma conta. Introduza outro ou inicie sessão.',
+  'signup.error.phoneConflict': 'Este número não pode ser utilizado. Introduza outro ou inicie sessão.',
   'signup.error.usernameRule': 'De {min} a {max} caracteres: letras sem acentos, números, - e _.',
   'signup.error.rateLimited': 'Demasiadas tentativas de registo. Tente novamente mais tarde.',
   'signup.error.rateLimitedIn.one': 'Demasiadas tentativas de registo. Tente novamente dentro de um minuto.',
