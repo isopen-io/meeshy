@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { unwrap } from '@/lib/api/client';
@@ -38,15 +38,18 @@ export function useEverywhereMessages(raw: string, enabled = true) {
     queryKey: globalSearchKey('messages', query ?? ''),
     enabled: enabled && query !== null,
     staleTime: STALE_TIME,
+    placeholderData: keepPreviousData,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => searchEverywhereMessages({ ...apiDeps, query: query ?? '', cursor: pageParam, signal }).then(unwrap),
     getNextPageParam: (last: MessageSearchResults) => last.nextCursor ?? undefined,
   });
-  const hits = useMemo(() => (page.data?.pages ?? []).flatMap((p) => p.hits), [page.data]);
+  const served = query === null ? undefined : page.data;
+  const hits = useMemo(() => (served?.pages ?? []).flatMap((p) => p.hits), [served]);
   return {
     query,
     hits,
     state: searchStateOf({ query: enabled ? query : null, isPending: page.isPending, isError: page.isError, online }),
+    revalidating: query !== null && page.isPlaceholderData && page.isFetching,
     hasMore: page.hasNextPage,
     busy: page.isFetchingNextPage,
     more: () => void page.fetchNextPage(),
@@ -61,15 +64,18 @@ export function useEverywherePosts(raw: string, enabled = true) {
     queryKey: globalSearchKey('posts', query ?? ''),
     enabled: enabled && query !== null,
     staleTime: STALE_TIME,
+    placeholderData: keepPreviousData,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => searchEverywherePosts({ ...apiDeps, query: query ?? '', cursor: pageParam, signal }).then(unwrap),
     getNextPageParam: (last: PostSearchResults) => last.nextCursor ?? undefined,
   });
-  const posts = useMemo(() => (page.data?.pages ?? []).flatMap((p) => p.posts), [page.data]);
+  const served = query === null ? undefined : page.data;
+  const posts = useMemo(() => (served?.pages ?? []).flatMap((p) => p.posts), [served]);
   return {
     query,
     posts,
     state: searchStateOf({ query: enabled ? query : null, isPending: page.isPending, isError: page.isError, online }),
+    revalidating: query !== null && page.isPlaceholderData && page.isFetching,
     hasMore: page.hasNextPage,
     busy: page.isFetchingNextPage,
     more: () => void page.fetchNextPage(),
@@ -84,11 +90,13 @@ export function useEverywherePeople(raw: string, enabled = true) {
     queryKey: ['global-search', 'people', query?.toLocaleLowerCase() ?? ''],
     enabled: enabled && query !== null,
     staleTime: STALE_TIME,
+    placeholderData: keepPreviousData,
     queryFn: async () => unwrap(await searchUsers(apiDeps, query ?? '')),
   });
   return {
     query,
-    people: result.data ?? [],
+    people: query === null ? [] : result.data ?? [],
+    revalidating: query !== null && result.isPlaceholderData && result.isFetching,
     state: searchStateOf({ query: enabled ? query : null, isPending: result.isPending, isError: result.isError, online }),
     retry: () => void result.refetch(),
   };

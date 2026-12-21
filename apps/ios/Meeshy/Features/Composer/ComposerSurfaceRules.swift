@@ -481,8 +481,9 @@ nonisolated enum ComposerOverflowCopy {
             return String(localized: "composer.overflow.saveToPhotos",
                           defaultValue: "Enregistrer", bundle: .main)
         case .share:
-            return String(localized: "composer.overflow.share",
-                          defaultValue: "Transférer", bundle: .main)
+            // Un export HORS de Meeshy (#21305) : le mot du rail libellé, jamais « Transférer ».
+            return String(localized: "composer.rail.title.share",
+                          defaultValue: "Partager", bundle: .main)
         case .clearAll:
             return String(localized: "composer.overflow.clearAll",
                           defaultValue: "Tout effacer", bundle: .main)

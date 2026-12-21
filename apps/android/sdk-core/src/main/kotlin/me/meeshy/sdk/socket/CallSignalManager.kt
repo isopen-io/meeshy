@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.sdk.model.call.CallCaptureKind
+import me.meeshy.sdk.model.call.CallEndEmission
 import me.meeshy.sdk.model.call.CallEndedSignal
 import me.meeshy.sdk.model.call.CallErrorSignal
 import me.meeshy.sdk.model.call.CallEvent
@@ -26,6 +27,7 @@ import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
 import me.meeshy.sdk.model.call.CallTranslatedSegmentPayload
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallSignalMapper
+import me.meeshy.sdk.model.call.DeclinedCallMemory
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
 import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.session.AccountFence
@@ -75,6 +77,15 @@ class CallSignalManager internal constructor(
     constructor(socketManager: SocketManager, social: CallSocialSignalManager) : this(socketManager, social, { null })
 
     private fun arrivalTicket(): AccountTicket? = runCatching(ticket).getOrNull()
+
+    /** Les appels refusés : une relecture `call:check-active` d'un d'entre eux ne resonne pas (#25299). */
+    private val declined = DeclinedCallMemory()
+
+    /**
+     * Retient un refus au moment où l'utilisateur le prononce — même socket FROIDE, où le `call:end` part plus tard :
+     * la relecture des appels en cours arrive avant lui.
+     */
+    fun noteDeclined(callId: String) = declined.remember(callId)
 
     private val _events = SocketInboundRoute.subject<CallEvent>()
     val events: SharedFlow<CallEvent> = _events.exposed()
@@ -310,11 +321,13 @@ class CallSignalManager internal constructor(
      * refus explicite — sans lui, le serveur résout tout end pré-décroché en
      * `missed` et le journal de l'appelant ment (« manqué » pour un refus).
      */
-    fun emitEnd(callId: String, reason: String? = null) =
+    fun emitEnd(callId: String, reason: String? = null) {
+        if (reason == CallEndEmission.REJECTED) noteDeclined(callId)
         socketManager.emit(
             SocketEventNames.CALL_END,
             JSONObject().put("callId", callId).apply { reason?.let { put("reason", it) } },
         )
+    }
 
     /** `true` quand la socket est ouverte : sinon un emit est jeté et la fin d'appel doit être différée. */
     val isSocketConnected: Boolean get() = socketManager.isConnected
@@ -323,11 +336,13 @@ class CallSignalManager internal constructor(
      * Comme [emitEnd], avec l'accusé de la passerelle : [onResult] reçoit `true` quand elle a pris la fin en compte,
      * `false` sur un refus, une session finie ou un accusé absent. Sert à la réconciliation des fins différées.
      */
-    fun emitEndAcked(callId: String, reason: String? = null, onResult: (Boolean) -> Unit) =
+    fun emitEndAcked(callId: String, reason: String? = null, onResult: (Boolean) -> Unit) {
+        if (reason == CallEndEmission.REJECTED) noteDeclined(callId)
         socketManager.emit(
             SocketEventNames.CALL_END,
             JSONObject().put("callId", callId).apply { reason?.let { put("reason", it) } },
         ) { args -> onResult((args.firstOrNull() as? JSONObject)?.optBoolean("success", false) == true) }
+    }
 
     /** Signal the peer that the local microphone was muted/unmuted. */
     fun emitToggleAudio(callId: String, enabled: Boolean) {
@@ -556,7 +571,7 @@ class CallSignalManager internal constructor(
         }
         CallSignalMapper.map(event, raw)?.let(_events::emitArrived)
         if (event == INITIATED_EVENT) {
-            CallSignalMapper.incomingOffer(raw)?.let(_incomingOffers::emitArrived)
+            CallSignalMapper.incomingOffer(raw)?.takeUnless(declined::silences)?.let(_incomingOffers::emitArrived)
         }
         if (event == SIGNAL_EVENT) {
             CallSignalMapper.signalEnvelope(raw)?.let(_incomingSignals::emitArrived)

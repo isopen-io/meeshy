@@ -188,7 +188,7 @@ export function NotificationBanner({
   const openPreview = () => {
     if (previewId === undefined) return;
     previewNotificationConversation(previewId);
-    onDismiss();
+    leave();
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -248,14 +248,14 @@ export function NotificationBanner({
     /* « Tout va bien ? » (#18738) : la toucher, c'est répondre « Je vais bien ». */
     void answerWellnessCheck(notification);
     void markNotificationReadAction(notification.id);
-    onDismiss();
+    leave();
   };
 
   const time = timeFormat(language).format(receivedAt);
   const hasFooter = bannerActions(notification).length > 0 || bannerAudio(notification) !== null;
   const actionDone = () => {
     void markNotificationReadAction(notification.id);
-    onDismiss();
+    leave();
   };
   const surface: SurfaceProps = {
     className: `flex w-full items-center gap-3 pt-3 ${hasFooter ? 'pb-2.5' : 'pb-4'} ps-3.5 pe-12 text-start focus-visible:outline-2 focus-visible:-outline-offset-2`,
@@ -371,8 +371,11 @@ export function NotificationBanner({
           type="button"
           data-banner-dismiss
           aria-label={translateNotificationRow(language, 'notifications.banner.dismiss')}
-          onClick={leave}
-          className="absolute top-1 end-1 grid size-11 place-items-center rounded-full focus-visible:outline-2"
+          onClick={() => {
+            impact('light');
+            leave();
+          }}
+          className="btn-press absolute top-1 end-1 grid size-11 place-items-center rounded-full focus-visible:outline-2"
           style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
         >
           <GlyphSvg glyph={GLYPHS.x} size={14} />
