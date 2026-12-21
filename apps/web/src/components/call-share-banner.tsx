@@ -86,6 +86,13 @@ export function CallPeerAlerts({ members, language }: { readonly members: Readon
             <GlyphSvg glyph={CALL_SCREEN_GLYPHS.cellSignalLow} size={16} />
           </MeeshyGlass>
         ))}
+      {Object.values(members)
+        .filter((member) => member.peerReconnecting === true)
+        .map((member) => (
+          <MeeshyGlass role="status" key={`reconnecting-${member.userId}`} density="dense" className="flex min-h-8 max-w-full items-center rounded-full px-3.5 text-mini font-semibold leading-4 text-on-media" data-call-alert="peer-reconnecting">
+            <span className="truncate">{translate(language, 'call.alert.peerReconnecting', { name: member.name })}</span>
+          </MeeshyGlass>
+        ))}
     </div>
   );
 }

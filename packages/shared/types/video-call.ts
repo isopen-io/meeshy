@@ -671,6 +671,15 @@ export interface CallReconnectedEvent {
  * Relayé aux AUTRES participants de la room de l'appel quand l'un d'eux émet
  * `call:reconnecting`. `participantId` / `userId` sont ceux que le serveur a
  * résolus pour l'émetteur — jamais ceux de la charge du client.
+ *
+ * **DIVERGENCE D'IDENTITÉ (#25359)** : `participantId` n'est PAS le `participantId`
+ * de `CallReconnectingEvent` (celui que le client émet et que la passerelle
+ * ignore) : c'est la LIGNE de participant que la garde d'autorisation a résolue
+ * (`resolveActiveCallParticipantId`). Un client retrouve le pair par `userId`
+ * d'abord ; `participantId` ne sert qu'à un invité sans `userId`, par la carte
+ * ligne → userId qu'il tient depuis `call:participant-joined`. Jamais en
+ * comparaison directe à un `userId`. Gardé côté web par
+ * `apps/web/src/lib/calls/call-peer-alerts.test.ts`.
  */
 export interface CallPeerReconnectingEvent {
   readonly callId: string;

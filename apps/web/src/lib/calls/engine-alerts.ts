@@ -46,7 +46,11 @@ export function createEngineAlerts(ctx: EngineAlertsDeps): EngineAlerts {
       stop(session.alertTimers.get(timer));
       session.alertTimers.delete(timer);
     }
-    if (alert.clearAfterMs === null || session.recordingPeers.has(alert.userId)) return;
+    if (alert.lifts) {
+      stop(session.alertTimers.get(timer));
+      session.alertTimers.delete(timer);
+    }
+    if (alert.clearAfterMs === null || (alert.reset.capturing !== undefined && session.recordingPeers.has(alert.userId))) return;
     stop(session.alertTimers.get(timer));
     session.alertTimers.set(
       timer,

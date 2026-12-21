@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { DIRECT, flush, harness, ME, PEER, stream, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
@@ -740,6 +741,44 @@ describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', ()
     expect(h.call()?.members[PEER]?.weakNetwork).toBe(true);
     h.advance(5_000);
     expect(h.call()?.members[PEER]?.weakNetwork).toBe(false);
+  });
+
+  test('#25359 — `call:peer-reconnecting` marque le pair, `call:peer-reconnected` le lève, un événement absent ne change rien', async () => {
+    const h = await connected();
+    expect(h.call()?.members[PEER]?.peerReconnecting === true).toBe(false);
+    h.engine.handle(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'autre', participantId: 'p-2', userId: PEER, attempt: 1 });
+    expect(h.call()?.members[PEER]?.peerReconnecting === true).toBe(false);
+    h.engine.handle(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'call-1', participantId: 'p-2', userId: PEER, attempt: 1 });
+    expect(h.call()?.members[PEER]?.peerReconnecting).toBe(true);
+    h.engine.handle(SERVER_EVENTS.CALL_PEER_RECONNECTED, { callId: 'call-1', participantId: 'p-2', userId: PEER });
+    expect(h.call()?.members[PEER]?.peerReconnecting).toBe(false);
+  });
+
+  test('#25359 — la marque se lève au bout de la grâce, même pendant un enregistrement d’écran du pair', async () => {
+    const h = await connected();
+    h.engine.handle(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'call-1', userId: PEER, isCapturing: true, kind: 'recording' });
+    h.engine.handle(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'call-1', participantId: 'p-2', userId: PEER, attempt: 1 });
+    h.advance(CALL_REJOIN_GRACE_MS - 1);
+    expect(h.call()?.members[PEER]?.peerReconnecting).toBe(true);
+    h.advance(1);
+    expect(h.call()?.members[PEER]?.peerReconnecting).toBe(false);
+    expect(h.call()?.members[PEER]?.capturing).toBe(true);
+  });
+
+  test('#25359 — la marque se lève quand le pair quitte l’appel de groupe', async () => {
+    const h = await connected();
+    h.engine.handle(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'call-1', participantId: 'p-2', userId: PEER, attempt: 1 });
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_LEFT, { callId: 'call-1', participantId: 'p-2', userId: PEER });
+    expect(h.call()?.members[PEER]?.peerReconnecting === true).toBe(false);
+  });
+
+  test('#25359 — la marque se lève avec l’appel qui finit, et aucune minuterie ne survit', async () => {
+    const h = await connected();
+    h.engine.handle(SERVER_EVENTS.CALL_PEER_RECONNECTING, { callId: 'call-1', participantId: 'p-2', userId: PEER, attempt: 1 });
+    h.engine.hangup();
+    expect(h.call()?.members[PEER]?.peerReconnecting === true).toBe(false);
+    h.advance(CALL_REJOIN_GRACE_MS);
+    expect(h.call()?.members[PEER]?.peerReconnecting === true).toBe(false);
   });
 
   test('`call:screen-capture-alert` : le pair capture l’écran, puis arrête ; l’alerte d’un autre appel est ignorée', async () => {

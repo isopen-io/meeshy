@@ -293,6 +293,16 @@ const ASYMETRIES: readonly {
       + '#20544, #20540.',
     events: ['location:blood-proximity'],
   },
+  {
+    absents: ['android', 'ios'],
+    raison:
+      "`call:peer-reconnecting` / `call:peer-reconnected` (#24471) — celui qui est resté dans l'appel lit que "
+      + "l'autre se reconnecte. Le web les lit depuis #25359 (`call-peer-alerts.ts`, le pair retrouvé par "
+      + '`userId`). iOS (#24591, la référence) ne les porte pas encore, et le lecteur Android vit sur sa propre '
+      + "branche (#25359) : ils attendent la fin de la grâce comme avant. Un RETARD mesuré, pas une décision — "
+      + "chacun sort d'ici dans le commit qui livre son lecteur.",
+    events: ['call:peer-reconnected', 'call:peer-reconnecting'],
+  },
 ];
 
 const contract = readContractPayloads();

@@ -282,6 +282,14 @@ describe('les alertes d’un pair (#8047)', () => {
     expect(capture).toMatch(/role="alert"[^>]*data-call-alert="capturing"|data-call-alert="capturing"[^>]*role="alert"/);
   });
 
+  test('#25359 — le pair qui se reconnecte est dit par une phrase dans la région vivante, et plus rien une fois levé', () => {
+    const html = renderToStaticMarkup(<CallPeerAlerts members={{ a: member({ peerReconnecting: true }) }} language="fr" />);
+    expect(html).toContain('Nadia Benali se reconnecte…');
+    expect(html).toContain('data-call-alert="peer-reconnecting"');
+    expect(html).toContain('role="status"');
+    expect(renderToStaticMarkup(<CallPeerAlerts members={{ a: member({ peerReconnecting: false }) }} language="fr" />)).not.toContain('data-call-alert=');
+  });
+
   test('sans alerte, la région vivante reste montée mais vide', () => {
     const html = renderToStaticMarkup(<CallPeerAlerts members={{ a: member() }} language="fr" />);
     expect(html).toContain('aria-live="polite"');
