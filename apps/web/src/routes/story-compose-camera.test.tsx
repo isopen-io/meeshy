@@ -25,7 +25,11 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 const mounter = createActMounter();
-afterEach(() => mounter.unmountAll());
+const HINT_SEEN = 'meeshy.studio.camera.hintSeen';
+afterEach(() => {
+  mounter.unmountAll();
+  localStorage.removeItem(HINT_SEEN);
+});
 
 type Journal = string[];
 
@@ -144,15 +148,17 @@ describe('StudioCamera — le (X) est toujours là', () => {
     expect(journal).toEqual(['open:environment']);
   });
 
-  test('pendant un film, le (X) quitte, relâche la caméra et ne pose rien', async () => {
+  test('pendant un film, le (X) s’efface comme sur iOS ; Échap quitte, relâche la caméra et ne pose rien', async () => {
     const { engine, journal } = fakeEngine();
     const closed: string[] = [];
     const taken: File[] = [];
     const host = await mounter.mount(camera({ engine, intent: 'hold', holding: true, closed, taken }));
     await settle();
     expect(journal).toContain('record');
-    expect(closeButton(host)).not.toBeNull();
-    await act(async () => closeButton(host)?.click());
+    expect(closeButton(host)).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
     await settle();
     expect(closed).toEqual(['closed']);
     expect(taken).toEqual([]);
@@ -367,7 +373,7 @@ describe('StudioCamera — le verrou du film (#8672)', () => {
     await act(async () => holdDrag.current?.(-48, 0));
     expect(host.querySelector('[data-story-camera-lock="near"]')).not.toBeNull();
     await act(async () => holdDrag.current?.(-120, 0));
-    expect(host.querySelector('[data-story-camera-recording]')?.textContent).toBe('Enregistrement verrouillé');
+    expect(host.querySelector('[data-story-camera-recording]')?.getAttribute('aria-label')).toBe('Enregistrement verrouillé');
     expect(host.querySelector('[data-story-camera-lock]')).toBeNull();
 
     await mounter.rerender(host, camera({ engine, intent: 'hold', holding: false, taken, holdDrag }));
@@ -606,5 +612,49 @@ describe('StudioCamera — le viseur armé, tenu, filme (#8849)', () => {
     });
     await settle();
     expect(journal).not.toContain('record');
+  });
+});
+
+describe('StudioCamera — le viseur se tait quand il n’a plus rien à apprendre (#25401)', () => {
+  test('la phrase du geste se dit tant qu’aucune photo n’a été prise, puis plus jamais', async () => {
+    const { engine } = fakeEngine();
+    const taken: File[] = [];
+    const host = await mounter.mount(camera({ engine, intent: 'arm', taken }));
+    await settle();
+    expect(host.querySelector('[data-story-camera-hint]')).not.toBeNull();
+    await act(async () => host.querySelector<HTMLElement>('[data-story-camera-preview]')?.click());
+    await settle();
+    expect(taken).toHaveLength(1);
+    mounter.unmountAll();
+    const again = await mounter.mount(camera({ engine: fakeEngine().engine, intent: 'arm' }));
+    await settle();
+    expect(again.querySelector('[data-story-camera-hint]')).toBeNull();
+  });
+
+  test('en filmant : ni (X), ni flash, ni phrase ; une puce de chrono nommée dit la durée écoulée', async () => {
+    const { engine } = fakeEngine();
+    const host = await mounter.mount(camera({ engine, intent: 'hold', holding: true }));
+    await settle();
+    expect(closeButton(host)).toBeNull();
+    expect(host.querySelector('[data-story-camera-flash]')).toBeNull();
+    expect(host.querySelector('[data-story-camera-hint]')).toBeNull();
+    const chrono = host.querySelector<HTMLElement>('[data-story-camera-recording]')!;
+    expect(chrono.getAttribute('role')).toBe('timer');
+    expect(chrono.getAttribute('aria-label')).toBe('Enregistrement en cours');
+    expect(chrono.getAttribute('data-glass-tone')).toBe('deep');
+    expect(chrono.textContent).toMatch(/^\d+:\d\d$/);
+  });
+
+  test('le ✓ des prises est un bouton du kit, et les puces du viseur sont du verre du kit', async () => {
+    const { engine } = fakeEngine();
+    const host = await mounter.mount(camera({ engine, intent: 'hold', holding: true }));
+    await settle();
+    await mounter.rerender(host, camera({ engine, intent: 'hold', holding: false }));
+    await settle();
+    const validate = host.querySelector<HTMLElement>('[data-story-camera-validate]')!;
+    const disc = validate.classList.contains('kit-btn') ? validate : validate.querySelector('.kit-btn');
+    expect(disc?.getAttribute('data-kit-btn-kind')).toBe('active');
+    expect(validate.style.backgroundColor).toBe('');
+    expect(host.querySelector('[data-story-camera-segments]')?.getAttribute('data-glass-tone')).toBe('deep');
   });
 });

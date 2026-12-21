@@ -6,11 +6,23 @@ import { CALLS_GLYPHS } from '@/components/glyphs-calls';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
 import { GLYPHS } from '@/components/glyphs';
 import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { cameraMirrored } from '@/lib/media/camera-mirror';
 import type { PublicationKind } from '@/lib/stories/publication-kind';
-import { captureLock, flashFloorColor, flashSliderShown, zoomAfterDrag, type CameraZoomRange, type LayoutDirection } from '@/lib/stories/studio-capture-gestures';
+import {
+  cameraHintSeen,
+  cameraHintShown,
+  captureLock,
+  filmClock,
+  flashFloorColor,
+  flashSliderShown,
+  markCameraHintSeen,
+  zoomAfterDrag,
+  type CameraZoomRange,
+  type LayoutDirection,
+} from '@/lib/stories/studio-capture-gestures';
 import { createBrowserCameraEngine, type CameraEngine, type CameraOpenResult } from '@/lib/stories/studio-camera-engine';
 import { dropLastTake, segmentBadge, segmentCount, segmentCountLabel, takeToPlace } from '@/lib/stories/studio-capture-segments';
 import { cameraFlashPlan, quickCaptureArmedHold, quickCaptureArmedTap, quickCaptureRelease, type CameraFacing } from '@/lib/stories/studio-quick-capture';
@@ -20,6 +32,14 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
 import type { StudioCameraFramesDeps, StudioCameraFramesHandle } from '@/routes/story-compose-camera-frames';
 import { playStudioRebound } from '@/routes/studio-rebound';
+
+function viewerStorage(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** La famille « Cadres » (#10190) : chargée au premier toucher, jamais avec la caméra. */
 const SHUTTER_CORE = { transition: 'scale var(--motion-morph-duration) var(--motion-morph), opacity var(--motion-morph-duration) var(--motion-morph)' } as const;
@@ -224,6 +244,7 @@ export function StudioCamera({
   const [takeMs, setTakeMs] = useState<readonly number[]>([]);
   const segmentStartRef = useRef(0);
   const [placing, setPlacing] = useState(false);
+  const [hintSeen, setHintSeen] = useState(() => cameraHintSeen(viewerStorage()));
   const placingRef = useRef(false);
   const digitalZoom = () => (zoomRangeRef.current.mode === 'hardware' ? 1 : zoomRef.current);
   const photoFirst = kind !== 'REEL' && intent !== 'film' && takes.length === 0;
@@ -427,6 +448,10 @@ export function StudioCamera({
     const file = await (framed.current === null ? engine.photo(video, digitalZoom()) : framed.current.still(video, digitalZoom()));
     await lightOff();
     busyRef.current = false;
+    if (file !== null) {
+      markCameraHintSeen(viewerStorage());
+      setHintSeen(true);
+    }
     finish(file);
   };
 
@@ -533,14 +558,8 @@ export function StudioCamera({
   const handsFree = recording === 'locked' || recording === 'toggle';
   const segments = segmentCount({ pending: takes.length, recording: recording !== null });
   const takesPending = takes.length > 0 && recording === null;
-  const hintKey =
-    recording === 'hold'
-      ? 'story.studio.camera.hint.holding'
-      : handsFree
-        ? 'story.studio.camera.hint.locked'
-        : photoFirst
-          ? 'story.studio.camera.hint.photo'
-          : 'story.studio.camera.hint.video';
+  const hintKey = photoFirst ? 'story.studio.camera.hint.photo' : 'story.studio.camera.hint.video';
+  const hintShown = cameraHintShown({ base: recording === null, hasTakenAPhoto: hintSeen });
   /** Le zoom de l'APERÇU : numérique (`recorded`, `preview`) — la piste
    * matérielle zoome elle-même, l'aperçu ne grandit pas en plus. */
   const previewScale = zoomRangeRef.current.mode === 'hardware' ? 1 : zoom;
@@ -676,51 +695,78 @@ export function StudioCamera({
               composeur #8882) : dans la coque Android, la caméra refusée deux
               fois ne se redemande plus. */}
           {openAppSettings !== null ? (
-            <button
+            <MeeshyGlass
+              as="button"
               type="button"
+              interactive
+              tone="deep"
               data-story-camera-settings
               onClick={openAppSettings}
-              className="glass min-h-11 rounded-full px-5 text-body font-semibold"
+              className="btn-press min-h-11 rounded-full px-5 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
             >
               {translate(lang, 'story.studio.camera.openSettings')}
-            </button>
+            </MeeshyGlass>
           ) : null}
         </div>
       ) : null}
 
       <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 px-3 pt-safe">
-        <MeeshyGlassButton
-          label={translate(lang, 'story.studio.camera.close')}
-          glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.x} size={18} />}
-          onPress={close}
-          size={44}
-          tone="deep"
-          className="btn-press mt-1.5"
-          data={{ 'data-story-camera-close': '' }}
-        />
-        {/* Le flash suit le (X) : son curseur s'allonge vers la fin de la
-            ligne, collé à lui — il a la place de le faire. */}
-        <StudioCameraFlash
-          lang={lang}
-          flash={flash}
-          sliderShown={sliderShown}
-          intensity={intensity}
-          onFlash={onFlash}
-          onIntensity={onIntensity}
-          onPreview={setPreviewingFloor}
-        />
+        {recording === null ? (
+          <>
+            <MeeshyGlassButton
+              label={translate(lang, 'story.studio.camera.close')}
+              glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.x} size={18} />}
+              onPress={close}
+              size={44}
+              tone="deep"
+              className="btn-press mt-1.5"
+              data={{ 'data-story-camera-close': '' }}
+            />
+            {/* Le flash suit le (X) : son curseur s'allonge vers la fin de la
+                ligne, collé à lui — il a la place de le faire. */}
+            <StudioCameraFlash
+              lang={lang}
+              flash={flash}
+              sliderShown={sliderShown}
+              intensity={intensity}
+              onFlash={onFlash}
+              onIntensity={onIntensity}
+              onPreview={setPreviewingFloor}
+            />
+          </>
+        ) : null}
         {segments > 0 ? (
           <div className="ms-auto mt-1.5 flex items-center gap-2">
-            <span
+            {recording === null ? null : (
+              <MeeshyGlass
+                as="span"
+                tone="deep"
+                role="timer"
+                data-story-camera-recording={recording === 'locked' ? 'locked' : ''}
+                aria-label={translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
+                className="flex h-8 items-center gap-1 rounded-full px-2.5 text-caption font-bold tabular-nums"
+                style={{ color: 'var(--color-ios-ink)' }}
+              >
+                {recording === 'locked' ? (
+                  <GlyphSvg glyph={GLYPHS.lock} size={14} />
+                ) : (
+                  <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: 'var(--color-error)' }} />
+                )}
+                {filmClock(filmedBeforeMs + filmElapsedMs)}
+              </MeeshyGlass>
+            )}
+            <MeeshyGlass
+              as="span"
+              tone="deep"
               data-story-camera-segments
               role="status"
               aria-label={segmentCountLabel(segments, lang)}
-              className="glass grid h-8 min-w-8 place-items-center rounded-full px-2.5 text-caption font-bold tabular-nums"
+              className="grid h-8 min-w-8 place-items-center rounded-full px-2.5 text-caption font-bold tabular-nums"
               style={{ color: 'var(--color-ios-ink)' }}
             >
               {segmentBadge(segments, lang)}
-            </span>
+            </MeeshyGlass>
             {takesPending ? (
               <>
                 <MeeshyGlassButton
@@ -733,18 +779,18 @@ export function StudioCamera({
                   className="btn-press"
                   data={{ 'data-story-camera-drop-segment': '' }}
                 />
-                <button
-                  type="button"
-                  data-story-camera-validate
-                  aria-label={translate(lang, 'story.studio.camera.validate')}
-                  aria-busy={placing || undefined}
+                <MeeshyGlassButton
+                  label={translate(lang, 'story.studio.camera.validate')}
+                  glyph={<GlyphSvg glyph={GLYPHS.check} size={18} />}
+                  onPress={() => void place()}
+                  size={44}
+                  tone="deep"
+                  kind="active"
+                  busy={placing}
                   disabled={placing}
-                  onClick={() => void place()}
-                  className="btn-press grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-                  style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: placing ? 0.6 : 1 }}
-                >
-                  <GlyphSvg glyph={GLYPHS.check} size={18} />
-                </button>
+                  className="btn-press"
+                  data={{ 'data-story-camera-validate': '' }}
+                />
               </>
             ) : null}
           </div>
@@ -756,15 +802,6 @@ export function StudioCamera({
             curseur du flash déplié) : enregistrement ou verrou, et le zoom. */}
         {recording !== null ? (
           <div className="flex items-center gap-2">
-            <span
-              data-story-camera-recording={recording === 'locked' ? 'locked' : ''}
-              role="status"
-              className="flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-caption font-bold"
-              style={{ backgroundColor: 'var(--color-error)', color: '#fff' }}
-            >
-              {recording === 'locked' ? <GlyphSvg glyph={GLYPHS.lock} size={14} /> : null}
-              {translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
-            </span>
             {filmRemaining === null ? null : (
               <span
                 data-story-camera-countdown
@@ -776,9 +813,9 @@ export function StudioCamera({
               </span>
             )}
             {zoomRangeRef.current.max > zoomRangeRef.current.min ? (
-              <span data-story-camera-zoom={zoom.toFixed(1)} aria-hidden="true" dir="ltr" className="glass rounded-full px-2.5 py-1 text-caption font-bold tabular-nums" style={{ color: 'var(--color-ios-ink)' }}>
+              <MeeshyGlass as="span" tone="deep" data-story-camera-zoom={zoom.toFixed(1)} aria-hidden="true" dir="ltr" className="rounded-full px-2.5 py-1 text-caption font-bold tabular-nums" style={{ color: 'var(--color-ios-ink)' }}>
                 {`${zoom.toFixed(1)}×`}
-              </span>
+              </MeeshyGlass>
             ) : null}
           </div>
         ) : null}
@@ -798,9 +835,11 @@ export function StudioCamera({
             />
           </Suspense>
         ) : null}
-        <p aria-hidden="true" data-story-camera-hint className="text-center text-caption" style={floor === 'off' ? { color: 'rgba(255,255,255,0.85)', textShadow: '0 1px 2px rgba(0,0,0,0.6)' } : { color: '#111' }}>
-          {translate(lang, hintKey)}
-        </p>
+        {hintShown ? (
+          <p aria-hidden="true" data-story-camera-hint className="text-center text-caption" style={floor === 'off' ? { color: 'rgba(255,255,255,0.85)', textShadow: '0 1px 2px rgba(0,0,0,0.6)' } : { color: '#111' }}>
+            {translate(lang, hintKey)}
+          </p>
+        ) : null}
         <div className="mb-4 flex w-full items-center justify-center gap-10">
           {/* LE CADENAS — pendant l'appui long qui filme, du côté de début
               du déclencheur ; il grandit à mesure que le doigt s'approche. */}

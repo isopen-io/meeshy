@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 
+import { GlyphSvg } from '@/components/glyph';
+import { GLYPHS } from '@/components/glyphs';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { Sheet } from '@/components/sheet';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import type { CanvasDocument } from '@/lib/canvas/document';
@@ -87,11 +91,12 @@ export function StudioPostTextFrame({
   }, []);
 
   return (
-    <div
+    <MeeshyGlass
+      tone="theme"
       data-story-post-text-frame
       role="group"
       aria-label={label}
-      className={`${STUDIO_PLATE} studio-plaque-rise field-box glass flex items-end gap-2 rounded-[22px] px-3 py-2.5`}
+      className={`${STUDIO_PLATE} studio-plaque-rise field-box flex items-end gap-2 rounded-[22px] px-3 py-2.5`}
     >
       <textarea
         ref={fieldRef}
@@ -104,18 +109,16 @@ export function StudioPostTextFrame({
         className="max-h-[40dvh] min-h-11 flex-1 resize-none bg-transparent py-2 text-body outline-none"
         style={{ color: 'var(--color-ios-ink)' }}
       />
-      <button
-        type="button"
-        data-story-post-text-done
-        aria-label={translate(lang, 'story.studio.postText.done')}
-        onClick={onClose}
-        className="grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ backgroundColor: '#fff', color: '#111', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <svg aria-hidden="true" width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
-      </button>
-    </div>
+      <MeeshyGlassButton
+        label={translate(lang, 'story.studio.postText.done')}
+        glyph={<GlyphSvg glyph={GLYPHS.check} size={18} />}
+        size={44}
+        tone="theme"
+        kind="active"
+        className="btn-press shrink-0"
+        data={{ 'data-story-post-text-done': '' }}
+        onPress={onClose}
+      />
+    </MeeshyGlass>
   );
 }

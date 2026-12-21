@@ -28,4 +28,10 @@ describe('le studio ne promet que ce qu’il sait faire (#25401)', () => {
   test('la phrase des vingt heures n’a plus de lecteur au socle : elle a quitté les sept langues', () => {
     expect(valuesOf('story.studio.hint.duration')).toHaveLength(0);
   });
+
+  for (const key of ['story.studio.camera.hint.holding', 'story.studio.camera.hint.locked']) {
+    test(`« ${key} » n’a plus de lecteur : en filmant, le viseur ne garde que son chrono`, () => {
+      expect(valuesOf(key)).toHaveLength(0);
+    });
+  }
 });

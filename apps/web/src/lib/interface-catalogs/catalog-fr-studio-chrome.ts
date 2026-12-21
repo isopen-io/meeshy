@@ -100,8 +100,6 @@ const frStudioChrome = {
   'story.studio.camera.locked': 'Enregistrement verrouillé',
   'story.studio.camera.dropSegment': 'Retirer le dernier segment',
   'story.studio.camera.validate': 'Poser dans la scène',
-  'story.studio.camera.hint.holding': 'Glisser vers le cadenas pour verrouiller · vers le haut pour zoomer',
-  'story.studio.camera.hint.locked': 'Mains libres — glisser vers le haut ou le bas pour zoomer',
   'story.studio.camera.flash.intensity': 'Intensité du flash',
   'story.studio.camera.flash.intensityValue': '{percent} %',
   'story.studio.camera.quick.tapArm': 'Toucher : ouvrir l’objectif',

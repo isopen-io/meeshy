@@ -96,8 +96,6 @@ const deStudioChrome = {
   'story.studio.camera.locked': 'Aufnahme gesperrt',
   'story.studio.camera.dropSegment': 'Letztes Segment entfernen',
   'story.studio.camera.validate': 'In die Szene setzen',
-  'story.studio.camera.hint.holding': 'Zum Schloss wischen, um zu sperren · nach oben zum Zoomen',
-  'story.studio.camera.hint.locked': 'Freihändig – nach oben oder unten wischen zum Zoomen',
   'story.studio.camera.flash.intensity': 'Blitzstärke',
   'story.studio.camera.flash.intensityValue': '{percent} %',
   'story.studio.camera.quick.tapArm': 'Tippen: Kamera öffnen',

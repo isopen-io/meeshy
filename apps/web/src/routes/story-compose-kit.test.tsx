@@ -206,6 +206,21 @@ describe('les plaques montent par une seule recette', () => {
     expect(classes(el.querySelector('[data-story-post-text-frame]'))).toContain('studio-plaque-rise');
   });
 
+  test('le ✓ du texte du post est un bouton du kit, actif sans se dire enfoncé, et referme la plaque', async () => {
+    const el = mount(harness({}).deps, 'POST');
+    typeText(el, 'Sur la scène');
+    click(el.querySelector('[data-story-post-text]'));
+    await flush(() => el.querySelector('[data-story-post-text-done]') !== null);
+    const done = el.querySelector('[data-story-post-text-done]')!;
+    expect(discOf(done)?.getAttribute('data-kit-btn-kind')).toBe('active');
+    expect(classes(done)).toContain('btn-press');
+    expect(done.hasAttribute('aria-pressed')).toBe(false);
+    expect((done as HTMLElement).style.backgroundColor).toBe('');
+    click(done);
+    await flush(() => el.querySelector('[data-story-post-text-frame]') === null);
+    expect(el.querySelector('[data-story-post-text-frame]')).toBeNull();
+  });
+
   test('la porte Ajouter monte par la même classe, sans animation à elle', () => {
     const el = mount(harness({}).deps);
     click(addDoor(el));

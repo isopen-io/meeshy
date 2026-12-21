@@ -96,8 +96,6 @@ const ptStudioChrome = {
   'story.studio.camera.locked': 'Gravação travada',
   'story.studio.camera.dropSegment': 'Remover o último segmento',
   'story.studio.camera.validate': 'Pôr na cena',
-  'story.studio.camera.hint.holding': 'Deslize até o cadeado para travar · para cima para dar zoom',
-  'story.studio.camera.hint.locked': 'Mãos livres: deslize para cima ou para baixo para dar zoom',
   'story.studio.camera.flash.intensity': 'Intensidade do flash',
   'story.studio.camera.flash.intensityValue': '{percent}%',
   'story.studio.camera.quick.tapArm': 'Tocar: abrir a câmera',

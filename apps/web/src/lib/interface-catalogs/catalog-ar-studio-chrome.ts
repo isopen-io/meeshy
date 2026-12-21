@@ -96,8 +96,6 @@ const arStudioChrome = {
   'story.studio.camera.locked': 'تم تثبيت التسجيل',
   'story.studio.camera.dropSegment': 'إزالة المقطع الأخير',
   'story.studio.camera.validate': 'وضعه في المشهد',
-  'story.studio.camera.hint.holding': 'اسحب نحو القفل لتثبيت التسجيل · إلى الأعلى للتكبير',
-  'story.studio.camera.hint.locked': 'بدون يدين — اسحب للأعلى أو للأسفل للتكبير',
   'story.studio.camera.flash.intensity': 'شدة الفلاش',
   'story.studio.camera.flash.intensityValue': '{percent}٪',
   'story.studio.camera.quick.tapArm': 'المس: افتح الكاميرا',
