@@ -110,7 +110,7 @@ describe('le bouton MUET du rail — un effet, jamais un décor', () => {
     const el = mount(railSon(true, () => {}));
     /* 44 de cible autour d'un disque de verre de 40 — les primitives communes
        (#8879) ; le gate navigateur mesure les pixels. */
-    expect(el.querySelector('[data-story-action="sound"] .size-11 > .viewer-disc')).not.toBeNull();
+    expect(el.querySelector<HTMLElement>('[data-story-action="sound"] > .viewer-disc.kit-btn')?.style.getPropertyValue('--kit-btn-slack')).toBe('2px');
   });
 
   test('LA PRISE DU GATE SURVIT AU DÉMÉNAGEMENT — `data-story-sound-toggle` est toujours là', () => {

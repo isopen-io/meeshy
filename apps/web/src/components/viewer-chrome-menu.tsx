@@ -9,7 +9,7 @@ import { viewerMenuInlineShift, viewerMenuShift } from '@/lib/view/viewer-menu-p
 
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
-import { VIEWER_GLASS, type ViewerProbe } from './viewer-chrome';
+import { VIEWER_GLASS, ViewerDisc, type ViewerProbe } from './viewer-chrome';
 
 /**
  * **LE MENU « … » ET LA TRAÎNÉE D'ÉMOJIS DES VISIONNEUSES** (#8879) — deux
@@ -168,19 +168,7 @@ export function ViewerMenu({
         }}
         className="grid size-11 place-items-center rounded-full"
       >
-        <span key={pops} className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full${pops === 0 ? '' : ' viewer-disc-pop'}`} {...(busy ? { style: { opacity: 0.5 } } : {})}>
-          <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={18} />
-          {badge === undefined || badge === null ? null : (
-            <span
-              data-viewer-badge=""
-              aria-hidden="true"
-              className="absolute -top-1 -start-1 rounded-menu px-1 text-mini font-semibold leading-tight tabular-nums text-ios-on-brand"
-              style={{ background: 'var(--accent, var(--color-ios-brand))' }}
-            >
-              {badge}
-            </span>
-          )}
-        </span>
+        <ViewerDisc glyph={<GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={18} />} busy={busy} pops={pops} badge={badge} />
       </button>
       {menu.value !== null ? (
         <div
@@ -279,11 +267,12 @@ export function ViewerReactionTray({
 }) {
   return (
     <div
+      {...VIEWER_GLASS.attributes}
       role="group"
       aria-label={label}
       data-viewer-reactions=""
       {...layerMotion(leaving, { '--layer-scale': '0.85', '--layer-shift': '0 0' } as CSSProperties)}
-      className={`${VIEWER_GLASS} flex max-w-[85vw] gap-1 overflow-x-auto rounded-full px-1`}
+      className={`${VIEWER_GLASS.className} flex max-w-[85vw] gap-1 overflow-x-auto rounded-full px-1`}
       onPointerDown={(event) => event.stopPropagation()}
       onPointerUp={(event) => event.stopPropagation()}
     >

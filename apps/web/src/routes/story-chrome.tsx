@@ -11,7 +11,7 @@ import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
 import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
 import { prismToggleLabel } from '@/components/message-blocks';
-import { VIEWER_GLASS, ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
+import { ViewerBottomBar, ViewerDisc, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
 import { mayCarryLink, ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { usePopsOn } from '@/lib/view/use-pops';
@@ -175,15 +175,7 @@ export function StoryPrismToggle({
       onClick={onToggle}
       className={`${CHROME_ACTION_HIT_CLASS} pointer-events-auto`}
     >
-      <span
-        key={pops}
-        data-viewer-disc=""
-        {...(pops === 0 ? {} : { 'data-viewer-pop': '' })}
-        className={`${VIEWER_GLASS} viewer-disc grid place-items-center rounded-full${pops === 0 ? '' : ' viewer-disc-pop'}`}
-        style={{ color: originalShown ? languageColor(originalLanguage) : 'var(--color-on-media)' }}
-      >
-        <Glyph name="translate" size={16} />
-      </span>
+      <ViewerDisc pops={pops} ink={originalShown ? languageColor(originalLanguage) : undefined} glyph={<Glyph name="translate" size={16} />} />
     </button>
   );
 }

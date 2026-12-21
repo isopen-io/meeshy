@@ -12,9 +12,8 @@
  * pour une visionneuse, jamais un `rgba(0,0,0,…)` recopié écran par écran
  * (mesuré avant ce lot : 0,2 / 0,35 / 0,38 / 0,42 / 0,55 pour un même rôle).
  *
- * Le VERRE des disques n'est pas ici : il est `glass-call` (`glass.css`), la
- * matière sombre déjà mesurée AA contre le pire cas — du BLANC pur passant
- * dessous. `glass-site.mjs` interdit de la réécrire ailleurs.
+ * Le VERRE n'est pas ici : il est celui du kit (`ViewerDisc`, `VIEWER_GLASS`),
+ * au ton `onLight` du pire cas — du BLANC pur passant dessous.
  */
 .viewer-chrome {
   --viewer-veil: var(--ios-media-backdrop);
@@ -55,30 +54,8 @@
   );
 }
 
-/* LE DISQUE — 40 de verre dans 44 de cible (`MediaStageActionColumn`,
-   `ConversationMediaGalleryView+Actions.swift` : « le VERRE fait 40, la
-   CIBLE fait 44 »). */
-.viewer-disc {
-  width: 2.5rem;
-  height: 2.5rem;
-  transition: transform var(--motion-reduced-duration) var(--motion-reduced);
-}
-
-/* LE DISQUE RÉPOND SOUS LE DOIGT (#21530) — le verre dessiné ne réagit pas
-   seul : il s'enfonce. */
-button:active .viewer-disc {
-  transform: scale(0.92);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .viewer-disc {
-    transition: none;
-  }
-
-  button:active .viewer-disc {
-    transform: none;
-  }
-}
+/* LE DISQUE est la face de verre du kit (`ViewerDisc`, #21548) : 40 de verre
+   dans 44 de cible, enfoncé sous le doigt par `kit-glass-button.css`. */
 
 /* L'ombre portée du texte posé SUR la scène (compteurs, légende, nom). */
 .viewer-ink-shadow {

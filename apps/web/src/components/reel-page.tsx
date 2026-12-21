@@ -200,7 +200,7 @@ function ReelPlayable({
             ne l'a pas été par le lecteur, et il glisserait dans le champ à
             chaque balayage. */}
         {active && !held && status === 'paused' ? (
-          <span aria-hidden="true" className={`${VIEWER_GLASS} grid size-18 place-items-center rounded-full`}>
+          <span aria-hidden="true" {...VIEWER_GLASS.attributes} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
             <Glyph name="fillPlay" size={34} className="text-on-media" />
           </span>
         ) : null}
