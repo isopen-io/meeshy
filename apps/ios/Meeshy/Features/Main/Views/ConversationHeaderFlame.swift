@@ -734,35 +734,20 @@ final class ConversationActAdvanceWatch: ObservableObject {
     }
 }
 
-/// La pastille « Acte II · 3 sur 5 », posée sous l'en-tête de la conversation : capsule de verre neutre, jamais sur la
-/// zone de saisie ni à la couleur d'accent, insensible au toucher. VoiceOver l'annonce une fois sans voler le focus de
-/// la saisie. Elle ne se rend qu'à l'envoi et à l'avancée : la frappe ne la touche pas. Miroir d'`ActAdvancePill` (web).
+/// L'acte du Rêve qui avance, dit par la PASTILLE DE SYNCHRONISATION (#25336) : « Acte II · 3 sur 5 » y passe en taille
+/// compacte, famille « Acte du Jeu », et se règle muet comme les autres familles. Cette vue n'est plus qu'une ancre
+/// invisible et insensible au toucher : elle tient le guet et son abonnement au signal d'envoi, rien ne s'y peint.
+/// VoiceOver l'annonce une fois, par la pastille, sans voler le focus de la saisie. Miroir d'`ActAdvancePill` (web).
 struct ConversationActAdvancePill: View {
     let conversationId: String
 
     @StateObject private var watch = ConversationActAdvanceWatch()
 
     var body: some View {
-        // Une ancre d'un point : la capsule y pend par le haut sans jamais agrandir l'hôte, et l'abonnement au signal
-        // d'envoi vit même quand rien ne se montre.
         Color.clear
             .frame(width: 1, height: 1)
-            .overlay(alignment: .top) {
-                if let shown = watch.shown {
-                    Text(verbatim: Self.label(for: shown))
-                        .font(.footnote.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .meeshyGlass(in: Capsule())
-                        .fixedSize()
-                        .accessibilityIdentifier("conversation.act.advance")
-                        .meeshyTransition(.opacity.combined(with: .scale(scale: 0.9)))
-                }
-            }
             .allowsHitTesting(false)
-            .meeshyMotion(.rise, value: watch.shown)
+            .accessibilityHidden(true)
             .onReceive(HeaderFlameReplay.sent.receive(on: DispatchQueue.main)) { sentIn in
                 guard sentIn == conversationId else { return }
                 Task { await watch.arm() }
@@ -776,8 +761,13 @@ struct ConversationActAdvancePill: View {
         )
     }
 
+    /// Une seule ligne d'acte à la fois : la suivante remplace la précédente.
+    static func announcement(for advance: GameActAdvance) -> SyncPillAnnouncement {
+        SyncPillAnnouncement(id: "game.actAdvance", category: .game, label: label(for: advance), iconName: "flame.fill")
+    }
+
     static func announce(_ advance: GameActAdvance) {
-        UIAccessibility.post(notification: .announcement, argument: label(for: advance))
+        SyncPillAnnouncements.shared.post(announcement(for: advance), open: nil)
     }
 }
 

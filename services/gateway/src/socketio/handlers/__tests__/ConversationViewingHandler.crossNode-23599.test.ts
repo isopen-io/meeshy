@@ -54,7 +54,7 @@ function makeGrappe(options: { readonly clusterReadFails?: boolean } = {}) {
         ? { ...io, in: () => ({ fetchSockets: async () => { throw new Error('redis down'); } }) }
         : io) as any,
       prisma: prismaOf() as any,
-      privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true) } as any,
+      privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true), shouldShareTrace: jest.fn<any>().mockResolvedValue(true) } as any,
       connectedUsers,
       socketToUser,
     });

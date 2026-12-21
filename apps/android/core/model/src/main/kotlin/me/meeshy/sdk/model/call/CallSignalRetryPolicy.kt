@@ -14,7 +14,7 @@ object CallSignalRetryPolicy {
         if (attempt <= 1) 0L else initialMs shl (attempt - 2)
 
     /** Délai du chien de garde « l'offre n'est jamais venue » après le décroché (iOS 30 s). */
-    const val OFFER_NEVER_CAME_TIMEOUT_MS = 30_000L
+    const val OFFER_NEVER_CAME_TIMEOUT_MS = CallRules.OFFER_TIMEOUT_MS
 }
 
 /**

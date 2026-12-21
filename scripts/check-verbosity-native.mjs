@@ -55,7 +55,10 @@ const wordsOf = (value) => {
 // Une explication se lit dans ce que la clé NOMME, après le segment de sa famille : sans quoi toute
 // la famille `message-detail` comptait chaque libellé comme un « detail », et un écran ne pouvait
 // plus gagner un mot sans rougir.
+// Et un libellé d'ACCESSIBILITÉ (`.a11y.`) n'est pas affiché : VoiceOver le lit à la demande. Le compter
+// ferait payer à l'écran un indice qu'il ne montre pas, et pousserait à retirer l'indice plutôt que la phrase.
 const explains = (family, key) => {
+  if (/(^|\.)a11y\./.test(key)) return false;
   const prefix = `${family.slice(family.lastIndexOf('/') + 1)}.`;
   return EXPLANATION.test(key.startsWith(prefix) ? key.slice(prefix.length) : key);
 };

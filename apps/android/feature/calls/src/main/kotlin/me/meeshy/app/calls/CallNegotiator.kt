@@ -49,7 +49,10 @@ internal class CallNegotiator(
     /** Le pair a-t-il déjà remis son offre ? Un appelé qui l'attend n'est pas en panne ICE (le minuteur d'offre tient la phase). */
     private var remoteOfferSeen: Boolean = false
 
-    /** Whether WE placed this call — the initial caller re-offers on an ICE restart (anti-glare). */
+    /** L'offre du pair vient d'être posée au moteur : l'appelé qui l'attendait cesse d'attendre. */
+    var onRemoteOfferApplied: (() -> Unit)? = null
+
+    /** Whether WE placed this call — a callee still waiting for the first offer has nothing to re-offer ([awaitingRemoteOffer]). */
     private var isCaller: Boolean = false
 
     /**
@@ -227,13 +230,17 @@ internal class CallNegotiator(
     }
 
     /**
-     * ICE restart: the engine always restarts its own gathering, but only the
-     * INITIAL caller renegotiates — with a fresh offer of the next epoch — so two
-     * sides never re-offer at once (anti-glare).
+     * ICE restart: the side that detects the outage restarts its gathering AND
+     * re-offers with the next epoch (iOS `WebRTCService`), callee included — a
+     * callee that changes network no longer waits for a caller that never sees
+     * the cut. Two sides detecting at once collide; the perfect-negotiation role
+     * settles it ([CallNegotiationRole.glare]: the polite one rolls back and
+     * answers, the impolite one ignores). A callee that has not yet received the
+     * first offer has nothing to restart and stays silent.
      */
     fun restartIce(scope: CoroutineScope?) {
         engine.restartIce()
-        if (!isCaller) return
+        if (awaitingRemoteOffer) return
         val cs = scope ?: return
         cs.launch {
             epoch.beginOutgoing()
@@ -287,6 +294,7 @@ internal class CallNegotiator(
                 val sdp = signal.sdp ?: return
                 remoteOfferSeen = true
                 if (!acceptOffer(signal.negotiationId, sdp, signal.from)) return
+                onRemoteOfferApplied?.invoke()
                 // The offer's sender is our reply target. An incoming call may carry no
                 // peerId through the ring/route (an older push without its caller), so the
                 // answer + ICE candidates would otherwise be sent with a blank `to`

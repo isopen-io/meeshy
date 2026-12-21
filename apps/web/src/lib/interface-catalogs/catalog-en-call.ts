@@ -48,6 +48,7 @@ const enCall = {
   'settings.privacy.calls_non_contacts': 'Calls from non-contacts',
   'settings.privacy.calls_non_contacts.info': 'When off, only your friends can make you ring. Others see that you only accept calls from your contacts.',
   'call.ended.relayRequired': 'Can’t call while hiding your IP address: no relay available',
+  'call.ended.timeout': 'Call timed out',
   'settings.privacy.hide_ip': 'Hide my IP address',
   'settings.privacy.hide_ip.info': 'Your calls go through a Meeshy relay: the other person does not see your IP address. The connection may be a little slower. This setting applies to this device.',
   'settings.privacy.hide_ip.question': 'What does “Hide my IP address” do?',
@@ -80,6 +81,11 @@ const enCall = {
   'call.preview.soundOff': 'Turn sound off',
   'call.preview.seenBy': '{name} can see you before answering',
   'call.preview.heardBy': '{name} can hear you before answering',
+  'call.preview.heardAndSeenBy': '{name} can hear and see you before answering',
+  'call.preview.mic.a11y': 'Microphone before answering',
+  'call.preview.camera.a11y': 'Camera before answering',
+  'call.preview.mic.hint': 'Decides whether {name} hears you before answering',
+  'call.preview.camera.hint': 'Decides whether {name} sees you before answering',
 } as const;
 
 export default enCall;

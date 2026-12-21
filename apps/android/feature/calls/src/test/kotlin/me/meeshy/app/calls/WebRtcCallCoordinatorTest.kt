@@ -307,7 +307,7 @@ class WebRtcCallCoordinatorTest {
         }
 
     @Test
-    fun `a callee restarts ICE on FAILED but never renegotiates (anti-glare)`() =
+    fun `a callee that never received the first offer restarts ICE but has nothing to renegotiate`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCallee()
             peerState.value = PeerConnectionState.CONNECTED
@@ -316,6 +316,22 @@ class WebRtcCallCoordinatorTest {
 
             verify(exactly = 1) { engine.restartIce() }
             coVerify(exactly = 0) { signals.emitOfferAcked(any(), any(), any(), any(), any()) }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a callee that changes network re-offers with the next epoch on FAILED`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCallee()
+            incomingSignals.emit(remoteSignal("offer", negotiationId = 0, sdp = "v=0-first"))
+            peerState.value = PeerConnectionState.CONNECTED
+
+            peerState.value = PeerConnectionState.FAILED
+
+            verify(exactly = 1) { engine.restartIce() }
+            coVerify(exactly = 1) {
+                signals.emitOfferAcked("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 1)
+            }
             coordinator.end()
         }
 

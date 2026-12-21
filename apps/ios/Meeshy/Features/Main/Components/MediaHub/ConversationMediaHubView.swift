@@ -202,10 +202,11 @@ struct ConversationMediaHubView: View {
     private func visualTile(_ item: ConversationMediaHubItem) -> some View {
         let isVideo = item.attachment?.type == .video
         let label = ConversationMediaHubCopy.tile(isVideo: isVideo, sender: senderName(item), date: dateLabel(item.sentAt))
-        return Button { open(item) } label: {
+        return CardBounceButton(action: { open(item) }) {
             MediaHubVisualTile(item: item, accessibilityText: label).equatable()
         }
         .buttonStyle(MeeshyPointerButtonStyle(shape: .rectangle))
+        .modifier(ElasticPress())
         .modifier(GoToMessageAffordance(messageId: item.messageId, goToMessage: actions.goToMessage))
     }
 
@@ -259,8 +260,12 @@ struct ConversationMediaHubView: View {
                                 scope: model.carrier(item.messageId).map(ContactCardResolutionScope.of(message:)) ?? .unknown)
                     .equatable()
             } else {
-                DocumentViewerView(attachment: attachment, context: .messageBubble,
-                                   accentColor: accentColor, isMe: item.isMe)
+                CardBounceReader { bounce in
+                    DocumentViewerView(attachment: attachment, context: .messageBubble,
+                                       accentColor: accentColor, isMe: item.isMe,
+                                       openGate: { CardBounceAction.perform($0, through: bounce) })
+                }
+                .modifier(ElasticPress())
             }
         case .link(let url, _, let target):
             if let target {

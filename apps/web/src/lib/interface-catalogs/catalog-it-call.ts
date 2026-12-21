@@ -48,6 +48,7 @@ const itCall = {
   'settings.privacy.calls_non_contacts': 'Chiamate da non contatti',
   'settings.privacy.calls_non_contacts.info': 'Se disattivato, solo i tuoi amici possono farti squillare. Gli altri vedono che accetti solo chiamate dai tuoi contatti.',
   'call.ended.relayRequired': 'Impossibile chiamare nascondendo il tuo indirizzo IP: nessun relay disponibile',
+  'call.ended.timeout': 'Tempo di chiamata scaduto',
   'settings.privacy.hide_ip': 'Nascondi il mio indirizzo IP',
   'settings.privacy.hide_ip.info': 'Le tue chiamate passano da un relay Meeshy: il tuo interlocutore non vede il tuo indirizzo IP. La connessione può essere un po\' più lenta. Questa impostazione vale per questo dispositivo.',
   'settings.privacy.hide_ip.question': 'Cosa fa «Nascondi il mio indirizzo IP»?',
@@ -79,7 +80,12 @@ const itCall = {
   'call.preview.soundOn': 'Attiva l’audio',
   'call.preview.soundOff': 'Disattiva l’audio',
   'call.preview.seenBy': '{name} ti vede prima di rispondere',
-  'call.preview.heardBy': '{name} può sentirti prima di rispondere',
+  'call.preview.heardBy': '{name} ti sente prima di rispondere',
+  'call.preview.heardAndSeenBy': '{name} ti sente e ti vede prima di rispondere',
+  'call.preview.mic.a11y': 'Microfono prima di rispondere',
+  'call.preview.camera.a11y': 'Fotocamera prima di rispondere',
+  'call.preview.mic.hint': 'Decide se {name} ti sente prima di rispondere',
+  'call.preview.camera.hint': 'Decide se {name} ti vede prima di rispondere',
 } as const;
 
 export default itCall;
