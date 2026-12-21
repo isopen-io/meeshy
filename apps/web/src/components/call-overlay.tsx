@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 import { useStore } from 'zustand/react';
 
+import { OptionalChunk } from '@/components/optional-chunk';
 import { StreamAudio } from '@/components/call-media-elements';
-import { CallScreen } from '@/components/call-screen';
+import { CallScreen, loadStateIcons } from '@/components/call-screen';
 import { callActions } from '@/lib/calls/call-actions';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { type CallView, useViewHold } from '@/lib/calls/use-pill-motion';
@@ -28,6 +29,9 @@ const SecondCallLayer = lazy(() => import('./call-waiting-banner').then((module)
 /* La pastille de l'appel réduit (`FloatingCallPillView.swift`) : son chunk, chargé dès que l'appel vit (`call-screen.tsx`), si bien que réduire ne l'attend pas. */
 const CallPill = lazy(() => import('./call-floating-pill').then((module) => ({ default: module.CallPill })));
 
+/** Ce que l'overlay attend avant son premier rendu : la rangée des icônes d'état (#24632) — un appel sortant se peint « live » dès son premier rendu, sa rangée y compris. */
+export const readyForFirstRender = loadStateIcons;
+
 /** Ce que la couche montre pour cet appel : la sonnerie et la fin reprennent toujours l'écran plein ; la bulle est un chunk frère (`call-layer.tsx`), elle ne montre ni l'un ni l'autre. */
 const viewOf = (call: ActiveCall): CallView | null => {
   const reduced = call.phase.kind !== 'incoming' && call.phase.kind !== 'ended';
@@ -48,14 +52,14 @@ export function ActiveCallView({ call }: { readonly call: ActiveCall }) {
   return (
     <>
       {pill === null ? null : (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallPill call={call} motion={pill} />
-        </Suspense>
+        </OptionalChunk>
       )}
       {screen === null ? null : (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallScreen call={call} motion={screen} />
-        </Suspense>
+        </OptionalChunk>
       )}
     </>
   );
@@ -73,9 +77,9 @@ export function CallOverlay() {
       ))}
       {call === null ? null : <ActiveCallView call={call} />}
       {waiting === null && notice === null ? null : (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <SecondCallLayer waiting={waiting} busy={notice !== null} />
-        </Suspense>
+        </OptionalChunk>
       )}
     </>
   );

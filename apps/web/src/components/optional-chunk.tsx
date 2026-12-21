@@ -29,10 +29,10 @@ class ChunkFailureBoundary extends Component<{ readonly children: ReactNode }, S
   }
 }
 
-export function OptionalChunk({ children }: { readonly children: ReactNode }) {
+export function OptionalChunk({ children, fallback = null }: { readonly children: ReactNode; readonly fallback?: ReactNode }) {
   return (
     <ChunkFailureBoundary>
-      <Suspense fallback={null}>{children}</Suspense>
+      <Suspense fallback={fallback}>{children}</Suspense>
     </ChunkFailureBoundary>
   );
 }
