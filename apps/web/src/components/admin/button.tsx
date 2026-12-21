@@ -18,7 +18,7 @@ export type AdminButtonSize = 'md' | 'lg' | 'icon';
 const SIZE: Readonly<Record<AdminButtonSize, { readonly height: number; readonly className: string }>> = {
   md: { height: 44, className: 'rounded-chip px-4 whitespace-nowrap' },
   lg: { height: 52, className: 'rounded-card px-5' },
-  icon: { height: 44, className: 'shrink-0 rounded-full' },
+  icon: { height: 44, className: 'shrink-0 rounded-full whitespace-nowrap' },
 };
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
