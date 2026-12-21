@@ -8,6 +8,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import type { ApiResult } from '@/lib/api/http';
 import type { VerifyEmailData, VerifyEmailRequest } from '@/lib/api/verify-email';
 import { sessionStore } from '@/lib/api/session';
+import { isolateSessionStore } from '@/test-support/session-isolation';
 import { takeOnboardingWaiver } from '@/lib/onboarding/landing-waiver';
 import type { ArrivalDeps } from '@/lib/arrival/arrival';
 import { forgetPendingVerification, holdPendingVerification } from '@/lib/pending-verification';
@@ -23,6 +24,8 @@ import { VerifyEmailFlow, type VerifyEmailFlowDeps } from './verify-email-flow';
  * réseau possible.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+isolateSessionStore();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });

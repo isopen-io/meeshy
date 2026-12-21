@@ -116,6 +116,21 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     expect(drawing('forward')).not.toBe(drawing('share'));
   });
 
+  test('sur MA story, « Envoyer » et « Partager » se disent de deux noms, dans les sept langues (#21854)', async () => {
+    for (const language of ['fr', 'en', 'es', 'pt', 'it', 'de', 'ar'] as const) {
+      await loadInterfaceCatalog(language);
+      const host = await monter({ plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })), language, handlers: TOUS });
+      const name = (action: string): string => host.querySelector(`[data-story-action="${action}"]`)?.getAttribute('aria-label') ?? '';
+      expect(name('forward')).not.toBe('');
+      expect(name('share')).not.toBe('');
+      expect(name('share')).not.toBe(name('forward'));
+      act(() => root?.unmount());
+      root = undefined;
+      host.remove();
+    }
+    await loadInterfaceCatalog('fr');
+  });
+
   test('« Envoyer » du rail porte l’avion en papier, le même dessin qu’au menu ⋯ et qu’iOS', async () => {
     const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS });
     const trace = host.querySelector('[data-story-action="forward"] svg path')?.getAttribute('d');

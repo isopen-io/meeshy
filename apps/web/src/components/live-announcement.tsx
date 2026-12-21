@@ -83,6 +83,8 @@ const MARKERS = {
   e2eeDevices: { 'data-e2ee-devices-announce': '' },
   links: { 'data-links-announcement': '' },
   admin: { 'data-admin-announcement': '' },
+  /* L'issue d'un geste qui a fermé son écran (#21855), posée par la coquille sur l'écran d'arrivée. */
+  departure: { 'data-departure-announce': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;
