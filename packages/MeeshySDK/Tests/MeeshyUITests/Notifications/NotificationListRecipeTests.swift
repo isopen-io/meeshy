@@ -27,4 +27,23 @@ final class NotificationListRecipeTests: XCTestCase {
     func test_emptyExit_tout_actualise() {
         XCTAssertEqual(NotificationListRecipe.emptyExit(for: .all), .refresh)
     }
+
+    /// La recette ne vaut que si l'écran la lit : le compte n'est plus écrit
+    /// sous l'en-tête, il passe par la puce, et le vide prend sa sortie ici.
+    func test_ecran_litLaRecette_etNEcritPlusLeCompteSousLEnTete() throws {
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let screen = try String(contentsOf: packageRoot.appendingPathComponent(
+            "Sources/MeeshyUI/Notifications/NotificationListScreen.swift"), encoding: .utf8)
+        XCTAssertFalse(screen.contains("Text(NotificationListCopy.unreadLabel"),
+                       "le compte des non lues ne s'écrit plus en ligne sous l'en-tête")
+        let label = try XCTUnwrap(screen.components(separatedBy: "chipLabel: { chip, ink in").last)
+        XCTAssertTrue(label.prefix(500).contains("NotificationListRecipe.chipCount(for: category, unreadCount: unreadCount)"),
+                      "la puce « Non lues » dessine le compte que la recette lui donne")
+        XCTAssertTrue(label.prefix(500).contains("MeeshyBadge(.count(count)"), "le compte est la pastille du kit")
+        XCTAssertTrue(screen.contains("NotificationListRecipe.emptyExit(for: category)"),
+                      "le vide prend sa sortie dans la recette")
+        XCTAssertTrue(screen.contains("MeeshyStateBlock("), "le vide est le bloc d'état du kit")
+    }
 }

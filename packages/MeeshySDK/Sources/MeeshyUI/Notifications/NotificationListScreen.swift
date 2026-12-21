@@ -104,7 +104,7 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
         let unreadCount = viewModel.unreadCount
         return MeeshyChipRow(
             NotificationCategory.allCases.map { filterChip(category: $0, unreadCount: unreadCount) },
-            selection: [viewModel.selectedCategory],
+            selection: [viewModel.selectedCategory.rawValue],
             label: String(localized: "notifications.filters.label", defaultValue: "Filtrer les notifications", bundle: .module),
             mode: .single,
             layout: .scroll,
@@ -113,23 +113,28 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
             chipLabel: { chip, ink in
                 HStack(spacing: MeeshySpacing.xs) {
                     Text(verbatim: chip.title)
-                    if let count = NotificationListRecipe.chipCount(for: chip.id, unreadCount: unreadCount) {
+                    if let category = NotificationCategory(rawValue: chip.id),
+                       let count = NotificationListRecipe.chipCount(for: category, unreadCount: unreadCount) {
                         MeeshyBadge(.count(count), surface: .tonal, tint: ink, size: .s18)
                             .accessibilityHidden(true)
                     }
                 }
             },
             onChange: { _, tapped in
-                Task { await viewModel.select(tapped) }
+                guard let category = NotificationCategory(rawValue: tapped) else { return }
+                Task { await viewModel.select(category) }
             }
         )
         .padding(.vertical, MeeshySpacing.sm)
     }
 
-    private func filterChip(category: NotificationCategory, unreadCount: Int) -> MeeshyChip<NotificationCategory> {
+    /// La puce porte la VALEUR BRUTE de la catégorie : `MeeshyChip` exige un
+    /// identifiant `Sendable` non isolé, ce que la catégorie (isolée au
+    /// MainActor par défaut dans MeeshyUI) ne fournit pas.
+    private func filterChip(category: NotificationCategory, unreadCount: Int) -> MeeshyChip<String> {
         let count = NotificationListRecipe.chipCount(for: category, unreadCount: unreadCount)
         return MeeshyChip(
-            id: category,
+            id: category.rawValue,
             title: category.label,
             systemImage: category.icon,
             tint: Color(hex: category.color),

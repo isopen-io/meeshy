@@ -71,7 +71,7 @@ public struct MeeshyMediaTransferControl: View {
         } else {
             Button { perform(action) } label: { label(face) }
                 .buttonStyle(MeeshyGlassPressStyle())
-                .meeshyTapTarget()
+                .meeshyTouchMargin(horizontal: horizontalTouchMargin(face), vertical: touchMargin)
                 .accessibilityLabel(MeeshyMediaTransferWords.name(of: face))
                 .accessibilityValue(MeeshyMediaTransferWords.value(of: face))
         }
@@ -98,6 +98,18 @@ public struct MeeshyMediaTransferControl: View {
             MeeshyGlassButtonFace(systemImage: MeeshyMediaTransferRule.systemImage(for: face) ?? "",
                                   size: size, tone: tone, tint: tint)
         }
+    }
+
+    /// La zone de toucher s'étend vers 44 pt SANS grandir le contrôle dessiné :
+    /// posé dans une pastille ou une bulle, il ne repousse pas ses voisins.
+    private var touchMargin: CGFloat {
+        MeeshyTapTarget.margin(forVisualSide: CGFloat(size.diameter))
+    }
+
+    /// Une légende élargit déjà la capsule bien au-delà de 44 pt : seul le
+    /// disque nu s'étend aussi sur les côtés.
+    private func horizontalTouchMargin(_ face: MeeshyMediaTransferFace) -> CGFloat {
+        MeeshyMediaTransferRule.caption(of: face) == nil ? touchMargin : 0
     }
 
     private func perform(_ action: MeeshyMediaTransferAction) {

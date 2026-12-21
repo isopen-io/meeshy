@@ -68,15 +68,18 @@ struct MessageCardExportTray: View {
     /// et dont la pastille glisse d'un onglet à l'autre (#25399).
     private var tabBar: some View {
         MeeshyChipRow(
-            tabs.map { MeeshyChip(id: $0, title: $0.label, systemImage: $0.systemImage) },
-            selection: [tab],
+            tabs.map { MeeshyChip(id: $0.rawValue, title: $0.label, systemImage: $0.systemImage) },
+            selection: [tab.rawValue],
             label: MessageCardExportText.text("export.card.tabs.label", "Réglages de la carte"),
             mode: .single,
             layout: .scroll,
             semantics: .tabs,
             surface: .theme,
             inset: MeeshySpacing.md,
-            onChange: { _, tapped in onTab(tapped) }
+            onChange: { _, tapped in
+                guard let next = MessageCardExportTab(rawValue: tapped) else { return }
+                onTab(next)
+            }
         )
         .glidingSelection()
     }

@@ -183,6 +183,7 @@ public struct ConversationSettingsView: View {
         // can not be referenced from a Sendable closure ».
         let bannerEditLabel = String(localized: "conversation.settings.banner.edit", defaultValue: "Modifier", bundle: .module)
         let uploadingLabel = String(localized: "common.uploading", defaultValue: "Téléversement…", bundle: .module)
+        let avatarEditLabel = String(localized: "conversation.settings.avatar.change", defaultValue: "Changer l'avatar", bundle: .module)
         let avatarPencilColor = Color(hex: viewModel.accentColor)
         let isUploadingBanner = viewModel.isUploadingBanner
         let isUploadingAvatar = viewModel.isUploadingAvatar
@@ -226,7 +227,8 @@ public struct ConversationSettingsView: View {
                 PhotosPicker(selection: $avatarItem, matching: .images) {
                     Group {
                         if isUploadingAvatar {
-                            MeeshyProgressRing(progress: nil, label: uploadingLabel, diameter: 32, showsPercent: false)
+                            MeeshyProgressRing(progress: nil, label: uploadingLabel,
+                                               diameter: CGFloat(MeeshyGlassButtonSize.s32.diameter), showsPercent: false)
                         } else {
                             MeeshyGlassButtonFace(systemImage: "pencil", size: .s32, glyphTint: avatarPencilColor)
                         }
@@ -234,6 +236,8 @@ public struct ConversationSettingsView: View {
                     .meeshyTapTarget()
                 }
                 .disabled(isUploadingAvatar)
+                // Le disque du kit tait son glyphe : le nom passe par le sélecteur.
+                .accessibilityLabel(isUploadingAvatar ? uploadingLabel : avatarEditLabel)
                 .offset(x: 4, y: 4)
             }
             .offset(y: -avatarOverlap)

@@ -37,6 +37,14 @@ final class ConversationSettingsKitSourceGuardTests: XCTestCase {
         XCTAssertFalse(section.contains("pencil.circle.fill"))
     }
 
+    /// Le disque du kit tait son glyphe : sans nom posé sur le sélecteur, le
+    /// crayon de l'avatar serait un bouton muet pour VoiceOver.
+    func test_visualSection_crayonDeLAvatar_gardeUnNomAccessible() throws {
+        let section = try visualSection(try source())
+        XCTAssertTrue(section.contains("conversation.settings.avatar.change"))
+        XCTAssertTrue(section.contains(".accessibilityLabel(isUploadingAvatar ? uploadingLabel : avatarEditLabel)"))
+    }
+
     func test_visualSection_titre_nEstPasRepeteSousLAvatar() throws {
         let section = try visualSection(try source())
         XCTAssertFalse(section.contains("Text(viewModel.title.isEmpty"), "le champ Titre l'écrit déjà")
