@@ -13,6 +13,7 @@ import { formatCount, gameText, meeshCount, pointsLabel, sparksCumulLine } from 
 import { treasuryOpensLine } from '@/lib/view/progression-concepts';
 
 import { GAME_CARD, GAME_ERROR, GAME_INK, GAME_INK_2 } from './game-surface';
+import { RollOn } from './toggle-pop';
 
 /**
  * LA TÊTE DES FICHES DES ÉTINCELLES ET DE L'HÉRITAGE (#11178, épopée § 3.3 et § 5) — chacune répond à UNE question,
@@ -49,7 +50,7 @@ export function SparksHead({ level }: { readonly level: GameBlock['level'] }) {
         {gameText('game.fiche.light.label')}
       </p>
       <p data-fiche-head="" data-fact="sparks_pocket" className={BIG} style={{ color: GAME_INK }}>
-        {pointsLabel(sparks.pocket)}
+        <RollOn value={sparks.pocket}>{pointsLabel(sparks.pocket)}</RollOn>
       </p>
       {cumul === null ? null : (
         <p data-fact="sparks_lifetime" className="text-caption" style={{ color: GAME_INK_2 }}>

@@ -11,6 +11,7 @@ const es = {
   'signInLink.confirm.acceptClaim': 'Vincular la dirección e iniciar sesión',
   'verifyEmail.bar.title': 'Verificación del correo',
   'verifyEmail.noAddress': 'Este enlace no incluye ninguna dirección de correo que verificar. Ábrelo desde el correo que te envió Meeshy.',
+  'verifyEmail.noAddress.enterAddress': 'Escribir mi dirección',
   'verifyEmail.continue': 'Continuar',
   'verifyEmail.subtitle': 'Introduce el código de 6 dígitos enviado a {email}',
   'verifyEmail.subtitle.created': 'Hemos creado tu cuenta y enviado un código y un enlace a {email}. Introduce el código o abre el enlace.',

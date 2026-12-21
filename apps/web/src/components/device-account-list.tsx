@@ -7,6 +7,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { LAYER_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { useFocusSuccessor } from '@/lib/view/focus-successor';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 
@@ -25,6 +26,7 @@ export function DeviceAccountList({
   onChoose,
   onForget,
   forgetPlacement = 'inline',
+  focusFallback = noFallback,
 }: {
   readonly language: InterfaceLanguage;
   readonly accounts: readonly DeviceAccount[];
@@ -37,7 +39,10 @@ export function DeviceAccountList({
   /** `menu` : retirer passe par le ⋯ de la ligne (l'écran de connexion,
    * comme le menu contextuel de `LoginView`) ; `inline` : la croix. */
   readonly forgetPlacement?: 'inline' | 'menu';
+  /** Où va le focus quand la ligne retirée n'a plus de voisine (#25452). */
+  readonly focusFallback?: () => HTMLElement | null;
 }) {
+  const successor = useFocusSuccessor(focusFallback);
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ readonly id: string; readonly request: number } | null>(null);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,7 +68,7 @@ export function DeviceAccountList({
   }
 
   return (
-    <ul aria-label={translate(language, 'accounts.list.label')} data-device-accounts className="grid w-full grid-cols-1 gap-2.5">
+    <ul ref={successor} aria-label={translate(language, 'accounts.list.label')} data-device-accounts className="grid w-full grid-cols-1 gap-2.5">
       {accounts.map((account) => {
         const name = account.user.displayName?.trim() || account.user.username;
         const isActive = account.user.id === activeId;
@@ -136,6 +141,8 @@ export function DeviceAccountList({
     </ul>
   );
 }
+
+const noFallback = (): HTMLElement | null => null;
 
 export function DeviceAccountFace({ account }: { readonly account: DeviceAccount }) {
   const name = account.user.displayName?.trim() || account.user.username;

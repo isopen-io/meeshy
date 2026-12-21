@@ -14,6 +14,7 @@ import { conversationPreviewStore } from '@/lib/notifications/conversation-previ
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
 import { skipLinkLabel } from '@/lib/skip-link';
 import { contentFlowReturnArmed } from '@/lib/view/content-flow-armed';
+import { departureNoticeArmed, subscribeDepartureNotice } from '@/lib/view/departure-notice';
 import { floatingMenusHost, floatingMenusRouteKey } from '@/lib/view/floating-gate';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { useSyncPillArmed } from '@/lib/view/sync-pill-gate';
@@ -203,6 +204,12 @@ const ConversationDepartureHost = lazy(() =>
  * depuis la carte d'une conversation s'y referme sur téléphone par un glissé du
  * bord de début. Seule la question « est-il armé ? » reste en statique.
  */
+/**
+ * ...ET L'ISSUE D'UN GESTE QUI A FERMÉ SON ÉCRAN (#21855) : « Story supprimée »,
+ * « Contenu retiré » se lisent sur l'écran d'arrivée. Seul le magasin est statique.
+ */
+const DepartureNoticeHost = lazy(() => import('./departure-notice-host'));
+
 const ContentFlowEdgeReturn = lazy(() => import('./content-flow-edge-return').then((m) => ({ default: m.ContentFlowEdgeReturn })));
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -211,6 +218,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const banniereNotification = useStore(inAppBannerStore, (state) => state.current !== null);
   const apercuOuvert = useStore(conversationPreviewStore, (state) => state.conversationId !== null);
   const departEnCours = useStore(departureStore, (state) => state.request !== null || state.failure !== null);
+  const issueDeDepart = useSyncExternalStore(subscribeDepartureNotice, departureNoticeArmed, () => false);
   const pastilleArmee = useSyncPillArmed();
   const majAnnoncee = useAppUpdateAnnounced();
   const invitationArmee = useActivationInviteArmed();
@@ -313,6 +321,11 @@ export default function Shell({ children }: { children: ReactNode }) {
       {departEnCours ? (
         <OptionalChunk>
           <ConversationDepartureHost />
+        </OptionalChunk>
+      ) : null}
+      {issueDeDepart ? (
+        <OptionalChunk>
+          <DepartureNoticeHost />
         </OptionalChunk>
       ) : null}
       {/* LA FEUILLE D'ENVOI (#8884) : transfert, partage, publication — toute

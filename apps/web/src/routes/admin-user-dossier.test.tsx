@@ -462,6 +462,27 @@ describe('révoquer une session (#8876)', () => {
     expect(host.querySelector(`[data-admin-session="${SESSION}"] [data-admin-action="revoke-session"]`)).not.toBeNull();
     expect(host.querySelector('[data-admin-session="s2"] [data-admin-action="revoke-session"]')).toBeNull();
     expect(revokeButtons(host)[0]?.style.minHeight).toBe('44px');
+    expect(revokeButtons(host)[0]?.className.split(' ')).toContain('btn-press');
+  });
+
+  test('« Révoquer » montre son résultat avant la réponse : la ligne part, les autres gestes attendent (#25402)', async () => {
+    let release: () => void = () => undefined;
+    const pending: RoutedReply = (request) =>
+      request.method === 'DELETE' && pathOf(request) === `/api/v1/admin/users/${USER}/sessions/${SESSION}`
+        ? new Promise((resolve) => {
+            release = () => resolve({ ok: true, data: { message: 'ok' } });
+          })
+        : undefined;
+    const { host } = await openAs(BIGBOSS, security, sessionsReply(() => [sessionRow(SESSION, true), sessionRow('s3', true)]), pending, noEvents);
+    await act(async () => revokeButtons(host)[0]?.click());
+    await mounter.settle();
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-admin-action="confirm"]')?.click());
+    await mounter.settle();
+    expect(host.querySelector(`[data-admin-session="${SESSION}"]`)).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('[data-admin-session="s3"] [data-admin-action="revoke-session"]')?.disabled).toBe(true);
+    expect(document.querySelector('[data-admin-confirm] [data-admin-action="confirm"]')?.getAttribute('aria-busy')).toBe('true');
+    await act(async () => release());
+    await mounter.settle();
   });
 
   test('sans le rang d’administration, le geste n’est pas offert — la route le refuserait', async () => {
@@ -573,7 +594,11 @@ describe('tout ce que la session dit, et « Tout fermer » (#9613)', () => {
       return { ok: true, data: { revokedCount: 2 } };
     };
     const { host, calls } = await openAs(BIGBOSS, security, sessionsWith(() => rows), closeAll, noEvents);
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-action="revoke-all-sessions"]')?.click());
+    expect(host.querySelector('[data-admin-action="revoke-all-sessions"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-admin-overflow="sessions"]')?.click());
+    const item = document.querySelector<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-action="revoke-all-sessions"]');
+    expect(item?.style.color).toBe('var(--color-danger)');
+    await act(async () => item?.click());
     const sheet = textOf(document.querySelector('[data-admin-confirm]'));
     expect(sheet).toContain('l’équipe Meeshy');
     expect(sheet).toContain('sans que vous soyez nommé');
@@ -582,11 +607,11 @@ describe('tout ce que la session dit, et « Tout fermer » (#9613)', () => {
     await mounter.settle();
     expect(calls().filter((call) => call.method === 'DELETE').map((call) => pathOf(call))).toEqual([`/api/v1/admin/users/${USER}/sessions`]);
     expect(host.querySelectorAll('[data-admin-session-state="valid"]')).toHaveLength(0);
-    expect(host.querySelector('[data-admin-action="revoke-all-sessions"]')).toBeNull();
+    expect(host.querySelector('[data-admin-overflow="sessions"]')).toBeNull();
   });
 
   test('sans le rang d’administration, « Tout fermer » n’est pas offert', async () => {
     const { host } = await openAs(adminIdentityFixture({ role: 'MODERATOR' }), security, sessionsWith(() => [fullRow('s1', true)]), noEvents);
-    expect(host.querySelector('[data-admin-action="revoke-all-sessions"]')).toBeNull();
+    expect(host.querySelector('[data-admin-overflow="sessions"]')).toBeNull();
   });
 });

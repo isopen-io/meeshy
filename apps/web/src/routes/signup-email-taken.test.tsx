@@ -309,6 +309,14 @@ const OLD_PHRASES = [
 const ACCOUNT_WORDS = /compte|account|konto|cuenta|conta|حساب/iu;
 
 describe('EMAIL_TAKEN ne révèle l’existence d’aucun compte, dans les sept langues', () => {
+  let langueAvant = '';
+  beforeAll(() => {
+    langueAvant = document.documentElement.lang;
+  });
+  afterAll(() => {
+    document.documentElement.lang = langueAvant;
+  });
+
   test('le refus sous le champ est neutre en chaque langue', async () => {
     for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
       await loadInterfaceCatalog(language);

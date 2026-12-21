@@ -240,6 +240,12 @@ const deShellLabels = {
   'hashtag.loading': 'Beiträge werden geladen',
   'hashtag.error': 'Dieser Hashtag konnte nicht geladen werden',
   'hashtag.empty.title': 'Nichts unter #{tag}',
+  'syncPill.syncing.one': 'Nachricht wird gesendet',
+  'syncPill.syncing.other': '{count} Nachrichten werden gesendet',
+  'syncPill.failed.one': 'Senden fehlgeschlagen',
+  'syncPill.failed.other': '{count} Sendungen fehlgeschlagen',
+  'syncPill.offline': 'Offline',
+  'syncPill.offline.pending': 'Offline — {count} ausstehend',
 } satisfies ShellLabelsCatalogSlice;
 
 export default deShellLabels;

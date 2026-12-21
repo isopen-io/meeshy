@@ -170,14 +170,14 @@ describe('l’Atlas, la vitrine, le voyage et la joute ne disent rien deux fois'
     expect(noteOf(host, infoButton(host, 'Que garde le jeu de mes échanges ?')).textContent).toContain('jamais l’interlocuteur ni la conversation');
   });
 
-  test('Vitrine : la carte ne redit ni « Tes trophées » ni « 3 trophées » (l’en-tête de page les porte) ; la date exacte est derrière un (i)', async () => {
+  test('Vitrine : la carte dit « 3 trophées » une seule fois et jamais « Tes trophées » (l’en-tête de page ne le porte plus) ; la date exacte est derrière un (i)', async () => {
     const trophies = game.trophies;
     if (trophies === undefined) throw new Error('la fixture porte les trophées');
     const host = await mount(
       <GameShowcase trophies={trophies} visibility="friends" online savingOrder={false} savingVisibility={false} errors={{}} onOrder={() => undefined} onVisibility={() => undefined} />,
     );
     const head = visibleText(host.querySelector('#game-showcase') as Element);
-    expect(head).not.toMatch(/\d+ trophées/);
+    expect(head.match(/\d+ trophées/g)).toHaveLength(1);
     expect(head).not.toContain('Tes trophées');
     expect(host.querySelector('[aria-labelledby="game-showcase-title"] h2')?.textContent).toMatch(/\d+ trophées/);
     expect(visibleText(host.querySelector('#game-showcase-visibility fieldset') as Element)).not.toContain('Trophées');

@@ -5,6 +5,7 @@ import type { PublicationKind } from '@/lib/stories/publication-kind';
 import type { CameraEngine, CameraOpenResult } from '@/lib/stories/studio-camera-engine';
 import { readFlashIntensity, writeFlashIntensity } from '@/lib/stories/studio-flash-intensity';
 import { quickCaptureHintLines, quickCaptureOffered } from '@/lib/stories/studio-quick-capture';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import type { StudioCameraIntent, StudioHoldDrag } from '@/routes/story-compose-camera';
 import type { StudioSceneCapture } from '@/routes/story-compose-scene';
 
@@ -100,7 +101,10 @@ export function useStudioQuickCapture({
       if (result.ok) void engineNow().then((loaded) => loaded.release(result.stream));
     });
   };
+  const [session, setSession] = useState(0);
+  const layer = useLayerPresence(intent);
   const open = (next: StudioCameraIntent) => {
+    if (intent === null) setSession((count) => count + 1);
     if (intent === null && earlyRef.current === null) {
       const pending = engine !== null ? engine.open('environment') : engineNow().then(
             (loaded) => loaded.open('environment'),
@@ -147,12 +151,14 @@ export function useStudioQuickCapture({
   }, [wanted, engine]);
 
   const cameraLayer =
-    intent === null || engine === null ? null : (
+    layer.value === null || engine === null ? null : (
       <Suspense fallback={null}>
         <StudioCamera
+          key={session}
+          leaving={layer.leaving}
           lang={lang}
           kind={kind}
-          intent={intent}
+          intent={layer.value}
           holding={holding}
           flash={flash}
           onFlash={setFlash}

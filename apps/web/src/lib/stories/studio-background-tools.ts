@@ -16,7 +16,7 @@ import { studioBackgroundMenuActions, type StudioBackgroundMenuAction } from './
  * chacun ouvrant ses seuls contrôles sous la scène. Règles pures ; l'écran
  * (`use-studio-background-tools.tsx`) les relaie.
  */
-export type StudioBackgroundSection = 'frame' | 'filter' | 'describe' | 'trim' | 'sound' | 'crop';
+export type StudioBackgroundSection = 'frame' | 'describe' | 'trim' | 'sound' | 'crop';
 
 /** L'édition du fond en cours — `open` nul : seul le rail montre ses outils. */
 export type StudioBackgroundEdit = { readonly open: StudioBackgroundSection | null };
@@ -25,7 +25,8 @@ export type StudioBackgroundEdit = { readonly open: StudioBackgroundSection | nu
  * long, « Modifier » en moins : on y est déjà. */
 export type StudioBackgroundToolAction = 'retake' | 'forward' | 'rotate' | 'remove';
 
-/** Le filtre ne se cuit que dans une IMAGE (#8798) ; une retouche ne décrit
+/** Le filtre du fond n'a qu'une porte, l'« Effet visuel » de la scène (#25401,
+ * `ComposerMoreMenuPolicy` iOS) ; une retouche ne décrit
  * ni ne filtre l'image qu'elle rend — le fil la publie ailleurs. Elle sert les
  * ÉDITIONS DE BASE d'une pièce (#9136) : une image se recadre, une vidéo se
  * coupe et se tait ; l'une et l'autre PIVOTENT (#9160), d'un toucher — une
@@ -42,7 +43,7 @@ export function studioBackgroundSections({
 }): readonly StudioBackgroundSection[] {
   if (formatLocked) return ['frame'];
   if (retouching) return mediaType === 'image' ? ['frame', 'crop'] : ['frame', 'trim', 'sound'];
-  return mediaType === 'image' ? ['frame', 'filter', 'describe'] : ['frame', 'describe'];
+  return ['frame', 'describe'];
 }
 
 export function studioBackgroundToolActions({

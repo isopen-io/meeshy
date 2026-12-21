@@ -1,11 +1,10 @@
-import { AdminGlyph } from '@/components/admin/admin-glyph';
+import { AdminCopyButton } from '@/components/admin/meta';
 import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
 import { interpretTrackingTarget } from '@/lib/admin/interpret/enums';
 import { trackingLinkState, trackingTargetRef } from '@/lib/admin/tracking-link-model';
 import type { AdminTrackingLinkRow } from '@/lib/api/admin-tracking-links';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
-import { copyPlainText } from '@/lib/view/copy-text';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
@@ -64,26 +63,19 @@ export function CopyableAddress({
   readonly anchor: string;
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
 }) {
-  const copy = async () => {
-    const outcome = await copyPlainText(value);
-    onAnnounce(translateAdmin(language, outcome === 'copied' ? 'admin.tracking.copied' : 'admin.kit.copyFailed'), outcome === 'copied' ? 'neutral' : 'error');
-  };
-
   return (
     <span className="flex flex-wrap items-center gap-2">
       <code data-admin-address={anchor} className="font-mono text-caption" style={{ color: 'var(--color-ios-ink)', overflowWrap: 'anywhere' }}>
         {value}
       </code>
-      <button
-        type="button"
-        data-admin-action={`copy-${anchor}`}
-        onClick={() => void copy()}
-        className="inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <AdminGlyph name="copy" size={14} />
-        {translateAdmin(language, 'admin.tracking.copy')}
-      </button>
+      <AdminCopyButton
+        language={language}
+        value={value}
+        anchor={`copy-${anchor}`}
+        label={translateAdmin(language, 'admin.tracking.copy')}
+        copiedMessage={translateAdmin(language, 'admin.tracking.copied')}
+        onAnnounce={onAnnounce}
+      />
     </span>
   );
 }

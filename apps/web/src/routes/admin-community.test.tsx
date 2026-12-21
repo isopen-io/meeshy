@@ -5,6 +5,7 @@ import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { clearActions, openOverflow, overflowTrigger, reachAction } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -117,7 +118,6 @@ const click = async (element: Element | null) => {
   await mounter.settle();
 };
 const text = (host: ParentNode, selector: string) => host.querySelector(selector)?.textContent ?? '';
-const gesture = (host: ParentNode, name: string) => host.querySelector<HTMLButtonElement>(`[data-admin-action="${name}"]`);
 const confirmer = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-action="confirm"]');
 const gestures = (gateway: Gateway) => gateway.calls.filter((call) => call.method === 'PATCH');
 
@@ -125,7 +125,8 @@ describe('AdminCommunityPanel — identité, chiffres, description', () => {
   test('le VRAI nom en titre de page et de carte, l’identifiant public en secondaire, la bannière', async () => {
     const { host } = await ouvrir();
     expect(text(host, '[data-admin-page-title]')).toBe('Club de jazz');
-    expect(text(host, '[data-admin-identity] h2')).toBe('Club de jazz');
+    expect(text(host, 'h1')).toBe('Club de jazz');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
     expect(text(host, '[data-admin-identity]')).toContain('mshy_club-jazz');
     expect(host.querySelector('img')?.getAttribute('alt')).toBe('Bannière de la communauté');
   });
@@ -332,37 +333,50 @@ describe('AdminCommunityPanel — les cartes et la modale des membres', () => {
 describe('AdminCommunityPanel — les gestes', () => {
   test('active et privée : « Désactiver » et « Rendre publique » — pas « Réactiver », pas « Rendre privée »', async () => {
     const { host } = await ouvrir();
-    expect(gesture(host, 'deactivate')?.textContent).toBe('Désactiver la communauté');
-    expect(gesture(host, 'makePublic')?.textContent).toBe('Rendre publique');
-    expect(gesture(host, 'reactivate')).toBeNull();
-    expect(gesture(host, 'makePrivate')).toBeNull();
+    expect((await reachAction(host, 'deactivate'))?.textContent).toBe('Désactiver la communauté');
+    expect((await reachAction(host, 'makePublic'))?.textContent).toBe('Rendre publique');
+    expect((await reachAction(host, 'reactivate'))).toBeNull();
+    expect((await reachAction(host, 'makePrivate'))).toBeNull();
+  });
+
+  test('au repos, le nominal non destructif en clair ; « Désactiver la communauté » derrière ⋯, au ton du danger (#25402)', async () => {
+    const { host } = await ouvrir();
+    expect(clearActions(host).map((button) => button.getAttribute('data-admin-action'))).toEqual(['makePublic']);
+    const items = await openOverflow(host);
+    expect(items.map((item) => item.getAttribute('data-admin-action'))).toEqual(['deactivate']);
+    expect(items[0]?.style.color).toBe('var(--color-danger)');
+  });
+
+  test('désactivée : « Réactiver » en clair, la confidentialité derrière ⋯ (#25402)', async () => {
+    const { host } = await ouvrir([fiche({ isActive: false, isPrivate: false, deletedAt: '2026-09-20T08:00:00.000Z' })]);
+    expect(clearActions(host).map((button) => button.getAttribute('data-admin-action'))).toEqual(['reactivate']);
   });
 
   test('un MODÉRATEUR peut désactiver mais pas changer la confidentialité : « Rendre publique » n’est pas dessiné (403 à la passerelle)', async () => {
     const { host } = await ouvrir([], `/admin/communities/${ID(3)}`, adminIdentityFixture({ role: 'MODERATOR' }));
 
-    expect(gesture(host, 'deactivate')).not.toBeNull();
-    expect(gesture(host, 'makePublic')).toBeNull();
-    expect(gesture(host, 'makePrivate')).toBeNull();
+    expect((await reachAction(host, 'deactivate'))).not.toBeNull();
+    expect((await reachAction(host, 'makePublic'))).toBeNull();
+    expect((await reachAction(host, 'makePrivate'))).toBeNull();
   });
 
   test('un ADMIN, lui, voit les deux gestes', async () => {
     const { host } = await ouvrir([], `/admin/communities/${ID(3)}`, adminIdentityFixture({ role: 'ADMIN' }));
 
-    expect(gesture(host, 'deactivate')).not.toBeNull();
-    expect(gesture(host, 'makePublic')).not.toBeNull();
+    expect((await reachAction(host, 'deactivate'))).not.toBeNull();
+    expect((await reachAction(host, 'makePublic'))).not.toBeNull();
   });
 
   test('désactivée et publique : « Réactiver » et « Rendre privée »', async () => {
     const { host } = await ouvrir([fiche({ isActive: false, isPrivate: false, deletedAt: '2026-09-20T08:00:00.000Z' })]);
-    expect(gesture(host, 'reactivate')?.textContent).toBe('Réactiver la communauté');
-    expect(gesture(host, 'makePrivate')?.textContent).toBe('Rendre privée');
-    expect(gesture(host, 'deactivate')).toBeNull();
+    expect((await reachAction(host, 'reactivate'))?.textContent).toBe('Réactiver la communauté');
+    expect((await reachAction(host, 'makePrivate'))?.textContent).toBe('Rendre privée');
+    expect((await reachAction(host, 'deactivate'))).toBeNull();
   });
 
   test('désactiver ouvre une feuille qui DIT l’effet, demande un motif de 10 caractères, et rien ne part avant', async () => {
     const { host, gateway } = await ouvrir([], `/admin/communities/${ID(3)}`, ADMIN);
-    await click(gesture(host, 'deactivate'));
+    await click((await reachAction(host, 'deactivate')));
     const sheet = host.querySelector('[data-admin-confirm]');
     expect(host.querySelector('dialog h2')?.textContent).toBe('Désactiver cette communauté ?');
     expect(sheet?.textContent).toContain('plus personne ne peut la rejoindre');
@@ -376,7 +390,7 @@ describe('AdminCommunityPanel — les gestes', () => {
 
   test('confirmer envoie PATCH {isActive:false, reason}, annonce le succès, ferme la feuille et relit la fiche', async () => {
     const { host, gateway } = await ouvrir([], `/admin/communities/${ID(3)}`, ADMIN);
-    await click(gesture(host, 'deactivate'));
+    await click((await reachAction(host, 'deactivate')));
     mounter.type(host, '[data-admin-motive]', 'Contenus contraires aux règles');
     expect(confirmer(host)?.textContent).toBe('Désactiver la communauté');
     await click(confirmer(host));
@@ -388,14 +402,14 @@ describe('AdminCommunityPanel — les gestes', () => {
     expect(text(host, '[data-admin-announcement]')).toBe('Communauté désactivée');
     expect(host.querySelector('dialog')).toBeNull();
     expect(text(host, '[data-admin-identity]')).toContain('Désactivée');
-    expect(gesture(host, 'reactivate')).not.toBeNull();
+    expect((await reachAction(host, 'reactivate'))).not.toBeNull();
     expect(gateway.calls.filter((call) => call.method === 'GET' && call.path === `/api/v1/admin/communities/${ID(3)}`).length).toBeGreaterThan(1);
   });
 
   test('l’effet est IMMÉDIAT : la fiche passe à « Désactivée » avant la réponse de la passerelle', async () => {
     let release: () => void = () => undefined;
     const { host, gateway } = await ouvrir([fiche(), { patch: () => new Promise((resolve) => { release = () => resolve(resultatServi({ success: true, data: fiche({ isActive: false }) })); }) }], `/admin/communities/${ID(3)}`, ADMIN);
-    await click(gesture(host, 'deactivate'));
+    await click((await reachAction(host, 'deactivate')));
     mounter.type(host, '[data-admin-motive]', 'Contenus contraires aux règles');
     await click(confirmer(host));
     expect(text(host, '[data-admin-identity]')).toContain('Désactivée');
@@ -407,7 +421,7 @@ describe('AdminCommunityPanel — les gestes', () => {
 
   test('un refus DÉFAIT l’effet immédiat, garde la feuille ouverte et le dit en mots', async () => {
     const { host } = await ouvrir([fiche(), { patch: () => ({ ok: false, status: 403, error: 'Permission insuffisante' }) }], `/admin/communities/${ID(3)}`, ADMIN);
-    await click(gesture(host, 'deactivate'));
+    await click((await reachAction(host, 'deactivate')));
     mounter.type(host, '[data-admin-motive]', 'Contenus contraires aux règles');
     await click(confirmer(host));
     await mounter.settle();
@@ -419,7 +433,7 @@ describe('AdminCommunityPanel — les gestes', () => {
 
   test('annuler ferme la feuille sans rien envoyer', async () => {
     const { host, gateway } = await ouvrir([], `/admin/communities/${ID(3)}`, ADMIN);
-    await click(gesture(host, 'makePublic'));
+    await click((await reachAction(host, 'makePublic')));
     expect(host.querySelector('dialog h2')?.textContent).toBe('Rendre cette communauté publique ?');
     await click(host.querySelector('[data-admin-action="cancel"]'));
     expect(host.querySelector('dialog')).toBeNull();
@@ -428,7 +442,7 @@ describe('AdminCommunityPanel — les gestes', () => {
 
   test('rendre publique envoie {isPrivate:false, reason} et l’annonce', async () => {
     const { host, gateway } = await ouvrir([], `/admin/communities/${ID(3)}`, ADMIN);
-    await click(gesture(host, 'makePublic'));
+    await click((await reachAction(host, 'makePublic')));
     mounter.type(host, '[data-admin-motive]', 'Demande du créateur de la communauté');
     await click(confirmer(host));
     expect(gestures(gateway)[0]?.body).toEqual({ isPrivate: false, reason: 'Demande du créateur de la communauté' });
@@ -438,7 +452,7 @@ describe('AdminCommunityPanel — les gestes', () => {
 
   test('réactiver envoie {isActive:true, reason} et l’annonce', async () => {
     const { host, gateway } = await ouvrir([fiche({ isActive: false, deletedAt: '2026-09-20T08:00:00.000Z' })], `/admin/communities/${ID(3)}`, ADMIN);
-    await click(gesture(host, 'reactivate'));
+    await click((await reachAction(host, 'reactivate')));
     expect(host.querySelector('dialog h2')?.textContent).toBe('Réactiver cette communauté ?');
     mounter.type(host, '[data-admin-motive]', 'Erreur de modération corrigée');
     await click(confirmer(host));
@@ -449,7 +463,7 @@ describe('AdminCommunityPanel — les gestes', () => {
 
   test('le rang souverain désactive SANS motif : aucun champ, PATCH {isActive:false} sans `reason`', async () => {
     const { host, gateway } = await ouvrir();
-    await click(gesture(host, 'deactivate'));
+    await click((await reachAction(host, 'deactivate')));
     expect(host.querySelector('[data-admin-motive]')).toBeNull();
     expect(confirmer(host)?.disabled).toBe(false);
     await click(confirmer(host));
@@ -461,7 +475,8 @@ describe('AdminCommunityPanel — les gestes', () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     const { host } = await ouvrir();
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-    expect(gesture(host, 'deactivate')?.disabled).toBe(true);
+    expect(clearActions(host).every((button) => button.disabled)).toBe(true);
+    expect(overflowTrigger(host)?.disabled).toBe(true);
     expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
   });
 });
@@ -490,7 +505,8 @@ describe('AdminCommunityPanel — les états dessinés', () => {
     expect(host.querySelector('[data-admin-error]')).not.toBeNull();
     await click(host.querySelector('[data-admin-retry]'));
     await mounter.settle();
-    expect(text(host, '[data-admin-identity] h2')).toBe('Club de jazz');
+    expect(text(host, 'h1')).toBe('Club de jazz');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
   });
 
   test('l’écran est fermé à qui n’a pas la capacité des communautés', async () => {
@@ -513,7 +529,8 @@ describe('AdminCommunityScreen — servi par la table des routes, dans les deux 
     seed();
     const host = await mountAdminAt(mounter, `/admin/communities/${ID(3)}`, BIGBOSS, '[data-admin-screen="community"]');
     expect(host.querySelector('[data-admin-stub]') === null).toBe(true);
-    expect(text(host, '[data-admin-identity] h2')).toBe('Club de jazz');
+    expect(text(host, 'h1')).toBe('Club de jazz');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
     expect(host.querySelector('[data-admin-nav="communities"]')?.getAttribute('aria-current')).toBe('page');
     expect(host.querySelector('[data-admin-back]')?.getAttribute('href')).toBe('/admin/communities');
   });

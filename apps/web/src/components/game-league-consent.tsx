@@ -5,6 +5,7 @@ import { LEAGUE_PSEUDONYM_MAX, isValidLeaguePseudonym } from '@meeshy/shared/uti
 import { gameText } from '@/lib/view/game-copy';
 
 import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * LE CONSENTEMENT À LA LIGUE PUBLIQUE (#9384, conformité A-1 et A-2) — la
@@ -82,16 +83,15 @@ export function PseudonymField({
           {error}
         </p>
       )}
-      <button
-        type="submit"
-        data-game-pseudonym-submit=""
+      <MeeshyButton
+        kind="glass"
+        tint={GAME_BRAND}
+        title={submitLabel}
+        isPending={busy}
         disabled={!submittable}
-        aria-busy={busy}
-        className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-        style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: 'var(--color-on-state)' }}
-      >
-        {submitLabel}
-      </button>
+        onPress={() => onSubmit(trimmed)}
+        data={{ 'data-game-pseudonym-submit': '' }}
+      />
     </form>
   );
 }
@@ -118,17 +118,15 @@ function DrawnConsent({ online, busy, error, onAccept }: { readonly online: bool
           {error}
         </p>
       )}
-      <button
-        type="button"
-        data-game-pseudonym-submit=""
-        disabled={busy || !online}
-        aria-busy={busy}
-        onClick={onAccept}
-        className="rounded-chip px-4 text-body font-bold disabled:opacity-60"
-        style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: 'var(--color-on-state)' }}
-      >
-        {gameText('game.league.consent.accept')}
-      </button>
+      <MeeshyButton
+        kind="glass"
+        tint={GAME_BRAND}
+        title={gameText('game.league.consent.accept')}
+        isPending={busy}
+        disabled={!online}
+        onPress={onAccept}
+        data={{ 'data-game-pseudonym-submit': '' }}
+      />
     </div>
   );
 }

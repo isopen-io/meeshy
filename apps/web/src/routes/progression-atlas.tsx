@@ -50,10 +50,7 @@ export default function ProgressionAtlasScreen() {
       regle={{ kind: 'concept', key: 'atlas' }}
       titre={gameText('game.atlas.title')}
       teinte={GAME_BRAND}
-      compte={(p) => {
-        const atlas = p.game?.atlas;
-        return atlas === undefined ? null : `${atlas.stamped} / ${atlas.total}`;
-      }}
+      compte={() => null}
     >
       {(progress) => <AtlasScreenBody progress={progress} />}
     </ProgressionPage>

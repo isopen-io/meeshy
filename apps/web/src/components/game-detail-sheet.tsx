@@ -7,17 +7,17 @@ import { BadgeLadder, BadgeStars } from '@/components/game/badge-ladder';
 import { GameMedal } from '@/components/game/medal';
 import { SealMark } from '@/components/game/seal-mark';
 import { ProgressBar } from '@/components/progress-bar';
-import { ConceptEmblem, ConceptFacts } from '@/components/progression-concept';
+import { ConceptEmblem, ConceptFacts, ProgressionRow, RowEmblem } from '@/components/progression-concept';
 import { Sheet } from '@/components/sheet';
 import type { EngagementWithGame } from '@/lib/api/engagement';
-import { BADGES_GUIDE_LINK, medalOfAxis } from '@/lib/game/medal';
+import { medalOfAxis } from '@/lib/game/medal';
 import { detailStore, useOpenDetail } from '@/lib/view/detail-store';
 import { gameText } from '@/lib/view/game-copy';
 import type { DetailEmblem, DetailState, ElementDetail } from '@/lib/view/game-detail';
-import { Link } from '@/routes/route-table';
 
-import { GAME_BRAND, GAME_GOOD, GAME_INK, GAME_INK_2, GAME_ON_WARM } from './game-surface';
-import { PRESS } from './game-touch';
+import { BadgeGuideDoor } from './game-badge-guide-door';
+import { GAME_BRAND, GAME_GOOD, GAME_INK, GAME_INK_2 } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 
 import '@/styles/game.css';
 
@@ -168,28 +168,35 @@ export function GameDetailSheet({
           </div>
         )}
         {detail.badge === undefined ? null : (
-          <Link
-            to={BADGES_GUIDE_LINK.to}
-            search={BADGES_GUIDE_LINK.search}
-            data-badge-guide-link=""
-            onClick={onClose}
-            className={`${PRESS} flex w-full items-center justify-center rounded-chip px-4 text-body font-semibold`}
-            style={{ minHeight: 44, color: GAME_BRAND }}
-          >
-            {gameText('game.badge.guide_link')}
-          </Link>
+          <div className="w-full">
+            <BadgeGuideDoor onNavigate={onClose} />
+          </div>
+        )}
+        {detail.action === undefined ? null : (
+          <MeeshyButton
+            kind="primary"
+            width="fill"
+            size={44}
+            title={detail.action.label}
+            onPress={() => {
+              onClose();
+              detail.action?.run();
+            }}
+            data={{ 'data-detail-action': '' }}
+          />
         )}
         {concept === null || concept === fiche ? null : (
-          <Link
-            to="progressionConcept"
-            params={{ concept }}
-            data-detail-fiche={concept}
-            onClick={onClose}
-            className={`${PRESS} flex w-full items-center justify-center rounded-chip px-4 text-body font-bold`}
-            style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: GAME_ON_WARM }}
-          >
-            {gameText('game.detail.see_fiche')}
-          </Link>
+          <div className="w-full">
+            <ProgressionRow
+              target={{ to: 'progressionConcept', concept }}
+              marker="detail-fiche"
+              emblem={<RowEmblem glyph="arrowCircleRight" />}
+              name={gameText('game.detail.see_fiche')}
+              value={gameText(`game.concept.${concept}.name`)}
+              data={{ 'data-detail-fiche': concept }}
+              onNavigate={onClose}
+            />
+          </div>
         )}
       </div>
     </Sheet>

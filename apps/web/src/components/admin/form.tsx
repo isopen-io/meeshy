@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { ADMIN_GLYPHS } from '@/components/glyphs-admin';
 import { Field } from '@/components/field';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from '@/components/info-hint';
+import { IosSwitch } from '@/components/ios-switch';
 import { Sheet } from '@/components/sheet';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
@@ -458,13 +459,7 @@ export function AdminSwitch({
       className={`grid shrink-0 place-items-center rounded-full disabled:opacity-50 ${FOCUS}`}
       style={{ minHeight: 44, minWidth: 48, outlineColor: BRAND }}
     >
-      <span
-        aria-hidden="true"
-        className="relative h-7 w-12 rounded-full transition-colors"
-        style={{ backgroundColor: checked ? BRAND : 'color-mix(in srgb, var(--color-ios-ink-3) 35%, transparent)' }}
-      >
-        <span className="absolute top-0.5 size-6 rounded-full bg-ios-on-brand transition-all" style={{ insetInlineStart: checked ? 'calc(100% - 1.625rem)' : '0.125rem' }} />
-      </span>
+      <IosSwitch checked={checked} tint={BRAND} />
     </button>
   );
   if (label === undefined) return control;

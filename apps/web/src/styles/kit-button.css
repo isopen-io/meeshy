@@ -248,3 +248,10 @@
   inline-size: 100%;
   min-block-size: var(--kit-button-h);
 }
+
+.kit-button[data-kind='glass'][data-kit-button-tinted] {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--kit-button-tint) var(--glass-wash, 16%), transparent),
+    color-mix(in srgb, var(--kit-button-tint) var(--glass-wash, 16%), transparent)
+  );
+}
