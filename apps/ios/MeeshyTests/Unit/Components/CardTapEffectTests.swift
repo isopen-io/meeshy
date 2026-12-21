@@ -219,6 +219,12 @@ final class ThumbnailBounceTests: XCTestCase {
              ["CardBounceButton(action: onTap)", "CardBounceButton(action: onCircle)", ".modifier(ElasticPress())"]),
             ("Meeshy/Features/Main/Components/ComposerRecentsPage.swift",
              ["CardBounceButton(action: onTap)", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Focal/Row/FocalAttachmentBlock.swift",
+             ["CardFrankTap(onOpen: handleTap)", "CardBounceReader {", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Focal/Row/FocalQuotedReplyView.swift",
+             ["OpensCard(onOpen: jumpToOriginal)", "CardFrankTap(onOpen: activateQuotedMedia)"]),
+            ("Meeshy/Features/River/View/RiverBubbleView.swift",
+             ["OpensCard(onOpen: followQuote)", "CardFrankTap(onOpen: { openQuotedMedia(media.reference) })"]),
         ]
         for surface in surfaces {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(surface.path))
@@ -236,17 +242,19 @@ final class ThumbnailBounceTests: XCTestCase {
     private static let openingSinks = [
         "fullscreenAttachment", "openFullscreen", "openQuotedTarget", "onReplyTap", "onStoryReplyTap",
         "mediaGateTap", "onQuotedMediaTap", "handleTap", "onReveal", "action()", "onOpen", "open(", "pick(",
-        "onSelect", "onTap(",
+        "onSelect", "onTap(", "onTap?(", "jumpToOriginal", "activateQuotedMedia", "followQuote", "openQuotedMedia",
     ]
 
     /// Une exemption dit pourquoi le toucher nu reste : `fichier → raison`.
     private static let exemptions: [String: String] = [:]
 
-    /// La conversation et ses médias, par famille : la bulle, Infos → Médias, la galerie plein écran et sa rangée,
-    /// la galerie (+) et les Récents du composeur.
+    /// La conversation et ses médias, par famille : la bulle et les deux autres peaux du fil (Focal, Rivière),
+    /// Infos → Médias, la galerie plein écran et sa rangée, la galerie (+) et les Récents du composeur.
     private static func perimeter() -> [URL] {
-        let main = AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features/Main")
-        let folders = ["Views/Bubble", "Components/MediaHub"].map { main.appendingPathComponent($0) }
+        let features = AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features")
+        let main = features.appendingPathComponent("Main")
+        let folders = ["Main/Views/Bubble", "Main/Components/MediaHub", "Focal/Row", "River/View"]
+            .map { features.appendingPathComponent($0) }
         let families = ["ConversationMedia", "RecentMedia", "ComposerRecents"]
         let inFolders = folders.flatMap(swiftFiles(in:))
         let byFamily = ["Views", "Components"].flatMap { swiftFiles(in: main.appendingPathComponent($0)) }
