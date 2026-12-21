@@ -40,14 +40,6 @@ function Action({ marker, onClick, disabled, busy, tint, children }: { readonly 
   return <MeeshyButton kind="glass" tint={tint} title={children} isPending={busy} disabled={disabled} onPress={onClick} data={{ [marker]: '' }} />;
 }
 
-function Quiet({ marker, onClick, disabled, children }: { readonly marker: string; readonly onClick: () => void; readonly disabled: boolean; readonly children: React.ReactNode }) {
-  return (
-    <button type="button" {...{ [marker]: '' }} disabled={disabled} onClick={onClick} className="rounded-chip px-4 text-body font-semibold disabled:opacity-60" style={{ minHeight: 44, color: GAME_ERROR }}>
-      {children}
-    </button>
-  );
-}
-
 const SEARCH_FROM = 6;
 
 const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
@@ -124,9 +116,15 @@ export function GameDuo(props: GameDuoProps) {
             </Action>
           ) : null}
           {duoId === null ? null : (
-            <Quiet marker="data-game-duo-abandon" disabled={!online || busy} onClick={() => onAbandon(duoId)}>
-              {duo.role === 'invitee' ? gameText('game.duo.decline') : gameText('game.duo.cancel')}
-            </Quiet>
+            <MeeshyButton
+              kind="text"
+              isDestructive
+              title={duo.role === 'invitee' ? gameText('game.duo.decline') : gameText('game.duo.cancel')}
+              isPending={busy}
+              disabled={!online || busy}
+              onPress={() => onAbandon(duoId)}
+              data={{ 'data-game-duo-abandon': '' }}
+            />
           )}
         </>
       );
@@ -169,9 +167,15 @@ export function GameDuo(props: GameDuoProps) {
             {duo.status === 'completed' ? gameText('game.duo.completed') : gameText('game.duo.reward.hint')}
           </p>
           {duo.status === 'active' && duoId !== null ? (
-            <Quiet marker="data-game-duo-abandon" disabled={!online || busy} onClick={() => onAbandon(duoId)}>
-              {gameText('game.duo.abandon')}
-            </Quiet>
+            <MeeshyButton
+              kind="text"
+              isDestructive
+              title={gameText('game.duo.abandon')}
+              isPending={busy}
+              disabled={!online || busy}
+              onPress={() => onAbandon(duoId)}
+              data={{ 'data-game-duo-abandon': '' }}
+            />
           ) : null}
         </>
       );

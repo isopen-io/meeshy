@@ -186,3 +186,12 @@ describe('le Duo : chaque jauge glisse depuis sa valeur d’avant, jamais un sau
     for (const gauge of gauges) expect(gauge).toEqual({ glides: true, jumps: false });
   });
 });
+
+describe('quitter le duo est le bouton texte destructif du kit (#25400)', () => {
+  test('rouge, du kit, et en attente pendant l’envoi', async () => {
+    const host = await mount(<GameDuo {...props({ busy: true })} />);
+    const abandon = host.querySelector('[data-game-duo-abandon]');
+    expect({ kit: abandon?.getAttribute('data-kit-button'), kind: abandon?.getAttribute('data-kind'), busy: abandon?.getAttribute('aria-busy') }).toEqual({ kit: '', kind: 'text', busy: 'true' });
+    expect((abandon as HTMLElement | null)?.style.getPropertyValue('--kit-button-ink')).toBe('var(--color-error)');
+  });
+});
