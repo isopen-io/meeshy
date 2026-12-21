@@ -16,6 +16,7 @@ const run = async (lines: Line[], endedBy = 'caller', reason?: string) => {
   return sendToUser.mock.calls.map(([payload]) => (payload as { userId: string }).userId).sort();
 };
 
+const callerLine: Line = { ringJoinedAt: null, participant: { userId: 'caller' } };
 const ring = new Date('2026-12-18T10:00:00Z');
 
 describe('call_cancel après un appel manqué', () => {
@@ -49,11 +50,11 @@ describe('call_cancel après un appel manqué', () => {
   });
 
   it('un refus de l\'appelé prévient SON compte (autres appareils sans socket)', async () => {
-    expect(await run([{ ringJoinedAt: ring, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual(['callee', 'other']);
+    expect(await run([callerLine, { ringJoinedAt: ring, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual(['callee', 'other']);
   });
 
   it('un refus sans ligne de sonnerie prévient aussi le compte de l\'appelé', async () => {
-    expect(await run([], 'callee', 'rejected')).toEqual(['callee', 'other']);
+    expect(await run([callerLine], 'callee', 'rejected')).toEqual(['callee', 'other']);
   });
 
   it('le raccroché de l\'appelant avant réponse ne prévient pas l\'appelant', async () => {
