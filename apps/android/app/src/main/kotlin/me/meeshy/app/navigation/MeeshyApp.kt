@@ -212,24 +212,7 @@ fun MeeshyApp(
     }
     LaunchedEffect(callStatus) { if (callStatus != CallStatus.INCOMING) bannerStowed = false }
 
-    // #24466 — app relancée pendant un appel que le serveur tient encore : à la première socket connectée, la
-    // ligne vivante où quelqu'un attend est rejointe seule (iOS `CallLaunchResume`), par le chemin « Rejoindre » du fil.
-    LaunchedEffect(authState.isAuthenticated) {
-        if (!authState.isAuthenticated) return@LaunchedEffect
-        launchResumeViewModel.resumes(isIdle = { callViewModel.state.value.status == CallStatus.IDLE }).collect { resume ->
-            navController.navigateSingleTop(
-                CallRoute.incoming(
-                    callId = resume.callId,
-                    conversationId = resume.conversationId,
-                    callerName = resume.peerName,
-                    isVideo = resume.isVideo,
-                    autoAnswer = true,
-                    callerId = resume.peerId,
-                    isGroupConversation = resume.isGroupConversation,
-                ),
-            )
-        }
-    }
+    CallLaunchResumeEffect(authState.isAuthenticated, launchResumeViewModel, callViewModel, navController)
 
     CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
     UpgradeGateHost(requirement = upgradeRequirement) {
