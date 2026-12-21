@@ -299,9 +299,7 @@ struct FocalGridCell: View {
         .modifier(FocalPieceDoubleTap(enabled: canReact) {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
         })
-        .onTapGesture(perform: handleTap)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { handleTap() }
+        .modifier(CardFrankTap(onOpen: handleTap))
         .task(id: isRevealed) { await reblurAfterVisibility() }
         .overlay { protectionOverlay }
         .overlay(alignment: downloadPlacement.alignment) {
@@ -330,6 +328,7 @@ struct FocalGridCell: View {
         }
         .overlay(alignment: .topTrailing) { viewOnceBadge }
         .overlay(alignment: .bottomLeading) { reactionsBadge }
+        .modifier(ElasticPress())
         .modifier(MessagePieceLongPress(attachmentId: attachment.id,
                                         enabled: !isSolo && !ComposableAttachment.isProtected(attachment)))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: accentHex))
@@ -429,19 +428,21 @@ struct FocalGridCell: View {
             // #8231 — lecture inline à trois contrôles (son, lecture/pause,
             // plein écran) ; toucher la vidéo hors contrôles ouvre le plein
             // écran. Les gestes du lecteur passent avant celui de la cellule.
-            VideoAvailabilityResolver(attachment: attachment) { availability, onDownload in
-                MeeshyVideoPlayer(
-                    attachment: attachment,
-                    style: .inline,
-                    controls: .inlineMinimal,
-                    accentColor: accentHex,
-                    frame: .bubble,
-                    availability: availability,
-                    playButtonDiameter: 44,
-                    surfaceTapExpands: true,
-                    onDownload: onDownload,
-                    onExpand: { onTap?(attachment) }
-                )
+            CardBounceReader { bounce in
+                VideoAvailabilityResolver(attachment: attachment) { availability, onDownload in
+                    MeeshyVideoPlayer(
+                        attachment: attachment,
+                        style: .inline,
+                        controls: .inlineMinimal,
+                        accentColor: accentHex,
+                        frame: .bubble,
+                        availability: availability,
+                        playButtonDiameter: 44,
+                        surfaceTapExpands: true,
+                        onDownload: onDownload,
+                        onExpand: { CardBounceAction.perform({ onTap?(attachment) }, through: bounce) }
+                    )
+                }
             }
 
         default:
@@ -495,7 +496,7 @@ struct FocalGridCell: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture(perform: handleTap)
+            .modifier(CardFrankTap(onOpen: handleTap))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(isViewOnce
                 ? String(localized: "bubble.media.a11y.viewOnce", defaultValue: "Média à voir une fois", bundle: .main)
