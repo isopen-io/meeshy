@@ -640,8 +640,7 @@ export class PostService {
       viewerId: viewerUserId,
     });
 
-    // Un seul `now` pour les deux branches ci-dessous : le viewer calcule
-    // l'expiration en local et ne voit pas la référence — sans ce verdict dans
+    // Un seul `now` pour les deux branches ci-dessous : le viewer calcule l'expiration en local et ne voit pas la référence — sans ce verdict dans
     // la charge utile, il refuserait d'afficher un contenu que le serveur
     // autorise.
     const now = new Date();
@@ -655,6 +654,7 @@ export class PostService {
       post: bare,
       viewerId: viewerUserId,
       now,
+      separationCleared: visible !== null,
     });
     if (!visible && accessed.referenceAccess !== 'granted') return null;
 
