@@ -93,12 +93,6 @@
   overflow-wrap: anywhere;
 }
 
-.kit-row__subtitle-lead {
-  display: inline-flex;
-  vertical-align: -0.125em;
-  margin-inline-end: var(--ios-space-xs);
-}
-
 .kit-row__accessories {
   display: inline-flex;
   flex: none;

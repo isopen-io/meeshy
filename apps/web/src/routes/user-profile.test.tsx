@@ -326,7 +326,7 @@ describe('les conversations en commun', () => {
     expect(row?.getAttribute('data-accessory')).toBe('chevron');
     expect(text(row?.querySelector('.kit-row__title'))).toBe(`${shared.length} conversation${shared.length > 1 ? 's' : ''} en commun`);
     expect(text(row?.querySelector('.kit-row__subtitle'))).toBe('Lecture seule');
-    expect(row?.querySelector('.kit-row__subtitle-lead svg')).not.toBeNull();
+    expect(row?.querySelector('[data-kit-row-subtitle-lead] svg')).not.toBeNull();
     const copy = remains?.querySelector('[data-profile-card-copy]');
     expect(row?.parentElement).toBe(copy?.parentElement ?? null);
     expect(row !== null && row !== undefined && copy !== null && copy !== undefined && Boolean(row.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);

@@ -134,7 +134,7 @@ function Body({ resolved }: { readonly resolved: Resolved }) {
             {subtitle === null ? null : (
               <span className="kit-row__subtitle">
                 {content.subtitleLeading === undefined || content.subtitleLeading === null ? null : (
-                  <span className="kit-row__subtitle-lead" aria-hidden="true">
+                  <span data-kit-row-subtitle-lead="" className="me-1 inline-flex align-middle" aria-hidden="true">
                     {content.subtitleLeading}
                   </span>
                 )}
