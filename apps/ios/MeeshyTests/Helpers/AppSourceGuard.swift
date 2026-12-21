@@ -133,7 +133,7 @@ enum AppSourceGuard {
     /// La racine `apps/ios`, lue depuis CE fichier — jamais depuis l'appelant :
     /// une garde qui déménage d'un répertoire ne doit pas déplacer la racine
     /// avec elle.
-    private static var appRoot: URL {
+    static var appRoot: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // Helpers
             .deletingLastPathComponent()   // MeeshyTests

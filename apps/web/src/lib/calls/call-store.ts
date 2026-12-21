@@ -23,6 +23,9 @@ export type CallMedia = 'audio' | 'video';
 
 export type CallEndReason = 'local' | 'remote' | 'rejected' | 'missed' | 'connectionLost' | 'failed' | 'busy' | 'permission' | 'removed';
 
+/** Le motif LOCAL d'une fin `failed` par le guet de « Connexion… » (#24459) : « Délai d'appel dépassé » (`call.error.timeout`, iOS). */
+export const CONNECT_TIMEOUT = 'CALL_TIMEOUT';
+
 export type CallPhase =
   | { readonly kind: 'outgoing' }
   | { readonly kind: 'incoming' }
@@ -113,6 +116,10 @@ export type ActiveCall = {
   readonly preview: MediaStream | null;
   /** Appelant (#8480) : l'appelé me voit et m'entend pendant que ça sonne. */
   readonly previewed: boolean;
+  /** Appelant (#8796) : ce que l'appelé voit et entend avant de décrocher, retenu pour CE correspondant. Absent : pas encore lu. */
+  readonly previewConsent?: { readonly sendsAudio: boolean; readonly sendsVideo: boolean } | null;
+  /** Appelant (#8796) : l'appelé a activé le son de l'aperçu, et l'a dit par le canal de contrôle. */
+  readonly previewHeard?: boolean;
 };
 
 export type WaitingCall = {

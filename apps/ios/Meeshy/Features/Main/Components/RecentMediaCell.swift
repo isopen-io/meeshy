@@ -59,7 +59,7 @@ struct RecentMediaCell: View {
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Button(action: onTap) {
+        CardBounceButton(action: onTap) {
             ZStack {
                 if let thumbnail {
                     Image(uiImage: thumbnail)
@@ -129,6 +129,7 @@ struct RecentMediaCell: View {
             }
         }
         .overlay(alignment: .topTrailing) { circleButton }
+        .modifier(ElasticPress())
         .onAppear { model.cacheThumbnails(aroundRank: rank, columns: columns, pixelSide: cell * displayScale) }
     }
 
@@ -136,7 +137,7 @@ struct RecentMediaCell: View {
     @ViewBuilder private var circleButton: some View {
         if let onCircle, !isAttached {
             let side = RecentMediaDensity.circleTarget(cell: cell)
-            Button(action: onCircle) {
+            CardBounceButton(action: onCircle) {
                 Color.clear
                     .frame(width: side, height: side)
                     .contentShape(Rectangle())

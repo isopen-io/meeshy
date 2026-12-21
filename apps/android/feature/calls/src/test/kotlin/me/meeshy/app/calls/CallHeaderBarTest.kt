@@ -1,5 +1,10 @@
 package me.meeshy.app.calls
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -123,6 +128,29 @@ class CallHeaderBarTest {
     }
 
     @Test
+    fun `en video pendant une coupure la capsule dit Reconnexion a la place de la duree, qui revient sans repartir de zero`() {
+        val live = mutableLongStateOf(65L)
+        var state by mutableStateOf(connected(video = true).copy(status = CallStatus.RECONNECTING))
+        rule.setContent {
+            MeeshyTheme {
+                CompositionLocalProvider(LocalCallLiveSeconds provides live) {
+                    CallHeaderBar(state, conversationId = "c1", showsMinimize = true, onMinimize = {})
+                }
+            }
+        }
+        rule.onNodeWithText("Reconnecting…").assertExists()
+        rule.onNodeWithText("01:05").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Alice, Call duration, Reconnecting…").assertExists()
+
+        live.longValue = 95L
+        state = state.copy(status = CallStatus.CONNECTED)
+
+        rule.onNodeWithText("01:35").assertExists()
+        rule.onNodeWithText("Reconnecting…").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Alice, Call duration").assertExists()
+    }
+
+    @Test
     fun `en audio la reconnexion reste sous l'avatar, la capsule ne la repete pas`() {
         rule.setContent {
             MeeshyTheme {
@@ -133,6 +161,7 @@ class CallHeaderBarTest {
             }
         }
         rule.onNodeWithContentDescription("Poor network (contact)").assertExists()
+        rule.onNodeWithText("Reconnecting…").assertDoesNotExist()
     }
 
     @Test

@@ -61,8 +61,11 @@ export const callActions = {
   join: (request: JoinCallRequest): void => (callsAvailable() ? run((engine) => engine.join(request)) : undefined),
   accept: (options?: AcceptOptions): void => run((engine) => engine.accept(options)),
   decline: (): void => run((engine) => engine.decline()),
-  /** Entendre l'appelant avant de décrocher fait taire la sonnerie (#8627). */
-  hearPreview: (): void => run((engine) => engine.hearPreview()),
+  /** Entendre l'appelant avant de décrocher fait taire la sonnerie (#8627) ; l'appelant apprend le choix (#8796). */
+  hearPreview: (audible: boolean): void => run((engine) => engine.hearPreview(audible)),
+  /** L'appelant décide si l'appelé l'entend / le voit avant de décrocher (#8796). */
+  setPreviewAudio: (sends: boolean): void => run((engine) => engine.setPreviewAudio(sends)),
+  setPreviewVideo: (sends: boolean): void => run((engine) => engine.setPreviewVideo(sends)),
   hangup: (): void => run((engine) => engine.hangup()),
   toggleMic: (): void => run((engine) => engine.toggleMic()),
   toggleCamera: (): void => run((engine) => engine.toggleCamera()),

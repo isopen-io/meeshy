@@ -301,8 +301,8 @@ struct NativeMessageEditMenu: ViewModifier {
 
     let isEnabled: Bool
     let actions: [MessageEditMenuAction]
-    /// Bêta « Nouveaux gestes des messages » (#25118) : le double toucher ouvre
-    /// le menu Meeshy, et non plus le menu système. `nil` ⇒ le menu système.
+    /// Le menu Meeshy du message (#25118, #25301) : le double toucher l'ouvre
+    /// à la place du menu système. `nil` ⇒ le menu système.
     var meeshyMenu: (() -> Void)? = nil
 
     @State private var host: EditMenuHostView?
