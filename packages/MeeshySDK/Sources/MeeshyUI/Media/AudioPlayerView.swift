@@ -727,43 +727,6 @@ public struct AudioPlayerView: View {
         .equatable()
     }
 
-    // MARK: - Speed Chip
-    private var speedChip: some View {
-        AudioPlayerSpeedChip(
-            speed: player.speed,
-            isCompact: context.isCompact,
-            isDark: isDark,
-            accent: accent,
-            onCycleSpeed: { player.cycleSpeed() }
-        )
-    }
-
-    // MARK: - Context Actions
-    @ViewBuilder
-    private var contextActions: some View {
-        if context == .composerAttachment {
-            HStack(spacing: MeeshySpacing.xs) {
-                if let onEdit = onEdit {
-                    Button { onEdit() } label: {
-                        Image(systemName: "waveform.and.magnifyingglass")
-                            .font(.system(size: MeeshyIconSize.xs))
-                            .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-                            .frame(width: 26, height: 26)
-                    }
-                    .accessibilityLabel(String(localized: "media.audio.edit", bundle: .module))
-                }
-                if let onDelete = onDelete {
-                    Button { onDelete() } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .meeshyScaledFont(MeeshyIconSize.sm)
-                            .foregroundStyle(MeeshyColors.error)
-                    }
-                    .accessibilityLabel(String(localized: "common.delete", bundle: .module))
-                }
-            }
-        }
-    }
-
     // MARK: - Language Selector
     private var languageSelector: some View {
         AudioLanguageStrip(
@@ -779,15 +742,6 @@ public struct AudioPlayerView: View {
     }
 
     // MARK: - Helpers
-    private var playerBackground: some View {
-        RoundedRectangle(cornerRadius: context.cornerRadius)
-            .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
-            .overlay(
-                RoundedRectangle(cornerRadius: context.cornerRadius)
-                    .stroke(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05), lineWidth: MeeshyBorder.hairline)
-            )
-    }
-
     /// Bar heights in points, by `AudioWaveformStripLayout` (#18526) : the
     /// normalized amplitude climbs a pronounced perceptual curve so quiet
     /// passages stay visible next to a few loud peaks. Falls back to the law's

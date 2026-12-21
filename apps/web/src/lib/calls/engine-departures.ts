@@ -26,18 +26,18 @@
 const DEPARTS_DUS_MAX = 8;
 
 export type EngineDepartures = {
-  /** Retient la dette d'un départ et tente de la payer ; un seul vol par appel. */
-  readonly pay: (callId: string, event: string) => Promise<void>;
+  /** Retient la dette d'un départ et tente de la payer ; un seul vol par appel. `reason` voyage avec la dette (le refus dit `rejected`, #24468). */
+  readonly pay: (callId: string, event: string, reason?: string) => Promise<void>;
   /** Les dettes restées impayées repartent à chaque authentification de la socket. */
   readonly replay: () => void;
 };
 
 export function createEngineDepartures(request: (event: string, payload: unknown) => Promise<unknown>): EngineDepartures {
-  const dues = new Map<string, string>();
+  const dues = new Map<string, { readonly event: string; readonly reason?: string }>();
   const inFlight = new Set<string>();
 
-  const pay = async (callId: string, event: string): Promise<void> => {
-    dues.set(callId, event);
+  const pay = async (callId: string, event: string, reason?: string): Promise<void> => {
+    dues.set(callId, reason === undefined ? { event } : { event, reason });
     while (dues.size > DEPARTS_DUS_MAX) {
       const oldest = dues.keys().next().value;
       if (oldest === undefined) break;
@@ -46,7 +46,7 @@ export function createEngineDepartures(request: (event: string, payload: unknown
     if (inFlight.has(callId)) return;
     inFlight.add(callId);
     try {
-      if ((await request(event, { callId })) !== null) dues.delete(callId);
+      if ((await request(event, reason === undefined ? { callId } : { callId, reason })) !== null) dues.delete(callId);
     } finally {
       inFlight.delete(callId);
     }
@@ -55,7 +55,7 @@ export function createEngineDepartures(request: (event: string, payload: unknown
   return {
     pay,
     replay: () => {
-      for (const [callId, event] of [...dues]) void pay(callId, event);
+      for (const [callId, due] of [...dues]) void pay(callId, due.event, due.reason);
     },
   };
 }
