@@ -82,3 +82,18 @@ describe('chaque rangée de Progression a son pictogramme, comme iOS (#25400)', 
     expect(new Set(Object.values(ROW_GLYPH)).size).toBe(Object.keys(ROW_GLYPH).length);
   });
 });
+
+describe('une fiche n’a qu’une hiérarchie de section, comme iOS (#25400)', () => {
+  test('chaque section titrée porte son titre HORS de la carte, puis la carte', () => {
+    for (const concept of PROGRESSION_CONCEPTS) {
+      const page = fiche(concept);
+      for (const id of ['where', 'what', 'earn', 'use']) {
+        const section = page.querySelector(`section[data-fiche-section="${id}"]`);
+        if (section === null) continue;
+        const [title, card] = [...section.children];
+        expect({ concept, id, title: title?.tagName, card: card?.hasAttribute('data-fiche-card') }).toEqual({ concept, id, title: 'H2', card: true });
+        expect(card?.querySelector('h2')).toBeNull();
+      }
+    }
+  });
+});

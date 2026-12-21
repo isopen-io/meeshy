@@ -92,11 +92,13 @@ export type FicheHost = {
 function FicheSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
   const titleId = `fiche-${id}`;
   return (
-    <section data-fiche-section={id} aria-labelledby={titleId} className="flex flex-col gap-2 rounded-card px-4 py-4" style={{ backgroundColor: GAME_CARD }}>
-      <h2 id={titleId} className="text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
+    <section data-fiche-section={id} aria-labelledby={titleId} className="flex flex-col gap-2">
+      <h2 id={titleId} className="px-1 text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
         {title}
       </h2>
-      {children}
+      <div data-fiche-card="" className="flex flex-col gap-2 rounded-card px-4 py-4" style={{ backgroundColor: GAME_CARD }}>
+        {children}
+      </div>
     </section>
   );
 }
