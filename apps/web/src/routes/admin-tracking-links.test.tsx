@@ -272,17 +272,21 @@ describe('tri, filtres, recherche et pagination — dans l’adresse, jamais au-
 
     expect(host.querySelector('[data-admin-notice="info"]')?.textContent).toContain('Liens créés par Awa Diop');
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-notice] [data-admin-list-reset]'));
+    const reset = host.querySelector<HTMLElement>('[data-admin-notice] [data-admin-list-reset]');
+    expect(reset?.className.split(' ')).toContain('btn-press');
+    expect(reset?.style.minHeight).toBe('44px');
+    await mounter.click(reset);
 
     expect(window.location.search).toBe('');
     expect(listPaths(paths).at(-1)).not.toContain('createdBy');
   });
 
-  test('« Suivants » avance d’une page : la pagination V1 est lue ; le compteur dit le total servi', async () => {
+  test('« Suivants » avance d’une page : la pagination V1 est lue ; le total se dit une fois, au pied de la liste', async () => {
     const { deps, paths } = scripted(() => page(ROWS, 57, true));
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('57 liens');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-list-next]'));
 
     expect(listPaths(paths).at(-1)).toContain('offset=20');

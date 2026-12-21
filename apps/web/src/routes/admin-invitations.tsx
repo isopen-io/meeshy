@@ -12,7 +12,6 @@ import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminInlineNotice, AdminOfflineNotice } from '@/components/admin/states';
 import { interpretInvitationStatus } from '@/lib/admin/interpret/enums';
 import { personLabel } from '@/lib/admin/interpret/labels';
-import { formatCount } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import {
   INVITATION_LIST_SPEC,
@@ -106,7 +105,6 @@ export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultN
     { id: 'updated', header: translateAdmin(language, 'admin.invitation.col.updated'), priority: 3, cell: (row) => moment(row.updatedAt) },
   ];
 
-  const total = list.query.data?.total;
   const senderId = list.state.ids.senderId;
   const named = list.query.data?.rows.find((row) => row.sender?.id === senderId)?.sender ?? null;
 
@@ -133,15 +131,9 @@ export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultN
               : translateAdmin(language, 'admin.invitation.list.onSender', { name: personLabel(named, language) })
           }
           action={
-            <button
-              type="button"
-              data-admin-list-reset
-              onClick={list.reset}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-            >
+            <AdminButton data={{ 'data-admin-list-reset': '' }} onClick={list.reset}>
               {translateAdmin(language, 'admin.invitation.list.onSenderReset')}
-            </button>
+            </AdminButton>
           }
         />
       )}
@@ -158,7 +150,6 @@ export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultN
             language={language}
             filters={filters}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.invitation.list.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.invitation.list.empty') }}
