@@ -5,7 +5,9 @@ import { useDashBlock } from '@/lib/admin/dashboard-block';
 import { broadcastRows, recentReportRows } from '@/lib/admin/dashboard-rows';
 import { formatPercent } from '@/lib/admin/interpret/numbers';
 import { sendingBroadcastsRead } from '@/lib/admin/dashboard-reads';
-import { loadAdminRecentReports } from '@/lib/api/admin-overview-queue';
+import { loadAdminRecentReports, type AdminRecentReport } from '@/lib/api/admin-overview-queue';
+import type { AdminReportAction } from '@meeshy/shared/types/admin-publication-states';
+import { closedStatusOf } from '@/lib/admin/report-acts';
 import { translateAdmin } from '@/lib/i18n-admin-catalog';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { AdminAnnouncement } from '@/components/admin/announcement';
@@ -26,6 +28,12 @@ import { DashBody, DashEmptyLine, DashListCard, DashMore, DashSection, type Dash
  * avec un motif écrit, ailleurs.
  */
 const MINUTE = 60_000;
+const RECENT_REPORTS_KEY = ['admin', 'dash', 'reports-recent'] as const;
+
+function withRecentReportClosed(before: unknown, id: string, action: AdminReportAction): unknown {
+  if (!Array.isArray(before)) return before;
+  return (before as readonly AdminRecentReport[]).map((report) => (report.id === id ? { ...report, status: closedStatusOf(action) } : report));
+}
 
 export function ModerationBlock(context: DashContext) {
   const { language, deps, now } = context;
@@ -64,7 +72,8 @@ export function ModerationBlock(context: DashContext) {
                         report={{ id: row.id, reportedType: reports[index]?.entity?.kind ?? null, status: reports[index]?.status ?? null }}
                         onAnnounce={announcer.announce}
                         deps={deps}
-                        extraInvalidate={[['admin', 'dash', 'reports-recent']]}
+                        extraInvalidate={[RECENT_REPORTS_KEY]}
+                        optimistic={{ key: RECENT_REPORTS_KEY, apply: (before, act) => withRecentReportClosed(before, row.id, act) }}
                       />
                     </li>
                   ))}

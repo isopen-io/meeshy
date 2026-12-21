@@ -323,6 +323,24 @@ describe('À traiter — la file de modération et les diffusions en cours', () 
     expect(host.textContent).not.toContain('harcèle depuis');
   });
 
+  test('classer un signalement depuis le tableau de bord le montre classé AVANT la relecture de la file (#25402)', async () => {
+    let recentReads = 0;
+    const replies: readonly RoutedReply[] = [
+      (request) => (request.path.endsWith('/act') ? { ok: true, data: { report: { id: 'x', status: 'dismissed' }, target: null } } : undefined),
+      (request) => {
+        if (!request.path.includes('reports/recent')) return undefined;
+        recentReads += 1;
+        return recentReads > 1 ? { ok: false, status: 503, error: 'indisponible' } : undefined;
+      },
+    ];
+    const { host } = await dashboard({ open: 'todo', replies });
+    const row = host.querySelector('[data-admin-block="moderation"] li[data-admin-row]');
+    await mounter.click(row?.querySelector<HTMLElement>('[data-admin-report-act="dismiss"]') ?? null);
+    await mounter.click(document.querySelector<HTMLElement>('[data-admin-action="confirm"]'));
+    await settle(host);
+    expect(flat(host.querySelector('[data-admin-block="moderation"] li[data-admin-row]')?.textContent)).toContain('Classé sans suite');
+  });
+
   test('les diffusions en cours : le nom, l’objet, la progression en mots, la barre accessible', async () => {
     const { host } = await dashboard({ open: 'todo' });
     const block = host.querySelector('[data-admin-block="broadcasts"]');
