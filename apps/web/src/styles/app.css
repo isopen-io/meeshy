@@ -727,6 +727,28 @@
   }
 }
 
+/* LA PRISE D'UNE PHOTO (#25401) — un voile blanc bref sur la fenetre de la
+   camera, par l'opacite seule ; aucun eclair sous `prefers-reduced-motion`. */
+@keyframes studioShutterVeil {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.studio-shutter-veil {
+  opacity: 0;
+  animation: studioShutterVeil var(--motion-reduced-duration) var(--motion-reduced) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-shutter-veil {
+    animation: none;
+  }
+}
+
 /* UN OUTIL OUVERT PREND TOUTE LA PLACE (#8654) — l'en-tete, les rails et
    leurs (+) cedent en fondu, sans quitter leur place (la scene ne saute
    pas). */

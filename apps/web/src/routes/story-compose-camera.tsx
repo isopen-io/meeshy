@@ -5,6 +5,7 @@ import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
 import { GLYPHS } from '@/components/glyphs';
+import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { cameraMirrored } from '@/lib/media/camera-mirror';
@@ -18,9 +19,11 @@ import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
 import type { StudioCameraFramesDeps, StudioCameraFramesHandle } from '@/routes/story-compose-camera-frames';
-import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+import { playStudioRebound } from '@/routes/studio-rebound';
 
 /** La famille « Cadres » (#10190) : chargée au premier toucher, jamais avec la caméra. */
+const SHUTTER_CORE = { transition: 'scale var(--motion-morph-duration) var(--motion-morph), opacity var(--motion-morph-duration) var(--motion-morph)' } as const;
+
 const StudioCameraFrames = lazy(() => import('@/routes/story-compose-camera-frames'));
 
 /**
@@ -184,6 +187,7 @@ export function StudioCamera({
    * micro passe au nouveau — la sortie le relâche s'il n'a pas été repris. */
   const handoffRef = useRef<MediaStream | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [shutterFlashes, setShutterFlashes] = useState(0);
   const [status, setStatus] = useState<'opening' | 'live' | 'unavailable'>('opening');
   const [attempt, setAttempt] = useState(0);
   const openAppSettings = appSettingsOpener();
@@ -416,6 +420,8 @@ export function StudioCamera({
     const video = videoRef.current;
     if (busyRef.current || video === null || streamRef.current === null) return;
     busyRef.current = true;
+    setShutterFlashes((count) => count + 1);
+    playStudioRebound(rootRef.current?.querySelector('[data-story-camera-shutter]') ?? null);
     await lightOn('full');
     if (plan() !== 'off') await engine.lit();
     const file = await (framed.current === null ? engine.photo(video, digitalZoom()) : framed.current.still(video, digitalZoom()));
@@ -618,6 +624,7 @@ export function StudioCamera({
       onPointerCancel={onViewEnd}
       onClick={onViewTap}
     >
+      {shutterFlashes > 0 ? <span key={shutterFlashes} aria-hidden="true" data-story-camera-shutter-veil className="studio-shutter-veil pointer-events-none absolute inset-0 z-20 bg-white" /> : null}
       {/* LE SOL BLANC s'allume d'un coup, jamais en fondu : la lumière doit
           être pleine au moment où l'image est prise. */}
       {floor !== 'off' ? (
@@ -829,7 +836,7 @@ export function StudioCamera({
             data-story-camera-shutter
             disabled={!live}
             aria-label={translate(lang, shutterLabel)}
-            className="grid size-20 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press grid size-20 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ border: `4px solid ${floor === 'off' ? '#fff' : '#111'}`, outlineColor: 'var(--color-ios-brand)', opacity: live ? 1 : 0.5, touchAction: 'none' }}
             onPointerDown={(event) => {
               if (!live || event.button !== 0) return;
@@ -871,11 +878,18 @@ export function StudioCamera({
               if (event.detail === 0) tap();
             }}
           >
-            <span
-              aria-hidden="true"
-              className="block rounded-full transition-all"
-              style={{ width: recording !== null ? 28 : 60, height: recording !== null ? 28 : 60, borderRadius: recording !== null ? 8 : 999, backgroundColor: recording !== null || !photoFirst ? 'var(--color-error)' : '#fff' }}
-            />
+            <span aria-hidden="true" className="relative grid size-[60px] place-items-center">
+              <span
+                data-story-camera-shutter-core="disc"
+                className="absolute inset-0 rounded-full"
+                style={{ ...SHUTTER_CORE, backgroundColor: photoFirst ? '#fff' : 'var(--color-error)', opacity: recording === null ? 1 : 0, scale: recording === null ? '1' : '0.46' }}
+              />
+              <span
+                data-story-camera-shutter-core="stop"
+                className="absolute size-7 rounded-lg"
+                style={{ ...SHUTTER_CORE, backgroundColor: 'var(--color-error)', opacity: recording === null ? 0 : 1, scale: recording === null ? '2.1' : '1' }}
+              />
+            </span>
           </button>
           <MeeshyGlassButton
             label={translate(lang, 'story.studio.camera.flip')}

@@ -281,6 +281,21 @@ describe('StudioCamera — la capture rapide', () => {
 });
 
 describe('StudioCamera — le flash éclaire vraiment', () => {
+  test('le déclencheur s’enfonce à l’appui, la prise rebondit et voile l’écran ; son cœur ne s’anime que par scale et opacity (#25401)', async () => {
+    const photo = fakeEngine();
+    const host = await mounter.mount(camera({ engine: photo.engine }));
+    await settle();
+    const button = shutter(host)!;
+    expect(button.className.split(' ')).toContain('btn-press');
+    const layers = [...button.querySelectorAll<HTMLElement>('[data-story-camera-shutter-core]')];
+    expect(layers.length).toBe(2);
+    expect(layers.every((layer) => !layer.className.includes('transition-all') && !(layer.style.transition ?? '').includes('width'))).toBe(true);
+    await act(async () => button.click());
+    expect(host.querySelector('[data-story-camera-shutter-veil]')).not.toBeNull();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(button.classList.contains('studio-rebound')).toBe(true);
+  });
+
   test('caméra avant : le sol devient BLANC pendant la prise, luminosité au maximum puis restituée', async () => {
     let whiteDuringLight = false;
     const { engine, journal } = fakeEngine({
