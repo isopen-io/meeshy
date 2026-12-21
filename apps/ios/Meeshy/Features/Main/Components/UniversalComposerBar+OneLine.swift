@@ -80,23 +80,16 @@ extension UniversalComposerBar {
         } catch {} }
     }
 
-    /// La fin du champ : la photo sans focus, la langue avec le focus (A2, A3), rien au-delà (A4, B3).
+    /// La fin du champ : la langue avec le focus (A3), rien au-delà (A4, B3). La caméra est à côté (#25386).
     @ViewBuilder
     var fieldEnd: some View {
-        switch linePlacement.fieldEnd {
-        case .photo:
-            // Pendant une prise, la caméra prendrait le micro : la photo vient de la photothèque (I5).
-            if ComposerVoiceBandLaw.photoDoor(recording: effectiveIsRecording) == .library, let library = onPhotoLibrary {
-                ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: library, onLongPress: library, symbol: "photo",
-                                         label: String(localized: "composer.recording.addImage", defaultValue: "Ajouter une image", bundle: .main))
-                    .padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)
-            } else if let openCamera = resolvedOnCamera {
-                ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: openCamera, onLongPress: onPhotoLibrary)
-                    .padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)
-            }
-        case .language: languageSelectorPill(onPresentationChange: lineMenuPresented)
-        case .none: EmptyView()
-        }
+        if linePlacement.fieldEnd == .language { languageSelectorPill(onPresentationChange: lineMenuPresented) }
+    }
+
+    /// La caméra et le micro, boutons ronds à côté du champ, hors de son verre (#25386).
+    var besideDoors: ComposerFieldSideDoors {
+        ComposerFieldSideDoors(placement: linePlacement, recording: effectiveIsRecording, tint: iconTint, onInteraction: onAnyInteraction,
+                               onRecord: startRecording, onCamera: resolvedOnCamera, onLibrary: onPhotoLibrary)
     }
 
     /// Le panneau d'emojis en grand ; sans onglet emoji, la feuille de stickers de l'hôte (loi 1, #22113).
