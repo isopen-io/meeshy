@@ -318,7 +318,7 @@ export function PublishSplitButton({
   return (
     <div
       data-publish-split
-      className="flex shrink-0 items-center overflow-hidden rounded-chip text-ios-on-brand"
+      className="flex items-center overflow-hidden rounded-chip text-ios-on-brand"
       style={{ backgroundColor: 'var(--color-ios-brand)', opacity: disabled && menuDisabled ? 0.4 : 1 }}
     >
       <button
@@ -328,7 +328,7 @@ export function PublishSplitButton({
         onClick={onPrimary}
         disabled={disabled}
         aria-busy={busy}
-        className="btn-press grid place-items-center whitespace-nowrap px-4 text-body font-semibold focus-visible:outline-2 disabled:opacity-60"
+        className="btn-press grid place-items-center px-4 text-center text-body leading-tight font-semibold text-balance focus-visible:outline-2 disabled:opacity-60"
         style={{ minHeight: 44, outlineColor: 'var(--color-ios-on-brand)', outlineOffset: -4 }}
       >
         {label}

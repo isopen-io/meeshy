@@ -40,7 +40,9 @@ describe('armée hors ligne, Publier dit son état en entier', () => {
     const el = await armedOffline();
     expect(publishButton(el)?.textContent).toBe(AWAITING);
     expect(publishButton(el)?.querySelector('.truncate')).toBeNull();
-    expect(classes(el.querySelector('[data-publish-split]'))).toContain('shrink-0');
+    expect(classes(publishButton(el))).not.toContain('truncate');
+    expect(classes(publishButton(el))).not.toContain('whitespace-nowrap');
+    expect(classes(el.querySelector('[data-publish-split]'))).not.toContain('min-w-0');
     expect(classes(audienceWord(el))).toContain('hidden');
     expect(classes(audienceWord(el))).not.toContain('min-[360px]:block');
     expect(el.querySelector('[data-story-audience]')?.getAttribute('aria-label')).not.toBe('');

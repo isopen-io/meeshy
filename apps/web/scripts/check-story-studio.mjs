@@ -314,14 +314,22 @@ async function runScheme(colorScheme) {
     /* « Retirer le fond » est un geste du RAIL des outils du fond (#8849,
        l'ancien panneau Cadre retiré) — on l'ouvre pour mesurer. */
     const avantCadre = await targetSizesOf(page, ['[data-story-option="add"]', 'input[data-door="sound"]', '[data-story-publish]', '[data-story-studio-sound-toggle]']);
+    const sceneAvant = await readBox(page, '[data-scene-stage]');
     await page.click('[data-story-option="frame"]');
     await page.waitForSelector('[data-story-option="object:remove"]', { timeout: 8000 });
-    /* Plaque ouverte en bas, le SOCLE se retire sur mobile (lot 6). */
-    const socleRetire = await page.evaluate(() => {
+    /* Outils ouverts, le SOCLE cède en fondu sans quitter le flux (lot 6,
+       #25401) : la scène 9:16 garde sa taille sous le doigt. */
+    await settledMotion(page);
+    const socleCede = await page.evaluate(() => {
       const row = document.querySelector('[data-story-socle-row]');
-      return row === null || getComputedStyle(row).display === 'none';
+      return row !== null && row.getAttribute('data-studio-chrome') === 'hidden' && row.hasAttribute('inert') && getComputedStyle(row).display !== 'none';
     });
-    check(socleRetire, `${tag} : outils du fond ouverts, le socle doit se retirer sur mobile`);
+    check(socleCede, `${tag} : outils du fond ouverts, le socle cède en fondu à sa place`);
+    const sceneOutil = await readBox(page, '[data-scene-stage]');
+    check(
+      sceneAvant !== null && sceneOutil !== null && Math.abs(sceneAvant.height - sceneOutil.height) <= 1,
+      `${tag} : ouvrir les outils du fond ne change pas la taille de la scène — ${JSON.stringify({ sceneAvant, sceneOutil })}`,
+    );
     const tailles = { ...avantCadre, ...(await targetSizesOf(page, ['[data-story-option="object:remove"]'])) };
     await page.click('[data-story-option="background:exit"]');
     for (const [selector, size] of Object.entries(tailles)) {
@@ -1056,6 +1064,7 @@ for (const { colorScheme, viewport, language } of [
     check(shown, `${tag} : le bandeau ${state.band} doit paraître`);
     if (shown) {
       await twoFrames(page);
+      await settledMotion(page);
       const measured = await page.evaluate((gestures) => {
         const root = document.scrollingElement ?? document.documentElement;
         const socle = document.querySelector('[data-story-studio-bottom]');
@@ -1069,6 +1078,33 @@ for (const { colorScheme, viewport, language } of [
         };
       }, state.gestures);
       check(measured.pageScroll <= 0 && measured.socleScroll <= 0, `${tag} : le socle ne doit pas défiler horizontalement — ${JSON.stringify(measured)}`);
+      if (state.name === 'hors-ligne') {
+        const voices = await page.evaluate(() => {
+          const rect = (node) => {
+            const r = node.getBoundingClientRect();
+            return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+          };
+          const band = document.querySelector('[data-studio-offline]');
+          const pills = [...document.querySelectorAll('.sync-pill')].filter((node) => (node.textContent ?? '').trim() !== '');
+          return { band: band === null ? null : rect(band), pills: pills.map((node) => ({ text: node.textContent, rect: rect(node.firstElementChild ?? node) })) };
+        });
+        console.log(`${tag} voix hors ligne : ${JSON.stringify(voices)}`);
+        check(voices.pills.length === 0, `${tag} : hors ligne, le bandeau du studio est la seule voix — la pastille globale se tait (${JSON.stringify(voices)})`);
+      }
+      if (state.name === 'armee') {
+        const publish = await page.evaluate(() => {
+          const button = document.querySelector('[data-story-publish]');
+          const chip = document.querySelector('[data-story-audience]');
+          const word = chip === null ? null : document.getElementById(chip.getAttribute('aria-describedby') ?? '');
+          return {
+            text: button?.textContent ?? '',
+            clipped: button === null ? true : button.scrollWidth > button.clientWidth + 0.5,
+            wordShown: word === null ? false : getComputedStyle(word).display !== 'none',
+          };
+        });
+        check(!publish.clipped && publish.text !== '', `${tag} : armée, Publier porte son état entier — ${JSON.stringify(publish)}`);
+        check(!publish.wordShown, `${tag} : armée, la puce d'audience cède son mot à Publier — ${JSON.stringify(publish)}`);
+      }
       for (const target of measured.targets) {
         check(target.width >= MIN_TARGET - 0.5 && target.height >= MIN_TARGET - 0.5, `${tag} : ${target.sel} doit garder une cible de 44 px — ${JSON.stringify(target)}`);
       }
