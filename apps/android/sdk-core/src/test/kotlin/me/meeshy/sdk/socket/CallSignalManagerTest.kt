@@ -59,6 +59,57 @@ class CallSignalManagerTest {
         }
     }
 
+    // --- #25299 : un appel refusé ne resonne pas quand la reconnexion le relit ---
+
+    private val ringing = """{"callId":"c1","type":"audio","initiator":{"userId":"u9"}}"""
+    private val invited = """{"callId":"c1","type":"audio","initiator":{"userId":"u9"},"invitedBy":{"userId":"u7"}}"""
+
+    @Test
+    fun `call initiated relu pour un appel refuse n atteint ni la banniere ni l ecran ni l attente`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.noteDeclined("c1")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", ringing)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `un refus prononce par call end rejected est retenu aussi`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.emitEnd("c1", reason = "rejected")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", ringing)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `un raccroche ordinaire ne retient aucun refus`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.emitEnd("c1")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", ringing)
+            assertThat(awaitItem().callId).isEqualTo("c1")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `une invitation invitedBy resonne meme un appel refuse`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.noteDeclined("c1")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", invited)
+            val offer = awaitItem()
+            assertThat(offer.callId).isEqualTo("c1")
+            assertThat(offer.isInvitation).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun `call initiated also republishes the caller identity on incomingOffers`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()

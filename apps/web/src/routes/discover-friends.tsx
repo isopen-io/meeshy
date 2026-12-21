@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 
 import { AlphaIndexRail } from '@/components/alpha-index-rail';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -24,6 +24,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { localDayOf } from '@/lib/view/engagement-pill';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { usePresencesOfUsers } from '@/lib/view/use-presence';
 import { peekProfile } from '@/lib/view/profile-peek';
@@ -239,6 +240,19 @@ export function FriendsAlphaRows({ language, friends, presenceOf, viewerId, now,
   );
 }
 
+function PendingSection({ title, count, level, rows }: { readonly title: string; readonly count: number; readonly level: 2 | 3; readonly rows: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useExitMotion(ref);
+  return (
+    <section ref={ref} data-friends-section="sent" aria-labelledby="friends-section-sent" className="flex flex-col" style={{ scrollMarginTop: 8 }}>
+      <div id="friends-section-sent" tabIndex={-1} className="px-5 pt-3 pb-1 outline-none">
+        <MeeshySectionHeader title={title} count={count} level={level} />
+      </div>
+      {rows}
+    </section>
+  );
+}
+
 export function DiscoverFriendsSection({ language, friends, viewerId, now, searching, frame, writingId, deps, onWrite, announce, pending }: DiscoverFriendsSectionProps) {
   const ids = useMemo(() => friends.map((friend) => friend.person.id), [friends]);
   const presences = usePresencesOfUsers(ids);
@@ -247,16 +261,13 @@ export function DiscoverFriendsSection({ language, friends, viewerId, now, searc
     return (userId: string): UserPresenceStatus => byId.get(userId) ?? 'offline';
   }, [ids, presences]);
   const heading = translate(language, 'friends.title');
-  /* « En attente » vit sous les amis ; sans ami, elle est seule et prend le niveau d'une section. */
-  const pendingSection = (level: 2 | 3): ReactNode =>
-    pending === null ? null : (
-      <section data-friends-section="sent" aria-labelledby="friends-section-sent" className="flex flex-col" style={{ scrollMarginTop: 8 }}>
-        <div id="friends-section-sent" tabIndex={-1} className="px-5 pt-3 pb-1 outline-none">
-          <MeeshySectionHeader title={translate(language, 'discover.connection.pending')} count={pending.count} level={level} />
-        </div>
-        {pending.rows}
-      </section>
-    );
+  /* « En attente » vit sous les amis ; sans ami, elle est seule et prend le niveau d'une section. Sa dernière
+     demande annulée, elle se replie avant de quitter le DOM, comme une section de la vue Amis. */
+  const pendingSection = (level: 2 | 3): ReactNode => (
+    <ExitPresence scope="friends-pending">
+      {pending === null ? null : <PendingSection key="sent" title={translate(language, 'discover.connection.pending')} count={pending.count} level={level} rows={pending.rows} />}
+    </ExitPresence>
+  );
   if (friends.length === 0) return pendingSection(2);
 
   return (

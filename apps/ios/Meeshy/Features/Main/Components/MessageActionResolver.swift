@@ -99,8 +99,9 @@ enum MoreItem: String, Equatable {
     /// ailleurs. Deux objets, deux magasins, deux verbes que le libellé sépare.
     case pinSticker, unpinSticker
     /// Actions « faire » ajoutées au menu « Plus… » (exécutent + ferment) :
-    /// éditer, copier, partager. `language`/`transcription` = explorables.
-    case edit, copy, share
+    /// éditer, copier. `language`/`transcription` = explorables. « Partager »
+    /// n'y est plus (#25346) : il vit dans la feuille d'envoi qu'ouvre « Envoyer ».
+    case edit, copy
     /// **Imager** dans « Plus… » (#8692) — la même porte que l'action
     /// primaire, pour qui la cherche dans le grand menu.
     case imager
@@ -238,6 +239,16 @@ struct MessageMenuContext: Equatable {
 
     /// « Imager » a-t-il quelque chose à peindre ? Un texte ou un média peignable.
     var canImagine: Bool { hasText || hasPaintableMedia }
+
+    /// **« Envoyer » part DANS Meeshy** : le verdict de transfert de la loi
+    /// (E2EE, avis, envoi raté) et la loi de sortie (#9573). Faux ⇒ la feuille
+    /// d'envoi s'ouvre sans destinataire Meeshy (#25346).
+    var sendsInMeeshy: Bool { canForward && exits.offers(.forward) }
+
+    /// **« Envoyer » s'offre dès que le message part QUELQUE PART** (#25346) :
+    /// dans Meeshy, ou hors de Meeshy par le « Partager » de la feuille d'envoi
+    /// — le seul « Partager » qui reste. Un flouté ne sort que dans Meeshy.
+    var offersSend: Bool { sendsInMeeshy || (!isBlurred && exits.offers(.share)) }
 
     /// **Une suppression qui part vers la PASSERELLE** — « Supprimer le média »,
     /// supprimer une pièce. « Supprimer pour moi » est local et n'en ouvre
@@ -463,19 +474,20 @@ enum MessageActionResolver {
         if ctx.isGone { return ctx.canDelete ? [.actions([.delete])] : [] }
         var sections: [MoreSection] = []
 
-        // « Faire » (exécutent + ferment) : répondre, transférer, discussion,
-        // éditer (si éditable), copier (texte, ou sticker en image), partager, épingler/favori,
+        // « Faire » (exécutent + ferment) : répondre, envoyer, discussion,
+        // éditer (si éditable), copier (texte, ou sticker en image), épingler/favori,
         // supprimer.
         let showsContent = !ctx.isBlurred
         var actions: [MoreItem] = ctx.canReply ? [.reply] : []
         // D8 (#10949) : un flouté se TRANSFÈRE, flou hérité — la loi de sortie
         // le dit (`MessageExitOffer.offers(.forward)`), la feuille ne la
         // resserre pas ; glissé et VoiceOver lisent ce verdict (#12626).
-        if ctx.canForward && ctx.exits.offers(.forward) { actions.append(.forward) }
+        // #25346 : « Envoyer » s'offre aussi quand le message ne sort QUE hors
+        // de Meeshy — « Partager » vit dans la feuille d'envoi.
+        if ctx.offersSend { actions.append(.forward) }
         actions.append(.thread)
         if ctx.canEdit && ctx.hasText { actions.append(.edit) }
         if (ctx.hasText || ctx.isSticker) && showsContent && ctx.exits.offers(.copy) { actions.append(.copy) }
-        if showsContent && ctx.exits.offers(.share) { actions.append(.share) }
         if ctx.canImagine && showsContent && ctx.exits.offers(.imagine) { actions.append(.imager) }
         if ctx.canPin { actions.append(ctx.isPinned ? .unpin : .pin) }
         if ctx.canStar { actions.append(ctx.isStarred ? .unstar : .star) }

@@ -376,14 +376,14 @@ final class MessageActionResolverTests: XCTestCase {
     func test_moreSections_afterReadFlame_losesOnlyItsExits() {
         let normal = actionItems(MessageActionResolver.moreSections(ctx(canDelete: true, hasText: true, hasMedia: true)))
         let flame = actionItems(MessageActionResolver.moreSections(ctx(canDelete: true, hasText: true, hasMedia: true, exits: afterRead)))
-        XCTAssertEqual(flame, normal.filter { ![MoreItem.forward, .copy, .share, .imager].contains($0) })
+        XCTAssertEqual(flame, normal.filter { ![MoreItem.forward, .copy, .imager].contains($0) })
     }
 
     /// Une flamme à durée garde le transfert, et lui seul.
     func test_moreSections_timedFlame_keepsForwardOnly() {
         let normal = actionItems(MessageActionResolver.moreSections(ctx(canDelete: true, hasText: true, hasMedia: true)))
         let flame = actionItems(MessageActionResolver.moreSections(ctx(canDelete: true, hasText: true, hasMedia: true, exits: timedFlame)))
-        XCTAssertEqual(flame, normal.filter { ![MoreItem.copy, .share, .imager].contains($0) })
+        XCTAssertEqual(flame, normal.filter { ![MoreItem.copy, .imager].contains($0) })
         XCTAssertTrue(flame.contains(.forward))
     }
 
@@ -437,12 +437,14 @@ final class MessageActionResolverTests: XCTestCase {
         XCTAssertEqual(items, [.report])
     }
 
-    // « Plus… » enrichi (req 2026-07-24) : éditer / copier / partager / traduire /
-    // transcription y sont désormais disponibles (menu complet).
+    // « Plus… » enrichi (req 2026-07-24) : éditer / copier / traduire /
+    // transcription y sont disponibles (menu complet). « Partager » l'a quitté
+    // pour la feuille d'envoi (#25346).
 
-    func test_moreSections_actionsIncludeShare() {
+    func test_moreSections_actionsOfferSend_whereShareLives() {
         let items = actionItems(MessageActionResolver.moreSections(ctx()))
-        XCTAssertTrue(items.contains(.share), "« Partager » disponible dans « Plus… »")
+        XCTAssertTrue(items.contains(.forward), "« Envoyer » ouvre la feuille d'envoi, où vit « Partager »")
+        XCTAssertFalse(items.map(\.verb.label).contains(String(localized: "action.share", defaultValue: "Partager", bundle: .main)))
     }
 
     func test_moreSections_ownEditableText_actionsIncludeEditAndCopy() {
@@ -830,7 +832,7 @@ final class MessageExitOfferTests: XCTestCase {
     }
 
     private let exitActions: Set<PrimaryAction> = [.copy, .exportImage, .exportQuick, .saveMedia, .compose, .postIt]
-    private let exitItems: Set<MoreItem> = [.forward, .copy, .share, .imager]
+    private let exitItems: Set<MoreItem> = [.forward, .copy, .imager]
 
     private func primaryExits(_ message: Message) -> Set<PrimaryAction> {
         Set(MessageActionResolver.primaryActions(context(message))).intersection(exitActions)
@@ -1113,9 +1115,11 @@ final class MessageExitOfferTests: XCTestCase {
         XCTAssertEqual(host.components(separatedBy: "MessageExitTransport.copyFromMenu(msg,in:viewModel)").count - 1, 2)
         XCTAssertTrue(try source("Services/MessageExitTransport.swift").contains("ifcopyDisplayed(message,in:viewModel){done()}"))
         XCTAssertEqual(host.components(separatedBy: "MessageExitTransport.save(msg,through:mediaSaveCoordinator)").count - 1, 2)
-        // #25184 — « Partager » n'ouvre sa feuille que s'il a quelque chose à emporter, et ce
-        // qu'il emporte passe d'abord par la loi de sortie du message.
-        XCTAssertTrue(host.contains("onShare:{ifshareOutPayload(of:msg)!=nil{overlayState.shareMessage=msg}}"))
+        // #25184, #25346 — « Partager » vit dans la feuille d'envoi : « Plus… » n'ouvre plus de
+        // feuille système à part, et ce qu'emporte la feuille d'envoi passe par la loi de sortie.
+        XCTAssertFalse(host.contains("overlayState.shareMessage"))
+        XCTAssertTrue(try source("Views/ConversationView+Forward.swift").contains("MessageExitTransport.sendSheetShareOut("))
+        XCTAssertTrue(try source("Services/MessageExitTransport.swift").contains("returnshareOutPayload(for:message,"))
         XCTAssertTrue(try source("Services/MessageExitTransport.swift")
             .contains("MessageShareOutPayload?{guardmayShare(message)else{returnnil}"))
     }
