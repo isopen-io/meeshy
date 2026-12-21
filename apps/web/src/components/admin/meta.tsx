@@ -58,9 +58,9 @@ const COPIED_MS = 1500;
 /**
  * **LE BOUTON « COPIER » DE L'ADMINISTRATION** (#25402) — un seul dessin pour l'identifiant
  * technique, les adresses d'un lien de suivi et la clé révélée d'un lien de partage. Une copie
- * réussie se VOIT (« Copié » et la coche pendant 1,5 s) et se DIT dans le bouton même, pour
- * rester audible sous un dialogue modal qui rend la page inerte ; un échec s'annonce au ton du
- * refus.
+ * réussie se VOIT (« Copié » et la coche pendant 1,5 s) et se DIT une fois : par la pastille
+ * quand l'hôte en a une, sinon par une région voisine du bouton — le cas d'un dialogue modal
+ * qui rend la pastille inerte. Le nom du bouton reste « Copier » ou « Copié ».
  */
 export function AdminCopyButton({
   language,
@@ -97,20 +97,24 @@ export function AdminCopyButton({
   };
 
   return (
-    <button
-      type="button"
-      data-admin-action={anchor}
-      data-admin-copied={copied ? 'true' : 'false'}
-      onClick={() => void copy()}
-      className="btn-press inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-    >
-      <AdminGlyph name={copied ? 'check' : 'copy'} size={14} />
-      {copied ? translateAdmin(language, 'admin.kit.copiedShort') : label}
-      <span role="status" className="sr-only">
-        {copied ? copiedMessage : ''}
-      </span>
-    </button>
+    <>
+      <button
+        type="button"
+        data-admin-action={anchor}
+        data-admin-copied={copied ? 'true' : 'false'}
+        onClick={() => void copy()}
+        className="btn-press inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
+      >
+        <AdminGlyph name={copied ? 'check' : 'copy'} size={14} />
+        {copied ? translateAdmin(language, 'admin.kit.copiedShort') : label}
+      </button>
+      {onAnnounce === undefined ? (
+        <span role="status" className="sr-only">
+          {copied ? copiedMessage : ''}
+        </span>
+      ) : null}
+    </>
   );
 }
 

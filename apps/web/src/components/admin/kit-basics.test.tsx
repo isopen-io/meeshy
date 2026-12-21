@@ -155,6 +155,10 @@ describe('le panneau de métadonnées', () => {
     });
     expect(copied).toEqual([ID]);
     expect(annonces).toEqual(['Identifiant copié']);
+    const button = host.querySelector<HTMLButtonElement>('[data-admin-action="copy-technical-id"]');
+    expect(button?.querySelector('[role="status"]')).toBeNull();
+    expect(button?.textContent).toBe('Copié');
+    expect(host.querySelector('[role="status"]')?.textContent ?? '').toBe('');
   });
 
   test('le bouton Copier MONTRE la copie : « Copié » et la coche, audible même sous un dialogue, puis il revient', async () => {
@@ -167,7 +171,9 @@ describe('le panneau de métadonnées', () => {
     });
     expect(button()?.getAttribute('data-admin-copied')).toBe('true');
     expect(button()?.textContent).toContain('Copié');
-    expect(button()?.querySelector('[role="status"]')?.textContent).toBe('Identifiant copié');
+    expect(button()?.querySelector('[role="status"]')).toBeNull();
+    expect(button()?.textContent).toBe('Copié');
+    expect(button()?.parentElement?.querySelector(':scope > [role="status"]')?.textContent).toBe('Identifiant copié');
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1600));
     });
