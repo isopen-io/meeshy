@@ -117,9 +117,10 @@ final class AttachmentReactionBadgeTests: XCTestCase {
         }
     }
 
-    /// **Aucune surface ne redessine la capsule.** Le dessin — fond, contour à
-    /// l'accent, ombre — vit dans `AttachmentReactionBadge` et nulle part
-    /// ailleurs : une seconde écriture divergerait au premier ajustement.
+    /// **Aucune surface ne redessine la capsule.** Le dessin — le fond teinté à
+    /// l'accent quand la réaction est la mienne — vit dans
+    /// `AttachmentReactionBadge` et nulle part ailleurs : une seconde écriture
+    /// divergerait au premier ajustement.
     func test_noSurfaceRedrawsTheCapsule() throws {
         let tuile = try source("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift")
         XCTAssertFalse(tuile.contains("Capsule().strokeBorder(iReacted"),

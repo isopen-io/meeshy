@@ -31,6 +31,9 @@ public struct SendMessageRequest: Encodable, Sendable {
     /// `location` passé à `parseSharedPlace`). L'encodage synthétisé omet les
     /// optionnels nil : un `location` nil n'apparaît PAS dans le corps envoyé.
     public var location: SharedPlace?
+    /// La carte d'un partage en direct (#24830) : `{ durationMinutes }` À CÔTÉ de `location`, dérivée de
+    /// `location.live`. La passerelle borne la durée et écrit seule l'échéance.
+    public var liveLocation: LiveLocationSend?
     /// Fan-out de partage — clé JSON `copyAttachmentsFromMessageId`. Le serveur
     /// crée de NOUVELLES `MessageAttachment` pointant les MÊMES fichiers
     /// (`filePath`/`fileUrl`) que celles du message source, **sans** écrire
@@ -101,6 +104,7 @@ public struct SendMessageRequest: Encodable, Sendable {
         self.isBlurred = isBlurred; self.effectFlags = effectFlags
         self.isEncrypted = isEncrypted; self.encryptionMode = encryptionMode
         self.location = location
+        self.liveLocation = location?.live.map { LiveLocationSend(durationMinutes: $0.durationMinutes) }
         self.copyAttachmentsFromMessageId = copyAttachmentsFromMessageId
         self.sticker = sticker
         self.messageType = sticker?.referenceMessageType?.rawValue
@@ -131,5 +135,14 @@ public extension SendMessageRequest {
         request.envelopes = envelopes
         request.unapprovedOwnDevices = unapprovedOwnDevices.isEmpty ? nil : unapprovedOwnDevices
         return request
+    }
+}
+
+/// Ce qu'un envoi déclare d'un partage en direct : la durée seule (#24830).
+public struct LiveLocationSend: Codable, Equatable, Sendable {
+    public let durationMinutes: Int
+
+    public init(durationMinutes: Int) {
+        self.durationMinutes = durationMinutes
     }
 }

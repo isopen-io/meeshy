@@ -22,6 +22,17 @@ test('iOS : la valeur française, famille = premier segment de la clé', () => {
   });
 });
 
+test('iOS : le NOM de la famille ne fait pas une explication — `message-detail.views.opened` est un libellé, pas un détail', () => {
+  const measured = measureIosCatalog('Meeshy', {
+    sourceLanguage: 'fr',
+    strings: {
+      'message-detail.views.opened': { localizations: { fr: { stringUnit: { value: 'Ouvert' } } } },
+      'message-detail.views.hint': { localizations: { fr: { stringUnit: { value: 'Touchez pour ouvrir' } } } },
+    },
+  });
+  assert.deepEqual(measured, { 'ios:Meeshy/message-detail': counters(2, 4, 0, 1) });
+});
+
 test('iOS : une clé sans point prend son premier segment souligné', () => {
   assert.equal(iosFamilyOf('2fa_activated_title'), '2fa');
   assert.equal(iosFamilyOf('Comptes sauvegardés'), '(phrases)');

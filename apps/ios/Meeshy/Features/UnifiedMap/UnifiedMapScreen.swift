@@ -95,6 +95,9 @@ struct UnifiedMapStageView: View {
     @StateObject private var ghost = LocationGhostModel()
     @State private var selfPanel = UnifiedMapSelfPanel.atOpening
     @State private var viewerPeople: [String: CirclePerson] = [:]
+    /// Les dernières positions connues de mes amis (#24949), et l'annuaire qui les nomme.
+    @ObservedObject private var knownLive: SharedLocationsLive = SharedLocationsLiveHolder.live()
+    @State private var knownDirectory: [String: CirclePerson] = [:]
     @State private var circleLinks: [RelationLink] = []
     @Environment(\.dismiss) private var dismiss
     @Environment(\.avatarCircleLevels) private var circleLevels
@@ -109,6 +112,8 @@ struct UnifiedMapStageView: View {
     /// La hauteur de la carte et celle qu'occupe ma fiche ouverte : la réserve du bas se mesure (#22231).
     @State private var mapHeight: Double = 0
     @State private var selfCardHeight: Double = 0
+    /// La page d'un ami connu, arrêtée au centre de la rangée (#25070).
+    @State private var rowKnownId: String?
     /// Où s'ouvre une zone : en feuille, ou en panneau à droite quand la carte garde sa place (#22663).
     @State private var zonePlacement = UnifiedMapZonePlacement.sheet
 
@@ -147,6 +152,7 @@ struct UnifiedMapStageView: View {
         .onDisappear { battery.stop() }
         .task(id: recipientIds) { await loadSharingPeople() }
         .task(id: model.zone) { await nameZone() }
+        .task(id: knownLive.shownKnown.map(\.userId)) { await nameKnownPeople() }
         .adaptiveOnChange(of: model.peopleFocus, initial: true) { _, flight in
             camera.personChosen(flight, reduceMotion: reducesMotion)
         }
@@ -162,7 +168,7 @@ struct UnifiedMapStageView: View {
             .background { map.ignoresSafeArea() }
             .overlay(alignment: .top) {
                 UnifiedMapMotionReader(motion: motion) { isMoving in
-                    topChrome(isMoving: isMoving).meeshyGlassTone(.onLight)
+                    topChrome(isMoving: isMoving).meeshyGlassTone(.theme)
                 }
             }
             .overlay(alignment: .leading) {
@@ -174,10 +180,11 @@ struct UnifiedMapStageView: View {
             }
             .overlay(alignment: .trailing) {
                 UnifiedMapMotionReader(motion: motion) { isMoving in
-                    buttons(isMoving: isMoving).meeshyGlassTone(.onLight)
+                    buttons(isMoving: isMoving).meeshyGlassTone(.theme)
                 }
             }
             .overlay(alignment: .bottom) { bottom }
+            .meeshyGlassClear(UnifiedMapGlass.isClear(over: model.style))
     }
 
     /// Ce que la carte sert à l'instant, et ce que la loi du chrome en déduit pour chaque pièce.
@@ -200,6 +207,9 @@ struct UnifiedMapStageView: View {
                              onMotion: { motion.publish($0) })
             UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
                                 people: UnifiedMapConfiguredPeople.live, opacity: mounted.peopleOpacity)
+            if let place = opening.sharedPlace {
+                UnifiedMapSharedPlacePin(holder: viewport, place: place, onOpen: { actions.sheet = .place })
+            }
             UnifiedMapPeoplePins(
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
@@ -223,7 +233,7 @@ struct UnifiedMapStageView: View {
                     .accessibilityIdentifier("unifiedMap.close")
                 Spacer(minLength: 0)
                 if let count = UnifiedMapViewers.count(recipients: recipientIds.count, isGhost: ghost.isGhost) {
-                    UnifiedMapViewersCapsule(count: count, onOpen: { openSharing() })
+                    UnifiedMapViewersCapsule(count: count, onOpen: { openSharing(.viewers) })
                         .modifier(UnifiedMapChromePresenceModifier(presence: presence(.viewersCapsule, isMoving: isMoving)))
                 }
             }
@@ -251,8 +261,10 @@ struct UnifiedMapStageView: View {
 
     /// Ma pastille est choisie quand ma fiche est ouverte (#24115).
     private var railEntries: [UnifiedMapRailEntry] {
-        let selected = model.selectedPersonId ?? (mounted.showsSelfCard ? UnifiedMapRailModel.meId : nil)
-        return UnifiedMapRailModel.entries(rail: model.rail, ended: people.ended.map(\.id), selected: selected)
+        let selected = model.selectedPersonId ?? openKnownId ?? rowKnownId
+            ?? (mounted.showsSelfCard ? UnifiedMapRailModel.meId : nil)
+        return UnifiedMapRailModel.entries(rail: model.rail, known: UnifiedMapRailModel.knownOrder(knownLive.shownKnown),
+                                           ended: people.ended.map(\.id), selected: selected)
     }
 
     private var railSide: some View {
@@ -260,6 +272,7 @@ struct UnifiedMapStageView: View {
         return UnifiedMapPeopleRail(isExpanded: model.focus.expandsRail, entries: entries, faces: faces, me: myFace,
                                     myBattery: battery.battery,
                                     onMe: { openSelf() }, onPerson: { choose($0, by: .rail) },
+                                    onKnown: { chooseKnown($0) },
                                     onEnded: { actions.ask($0, kind: .reask) }, onExpand: { model.touched(.rail) })
             .frame(height: model.focus.expandsRail ? Self.railHeight(entries: entries.count) : nil)
             .padding(.leading, MeeshySpacing.sm)
@@ -269,8 +282,9 @@ struct UnifiedMapStageView: View {
         VStack(spacing: MeeshySpacing.sm) {
             UnifiedMapViewportReader(holder: viewport) { shown in
                 UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
-                                          isLocationRefused: model.isLocationRefused,
-                                          isOnMe: UnifiedMapLocateGlyph.isOnMe(shown, me: model.myPosition),
+                                          locate: LocationMapLocateState.make(
+                                              isRefused: model.isLocationRefused, viewport: shown,
+                                              me: model.myPosition.map { ($0.latitude, $0.longitude) }),
                                           onCycleMode: { cyclePublicationMode() },
                                           onCycleStyle: { model.cycleStyle() }, onLocate: { locate() },
                                           modePresence: presence(.modeButton, isMoving: isMoving),
@@ -310,12 +324,11 @@ struct UnifiedMapStageView: View {
     /// est la réserve du cadrage (#22231).
     private var cardRow: some View {
         UnifiedMapPersonCardRow(
-            cards: railCards, faces: faces, selectedId: centeredPage,
+            cards: railCards, known: knownPageIds, faces: faces, selectedId: centeredPage,
             onSettle: { settle in settled(settle) },
             onDismiss: { foldCardRow() },
-            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie) {
-                selfCard
-            }
+            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie,
+            myCard: { selfCard }, knownCard: { knownCard($0, isPage: true) })
             .padding(.bottom, UnifiedMapSizing.cardPadding)
             .background {
                 GeometryReader { row in
@@ -326,22 +339,26 @@ struct UnifiedMapStageView: View {
             }
     }
 
-    /// La page au centre : la personne choisie, sinon ma fiche.
+    /// La page au centre : la personne choisie, sinon l'ami connu arrêté au centre, sinon ma fiche.
     private var centeredPage: String {
-        UnifiedMapCardPages.centered(selected: mounted.showsCards ? model.selectedPersonId : nil,
-                                     in: UnifiedMapCardPages.ids(people: railCards.map(\.id)))
+        UnifiedMapCardPages.centered(selected: mounted.showsCards ? model.selectedPersonId : rowKnownId,
+                                     in: UnifiedMapCardPages.ids(people: railCards.map(\.id), known: knownPageIds))
     }
 
     private func settled(_ settle: UnifiedMapCardSettle) {
         switch settle {
         case .me: openSelf(springs: true)
-        case .person(let personId): model.swiped(to: personId)
+        case .person(let personId):
+            rowKnownId = nil
+            model.swiped(to: personId)
+        case .known(let userId): showKnownPage(userId)
         }
     }
 
     /// Tirer la rangée vers le bas rend la carte : plus personne de choisi, ma fiche repliée en sa poignée.
     private func foldCardRow() {
         model.deselect()
+        rowKnownId = nil
         selfPanel = .folded
     }
 
@@ -358,10 +375,7 @@ struct UnifiedMapStageView: View {
 
     private var selfHandlers: UnifiedMapSelfHandlers {
         UnifiedMapSelfHandlers(
-            onManage: { openSharing() },
-            onViewer: { viewerId in
-                actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
-            },
+            onManage: { openSharing(.manage) },
             onStopAll: { stopSharingWithEveryone() },
             onSettings: { actions.sheet = .settings },
             onFold: { foldCardRow() },
@@ -427,22 +441,87 @@ struct UnifiedMapStageView: View {
     @ViewBuilder
     private func presented(_ sheet: UnifiedMapScreenSheet) -> some View {
         switch sheet {
-        case .shareMine(let recipients):
-            ShareMyLocationSheet(recipients: recipients)
+        case .shareMine(let recipients, let door):
+            ShareMyLocationSheet(recipients: recipients, isGhost: ghost.isGhost, opening: door?.tab,
+                                 searchesPlatform: door?.searchesPlatform ?? false)
         case .history(let userId, let name):
             BloodLocationScreen(userId: userId, displayName: name)
         case .settings:
             UnifiedMapLocationSettingsSheet()
+        case .known(let userId):
+            knownCard(userId)
+        case .place:
+            if let place = opening.sharedPlace { UnifiedMapSharedPlaceCard(place: place) }
+        }
+    }
+
+    // MARK: - Les amis dont je connais la dernière position (#24949)
+
+    private var knownPins: [LocationKnownPin] {
+        LocationKnownPin.make(knownLive.shownKnown, people: knownDirectory)
+    }
+
+    private var openKnownId: String? {
+        guard case .known(let userId) = actions.sheet else { return nil }
+        return userId
+    }
+
+    private func nameKnownPeople() async {
+        let ids = knownLive.shownKnown.map(\.userId)
+        guard !ids.isEmpty else { return }
+        knownDirectory = await UnifiedMapConfiguredPeople.live.people(for: ids)
+    }
+
+    /// Toucher un ami du rail dont je connais la dernière position : la carte s'y pose et sa fiche s'ouvre.
+    private func chooseKnown(_ userId: String) {
+        guard let pin = knownPins.first(where: { $0.id == userId }) else { return }
+        model.deselect()
+        camera.knownChosen(UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude),
+                           bottomClearance: UnifiedMapCamera.clearance(occupied: Double(UnifiedMapKnownCard.height),
+                                                                       mapHeight: mapHeight),
+                           reduceMotion: reducesMotion)
+        actions.sheet = .known(userId: userId)
+    }
+
+    /// Les amis connus qui ont leur page dans la rangée, dans l'ordre du rail : ceux dont l'épingle se peint.
+    private var knownPageIds: [String] {
+        let pinned = Set(knownPins.map(\.id))
+        return UnifiedMapRailModel.knownOrder(knownLive.shownKnown).filter(pinned.contains)
+    }
+
+    /// Glisser jusqu'à un ami connu : la carte se pose sur sa dernière position, sa page reste dans la rangée.
+    private func showKnownPage(_ userId: String) {
+        guard let pin = knownPins.first(where: { $0.id == userId }) else { return }
+        model.deselect()
+        rowKnownId = userId
+        selfPanel = .open
+        camera.knownChosen(UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude),
+                           bottomClearance: selfCardClearance, reduceMotion: reducesMotion)
+    }
+
+    @ViewBuilder
+    private func knownCard(_ userId: String, isPage: Bool = false) -> some View {
+        if let pin = knownPins.first(where: { $0.id == userId }) {
+            let reach = actions.handlers(for: userId)
+            UnifiedMapKnownCard(
+                pin: pin, face: faces[userId] ?? UnifiedMapPersonFace(name: pin.name, avatarURL: pin.avatarURL),
+                canWithdraw: actions.hasSentMine(to: userId),
+                onAsk: { Task { await LocationAskGestures.ask(userId) } },
+                onWrite: reach.onWrite.map { write in { actions.sheet = nil; write() } },
+                onCall: reach.onCall.map { call in { actions.sheet = nil; call() } },
+                onWithdraw: { actions.sheet = nil; Task { await LocationAskGestures.withdraw(userId) } },
+                isBlood: bloodIds.contains(userId), isPage: isPage)
         }
     }
 
     // MARK: - Les gestes
 
-    /// La capsule « N personnes voient ta position » ouvre le partage de CELLES-LÀ : une seule, et « Arrêter » est à
-    /// un geste.
-    private func openSharing() {
+    /// UNE feuille, deux portes (#25032) : « Gérer » ouvre tout le monde — mes amis, et la plateforme par la recherche ;
+    /// l'œil ouvre ceux qui me voient déjà, où « Arrêter » est à un geste.
+    private func openSharing(_ door: UnifiedMapSharingDoor) {
         actions.sheet = .shareMine(
-            UnifiedMapShareCandidates.make(recipients: viewerRecipients, links: circleLinks, directory: viewerPeople))
+            UnifiedMapShareCandidates.make(recipients: viewerRecipients, links: circleLinks, directory: viewerPeople),
+            door: door)
     }
 
     /// Les personnes de ma fiche et de la feuille de partage : celles qui me voient, et mes cercles d'Ami au Sang,
@@ -471,6 +550,7 @@ struct UnifiedMapStageView: View {
     /// en ressort quand on y arrive en balayant les fiches. Sans position connue, le toucher la demande d'abord.
     private func openSelf(springs: Bool = false) {
         model.deselect()
+        rowKnownId = nil
         selfPanel = .open
         guard let me = model.myPosition else {
             locate()
@@ -575,10 +655,11 @@ struct UnifiedMapStageView: View {
         battery.start()
         if let personId = opening.personId { await asks.prepare(personId) }
         await model.appeared()
+        if opening.sharedPlace != nil { actions.sheet = .place }
         guard opening.opensSharing else { return }
         await loadSharingPeople()
         selfPanel = .open
-        openSharing()
+        openSharing(.manage)
     }
 
     private func settle(_ inputs: UnifiedMapCameraInputs) {
@@ -647,8 +728,7 @@ struct UnifiedMapStageView: View {
     /// Mon visage, sur mon épingle, en tête du rail et sur ma fiche.
     private var myFace: UnifiedMapPersonFace? {
         guard let user = AuthManager.shared.currentUser else { return nil }
-        return UnifiedMapPersonFace(name: user.displayName ?? user.username, avatarURL: user.avatar,
-                                    storyState: storyRing(user.id))
+        return UnifiedMapPersonFace.mine(user, storyState: storyRing(user.id))
     }
 
     private var selfModel: UnifiedMapSelfCardModel {
@@ -670,10 +750,12 @@ struct UnifiedMapStageView: View {
     }
 
     private var faces: [String: UnifiedMapPersonFace] {
-        UnifiedMapPersonFace.faces(pins: people.pins, ended: people.ended,
-                                   spoken: UnifiedMapPeopleCopy.railSpoken(railCards, now: Date(), locale: locale),
-                                   storyState: storyRing,
-                                   ring: UnifiedMapPersonFace.servedRing(of: people.pins))
+        UnifiedMapPersonFace.known(knownPins, now: Date()).merging(
+            UnifiedMapPersonFace.faces(pins: people.pins, ended: people.ended,
+                                       spoken: UnifiedMapPeopleCopy.railSpoken(railCards, now: Date(), locale: locale),
+                                       storyState: storyRing,
+                                       ring: UnifiedMapPersonFace.servedRing(of: people.pins)),
+            uniquingKeysWith: { _, onMap in onMap })
     }
 
     /// Le contour de story : celui que la porte sert, sinon celui du rail de stories (#21406).

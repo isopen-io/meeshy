@@ -80,4 +80,29 @@ class PersonCardLayoutTest {
             .inOrder()
         assertThat(PersonCardLayout.of(LocationMapActions(onShareMine = {})).more).doesNotContain(PersonCardMore.ASK_EXTEND)
     }
+
+    @Test
+    fun `Tu vas bien et Dispo pour un appel suivent Demander a prolonger, dans l ordre du menu d iOS (#25270)`() {
+        val actions = LocationMapActions(onShareMine = {}, onAskExtend = {}, onAskWellbeing = {}, onAskCall = {})
+
+        assertThat(PersonCardLayout.of(actions).more)
+            .containsExactly(
+                PersonCardMore.DIRECTIONS,
+                PersonCardMore.SHARE_MINE,
+                PersonCardMore.ASK_EXTEND,
+                PersonCardMore.ASK_WELLBEING,
+                PersonCardMore.ASK_CALL,
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `une demande que l application n offre pas est absente du menu, jamais grisee (#25270)`() {
+        val onlyWellbeing = PersonCardLayout.of(LocationMapActions(onAskWellbeing = {})).more
+
+        assertThat(onlyWellbeing).contains(PersonCardMore.ASK_WELLBEING)
+        assertThat(onlyWellbeing).doesNotContain(PersonCardMore.ASK_CALL)
+        assertThat(PersonCardLayout.of(LocationMapActions()).more).containsNoneOf(PersonCardMore.ASK_WELLBEING, PersonCardMore.ASK_CALL)
+    }
 }
+

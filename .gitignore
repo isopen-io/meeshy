@@ -109,6 +109,7 @@ next-env.d.ts
 */**/models/
 # Exception: Swift source models (code, not ML)
 !packages/MeeshySDK/Sources/MeeshySDK/Models/
+!packages/MeeshySDK/Sources/MeeshyCore/Models/
 !packages/MeeshySDK/Tests/MeeshySDKTests/Models/
 !apps/ios/Meeshy/Features/Main/Models/
 !apps/ios/MeeshyTests/Unit/Models/

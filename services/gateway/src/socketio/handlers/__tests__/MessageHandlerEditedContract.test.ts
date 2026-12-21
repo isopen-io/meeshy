@@ -248,7 +248,7 @@ function makeDeps(): MessageHandlerDependencies {
       getLatestMessageSummary: jest.fn(),
     } as any,
     privacyPreferencesService: {
-      shouldShowReadReceipts: jest.fn(),
+      readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn(),
       getPreferencesForUsers: jest.fn(),
     } as any,
   } as MessageHandlerDependencies;

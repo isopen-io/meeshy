@@ -78,6 +78,7 @@ function makeHarness(overrides: {
     },
     privacyPreferencesService: {
       shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(true),
+      readersWithholdingTrace: async () => new Set<string>(),
     },
   };
 

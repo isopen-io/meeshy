@@ -54,14 +54,68 @@ extension ConversationComposerState {
     }
 }
 
-/// La progression de téléversement d'UNE bulle optimiste (#14702), observée par la seule
-/// pastille de cette bulle : un tick ne redessine ni la liste, ni la bulle, ni ses voisines.
-/// Elle ne republie qu'au point de pourcentage gagné, jamais à chaque tronçon TUS.
+/// La progression de téléversement d'UNE pièce d'une bulle (#25138), observée par le seul
+/// anneau de sa vignette : dans une grille, chaque case a le sien et un tick ne redessine
+/// qu'elle. Elle ne republie qu'au pas LISIBLE (`TransferBytes.readsDifferently`).
+@MainActor
+final class PieceUploadProgress: ObservableObject {
+    nonisolated deinit {}
+
+    @Published private(set) var bytes: TransferBytes?
+
+    fileprivate func report(_ next: TransferBytes) {
+        guard next.readsDifferently(from: bytes) else { return }
+        bytes = next
+    }
+
+    fileprivate func clear() {
+        guard bytes != nil else { return }
+        bytes = nil
+    }
+}
+
+/// La progression de téléversement d'UNE bulle optimiste (#14702), observée par les seuls
+/// anneaux de ses pièces : un tick ne redessine ni la liste, ni la bulle, ni ses voisines.
+/// Elle ne republie qu'au pas lisible, jamais à chaque écho du réseau.
 @MainActor
 final class MessageUploadProgress: ObservableObject {
     nonisolated deinit {}
 
     @Published private(set) var percent: Int?
+    /// La bulle MONTE : vrai de `begin` à `end`, même avant le premier octet.
+    @Published private(set) var isActive = false
+    /// L'agrégat de la bulle — le repli d'une pièce que le transport ne nomme pas.
+    @Published private(set) var bytes: TransferBytes?
+    /// L'envoi offre un chemin d'annulation (#25138) : l'envoi en direct, pas la reprise.
+    @Published private(set) var isCancellable = false
+
+    private var pieces: [String: PieceUploadProgress] = [:]
+    private var cancelHandler: (@MainActor () -> Void)?
+
+    /// La progression de la pièce dont le fichier local est `key`
+    /// (`PieceTransferLaw.uploadKey`). Le même objet pour qui la nourrit et qui l'observe.
+    func piece(for key: String) -> PieceUploadProgress {
+        if let held = pieces[key] { return held }
+        let piece = PieceUploadProgress()
+        pieces[key] = piece
+        return piece
+    }
+
+    /// Ce que la loi lit de cette bulle pour la pièce `key` ; `nil` si elle ne monte pas.
+    func facts(forPiece key: String) -> PieceUploadFacts? {
+        guard isActive else { return nil }
+        return PieceUploadFacts(piece: pieces[key]?.bytes, message: bytes, isCancellable: isCancellable)
+    }
+
+    /// Toucher l'anneau : l'envoi s'arrête, la rangée passe « non envoyé ».
+    func cancel() {
+        cancelHandler?()
+    }
+
+    fileprivate func activate() {
+        guard !isActive else { return }
+        isActive = true
+    }
 
     fileprivate func report(_ fraction: Double) {
         let next = Self.percent(of: fraction)
@@ -69,16 +123,36 @@ final class MessageUploadProgress: ObservableObject {
         percent = next
     }
 
+    fileprivate func report(sent: Int64, total: Int64) {
+        let next = TransferBytes(done: min(max(sent, 0), total), total: total)
+        if next.readsDifferently(from: bytes) { bytes = next }
+        report(next.fraction)
+    }
+
+    fileprivate func report(piece key: String, sent: Int64, total: Int64) {
+        piece(for: key).report(TransferBytes(done: min(max(sent, 0), total), total: total))
+    }
+
+    fileprivate func offerCancel(_ handler: (@MainActor () -> Void)?) {
+        cancelHandler = handler
+        let offered = handler != nil
+        guard offered != isCancellable else { return }
+        isCancellable = offered
+    }
+
     fileprivate func clear() {
-        guard percent != nil else { return }
-        percent = nil
+        pieces.values.forEach { $0.clear() }
+        offerCancel(nil)
+        if percent != nil { percent = nil }
+        if bytes != nil { bytes = nil }
+        if isActive { isActive = false }
     }
 
     nonisolated static func percent(of fraction: Double) -> Int {
         Int((min(max(fraction, 0), 1) * 100 + 1e-9).rounded(.down))
     }
 
-    /// Le plus large libellé possible : le pied de bulle en réserve la largeur.
+    /// Le plus large libellé de pourcentage possible, pour qui en réserve la largeur.
     nonisolated static func reservedLabel(locale: Locale = .current) -> String {
         accessibilityValue(percent: 100, locale: locale)
     }
@@ -105,7 +179,11 @@ final class MessageUploadProgressStore {
     private let handedOut = NSMapTable<NSString, MessageUploadProgress>.strongToWeakObjects()
 
     func begin(_ tempIds: [String]) {
-        tempIds.filter { entries[$0] == nil }.forEach { entries[$0] = object(for: $0) }
+        tempIds.filter { entries[$0] == nil }.forEach {
+            let entry = object(for: $0)
+            entries[$0] = entry
+            entry.activate()
+        }
     }
 
     func progress(for tempId: String) -> MessageUploadProgress? {
@@ -119,10 +197,21 @@ final class MessageUploadProgressStore {
 
     func report(sent: Int64, total: Int64, for tempId: String) {
         guard total > 0 else { return }
-        report(Double(sent) / Double(total), for: tempId)
+        entries[tempId]?.report(sent: sent, total: total)
     }
 
-    /// Une bulle qui n'envoie plus ne garde pas un anneau figé : la cellule revient à l'horloge.
+    /// Les octets d'UNE pièce de la bulle (#25138), sous la clé de son fichier local.
+    func report(piece key: String, sent: Int64, total: Int64, for tempId: String) {
+        guard total > 0 else { return }
+        entries[tempId]?.report(piece: key, sent: sent, total: total)
+    }
+
+    /// Offre (ou retire, par `nil`) le chemin d'annulation d'une bulle qui monte.
+    func offerCancel(for tempId: String, _ handler: (@MainActor () -> Void)?) {
+        entries[tempId]?.offerCancel(handler)
+    }
+
+    /// Une bulle qui n'envoie plus ne garde pas un anneau figé : ses pièces reviennent au repos.
     func end(_ tempIds: [String]) {
         tempIds.forEach { entries.removeValue(forKey: $0)?.clear() }
     }
@@ -133,6 +222,28 @@ final class MessageUploadProgressStore {
         let progress = MessageUploadProgress()
         handedOut.setObject(progress, forKey: key)
         return progress
+    }
+}
+
+/// Les pièces d'un tick du transport, une ligne par étiquette (#25138). Une photo HEIC que le
+/// serveur refuse repart en JPEG sous la MÊME étiquette : la ligne encore en vol l'emporte sur
+/// celle qui a fini, sinon la plus avancée.
+nonisolated enum PieceUploadTick {
+    nonisolated struct Piece: Equatable, Sendable {
+        let key: String
+        let sent: Int64
+        let total: Int64
+    }
+
+    static func pieces(in files: [FileUploadProgress]) -> [Piece] {
+        let tagged = files.filter { $0.tag != nil && $0.fileSize > 0 }
+        return Dictionary(grouping: tagged, by: { $0.tag ?? "" })
+            .compactMap { key, lines -> Piece? in
+                let inFlight = lines.filter { $0.status == .uploading || $0.status == .queued }
+                let elected = (inFlight.isEmpty ? lines : inFlight).max { $0.bytesUploaded < $1.bytesUploaded }
+                return elected.map { Piece(key: key, sent: $0.bytesUploaded, total: $0.fileSize) }
+            }
+            .sorted { $0.key < $1.key }
     }
 }
 
@@ -170,6 +281,9 @@ final class ReplayUploadProgressRelay {
             .sink { tick in
                 store.begin([cmid])
                 store.report(sent: tick.uploadedBytes, total: tick.totalBytes, for: cmid)
+                PieceUploadTick.pieces(in: tick.files).forEach {
+                    store.report(piece: $0.key, sent: $0.sent, total: $0.total, for: cmid)
+                }
             }
     }
 

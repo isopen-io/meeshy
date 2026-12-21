@@ -44,6 +44,45 @@ export function stitchedPresent(cached: MessagesInfiniteData | undefined, served
   return { first: { messages: [...kept, ...served.messages], hasOlder: present.hasOlder, nextCursor: present.nextCursor } };
 }
 
+/**
+ * **UNE RELECTURE NE RETIRE PAS À UNE RANGÉE L'IDENTITÉ QUE LE FIL LUI CONNAÎT**
+ * (#25130). La clé de rangée est `clientMessageId ?? id` (`threadRowKeyOf`,
+ * `lib/view/use-arrival-motion.ts`) : rangée React, virtualiseur, règle
+ * d'arrivée. La passerelle redit cette clé à son auteur, et à lui seul
+ * (`servedClientMessageId`) — mais une réponse qui la tait, ou qui en sert une
+ * autre pour le même message (lecteur non résolu, passerelle antérieure, ligne
+ * dédoublonnée sous la clé d'un envoi précédent), ferait passer la rangée de
+ * `cid_…` à son id serveur : démontée, remontée, son entrée rejouée.
+ *
+ * Pour un même id serveur, la clé tenue par le cache est donc gardée. Une
+ * rangée que le cache ne connaît pas, ou qu'il connaît sans clé, reste telle
+ * que servie ; une page où rien ne change est rendue telle quelle.
+ */
+type Keyed = { readonly id: string; readonly clientMessageId?: string | null };
+
+const knownRowKeys = (cached: MessagesInfiniteData): ReadonlyMap<string, string> =>
+  new Map(
+    cached.pages.flatMap((page) =>
+      page.messages.flatMap((message): readonly (readonly [string, string])[] => {
+        const { id, clientMessageId } = message as Keyed;
+        return typeof clientMessageId === 'string' && clientMessageId !== id ? [[id, clientMessageId]] : [];
+      }),
+    ),
+  );
+
+export function withKnownRowKeys(cached: MessagesInfiniteData | undefined, served: MessagesPage): MessagesPage {
+  if (cached === undefined || !Array.isArray(cached.pages)) return served;
+  const known = knownRowKeys(cached);
+  if (!served.messages.some((message) => known.has(message.id) && (message as Keyed).clientMessageId !== known.get(message.id))) return served;
+  return {
+    ...served,
+    messages: served.messages.map((message) => {
+      const key = known.get(message.id);
+      return key === undefined || (message as Keyed).clientMessageId === key ? message : { ...message, clientMessageId: key };
+    }),
+  };
+}
+
 type Revalidation = 'stitched' | 'full';
 
 /** La relecture en cours de chaque fil, par client : recollée, ou complète. */

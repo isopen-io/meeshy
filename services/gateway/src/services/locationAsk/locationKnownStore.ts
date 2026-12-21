@@ -95,8 +95,9 @@ export async function forgetKnownPositionsOf(kv: LocationKnownKv, userId: string
   ]);
 }
 
-/** Ce qu'un émetteur a laissé chez les autres (son entrée en fantôme) ; ce qu'il connaît, lui, reste. */
-export async function forgetKnownPositionsGivenBy(kv: LocationKnownKv, emitterId: string): Promise<void> {
+/** Ce qu'un émetteur a laissé chez les autres (son entrée en fantôme), sauf chez `except` ; ce qu'il connaît, lui, reste. */
+export async function forgetKnownPositionsGivenBy(kv: LocationKnownKv, emitterId: string, options: { readonly except?: ReadonlySet<string> } = {}): Promise<void> {
+  const kept = new Set([...(options.except ?? [])].map(id));
   const audience = await kv.members(locationKnownAudienceKey(emitterId));
-  await Promise.all(audience.map((readerId) => forgetKnownPosition(kv, { readerId, emitterId })));
+  await Promise.all(audience.filter((readerId) => !kept.has(id(readerId))).map((readerId) => forgetKnownPosition(kv, { readerId, emitterId })));
 }

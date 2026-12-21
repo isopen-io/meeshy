@@ -227,13 +227,31 @@ export const disputes = (monde, { fenetre = FENETRE_H, minimum = 2 } = {}) => {
     .sort((a, b) => b.branches.length - a.branches.length || a.fichier.localeCompare(b.fichier));
 };
 
-export const verdict = (contentions, { fraisDepuisMin, exigeFrais, illisibles: nbIllisibles = 0 }) => {
+export const verdict = (contentions, { fraisDepuisMin, exigeFrais, illisibles: nbIllisibles = 0, invisibles: nbInvisibles = 0 }) => {
   if (exigeFrais && (fraisDepuisMin === null || fraisDepuisMin > FRAICHEUR_MIN)) return 2;
+  // #24791 — LA VUE EST PARTIELLE : le relevé énumère `refs/remotes/origin/`,
+  // c'est-à-dire ce que le clone a FETCHÉ, et une session cloud ne fetche que
+  // `dev` par son nom. Mesuré : 2 refs locales pour 3 702 têtes au distant, et
+  // le relevé rendait « aucune branche vivante n'écrit » — une autorisation
+  // émise depuis une cécité totale, qui a coûté trois lots le 2026-12-19
+  // (#24774, #24776, #24782, cédés à `c6248b0e6`). Zéro contention mesurée sur
+  // un corpus vide n'est pas zéro contention : c'est l'absence de mesure.
+  if (nbInvisibles > 0) return 2;
   // #23575 — on ne sait pas lire une branche vivante : « rien trouvé » serait un
   // silence qui a la forme d'une autorisation. Une branche SANS ANCÊTRE COMMUN
   // n'entre pas ici : elle est nommée, et le verdict des autres tient.
   if (nbIllisibles > 0) return 2;
   return contentions.length > 0 ? 1 : 0;
+};
+
+/**
+ * **LES BRANCHES QUE LE CLONE NE VOIT PAS** (#24791) — les têtes du distant qui
+ * portent un préfixe de travail et n'ont AUCUNE ref locale. Pure, pour que
+ * l'auto-test puisse la muter sans réseau.
+ */
+export const invisibles = ({ distantes = [], locales = [], prefixes = PREFIXES } = {}) => {
+  const vues = new Set(locales.map((nom) => nom.replace(/^origin\//, '')));
+  return distantes.filter((nom) => prefixes.test(nom) && !vues.has(nom));
 };
 
 // ---------------------------------------------------------------------------
@@ -259,12 +277,26 @@ const lisLeMonde = async ({ base, fenetre, prefixes }) => {
   const maintenant = Math.floor(Date.now() / 1000);
   const courante = (await git(['branch', '--show-current'])).trim();
 
+  /* #24791 — LE DISTANT RÉEL, demandé sans objet ni fetch (`ls-remote` ne tire
+     que la liste des refs). C'est le seul moyen de savoir que la vue locale est
+     partielle : `for-each-ref` ne peut pas le dire, il ne lit que ce qu'il a.
+     Un distant injoignable n'est PAS une vue complète — on ne sait pas, donc on
+     le dit, et le verdict passera à 2 comme pour une branche illisible. */
+  const tetesDuDistant = await git(['ls-remote', '--heads', 'origin'])
+    .then((sortie) => sortie.split('\n').filter(Boolean).map((ligne) => (ligne.split('\t')[1] ?? '').replace(/^refs\/heads\//, '')).filter(Boolean))
+    .catch(() => null);
+
   // `--sort=-committerdate` rend les branches de la plus récente à la plus vieille :
   // on s'arrête au premier dépassement de fenêtre au lieu de diffusionner 1126 branches.
   const lignes = (await git([
     'for-each-ref', '--sort=-committerdate',
     '--format=%(refname:short)%09%(committerdate:unix)', 'refs/remotes/origin/',
   ])).split('\n').filter(Boolean);
+
+  /* La complétude se mesure sur TOUTES les refs locales, jamais sur les seules
+     candidates : une branche hors fenêtre est vue, simplement pas retenue. */
+  const locales = lignes.map((ligne) => (ligne.split('\t')[0] ?? '').replace(/^origin\//, '')).filter(Boolean);
+  const aveugles = tetesDuDistant === null ? null : invisibles({ distantes: tetesDuDistant, locales, prefixes });
 
   const candidates = [];
   for (const ligne of lignes) {
@@ -307,7 +339,7 @@ const lisLeMonde = async ({ base, fenetre, prefixes }) => {
     }
   }));
 
-  return { base, maintenant, courante, branches, fraisDepuisMin: await fraicheurMinutes() };
+  return { base, maintenant, courante, branches, aveugles, fraisDepuisMin: await fraicheurMinutes() };
 };
 
 // ---------------------------------------------------------------------------
@@ -411,6 +443,42 @@ const selfTest = () => {
     echecs.push('AVEUGLE : une contention ne rend pas un code de sortie non nul');
   }
 
+  // --- #24791 — une VUE PARTIELLE du distant ---
+
+  // La collision mesurée : le clone ne porte que `dev` et sa propre branche,
+  // le distant porte 3 702 têtes. `for-each-ref` ne peut pas le dire — il ne
+  // lit que ce qu'il a —, donc la cécité se SONDE contre `ls-remote`.
+  const vueDeSession = invisibles({
+    distantes: ['dev', 'claude/web-appel-lien-muet-soigne', 'claude/android-barre-enregistrement', 'main'],
+    locales: ['dev', 'claude/exciting-planck-h372sj'],
+  });
+  if (!vueDeSession.includes('claude/web-appel-lien-muet-soigne')) {
+    echecs.push('AVEUGLE : une branche du distant sans ref locale n\'est pas comptée comme invisible');
+  }
+  if (vueDeSession.includes('dev') || vueDeSession.includes('main')) {
+    echecs.push('BRUIT : une branche sans préfixe de travail est comptée comme invisible');
+  }
+
+  // Une vue complète ne doit RIEN rendre : sans quoi le verdict serait 2 partout
+  // et la commande apprendrait à être ignorée.
+  if (invisibles({ distantes: ['dev', 'claude/a'], locales: ['dev', 'claude/a', 'claude/b'] }).length !== 0) {
+    echecs.push('BRUIT : une vue complète est rapportée comme partielle');
+  }
+  // Une ref locale que le distant n'a plus est une vue PÉRIMÉE, pas partielle.
+  if (invisibles({ distantes: ['claude/a'], locales: ['origin/claude/a', 'origin/claude/disparue'] }).length !== 0) {
+    echecs.push('BRUIT : une branche supprimée au distant est comptée comme invisible');
+  }
+
+  // LE CŒUR : une vue partielle ne rend JAMAIS « libre ». Zéro contention
+  // mesurée sur un corpus vide n'est pas zéro contention.
+  if (verdict([], { fraisDepuisMin: 1, exigeFrais: false, invisibles: 1 }) !== 2) {
+    echecs.push('AVEUGLE : une vue partielle rend « libre » — c\'est le défaut de #24791 lui-même');
+  }
+  // Et un distant injoignable ne vaut pas une vue complète.
+  if (verdict([], { fraisDepuisMin: 1, exigeFrais: false, invisibles: 1 }) === 0) {
+    echecs.push('AVEUGLE : un distant injoignable passe pour une vue complète');
+  }
+
   // --- #23575 — une branche qu'on n'a pas pu mesurer ---
 
   // Le défaut qui a tout motivé : UNE orpheline annulait les 1 100 autres. Ici
@@ -478,7 +546,7 @@ const selfTest = () => {
     console.error(`\n${echecs.length} défaut(s) : le relevé ne voit pas ce qu'il prétend voir.`);
     return 1;
   }
-  console.log(`self-test : ${MUTATIONS.length}/${MUTATIONS.length} mutations détectées, 4 invariants de verdict tenus, et les deux états d'une branche non mesurée.`);
+  console.log(`self-test : ${MUTATIONS.length}/${MUTATIONS.length} mutations détectées, 6 invariants de verdict tenus, la vue partielle du distant comprise (#24791), et les deux états d'une branche non mesurée.`);
   return 0;
 };
 
@@ -540,7 +608,12 @@ const main = async () => {
   // #23575 — ce que le relevé n'a PAS pu mesurer, toujours dit.
   const ecartees = horsReleve(monde, { fenetre: o.fenetre });
   const nonLues = illisibles(monde, { fenetre: o.fenetre });
-  const sortie = { fraisDepuisMin: frais, exigeFrais: o.exigeFrais, illisibles: nonLues.length };
+  /* #24791 — `null` : le distant n'a pas répondu, donc on ne sait pas si la vue
+     est complète. Fail-closed comme une branche illisible : 1 pour que le
+     verdict passe à 2, jamais 0 qui vaudrait « vue complète ». */
+  const aveugles = monde.aveugles ?? null;
+  const nbAveugles = aveugles === null ? 1 : aveugles.length;
+  const sortie = { fraisDepuisMin: frais, exigeFrais: o.exigeFrais, illisibles: nonLues.length, invisibles: nbAveugles };
 
   if (o.json) {
     console.log(JSON.stringify({
@@ -555,6 +628,8 @@ const main = async () => {
       zones_disputees: chaudes,
       branches_hors_releve: ecartees,
       branches_illisibles: nonLues,
+      branches_invisibles: aveugles === null ? null : aveugles.length,
+      distant_lu: aveugles !== null,
     }, null, 2));
     return verdict(contentions, sortie);
   }
@@ -566,6 +641,24 @@ const main = async () => {
   }
 
   console.log(`${monde.branches.length} branche(s) vivante(s) sur ${o.base} (< ${o.fenetre} h), branche courante : ${monde.courante || '(détachée)'}`);
+
+  /* #24791 — LA CÉCITÉ SE DIT AVANT TOUT LE RESTE, et elle fait le verdict :
+     sans ce bloc, « aucune branche vivante n'écrit » sortait d'un clone qui
+     n'avait fetché que `dev`, et valait autorisation. */
+  if (nbAveugles > 0) {
+    console.error(
+      aveugles === null
+        ? "\nLE DISTANT N'A PAS RÉPONDU — on ne sait pas si cette vue est complète, le verdict est 2."
+        : `\nVUE PARTIELLE — ${aveugles.length} branche(s) du distant n'ont AUCUNE ref locale : le verdict est 2, on ne sait pas.`,
+    );
+    if (aveugles !== null) {
+      aveugles.slice(0, 5).forEach((nom) => console.error(`  ${nom}`));
+      if (aveugles.length > 5) console.error(`  … et ${aveugles.length - 5} autre(s).`);
+      console.error('\n  Un conteneur de session ne fetche que `dev`, par son nom : `for-each-ref` ne lit');
+      console.error('  alors que deux refs et le relevé rendrait « aucune contention » depuis une cécité');
+      console.error('  totale. Rejouer avec --fetch (≈ 2 min), ou `git fetch origin --prune` d\'abord.');
+    }
+  }
 
   // #23575 — NOMMER ce qu'on n'a pas mesuré. Sans ces deux blocs, l'absence
   // d'une branche du relevé se lirait « elle n'écrit pas mes chemins », alors
@@ -599,7 +692,13 @@ const main = async () => {
   }
 
   if (contentions.length === 0) {
-    console.log(`\nAucune branche vivante n'écrit : ${o.chemins.join(', ')}`);
+    /* #24791 — LA PHRASE EST UN VERDICT, donc elle ne se dit que depuis une vue
+       COMPLÈTE. Dite au-dessus d'un « VUE PARTIELLE », elle resterait la seule
+       ligne qu'on retient — et c'est exactement elle qui a autorisé trois lots
+       déjà pris le 2026-12-19. */
+    console.log(nbAveugles > 0
+      ? `\nRIEN CONCLU sur : ${o.chemins.join(', ')} — la vue du distant est partielle, ce n'est PAS « libre ».`
+      : `\nAucune branche vivante n'écrit : ${o.chemins.join(', ')}`);
     return verdict(contentions, sortie);
   }
 

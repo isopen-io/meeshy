@@ -5,6 +5,7 @@
  * #4284. Point d'entrée : messages.ts.
  */
 import { FastifyInstance } from 'fastify';
+import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { UnifiedAuthRequest } from '../middleware/auth.js';
 import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
@@ -125,7 +126,7 @@ const resolveAudienceStatutPiece = async (
 ): Promise<AudienceStatutPiece> => {
   try {
     const prefs = await loadPrivacyPreferencesCached(prisma, [userId]);
-    const diffuseAuxAutres = prefs.get(userId)?.showReadReceipts !== false;
+    const diffuseAuxAutres = sharesTrace(prefs.get(userId), 'mediaConsumption');
     return {
       kind: 'lue',
       room: diffuseAuxAutres ? ROOMS.conversation(conversationId) : ROOMS.user(userId),

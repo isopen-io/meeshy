@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { compile, match } from '@/lib/router';
 import { ROUTES } from '@/routes/route-table';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
 import { RichText } from './rich-text';
 
 /**
@@ -263,5 +264,31 @@ describe('RichText — le chemin nominal reste nu', () => {
       <RichText text="Bonjour tout le monde" className="text-bubble" lang="fr" />,
     );
     expect(html).toBe('<p data-rich-text="" class="text-bubble" lang="fr">Bonjour tout le monde</p>');
+  });
+});
+
+/* UN TEXTE INCHANGÉ NE SE RELIT PAS (#25254) : chaque requête résolue repeint la page d'un utilisateur, et ses cartes
+   relisaient alors leur texte entier — neuf expressions régulières par texte, à chaque rendu. */
+describe('RichText — un texte inchangé ne se redécoupe pas', () => {
+  test('rendre de nouveau le même texte ne relance aucune lecture', () => {
+    const text = 'Écrit par @alice sur https://meeshy.me, à lire **vite**';
+    const element = mount(<RichText text={text} />);
+    const before = element.innerHTML;
+    let scans = 0;
+    const scan = String.prototype.matchAll;
+    const rendre = patchPrototype(String.prototype, 'matchAll', {
+      value: function counted(this: string, pattern: RegExp) {
+        scans += 1;
+        return scan.call(this, pattern);
+      },
+    });
+    try {
+      const mounted = root;
+      act(() => mounted?.render(<RichText text={text} />));
+    } finally {
+      rendre();
+    }
+    expect(scans).toBe(0);
+    expect(element.innerHTML).toBe(before);
   });
 });

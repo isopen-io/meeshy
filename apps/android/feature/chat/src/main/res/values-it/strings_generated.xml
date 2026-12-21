@@ -546,7 +546,6 @@
     <string name="location_precision_badge_city">~10 km</string>
     <string name="location_precision_badge_exact">Esatta</string>
     <string name="location_precision_badge_neighborhood">~1 km</string>
-    <string name="location_recenter">Centra sulla mia posizione</string>
     <string name="location_search_placeholder">Cerca un luogo…</string>
     <string name="location_settings_open">Impostazioni di condivisione della posizione</string>
     <string name="location_title">Scegli un luogo</string>

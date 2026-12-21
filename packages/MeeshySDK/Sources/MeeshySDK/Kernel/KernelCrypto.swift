@@ -139,8 +139,10 @@ public enum KernelCrypto {
         let count = segmentCount(plainSize: plain.count)
         let first = part * segmentsPerPart
         guard part >= 0, first < count else { throw Failure.malformed }
+        let last = min(first + segmentsPerPart, count)
         var sealed = Data()
-        for index in first..<min(first + segmentsPerPart, count) {
+        sealed.reserveCapacity((last - first) * sealedSegmentSize)
+        for index in first..<last {
             let start = plain.startIndex + index * segmentSize
             let end = min(start + segmentSize, plain.endIndex)
             sealed.append(try sealSegment(plain[start..<end], index: index, isLast: index == count - 1, dek: dek))
@@ -148,23 +150,53 @@ public enum KernelCrypto {
         return sealed
     }
 
-    /// Ouvre les parts concaténées dans l'ordre. Échoue si un segment manque,
-    /// est déplacé, ou si le contenu a été tronqué (le dernier porte son rang).
+    /// Ouvre les parts dans l'ordre, sans les concaténer. Échoue si un segment manque,
+    /// est déplacé, ou si le contenu a été tronqué (le dernier porte son rang) ; une
+    /// part qui n'est pas la dernière se termine sur une frontière de segment.
     public static func openParts(_ parts: [Data], dek: SymmetricKey) throws -> Data {
-        var sealed = Data()
-        parts.forEach { sealed.append($0) }
+        guard let lastPart = parts.indices.last, !parts[lastPart].isEmpty else { throw Failure.malformed }
         var plain = Data()
-        var offset = sealed.startIndex
+        plain.reserveCapacity(parts.reduce(0) { $0 + $1.count })
         var index = 0
-        while offset < sealed.endIndex {
-            let end = min(offset + sealedSegmentSize, sealed.endIndex)
-            let isLast = end == sealed.endIndex
-            plain.append(try openSegment(sealed[offset..<end], index: index, isLast: isLast, dek: dek))
-            offset = end
+        for (rank, part) in parts.enumerated() {
+            let isLastPart = rank == lastPart
+            guard isLastPart || part.count % sealedSegmentSize == 0 else { throw Failure.malformed }
+            try forEachSegment(of: part, isLastPart: isLastPart) { sealed, isLast in
+                plain.append(try openSegment(sealed, index: index, isLast: isLast, dek: dek))
+                index += 1
+            }
+        }
+        return plain
+    }
+
+    /// Ouvre la part `part` SEULE, dès qu'elle arrive (#25159) : ses segments portent les
+    /// rangs que `sealPart` leur a donnés. Une part qui n'est pas la dernière est pleine —
+    /// sans quoi un segment retiré au milieu décalerait le reste sans qu'aucun rang le voie.
+    public static func openPart(_ sealed: Data, part: Int, partCount: Int, dek: SymmetricKey) throws -> Data {
+        guard partCount >= 1, part >= 0, part < partCount, !sealed.isEmpty else { throw Failure.malformed }
+        let isLastPart = part == partCount - 1
+        let fullPart = segmentsPerPart * sealedSegmentSize
+        guard sealed.count <= fullPart, isLastPart || sealed.count == fullPart else { throw Failure.malformed }
+        var plain = Data()
+        plain.reserveCapacity(sealed.count)
+        var index = part * segmentsPerPart
+        try forEachSegment(of: sealed, isLastPart: isLastPart) { segment, isLast in
+            plain.append(try openSegment(segment, index: index, isLast: isLast, dek: dek))
             index += 1
         }
-        if index == 0 { throw Failure.malformed }
         return plain
+    }
+
+    /// Les segments scellés d'une part, dans l'ordre ; seul le dernier segment de la
+    /// dernière part est « dernier ».
+    private static func forEachSegment(of part: Data, isLastPart: Bool,
+                                       _ body: (Data, Bool) throws -> Void) rethrows {
+        var offset = part.startIndex
+        while offset < part.endIndex {
+            let end = min(offset + sealedSegmentSize, part.endIndex)
+            try body(part[offset..<end], isLastPart && end == part.endIndex)
+            offset = end
+        }
     }
 
     // MARK: - Primitives

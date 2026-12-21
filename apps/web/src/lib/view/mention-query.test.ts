@@ -309,6 +309,39 @@ describe('conversationMentionReach — la portée projetée depuis la conversati
     const guest = { type: 'public', participants: [] };
     expect(conversationMentionReach({ conversation: guest, viewerId: null, isGuest: true }).scope).toBe('directory');
   });
+
+  test('un salon d’une communauté ouverte descend jusqu’à l’annuaire ; fermée ou non dite, il reste à ses membres (#24603)', () => {
+    const salon = (openCommunity?: boolean) =>
+      conversationMentionReach({
+        conversation: { type: 'group', currentUserRole: 'member', participants: [{ userId: 'p1' }], ...(openCommunity === undefined ? {} : { openCommunity }) },
+        ...viewer,
+      }).scope;
+    expect(salon(true)).toBe('directory');
+    expect(salon(false)).toBe('members');
+    expect(salon()).toBe('members');
+  });
+
+  test('dans un salon ouvert, un contact non-membre est proposé en local, sans attendre la recherche distante (#24603)', () => {
+    const contact = candidate({ id: 'u-friend', username: 'zoe', badge: 'friend' });
+    const member = candidate({ id: 'p1', username: 'paul' });
+    const reachOf = (openCommunity: boolean) =>
+      conversationMentionReach({
+        conversation: { type: 'group', currentUserRole: 'member', participants: [{ userId: 'p1' }], openCommunity },
+        ...viewer,
+      });
+    const listed = (openCommunity: boolean) =>
+      composeMentionList({ contacts: [contact], participants: [member], remote: [], query: '', selfId: 'me', reach: reachOf(openCommunity) }).map((c) => c.id);
+    expect(listed(true)).toEqual(['u-friend', 'p1']);
+    expect(listed(false)).toEqual(['p1']);
+  });
+
+  test('un non-membre d’un salon ouvert ne cite toujours personne (#14066)', () => {
+    const reach = conversationMentionReach({
+      conversation: { type: 'group', isMember: false, participants: [{ userId: 'p1' }], openCommunity: true },
+      ...viewer,
+    });
+    expect(reach.scope).toBeNull();
+  });
 });
 
 describe('les candidats hors fil — des personnes, des contacts (#7846)', () => {

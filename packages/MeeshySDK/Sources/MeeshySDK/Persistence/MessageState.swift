@@ -1,7 +1,13 @@
 import Foundation
 
 /// Delivery state of a message — monotone progression for delivery, retry loop for failures
-public enum MessageState: String, Codable, Sendable, Comparable {
+///
+/// **Cet enum est PERSISTÉ** : il est la colonne `messages.state`, non
+/// optionnelle. Retirer ou renommer un cas ne se fait donc pas au `sed` — les
+/// appareils qui l'ont gravé le relisent par le repli de
+/// `MessageState+Database.swift`, qui dit ce que ce repli garde et ce qu'un
+/// retrait doit reprendre (#25049).
+public enum MessageState: String, Codable, Sendable, Comparable, CaseIterable {
     case draft
     case queued
     case sending

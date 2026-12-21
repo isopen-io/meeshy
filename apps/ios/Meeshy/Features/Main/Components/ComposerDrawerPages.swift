@@ -28,6 +28,7 @@ struct ComposerDrawerStickerPage: View {
             }
         }
         return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine,
+                                       posesSceneLinks: destination.posesSceneLinks,
                                        mayKeepInServerLibrary: destination.mayKeepInServerLibrary,
                                        onChoice: { choice in
                                            picked()

@@ -10,6 +10,15 @@ public protocol ProfileLoading: AnyObject, Sendable {
     func fetchStats(userId: String) async throws -> UserStats
     func storeStats(_ stats: UserStats, userId: String) async
     func sharedConversations(with userId: String, currentUserId: String) async throws -> [MeeshyConversation]
+    /// Nos conversations en commun telles que la dernière lecture les a gardées : la fiche les peint avant le réseau.
+    func cachedSharedConversations(with userId: String) async -> CacheResult<[MeeshyConversation]>
+    func storeSharedConversations(_ conversations: [MeeshyConversation], with userId: String) async
+}
+
+/// Un chargeur sans magasin ne garde rien : la fiche attend le réseau, comme avant.
+public extension ProfileLoading {
+    func cachedSharedConversations(with userId: String) async -> CacheResult<[MeeshyConversation]> { .empty }
+    func storeSharedConversations(_ conversations: [MeeshyConversation], with userId: String) async {}
 }
 
 private struct ProfileLoadingKey: EnvironmentKey {

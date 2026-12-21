@@ -18,6 +18,15 @@ enum MessageGroupRules {
         return members
     }
 
+    /// Les records (ordre du fil : l'en-tête d'abord) du bloc qui COMMENCE à
+    /// `headIndex` — ceux que l'en-tête nomme à l'appui long (#24913).
+    static func members(startingAt headIndex: Int, in messages: [MessageRecord]) -> [MessageRecord] {
+        guard messages.indices.contains(headIndex) else { return [] }
+        var end = headIndex
+        while end + 1 < messages.count, continues(messages[end], messages[end + 1]) { end += 1 }
+        return Array(messages[headIndex...end])
+    }
+
     /// **Le porteur des drapeaux du groupe** (#24663) : le DERNIER membre
     /// TRADUISIBLE du groupe, jamais le dernier tout court. Un groupe qui finit
     /// par un sticker, un emoji seul ou un média sans texte garde ainsi ses

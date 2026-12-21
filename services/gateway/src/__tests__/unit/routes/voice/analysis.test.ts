@@ -114,6 +114,12 @@ describe('POST /api/v1/voice/analyze — service error', () => {
     const { app } = await buildApp({ service });
     const res = await app.inject({ method: 'POST', url: `${PREFIX}/analyze`, payload: { audioBase64: 'dGVzdA==' } });
     expect(res.statusCode).toBe(500);
+    // #24770 — le CORPS, pas seulement le statut. Un témoin qui n'assert que
+    // `statusCode` reste vert quand le handler CRASHE, le gestionnaire global
+    // répondant lui aussi 500 : mesuré pendant ce lot, où une correction qui
+    // faisait lever ces routes laissait les quatre témoins verts.
+    expect(res.json().error).toBe('INTERNAL_ERROR');
+    expect(res.body).not.toContain('analysis failed');
     await app.close();
   });
 });
@@ -196,6 +202,9 @@ describe('GET /api/v1/voice/history — service error', () => {
     const { app } = await buildApp({ service });
     const res = await app.inject({ method: 'GET', url: `${PREFIX}/history` });
     expect(res.statusCode).toBe(500);
+    // #24770 — le CORPS : sans lui, un crash du handler rend ce témoin vert.
+    expect(res.json().error).toBe('INTERNAL_ERROR');
+    expect(res.body).not.toContain('DB error');
     await app.close();
   });
 });
@@ -302,6 +311,8 @@ describe('GET /api/v1/voice/admin/metrics — service error', () => {
     await app.ready();
     const res = await app.inject({ method: 'GET', url: `${PREFIX}/admin/metrics` });
     expect(res.statusCode).toBe(500);
+    // #24770 — le CORPS : sans lui, un crash du handler rend ce témoin vert.
+    expect(res.json().error).toBe('INTERNAL_ERROR');
     await app.close();
   });
 });
@@ -326,6 +337,9 @@ describe('GET /api/v1/voice/languages — service error', () => {
     const { app } = await buildApp({ service });
     const res = await app.inject({ method: 'GET', url: `${PREFIX}/languages` });
     expect(res.statusCode).toBe(500);
+    // #24770 — le CORPS : sans lui, un crash du handler rend ce témoin vert.
+    expect(res.json().error).toBe('INTERNAL_ERROR');
+    expect(res.body).not.toContain('lang error');
     await app.close();
   });
 });

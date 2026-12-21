@@ -20,7 +20,7 @@ async function rung() {
   w.emits.length = 0;
   w.pushes.length = 0;
   const swaps: string[] = [];
-  const cache = { ...w.cache, swapStrict: async (k: string, v: string) => { swaps.push(k); return w.cache.swapStrict(k, v); } };
+  const cache = { ...w.cache, swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => { swaps.push(k); return w.cache.swapUnlessStrict(k, v, keep); } };
   return { ...w, deps: { ...w.deps, cache }, bringId, swaps };
 }
 

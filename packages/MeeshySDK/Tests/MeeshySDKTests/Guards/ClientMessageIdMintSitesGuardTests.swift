@@ -50,6 +50,8 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/ViewModels/PollComposeViewModel.swift": 1,
         // La copie d'un vocal talkie : une clé par copie produite.
         "apps/ios/Meeshy/Features/Talkie/TalkieVoiceCopy.swift": 1,
+        // La carte en direct postée hors de la conversation ouverte : un partage lancé = une carte composée.
+        "apps/ios/Meeshy/Features/LiveLocation/LiveLocationShareOffer.swift": 1,
         // La clé d'un texte composé, réutilisée tant que le texte ne change pas.
         "packages/MeeshySDK/Sources/MeeshySDK/Utils/ComposedMessageKey.swift": 1,
         // Une réaction (pas un message) mise en file une fois, coalescée ensuite.

@@ -17,6 +17,7 @@ enum OptimisticMediaRecordBuilder {
         replyToJson: Data?,
         attachmentsJson: Data?,
         stickerJson: String?,
+        locationJson: String? = nil,
         protection: MessageProtectionIntent,
         sealedEndToEnd: Bool,
         now: Date
@@ -63,6 +64,7 @@ enum OptimisticMediaRecordBuilder {
             cachedTimestampInline: nil,
             layoutVersion: 0, layoutMaxWidth: nil,
             changeVersion: 0,
+            locationJson: locationJson,
             stickerJson: stickerJson,
             ephemeralDuration: protection.ephemeralDurationSeconds
         )

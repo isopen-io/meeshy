@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le verrou du menu système</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:14px 16px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:14px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1380px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:32px">
+  <div style="display:flex;flex-direction:column;gap:14px;max-width:1120px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Faisabilité · le seul verrou de la planche</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:44px;line-height:1.1;font-weight:700">iOS n'ouvre son menu contextuel qu'à l'appui long. Le double tap ouvre donc le menu Meeshy.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">La première version espérait le menu dessiné par iOS (flou, bulle soulevée, Liquid Glass) au double tap, « à prouver sur iPhone ». Le dépôt l'a déjà tranché : <code>NativeMessageEditMenu.swift</code> écrit qu'un <code>.contextMenu</code> « ne s'ouvre que par pression longue » et n'a « aucune API publique de présentation programmatique ». Cinq voies ont été pesées.</p>
+  </div>
+
+  <table class="t">
+    <thead>
+      <tr><th scope="col" style="width:22%">Voie</th><th scope="col" style="width:40%">Ce qu'elle donne</th><th scope="col" style="width:26%">Ce qu'elle coûte</th><th scope="col" style="width:12%">Verdict</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row" style="font-weight:600">A · Menu système présenté par une méthode privée (<code>_presentMenuAtLocation:</code>)</th><td>Le rendu iOS exact, au double tap.</td><td>API privée : risque de refus App Store, et rupture silencieuse à chaque version d'iOS.</td><td><span style="display:inline-block;background:#FEE2E2;color:#991B1B;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">ÉCARTÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">B · Bouton invisible <code>showsMenuAsPrimaryAction</code> glissé sous le doigt au premier toucher</th><td>Un menu système déclenché par le second toucher.</td><td>Course entre les deux touchers ; un menu de bouton n'a ni bulle soulevée ni réactions ; casse VoiceOver et le pointeur.</td><td><span style="display:inline-block;background:#FEE2E2;color:#991B1B;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">ÉCARTÉE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">C · Enrichir la barre système actuelle (<code>UIEditMenuInteraction</code>, #6117)</th><td>Présentable par code, apparence système (Liquid Glass sous iOS 26).</td><td>Une barre horizontale : pas de réactions, pas d'aperçu, des sections réduites à des sous-menus « › ». Ce qui manque aujourd'hui y manquerait encore.</td><td><span style="display:inline-block;background:#FEF3C7;color:#78350F;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">INSUFFISANTE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">D · Le menu Meeshy existant (<code>MessageOverlayMenu</code>) ouvert au double tap</th><td>Tout ce que la planche demande : palette d'emoji, bulle soulevée lisible en entier, vocal et vidéo jouables, liste d'actions, « Plus… », glisser progressif et annulable (<code>MessageOverlayRevealLaw</code>, <code>MessageOverlayDragLaw</code>), VoiceOver et Réduire les animations déjà traités.</td><td>Un aiguillage dans le geste double tap. Le dessin reste celui de Meeshy, pas celui d'iOS : Liquid Glass seulement là où le menu l'emploie déjà.</td><td><span style="display:inline-block;background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">RETENUE</span></td></tr>
+      <tr><th scope="row" style="font-weight:600">E · Garder le menu système à l'appui long</th><td>Le rendu iOS exact.</td><td>Contredit la demande : l'appui long sert désormais à répondre.</td><td><span style="display:inline-block;background:#E5E7EB;color:#1F2937;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">HORS SUJET</span></td></tr>
+    </tbody>
+  </table>
+
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px">
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:600">Pourquoi D gagne sur le fond, pas seulement par défaut</h2>
+      <p style="margin:0;font-size:15px;line-height:1.55;color:#374151">La palette d'emoji d'un menu système (<code>UIMenu.Options.displayAsPalette</code>) n'existe qu'à partir d'iOS 17. L'app tourne dès iOS 16 (<code>project.yml</code>, <code>deploymentTarget: 16.0</code>). Même débloqué, le menu système n'aurait pas offert les réactions à tous les utilisateurs. Le menu Meeshy les offre partout, avec le même rendu de 16 à 26.</p>
+    </div>
+    <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px">
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;font-weight:600">Ce que devient la barre système</h2>
+      <p style="margin:0;font-size:15px;line-height:1.55;color:#374151">Pendant la bêta, rien ne disparaît : drapeau éteint, le double tap ouvre toujours la barre de #6117. Drapeau allumé, il ouvre le menu Meeshy. <code>NativeMessageEditMenu</code> ne se retire qu'une fois la bêta devenue le comportement par défaut, dans un lot séparé. Le menu système reste le bon outil pour la sélection de texte, où iOS l'attend.</p>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:14px;align-items:flex-start;background:#FFFFFF;border:1px solid #FDE68A;border-radius:14px;padding:18px 22px">
+    <span style="flex:none;background:#FEF3C7;color:#78350F;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">À MESURER</span>
+    <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">L'overlay se monte aujourd'hui au bout d'un appui de 0,35 s, pendant que le doigt est posé. Au double tap, il naît à la levée du second toucher : la bulle doit partir de sa place dès la première image (<code>MessageOverlayMenu.previewOpacity</code>, #17275). À vérifier en vidéo au simulateur, puis à 120 i/s sur iPhone, avant de sortir de bêta.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1380}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

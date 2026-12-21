@@ -42,6 +42,20 @@ final class HapticDoctrineRatchetTests: XCTestCase {
         XCTAssertGreaterThan(try sources().count, 1_000, "le balayage doit lire l'app et le SDK, sinon il ne mesure rien")
     }
 
+    /// #25289 — la prise vocale vibre à son basculement, par `recordingHaptics` posé sur l'interface qui l'observe.
+    /// Un hôte qui ajoute la sienne au démarrage double la voix de début (deux impacts au même instant).
+    func test_startRecording_hostAddsNoHapticOfItsOwn() throws {
+        let offenders = try sources().flatMap { text -> [String] in
+            let lines = text.components(separatedBy: .newlines)
+            return lines.indices.compactMap { index -> String? in
+                guard lines[index].contains(".startRecording()") else { return nil }
+                let window = lines[index...min(index + 1, lines.count - 1)]
+                return window.contains { $0.contains("HapticFeedback.") } ? lines[index].trimmingCharacters(in: .whitespaces) : nil
+            }
+        }
+        XCTAssertEqual(offenders, [], "le début d'une prise vibre par recordingHaptics, jamais par l'hôte qui la démarre")
+    }
+
     func test_impactHaptics_neverGrowBeyondTheirCeiling() throws {
         let corpus = try sources()
         for (call, max) in Self.ceilings {

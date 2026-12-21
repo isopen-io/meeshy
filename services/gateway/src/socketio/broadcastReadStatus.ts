@@ -11,6 +11,7 @@ import type {
   ReadStatusSummary,
 } from "@meeshy/shared/types/socketio-events";
 import type { ConversationBridge } from "@meeshy/shared/types/conversation-bridge";
+import type { TraceKind } from "@meeshy/shared/utils/trace-visibility";
 import {
   emitToConversationParticipants,
   type ConversationRoomEmitter,
@@ -58,8 +59,11 @@ export const PER_MESSAGE_FANOUT_MAX = RECEIPTS_MAX_WRITE_MESSAGE_IDS;
  * les satisfait structurellement ; un test n'a pas à instancier le service
  * entier pour vérifier une règle de diffusion.
  */
+/** Le lecteur pour qui un résumé se calcule ; absent : un résumé d'éventail. */
+export type ReadStatusSummaryViewer = { readonly viewerUserId?: string | null };
+
 export interface ReadStatusSummarySource {
-  getLatestMessageSummary(conversationId: string): Promise<ReadStatusSummary>;
+  getLatestMessageSummary(conversationId: string, viewer?: ReadStatusSummaryViewer): Promise<ReadStatusSummary>;
   /**
    * La MESURE du non-lu de l'acteur, verdict COMPRIS (#20825) — jamais la
    * projection `getUnreadCount`, qui rend zéro aussi bien pour « tout lu » que
@@ -86,6 +90,7 @@ export interface ReadStatusSummarySource {
     conversationId: string,
     messageIds: string[],
     historyFloor: Date | null,
+    viewer?: ReadStatusSummaryViewer,
   ): Promise<
     Map<
       string,
@@ -105,7 +110,103 @@ export interface ReadReceiptVisibility {
     userId: string,
     isAnonymous: boolean,
   ): Promise<boolean>;
+  /**
+   * La RÉCIPROCITÉ du mode fantôme (#25120) : les comptes, parmi ces lecteurs,
+   * qui ne partagent pas cette trace et ne reçoivent donc celle de personne.
+   * REQUISE : une porte qui ne sait pas la poser ne diffuse pas.
+   */
+  readersWithholdingTrace(
+    readers: ReadonlyArray<{ readonly userId?: string | null }>,
+    kind: TraceKind,
+  ): Promise<ReadonlySet<string>>;
+  /**
+   * Le Sang n'est pas un fantôme (#25217) : les comptes, parmi ces lecteurs, du
+   * même Sang que l'acteur. Absente ou en échec ⇒ personne (le fantôme vaut).
+   */
+  readersBloodBondedTo?(
+    subjectUserId: string,
+    readers: ReadonlyArray<{ readonly userId?: string | null }>,
+  ): Promise<ReadonlySet<string>>;
 }
+
+/**
+ * Les comptes, parmi les lecteurs, du même Sang que l'acteur. Lu seulement
+ * quand quelqu'un retient (`needed`), en UNE lecture ; fermé sur l'échec.
+ */
+async function bloodBondedReaders(
+  visibility: ReadReceiptVisibility,
+  actorUserId: string | null,
+  readers: ReadonlyArray<{ readonly userId?: string | null }>,
+  needed: boolean,
+): Promise<readonly string[]> {
+  const others = readers.filter((reader) => reader.userId && reader.userId !== actorUserId);
+  if (!needed || !actorUserId || others.length === 0) return [];
+  const bonded = await Promise.resolve()
+    .then(() => visibility.readersBloodBondedTo?.(actorUserId, others) ?? new Set<string>())
+    .catch((error: unknown) => {
+      logger.warn("blood bonds unreadable — ghost mode applies to the receipt", { error });
+      return new Set<string>();
+    });
+  return [...bonded].filter((userId) => userId !== actorUserId);
+}
+
+/**
+ * Les rooms personnelles à RETIRER de l'éventail : celles des lecteurs qui ne
+ * partagent pas la trace de cet accusé (`received` ⇒ la remise, `read` ⇒ la
+ * lecture). `.except()` les retire de TOUTE la chaîne, room de conversation
+ * comprise — c'est ce qui rend la réciprocité vraie pour un fil ouvert.
+ *
+ * L'acteur n'y est jamais : il a passé la porte du sujet, et se cacher n'est
+ * pas s'aveugler soi-même. Une lecture qui lève les retire TOUS (repli fermé) :
+ * un accusé retenu se rattrape, un accusé servi à un fantôme non.
+ */
+async function withheldReaderRooms(
+  visibility: ReadReceiptVisibility,
+  readers: ReadonlyArray<{ readonly userId?: string | null }>,
+  kind: TraceKind,
+  actorUserId: string | null,
+): Promise<readonly string[]> {
+  const registered = readers.filter((reader) => reader.userId && reader.userId !== actorUserId);
+  if (registered.length === 0) return [];
+  const withheld = await Promise.resolve()
+    .then(() => visibility.readersWithholdingTrace(registered, kind))
+    .catch((error: unknown) => {
+    logger.warn("reader trace preferences unreadable — receipt withheld from every account", { kind, error });
+    return new Set(registered.map((reader) => reader.userId as string));
+  });
+  return [...withheld].filter((userId) => userId !== actorUserId).map((userId) => ROOMS.user(userId));
+}
+
+/**
+ * Mode fantôme (#25121) — un accusé de REMISE porte aussi `readCount` et
+ * `readByAllAt`. Les comptes qui partagent la remise mais taisent leur lecture
+ * reçoivent l'accusé sans la lecture des autres : leurs rooms personnelles,
+ * retirées de l'éventail, reçoivent une copie aux compteurs de lecture nuls.
+ * L'acteur compris, puisqu'il est lui aussi lecteur du résumé. Fermé sur l'échec.
+ */
+async function readMaskedRooms(
+  visibility: ReadReceiptVisibility,
+  readers: ReadonlyArray<{ readonly userId?: string | null }>,
+  deliveryWithheld: ReadonlyArray<string>,
+): Promise<readonly string[]> {
+  const registered = readers.filter((reader) => reader.userId);
+  if (registered.length === 0) return [];
+  const withholdingRead = await Promise.resolve()
+    .then(() => visibility.readersWithholdingTrace(registered, "read"))
+    .catch((error: unknown) => {
+      logger.warn("reader read preferences unreadable — read counters withheld from every account", { error });
+      return new Set(registered.map((reader) => reader.userId as string));
+    });
+  return [...withholdingRead]
+    .map((userId) => ROOMS.user(userId))
+    .filter((room) => !deliveryWithheld.includes(room));
+}
+
+const withoutReadCounters = (summary: ReadStatusSummary): ReadStatusSummary => ({
+  ...summary,
+  readCount: 0,
+  readByAllAt: null,
+});
 
 /**
  * Ce que cette diffusion demande à `ConversationBridgeService` — G-123,
@@ -555,7 +656,45 @@ export async function broadcastReadStatus(
     );
   };
 
-  if (!shouldShowReadReceipts) {
+  if (!shouldShowReadReceipts && !actorUserId) {
+    await emitUnreadUpdate();
+    return;
+  }
+
+  // L'audience que l'appelant a déjà lue, ou la nôtre — même loi dans les
+  // deux cas (cf. le doc-comment d'`args.participants`).
+  // Une audience FOURNIE mais VIDE est un silence, pas une audience : avec
+  // `??`, un `[]` supprimait la lecture de secours et réduisait l'éventail à
+  // la seule room de conversation (#20978, audit adversarial). On teste donc
+  // le CONTENU, pas la présence de la clé.
+  const loadAudience = () =>
+    (args.participants?.length ? Promise.resolve(args.participants) : undefined) ??
+    prisma.participant.findMany({
+      where: {
+        conversationId: args.conversationId,
+        ...PARTICIPATION_VIVANTE,
+      },
+      // `id` NOMME la room personnelle d'un participant sans ligne `User` —
+      // sans lui, l'identité de repli n'est pas ignorée, elle n'est jamais lue.
+      select: { id: true, userId: true },
+    });
+
+  // Le Sang n'est pas un fantôme (#25217) : l'accusé d'un acteur qui tait sa
+  // trace part quand même vers ses Sangs, dans leur seule room personnelle.
+  const noReaders: Awaited<ReturnType<typeof loadAudience>> = [];
+  const noBonds: readonly string[] = [];
+  const ghostAudience = shouldShowReadReceipts
+    ? null
+    : await Promise.resolve()
+        .then(loadAudience)
+        .then((readers) =>
+          bloodBondedReaders(privacyPreferencesService, actorUserId, readers, true).then((bonded) => ({ readers, bonded })),
+        )
+        .catch((error: unknown) => {
+          logger.warn('ghost receipt audience unreadable — receipt withheld', { error });
+          return { readers: noReaders, bonded: noBonds };
+        });
+  if (ghostAudience && ghostAudience.bonded.length === 0) {
     await emitUnreadUpdate();
     return;
   }
@@ -594,11 +733,14 @@ export async function broadcastReadStatus(
       ? declaredLot
       : null;
 
-  const buildSummaries = async (): Promise<readonly ReadStatusSummary[]> => {
-    if (!exactMessageIds || !readStatusService.getConversationReadStatuses) {
-      return [
-        await readStatusService.getLatestMessageSummary(args.conversationId),
-      ];
+  const latestSummary = (viewer?: ReadStatusSummaryViewer) =>
+    viewer
+      ? readStatusService.getLatestMessageSummary(args.conversationId, viewer)
+      : readStatusService.getLatestMessageSummary(args.conversationId);
+  const buildSummaries = async (viewer?: ReadStatusSummaryViewer): Promise<readonly ReadStatusSummary[]> => {
+    const readStatuses = readStatusService.getConversationReadStatuses?.bind(readStatusService);
+    if (!exactMessageIds || !readStatuses) {
+      return [await latestSummary(viewer)];
     }
     // #16961 — la résolution par message a TROIS issues, pas deux, et seule la
     // deuxième a le droit de faire taire la diffusion.
@@ -621,13 +763,10 @@ export async function broadcastReadStatus(
     //
     // Cette issue existait AVANT ce lot, sur `read`, depuis G-5 — elle n'y
     // avait simplement aucun témoin. Elle est fermée pour les deux.
-    const perMessage = await readStatusService
-      .getConversationReadStatuses(
-        args.conversationId,
-        [...exactMessageIds],
-        null,
-      )
-      .catch((error: unknown) => {
+    const perMessage = await (viewer
+      ? readStatuses(args.conversationId, [...exactMessageIds], null, viewer)
+      : readStatuses(args.conversationId, [...exactMessageIds], null)
+    ).catch((error: unknown) => {
         logger.warn(
           "per-message read statuses unavailable — aggregate fallback",
           {
@@ -638,9 +777,7 @@ export async function broadcastReadStatus(
         return new Map<string, never>();
       });
     if (perMessage.size === 0) {
-      return [
-        await readStatusService.getLatestMessageSummary(args.conversationId),
-      ];
+      return [await latestSummary(viewer)];
     }
     // Un message que le moteur ne rend pas (supprimé entre le gel et la
     // diffusion) n'a pas de résumé : lui inventer des compteurs à zéro ferait
@@ -660,25 +797,47 @@ export async function broadcastReadStatus(
     });
   };
 
+  const noSummaries: readonly ReadStatusSummary[] = [];
   const [summaries, activeParticipants] = await Promise.all([
-    buildSummaries(),
-    // L'audience que l'appelant a déjà lue, ou la nôtre — même loi dans les
-    // deux cas (cf. le doc-comment d'`args.participants`).
-    // Une audience FOURNIE mais VIDE est un silence, pas une audience : avec
-    // `??`, un `[]` supprimait la lecture de secours et réduisait l'éventail à
-    // la seule room de conversation (#20978, audit adversarial). On teste donc
-    // le CONTENU, pas la présence de la clé.
-    (args.participants?.length ? args.participants : undefined) ??
-      prisma.participant.findMany({
-        where: {
-          conversationId: args.conversationId,
-          ...PARTICIPATION_VIVANTE,
-        },
-        // `id` NOMME la room personnelle d'un participant sans ligne `User` —
-        // sans lui, l'identité de repli n'est pas ignorée, elle n'est jamais lue.
-        select: { id: true, userId: true },
-      }),
+    ghostAudience ? noSummaries : buildSummaries(),
+    ghostAudience ? ghostAudience.readers : loadAudience(),
   ]);
+
+  const withheldBySettings = ghostAudience
+    ? []
+    : await withheldReaderRooms(
+        privacyPreferencesService,
+        activeParticipants,
+        args.type === "read" ? "read" : "delivery",
+        actorUserId,
+      );
+  // Le Sang n'est pas un fantôme (#25217) : un lecteur servi AU TITRE DU SANG
+  // (Sang d'un acteur fantôme, ou lecteur fantôme lié à l'acteur) reçoit le
+  // résumé calculé POUR LUI — celui que REST lui sert —, jamais la copie
+  // d'éventail, qui ne compte pas les sujets qui retiennent.
+  // Un lecteur qui tait sa seule LECTURE en fait partie : sa copie masquée
+  // ferait régresser la lecture de son Sang, que REST lui compte.
+  const masking =
+    args.type === "read" || ghostAudience
+      ? []
+      : await readMaskedRooms(privacyPreferencesService, activeParticipants, withheldBySettings);
+  const restricted = [...withheldBySettings, ...masking];
+  const bloodReaders =
+    ghostAudience?.bonded ??
+    (
+      await bloodBondedReaders(privacyPreferencesService, actorUserId, activeParticipants, restricted.length > 0)
+    ).filter((userId) => restricted.includes(ROOMS.user(userId)));
+  const bloodRooms = bloodReaders.map((userId) => ROOMS.user(userId));
+  const readersWithheld = withheldBySettings.filter((room) => !bloodRooms.includes(room));
+  const readMasked = masking.filter((room) => !bloodRooms.includes(room));
+  const receiptOf = (summary: ReadStatusSummary): ReadStatusUpdatedEventData => ({
+    conversationId: args.conversationId,
+    participantId: args.participantId,
+    userId: actorUserId,
+    type: args.type,
+    updatedAt: new Date(),
+    summary,
+  });
 
   // Un `read-status:updated` PAR résumé — un seul tour de boucle sur le repli
   // legacy (`summaries.length === 1`), autant que de messages figés en mode
@@ -702,14 +861,7 @@ export async function broadcastReadStatus(
     try {
       // Ce que TOUTE la conversation peut savoir : qui a lu, et où en est le
       // résumé des coches. Rien qui décrive l'arriéré personnel de l'acteur.
-      const peerPayload: ReadStatusUpdatedEventData = {
-        conversationId: args.conversationId,
-        participantId: args.participantId,
-        userId: actorUserId,
-        type: args.type,
-        updatedAt: new Date(),
-        summary,
-      };
+      const peerPayload = receiptOf(summary);
 
       // L'acteur n'est retiré de l'éventail que lorsqu'il a une version à lui à
       // recevoir : sur un `received`, les deux payloads seraient identiques et
@@ -717,14 +869,30 @@ export async function broadcastReadStatus(
       // personnelle de la chaîne ne suffirait pas — la room de conversation le
       // tient dès qu'il a le fil ouvert, et il recevrait alors les DEUX copies
       // du seul événement où elles diffèrent.
+      const emitToRooms = (rooms: readonly string[], payload: ReadStatusUpdatedEventData) => {
+        if (rooms.length === 0) return;
+        const [firstRoom, ...otherRooms] = rooms;
+        otherRooms
+          .reduce((chain, room) => chain.to(room), io.to(firstRoom))
+          .emit(SERVER_EVENTS.READ_STATUS_UPDATED, payload);
+      };
+      const masked = { ...peerPayload, summary: withoutReadCounters(summary) };
+
       emitToConversationParticipants({
         io,
         conversationId: args.conversationId,
         participants: activeParticipants,
         event: SERVER_EVENTS.READ_STATUS_UPDATED,
         payload: peerPayload,
-        exceptRooms: actorReadSync ? [ROOMS.user(personalRoomKey)] : null,
+        exceptRooms: [
+          ...(actorReadSync ? [ROOMS.user(personalRoomKey)] : []),
+          ...readersWithheld,
+          ...readMasked,
+          ...bloodRooms,
+        ],
       });
+
+      emitToRooms(readMasked, masked);
 
       // La version de l'acteur, dans sa seule room personnelle — celle que
       // toutes ses sessions ont rejointe à l'authentification, compte ou pas.
@@ -749,6 +917,31 @@ export async function broadcastReadStatus(
       );
     }
   }
+
+  // Un résumé PAR lecteur du Sang, une lecture chacun, seulement quand
+  // quelqu'un retient. Illisible pour ce lecteur ⇒ rien ne part vers lui.
+  await Promise.all(
+    bloodReaders.map(async (viewerUserId) => {
+      const own = await buildSummaries({ viewerUserId }).catch((error: unknown) => {
+        logger.warn("blood reader summary unreadable — nothing sent to this reader", {
+          conversationId: args.conversationId,
+          error,
+        });
+        return noSummaries;
+      });
+      own.forEach((summary) => {
+        try {
+          io.to(ROOMS.user(viewerUserId)).emit(SERVER_EVENTS.READ_STATUS_UPDATED, receiptOf(summary));
+        } catch (error) {
+          logger.warn("blood reader receipt emit failed for one summary", {
+            conversationId: args.conversationId,
+            messageId: summary.messageId,
+            error,
+          });
+        }
+      });
+    }),
+  );
 
   await emitUnreadUpdate();
 }

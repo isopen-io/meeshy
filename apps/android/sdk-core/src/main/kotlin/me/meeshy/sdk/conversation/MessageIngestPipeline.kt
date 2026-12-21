@@ -5,6 +5,7 @@ import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.sameStoredContentAs
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
+import me.meeshy.sdk.media.ServedMessageTap
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ConversationEventDeltas
@@ -84,6 +85,7 @@ internal class MessageIngestPipeline(
         heldBefore: HeldRowVersions? = null,
     ): Merged {
         if (messages.isEmpty()) return Merged(emptySet(), disavowedServed = false)
+        ServedMessageTap.offer(messages)
         val pending = outboxGuard.load()
         val messageDao = database.messageDao()
         val writes = LinkedHashMap<String, MessageEntity>()

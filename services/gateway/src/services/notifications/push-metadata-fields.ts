@@ -23,7 +23,7 @@ export function bloodProximityPushFields(params: { readonly type: string; readon
 
 /** Les clés `data` que le TYPE tire de ses métadonnées : une seule entrée pour `NotificationService`. */
 export function metadataPushFields(params: { readonly type: string; readonly metadata: unknown; readonly showPreview: boolean }): Record<string, string> {
-  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params), ...batteryAskPushFields(params), ...locationAskPushFields(params) };
+  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params), ...batteryAskPushFields(params), ...locationAskPushFields(params), ...relationCheckPushFields(params) };
 }
 
 /**
@@ -68,6 +68,28 @@ export function locationAskPushFields(params: { readonly type: string; readonly 
   const fields = {
     askId: params.type === 'location_ask' ? pickMetadataString(params.metadata, 'askId') : '',
     userId: pickMetadataString(params.metadata, 'userId'),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
+}
+
+const RELATION_CHECK_TYPES: ReadonlySet<string> = new Set(['wellbeing_ask', 'wellbeing_answered', 'call_ask', 'call_ask_answered']);
+
+/**
+ * « Tu vas bien ? » et « Dispo pour un appel ? » (#25268) : les boutons répondent à `askId` (la
+ * demande seulement), `userId` nomme l'autre personne — « Appeler » l'appelle, le toucher ouvre sa
+ * carte —, `checkKind` dit ce qui est demandé. Des identités et des mots du contrat : ils voyagent hors
+ * de `showPreview`, sans quoi une notification en mode privé n'aurait plus de boutons. La RÉPONSE
+ * (`checkAnswer`) est un contenu — « je vais bien », « pas maintenant » — et suit `showPreview`.
+ */
+export function relationCheckPushFields(params: { readonly type: string; readonly metadata: unknown; readonly showPreview: boolean }): Record<string, string> {
+  if (!RELATION_CHECK_TYPES.has(params.type)) return {};
+  const isAsk = params.type === 'wellbeing_ask' || params.type === 'call_ask';
+  const fields = {
+    askId: isAsk ? pickMetadataString(params.metadata, 'askId') : '',
+    userId: pickMetadataString(params.metadata, 'userId'),
+    checkKind: pickMetadataString(params.metadata, 'kind'),
+    checkAnswer: isAsk || !params.showPreview ? '' : pickMetadataString(params.metadata, 'answer'),
+    checkVia: isAsk ? '' : pickMetadataString(params.metadata, 'via'),
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
 }

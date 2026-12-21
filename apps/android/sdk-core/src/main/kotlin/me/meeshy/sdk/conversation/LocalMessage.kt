@@ -14,6 +14,19 @@ public enum class LocalSendState {
 
     /** The outbox gave up — the user can retry. */
     FAILED,
+    ;
+
+    public companion object {
+        /**
+         * The state persisted as [diskValue], or `null` for a state a NEWER build wrote.
+         *
+         * Reading never rewrites the column: the value stays on disk verbatim, so reinstalling the build that
+         * knows it finds it intact (ADR 2026-12-20, « une valeur d'enum persistée inconnue se replie à la
+         * lecture, elle ne purge pas »).
+         */
+        public fun fromDiskValue(diskValue: String): LocalSendState? =
+            LocalSendState.entries.firstOrNull { it.name == diskValue }
+    }
 }
 
 /**

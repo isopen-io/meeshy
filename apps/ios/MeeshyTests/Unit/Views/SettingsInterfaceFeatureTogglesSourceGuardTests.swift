@@ -34,13 +34,26 @@ final class SettingsInterfaceFeatureTogglesSourceGuardTests: XCTestCase {
         try code("Features/Settings/Views/SettingsView.swift")
     }
 
-    // MARK: - La bêta a disparu
+    // MARK: - La bêta GLOBALE a disparu
 
-    func test_settings_hasNoBetaSectionLeft() throws {
+    /// #6482 a retiré la préférence UNIQUE « Activer les bêta », qui allumait
+    /// tout d'un coup. Le bloc « Bêta » revenu le 2026-12-20 (#25116, D5) n'en
+    /// est pas le retour : chacune de ses rangées gouverne UNE fonction par son
+    /// propre drapeau. Ce qui reste interdit, c'est l'interrupteur global.
+    func test_settings_hasNoGlobalBetaPreferenceLeft() throws {
         let settings = try settingsCode()
-        for leftover in ["betaSection", "betaFeaturesList", "BetaFeaturesPreference", "settings.section.beta", "settings.beta."] {
-            XCTAssertFalse(settings.contains(leftover), "SettingsView contient encore « \(leftover) » — la section Bêta doit avoir disparu (#6482).")
+        for leftover in ["betaSection", "betaFeaturesList", "BetaFeaturesPreference", "beta_features_enabled"] {
+            XCTAssertFalse(settings.contains(leftover), "SettingsView contient encore « \(leftover) » — la préférence bêta globale doit avoir disparu (#6482).")
         }
+    }
+
+    func test_betaMessageGestures_mirrorsItsFlag_andWritesThroughSetEnabled() throws {
+        let settings = try settingsCode()
+        XCTAssertTrue(settings.contains("case .messageGestures: messageGesturesRow"), "La rangée bêta des gestes n'est pas rendue.")
+        XCTAssertTrue(settings.contains("@State private var messageGesturesEnabled: Bool = MessageGestureBetaFlag.isOn"),
+                      "Le miroir doit naître du drapeau — sinon l'interrupteur affiche un état qu'il n'applique pas.")
+        XCTAssertTrue(settings.contains("MessageGestureBetaFlag.setEnabled(value)"), "La bascule persiste par le drapeau.")
+        XCTAssertTrue(settings.contains("String(localized: \"settings.beta.message_gestures\""), "Clé « settings.beta.message_gestures » absente.")
     }
 
     func test_retiredBetaPreferenceType_isReferencedNowhereInTheApp() throws {

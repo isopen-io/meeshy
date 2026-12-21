@@ -89,21 +89,45 @@ nonisolated enum QuickReactionGesture {
 /// dans un `@ViewBuilder` change l'IDENTITÉ de la vue, ce qui recrée son état à
 /// chaque bascule. Ici l'identité est stable et seule la reconnaissance du geste
 /// s'éteint.
+///
+/// Bêta « Nouveaux gestes des messages » (#25118) : le double toucher d'une
+/// pièce ouvre le menu de CETTE pièce (`piece`) ; d'une pièce qui n'a pas
+/// d'aperçu à elle (seule ou protégée), il passe à la rangée, qui ouvre le menu
+/// du message entier.
 struct QuickReactionDoubleTap: ViewModifier {
 
     let isEnabled: Bool
+    var piece: String? = nil
     let onOpen: () -> Void
+    @Environment(\.messagePieceLongPress) private var openPiece
+
+    private func pieceMenu(betaEnabled: Bool) -> (() -> Void)? {
+        guard betaEnabled, let piece, let openPiece else { return nil }
+        return { MessagePressIntent.openMenu { openPiece(piece) } }
+    }
 
     func body(content: Content) -> some View {
-        content.onTapGesture(count: 2) {
-            guard isEnabled else { return }
-            onOpen()
-        }
+        let betaEnabled = MessageGestureBetaFlag.isOn
+        let menu = pieceMenu(betaEnabled: betaEnabled)
+        return content.gesture(
+            TapGesture(count: 2).onEnded {
+                if let menu { return menu() }
+                guard isEnabled else { return }
+                onOpen()
+            },
+            including: QuickReactionDoubleTap.claimsDoubleTap(betaEnabled: betaEnabled, piece: piece) ? .all : .subviews
+        )
         .accessibilityActions {
             if isEnabled {
                 Button(String(localized: "a11y.main.bubble.quickReact", bundle: .main)) { onOpen() }
             }
         }
+    }
+
+    /// La tuile garde le double toucher, sauf bêta allumée sur une pièce sans
+    /// aperçu à elle : il revient alors à la rangée et à son menu.
+    static func claimsDoubleTap(betaEnabled: Bool, piece: String?) -> Bool {
+        !betaEnabled || piece != nil
     }
 }
 

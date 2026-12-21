@@ -201,7 +201,7 @@ struct RiverBubbleView: View, Equatable {
             LongPressGesture(minimumDuration: MessagePressClaim.rowMinimumDuration, maximumDistance: 6).onEnded { _ in
                 guard let onLongPress, !MessagePressClaim.isClaimed() else { return }
                 HapticFeedback.medium()
-                MessageMenuKeyboard.dismiss()
+                if MessageLongPressRoute.keyboardYields(betaEnabled: MessageGestureBetaFlag.isOn) { MessageMenuKeyboard.dismiss() }
                 onLongPress(content.bubble.messageId)
             },
             including: onLongPress == nil ? .subviews : .all
@@ -214,7 +214,7 @@ struct RiverBubbleView: View, Equatable {
     private var menuAccessibilityAction: some View {
         if let onLongPress {
             Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) {
-                onLongPress(content.bubble.messageId)
+                MessagePressIntent.openMenu { onLongPress(content.bubble.messageId) }
             }
         }
     }

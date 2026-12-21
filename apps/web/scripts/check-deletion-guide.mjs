@@ -70,6 +70,7 @@ for (const scheme of SCHEMES) {
     constate(l.steps === 4, `${tag} : ${l.steps} étapes — le gate ne mesure rien`);
     constate(l.overflow <= 0, `${tag} : la page défile de côté de ${l.overflow} px`);
     constate(l.glyphs === 0, `${tag} : ${l.glyphs} glyphe(s) dans le contenu — la page est une information, pas une alerte`);
+    /* repos : document institutionnel prérendu, sans couche animée — rien à attendre (#24609). */
     constate(l.signIn !== null && l.signIn.height >= 44, `${tag} : le bouton de connexion mesure ${l.signIn?.height} px`);
     constate(l.signIn !== null && l.stepsBox !== null && Math.abs(l.signIn.width - l.stepsBox.width) <= 1, `${tag} : le bouton de connexion ne tient pas toute la largeur`);
     const order = [l.stepsBox, l.deleted, l.kept, l.delay, l.help];

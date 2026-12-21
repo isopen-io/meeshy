@@ -59,6 +59,7 @@ extension ProfileCircleViewModel {
             cachedReceived: ReceivedCircleRequests.live,
             forgetFriendship: { userId in
                 FriendshipCache.shared.didRemoveFriend(userId)
+                PresenceManager.shared.forget(userId)
                 await FriendshipCache.shared.invalidatePersistedFriendCaches()
             }
         )
@@ -66,7 +67,9 @@ extension ProfileCircleViewModel {
 }
 
 /// Le magasin des positions qu'on me partage, UN par compte connecté : un autre compte sur le même appareil repart d'un
-/// magasin vide, jamais de celui du précédent (une position servie à A ne s'affiche jamais chez B).
+/// magasin vide, jamais de celui du précédent (une position servie à A ne s'affiche jamais chez B). Son disque chiffré
+/// (#24912) est rangé sous le compte, et purgé avec le cache à la déconnexion. Le dernier point d'un partage terminé ne
+/// se montre que pour un ami accepté (#24976) : une rupture ou un blocage le retire, et sans liste d'amis rien ne paraît.
 enum SharedLocationsLiveHolder {
     private static var current: (userId: String, live: SharedLocationsLive)?
 
@@ -78,7 +81,9 @@ enum SharedLocationsLiveHolder {
             served: { bounds in try await RelationsService.shared.sharedLocationsSnapshot(within: bounds) },
             connected: MessageSocketManager.shared.$connectionState
                 .map { $0 == .connected }
-                .eraseToAnyPublisher()
+                .eraseToAnyPublisher(),
+            keeper: userId.isEmpty ? nil : SharedLocationsDiskKeeper(userId: userId),
+            keepsLastSeenOf: { FriendshipCache.shared.isFriend($0) }
         )
         current = (userId, live)
         return live

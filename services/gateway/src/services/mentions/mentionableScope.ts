@@ -35,7 +35,7 @@ type SalonCommunity = { readonly isPrivate: boolean; readonly isActive: boolean;
  * (#21104) d'accord. Toute autre forme — absente, non projetée, privée,
  * désactivée — garde le salon fermé à ses membres (fail-closed).
  */
-function isOpenCommunity(community: SalonCommunity | null | undefined): boolean {
+export function isOpenCommunity(community: SalonCommunity | null | undefined): boolean {
   return community?.isPrivate === false && community.isActive === true && community.deletedAt == null;
 }
 

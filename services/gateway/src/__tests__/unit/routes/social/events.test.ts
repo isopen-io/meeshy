@@ -155,6 +155,8 @@ function makePrisma() {
     friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     postMention: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     user: noBlockUserDelegate(), // #20717 — sans ses trois lectures, rien n'est crédité ni écrit.
+    userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) }, // #25120 — la vue s'annonce si le viewer la partage.
+    userPreference: { findMany: jest.fn<any>().mockResolvedValue([]) },
   };
   return prisma;
 }

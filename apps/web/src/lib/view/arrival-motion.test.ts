@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ARRIVAL_FRESHNESS_MS, animatedArrival, arrivalCauseOf, type ArrivalEntry } from './arrival-motion';
+import {
+  ARRIVAL_COURSE_MIN_PX,
+  ARRIVAL_FRESHNESS_MS,
+  ARRIVAL_MOTION_MS,
+  ARRIVAL_REVEAL_FRACTION,
+  animatedArrival,
+  arrivalCauseOf,
+  arrivalCourse,
+  type ArrivalEntry,
+} from './arrival-motion';
 
 /**
  * SEUL LE DERNIER MESSAGE ARRIVÉ S'ANIME (#11223, décision porteur
@@ -88,5 +97,32 @@ describe('arrivalCauseOf — la cause du lot', () => {
   test('une date illisible ne prouve aucune fraîcheur ⇒ rattrapage', () => {
     const previous = keysOf(HISTORY);
     expect(arrivalCauseOf({ previous, next: [...HISTORY, { key: 'd', createdAt: Number.NaN }], now: NOW })).toBe('catch-up');
+  });
+});
+
+describe('la course d’arrivée — du bas de la page à sa place (#25180)', () => {
+  test('la durée est posée, jumelle d’iOS', () => {
+    expect(ARRIVAL_MOTION_MS).toBe(420);
+  });
+
+  test('l’opacité se révèle sur la première partie de la course', () => {
+    expect(ARRIVAL_REVEAL_FRACTION).toBe(0.4);
+  });
+
+  test('la rangée part le pied posé sur le bord bas du fil', () => {
+    expect(arrivalCourse({ rowBottom: 620, floor: 720, viewport: 800 })).toBe(100);
+  });
+
+  test('jamais plus d’une demi-fenêtre', () => {
+    expect(arrivalCourse({ rowBottom: 100, floor: 720, viewport: 800 })).toBe(400);
+  });
+
+  test('une rangée déjà au bord, ou sous le pli d’un fil remonté, garde une course minimale', () => {
+    expect(arrivalCourse({ rowBottom: 720, floor: 720, viewport: 800 })).toBe(ARRIVAL_COURSE_MIN_PX);
+    expect(arrivalCourse({ rowBottom: 1400, floor: 720, viewport: 800 })).toBe(ARRIVAL_COURSE_MIN_PX);
+  });
+
+  test('une mesure illisible retombe sur la course minimale', () => {
+    expect(arrivalCourse({ rowBottom: Number.NaN, floor: 720, viewport: 800 })).toBe(ARRIVAL_COURSE_MIN_PX);
   });
 });

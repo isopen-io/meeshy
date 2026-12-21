@@ -3,7 +3,7 @@ import { apiPath } from '@meeshy/shared/api/prefix';
 import { logError } from '../../utils/logger';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
 import { captureBatteryBefore, refreshBatteryAfter } from '../../services/battery/batteryDeps';
-import { captureSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
+import { captureSharedLocationBefore, forgetSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { rejudgeTogetherAfter } from '../../services/together/togetherDeps';
 import { emitBlockedByMe, relationIoOf } from '../../socketio/relationEvents';
 import {
@@ -174,8 +174,10 @@ export async function bloquer(
   // La batterie (#14147) : ce que chacun voyait de la batterie de l'autre s'efface.
   refreshBatteryAfter(batterie, { userA: moi, userB: cibleId, before: batterieAvant })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Battery not refreshed after block', error));
-  // La position partagée (#16980) : ce que chacun voyait de la position de l'autre s'efface.
-  refreshSharedLocationAfter(position, { userA: moi, userB: cibleId, before: positionAvant })
+  // La position partagée (#16980) : ce que chacun voyait de la position de l'autre s'efface — et
+  // chacun oublie d'abord ce qu'il en connaissait, trace et « Tu es où ? » compris (#24979).
+  forgetSharedLocationBefore(position, { actorId: moi, otherId: cibleId })
+    .then(() => refreshSharedLocationAfter(position, { userA: moi, userB: cibleId, before: positionAvant }))
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Shared location not refreshed after block', error));
   // La séance « ensemble » (#17012) : rejugée, elle s'arrête chez les deux.
   const ensemble = { ...ecoute, report: (error: unknown) => logError(fastify.log, '[BLOCKS] Together not cut after block', error) };

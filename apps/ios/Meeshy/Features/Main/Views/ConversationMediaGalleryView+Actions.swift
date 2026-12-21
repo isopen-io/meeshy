@@ -55,16 +55,8 @@ nonisolated enum MediaStageActionColumn {
     }
 }
 
-// MARK: - Enregistrer et Transférer, dans le rail (#12420)
+// MARK: - Le rail des actions d'un média (#12420, #25188)
 
-/// **Les deux sorties de la pièce, au rail ET au ⋯** (demande porteur, #12420).
-///
-/// Elles appellent les MÊMES transports que les entrées du menu
-/// (`requestSaveCurrent`, `forwardCurrent`) : deux boutons, un seul chemin.
-/// « Enregistrer » lit le portillon de sortie de l'hôte (#9573) dans
-/// l'environnement — une extension de la galerie ne le peut pas —, et la photo
-/// d'une flamme ou d'une vue unique n'a donc pas ce bouton. « Transférer » suit
-/// le verdict de l'hôte, qui connaît la loi de transfert du message porteur.
 /// « Imager » au rail du plein écran (#16332) : la baguette fait du message
 /// porteur une carte image. Même garde que Transférer : la loi de sortie du
 /// PORTEUR (`offers(.imagine)`) et la protection de la pièce ou de son message
@@ -84,46 +76,86 @@ enum GalleryImagerOffer {
     }
 }
 
-struct GalleryRailExitActions: View {
-    let contentId: String
-    let offersSave: Bool
-    let offersForward: Bool
-    let onSave: () -> Void
-    let onForward: () -> Void
-    var onImager: (() -> Void)? = nil
+/// **Le rail d'un média, par la loi des actions d'un média** (#25188).
+///
+/// L'hôte résout ses verdicts (`offers`) ; le rail complète ceux qu'il lit
+/// dans l'environnement — le portillon de sortie (#9573) pour Enregistrer et
+/// Kernel, le contexte Kernel (#22453) — puis rend, dans l'ORDRE de la loi,
+/// chaque acte sous le verbe du menu du message. « Enregistrer » et
+/// « Transférer » appellent les mêmes transports que le ⋯ (#12420) ; « Kernel »
+/// garde la pièce comme l'entrée du ⋯ (`KernelKeepMenuEntry`).
+struct GalleryRailActions: View {
+    let attachment: MessageAttachment
+    let offers: MediaPieceActionLaw.Offers
+    let kernelRequest: MediaSaveRequest?
+    let coordinator: MediaSaveCoordinator
+    let reactionIsOpen: Bool
+    let replyHint: String
+    let perform: (MediaPieceAction) -> Void
     @Environment(\.contentExitGate) private var exitGate
+    @Environment(\.kernelKeep) private var keep
 
     var body: some View {
-        if offersSave && exitGate.mayLeave(contentId) {
-            FullscreenActionButton(
-                systemImage: FullscreenChromeSymbol.save,
-                label: String(localized: "media.save.title", defaultValue: "Enregistrer", bundle: .main),
-                hint: String(localized: "media.save.rail.hint",
-                             defaultValue: "Enregistre ce média sur l'appareil.", bundle: .main),
-                style: .disc(.adaptive),
-                action: onSave
-            )
+        ForEach(MediaPieceActionLaw.actions(resolvedOffers, isProtected: ComposableAttachment.isProtected(attachment)),
+                id: \.self) { action in
+            button(for: action)
         }
-        if offersForward {
-            FullscreenActionButton(
-                systemImage: MessageActionVerb.forward.filledSymbol,
-                label: MessageActionVerb.forward.label,
-                hint: String(localized: "media.forward.rail.hint",
-                             defaultValue: "Envoie ce média dans une autre conversation.", bundle: .main),
+    }
+
+    private var resolvedOffers: MediaPieceActionLaw.Offers {
+        var resolved = offers
+        let mayLeave = exitGate.mayLeave(attachment.id)
+        resolved.save = offers.save && mayLeave
+        resolved.keepInKernel = mayLeave && KernelKeepMenuEntry.offers(
+            request: kernelRequest, attachment: attachment, withheld: keep.withheld,
+            isRegistered: keep.isRegistered, kernelAvailable: KernelEntryAvailability.isAvailable())
+        return resolved
+    }
+
+    @ViewBuilder
+    private func button(for action: MediaPieceAction) -> some View {
+        switch action {
+        case .react:
+            FullscreenActionButton.react(
+                label: action.label,
+                hint: String(localized: "media.react.hint",
+                             defaultValue: "Affiche la rangée d'émojis pour réagir à ce média.", bundle: .main),
                 style: .disc(.adaptive),
-                action: onForward
-            )
-        }
-        if let onImager {
+                isOpen: reactionIsOpen
+            ) { perform(.react) }
+        case .reply:
+            FullscreenActionButton.reply(label: action.label, hint: replyHint, style: .disc(.adaptive)) { perform(.reply) }
+        case .forward:
+            disc(action, systemImage: MessageActionVerb.forward.filledSymbol,
+                 hint: String(localized: "media.forward.rail.hint",
+                              defaultValue: "Envoie ce média dans une autre conversation.", bundle: .main))
+        case .imager:
             FullscreenActionButton(
                 systemImage: FullscreenChromeSymbol.imager,
-                label: MessageCardExportMenu.imageLabel,
+                label: action.label,
                 hint: String(localized: "media.imager.rail.hint",
                              defaultValue: "Fait du message et de ce média une carte image.", bundle: .main),
-                style: .disc(.adaptive),
-                action: onImager
-            )
+                style: .disc(.adaptive)
+            ) { perform(.imager) }
+        case .save:
+            disc(action, systemImage: FullscreenChromeSymbol.save,
+                 hint: String(localized: "media.save.rail.hint",
+                              defaultValue: "Enregistre ce média sur l'appareil.", bundle: .main))
+        case .keepInKernel:
+            FullscreenActionButton(systemImage: action.symbol, label: action.label, style: .disc(.adaptive)) {
+                guard let kernelRequest else { return }
+                Task { await coordinator.keepInKernel(kernelRequest, source: keep.source) }
+            }
+        case .postIt:
+            disc(action, systemImage: action.symbol,
+                 hint: String(localized: "media.compose.hint",
+                              defaultValue: "Ouvre le composer avec ce média posé.", bundle: .main))
         }
+    }
+
+    private func disc(_ action: MediaPieceAction, systemImage: String, hint: String) -> FullscreenActionButton {
+        FullscreenActionButton(systemImage: systemImage, label: action.label, hint: hint,
+                               style: .disc(.adaptive)) { perform(action) }
     }
 }
 

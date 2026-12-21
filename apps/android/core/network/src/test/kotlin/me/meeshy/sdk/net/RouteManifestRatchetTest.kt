@@ -216,8 +216,11 @@ class RouteManifestRatchetTest {
          * portera.
          * 192 : plus `POST /posts/:postId/comments/:commentId/transcribe` (#24200 : la voix d'un commentaire se fait
          * transcrire à la demande), servie par la passerelle et appelée par iOS ; #24205 la portera.
+         * 194 : plus `GET /e2ee/relay-features` et `POST /e2ee/conversations/:conversationId/live-location/points`
+         * (#25059 : les capacités du relais chiffré et les points d'une position partagée en direct dans une
+         * conversation e2ee), servies par la passerelle et appelées par iOS ; l'E2EE Android ne les vise pas encore.
          */
-        const val TO_PORT_CEILING = 192
+        const val TO_PORT_CEILING = 194
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

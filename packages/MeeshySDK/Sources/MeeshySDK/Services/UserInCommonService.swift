@@ -3,7 +3,14 @@ import Foundation
 /// « En commun » (#19377) : `GET /users/:id/in-common` (#19200). La passerelle garde chaque partie par le cercle
 /// commun ; le client ne fait que lire. `mediaKind` demande la page de médias d'un seul type (Photos, Vidéos…).
 public protocol UserInCommonProviding: Sendable {
-    func inCommon(with userId: String, mediaKind: InCommonMediaKind?) async throws -> UserInCommon
+    /// `cursor` : la page suivante des médias d'un type (#25225), l'identifiant du dernier média reçu.
+    func inCommon(with userId: String, mediaKind: InCommonMediaKind?, cursor: String?) async throws -> UserInCommon
+}
+
+public extension UserInCommonProviding {
+    func inCommon(with userId: String, mediaKind: InCommonMediaKind?) async throws -> UserInCommon {
+        try await inCommon(with: userId, mediaKind: mediaKind, cursor: nil)
+    }
 }
 
 public final class UserInCommonService: UserInCommonProviding, Sendable {
@@ -17,8 +24,8 @@ public final class UserInCommonService: UserInCommonProviding, Sendable {
     /// Les parties dans l'ordre de la fiche ; `history` n'est servie que par une passerelle qui la connaît (#19378).
     static let allParts = "communities,friends,media,history"
 
-    public func inCommon(with userId: String, mediaKind: InCommonMediaKind?) async throws -> UserInCommon {
-        let queryItems = Self.queryItems(mediaKind: mediaKind)
+    public func inCommon(with userId: String, mediaKind: InCommonMediaKind?, cursor: String?) async throws -> UserInCommon {
+        let queryItems = Self.queryItems(mediaKind: mediaKind, cursor: cursor)
         let response: APIResponse<UserInCommonWire> = try await api.request(
             UsersEndpoint.byIdInCommon(id: userId),
             method: "GET",
@@ -28,9 +35,11 @@ public final class UserInCommonService: UserInCommonProviding, Sendable {
         return response.data.value(for: userId)
     }
 
-    static func queryItems(mediaKind: InCommonMediaKind?) -> [URLQueryItem] {
+    static func queryItems(mediaKind: InCommonMediaKind?, cursor: String? = nil) -> [URLQueryItem] {
         guard let mediaKind else { return [URLQueryItem(name: "parts", value: allParts)] }
-        return [URLQueryItem(name: "parts", value: "media"), URLQueryItem(name: "mediaKind", value: mediaKind.rawValue)]
+        let page = [URLQueryItem(name: "parts", value: "media"), URLQueryItem(name: "mediaKind", value: mediaKind.rawValue)]
+        guard let cursor, !cursor.isEmpty else { return page }
+        return page + [URLQueryItem(name: "cursor", value: cursor)]
     }
 }
 

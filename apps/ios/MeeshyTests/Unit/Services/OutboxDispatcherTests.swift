@@ -7,7 +7,7 @@ import MeeshySDK
 /// Tests the locally-decidable dispatch paths — no network calls required.
 ///
 /// Each case exercises a branch that terminates before reaching the network:
-///   • .publishStory / .repostStory  → permanent NSError 501 (wrong queue)
+///   • .publishStory                  → permanent NSError 501 (wrong queue)
 ///   • .sendMessage / .editMessage / .deleteMessage / .sendReaction
 ///     with corrupt payload            → silent drop (flusher removes row)
 ///   • .sendMessage with unknown id prefix → silent drop (stale row)
@@ -48,7 +48,7 @@ final class OutboxDispatcherTests: XCTestCase {
 
     private var corrupt: Data { Data("not-valid-json".utf8) }
 
-    // MARK: - publishStory / repostStory → NSError 501
+    // MARK: - publishStory → NSError 501
 
     func test_dispatch_whenKindIsPublishStory_throwsCode501() async {
         let record = makeRecord(kind: .publishStory, payload: Data())
@@ -63,29 +63,6 @@ final class OutboxDispatcherTests: XCTestCase {
         }
     }
 
-    func test_dispatch_whenKindIsRepostStory_throwsCode501() async {
-        let record = makeRecord(kind: .repostStory, payload: Data())
-        do {
-            try await makeSUT().dispatch(record)
-            XCTFail("Expected dispatch to throw code 501 for .repostStory")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "OutboxDispatcher")
-            XCTAssertEqual(error.code, 501)
-        } catch {
-            XCTFail("Unexpected error type: \(error)")
-        }
-    }
-
-    // MARK: - sendMessage: fan-out copy with an unresolved origin → typed deferral error (round 1 fix, Critical)
-
-    /// Round 1 de revue (Critical) — le dispatcher doit lever une erreur
-    /// TYPÉE (`OutboxDeferralError.waitingForFanoutOrigin`), pas un `NSError`
-    /// générique : c'est ce qui permet à `OutboxFlusher` de reconnaître le
-    /// cas et de replanifier la ligne SANS consommer `attempts` (voir
-    /// `OutboxFlusherTests
-    /// .test_flush_waitingForFanoutOrigin_doesNotConsumeRetryBudget_norExhaust`).
-    /// Un identifiant d'origine jamais vu de `resolveServerId` résout
-    /// toujours `nil` — exactement l'état d'une origine pas encore acquittée.
     func test_dispatch_sendMessage_fanoutCopyWithUnresolvedOrigin_throwsTypedDeferralError() async {
         let unresolvedOriginId = "cid_never_acknowledged_\(UUID().uuidString)"
         let item = OfflineQueueItem(
@@ -381,20 +358,6 @@ final class OutboxDispatcherTests: XCTestCase {
         }
     }
 
-    // MARK: - createConversation: corrupt payload → MeeshyError.server(400, _)
-
-    func test_dispatch_createConversation_whenCorruptPayload_throwsCode400() async {
-        let record = makeRecord(kind: .createConversation, payload: corrupt)
-        do {
-            try await makeSUT().dispatch(record)
-            XCTFail("Expected MeeshyError.server(400, _) for corrupt createConversation payload")
-        } catch MeeshyError.server(let statusCode, _) {
-            XCTAssertEqual(statusCode, 400)
-        } catch {
-            XCTFail("Unexpected error type: \(error)")
-        }
-    }
-
     // MARK: - updateConversation: corrupt payload → MeeshyError.server(400, _)
 
     func test_dispatch_updateConversation_whenCorruptPayload_throwsCode400() async {
@@ -480,9 +443,9 @@ final class OutboxDispatcherTests: XCTestCase {
         }
     }
 
-    /// `.repostPost` a désormais son PROPRE branchement, distinct de
-    /// `.publishStory, .repostStory` — sans ce test, une régression qui
-    /// fusionnerait à nouveau les trois cases dans le même 501 passerait
+    /// `.repostPost` a son PROPRE branchement, distinct de `.publishStory` —
+    /// sans ce test, une régression qui fusionnerait à nouveau les deux cases
+    /// dans le même 501 passerait
     /// inaperçue (la garde de compilation ne voit qu'un `case` manquant,
     /// jamais qu'un `case` existe mais route au mauvais endroit).
     func test_dispatch_whenKindIsRepostPost_doesNotThrowCode501() async {
@@ -564,23 +527,29 @@ final class OutboxDispatcherTests: XCTestCase {
         }
     }
 
-    // MARK: - toggleLikeComment: valid payload but sentinel conversationId → silent drop
+    // MARK: - toggleLikeComment: aucune des DEUX sources du postId → silent drop
 
-    func test_dispatch_toggleLikeComment_whenSentinelConversationId_dropsWithoutThrowing() async {
-        let payload = encode(ToggleLikeCommentPayload(
-            clientMutationId: "cmid-tlc-\(UUID().uuidString)",
-            commentId: "comment-2",
-            liked: true
-        ))
+    /// #24817 — le `postId` se lit dans le payload, PUIS dans l'ancre de la
+    /// ligne. La chute ne vaut donc que si les deux manquent, et ce cas n'est
+    /// atteignable que par une ligne gravée AVANT que le payload porte le
+    /// champ : d'où une charge écrite à la main, sans la clé. La construire
+    /// avec `ToggleLikeCommentPayload` serait un témoin qui ne peut plus
+    /// tomber — le payload d'aujourd'hui porte toujours son `postId`.
+    func test_dispatch_toggleLikeComment_whenNeitherPayloadNorAnchorNamesThePost_dropsWithoutThrowing() async {
+        let legacy = try! JSONSerialization.data(withJSONObject: [
+            "clientMutationId": "cmid-tlc-\(UUID().uuidString)",
+            "commentId": "comment-2",
+            "liked": true,
+        ])
         let record = makeRecord(
             kind: .toggleLikeComment,
-            payload: payload,
+            payload: legacy,
             conversationId: OfflineQueue.globalConversationSentinel
         )
         do {
             try await makeSUT().dispatch(record)
         } catch {
-            XCTFail("Expected silent drop for sentinel conversationId in toggleLikeComment, got: \(error)")
+            XCTFail("Expected silent drop when no postId can be resolved, got: \(error)")
         }
     }
 }

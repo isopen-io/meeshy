@@ -66,6 +66,18 @@ describe('POST /e2ee/conversations/:conversationId/signals', () => {
     expect(JSON.stringify(store.collections.MessageEnvelope.rows)).not.toMatch(/reaction|🙈/);
   });
 
+  it("range TOUTE enveloppe par paire admise : aucune remise transitoire ne se demande sur cette route, sans quoi un appareil hors ligne perd sa session (#24660)", async () => {
+    const { app, store } = await buildApp();
+
+    const res = await app.inject({
+      method: 'POST', url: `/e2ee/conversations/${CONVERSATION}/signals`, headers: { 'x-test-user': 'alice' },
+      payload: signal({ delivery: 'transient', transient: true, store: false }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(store.collections.MessageEnvelope.rows.map((row) => [row.recipientUserId, row.recipientDeviceId])).toEqual([[BOB, 1]]);
+  });
+
   it('refuse une charge invalide (400), un appelant sans compte (401) et une clé privée glissée (400)', async () => {
     const { app, store } = await buildApp();
     const url = `/e2ee/conversations/${CONVERSATION}/signals`;

@@ -144,12 +144,20 @@ final class ConversationSelectionGuardTests: XCTestCase {
             return XCTFail("`selectionToolbar` introuvable — la garde ne mesurerait rien.")
         }
         XCTAssertTrue(
-            toolbar.contains("composerState.forwardMessage = first"),
-            "Le transfert groupé doit réutiliser `composerState.forwardMessage` — la SEULE feuille de "
+            toolbar.contains("composerState.forward(selectedMessagesInThreadOrder)"),
+            "Le transfert groupé passe par `composerState.forward`, la porte que la ligne de l'auteur emprunte aussi."
+        )
+        let state = try source("Features/Main/Views/ConversationComposerState.swift")
+        guard let forward = body(of: "mutating func forward(_ messages: [Message]) -> Bool {", in: state) else {
+            return XCTFail("`forward(_:)` introuvable — la garde ne mesurerait rien.")
+        }
+        XCTAssertTrue(
+            forward.contains("forwardMessage = first"),
+            "Le transfert groupé doit réutiliser `forwardMessage` — la SEULE feuille de "
                 + "transfert du dépôt, jamais une seconde porte (loi 6)."
         )
         XCTAssertTrue(
-            toolbar.contains("composerState.forwardAdditionalMessages = Array(selected.dropFirst())"),
+            forward.contains("forwardAdditionalMessages = Array(messages.dropFirst())"),
             "Les messages 2..N de la sélection doivent voyager par `forwardAdditionalMessages`."
         )
     }

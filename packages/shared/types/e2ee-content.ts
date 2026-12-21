@@ -35,6 +35,12 @@
  */
 import { z } from 'zod';
 import { e2eePaddedLength } from './e2ee-signals.js';
+import {
+  e2eeLiveLocationCardFitsSentAt,
+  e2eeLiveLocationCardSchema,
+  sealedLiveLocationOf,
+  type SealedLiveLocationFields,
+} from './e2ee-live-location-card.js';
 import { readStickerRef, type EmojiStickerRef, type PackStickerRef, type ProviderMediaRef } from './sticker-ref.js';
 
 /** La version du contenu d'un message (clé `v`). */
@@ -116,7 +122,7 @@ type SealedStickerFields = {
  * et le message reste lisible par son `text` — un genre futur ne rend pas le
  * message illisible, acquitté, perdu.
  */
-export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> & SealedStickerFields;
+export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> & SealedStickerFields & SealedLiveLocationFields;
 
 const isSealableSticker = (ref: ReturnType<typeof readStickerRef>): ref is E2EESealedSticker =>
   ref !== null && (E2EE_SEALABLE_STICKER_KINDS as readonly string[]).includes(ref.kind);
@@ -370,7 +376,14 @@ const readContent = (parsed: Parsed): E2EEContentReading => {
   if (versioned) return versioned;
   const result = e2eeContentV1Schema.safeParse(object.record);
   if (!result.success) return unreadable('invalid-fields');
-  return { verdict: 'read', content: { ...result.data, ...sealedStickerOf(object.record.sticker, object.record.stickerRevision) } };
+  return {
+    verdict: 'read',
+    content: {
+      ...result.data,
+      ...sealedStickerOf(object.record.sticker, object.record.stickerRevision),
+      ...sealedLiveLocationOf(object.record.liveLocation, result.data.sentAt),
+    },
+  };
 };
 
 const readSignal = (parsed: Parsed): E2EESignalReading => {
@@ -516,6 +529,21 @@ const writableSticker = ({ sticker, stickerRevision }: SealedStickerFields): Sea
   return sealed;
 };
 
+/** Le JSON canonique d'un objet hors des deux unions de ce fichier (#24660) : mêmes règles, même tri récursif. */
+export function e2eeCanonicalJson(record: Readonly<Record<string, unknown>>): string {
+  return canonicalJson(record);
+}
+
+/** La carte telle qu'elle s'écrit, ou une levée : jamais une carte qu'un lecteur ferait tomber, jamais une clé étrangère. */
+const writableLiveLocation = ({ liveLocation }: SealedLiveLocationFields, sentAt: number): SealedLiveLocationFields => {
+  if (liveLocation === undefined) return {};
+  const card = e2eeLiveLocationCardSchema.safeParse(liveLocation);
+  if (!card.success || canonicalValue(card.data) !== canonicalValue(liveLocation) || !e2eeLiveLocationCardFitsSentAt(card.data, sentAt)) {
+    throw new TypeError('e2ee content: live location card outside the sealed contract');
+  }
+  return { liveLocation: card.data };
+};
+
 /**
  * Le JSON canonique d'un contenu (`E2EEContent.encoded`). Lève sur un contenu hors contrat ; une clé inconnue
  * n'est jamais écrite. Un sticker scellé exige son `text` de repli : un lecteur antérieur, qui ignore
@@ -524,10 +552,14 @@ const writableSticker = ({ sticker, stickerRevision }: SealedStickerFields): Sea
 export function encodeE2EEContent(content: E2EEContentV1): string {
   const sticker = writableSticker(content);
   const fields = e2eeContentV1Schema.parse(content);
+  const live = writableLiveLocation(content, fields.sentAt);
   if (sticker.sticker !== undefined && (fields.text ?? '').trim() === '') {
     throw new TypeError('e2ee content: a sealed sticker carries its fallback text for older readers');
   }
-  return canonicalJson({ ...fields, ...sticker });
+  if (live.liveLocation !== undefined && (fields.text ?? '').trim() === '') {
+    throw new TypeError('e2ee content: a live location card carries its fallback text for older readers');
+  }
+  return canonicalJson({ ...fields, ...sticker, ...live });
 }
 
 /** Le JSON canonique d'un signal (`E2EESignal.encoded`). Lève sur un signal hors contrat. */

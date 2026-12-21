@@ -178,6 +178,21 @@ extension APIMessage: Decodable {
         let sticker: MessageSticker?
     }
 
+    /// Enveloppe SÉPARÉE pour `metadata.liveLocation` (#24831) : une fenêtre malformée ne fait tomber ni le lieu ni
+    /// les autres clés de `metadata`.
+    private struct MessageLiveLocationEnvelope: Decodable {
+        let liveLocation: SharedPlaceLive?
+    }
+
+    /// Le lieu hissé à la racine, et la fenêtre en direct que la passerelle a rangée à côté, dans `metadata`
+    /// (#24830). Sans lieu, aucune fenêtre : elle n'est admise qu'avec un lieu.
+    private static func servedPlace(in c: KeyedDecodingContainer<CodingKeys>) -> SharedPlace? {
+        guard let place = try? c.decodeIfPresent(SharedPlace.self, forKey: .location) else { return nil }
+        guard place.live == nil else { return place }
+        let live = (try? c.decodeIfPresent(MessageLiveLocationEnvelope.self, forKey: .metadata))?.liveLocation
+        return live.map { place.withLive($0) } ?? place
+    }
+
     /// #11375 — « absent » (la charge ne dit rien de l'auteur) et « null »
     /// (l'auteur a réécrit, la mention s'efface) ne se confondent pas.
     private static func servedEditAuthorship(in c: KeyedDecodingContainer<CodingKeys>) -> EditAuthorship {
@@ -229,7 +244,7 @@ extension APIMessage: Decodable {
         expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
         ephemeralDuration = Self.boundedEphemeralDuration(try c.decodeIfPresent(Int.self, forKey: .ephemeralDuration))
         consumedByMe = try c.decodeIfPresent(Bool.self, forKey: .consumedByMe)
-        location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
+        location = Self.servedPlace(in: c)
         sticker = Self.servedSticker(in: c)
         origin = ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil)
         isEncrypted = try c.decodeIfPresent(Bool.self, forKey: .isEncrypted)

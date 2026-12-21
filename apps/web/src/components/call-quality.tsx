@@ -25,12 +25,6 @@ const CallQualityDetail = lazy(() => import('./call-quality-detail').then((modul
 
 const TONE: Readonly<Record<ConnectionQualityLevel, string>> = { excellent: 'var(--ios-success)', good: 'var(--ios-success)', fair: 'var(--ios-warning)', poor: 'var(--ios-error)' };
 const LIT: Readonly<Record<ConnectionQualityLevel, number>> = { excellent: 4, good: 3, fair: 2, poor: 1 };
-const LEVEL_KEY = {
-  excellent: 'call.quality.level.excellent',
-  good: 'call.quality.level.good',
-  fair: 'call.quality.level.fair',
-  poor: 'call.quality.level.poor',
-} as const;
 
 /** Le « · » entre le nom, le nombre et la durée (iOS `chipSeparator`, Android `MetaSeparator`) : dessiné, jamais lu — le nom accessible le porte déjà. */
 function Separator() {
@@ -122,7 +116,7 @@ export function CallQualityChip({ capsule, clock, reconnecting, quality, languag
       </span>
     );
   }
-  const level = translate(language, 'call.quality.indicator', { level: translate(language, LEVEL_KEY[quality.level]) });
+  const level = translate(language, 'call.quality.indicator', { level: translate(language, `call.quality.level.${quality.level}` as const) });
   const label = spoken === '' ? level : `${spoken} — ${level}`;
   return (
     <div className="relative min-w-0">

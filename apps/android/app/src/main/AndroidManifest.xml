@@ -136,6 +136,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="meeshy.me" android:pathPrefix="/u/" />
                 <data android:scheme="https" android:host="www.meeshy.me" android:pathPrefix="/u/" />
+                <data android:scheme="https" android:host="meeshy.me" android:pathPrefix="/@" />
+                <data android:scheme="https" android:host="www.meeshy.me" android:pathPrefix="/@" />
             </intent-filter>
             <!-- App Link : le lien d'invitation a une conversation ouvre l'app
                  directement. /chat/{identifier} est la forme CANONIQUE que
@@ -380,6 +382,12 @@
         <!-- Boutons « Oui » / « Non » de « Tu as la charge ? » : POST /relations/battery/asks/:askId/answer -->
         <receiver
             android:name=".battery.BatteryAskAnswerReceiver"
+            android:exported="false" />
+
+        <!-- « Je vais bien » / « Oui, dispo » / « Pas maintenant » de « Tu vas bien ? » et « Dispo pour un appel ? »
+             (#25270) : POST /relations/checks/:askId/answer. « Appeler » ouvre MainActivity, prouvé. -->
+        <receiver
+            android:name=".relationcheck.RelationCheckAnswerReceiver"
             android:exported="false" />
 
         <!-- Widget « Ma Flamme » (#20566, miroir de MeeshyWidgets.GameFlameWidget iOS) : la Flamme et les

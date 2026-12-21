@@ -33,8 +33,8 @@ final class PackShopPageTests: XCTestCase {
     }
 
     func test_aBuiltinStickerPack_isDrawnByMee_aCommunityPack_byItsServedImage() {
-        let mee = StickerPackShopView.row(StickerPack(slug: "mee", name: "Mee", installed: true))
-        let community = StickerPackShopView.row(StickerPack(slug: "exemple-meeshy", name: "Exemple",
+        let mee = StickerPackShowcase.row(StickerPack(slug: "mee", name: "Mee", installed: true))
+        let community = StickerPackShowcase.row(StickerPack(slug: "exemple-meeshy", name: "Exemple",
                                                             coverUrl: "/api/v1/attachments/file/c.webp"))
         XCTAssertEqual(mee.cover, .mee(slug: "mee"))
         XCTAssertEqual(community.cover, .remote("/api/v1/attachments/file/c.webp"))

@@ -1088,7 +1088,7 @@ final class BubbleContentMatrixTests: XCTestCase {
         }
         let corps = String(texte[debut.upperBound..<fin.lowerBound])
 
-        XCTAssertTrue(corps.contains("QuickReactionDoubleTap(isEnabled: canReactPerImage)"),
+        XCTAssertTrue(corps.contains("QuickReactionDoubleTap(isEnabled: canReactPerImage, piece: offersPiecePreview ? attachment.id : nil)"),
                       "le double tap ouvre le sélecteur, sous la garde de la réaction par pièce")
         XCTAssertEqual(corps.components(separatedBy: "showReactionPicker = true").count - 1, 1,
                        "un seul geste ouvre le sélecteur : le double tap")

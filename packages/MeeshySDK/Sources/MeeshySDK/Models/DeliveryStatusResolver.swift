@@ -79,7 +79,8 @@ public enum DeliveryStatusResolver {
         recipientCount: Int,
         deliveredToAllAt: Date? = nil,
         readByAllAt: Date? = nil,
-        showReadReceipts: Bool = true
+        showReadReceipts: Bool = true,
+        showDeliveryReceipts: Bool = true
     ) -> MeeshyMessage.DeliveryStatus {
         // Réciprocité : qui ne partage pas ses accusés ne voit pas ceux des
         // autres. Booléen OPAQUE — ce résolveur est pur, lire
@@ -92,9 +93,17 @@ public enum DeliveryStatusResolver {
         // le site d'AFFICHAGE transmet la préférence.
         //
         // Voir `docs/superpowers/specs/2026-07-24-read-exactness-design.md`.
-        let degradeRead: (MeeshyMessage.DeliveryStatus) -> MeeshyMessage.DeliveryStatus = { resolved in
-            guard !showReadReceipts, resolved == .read else { return resolved }
-            return .delivered
+        //
+        // La REMISE suit la même réciprocité (#25120) : qui la retient ne voit ni
+        // la remise ni la lecture des autres — lire révèle qu'on a reçu.
+        let degrade: (MeeshyMessage.DeliveryStatus) -> MeeshyMessage.DeliveryStatus = { resolved in
+            switch resolved {
+            case .read, .delivered:
+                guard showDeliveryReceipts else { return .sent }
+                return showReadReceipts ? resolved : .delivered
+            case .sending, .invisible, .clock, .slow, .failed, .sent:
+                return resolved
+            }
         }
         // The pre-delivery send lifecycle is authoritative and independent of
         // how many peers have received the message — never reinterpret it.
@@ -110,14 +119,14 @@ public enum DeliveryStatusResolver {
         // computation is correct there), so trust it. Also keeps the live
         // state-machine path — which promotes status without writing counts —
         // working for direct chats.
-        guard recipientCount > 1 else { return degradeRead(status) }
+        guard recipientCount > 1 else { return degrade(status) }
 
         // Group: the indicator must represent EVERY recipient. Trust the
         // unambiguous "all" markers first (count-blind live path), then the
         // per-message counters (authoritative at cold-start).
-        if readByAllAt != nil || readCount >= recipientCount { return degradeRead(.read) }
+        if readByAllAt != nil || readCount >= recipientCount { return degrade(.read) }
         let delivered = effectiveDeliveredCount(deliveredCount: deliveredCount, readCount: readCount)
-        if deliveredToAllAt != nil || delivered >= recipientCount { return .delivered }
+        if deliveredToAllAt != nil || delivered >= recipientCount { return degrade(.delivered) }
         return .sent
     }
 

@@ -107,13 +107,12 @@ struct ComposerRecordingHoldArea: ViewModifier {
         rowFrame.minX...max(rowFrame.minX, rowFrame.maxX)
     }
 
-    /// Une haptique, une seule, au franchissement du bord d'annulation : glisser vers lui ne vibre pas.
+    /// Une haptique, une seule, au franchissement du bord d'annulation : glisser vers lui ne vibre pas. Le début,
+    /// l'envoi et l'annulation vibrent de la voix de la prise, jouée par la barre qui observe le recorder (#25289).
     private func play(_ effect: RecordingGestureEffect?) {
         switch effect {
         case .start: onStart()
-        case .cancel:
-            onCancel()
-            HapticFeedback.light()
+        case .cancel: onCancel()
         case .lock: HapticFeedback.light()
         case .send: onSend()
         case nil: break

@@ -1,6 +1,14 @@
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
-import { SHARED_LOCATION_CIRCLES, SHARED_LOCATION_DEFAULT_PRECISION, SHARED_LOCATION_MOTIONS, SHARED_LOCATION_PRECISIONS, type SharedLocationRequestKind, type SharedLocationSource } from '@meeshy/shared/types/shared-location-constants';
-import type { SharedLocationChangedEventData, SharedLocationEndedItem, SharedLocationOwnRecipient, SharedLocationOwnSnapshot } from '@meeshy/shared/types/shared-location';
+import {
+  SHARED_LOCATION_ARRIVAL_DISTANCE_MAX_METERS,
+  SHARED_LOCATION_CIRCLES,
+  SHARED_LOCATION_DEFAULT_PRECISION,
+  SHARED_LOCATION_MOTIONS,
+  SHARED_LOCATION_PRECISIONS,
+  type SharedLocationRequestKind,
+  type SharedLocationSource,
+} from '@meeshy/shared/types/shared-location-constants';
+import type { SharedLocationChangedEventData, SharedLocationEndedItem, SharedLocationOwnRecipient, SharedLocationOwnSnapshot, SharedLocationServedArrival } from '@meeshy/shared/types/shared-location';
 
 import { finestPerPerson } from '@/lib/map/person-dedupe';
 import { bboxQuery, type GeoBbox } from '@/lib/map/slippy';
@@ -23,7 +31,9 @@ import type { ApiResult, HttpTransport } from './http';
  * - le cercle (#17013, #17966) ne traverse que s'il est connu : absent ou inconnu, le marqueur
  *   reste neutre — jamais un cercle deviné ;
  * - le début du partage (#19458) et le déplacement (#19887, servi à la précision exacte seulement)
- *   traversent s'ils sont lisibles, sinon rien n'est dit : un ajout que la fiche lit (#22650).
+ *   traversent s'ils sont lisibles, sinon rien n'est dit : un ajout que la fiche lit (#22650) ;
+ * - l'arrivée (#24711, servie au seul lecteur exact par #24706) traverse ses DEUX champs s'ils sont lisibles, rien
+ *   d'autre ; absente, rien n'est dit — et le direct remplace la ligne entière, donc un événement sans elle l'efface.
  */
 
 export type SharedLocation = SharedLocationChangedEventData;
@@ -40,6 +50,13 @@ const instantOf = (value: unknown): string | null => {
   return text !== null && !Number.isNaN(Date.parse(text)) ? text : null;
 };
 
+const arrivalOf = (raw: unknown): SharedLocationServedArrival | null => {
+  const wire = objectOf(raw);
+  const arrivesAt = instantOf(wire?.arrivesAt);
+  const remainingMeters = numberWithin(wire?.remainingMeters, 0, SHARED_LOCATION_ARRIVAL_DISTANCE_MAX_METERS);
+  return arrivesAt === null || remainingMeters === null ? null : { arrivesAt, remainingMeters };
+};
+
 export function decodeSharedLocation(raw: unknown): SharedLocation | null {
   const wire = objectOf(raw);
   if (wire === null) return null;
@@ -54,6 +71,7 @@ export function decodeSharedLocation(raw: unknown): SharedLocation | null {
   const circle = SHARED_LOCATION_CIRCLES.find((candidate) => candidate === wire.circle);
   const startedAt = instantOf(wire.startedAt);
   const motion = SHARED_LOCATION_MOTIONS.find((candidate) => candidate === wire.motion);
+  const arrival = arrivalOf(wire.arrival);
   return {
     userId,
     latitude,
@@ -65,6 +83,7 @@ export function decodeSharedLocation(raw: unknown): SharedLocation | null {
     expiresAt,
     ...(startedAt === null ? {} : { startedAt }),
     ...(motion === undefined ? {} : { motion }),
+    ...(arrival === null ? {} : { arrival }),
   };
 }
 

@@ -117,17 +117,19 @@ final class ComposerVoiceBandTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ComposerVoiceBandLaw.height, 44)
     }
 
-    // MARK: - La ligne pendant la prise (I3–I6)
+    // MARK: - La ligne pendant la prise (I5, I6)
 
-    func test_plus_becomesCancel_onlyDuringATake() {
-        XCTAssertTrue(ComposerVoiceBandLaw.plusCancels(recording: true))
-        XCTAssertFalse(ComposerVoiceBandLaw.plusCancels(recording: false))
+    /// #24927 — Envoyer paraît pendant toute la prise, sans attendre un texte ni une image.
+    func test_send_showsDuringAnyTake() {
+        XCTAssertTrue(ComposerVoiceBandLaw.sendsWhileRecording(recording: true))
+        XCTAssertFalse(ComposerVoiceBandLaw.sendsWhileRecording(recording: false))
     }
 
-    func test_send_duringATake_needsTextOrAnImage() {
-        XCTAssertFalse(ComposerVoiceBandLaw.sendsWhileRecording(hasText: false, pieces: 0), "la prise seule part au relâcher ou au ■")
-        XCTAssertTrue(ComposerVoiceBandLaw.sendsWhileRecording(hasText: true, pieces: 0))
-        XCTAssertTrue(ComposerVoiceBandLaw.sendsWhileRecording(hasText: false, pieces: 1))
+    /// #24927 — clavier logiciel à l'écran, Envoyer reste pendant la prise : Retour n'est pas le seul chemin.
+    func test_send_staysOverTheKeyboard_duringATake() {
+        XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: true, hasSticker: true, recording: true), [.send])
+        XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: false, recording: true), [.send])
+        XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: true, hasSticker: true), [.sticker])
     }
 
     func test_photoDoor_duringATake_isTheLibrary_sinceTheCameraWouldTakeTheMic() {
@@ -251,6 +253,13 @@ final class ComposerVoiceBandTests: XCTestCase {
         XCTAssertTrue(band.contains("ComposerVoiceBandLaw.spanning("), "#24717 — l'onde court d'un bord à l'autre, en miroir autour du centre")
         XCTAssertFalse(band.contains("waveHalf("), "#24717 — le compteur ne coupe plus l'onde en deux moitiés")
         XCTAssertTrue(band.contains("ComposerRecordingTimer("), "le compteur est au centre")
+    }
+
+    func test_counter_hasOneBlinkingDot_andTheGaugeSpansTheBand() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        XCTAssertTrue(band.contains("showsDot: false, showsGauge: false"), "le compteur ne porte plus un second point ni sa petite jauge")
+        XCTAssertTrue(band.contains(".repeatForever(autoreverses: true), value: dimmed)"), "le grand point rouge est celui qui clignote")
+        XCTAssertTrue(band.contains("ComposerVoiceProgress("), "la jauge du plafond court d'un bord à l'autre de la pastille")
     }
 
     func test_bar_sendsTheTakeWithItsText_andRefusesUnderTheMinimum() throws {

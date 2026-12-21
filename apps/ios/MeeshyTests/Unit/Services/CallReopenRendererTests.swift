@@ -57,7 +57,7 @@ final class CallReopenRendererTests: XCTestCase {
     }
 
     func test_callScreen_takesThePeersRenderer_atItsMount() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertTrue(
             connected.contains("CallVideoView(track: callManager.remoteVideoTrack, contentMode: contentMode, rendererKey: CallReopenRenderer.key)"),
             "l'écran qui arrive reprend la vue déjà alimentée : aucun cadre vide pendant le déploiement"

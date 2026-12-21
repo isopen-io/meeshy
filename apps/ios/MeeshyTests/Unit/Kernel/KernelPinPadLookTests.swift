@@ -20,6 +20,44 @@ final class KernelPinPadLookTests: XCTestCase {
         XCTAssertEqual(KernelPinPadLook.accent(host: nil), MeeshyColors.brandPrimary)
     }
 
+    // MARK: - La touche suit la place que la surface lui donne (#25157)
+
+    /// Plein écran d'iPhone : de grandes touches, sous le plafond du pavé.
+    func test_keySide_fullScreen_isLarge_butCapped() {
+        let side = KernelPinPadLook.keySide(in: CGSize(width: 440, height: 860))
+        XCTAssertEqual(side, KernelPinPadLook.largestKey)
+        XCTAssertGreaterThan(side, 72)
+    }
+
+    /// La petite zone du panneau d'ajout : la touche rapetisse, jamais sous la cible de 44 pt.
+    func test_keySide_compactPanel_shrinks_toTheTapTarget() {
+        let side = KernelPinPadLook.keySide(in: CGSize(width: 390, height: 300))
+        XCTAssertEqual(side, KernelPinPadLook.smallestKey)
+        XCTAssertEqual(KernelPinPadLook.smallestKey, 44)
+    }
+
+    /// Entre les deux, la hauteur décide : plus de place, plus grande touche.
+    func test_keySide_grows_withTheHeightItIsGiven() {
+        let half = KernelPinPadLook.keySide(in: CGSize(width: 390, height: 520))
+        let more = KernelPinPadLook.keySide(in: CGSize(width: 390, height: 600))
+        XCTAssertGreaterThan(half, KernelPinPadLook.smallestKey)
+        XCTAssertGreaterThan(more, half)
+    }
+
+    /// Une fenêtre étroite (Split View) borne la touche par sa largeur : trois touches tiennent toujours.
+    func test_keySide_narrowWindow_isBoundByItsWidth() {
+        let width: CGFloat = 280
+        let side = KernelPinPadLook.keySide(in: CGSize(width: width, height: 900))
+        let row = side * 3 + KernelPinPadLook.columnSpacing(side: side) * 2 + KernelPinPadLook.horizontalInset * 2
+        XCTAssertLessThanOrEqual(row, width + 0.5)
+    }
+
+    /// Le chiffre grandit avec sa touche.
+    func test_digitSize_followsTheKey() {
+        XCTAssertGreaterThan(KernelPinPadLook.digitSize(side: KernelPinPadLook.largestKey),
+                             KernelPinPadLook.digitSize(side: KernelPinPadLook.smallestKey))
+    }
+
     // MARK: - Les touches rebondissent
 
     func test_keyScale_pressed_shrinks_thenSpringsBack() {
@@ -98,5 +136,12 @@ final class KernelPinPadLookTests: XCTestCase {
     func test_lastDotBeat_isSeenWithoutSlowingTheUnlock() {
         XCTAssertGreaterThanOrEqual(KernelPinPadLook.lastDotBeat, .milliseconds(150))
         XCTAssertLessThanOrEqual(KernelPinPadLook.lastDotBeat, .milliseconds(300))
+    }
+
+    /// Une touche rebondit au relâché (#25176), sauf sous « Réduire les animations ».
+    func test_keyMotion_bounces_unlessMotionIsReduced() {
+        XCTAssertNotNil(KernelPinPadLook.keyMotion(pressed: false, reduceMotion: false))
+        XCTAssertNotNil(KernelPinPadLook.keyMotion(pressed: true, reduceMotion: false))
+        XCTAssertNil(KernelPinPadLook.keyMotion(pressed: false, reduceMotion: true))
     }
 }

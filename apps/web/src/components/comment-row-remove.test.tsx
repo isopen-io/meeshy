@@ -103,7 +103,7 @@ describe('CommentRow — « Retirer » (#11150)', () => {
 describe('CommentRow — la rangée de gestes', () => {
   test('Imager et ⋯ se posent au bout, après un espaceur, comme après le Spacer() d’iOS', async () => {
     const host = await mount(gestures([]));
-    const row = host.querySelector('[data-comment-gesture="like"]')?.parentElement;
+    const row = host.querySelector('[data-comment-reactions]')?.parentElement;
     const children = [...(row?.children ?? [])];
     const spacer = children.findIndex((child) => child.classList.contains('flex-1'));
     const more = children.findIndex((child) => child.querySelector('[data-comment-gesture="more"]') !== null || child.getAttribute('data-comment-gesture') === 'more');
@@ -111,9 +111,10 @@ describe('CommentRow — la rangée de gestes', () => {
     expect(more).toBeGreaterThan(spacer);
   });
 
+  /** Le rebond est celui des quatre réactions (#24746) : `comment-reaction-bounce`, absent sous « Réduire les animations ». */
   test('aimer fait rebondir le cœur, jamais au premier rendu', async () => {
     const host = await mount(gestures([]));
-    expect(host.querySelector('[data-comment-gesture="like"] .kit-toggle-pop')).toBeNull();
+    expect(host.querySelector('[data-comment-gesture="like"] .comment-reaction-bounce')).toBeNull();
     await act(async () =>
       root?.render(
         <ul>
@@ -121,6 +122,6 @@ describe('CommentRow — la rangée de gestes', () => {
         </ul>,
       ),
     );
-    expect(host.querySelector('[data-comment-gesture="like"] .kit-toggle-pop')).not.toBeNull();
+    expect(host.querySelector('[data-comment-gesture="like"] .comment-reaction-bounce')).not.toBeNull();
   });
 });

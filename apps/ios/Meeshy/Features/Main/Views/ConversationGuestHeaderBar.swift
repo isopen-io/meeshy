@@ -92,9 +92,13 @@ struct ConversationShareLinkSlot: View {
 /// « qui a vu » (`GET /messages/:id/read-status`), la liste des participants
 /// et les fiches. Le fil ne lui OFFRE donc pas ces portes : un geste qui
 /// n'aboutirait qu'à une erreur n'existe pas.
+///
+/// Le réglage d'accusés ne ferme PAS la porte (décision porteur, #25170) : qui
+/// retient ses accusés ouvre la fiche, qui lui dit la cause à la place des
+/// compteurs (`MessageViewsWithholding`).
 enum GuestViewerAccess {
-    static func offersWhoSaw(prefersReadReceipts: Bool, isGuest: Bool) -> Bool {
-        prefersReadReceipts && !isGuest
+    static func offersWhoSaw(isGuest: Bool) -> Bool {
+        !isGuest
     }
 }
 

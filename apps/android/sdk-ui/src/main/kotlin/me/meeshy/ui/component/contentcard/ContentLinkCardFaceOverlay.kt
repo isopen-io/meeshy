@@ -149,14 +149,15 @@ internal fun ContentLinkCardAuthorBand(card: ContentCard, date: String?, onOpenP
 }
 
 /**
- * 👁 vues · ♥ j'aime · Envoyer · 🔖 favori (#21338, iOS #21306), chacun dans une cible de 48 × 48 ; Envoyer, juste avant
+ * 👁 vues · ♥ j'aime · Envoyer · 🔖 favori (#21338, iOS #21306) — 👁 absent ([views] nul) quand le lecteur n'est pas
+ * l'auteur (#24747), chacun dans une cible de 48 × 48 ; Envoyer, juste avant
  * le favori, ouvre la vue d'envoi Meeshy — d'où l'on partage aussi hors de Meeshy, enregistre et copie. Mon état se lit au LISERÉ [ring] (l'accent de la
  * conversation assombri à 3:1, `AccentOnMedia`) autour du glyphe blanc : il change la forme du glyphe, pas seulement sa
  * couleur, et le chiffre ne prend aucune couleur. Plus de compteur de commentaires (décision du porteur).
  */
 @Composable
 internal fun ContentLinkCardStatsBand(
-    views: Int,
+    views: Int?,
     isViewed: Boolean,
     engagement: ContentLinkCardEngagement,
     ring: Color,
@@ -173,12 +174,14 @@ internal fun ContentLinkCardStatsBand(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().height(FaceLayout.bandHeight).padding(horizontal = MeeshySpacing.xxs),
     ) {
-        val viewsFigure = Modifier.sizeIn(minWidth = FaceLayout.tapTarget, minHeight = FaceLayout.tapTarget).testTag(ViewsTag)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = if (onOpenViewers != null) viewsFigure.clearAndSetSemantics {}.clickable(onClick = onOpenViewers) else viewsFigure.clearAndSetSemantics {},
-        ) {
-            StatFigure(MeeshyIcons.Eye, views, isOn = isViewed, ring = ring, scale = 1f, tag = "views")
+        if (views != null) {
+            val viewsFigure = Modifier.sizeIn(minWidth = FaceLayout.tapTarget, minHeight = FaceLayout.tapTarget).testTag(ViewsTag)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = if (onOpenViewers != null) viewsFigure.clearAndSetSemantics {}.clickable(onClick = onOpenViewers) else viewsFigure.clearAndSetSemantics {},
+            ) {
+                StatFigure(MeeshyIcons.Eye, views, isOn = isViewed, ring = ring, scale = 1f, tag = "views")
+            }
         }
         ToggleStat(MeeshyIcons.HeartFilled, engagement.likes, engagement.isLiked, ring, likeLabel, LikeTag, onToggleLike)
         Spacer(Modifier.weight(1f))

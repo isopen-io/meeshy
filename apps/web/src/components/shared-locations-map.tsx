@@ -15,7 +15,7 @@ import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { bboxQuery, fitView, geoAt, panView, viewBbox, zoomView, type GeoPoint, type MapView } from '@/lib/map/slippy';
 import { useOnline } from '@/lib/net/online';
-import { knownPersonByIdInConversations, servedPresenceByIdInConversations } from '@/lib/profile/known-people-cache';
+import { knownPersonByIdInConversations, servedPresenceSnapshotByIdInConversations } from '@/lib/profile/known-people-cache';
 import { relationActionsOf } from '@/lib/profile/relation-face';
 import { rowOffered } from '@/routes/user-profile-relation-rows';
 import { navigate } from '@/lib/router';
@@ -43,6 +43,7 @@ import type { SharedLocationSharingCenter, SharedLocationSharingState } from '@/
 import { RELATION_LEVELS } from '@meeshy/shared/types/relation';
 import { createBrowserLocationEngine, type LocationEngine } from '@/lib/view/use-location-request';
 import { moodsByAuthor } from '@/lib/view/story-tray';
+import { useAuthorStoryRings } from '@/lib/view/use-author-story-rings';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { sharedLocationsStore, type SharedLocationsStoreApi } from '@/lib/shared-locations/shared-locations-live';
 import { SHARED_LOCATIONS_WORLD as WORLD, useSharedLocationsUpkeep } from '@/lib/shared-locations/use-shared-locations-upkeep';
@@ -240,6 +241,8 @@ export function SharedLocationsMap({
   /* Ce qui part AVEC ma position (batterie, point choisi) : la relecture de mon partage, à la demande de ma fiche. */
   const ownShare = useQuery({ queryKey: [...SHARED_LOCATIONS_QUERY_KEY, 'mine'] as const, queryFn: () => loadOwnSharedLocation(deps), staleTime: 30_000, enabled: viewer !== null && selfOpen }, appQueryClient);
   const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: 60_000, enabled: viewer !== null }, appQueryClient);
+  /* L'anneau de story des plaques (#25271) : lu dans le plateau déjà servi, jamais demandé d'ici. */
+  const storyRingOf = useAuthorStoryRings({ id: me?.id, isAnonymous: viewer === null }, { client: appQueryClient, cacheOnly: true });
   const circleLinks = useMemo(() => (links.data ?? []).filter((link) => RELATION_LEVELS.indexOf(link.effectiveLevel) >= RELATION_LEVELS.indexOf(SHARE_CANDIDATE_FLOOR)), [links.data]);
   const opened = useRef(false);
   useEffect(() => {
@@ -283,8 +286,9 @@ export function SharedLocationsMap({
     const profile = known === null ? profileOf(userId) : undefined;
     if (profile !== undefined) return personOfProfile(profile, Date.now());
     const name = known?.displayName ?? known?.username ?? null;
-    const presence = servedPresenceByIdInConversations(appQueryClient, userId);
-    return { name, initials: initialsOf(name ?? '?'), avatar: known?.avatar ?? undefined, ...(known === null ? {} : { handle: known.username }), presence };
+    const served = servedPresenceSnapshotByIdInConversations(appQueryClient, userId);
+    const seen = served?.lastActiveAt ?? null;
+    return { name, initials: initialsOf(name ?? '?'), avatar: known?.avatar ?? undefined, ...(known === null ? {} : { handle: known.username }), presence: served?.status, ...(seen === null ? {} : { lastActiveAt: seen }) };
   };
   const someone = translateCircles(language, 'positions.someone');
   const sharingPersonOf = (userId: string): SharingPerson | null => {
@@ -458,6 +462,10 @@ export function SharedLocationsMap({
             shareOffered={userId === selected && shareOffered}
             ringRef={profileOf(userId)?.profile.decor?.avatarRing ?? null}
             presence={person.presence}
+            lastActiveAt={person.lastActiveAt}
+            mood={moodOf.get(userId)}
+            storyRing={storyRingOf(userId)}
+            handle={person.handle}
             now={Date.now()}
             talking={mapTalkie.talkingTo === userId}
             bringDeps={deps}

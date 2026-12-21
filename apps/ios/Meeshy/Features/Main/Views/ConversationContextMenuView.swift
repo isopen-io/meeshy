@@ -499,7 +499,7 @@ nonisolated enum ConversationMenuInk {
 
 /// Pose l'encre d'une action selon le schéma de couleurs et l'état activé de
 /// SA rangée : un bouton `.disabled` reçoit l'encre neutre de la loi.
-private struct ConversationMenuInkModifier: ViewModifier {
+struct ConversationMenuInkModifier: ViewModifier {
     let baseHex: String
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled

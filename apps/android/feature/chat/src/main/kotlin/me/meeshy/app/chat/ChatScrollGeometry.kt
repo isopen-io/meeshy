@@ -38,6 +38,12 @@ object ChatScrollGeometry {
     const val LOAD_OLDER_THRESHOLD = 2
 
     /**
+     * The identity of the newest row for auto-scroll: the stable client id when the bubble has one, so the
+     * optimistic `cid_…` → server id re-key is not read as a new arrival.
+     */
+    fun arrivalKey(clientMessageId: String?, messageId: String?): String? = clientMessageId ?: messageId
+
+    /**
      * The row index holding the newest message — the auto-scroll-to-bottom
      * target. Stays `-1` when [lastIndex] itself is `-1` (empty list; there is
      * no row to target).

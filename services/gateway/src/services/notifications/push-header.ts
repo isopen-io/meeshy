@@ -111,6 +111,10 @@ export function pushCategoryForNotificationType(
       return 'MEESHY_BATTERY_ASK';
     case 'location_ask':
       return 'MEESHY_LOCATION_ASK';
+    case 'wellbeing_ask':
+      return 'MEESHY_WELLBEING_ASK';
+    case 'call_ask':
+      return 'MEESHY_CALL_ASK';
     default:
       return undefined;
   }

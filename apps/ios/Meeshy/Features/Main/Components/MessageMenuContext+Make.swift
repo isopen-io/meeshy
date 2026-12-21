@@ -139,10 +139,7 @@ extension MessageMenuContext {
         let facts = MessageMenuFacts(
             isStarred: viewModel.isStarred(messageId: message.id),
             hasEditRevisions: !viewModel.editRevisions(for: message.id).isEmpty,
-            showReadReceipts: GuestViewerAccess.offersWhoSaw(
-                prefersReadReceipts: UserPreferencesManager.shared.privacy.showReadReceipts,
-                isGuest: !authority.viewer.isRegistered
-            ),
+            showReadReceipts: GuestViewerAccess.offersWhoSaw(isGuest: !authority.viewer.isRegistered),
             stickerFavorite: MessageStickerFavorite.state(for: message.sticker),
             stickerAddable: ReceivedSticker.offersAdd(for: message, known: ReceivedStickerLedger.shared.ids),
             hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat,

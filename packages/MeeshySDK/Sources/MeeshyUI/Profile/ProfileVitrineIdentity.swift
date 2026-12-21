@@ -3,9 +3,9 @@ import MeeshySDK
 
 // MARK: - La Vitrine d'un autre, faite du kit (#18857, planche `Autre-Vitrine`, loi 12)
 //
-// Sous le nom et la pilule de relation : la bio, puis ses puces (K41) — langues, pays, heure chez lui, chiffrement —,
-// sans section « À propos » ni carte de bio. Plus bas : « Sa voix » (K44 + K35, « Échantillon ») et « En chiffres »
-// (K44, la bande K34 ; l'ancienneté est sous le nom, #19987).
+// Sous l'heure chez lui : la bio, puis ses puces (K41) — langues, pays, chiffrement —, sans section « À propos » ni
+// carte de bio. L'heure chez lui a quitté les puces pour la ligne sous le pseudo (#24850). Plus bas : « Sa voix »
+// (K44 + K35, « Échantillon ») et « En chiffres » (K44, la bande K34 ; l'ancienneté est sous le nom, #19987).
 
 /// La bio et les puces d'identité, dans l'ordre de la planche. Rien de servi ⇒ rien de posé.
 struct ProfileIdentityChips: View {
@@ -15,7 +15,7 @@ struct ProfileIdentityChips: View {
 
     var body: some View {
         let languages = Self.languageNames(system: user.systemLanguage, regional: user.regionalLanguage)
-        let hasChips = !languages.isEmpty || user.registrationCountry != nil || user.timezone != nil || user.hasE2EE
+        let hasChips = !languages.isEmpty || user.registrationCountry != nil || user.hasE2EE
         let bio = user.bio?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !bio.isEmpty || hasChips {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
@@ -46,13 +46,6 @@ struct ProfileIdentityChips: View {
         if let country = user.registrationCountry {
             MeeshyBadge(.label("\(CountryFlag.emoji(for: country)) \(CountryFlag.name(for: country) ?? country)"),
                         lineLimit: 2)
-        }
-        if let timezone = user.timezone {
-            TimelineView(.everyMinute) { context in
-                MeeshyBadge(.label(ProfileVitrineCopy.localTime(timezone: timezone, name: user.resolvedDisplayName,
-                                                                now: context.date)),
-                            leading: .systemImage("clock"), lineLimit: 2)
-            }
         }
         if user.hasE2EE {
             ProfileE2EEBadge()

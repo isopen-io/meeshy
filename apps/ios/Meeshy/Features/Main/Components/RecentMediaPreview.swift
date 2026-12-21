@@ -85,12 +85,14 @@ struct RecentMediaPreview: View {
 /// (unusable inside a context-menu preview) over a black backdrop that hides
 /// the poster frame while the stream buffers. A bare player layer stays
 /// transparent until the first frame renders, so the poster shows through.
-private struct PreviewVideoSurface: UIViewRepresentable {
+struct PreviewVideoSurface: UIViewRepresentable {
     let player: AVPlayer
+    /// L'aperçu montre la vidéo entière ; la tuile de la Galerie la remplit (#25156).
+    var gravity: AVLayerVideoGravity = .resizeAspect
 
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = gravity
         view.playerLayer.player = player
         return view
     }

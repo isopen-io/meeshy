@@ -30,6 +30,19 @@ const APNS_PAYLOAD_REASONS: ReadonlySet<string> = new Set([
   'BadMessageId', 'BadPriority', 'BadPath', 'MethodNotAllowed', 'DuplicateHeaders', 'MissingDeviceToken',
 ]);
 
+/**
+ * Un jeton d'Activité en direct MORT (#25016) : Apple a répondu par une raison PERMANENTE qui vise le jeton. Une
+ * raison inconnue, une faute du fournisseur ou de la charge, une panne ou un envoi déclaré passager ne l'accusent pas —
+ * ce jeton n'a pas de règle des trois fautes pour le rattraper, donc on ne l'efface que sur preuve. `DeviceTokenNotForTopic`
+ * n'en est pas une : un topic ou un environnement mal configuré chez NOUS le rend pour tous les jetons à la fois, et un
+ * jeton d'Activité effacé à tort n'est jamais réenregistré par l'appareil.
+ */
+const LIVE_ACTIVITY_DEAD_REASONS: ReadonlySet<string> = new Set([...APNS_PERMANENT_REASONS].filter((reason) => reason !== 'DeviceTokenNotForTopic'));
+
+export function liveActivityTokenIsDead(result: { readonly success: boolean; readonly error?: string; readonly transient?: boolean }): boolean {
+  return !result.success && result.transient !== true && result.error !== undefined && LIVE_ACTIVITY_DEAD_REASONS.has(result.error);
+}
+
 export const isRetryableApnsReason = (reason: string | undefined): boolean =>
   !!reason && APNS_RETRYABLE_REASONS.has(reason);
 

@@ -22,8 +22,16 @@ export async function withServedCity<T extends CityRow>(
   request: FastifyRequest,
   row: T,
 ): Promise<Omit<T, 'city' | 'cityCircle'> & { city?: string; cityCircle?: string | null }> {
+  return withServedCityFor(fastify, profileViewerId(request), row);
+}
+
+/** La même décision pour un lecteur NOMMÉ, hors requête (#24912) ; `undefined` = un lecteur sans compte. */
+export async function withServedCityFor<T extends CityRow>(
+  fastify: FastifyInstance,
+  viewerId: string | undefined,
+  row: T,
+): Promise<Omit<T, 'city' | 'cityCircle'> & { city?: string; cityCircle?: string | null }> {
   const { city, cityCircle, ...rest } = row;
-  const viewerId = profileViewerId(request);
   const isSelf = viewerId !== undefined && viewerId === String(row.id);
   const needsRelation = !isSelf && viewerId !== undefined && isCityCircle(cityCircle) && cityCircle !== 'PUBLIC' && !!city;
   const viewerLevel: RelationLevel | null = needsRelation

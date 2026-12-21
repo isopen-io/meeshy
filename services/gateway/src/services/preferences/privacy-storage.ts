@@ -68,9 +68,15 @@ import {
   PRIVACY_PREFERENCES_DEFAULTS,
   type PrivacyPreferencesDefaults,
 } from '../../config/user-preferences-defaults';
+import { TRACE_PREFERENCE_KEY, type TracePreferenceKey } from '@meeshy/shared/utils/trace-visibility';
 
-/** Ce que la base porte VRAIMENT : les clés absentes relèvent des défauts. */
-export type StoredPrivacyPreferences = Partial<Record<keyof PrivacyPreferencesDefaults, boolean>>;
+/**
+ * Ce que la base porte VRAIMENT : les clés absentes relèvent des défauts — ou,
+ * pour les clés du mode fantôme (#25120), de l'HÉRITAGE que `sharesTrace` lit
+ * sur ce document partiel. Elles n'ont pas de défaut : leur donner `true` ici
+ * ferait gagner le défaut sur l'héritage (`showDeliveryReceipts` ← lecture).
+ */
+export type StoredPrivacyPreferences = Partial<Record<keyof PrivacyPreferencesDefaults | TracePreferenceKey, boolean>>;
 
 /**
  * Les clés que le serveur OBÉIT, lues du document JSON.
@@ -83,9 +89,9 @@ export type StoredPrivacyPreferences = Partial<Record<keyof PrivacyPreferencesDe
  * neuve est lue du seul fait d'avoir un défaut — au lieu d'exiger qu'on lui
  * invente une clé héritée qui n'a jamais existé en base.
  */
-const PRIVACY_DTO_KEYS = Object.keys(PRIVACY_PREFERENCES_DEFAULTS) as Array<
-  keyof PrivacyPreferencesDefaults
->;
+const PRIVACY_DTO_KEYS = [
+  ...new Set([...Object.keys(PRIVACY_PREFERENCES_DEFAULTS), ...Object.values(TRACE_PREFERENCE_KEY)]),
+] as Array<keyof StoredPrivacyPreferences>;
 
 const LEGACY_DB_KEYS = Object.values(PRIVACY_KEY_MAPPING);
 

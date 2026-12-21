@@ -2,6 +2,7 @@ package me.meeshy.sdk.story
 
 import me.meeshy.sdk.lang.LanguageResolver.ContentLanguagePreferences
 import me.meeshy.sdk.model.ApiPostComment
+import me.meeshy.sdk.model.STORY_COMMENT_HEART
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.model.StoryComment
 import me.meeshy.sdk.model.StoryCommentPage
@@ -10,6 +11,7 @@ import me.meeshy.sdk.model.toStoryComment
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.PagedResult
 import me.meeshy.sdk.net.api.StoryApi
+import me.meeshy.sdk.net.api.StoryLikeRequest
 import me.meeshy.sdk.net.api.UpdateCommentRequest
 import me.meeshy.sdk.net.apiCall
 import me.meeshy.sdk.net.apiCallUnit
@@ -59,11 +61,13 @@ class StoryCommentsRepository @Inject constructor(
             paged.toPage(limit).toStoryPage(prefs)
         }
 
-    suspend fun like(storyId: String, commentId: String): NetworkResult<Unit> =
-        apiCallUnit { storyApi.likeComment(storyId, commentId) }
+    /** Pose [emoji] (une des quatre réactions de la rangée, le cœur par défaut). */
+    suspend fun like(storyId: String, commentId: String, emoji: String = STORY_COMMENT_HEART): NetworkResult<Unit> =
+        apiCallUnit { storyApi.likeComment(storyId, commentId, StoryLikeRequest(emoji)) }
 
-    suspend fun unlike(storyId: String, commentId: String): NetworkResult<Unit> =
-        apiCallUnit { storyApi.unlikeComment(storyId, commentId) }
+    /** Retire [emoji], et lui seul. */
+    suspend fun unlike(storyId: String, commentId: String, emoji: String = STORY_COMMENT_HEART): NetworkResult<Unit> =
+        apiCallUnit { storyApi.unlikeComment(storyId, commentId, StoryLikeRequest(emoji)) }
 
     suspend fun edit(
         storyId: String,

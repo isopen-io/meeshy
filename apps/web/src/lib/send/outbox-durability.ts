@@ -6,6 +6,7 @@ import { attachmentPreviewOf } from './attachments';
 import type { DeviceRecords } from './device-records';
 import type { OutboxEntry, OutboxState } from './outbox-store';
 import { retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
+import { SEND_CANCELLED } from './send-cancel';
 
 /**
  * LA FILE DES ENVOIS DU FIL, DURABLE (#14698, jumelle web de #14696) — l'outbox
@@ -61,7 +62,7 @@ export type OutboxDurability = {
  * stabilisant la clé d'ordre, le même lot DOIT retirer le bloqueur, sinon il
  * fige en tête pour toujours ce que le défaut précédent faisait glisser.
  */
-const LOCAL_REFUSAL_CODES: ReadonlySet<string> = new Set([E2EE_PLAINTEXT_WITHHELD, UPLOAD_PARTIAL]);
+const LOCAL_REFUSAL_CODES: ReadonlySet<string> = new Set([E2EE_PLAINTEXT_WITHHELD, UPLOAD_PARTIAL, SEND_CANCELLED]);
 
 const refusedLocally = (entry: OutboxEntry): boolean =>
   entry.lastError?.code !== undefined && LOCAL_REFUSAL_CODES.has(entry.lastError.code);

@@ -72,7 +72,7 @@ describe('POST /stickers', () => {
     expect(data).toMatchObject({
       name: 'Coucou',
       origin: 'paste',
-      mimeType: 'image/png',
+      mimeType: 'image/webp',
       width: 80,
       height: 40,
       animated: false,

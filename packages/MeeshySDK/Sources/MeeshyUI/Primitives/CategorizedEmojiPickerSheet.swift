@@ -22,6 +22,13 @@ public struct CategorizedEmojiPickerSheet: View {
         self.style = style; self.onReact = onReact
     }
 
+    /// Le ton du verre selon le style (#25193) : au ton par défaut (`deep`), le
+    /// Liquid Glass se rend en sombre et posait un voile gris sur la feuille
+    /// claire. Le style clair suit le thème ; le sombre garde le verre profond.
+    static func glassTone(for style: Style) -> MeeshyGlassTone {
+        style == .dark ? .deep : .theme
+    }
+
     public var body: some View {
         VStack(spacing: MeeshySpacing.smPlus) {
             // Titre seul — pas de bouton Close (dismiss via drag/detent) ni recherche.
@@ -36,7 +43,7 @@ public struct CategorizedEmojiPickerSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Verre du kit — la feuille translucide (`adaptiveSheetGlassBackground`)
         // laisse le verre échantillonner le fond.
-        .meeshyGlass(in: Rectangle())
+        .meeshyGlass(in: Rectangle(), tone: Self.glassTone(for: style))
         .adaptiveSheetGlassBackground()
         .settling($reactedEmoji, to: nil, after: .milliseconds(300), animation: .default)
     }

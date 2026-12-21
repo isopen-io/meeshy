@@ -256,7 +256,7 @@ describe('conversation:unread-updated — le troisième état du pont ✦', () =
             measureUnreadCount: jest.fn<any>().mockResolvedValue(unreadCountMeasured(unreadCount)),
           },
           privacyPreferencesService: {
-            shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),
+            readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),
           },
           ...(bridgeService ? { bridgeService } : {}),
         },

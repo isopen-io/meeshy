@@ -21,6 +21,8 @@ export type StatsRead = {
   readonly jitter: number;
   readonly lost: number;
   readonly received: number;
+  /** Les paquets RTP que j'ai envoyés (`outbound-rtp`) : la moitié « j'émets » de la sonde du lien muet (#24463). */
+  readonly sent: number;
   readonly audioBytes: number;
   readonly videoBytes: number;
   readonly bytesSent: number;
@@ -117,6 +119,7 @@ export function readStats(report: StatsReportLike, at: number): StatsRead {
     jitter: audioJitterMs(inbound),
     lost: sum(inbound, 'packetsLost'),
     received: sum(inbound, 'packetsReceived'),
+    sent: sum(outbound, 'packetsSent'),
     audioBytes: sum(inbound, 'bytesReceived', 'audio'),
     videoBytes: sum(inbound, 'bytesReceived', 'video'),
     bytesSent: sum(outbound, 'bytesSent'),

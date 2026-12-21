@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +67,7 @@ import me.meeshy.ui.component.bubble.BubblePolicyImage
 import me.meeshy.ui.component.bubble.BubbleVideo
 import me.meeshy.ui.component.bubble.LocalBubbleFileTransfers
 import me.meeshy.ui.component.bubble.MediaConsumptionProgressBar
+import me.meeshy.ui.component.bubble.PieceUploadOverlay
 import me.meeshy.ui.component.bubble.VideoStateBadge
 import me.meeshy.ui.component.bubble.VideoPoster
 import me.meeshy.ui.component.bubble.bubbleImageContentDescription
@@ -104,13 +106,24 @@ internal fun focalVisuals(content: BubbleContent): List<FocalVisual> =
     content.images.mapIndexed { index, image -> FocalVisual.Photo(image, index) } +
         content.videos.map { video -> FocalVisual.Clip(video, content.files.firstOrNull { it.attachmentId == video.attachmentId }) }
 
+/** Les dimensions servies de la photo SEULE (la loi d'image seule les lit) ; `null` pour tout autre assemblage. */
+internal fun focalSoloImageSize(visuals: List<FocalVisual>): Pair<Int?, Int?>? =
+    (visuals.singleOrNull() as? FocalVisual.Photo)?.image?.let { it.width to it.height }
+
 private val CellSpacing = FocalMediaGridLayout.GRID_SPACING.dp
 private const val GROUP_HEIGHT = 240f
 
 /** Les cotes de chaque case (dp) pour [count] visuels dans [maxWidth] : la table de la loi, hauteurs de groupe réparties. */
-internal fun focalCellSizes(count: Int, maxWidth: Float, soloVideoRatio: Float?): List<FocalMediaSlot> {
+internal fun focalCellSizes(
+    count: Int,
+    maxWidth: Float,
+    soloVideoRatio: Float?,
+    soloImageSize: Pair<Int?, Int?>? = null,
+): List<FocalMediaSlot> {
     val slots = if (count == 1 && soloVideoRatio != null) {
         listOf(FocalMediaGridLayout.soloVideoSlot(soloVideoRatio, maxWidth))
+    } else if (count == 1 && soloImageSize != null) {
+        listOf(FocalMediaGridLayout.soloImageSlot(soloImageSize.first, soloImageSize.second, maxWidth))
     } else {
         FocalMediaGridLayout.slots(count, maxWidth)
     }
@@ -138,7 +151,7 @@ internal fun FocalMediaGrid(
     BoxWithConstraints(modifier) {
         val width = minOf(FocalMediaGridLayout.GRID_MAX_WIDTH, maxWidth.value.takeIf { it.isFinite() } ?: FocalMediaGridLayout.GRID_MAX_WIDTH)
         val solo = (visuals.singleOrNull() as? FocalVisual.Clip)?.let { bubbleVideoRatio(it.video).toFloat() }
-        val sizes = focalCellSizes(visuals.size, width, solo)
+        val sizes = focalCellSizes(visuals.size, width, solo, focalSoloImageSize(visuals))
         val isSolo = visuals.size == 1
         val cell: @Composable (Int) -> Unit = { i ->
             FocalGridCell(visuals[i], sizes[i], isSolo, callbacks, accent)
@@ -250,10 +263,11 @@ private fun FocalGridCell(
             },
     ) {
         when (layer) {
-            FocalCellMediaLayer.Clear -> FocalCellMedia(visual, Modifier.fillMaxSize())
+            FocalCellMediaLayer.Clear -> FocalCellMedia(visual, Modifier.fillMaxSize(), isSolo)
             is FocalCellMediaLayer.Blurred -> FocalCellMedia(
                 visual,
-                Modifier
+                isSolo = isSolo,
+                modifier = Modifier
                     .fillMaxSize()
                     .blur(layer.radiusDp.dp)
                     .graphicsLayer { alpha = BlurVeil.contentAlpha(android.os.Build.VERSION.SDK_INT, concealed = true) }
@@ -267,6 +281,9 @@ private fun FocalGridCell(
             exit = meeshyReducedFadeOut(),
         ) {
             lastVeil.shown?.let { FocalCellVeilOverlay(it) }
+        }
+        if (visual is FocalVisual.Photo && protection == FocalMediaProtectionState.None) {
+            PieceUploadOverlay(visual.attachmentId)
         }
         if (visual is FocalVisual.Clip && protection == FocalMediaProtectionState.None && showsBadges) {
             VideoStateBadge(
@@ -310,7 +327,7 @@ private fun describe(visual: FocalVisual, protection: FocalMediaProtectionState)
 }
 
 @Composable
-private fun FocalCellMedia(visual: FocalVisual, modifier: Modifier) {
+private fun FocalCellMedia(visual: FocalVisual, modifier: Modifier, isSolo: Boolean = false) {
     when (visual) {
         is FocalVisual.Photo -> BubblePolicyImage(
             url = visual.image.thumbnailUrl ?: visual.image.url,
@@ -318,6 +335,8 @@ private fun FocalCellMedia(visual: FocalVisual, modifier: Modifier) {
             sizeBytes = if (visual.image.thumbnailUrl != null) null else visual.image.sizeBytes,
             contentDescription = "",
             modifier = modifier,
+            thumbHash = visual.image.thumbHash,
+            contentScale = if (isSolo) ContentScale.Fit else ContentScale.Crop,
         )
         is FocalVisual.Clip -> Box(modifier) { VideoPoster(visual.video) }
     }

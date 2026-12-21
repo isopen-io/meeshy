@@ -221,7 +221,7 @@ struct ConversationMediaHubView: View {
                 Spacer(minLength: 0)
                 if let goToMessage = actions.goToMessage {
                     Button { goToMessage(item.messageId) } label: {
-                        Image(systemName: "arrow.turn.up.left")
+                        Image(systemName: MessageActionVerb.goToMessage.symbol)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Color(hex: accentColor))
                             .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
@@ -314,7 +314,7 @@ private struct GoToMessageAffordance: ViewModifier {
             content
                 .contextMenu {
                     Button { goToMessage(messageId) } label: {
-                        Label(ConversationMediaHubCopy.goToMessage, systemImage: "arrow.turn.up.left")
+                        Label(ConversationMediaHubCopy.goToMessage, systemImage: MessageActionVerb.goToMessage.symbol)
                     }
                 }
                 .accessibilityAction(named: ConversationMediaHubCopy.goToMessage) { goToMessage(messageId) }

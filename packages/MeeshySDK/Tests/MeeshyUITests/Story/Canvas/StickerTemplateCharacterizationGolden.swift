@@ -1,5 +1,8 @@
 enum StickerTemplateCharacterizationGolden {
     static let fingerprints: [String: String] = [
+        "link.card": "name=16f90a04|prev=171.000x69.000/342x138/edf1e39fcae7b43a|scene=284.000x115.000/284x115/315ccfe3b01350c9",
+        "link.pill": "name=8748ff02|prev=182.000x41.000/364x82/f84eb200513e3538|scene=301.000x68.000/301x68/5dc728bcb8419ab2",
+        "location.card": "name=be3702e3|prev=195.000x154.000/390x308/12a31f9d7ffef954|scene=98.000x77.000/98x77/0a18513bb49639ed",
         "location.compass": "name=f082ac98|prev=196.000x65.000/392x130/ee90539bf0a8f432|scene=101.000x33.000/101x33/47f141b100170b5a",
         "location.globe": "name=b565e65f|prev=202.000x69.000/404x138/ceffa73d0d4d57ac|scene=105.000x35.000/105x35/2c60f13fd52ccd5a",
         "location.luggageTag": "name=e99b3902|prev=196.000x73.000/392x146/446e3993bf590207|scene=101.000x37.000/101x37/1d355258588604ac",

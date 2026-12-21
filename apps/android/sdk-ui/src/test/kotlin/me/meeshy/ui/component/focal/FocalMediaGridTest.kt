@@ -32,6 +32,28 @@ class FocalMediaGridTest {
     }
 
     @Test
+    fun `une image seule suit son ratio plafonne a 1,6 fois la largeur`() {
+        val landscape = focalCellSizes(1, 300f, soloVideoRatio = null, soloImageSize = 4000 to 3000).single()
+        assertThat(landscape.width to landscape.height).isEqualTo(300f to 225f)
+        val tall = focalCellSizes(1, 300f, soloVideoRatio = null, soloImageSize = 1000 to 4000).single()
+        assertThat(tall.width to tall.height).isEqualTo(120f to 480f)
+    }
+
+    @Test
+    fun `les dimensions d'une image ne touchent pas une grille de deux`() {
+        val sizes = focalCellSizes(2, 300f, null, soloImageSize = 4000 to 3000)
+        assertThat(sizes.map { it.height }).containsExactly(180f, 180f)
+    }
+
+    @Test
+    fun `une photo seule du fil donne ses dimensions a la loi`() {
+        val photo = BubbleImage(attachmentId = "i", url = "u", width = 3000, height = 4000)
+        assertThat(focalSoloImageSize(listOf(FocalVisual.Photo(photo, 0)))).isEqualTo(3000 to 4000)
+        assertThat(focalSoloImageSize(listOf(FocalVisual.Photo(photo, 0), FocalVisual.Photo(photo, 1)))).isNull()
+        assertThat(focalSoloImageSize(listOf(FocalVisual.Photo(photo.copy(width = null), 0)))).isEqualTo(null to 4000)
+    }
+
+    @Test
     fun `une vidéo seule suit son format`() {
         val sizes = focalCellSizes(1, 300f, soloVideoRatio = 16f / 9f)
         assertThat(sizes.single().width).isEqualTo(300f)

@@ -137,6 +137,7 @@ on:
       - 'scripts/ci/**'
       - 'scripts/check-swift-catalog-dead-entries.mjs'
       - 'scripts/check-accent-color-hardcoding.mjs'
+      - 'scripts/check-grdb-enum-column-fallback.mjs'
       - 'scripts/check-law-literals.sh'
       - 'scripts/check-swift-viewbuilder.sh'
       - 'scripts/check-ios-spm-resolve-retry.mjs'
@@ -160,6 +161,7 @@ on:
       - 'scripts/ci/**'
       - 'scripts/check-swift-catalog-dead-entries.mjs'
       - 'scripts/check-accent-color-hardcoding.mjs'
+      - 'scripts/check-grdb-enum-column-fallback.mjs'
       - 'scripts/check-law-literals.sh'
       - 'scripts/check-swift-viewbuilder.sh'
       - 'scripts/check-ios-spm-resolve-retry.mjs'
@@ -440,6 +442,18 @@ jobs:
       # `Theme/`) de grossir en silence.
       - name: Accent color hardcoding ratchet
         run: node scripts/check-accent-color-hardcoding.mjs --self-test && node scripts/check-accent-color-hardcoding.mjs
+
+      # #25058 — une colonne SQLite qui porte le `rawValue` d'un enum devient
+      # INDÉCODABLE dès qu'elle contient une valeur que ce build ne connaît pas,
+      # et `fetchAll` lève pour le LOT ENTIER : le voisinage part avec la ligne
+      # fautive. #24931 (`outbox.kind`) et #25049 (`messages.state`) l'ont fermé
+      # chacun sur UNE colonne nommée à la main — une liste de deux, pas une
+      # propriété. Ce cliquet DÉRIVE l'ensemble (records `FetchableRecord` ×
+      # enums à `rawValue` scalaire) et exige de chaque colonne non optionnelle
+      # un remède : repli de lecture sur les DEUX chemins de décodage, ou purge
+      # déclarée avec son site. Il a trouvé la troisième, `outbox.status`.
+      - name: Repli ou purge de toute colonne d'enum d'un record GRDB
+        run: node scripts/check-grdb-enum-column-fallback.mjs --self-test && node scripts/check-grdb-enum-column-fallback.mjs
 
       # #23147 — le cache pré-rempli des stickers que MeeshyUI embarque (Mee, Meo, Mee & Meo) est GÉNÉRÉ depuis
       # le registre des packs et le magasin de la passerelle, chaque fichier vérifié à son empreinte. Un pack

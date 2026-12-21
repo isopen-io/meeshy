@@ -18,6 +18,7 @@ import me.meeshy.sdk.model.scene.export.StoryExportMode
 import me.meeshy.ui.component.video.MeeshyVideoViewer
 import me.meeshy.ui.component.viewer.ImageViewerExit
 import me.meeshy.ui.component.viewer.MeeshyImageViewer
+import me.meeshy.ui.component.viewer.isAlreadyInPhone
 
 /** Lance l'export d'une scène par le moteur des stories (#13896) : la scène, et la sortie voulue. */
 typealias SceneItemExport = (item: StoryItem, mode: StoryExportMode) -> Unit
@@ -84,7 +85,7 @@ object CommentMediaViewing {
  * lancer un export la referme, sa progression et sa remise se suivant sur l'écran des commentaires.
  */
 @Composable
-internal fun CommentMediaFullscreen(content: @Composable () -> Unit) {
+fun CommentMediaFullscreen(content: @Composable () -> Unit) {
     var opening by remember { mutableStateOf<CommentMediaOpening?>(null) }
     val export = LocalSceneItemExportHost.current?.invoke(COMMENT_MEDIA_EXPORT_KEY)
     val opener = remember { { media: List<CommentMediaPreview>, index: Int -> opening = CommentMediaViewing.open(media, index) } }
@@ -127,7 +128,7 @@ private fun CommentImagesViewer(opening: CommentMediaOpening.Images, onDismiss: 
         onDismiss = onDismiss,
         thumbnailUrls = opening.pieces.map { it.thumbnailUrl },
         onImageSaved = { result ->
-            Toast.makeText(context, if (result.isSuccess) savedMessage else saveFailedMessage, Toast.LENGTH_SHORT).show()
+            if (!result.isAlreadyInPhone) Toast.makeText(context, if (result.isSuccess) savedMessage else saveFailedMessage, Toast.LENGTH_SHORT).show()
         },
     )
 }

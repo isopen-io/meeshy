@@ -421,8 +421,8 @@ struct iPadRootView: View {
                 forcedReadingMode: router.pendingForcedReadingMode,
                 landsOnMessage: router.landsOnMessage(in: conversation.id)
             )
-            .reportsConversationViewing(conversation.id)
-            .id(conversation.id)
+            .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
+            .id(conversation.id).avatarPersonIn(conversation: conversation)
             .navigationBarHidden(true)
             .onAppear {
                 if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine

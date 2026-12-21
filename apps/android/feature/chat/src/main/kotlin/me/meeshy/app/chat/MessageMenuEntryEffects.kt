@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.feedback.LocalFeedbackToastCenter
 import me.meeshy.ui.component.viewer.GalleryImageSaver
+import me.meeshy.ui.component.viewer.isAlreadyInPhone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 
 /** The gallery source of the bubble's ONLY photo or video: its address and the type the gallery files it under. */
@@ -67,7 +68,10 @@ internal fun rememberSaveToGallery(): (GallerySource?) -> Unit {
             if (source == null || !GalleryImageSaver.isSupported) {
                 announce(false)
             } else {
-                scope.launch { announce(GalleryImageSaver.save(context, source.url, source.mimeHint).isSuccess) }
+                scope.launch {
+                    val result = GalleryImageSaver.save(context, source.url, source.mimeHint)
+                    if (!result.isAlreadyInPhone) announce(result.isSuccess)
+                }
             }
         }
     }

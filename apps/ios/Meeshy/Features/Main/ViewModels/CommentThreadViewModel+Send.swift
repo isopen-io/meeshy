@@ -108,12 +108,14 @@ extension FeedComment {
         location: SharedPlace? = nil, quoted: CommentQuotedMedia? = nil, fallbackName: String = "",
         sticker: MessageSticker? = nil
     ) -> FeedComment {
-        FeedComment(
+        var comment = FeedComment(
             id: id, author: author?.displayName ?? author?.username ?? fallbackName,
             authorId: author?.id ?? "", authorUsername: author?.username, authorAvatarURL: author?.avatar,
             content: content, timestamp: Date(), likes: 0, replies: 0, parentId: parentId,
             effectFlags: effectFlags ?? 0, originalLanguage: originalLanguage, media: media,
             location: location, quotedMedia: quoted, sticker: sticker)
+        comment.authorRing = author?.profileDecor?.avatarRing
+        return comment
     }
 
     /// The row the gateway served for a comment just published. The citation
@@ -128,6 +130,7 @@ extension FeedComment {
             effectFlags: api.effectFlags ?? effectFlags ?? 0, originalLanguage: api.originalLanguage,
             media: (api.media ?? []).map { $0.toFeedMedia() }, quotedMedia: api.quotedCitation ?? quoted,
             sticker: api.postedSticker ?? sticker)
+        self.authorRing = api.author.avatarRing
     }
 }
 

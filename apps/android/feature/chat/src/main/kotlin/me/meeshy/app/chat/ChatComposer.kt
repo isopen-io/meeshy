@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +34,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
+import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
@@ -187,14 +190,15 @@ internal fun ChatComposer(
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
     val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
-    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) ou qui n'offre pas le vocal (texte seul d'un
-    // tête-à-tête chiffré ouvert) n'enverra pas la prise : la messagerie n'en démarre aucune.
-    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly &&
-        affordances.canSendAudios && configuration.offers(ComposerCapability.VOICE)
+    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) montre l'avis à la place de la rangée.
+    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly
+    // Fermé, ou ouvert sans le vocal (texte seul d'un tête-à-tête chiffré) : la prise ne partirait pas, la messagerie
+    // n'en démarre aucune. Ne pas offrir le vocal ne ferme pas la barre.
+    val voiceStartable = composerOpen && affordances.canSendAudios && configuration.offers(ComposerCapability.VOICE)
     LaunchedEffect(voiceAutoStart) {
         if (!voiceAutoStart) return@LaunchedEffect
         reportVoiceAutoStarted()
-        if (!voice.isRecording && composerOpen) voice.request()
+        if (!voice.isRecording && voiceStartable) voice.request()
     }
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
@@ -227,7 +231,7 @@ internal fun ChatComposer(
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
     val stickerSheet = LocalComposerStickerSheet.current
-    // La feuille de stickers a UNE porte, à tout palier : sa tuile dans le panneau de (+) (iOS : l'onglet Stickers du tiroir).
+    // La feuille de stickers a UNE porte, à tout palier : l'onglet Stickers du panneau de (+) (iOS : l'onglet Stickers du tiroir).
     val offersStickers = stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
     val canCapture = affordances.canSendImages || affordances.canSendVideos
     // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
@@ -235,8 +239,8 @@ internal fun ChatComposer(
     val joinsPieces = !isEditing
     val offersCamera = joinsPieces && canCapture && configuration.offers(ComposerCapability.CAMERA)
     val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
-    // La caméra garde un chemin VISIBLE (G5, loi 1) : sa tuile dans le panneau, quand l'icône photo du champ a cédé sa
-    // place au texte d'une ligne étroite ou à la langue du champ en focus.
+    // La caméra garde un chemin VISIBLE (G5, loi 1) : la puce « Caméra » de la Galerie du panneau, quand l'icône photo du
+    // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
     val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, offersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
@@ -249,13 +253,15 @@ internal fun ChatComposer(
             showCamera = offersCamera,
         )
     }
-    val drawerTabs = remember(ladderTiles, affordances, configuration) {
-        ComposerDrawerTabs.tabs(
-            recentMedia = (affordances.canSendImages || affordances.canSendVideos) && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
+    // Chaque tuile de l'échelle est la porte d'un onglet du panneau d'ajout (#24434) : l'offre s'en DÉRIVE.
+    val attachmentOffer = remember(ladderTiles, canCapture, affordances, configuration) {
+        ComposerAttachmentOffer.of(
+            tiles = ladderTiles,
+            recentMediaStrip = canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
             emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
-            plusTiles = ladderTiles,
         )
     }
+    val drawerTabs = remember(attachmentOffer) { ComposerDrawerTabs.tabs(attachmentOffer) }
     val pickContactCard = rememberContactCardPicker(onCard = onPickFile)
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
@@ -679,20 +685,17 @@ internal fun ChatComposer(
                                     isRecording = voice.isRecording,
                                     hasSticker = hasSticker,
                                     isEditing = isEditing,
-                                    canSend = if (voice.isRecording) {
-                                        ComposerVoiceBandLaw.sendsWhileRecording(fieldValue.text.isNotBlank(), pendingAttachmentCount)
-                                    } else {
-                                        hasContent
-                                    },
+                                    canSend = ComposerVoiceBandLaw.sendsWhileRecording(voice.isRecording) || hasContent,
                                 ),
                                 softwareKeyboardShown = imeVisible,
                                 hasSticker = hasSticker,
                                 emojiKeyboard = emojiPickerOpen,
+                                recording = voice.isRecording,
                             ),
                             showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
                             attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
-                            sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
+                            sendEnabled = (voice.isRecording || canSend) && !overLimit && (isEditing || slowMode.canSend),
                             accentColor = accentColor,
                             secondaryColor = secondaryColor,
                             iconTint = iconTint,
@@ -742,7 +745,6 @@ internal fun ChatComposer(
                                 },
                                 reduce = reduce,
                                 onReturn = { sendFromLine() },
-                                onCancelRecording = voice.cancel,
                             ),
                             focusRequester = focusRequester,
                             placeholder = placeholder,
@@ -769,7 +771,7 @@ internal fun ChatComposer(
                         )
                     }
                 }
-                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
+                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly) {
                     val recentStrip: @Composable () -> Unit = {
                         ComposerRecentMedia(
                             canCapture = canCapture,
@@ -791,12 +793,15 @@ internal fun ChatComposer(
                             },
                         )
                     }
-                    ComposerPanelSlot(minHeight = dock.attachmentPanelHeight()) {
-                    // Le tiroir reste ouvert pendant qu'on choisit (#22110) : chaque tuile rend sa pièce au tiroir ouvert,
+                    val panelHeight = dock.attachmentPanelHeight()
+                    ComposerPanelSlot(minHeight = panelHeight) {
+                    // Le panneau reste ouvert pendant qu'on choisit (#22110) : chaque porte rend sa pièce au panneau ouvert,
                     // la poignée aussi ; seuls la poignée tirée vers le bas et le clavier le referment.
                     ComposerAttachmentTray(
                         tabs = drawerTabs,
-                        tiles = ladderTiles,
+                        offer = attachmentOffer,
+                        modifier = Modifier.fillMaxWidth().height(panelHeight),
+                        tint = accentColor,
                         recentMedia = recentStrip,
                         emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         handle = {
@@ -805,7 +810,7 @@ internal fun ChatComposer(
                                 onClose = { dock.closePanels() },
                             )
                         },
-                        onTileClick = { kind ->
+                        onDoor = { kind ->
                             interact()
                             when (kind) {
                                 AttachmentTileKind.Photo -> openPhotos()

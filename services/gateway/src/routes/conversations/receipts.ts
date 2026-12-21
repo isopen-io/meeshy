@@ -204,6 +204,7 @@ export async function resolveReceiptReaderFor(
     ok: true,
     conversationId,
     membership,
+    accountUserId: authContext?.isAnonymous === true || authContext?.type === 'anonymous' ? null : authContext.userId,
     historyFloor: () => {
       pending ??= loadReaderHistoryFloor(ctx.prisma, {
         conversationId,
@@ -556,8 +557,8 @@ export async function readReceipts(
 
   const statusMap = await ctx.readStatusService.getConversationReadStatuses(
     reader.conversationId,
-    [...messageIds],
-    floor
+    [...messageIds], floor,
+    { viewerUserId: reader.accountUserId }
   );
 
   const summary: Record<string, ReceiptSummaryRow> = {};
@@ -643,7 +644,7 @@ async function readPeople(
       offset,
       limit,
       filter: params.filter ?? 'all',
-      historyFloor: floor,
+      historyFloor: floor, viewerUserId: reader.accountUserId,
     });
   } catch {
     // `getMessageStatusDetails` LÈVE « Message not found » aussi bien pour une
@@ -652,10 +653,9 @@ async function readPeople(
     return failure(404, 'Message non trouvé');
   }
 
-  // La garde NOMMÉE par le critère 3. `getMessageStatusDetails` écarte déjà les
-  // opt-out en interne ; la repasser ICI la rend observable AU NIVEAU DE LA
-  // PORTE — là où le critère la place, et où une future variante de lecture ne
-  // pourra pas l'oublier.
+  // La garde NOMMÉE par le critère 3, réciproque depuis #25120 : déjà appliquée
+  // par `getMessageStatusDetails`, la repasser ICI la rend observable AU NIVEAU
+  // DE LA PORTE, où une future variante de lecture ne pourra pas l'oublier.
   const rows = page.statuses;
   const identities = rows.length
     ? await ctx.prisma.participant.findMany({
@@ -667,7 +667,7 @@ async function readPeople(
       })
     : [];
   const visible = new Set(
-    (await ctx.readStatusService.filterReadReceiptVisible(identities)).map((row) => row.id)
+    (await ctx.readStatusService.filterReadReceiptVisible(identities, { viewerUserId: reader.accountUserId })).map((row) => row.id)
   );
 
   const people: ReceiptPersonRow[] = rows
@@ -940,7 +940,7 @@ export function receiptHandlers(ctx: ReceiptContext): ReceiptHandlers {
         const floor = await reader.historyFloor();
         if (floor && message.createdAt < floor) return sendNotFound(reply, 'Message non trouvé');
 
-        sendSuccess(reply, await ctx.readStatusService.getMessageReadStatus(messageId, message.conversationId));
+        sendSuccess(reply, await ctx.readStatusService.getMessageReadStatus(messageId, message.conversationId, { viewerUserId: reader.accountUserId }));
       }),
 
     /**
