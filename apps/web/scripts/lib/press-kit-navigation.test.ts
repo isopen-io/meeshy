@@ -27,7 +27,6 @@ const ZONE = [
   'country-sheet',
   'decor-preview',
   'derived-identity',
-  'effects-panel',
   'email-taken-actions',
   'emoji-picker-sheet',
   'emoji-tone-menu',

@@ -77,6 +77,11 @@ public data class RelationPersonSettings(
     val talkieBlocked: Boolean = false,
     val togetherBlocked: Boolean = false,
     val listeningCategoryShared: Boolean = false,
+    /**
+     * « Notifications de ses nouveautés » (#19434, #23464) : `true` prévenu même hors du cran de son cercle, `false` jamais.
+     * ABSENT tant que la passerelle ne le sert pas (lien non servi, serveur plus ancien) : la fiche n'offre alors rien.
+     */
+    val newsNotify: Boolean? = null,
 ) {
     public fun isBlocked(setting: RelationReceptionSetting): Boolean = when (setting) {
         RelationReceptionSetting.BRING -> bringBlocked
@@ -86,6 +91,11 @@ public data class RelationPersonSettings(
 
     public fun isGranted(grant: RelationShareGrant): Boolean = when (grant) {
         RelationShareGrant.LISTENING_CATEGORY -> listeningCategoryShared
+    }
+
+    /** `null` quand la passerelle ne sert pas cet abonnement : rien n'est promis qu'elle ne tient. */
+    public fun isSubscribed(subscription: RelationSubscription): Boolean? = when (subscription) {
+        RelationSubscription.NEWS -> newsNotify
     }
 }
 
@@ -104,11 +114,20 @@ public enum class RelationReceptionSetting { BRING, TALKIE, TOGETHER }
 public enum class RelationShareGrant { LISTENING_CATEGORY }
 
 /**
+ * Un ABONNEMENT à ce que publie une personne (iso `RelationSubscription`, SDK iOS) : une exception par personne au cran
+ * par cercle (#14062), offerte seulement quand la passerelle la sert. L'auteur n'en est jamais prévenu.
+ */
+public enum class RelationSubscription { NEWS }
+
+/**
  * UN interrupteur de la fiche d'un lien, écrit seul (iso `CirclePersonSwitch`, iOS) : allumé, une [Reception] est un
  * BLOCAGE, un [Share] est un ACCORD.
  */
 public sealed interface RelationPersonSwitch {
     public fun isOn(settings: RelationPersonSettings): Boolean
+
+    /** Un blocage et un accord ont toujours un défaut servi ; un abonnement n'existe que s'il est servi. */
+    public fun isServed(settings: RelationPersonSettings): Boolean = true
 
     public data class Reception(val setting: RelationReceptionSetting) : RelationPersonSwitch {
         override fun isOn(settings: RelationPersonSettings): Boolean = settings.isBlocked(setting)
@@ -116,6 +135,11 @@ public sealed interface RelationPersonSwitch {
 
     public data class Share(val grant: RelationShareGrant) : RelationPersonSwitch {
         override fun isOn(settings: RelationPersonSettings): Boolean = settings.isGranted(grant)
+    }
+
+    public data class Subscription(val subscription: RelationSubscription) : RelationPersonSwitch {
+        override fun isOn(settings: RelationPersonSettings): Boolean = settings.isSubscribed(subscription) == true
+        override fun isServed(settings: RelationPersonSettings): Boolean = settings.isSubscribed(subscription) != null
     }
 }
 
@@ -134,3 +158,7 @@ public data class TogetherBlockBody(val togetherBlocked: Boolean)
 /** Le corps de `PUT /relations/:userId/settings` pour « Ce que j'écoute » (#16836) : écriture partielle et stricte, un seul champ. */
 @Serializable
 public data class ListeningCategoryShareBody(val listeningCategoryShared: Boolean)
+
+/** Le corps de `PUT /relations/:userId/settings` pour ses nouveautés (#23464) : écriture partielle et stricte, un seul champ. */
+@Serializable
+public data class NewsNotifyBody(val newsNotify: Boolean)

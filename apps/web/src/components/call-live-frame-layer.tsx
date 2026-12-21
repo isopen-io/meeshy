@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { frameDisplayName } from '@meeshy/shared/types/frame-name';
@@ -122,10 +123,10 @@ function statusCard({ language, state, nameOf, onAccept, onDecline }: Pick<Statu
           <span>{proposalText(language, state.proposal.from, proposed)}</span>
         </p>
         <div className="flex gap-2">
-          <button type="button" onClick={onDecline} className="glass-call-disc min-h-11 flex-1 rounded-full font-semibold transition-transform active:scale-95 motion-reduce:transition-none" data-call-live-frame-decline="">
+          <button type="button" onClick={onDecline} className="glass-call-disc min-h-11 flex-1 rounded-full font-semibold call-button-press" data-call-live-frame-decline="">
             {t(language, 'callControls.liveFrame.decline')}
           </button>
-          <button type="button" onClick={onAccept} className="min-h-11 flex-1 rounded-full font-semibold transition-transform active:scale-95 motion-reduce:transition-none" style={{ background: BRAND, color: 'var(--ios-on-brand)' }} data-call-live-frame-accept="">
+          <button type="button" onClick={onAccept} className="min-h-11 flex-1 rounded-full font-semibold call-button-press" style={{ background: BRAND, color: 'var(--ios-on-brand)' }} data-call-live-frame-accept="">
             {t(language, 'callControls.liveFrame.accept')}
           </button>
         </div>

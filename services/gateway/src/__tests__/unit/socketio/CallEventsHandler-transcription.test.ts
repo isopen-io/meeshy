@@ -42,22 +42,14 @@ jest.mock('../../../middleware/validation', () => ({
 
 const mockCheckLimit = jest.fn<() => Promise<boolean>>().mockResolvedValue(true);
 const mockCheckSocketRateLimit = jest.fn<() => Promise<boolean>>().mockResolvedValue(true);
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({
-    checkLimit: mockCheckLimit,
-    destroy: jest.fn(),
-  })),
-  getSocketRateLimiter: jest.fn().mockReturnValue({
-    checkLimit: mockCheckLimit,
-    destroy: jest.fn(),
-  }),
-  checkSocketRateLimit: mockCheckSocketRateLimit,
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    CALL_TRANSCRIPTION_SEGMENT: { maxRequests: 60, windowMs: 10000, keyPrefix: 'socket:call:transcription' },
-    CALL_TRANSCRIPTION_ACTIVE: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:call:transcription-active' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: mockCheckLimit },
+    module: { checkSocketRateLimit: mockCheckSocketRateLimit },
+  });
+});
 
 jest.mock('../../../utils/logger', () => ({
   logger: {

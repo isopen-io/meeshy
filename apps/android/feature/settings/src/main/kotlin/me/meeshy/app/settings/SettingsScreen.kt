@@ -37,6 +37,7 @@ import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import me.meeshy.sdk.model.settings.SettingsHubCatalog
 import me.meeshy.sdk.model.settings.SettingsHubSection
 import me.meeshy.sdk.model.settings.SettingsHubSectionId
+import me.meeshy.sdk.model.settings.SettingsHubStratum
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -51,20 +52,15 @@ import kotlinx.coroutines.flow.first
 private val BottomMargin = 40.dp
 
 /**
- * Réglages (iOS `SettingsView`) : en-tête repliable, carte profil, puis les sections du
- * [SettingsHubCatalog] dans l'ordre d'iOS. Chaque section vit dans son fichier ; l'écran ne fait
- * que dispatcher le catalogue.
+ * Réglages (iOS `SettingsView`, #18589) : en-tête repliable, carte profil, puis les trois strates du
+ * [SettingsHubCatalog] — la vie de Meeshy, le pli « Annexes » replié à chaque montage, le pied (session, puis
+ * suppression du compte seule). Chaque bloc vit dans son fichier ; l'écran ne fait que dispatcher le catalogue.
  */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenProfile: (String) -> Unit,
-    onOpenStarred: () -> Unit = {},
-    onOpenSaved: () -> Unit = {},
-    onOpenShareLinks: () -> Unit = {},
-    onOpenProgression: () -> Unit = {},
-    onOpenStats: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
     onOpenAutoDownload: () -> Unit = {},
@@ -87,18 +83,22 @@ fun SettingsScreen(
     signOutViewModel: SignOutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val appVersion = rememberAppVersionName()
     val haptics = rememberMeeshyHaptics()
     val scrollState = rememberScrollState()
-    val sections = remember { SettingsHubCatalog.sections() }
+    val life = remember { SettingsHubCatalog.sections(SettingsHubStratum.LIFE) }
+    val annex = remember { SettingsHubCatalog.sections(SettingsHubStratum.ANNEX) }
+    val footer = remember { SettingsHubCatalog.sections(SettingsHubStratum.FOOTER) }
     val logoutPhase by signOutViewModel.phase.collectAsStateWithLifecycle()
     // Une invite ne met en évidence qu'UNE fois : revenir d'un sous-écran ne refait ni le défilement ni le halo.
     var focusSpent by rememberSaveable(focus) { mutableStateOf(false) }
     val activeFocus = focus.takeUnless { focusSpent }
+    // Replié à chaque montage : une annexe s'ouvre quand on la cherche, ou quand une invite la désigne.
+    var annexUnfolded by rememberSaveable { mutableStateOf(SettingsHubCatalog.annexUnfolded(false, activeFocus)) }
     val focusedTop = remember(activeFocus) { mutableStateOf<Float?>(null) }
     val focusLanding = with(LocalDensity.current) { (CollapsibleHeaderMetrics.EXPANDED_HEIGHT.dp + MeeshySpacing.xl).toPx() }
     LaunchedEffect(activeFocus) {
         if (activeFocus == null) return@LaunchedEffect
+        annexUnfolded = SettingsHubCatalog.annexUnfolded(annexUnfolded, activeFocus)
         val top = snapshotFlow { focusedTop.value }.filterNotNull().first()
         scrollState.animateScrollTo((scrollState.value + top - focusLanding).roundToInt().coerceAtLeast(0))
     }
@@ -118,7 +118,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xl),
             ) {
                 SettingsProfileCard(state = state, onOpenProfile = onOpenProfile)
-                sections.forEach { section ->
+                val block: @Composable (SettingsHubSection) -> Unit = { section ->
                     SettingsFocusFrame(
                         highlighted = section.id == activeFocus,
                         tint = MeeshyPalette.Indigo500,
@@ -127,41 +127,49 @@ fun SettingsScreen(
                             if (focusedTop.value == null) focusedTop.value = it.positionInRoot().y
                         },
                     ) {
-                    SettingsHubSectionHost(
-                        section = section,
-                        state = state,
-                        viewModel = viewModel,
-                        appVersion = appVersion,
-                        onOpenStarred = onOpenStarred,
-                        onOpenSaved = onOpenSaved,
-                        onOpenShareLinks = onOpenShareLinks,
-                        onOpenProgression = onOpenProgression,
-                        onOpenStats = onOpenStats,
-                        onOpenSecurity = onOpenSecurity,
-                        onOpenNotificationSettings = onOpenNotificationSettings,
-                        onOpenAutoDownload = onOpenAutoDownload,
-                        onOpenMediaCache = onOpenMediaCache,
-                        onOpenPacks = onOpenPacks,
-                        onOpenPrivacy = onOpenPrivacy,
-                        onOpenBlockedUsers = onOpenBlockedUsers,
-                        onOpenDataExport = onOpenDataExport,
-                        onOpenDiagnostics = onOpenDiagnostics,
-                        onOpenAbout = onOpenAbout,
-                        onOpenSupport = onOpenSupport,
-                        onOpenLicenses = onOpenLicenses,
-                        onOpenTerms = onOpenTerms,
-                        onOpenPrivacyPolicy = onOpenPrivacyPolicy,
-                        onOpenDeleteAccount = onOpenDeleteAccount,
-                        onOpenVoiceProfile = onOpenVoiceProfile,
-                        signOutEnabled = !logoutPhase.blocksInteraction,
-                        onAccountLeft = onSignedOut,
-                        onSignOut = {
-                            haptics.heavy()
-                            signOutViewModel.onEvent(SignOutEvent.Requested)
-                        },
-                    )
+                        SettingsHubSectionHost(
+                            section = section,
+                            state = state,
+                            viewModel = viewModel,
+                            onOpenSecurity = onOpenSecurity,
+                            onOpenNotificationSettings = onOpenNotificationSettings,
+                            onOpenAutoDownload = onOpenAutoDownload,
+                            onOpenMediaCache = onOpenMediaCache,
+                            onOpenPacks = onOpenPacks,
+                            onOpenPrivacy = onOpenPrivacy,
+                            onOpenBlockedUsers = onOpenBlockedUsers,
+                            onOpenDataExport = onOpenDataExport,
+                            onOpenDiagnostics = onOpenDiagnostics,
+                            onOpenAbout = onOpenAbout,
+                            onOpenSupport = onOpenSupport,
+                            onOpenLicenses = onOpenLicenses,
+                            onOpenTerms = onOpenTerms,
+                            onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+                            onOpenDeleteAccount = {
+                                haptics.heavy()
+                                onOpenDeleteAccount()
+                            },
+                            onOpenVoiceProfile = onOpenVoiceProfile,
+                            signOutEnabled = !logoutPhase.blocksInteraction,
+                            onAccountLeft = onSignedOut,
+                            onSignOut = {
+                                haptics.heavy()
+                                signOutViewModel.onEvent(SignOutEvent.Requested)
+                            },
+                        )
                     }
                 }
+                life.forEach { block(it) }
+                if (annex.isNotEmpty()) {
+                    SettingsAnnexFold(
+                        unfolded = annexUnfolded,
+                        summary = annex.map { stringResource(sectionTitle(it.id)) }.joinToString(" · "),
+                        onToggle = { annexUnfolded = !annexUnfolded },
+                    ) {
+                        annex.forEach { block(it) }
+                    }
+                }
+                footer.forEach { block(it) }
                 Spacer(Modifier.height(BottomMargin))
                 Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
             }
@@ -196,17 +204,27 @@ private fun SettingsCollapsingHeader(scrollState: ScrollState, onBack: () -> Uni
     )
 }
 
+/** Le titre d'un bloc d'annexe, tel que le pli replié le résume (iOS `SettingsLayout.annexSummary`). */
+private fun sectionTitle(id: SettingsHubSectionId): Int = when (id) {
+    SettingsHubSectionId.INTERFACE_FEATURES -> R.string.settings_section_interface_features
+    SettingsHubSectionId.DATA -> R.string.settings_section_data_storage
+    SettingsHubSectionId.HELP -> R.string.settings_section_help
+    SettingsHubSectionId.ABOUT -> R.string.settings_section_about
+    SettingsHubSectionId.ACCOUNT -> R.string.settings_section_account
+    SettingsHubSectionId.NOTIFICATIONS -> R.string.settings_section_notifications
+    SettingsHubSectionId.APPEARANCE -> R.string.settings_section_appearance
+    SettingsHubSectionId.VOICE -> R.string.settings_section_voice
+    SettingsHubSectionId.TRANSCRIPTION -> R.string.settings_section_transcription
+    SettingsHubSectionId.MEDIA -> R.string.settings_section_media
+    SettingsHubSectionId.SIGN_OUT -> R.string.settings_log_out
+    SettingsHubSectionId.DELETE_ACCOUNT -> R.string.settings_delete_account
+}
+
 @Composable
 private fun SettingsHubSectionHost(
     section: SettingsHubSection,
     state: SettingsUiState,
     viewModel: SettingsViewModel,
-    appVersion: String,
-    onOpenStarred: () -> Unit,
-    onOpenSaved: () -> Unit,
-    onOpenShareLinks: () -> Unit,
-    onOpenProgression: () -> Unit,
-    onOpenStats: () -> Unit,
     onOpenSecurity: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenAutoDownload: () -> Unit,
@@ -229,26 +247,22 @@ private fun SettingsHubSectionHost(
 ) {
     val rows = section.rows
     when (section.id) {
-        SettingsHubSectionId.ACCOUNT -> SettingsAccountSection(
-            rows, onOpenPrivacy, onOpenSecurity, onOpenBlockedUsers, onOpenDeleteAccount,
-        )
-        SettingsHubSectionId.APPEARANCE -> SettingsAppearanceSection(rows, state, viewModel)
+        SettingsHubSectionId.ACCOUNT -> SettingsAccountSection(rows, onOpenPrivacy, onOpenSecurity, onOpenBlockedUsers)
+        SettingsHubSectionId.NOTIFICATIONS -> SettingsNotificationsSection(rows, onOpenNotificationSettings)
+        SettingsHubSectionId.APPEARANCE -> SettingsAppearanceSection(rows, state, viewModel, onOpenShop = onOpenPacks)
         SettingsHubSectionId.VOICE -> SettingsVoiceSection(rows, onOpenVoiceProfile)
         SettingsHubSectionId.TRANSCRIPTION -> TranscriptionSection()
-        SettingsHubSectionId.NOTIFICATIONS -> SettingsNotificationsQuickSection(rows, onOpenNotificationSettings)
-        SettingsHubSectionId.DATA -> SettingsDataSection(
-            rows, onOpenMediaCache, onOpenAutoDownload, onOpenPacks, onOpenDataExport,
-        )
-        SettingsHubSectionId.TOOLS -> SettingsToolsSection(
-            rows, onOpenStarred, onOpenSaved, onOpenProgression, onOpenStats, onOpenShareLinks,
-        )
+        SettingsHubSectionId.MEDIA -> SettingsMediaSection(rows, onOpenAutoDownload)
+        SettingsHubSectionId.INTERFACE_FEATURES -> SettingsInterfaceFeaturesSection(rows)
+        SettingsHubSectionId.DATA -> SettingsDataStorageSection(rows, onOpenMediaCache, onOpenDataExport)
         SettingsHubSectionId.HELP -> SettingsHelpSection(rows, onOpenSupport)
         SettingsHubSectionId.ABOUT -> SettingsAboutSection(
-            rows, appVersion, onOpenAbout, onOpenTerms, onOpenPrivacyPolicy, onOpenLicenses, onOpenDiagnostics,
+            rows, onOpenAbout, onOpenTerms, onOpenPrivacyPolicy, onOpenLicenses, onOpenDiagnostics,
         )
         SettingsHubSectionId.SIGN_OUT -> Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
             SettingsSwitchAccountButton(enabled = signOutEnabled, onAccountLeft = onAccountLeft)
             SettingsSignOutButton(enabled = signOutEnabled, onClick = onSignOut)
         }
+        SettingsHubSectionId.DELETE_ACCOUNT -> SettingsDeleteAccountButton(enabled = signOutEnabled, onClick = onOpenDeleteAccount)
     }
 }

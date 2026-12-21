@@ -2,4 +2,8 @@
 <!-- Épure #18083 : libellés raccourcis ou nés de l'épure, écrits à la main (hors du générateur iOS), traduits, jamais recopiés du français. -->
 <resources>
     <string name="circles_intro">El círculo de cada persona define lo que compartes con ella.</string>
+    <string name="map_self_status_nobody_spoken">Nadie puede verte</string>
+    <string name="contacts_list_seen_minutes">hace %1$d min</string>
+    <string name="contacts_list_seen_hours">hace %1$d h</string>
+    <string name="contacts_list_seen_days">hace %1$d d</string>
 </resources>

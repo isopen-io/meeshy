@@ -11,7 +11,7 @@ import { kitMount } from '@/test-support/kit-mount';
 
 import { CircleLadderCard, ProfileNextCircles } from './profile-relation-face';
 
-const { mount } = kitMount();
+const { mount, act } = kitMount();
 
 beforeAll(async () => {
   await loadInterfaceCatalog('fr');
@@ -52,6 +52,33 @@ describe('« Pour aller plus loin » : les cercles à gagner, jamais un outil fe
   test('depuis Public, devenir Amis passe par une demande à la personne nommée', () => {
     const root = mount(<ProfileNextCircles language="fr" steps={nextCirclesOf(viewOf('PUBLIC')) ?? []} name="Léo" />);
     expect(text(root.querySelector('[data-next-circle="FRIEND"]'))).toContain('Envoie une demande d’ami à Léo');
+  });
+});
+
+describe('« Pour aller plus loin » dit le prochain pas, et range le suivant derrière un (i) (#24048)', () => {
+  const steps = () => nextCirclesOf(viewOf('FRIEND')) ?? [];
+
+  test('le cercle à portée garde sa phrase au repos ; celui d’après la garde lue, repliée, derrière sa question', () => {
+    const root = mount(<ProfileNextCircles language="fr" steps={steps()} name="Léo" />);
+    const close = root.querySelector('[data-next-circle="CLOSE"]');
+    const blood = root.querySelector('[data-next-circle="BLOOD"]');
+    expect(close?.querySelector('button')).toBeNull();
+    expect(close?.querySelector('.sr-only')).toBeNull();
+    expect(text(close)).toContain('Échangez chaque semaine, des semaines d’affilée');
+    const hint = blood?.querySelector('button');
+    expect(hint?.getAttribute('aria-label')).toBe('Lien de Sang : comment ?');
+    expect(hint?.getAttribute('aria-expanded')).toBe('false');
+    expect(hint?.style.minHeight).toBe('44px');
+    expect(blood?.querySelector('.sr-only')?.textContent).toBe('Échangez chaque semaine des mois durant : l’un propose le Sang, l’autre accepte.');
+    expect(text(blood)).toContain('Ouvre : la position en direct');
+  });
+
+  test('toucher le (i) déplie la phrase', () => {
+    const root = mount(<ProfileNextCircles language="fr" steps={steps()} name="Léo" />);
+    const blood = root.querySelector('[data-next-circle="BLOOD"]');
+    act(() => blood?.querySelector('button')?.click());
+    expect(blood?.querySelector('button')?.getAttribute('aria-expanded')).toBe('true');
+    expect(blood?.querySelector('.sr-only')).toBeNull();
   });
 });
 

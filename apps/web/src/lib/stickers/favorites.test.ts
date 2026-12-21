@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { SafeStorage } from '@/lib/storage';
 
-import { STICKER_FAVORITES_KEY, isFavorite, parseFavorites, readFavorites, toggleFavorite, writeFavorites } from './favorites';
+import { STICKER_FAVORITES_KEY, favoriteOfTemplate, isFavorite, parseFavorites, readFavorites, toggleFavorite, writeFavorites } from './favorites';
 import type { StickerFavorite } from './favorites';
 
 /**
@@ -55,5 +55,33 @@ describe('les favoris de stickers', () => {
     writeFavorites([mine, mee], storage);
     expect(storage.data.has(STICKER_FAVORITES_KEY)).toBe(true);
     expect(readFavorites(storage)).toEqual([mine, mee]);
+  });
+});
+
+/**
+ * TOUT STICKER S'ÉPINGLE (#22968) — un sticker du catalogue (`cat.<id>`) ou
+ * d'un pack (`pack.<slug>.<clé>`) est un GABARIT, la nature `template`
+ * d'iOS (`StickerUsageEntry.Kind.template`) ; un Mee reste un Mee, d'où
+ * qu'on l'épingle, pour que son étoile soit la même dans les deux onglets.
+ */
+describe('les favoris de tout sticker', () => {
+  test('un sticker du catalogue et un sticker de pack sont des gabarits ; un Mee du catalogue reste un Mee', () => {
+    expect(favoriteOfTemplate('cat.fait-main.jeune-jpp')).toEqual({ kind: 'template', value: 'cat.fait-main.jeune-jpp' });
+    expect(favoriteOfTemplate('pack.chats-de-paris.dodo')).toEqual({ kind: 'template', value: 'pack.chats-de-paris.dodo' });
+    expect(favoriteOfTemplate('mee.mee-coucou')).toEqual(mee);
+  });
+
+  test('les favoris déjà rangés sur l’appareil se relisent tels quels, à côté des gabarits', () => {
+    const before = JSON.stringify([mine, mee]);
+    const pinned = toggleFavorite(parseFavorites(before), favoriteOfTemplate('cat.fait-main.jeune-jpp'));
+    const storage = memory({ [STICKER_FAVORITES_KEY]: before });
+    writeFavorites(pinned, storage);
+    expect(readFavorites(storage)).toEqual([{ kind: 'template', value: 'cat.fait-main.jeune-jpp' }, mine, mee]);
+  });
+
+  test('un gabarit ne se confond avec aucune autre nature', () => {
+    const list = toggleFavorite([], favoriteOfTemplate('pack.chats-de-paris.dodo'));
+    expect(isFavorite(list, { kind: 'library', value: 'pack.chats-de-paris.dodo' })).toBe(false);
+    expect(isFavorite(list, favoriteOfTemplate('pack.chats-de-paris.dodo'))).toBe(true);
   });
 });

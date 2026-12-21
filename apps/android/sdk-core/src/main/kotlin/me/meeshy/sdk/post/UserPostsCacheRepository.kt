@@ -71,6 +71,12 @@ class UserPostsCacheRepository @Inject constructor(
     suspend fun persistCommunity(communityId: String, snapshot: UserPostsSnapshot, ticket: AccountTicket?) =
         persist(COMMUNITY + communityId, snapshot, ticket)
 
+    /**
+     * #22353 — une communauté quittée, supprimée ou refusée ne laisse aucune de ses publications lisibles hors
+     * ligne (iOS `CommunitySettingsViewModel.depart` invalide la même clé). Seule sa page part.
+     */
+    suspend fun forgetCommunity(communityId: String) = dao.deleteByKey(key(COMMUNITY + communityId))
+
     /** #19426 — the viewer's saved posts, kept like an author's page (iOS `bookmarks` key of the `feed` store). */
     suspend fun cachedBookmarks(): CacheResult<UserPostsSnapshot> = cached(BOOKMARKS)
 

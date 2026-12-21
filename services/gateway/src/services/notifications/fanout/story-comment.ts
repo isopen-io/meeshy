@@ -3,12 +3,13 @@
  * (#7093). Fan-out déclenché quand un commentaire de premier niveau arrive
  * sur une story / un post.
  */
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
 import { notificationLogger } from '../../../utils/logger-enhanced';
 import { filterPostConsumers } from '../../posts/postAudience';
 import { NOT_DELETED } from '../../posts/softDelete';
-import { textSynthesis } from '../content-synthesis';
+import { commentContentSynthesis } from '../content-synthesis';
 import { FANOUT_ROW_CAP } from './row-cap';
 import { getBlockedUserIdsAmong } from '../../../utils/blocking';
 import type { FanoutDependencies } from './dependencies';
@@ -216,6 +217,8 @@ export type StoryCommentFanoutParams = {
   storyAuthorId: string;
   commenterId: string;
   commentExcerpt?: string;
+  /** #23325 — le sticker du commentaire : la bannière dit « Sticker ». */
+  commentSticker?: MessageSticker | null;
   /**
    * Type du post commenté. Pilote le wording (« story » vs « publication »
    * vs « humeur ») et le bucket auteur : pour un post non-story, l'auteur
@@ -351,7 +354,7 @@ export async function createStoryCommentNotificationsBatch(
 
   // #14318 — le commentaire se dit par sa SYNTHÈSE, dans la langue de cadrage
   // de chaque destinataire.
-  const excerptFor = (lang: string): string => textSynthesis(lang, params.commentExcerpt);
+  const excerptFor = (lang: string): string => commentContentSynthesis(lang, params.commentExcerpt, params.commentSticker);
 
   // Wording typé : le destinataire doit savoir SUR QUOI porte le commentaire
   // (story / publication / humeur) et, pour les buckets fan-out, la

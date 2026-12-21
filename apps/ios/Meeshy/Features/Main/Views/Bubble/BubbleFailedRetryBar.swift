@@ -56,7 +56,6 @@ struct BubbleFailedRetryBar: View {
             TapGesture().onEnded {
                 guard !isRetrying else { return }
                 isRetrying = true
-                HapticFeedback.light()
                 // Blink ONLY once the user has committed to a resend.
                 blink = !reduceMotion
                 onRetry()

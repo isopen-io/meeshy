@@ -15,8 +15,18 @@ struct LocationPickerView: View {
     /// signature `(CLLocationCoordinate2D, String?) -> Void` aux quatre call
     /// sites, dont un littéral `{ coordinate, _ in }`.
     let onSelect: (SharedPlace) -> Void
+    /// Monté EN LIGNE dans le panneau d'ajout (#22694) : sans barre de
+    /// navigation, la fermeture rendue au panneau par `meeshySheetClose`.
+    var inline = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshySheetClose) private var hostClose
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+    /// Le partage EN DIRECT, servi par la conversation seule (#23886).
+    @Environment(\.liveLocationShareOffer) private var liveShareOffer
+    @FocusState private var searchFocused: Bool
+    /// En ligne, les lieux proches se listent sous la carte une fois la première position connue.
+    @State private var listedNearby = false
     /// L'auteur a choisi un résultat de recherche (`LocationPickerOffer`).
     @State private var searched = false
     // Plus de référence à `ThemeManager.shared` : tout ce que cette vue pose
@@ -29,11 +39,15 @@ struct LocationPickerView: View {
     @ObservedObject private var preferencesStore: LocationSharingPreferencesStore
     @State private var searchText = ""
     @State private var searchTask: Task<Void, Never>?
-    @State private var mapTarget: MapTarget?
+    @State private var focus: LocationMapFocus?
     @State private var didCenterOnUser = false
     @State private var isShowingSettings = false
     /// Vrai tant que la caméra bouge — pilote le soulèvement du pin.
     @State private var isMapMoving = false
+    /// Ce que la carte montre, pour la couche des personnes : seule elle l'observe, le sélecteur ne se redessine pas.
+    @State private var peopleViewport = UnifiedMapViewportHolder()
+    /// Mes amis sur la carte du choix, à la demande (#24950).
+    @State private var showsFriends = LocationPickerPeopleLaw.showsFriendsAtOpening
 
     /// Couleur d'ACCENT de la conversation, dérivée du primaire par la formule
     /// officielle du SDK. `DynamicColorGenerator.colorFor(context:)` calcule
@@ -64,8 +78,9 @@ struct LocationPickerView: View {
     private let onMapDark: OnMapColors
     private var onMap: OnMapColors { isDark ? onMapDark : onMapLight }
 
-    init(accentColor: String, onSelect: @escaping (SharedPlace) -> Void,
+    init(accentColor: String, inline: Bool = false, onSelect: @escaping (SharedPlace) -> Void,
          preferencesStore: LocationSharingPreferencesStore = .shared) {
+        self.inline = inline
         self.preferencesStore = preferencesStore
         let accent = DynamicColorGenerator.hueShiftedHex(accentColor, degrees: -30)
         self.accentColor = accentColor
@@ -87,44 +102,22 @@ struct LocationPickerView: View {
     private var precision: LocationPrecision { preferencesStore.preferences.precision }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                mapView
-
-                centerPin
-
-                VStack(spacing: 0) {
-                    searchBar
-                    if viewModel.isLocationRefused {
-                        locationDeniedBanner
-                    }
-                    // DANS le flux, sous la barre — pas en calque séparé avec un
-                    // décalage deviné. Une constante aurait dû anticiper la
-                    // hauteur de la barre, qui grandit avec le Dynamic Type :
-                    // aux tailles d'accessibilité elle serait repassée
-                    // par-dessus la colonne, c'est-à-dire le bug d'origine.
-                    floatingControls
-                    Spacer()
-                    bottomCard
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { close() }
-                        .foregroundStyle(Color(hex: accentColor))
-                }
-                ToolbarItem(placement: .principal) {
-                    Text(String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
+        chrome(layout)
             .sheet(isPresented: $isShowingSettings) {
                 LocationSharingSettingsSheet(accentColor: accentColor)
             }
-            .onAppear { viewModel.requestPermission() }
+            .onAppear { askPermissionIfShown() }
+            .adaptiveOnChange(of: isCurrentPage) { _, current in
+                if !current { searchFocused = false }
+                askPermissionIfShown()
+            }
+            .adaptiveOnChange(of: searchFocused) { _, focused in if inline { panelFieldFocus?(focused) } }
+            .onDisappear { if inline, searchFocused { panelFieldFocus?(false) } }
             .onReceive(viewModel.userLocationUpdates) { loc in
+                if inline, !listedNearby {
+                    listedNearby = true
+                    viewModel.listNearby(around: loc)
+                }
                 // The adaptive map opens on a fixed neutral region on EVERY OS
                 // version now — `.userLocation(fallback: .automatic)` resolved
                 // synchronously on the main thread inside `updateUIView` and
@@ -133,7 +126,104 @@ struct LocationPickerView: View {
                 // every version recenters explicitly on the first fix only.
                 guard !didCenterOnUser else { return }
                 didCenterOnUser = true
-                mapTarget = MapTarget(center: loc, latitudinalMeters: 1000, longitudinalMeters: 1000)
+                move(to: loc, meters: 1000)
+            }
+    }
+
+    private func askPermissionIfShown() {
+        guard LocationPickerOffer.asksPermission(inline: inline, isCurrentPage: isCurrentPage) else { return }
+        viewModel.requestPermission()
+    }
+
+    @ViewBuilder private var layout: some View {
+        if inline { compactPicker } else { picker }
+    }
+
+    /// **En ligne dans le panneau** (écran P5, #22112) : la recherche, la carte compacte et son pin, le lieu à
+    /// envoyer, puis les lieux proches SOUS la carte. Pendant une recherche, les résultats prennent la place de
+    /// la carte : le champ et la liste restent au-dessus du clavier, que le panneau laisse monter. Le champ FLOTTE
+    /// (#23181) : posé en marge haute du défilement, la carte et les lieux passent dessous, il ne défile pas.
+    private var compactPicker: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: MeeshySpacing.sm) {
+                if viewModel.isLocationRefused {
+                    locationDeniedBanner
+                }
+                if isTypingSearch {
+                    searchResultsList(viewModel.searchResults)
+                } else {
+                    ZStack {
+                        mapView
+                        centerPin
+                    }
+                    .frame(height: Self.compactMapHeight)
+                    .overlay(alignment: .topTrailing) { floatingControls }
+                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+                    .padding(.horizontal, MeeshySpacing.md)
+                    liveShareRow
+                    bottomCard
+                    if !viewModel.nearbyPlaces.isEmpty {
+                        searchResultsList(viewModel.nearbyPlaces)
+                    }
+                }
+            }
+            .padding(.top, MeeshySpacing.sm)
+            .padding(.bottom, MeeshySpacing.sm)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    static let compactMapHeight: CGFloat = 170
+
+    private var isTypingSearch: Bool {
+        (searchFocused || !searchText.isEmpty) && !viewModel.searchResults.isEmpty
+    }
+
+    /// La carte, sa recherche et sa carte du bas : identiques en feuille et en ligne.
+    private var picker: some View {
+        ZStack {
+            mapView
+
+            centerPin
+
+            VStack(spacing: 0) {
+                searchBar
+                if viewModel.isLocationRefused {
+                    locationDeniedBanner
+                }
+                // DANS le flux, sous la barre — pas en calque séparé avec un
+                // décalage deviné. Une constante aurait dû anticiper la
+                // hauteur de la barre, qui grandit avec le Dynamic Type :
+                // aux tailles d'accessibilité elle serait repassée
+                // par-dessus la colonne, c'est-à-dire le bug d'origine.
+                floatingControls
+                Spacer()
+                liveShareRow
+                bottomCard
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chrome<Content: View>(_ content: Content) -> some View {
+        if inline {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { close() }
+                                .foregroundStyle(Color(hex: accentColor))
+                        }
+                        ToolbarItem(placement: .principal) {
+                            Text(String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main))
+                                .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
             }
         }
     }
@@ -171,36 +261,43 @@ struct LocationPickerView: View {
 
     // MARK: - Map
 
+    /// LA FORME « CHOIX » DE LA CARTE COMMUNE (#24906) : la base `LocationMapCanvas` glisse SOUS un pin fixe, posé au
+    /// centre par le ZStack (ancré à une coordonnée, il voyageait avec la carte puis resautait au relâchement). Le
+    /// centre où la carte se pose est le lieu choisi ; la carte qui bouge soulève le pin. Le fond est celui du réglage
+    /// « Type de carte ». La carte ne s'ouvre jamais sur « ma position » résolue par MapKit (la ré-entrance qui gelait
+    /// le sélecteur) : elle vient sur moi au premier relevé, par un cadrage explicite.
     private var mapView: some View {
-        AdaptiveInteractiveMap(
-            target: mapTarget,
-            // Plus d'annotation : le pin est une SURCOUCHE d'écran, posée au
-            // centre par le ZStack. Ancré à une coordonnée, il voyageait avec
-            // la carte pendant le déplacement — il quittait le centre puis y
-            // resautait au relâchement, quand `selectedCoordinate` rattrapait.
-            // Un pin qui dérive ne peut pas se soulever de façon lisible : le
-            // motif des sélecteurs de carte est une carte qui glisse SOUS un
-            // pin fixe.
-            annotationCoordinate: nil,
-            style: preferencesStore.preferences.mapStyle,
-            // Les contrôles système se rendent en haut-trailing, SOUS la barre
-            // de recherche flottante — c'est exactement là que le bouton de
-            // recentrage devenait inatteignable. On pose les nôtres.
-            defaultControls: false,
-            onRegionChange: { center in
-                viewModel.updateSelectedLocation(center)
+        ZStack {
+            canvas
+            LocationPickerPeopleLayer(holder: peopleViewport, myLatitude: viewModel.userLocation?.latitude,
+                                      myLongitude: viewModel.userLocation?.longitude, showsFriends: showsFriends)
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private var canvas: some View {
+        LocationMapCanvas(
+            focus: focus,
+            style: preferencesStore.preferences.mapStyle.canvasStyle,
+            hidesLabels: preferencesStore.preferences.mapStyle.hidesLabels,
+            onViewport: { peopleViewport.publish($0) },
+            onRegionSettled: { viewport in
+                viewModel.updateSelectedLocation(
+                    CLLocationCoordinate2D(latitude: viewport.centerLatitude, longitude: viewport.centerLongitude))
             },
-            onInteractionChange: { moving in
-                // Garde d'écriture UNIQUE par geste : `.continuous` tire
-                // plusieurs fois par seconde, et republier `true` à chaque
-                // trame re-rendrait la carte en boucle.
+            onMovingChange: { moving in
+                // Garde d'écriture UNIQUE par geste : republier la même valeur re-rendrait la carte pour rien.
                 guard isMapMoving != moving else { return }
                 isMapMoving = moving
             }
-        ) {
-            EmptyView()
-        }
-        .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    /// Cadre la carte sur un point, à une étendue donnée en mètres.
+    private func move(to coordinate: CLLocationCoordinate2D, meters: Double) {
+        let spot: LocationMapSpot = (latitude: coordinate.latitude, longitude: coordinate.longitude, radiusMeters: meters / 2)
+        guard let region = LocationMapRegion.fitting([spot], margin: 1) else { return }
+        focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1)
     }
 
     // MARK: - Pin central
@@ -257,13 +354,16 @@ struct LocationPickerView: View {
                 isShowingSettings = true
             }
 
-            controlButton(
-                icon: "location.fill",
-                label: String(localized: "location.recenter", defaultValue: "Recentrer sur ma position", bundle: .main)
-            ) {
+            controlButton(icon: LocationPickerPeopleLaw.symbol(showsFriends: showsFriends),
+                          label: LocationPickerPeopleCopy.friends(shown: showsFriends)) {
+                showsFriends.toggle()
+            }
+
+            LocationMapControls(locate: LocationMapLocateState.make(isRefused: viewModel.isLocationRefused,
+                                                                    viewport: nil, me: nil)) {
                 viewModel.centerOnUser()
                 if let loc = viewModel.userLocation {
-                    mapTarget = MapTarget(center: loc, latitudinalMeters: 500, longitudinalMeters: 500)
+                    move(to: loc, meters: 500)
                 }
             }
         }
@@ -285,7 +385,6 @@ struct LocationPickerView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: icon)
@@ -321,6 +420,7 @@ struct LocationPickerView: View {
                 .font(MeeshyFont.relative(MeeshyFont.labelSize))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
+                .focused($searchFocused)
                 .onSubmit { viewModel.search(query: searchText) }
                 // La recherche suit la frappe, 300 ms après la dernière touche :
                 // assez pour ne pas lancer une requête par lettre, assez peu
@@ -338,8 +438,7 @@ struct LocationPickerView: View {
 
             if searchText.isEmpty {
                 Button {
-                    HapticFeedback.light()
-                    viewModel.searchNearby()
+                    if inline { viewModel.listNearby() } else { viewModel.searchNearby() }
                 } label: {
                     Label(String(localized: "location.nearby", defaultValue: "Autour de moi", bundle: .main),
                           systemImage: "location.circle.fill")
@@ -377,8 +476,8 @@ struct LocationPickerView: View {
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
         .overlay(alignment: .top) {
-            if !viewModel.searchResults.isEmpty {
-                searchResultsList
+            if !inline, !viewModel.searchResults.isEmpty {
+                searchResultsList(viewModel.searchResults)
                     .padding(.top, 52)
             }
         }
@@ -386,9 +485,9 @@ struct LocationPickerView: View {
 
     // MARK: - Search Results
 
-    private var searchResultsList: some View {
+    private func searchResultsList(_ items: [MKMapItem]) -> some View {
         VStack(spacing: 0) {
-            ForEach(viewModel.searchResults, id: \.self) { item in
+            ForEach(items, id: \.self) { item in
                 Button {
                     let coord = item.placemark.coordinate
                     viewModel.updateSelectedLocation(coord)
@@ -402,12 +501,9 @@ struct LocationPickerView: View {
                     // ne l'expose pas.
                     viewModel.selectedCategory = item.pointOfInterestCategory?.rawValue
                     viewModel.reverseGeocode(coord)
-                    mapTarget = MapTarget(
-                        center: coord,
-                        latitudinalMeters: 500,
-                        longitudinalMeters: 500
-                    )
+                    move(to: coord, meters: 500)
                     searchText = item.name ?? ""
+                    searchFocused = false
                     viewModel.searchResults.removeAll()
                 } label: {
                     HStack(spacing: MeeshySpacing.smPlus) {
@@ -447,7 +543,7 @@ struct LocationPickerView: View {
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.sm)
                 }
-                if item != viewModel.searchResults.last {
+                if item != items.last {
                     Divider().padding(.leading, 50)
                 }
             }
@@ -458,6 +554,19 @@ struct LocationPickerView: View {
         .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         .shadow(color: .black.opacity(MeeshyOpacity.light), radius: 10, y: 4)
         .padding(.horizontal, MeeshySpacing.lg)
+    }
+
+    // MARK: - Partage en direct
+
+    /// Absente sans offre (post, commentaire, story, conversation chiffrée) et quand la position est refusée : le
+    /// bandeau du refus dit déjà où l'autoriser.
+    @ViewBuilder private var liveShareRow: some View {
+        if let offer = liveShareOffer, !viewModel.isLocationRefused {
+            LiveLocationShareOfferRow(accentColor: accentColor) { minutes in
+                offer.start(minutes)
+                close()
+            }
+        }
     }
 
     // MARK: - Bottom Card

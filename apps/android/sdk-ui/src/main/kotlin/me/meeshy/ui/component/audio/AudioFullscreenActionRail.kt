@@ -36,6 +36,7 @@ import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.ReactionStripChrome
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.presentation.MeeshyModalSheet
+import me.meeshy.ui.component.fullscreen.FullscreenActionButton
 import me.meeshy.ui.component.fullscreen.FullscreenActionRail
 import me.meeshy.ui.component.fullscreen.FullscreenActionStyle
 import me.meeshy.ui.component.fullscreen.FullscreenChromeTone
@@ -45,7 +46,10 @@ import me.meeshy.ui.component.fullscreen.FullscreenImagerAction
 import me.meeshy.ui.component.fullscreen.FullscreenReactAction
 import me.meeshy.ui.component.fullscreen.FullscreenReactionStrip
 import me.meeshy.ui.component.fullscreen.FullscreenReplyAction
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.DarkMeeshyTokens
@@ -60,8 +64,10 @@ import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
  * **Le rail d'actions du plein écran audio** (iOS `AudioFullscreenPage.actionRail`) : des disques de verre adaptatifs,
- * dans l'ordre de la charte § 6 — Réagir, Répondre, Transférer, Créer — et SEULEMENT ceux que l'[offer] permet. Une offre
- * vide ne pose rien. La baguette « Imager » (#16334) se pose avant Créer. Chaque bouton a une cible de 48 dp, un libellé et un verbe TalkBack, une haptique au toucher.
+ * dans l'ordre de la charte § 6 — Réagir, Répondre, Transférer, Créer — et SEULEMENT ceux que l'[offer] permet. La baguette
+ * « Imager » (#16334) se pose avant Créer. « Kernel » ([onKeepInKernel], #24445) ferme la rangée, comme sur iOS, et la
+ * fait exister à lui seul ; une offre vide sans Kernel ne pose rien. Chaque bouton a une cible de 48 dp, un libellé et un
+ * verbe TalkBack, une haptique au toucher.
  */
 @Composable
 public fun AudioFullscreenActionRail(
@@ -74,8 +80,9 @@ public fun AudioFullscreenActionRail(
     onCompose: () -> Unit,
     modifier: Modifier = Modifier,
     onImager: () -> Unit = {},
+    onKeepInKernel: (() -> Unit)? = null,
 ) {
-    if (offer.isEmpty) return
+    if (offer.isEmpty && onKeepInKernel == null) return
     val style = FullscreenActionStyle.Disc(FullscreenChromeTone.Adaptive)
     FullscreenActionRail(modifier = modifier) {
         offer.actions.forEach { action ->
@@ -117,6 +124,15 @@ public fun AudioFullscreenActionRail(
                 )
             }
         }
+        onKeepInKernel?.let { keep ->
+            FullscreenActionButton(
+                icon = MeeshyIcons.Lock,
+                label = stringResource(R.string.viewer_keep_in_kernel),
+                hint = stringResource(R.string.viewer_keep_in_kernel_audio_hint),
+                onClick = keep,
+                style = style,
+            )
+        }
     }
 }
 
@@ -137,6 +153,9 @@ internal fun AudioFullscreenActionRailSlot(
         label = "audioFullscreenRailLift",
     )
     val reduce = LocalReduceMotion.current
+    val kernelKeep = LocalKernelKeep.current
+    val kernelOffered = kernelKeepOffered()
+    val keepRequest = if (kernelOffered) actions.kernelKeepRequest(source) else null
     AnimatedVisibility(visible = !replyOpen, enter = meeshyPopIn(reduce), exit = meeshyPopOut(reduce)) {
         AudioFullscreenActionRail(
             offer = actions.offer(source),
@@ -153,6 +172,13 @@ internal fun AudioFullscreenActionRailSlot(
             onImager = {
                 actions.imager(source)
                 onClose()
+            },
+            // La feuille du Kernel se présente sous le plein écran : celui-ci se referme pour la laisser voir.
+            onKeepInKernel = keepRequest?.let { request ->
+                {
+                    kernelKeep.keep(listOf(request))
+                    onClose()
+                }
             },
         )
     }

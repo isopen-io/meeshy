@@ -82,6 +82,6 @@ describe('un seul rail de stories, monté sur un seul corpus (#11033)', () => {
       .filter((path) => /<StoryRail\b/.test(readFileSync(path, 'utf8')))
       .map((path) => relative(SRC, path))
       .sort();
-    expect(mounts).toEqual(['components/rail-title-slot.tsx', 'routes/conversations.tsx', 'routes/feed.tsx']);
+    expect(mounts).toEqual(['components/pinned-rail-band.tsx', 'routes/conversations.tsx', 'routes/feed.tsx']);
   });
 });

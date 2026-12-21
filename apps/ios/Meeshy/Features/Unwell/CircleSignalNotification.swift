@@ -106,7 +106,7 @@ enum CircleSignalPushTap {
                     return (try? await DirectConversationResolver.existing(with: userId))?.toConversation(currentUserId: viewer)
                 },
                 openConversation: openConversation,
-                openProfile: { router.deepLinkProfileUser = ProfileSheetUser(userId: $0, username: $0) }
+                openProfile: { router.presentProfileSheet(ProfileSheetUser(userId: $0, username: $0)) }
             )
         }
         return true

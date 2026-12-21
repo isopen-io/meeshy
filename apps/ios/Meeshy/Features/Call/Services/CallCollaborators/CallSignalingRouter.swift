@@ -23,6 +23,8 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
     private weak var call: CallManager?
     private let socket: MessageSocketManager
     private var cancellables = Set<AnyCancellable>()
+    /// #24130 — mes bascules et celles d'un groupe, au journal de l'appel.
+    private let mediaJournal = CallMediaJournalObserver()
 
     var subscriptionCount: Int { cancellables.count }
 
@@ -46,6 +48,7 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
         observeForcedLeave(socket)
         observeIceServerRefresh(socket)
         observeRemoteQuality(socket)
+        mediaJournal.start(observing: call, roster: GroupCallMeshCoordinator.shared.$roster.eraseToAnyPublisher())
     }
 
     private func observeSignalingConnection(_ socket: MessageSocketManager) {
@@ -359,6 +362,7 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
             .sink { [weak self] event in
                 guard let call = self?.call else { return }
                 guard event.callId == call.currentCallId, !call.isGroupMeshMediaToggle(event) else { return }
+                Self.journalPeerToggle(event, in: call)
                 switch event.mediaType {
                 case "video", "screen":
                     let videoEnabled = event.mediaType == "screen"
@@ -407,6 +411,22 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
                 Logger.calls.info("Remote screen capture \(event.captureKind.rawValue) \(event.isCapturing ? "started" : "stopped") (callId=\(event.callId))")
             }
             .store(in: &cancellables)
+    }
+
+    /// #24130 — la bascule du pair d'un appel à deux entre au journal, comparée
+    /// à l'état que l'écran tenait AVANT elle (lu ici, avant de l'appliquer).
+    private static func journalPeerToggle(_ event: CallMediaToggleData, in call: CallManager) {
+        guard let media = CallToggledMedia(rawValue: event.mediaType) else { return }
+        let userId = event.userId ?? call.remoteUserId ?? event.participantId ?? ""
+        let previous = CallMediaJournalRules.duoPrevious(
+            media,
+            remoteMedia: call.remoteMedia,
+            remoteCameraEnabled: call.screenShare.remoteCameraEnabled,
+            isRemoteSharing: call.screenShare.isRemoteSharing
+        )
+        let name = CallCaptureNames.displayName(for: userId, roster: GroupCallMeshCoordinator.shared.roster, fallback: call.remoteUsername)
+        guard let signal = CallMediaToggleSignal.remote(event, userId: userId, displayName: name, previous: previous, at: Date()) else { return }
+        call.transcriptionService.captureJournal.record(signal)
     }
 
     /// #16665 — le début et la fin de l'enregistrement consenti de l'appel

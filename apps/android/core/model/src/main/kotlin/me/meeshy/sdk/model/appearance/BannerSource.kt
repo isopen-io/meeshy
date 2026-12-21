@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.appearance
 
+import me.meeshy.sdk.model.banner.EntityBannerLayout
+
 /** Ce qui peint la bannière d'un profil : le design (3:1) PRIME sur la photo, la photo sur rien. */
 sealed interface BannerSource {
     data class Design(val design: AppearanceDesign) : BannerSource
@@ -9,8 +11,8 @@ sealed interface BannerSource {
 
 object BannerSourceResolver {
 
-    /** Rapport largeur/hauteur d'une bannière de design. */
-    const val ASPECT_RATIO = 3f
+    /** Rapport largeur/hauteur d'une bannière de design : celui où la loi des bannières recadre et affiche. */
+    const val ASPECT_RATIO: Float = EntityBannerLayout.FRAME_ASPECT
 
     fun resolve(design: AppearanceDesign?, photoUrl: String?): BannerSource = when {
         design != null -> BannerSource.Design(design)

@@ -75,6 +75,17 @@ function acceptedRequest() {
   return { calls, deps };
 }
 
+/** Une demande REFUSÉE — pour prouver que le bandeau d'échec suit la langue
+ * d'interface (104w) et ne sert jamais `error` brut ni un littéral français. */
+function rejectedRequest(status: number, error = 'boom', code?: string) {
+  const deps: ForgotPasswordDeps = {
+    request: async () => ({ ok: false as const, status, error, ...(code === undefined ? {} : { code }) }),
+  };
+  return { deps };
+}
+
+const alertText = (el: HTMLElement) => (el.querySelector('[role="alert"]')?.textContent ?? '').replace(/\s+/gu, ' ');
+
 async function sendFrom(el: HTMLDivElement) {
   const champ = el.querySelector('#forgot-email') as HTMLInputElement;
   act(() => {
@@ -242,5 +253,56 @@ describe('/forgot-password parle la langue d’interface', () => {
     const el = mount();
     expect(text(el)).toContain('Erhalte einen Link per E-Mail.');
     expect(text(el)).toContain('Noch nie ein Passwort gehabt?');
+  });
+});
+
+/**
+ * LE BANDEAU D'ÉCHEC SUIT LA LANGUE D'INTERFACE (104w) — l'écran est entièrement
+ * traduit, mais `resolveForgotPasswordOutcome` repliait le 429 dans un littéral
+ * français (« Trop de demandes… ») et rendait son échec générique en français +
+ * code. Le résolveur rend désormais des KINDS ; l'écran compose
+ * `forgotPassword.error.*` dans la langue d'interface, et ne sert jamais `error`
+ * brut. Le code d'assistance voyage en paramètre, jamais une phrase française.
+ */
+describe('/forgot-password : le bandeau d’échec parle la langue d’interface (104w)', () => {
+  test('429 : le bandeau est traduit, jamais `error` brut, et fr ≠ en', async () => {
+    document.documentElement.lang = 'fr';
+    const elFr = mount(rejectedRequest(429, 'RATE_LIMIT_EXCEEDED').deps);
+    await sendFrom(elFr);
+    const fr = alertText(elFr);
+    expect(fr).toContain('Trop de demandes');
+    expect(fr).not.toContain('RATE_LIMIT_EXCEEDED');
+
+    document.documentElement.lang = 'en';
+    const elEn = mount(rejectedRequest(429, 'RATE_LIMIT_EXCEEDED').deps);
+    await sendFrom(elEn);
+    const en = alertText(elEn);
+    expect(en).toContain('Too many requests');
+    expect(en).not.toBe(fr);
+  });
+
+  test('500 : le bandeau générique porte le CODE, jamais `error` brut, et fr ≠ en', async () => {
+    document.documentElement.lang = 'fr';
+    const elFr = mount(rejectedRequest(500, 'Server error').deps);
+    await sendFrom(elFr);
+    const fr = alertText(elFr);
+    expect(fr).toContain('500');
+    expect(fr).not.toContain('Server error');
+    expect(fr).toContain('L’envoi a échoué');
+
+    document.documentElement.lang = 'en';
+    const elEn = mount(rejectedRequest(500, 'Server error').deps);
+    await sendFrom(elEn);
+    const en = alertText(elEn);
+    expect(en).toContain('500');
+    expect(en).toContain('Couldn’t send the email');
+    expect(en).not.toBe(fr);
+  });
+
+  test('le code d’assistance nommé par la passerelle prime et s’affiche', async () => {
+    document.documentElement.lang = 'fr';
+    const el = mount(rejectedRequest(500, 'boom', 'INTERNAL').deps);
+    await sendFrom(el);
+    expect(alertText(el)).toContain('INTERNAL');
   });
 });

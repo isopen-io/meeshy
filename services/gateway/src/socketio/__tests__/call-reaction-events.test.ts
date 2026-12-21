@@ -13,6 +13,7 @@ type Harness = {
   readonly participant?: { participantId: string; userId: string } | null;
   readonly recordFails?: boolean;
   readonly reflectFails?: boolean;
+  readonly messageFails?: boolean;
 };
 
 const harness = (overrides: Harness = {}) => {
@@ -24,6 +25,10 @@ const harness = (overrides: Harness = {}) => {
   });
   const reflectOnBubble = jest.fn(async (_callId: string, _userId: string, _emoji: string) => {
     if (overrides.reflectFails) throw new Error('mongo down');
+  });
+  const postReactionMessage = jest.fn(async (_input: { callId: string; userId: string; emoji: string }) => {
+    if (overrides.messageFails) throw new Error('mongo down');
+    return true;
   });
   const resolveActiveCallParticipant = jest.fn(async (_userId: string, _callId: string) =>
     'participant' in overrides ? overrides.participant ?? null : { participantId: 'p-alice', userId: 'alice' }
@@ -41,7 +46,7 @@ const harness = (overrides: Harness = {}) => {
     }),
   };
   registerCallReactionEvents(
-    { rateLimiter: { checkLimit }, resolveActiveCallParticipant, recordReaction, reflectOnBubble, now: () => AT },
+    { rateLimiter: { checkLimit }, resolveActiveCallParticipant, recordReaction, reflectOnBubble, postReactionMessage, now: () => AT },
     socket as never,
     () => ('userId' in overrides ? overrides.userId : 'alice')
   );
@@ -50,7 +55,7 @@ const harness = (overrides: Harness = {}) => {
     await handlers.get(CLIENT_EVENTS.CALL_REACTION)?.(raw, (r) => acks.push(r));
     return acks[0];
   };
-  return { send, relayed, recordReaction, reflectOnBubble, checkLimit, resolveActiveCallParticipant };
+  return { send, relayed, recordReaction, reflectOnBubble, postReactionMessage, checkLimit, resolveActiveCallParticipant };
 };
 
 describe('call:reaction — une réaction part vers les autres participants de l’appel (#8439)', () => {
@@ -127,5 +132,32 @@ describe('call:reaction — la réaction se pose aussi sur la bulle de l’appel
     const h = harness({ participant: null });
     await h.send({ callId: CALL, emoji: '🎉' });
     expect(h.reflectOnBubble).not.toHaveBeenCalled();
+  });
+});
+
+describe('call:reaction — la réaction s’écrit dans la conversation, message simple de son auteur (#24124)', () => {
+  it('écrit l’emoji au nom de l’émetteur RÉSOLU, jamais d’un identifiant du client', async () => {
+    const h = harness({ participant: { participantId: 'p-alice', userId: 'alice-resolved' } });
+
+    expect(await h.send({ callId: CALL, emoji: '🎉' })).toEqual({ success: true });
+
+    expect(h.postReactionMessage).toHaveBeenCalledWith({ callId: CALL, userId: 'alice-resolved', emoji: '🎉' });
+  });
+
+  it('un membre qui n’est pas dans CET appel n’écrit rien', async () => {
+    const h = harness({ participant: null });
+
+    await h.send({ callId: CALL, emoji: '🎉' });
+
+    expect(h.postReactionMessage).not.toHaveBeenCalled();
+  });
+
+  it('une écriture en panne n’empêche ni le relais ni l’accusé', async () => {
+    const h = harness({ messageFails: true });
+
+    expect(await h.send({ callId: CALL, emoji: '🎉' })).toEqual({ success: true });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(h.relayed).toHaveLength(1);
   });
 });

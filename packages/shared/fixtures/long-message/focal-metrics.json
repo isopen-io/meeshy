@@ -1,7 +1,7 @@
 {
   "glassRadius": 18,
   "glassHorizontalInset": 6,
-  "glassVerticalInset": 3,
+  "glassVerticalInset": 2,
   "loupeMarginVertical": 8,
   "loupeMarginHorizontal": 16,
   "loupeGain": 0.26,

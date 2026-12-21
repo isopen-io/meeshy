@@ -70,7 +70,6 @@ struct MessageCardThumb: View {
     var body: some View {
         let key = source.keyOf(id)
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             ZStack(alignment: .top) {

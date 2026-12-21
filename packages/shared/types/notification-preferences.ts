@@ -170,14 +170,19 @@ export function isNotificationTypeEnabled(
     case 'contact_recently_active':
       return prefs.contactActivityEnabled !== false;
     case 'device_battery':
+    case 'device_battery_ask':
       return prefs.deviceBatteryEnabled !== false;
     case 'device_unreachable':
       return prefs.deviceUnreachableEnabled !== false;
     case 'location_share_started':
     case 'location_share_requested':
+    case 'location_ask':
+    case 'location_ask_answered':
       return prefs.locationShareEnabled !== false;
     case 'blood_proximity':
       return prefs.bloodProximityEnabled !== false;
+    case 'wellbeing_ask':
+      return prefs.bringEnabled !== false;
     case 'game_duo_invited':
     case 'game_duo_accepted':
     case 'game_league_result':

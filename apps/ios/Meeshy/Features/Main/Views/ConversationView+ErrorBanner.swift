@@ -31,13 +31,14 @@ struct ConversationErrorBanner: View {
                             systemImage: "xmark",
                             label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
                             size: .s32,
+                            tone: .theme,
                             action: onDismiss
                         )
                     }
                     .padding(.leading, MeeshySpacing.md)
                     .padding(.trailing, MeeshySpacing.xs)
                     .padding(.vertical, MeeshySpacing.xs)
-                    .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg))
+                    .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
                     .padding(.horizontal, MeeshySpacing.sm)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     Spacer()

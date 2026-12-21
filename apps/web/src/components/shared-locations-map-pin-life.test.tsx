@@ -16,7 +16,10 @@ import { receivePhoneCallState } from '@/lib/phone-call/phone-call-live';
 import { receivePhoneReachabilityState } from '@/lib/phone-reachability/phone-reachability-live';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { SharedLocationsMapView, type SharedLocationPerson } from './shared-locations-map-view';
+import { railEntries } from '@/lib/map/unified-map-people';
+
+import { rowText, SharedLocationsMapView, type SharedLocationPerson } from './shared-locations-map-view';
+import { UnifiedMapRail } from './unified-map-rail';
 
 /**
  * **CHAQUE ÉPINGLE DIT CE QUE VIT LA PERSONNE** (#19888, iso `PeerLiveOverlays` sur la carte iOS #19885) — ce
@@ -37,7 +40,8 @@ const location = (userId: string, overrides: Partial<SharedLocation> = {}): Shar
   longitude: 2.35,
   precision: 'exact',
   radiusMeters: 0,
-  updatedAt: '2026-11-08T10:00:00.000Z',
+  /* Une position en direct : l'épingle ne porte pas d'âge, la vie seule s'y ajoute (#25271). */
+  updatedAt: new Date(Date.now() - 30_000).toISOString(),
   expiresAt: '2026-11-08T11:30:00.000Z',
   ...overrides,
 });
@@ -65,9 +69,7 @@ const mapOf = ({ client, locations = [location(ADA)] }: { readonly client: Query
         view={VIEW}
         personOf={people}
         formatTime={() => '11:30'}
-        online
         status="ready"
-        onRetry={() => undefined}
         onZoom={() => undefined}
         onPan={() => undefined}
         onSelect={() => undefined}
@@ -117,15 +119,15 @@ describe('l’épingle d’une personne porte ce qu’elle vit, tel que servi (#
   test('rien de servi : l’épingle reste celle d’avant, sans vie ni phrase de plus', () => {
     const pin = pinOf(mapOf({ client: freshClient() }), ADA);
     expect(labelOf(pin)).toBe('Ada · position exacte · jusqu’à 11:30');
-    expect(pin.querySelector('[data-listening-band]')).toBeNull();
+    expect(pin.querySelector('[data-listening-orbit]')).toBeNull();
     expect(pin.querySelector('[data-avatar-battery]')).toBeNull();
     expect(pin.querySelector('[data-pin-life]')).toBeNull();
   });
 
-  test('ce qu’elle écoute défile sur son épingle, au détail servi, et s’entend dans son nom', () => {
+  test('ce qu’elle écoute tourne autour de son épingle, au détail servi, et s’entend dans son nom', () => {
     listeningStore.getState().receive({ userId: ADA, category: 'music', title: 'Clair de lune', source: 'Spotify', updatedAt: new Date().toISOString(), expiresAt: minutesAhead(1) });
     const pin = pinOf(mapOf({ client: freshClient() }), ADA);
-    expect(pin.querySelector('[data-listening-band]')?.textContent).toContain('Clair de lune · Spotify');
+    expect(pin.querySelector('[data-listening-orbit]')?.textContent).toContain('Clair de lune · Spotify');
     expect(labelOf(pin)).toContain('Clair de lune · Spotify');
   });
 
@@ -170,28 +172,56 @@ describe('l’épingle d’une personne porte ce qu’elle vit, tel que servi (#
     const map = mapOf({ client, locations: [location(ADA), location(BOB, { latitude: 48.9, longitude: 2.4 })] });
     const bob = pinOf(map, BOB);
     expect(bob.querySelector('[data-pin-life]')).toBeNull();
-    expect(bob.querySelector('[data-listening-band]')).toBeNull();
+    expect(bob.querySelector('[data-listening-orbit]')).toBeNull();
     expect(labelOf(bob)).toBe('Bob · position exacte · jusqu’à 11:30');
   });
 });
 
-describe('la liste dit la même chose que l’épingle (#20658)', () => {
-  const rowOf = (container: HTMLElement, userId: string): string => container.querySelector(`[data-shared-location-row="${userId}"]`)?.textContent ?? '';
+describe('le rail dit la même chose que l’épingle (#20658, #22652)', () => {
+  const railOf = ({ client, locations }: { readonly client: QueryClient; readonly locations: readonly SharedLocation[] }): HTMLElement => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const spoken = (userId: string): string => rowText({ language: 'fr', location: locations.find((item) => item.userId === userId) ?? location(userId), person: people(userId), formatTime: () => '11:30' });
+    act(() =>
+      root.render(
+        <UnifiedMapRail
+          language="fr"
+          expanded
+          entries={railEntries({ rail: locations.map((item) => item.userId), ended: [], selected: null })}
+          faceOf={(userId) => ({ name: people(userId).name ?? 'Quelqu’un', avatar: undefined, presence: undefined, spoken: spoken(userId) })}
+          me={{ name: 'Moi', avatar: undefined, presence: undefined }}
+          onMe={() => undefined}
+          onPerson={() => undefined}
+          onEnded={() => undefined}
+          onExpand={() => undefined}
+          client={client}
+        />,
+      ),
+    );
+    unmounts.push(() => {
+      act(() => root.unmount());
+      container.remove();
+    });
+    return container;
+  };
+  const railLabel = (container: HTMLElement, userId: string): string => container.querySelector(`[data-unified-map-rail-entry="${userId}"]`)?.getAttribute('aria-label') ?? '';
 
-  test('la ligne d’une personne dit ce qu’elle vit, comme le nom de son épingle', () => {
+  test('l’entrée d’une personne dit ce qu’elle vit, comme le nom de son épingle', () => {
     const client = freshClient();
     receivePhoneCallState(client, { userId: ADA, since: minutesAgo(12), expiresAt: minutesAhead(60) }, Date.now());
     listeningStore.getState().receive({ userId: ADA, category: 'music', title: 'Clair de lune', updatedAt: new Date().toISOString(), expiresAt: minutesAhead(1) });
     const map = mapOf({ client });
-    expect(rowOf(map, ADA)).toBe(labelOf(pinOf(map, ADA)));
-    expect(rowOf(map, ADA)).toContain('Clair de lune');
+    const rail = railOf({ client, locations: [location(ADA)] });
+    expect(railLabel(rail, ADA)).toBe(labelOf(pinOf(map, ADA)));
+    expect(railLabel(rail, ADA)).toContain('Clair de lune');
   });
 
-  test('une personne hors de l’emprise garde sa vie dans la liste, et une autre n’en reçoit rien', () => {
+  test('une personne hors de l’emprise garde sa vie dans le rail, et une autre n’en reçoit rien', () => {
     const client = freshClient();
     receivePhoneCallState(client, { userId: ADA, since: minutesAgo(12), expiresAt: minutesAhead(60) }, Date.now());
-    const map = mapOf({ client, locations: [location(ADA, { latitude: -33.9, longitude: 151.2 }), location(BOB, { latitude: 48.9, longitude: 2.4 })] });
-    expect(rowOf(map, ADA)).toContain('12 min');
-    expect(rowOf(map, BOB)).toBe('Bob · position exacte · jusqu’à 11:30');
+    const rail = railOf({ client, locations: [location(ADA, { latitude: -33.9, longitude: 151.2 }), location(BOB, { latitude: 48.9, longitude: 2.4 })] });
+    expect(railLabel(rail, ADA)).toContain('12 min');
+    expect(railLabel(rail, BOB)).toBe('Bob · position exacte · jusqu’à 11:30');
   });
 });

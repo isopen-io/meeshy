@@ -26,6 +26,7 @@ import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { MEDIA_GLYPHS } from './glyphs-media';
 import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
 import { THREAD_STATES_GLYPHS } from './glyphs-thread-states';
+import { PieceTransfer, type TransferPlacement } from './transfer-badge';
 
 /** `duration` en MILLISECONDES (même convention que `VoiceAttachment`) → `m:ss`. */
 const durationLabelOf = (durationMs: number | undefined): string | undefined =>
@@ -112,10 +113,13 @@ export function VideoTile({
   attachment,
   solo,
   onExpand,
+  transfer,
 }: {
   readonly attachment: Attachment;
   readonly solo: boolean;
   readonly onExpand: () => void;
+  /** OÙ se lit l'envoi / l'enregistrement de cette vidéo (#25141) — la grille pose le sien sur ses cases. */
+  readonly transfer?: TransferPlacement;
 }) {
   /**
    * `report` (#7225, W6) — LA VIDÉO AUSSI reprend et rapporte : le lot est
@@ -303,6 +307,7 @@ export function VideoTile({
       ) : null}
 
       <AttachmentReactionBadge attachment={attachment} />
+      {transfer === undefined ? null : <PieceTransfer attachmentId={attachment.id} placement={transfer} />}
 
       {isError ? (
         <div

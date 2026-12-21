@@ -108,6 +108,8 @@ internal fun BoxScope.StoryCommentsOverlayHost(
             },
             trackedLinks = currentItem?.trackedLinkMap,
             validUsernames = currentItem?.validMentionUsernames,
+            storyId = slide.id,
+            linkSource = currentItem?.content,
             bottomInset = bottomInset,
             topChromeReserve = with(density) {
                 StoryCaptionPlacement.topChromeReserve(WindowInsets.statusBars.getTop(this).toFloat()).toDp()

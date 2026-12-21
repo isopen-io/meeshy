@@ -39,7 +39,7 @@ pydantic==2.14.4
 # and be validated with
 # `uv pip compile --python-version 3.11 services/translator/requirements.txt -o <tmp>`
 # (exit 0) before merge — uv only ever reports the FIRST unsatisfiable pin.
-grpcio==1.85.1
+grpcio==1.86.1
 grpcio-tools==1.76.0
 grpcio-reflection==1.76.0
 protobuf==6.33.6
@@ -173,9 +173,9 @@ diffusers==0.41.0
 resemble-perth==1.0.1
 omegaconf==2.4.0
 conformer==0.3.2
-spacy==3.8.18
+spacy==3.8.21
 einops==0.8.2
-soxr==1.1.0  # Requis par transformers/audio_utils pour chatterbox-tts
+soxr==1.2.0  # Requis par transformers/audio_utils pour chatterbox-tts
 # chatterbox-tts==0.1.6 (installé dans Dockerfile avec --no-deps)
 
 # HIGGS AUDIO V2 (OPTIONAL) - State-of-the-art quality
@@ -241,7 +241,7 @@ scikit-learn==1.7.2  # Requis pour clustering et nettoyage (DiarizationCleaner)
 
 # Logging et monitoring
 loguru==0.8.0
-prometheus-client==0.26.0
+prometheus-client==0.27.0
 
 # Tests
 # pytest-asyncio MUST stay on 0.25.x while pytest is pinned to 8.3.4: 0.25.x

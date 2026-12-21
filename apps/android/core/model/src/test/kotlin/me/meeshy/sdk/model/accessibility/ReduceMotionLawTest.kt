@@ -65,6 +65,22 @@ class ReduceMotionLawTest {
     }
 
     @Test
+    fun `le toucher elastique enfonce a 0,96 sur un ressort raide et relache sur un ressort qui depasse`() {
+        assertThat(MotionSpecs.ELASTIC_PRESS_SCALE).isEqualTo(0.96f)
+        assertThat(MotionSpecs.elasticPressSpring(pressed = true)).isEqualTo(MotionSpecs.SpringShape(response = 0.18f, damping = 0.86f))
+        assertThat(MotionSpecs.elasticPressSpring(pressed = false)).isEqualTo(MotionSpecs.SpringShape(response = 0.34f, damping = 0.5f))
+        assertThat(MotionSpecs.elasticPressSpring(pressed = false).damping).isLessThan(MotionSpecs.elasticPressSpring(pressed = true).damping)
+        assertThat(MotionSpecs.elasticPressSpring(pressed = true).response).isLessThan(MotionSpecs.elasticPressSpring(pressed = false).response)
+    }
+
+    @Test
+    fun `sous reduction le toucher elastique ne change aucune echelle`() {
+        assertThat(MotionSpecs.pressScale(pressed = true, target = MotionSpecs.ELASTIC_PRESS_SCALE, reduce = true)).isEqualTo(1f)
+        assertThat(MotionSpecs.pressScale(pressed = true, target = MotionSpecs.ELASTIC_PRESS_SCALE, reduce = false)).isEqualTo(0.96f)
+        assertThat(MotionSpecs.pressScale(pressed = false, target = MotionSpecs.ELASTIC_PRESS_SCALE, reduce = false)).isEqualTo(1f)
+    }
+
+    @Test
     fun `sous reduction les echelles pressees valent un`() {
         assertThat(MotionSpecs.pressScale(pressed = true, target = 0.93f, reduce = true)).isEqualTo(1f)
         assertThat(MotionSpecs.pressScale(pressed = true, target = 0.93f, reduce = false)).isEqualTo(0.93f)

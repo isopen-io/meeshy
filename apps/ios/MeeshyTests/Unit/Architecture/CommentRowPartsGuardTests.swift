@@ -1,9 +1,10 @@
 import XCTest
 @testable import Meeshy
 
-/// A post comment row and a story comment row share their author header and
-/// their like (#13133): the like's vocabulary — the ACTION as name, the COUNT
-/// as value — lives once, in `CommentLikeButton`, and neither row redeclares it.
+/// A post comment row and a story comment row share their author tier, their
+/// meta line and their reactions (#13133, #24713, #24936): the like's vocabulary — the ACTION as
+/// name, the COUNT as value — lives once, in `CommentReactionBar`, and neither
+/// row redeclares it.
 final class CommentRowPartsGuardTests: XCTestCase {
 
     private let rows = ["Views/CommentRowView.swift", "../Stories/Views/StoryCommentRowView.swift"]
@@ -19,8 +20,13 @@ final class CommentRowPartsGuardTests: XCTestCase {
     func test_bothRows_mountTheSharedHeaderAndLike() throws {
         for row in rows {
             let text = try source(row)
-            XCTAssertTrue(text.contains("CommentAuthorHeader("), "\(row) must mount the shared author header")
-            XCTAssertTrue(text.contains("CommentLikeButton("), "\(row) must mount the shared like")
+            XCTAssertTrue(text.contains("CommentIdentityLine("), "\(row) must mount the shared author tier")
+            XCTAssertTrue(text.contains("CommentMetaLine("), "\(row) must mount the shared meta line")
+            XCTAssertTrue(text.contains("CommentReactionBar("), "\(row) must mount the shared reactions")
+            XCTAssertTrue(text.contains(".padding(.vertical, -CommentLine.trim(forHitSide: MeeshyControlSize.tapTarget))"),
+                          "\(row) must keep its name line to the height of its text")
+            XCTAssertTrue(text.contains(".padding(.vertical, -CommentReactionBar.rowTrim)"),
+                          "\(row) must keep its action row thin without shrinking a touch target")
         }
     }
 

@@ -29,6 +29,10 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
         self.onDismiss = onDismiss
     }
 
+    private var phase: CommunityListPhase {
+        CommunityListPhase.of(isLoading: viewModel.isLoading, isEmpty: viewModel.communities.isEmpty)
+    }
+
     public var body: some View {
         ZStack {
             theme.backgroundPrimary.ignoresSafeArea()
@@ -37,19 +41,24 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                 navigationHeader
                 searchBar
 
-                if viewModel.isLoading && viewModel.communities.isEmpty {
+                switch phase {
+                case .loading:
                     Spacer()
                     ProgressView()
                         .tint(MeeshyColors.brandPrimary)
+                        .meeshyTransition(.opacity)
                     Spacer()
-                } else if viewModel.communities.isEmpty && !viewModel.isLoading {
+                case .empty:
                     Spacer()
                     emptyState
+                        .meeshyTransition(.opacity)
                     Spacer()
-                } else {
+                case .grid:
                     communityGrid
+                        .meeshyTransition(.opacity)
                 }
             }
+            .meeshyMotion(.morph, value: phase)
         }
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.loadIfNeeded() }
@@ -75,7 +84,7 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
             backArrowColor: MeeshyColors.indigo500,
             backgroundColor: theme.backgroundPrimary,
             trailing: {
-                if !(viewModel.communities.isEmpty && !viewModel.isLoading) {
+                if phase != .empty {
                     Button { onCreateCommunity?() } label: {
                         Image(systemName: "plus.circle.fill")
                             .meeshyScaledFont(MeeshyIconSize.xxl)
@@ -116,8 +125,10 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                         .foregroundStyle(theme.textMuted)
                 }
                 .accessibilityLabel(String(localized: "common.clear_input", bundle: .module))
+                .meeshyTransition(.opacity)
             }
         }
+        .meeshyMotion(.morph, value: viewModel.searchText.isEmpty)
         .padding(MeeshySpacing.smPlus)
         .background(theme.backgroundSecondary.opacity(0.5))
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
@@ -331,5 +342,18 @@ private struct VibrantCommunityCard: View, Equatable {
         .shadow(color: Color(hex: accentColor).opacity(0.3), radius: 8, y: 4)
         .scaleEffect(isPressed && !reduceMotion ? 0.95 : 1)
         .meeshyMotion(.morph, value: isPressed)
+    }
+}
+
+/// L'état que montre la liste des communautés (#18290), l'identité que suit son fondu.
+/// Cache d'abord : une liste déjà remplie reste sur la grille pendant une relecture.
+nonisolated enum CommunityListPhase: Equatable, Sendable {
+    case loading
+    case empty
+    case grid
+
+    nonisolated static func of(isLoading: Bool, isEmpty: Bool) -> CommunityListPhase {
+        guard isEmpty else { return .grid }
+        return isLoading ? .loading : .empty
     }
 }

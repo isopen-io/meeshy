@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 
 import { createHttpTransport } from './http';
-import { performCreateShareLink, performDeleteShareLink, performSetShareLinkActive, performUpdateShareLink, type LinkActionDeps } from './link-actions';
+import { performCreateShareLink, performDeleteShareLink, performResetShareLinkUses, performSetShareLinkActive, performUpdateShareLink, type LinkActionDeps } from './link-actions';
 import { defaultShareLinkDraft, SHARE_LINKS_QUERY_KEY, type MyShareLink, type ShareLinksData } from './links';
 
 /**
@@ -23,6 +23,7 @@ const link = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: null,
   createdAt: '2026-09-10T09:00:00.000Z',
   conversationTitle: 'Équipe',
+  conversationId: null,
   inactiveReason: null,
   description: null,
   policy: {
@@ -232,6 +233,37 @@ describe('performUpdateShareLink (#7797) — Enregistrer, optimiste', () => {
     const { deps, calls } = depsReplying({ status: 200, body: { success: true, data: {} } });
     expect(await performUpdateShareLink({ link: link(), patch: {}, deps })).toBe('unchanged');
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('performResetShareLinkUses — remettre le compteur à zéro, optimiste', () => {
+  test('le compteur tombe à zéro AVANT la réponse, et seul l’ordre `resetUses` part', async () => {
+    const seen: (number | undefined)[] = [];
+    const { deps, queryClient, calls } = depsReplying(
+      { status: 200, body: { success: true, data: { id: 'l1', linkId: 'mshy_l1' } } },
+      { onRequest: (client) => seen.push(cached(client)?.pages[0]?.links[0]?.currentUses) },
+    );
+    queryClient.setQueryData(SHARE_LINKS_QUERY_KEY, seeded([link({ currentUses: 7 })]));
+    expect(await performResetShareLinkUses({ link: link({ currentUses: 7 }), deps })).toBe('done');
+    expect(seen).toEqual([0]);
+    expect(calls.map(({ url, method, body }) => [url, method, body])).toEqual([['https://gate.test/api/v1/links/mshy_l1', 'PATCH', '{"resetUses":true}']]);
+  });
+
+  test('un refus RESTAURE le compteur', async () => {
+    const { deps, queryClient } = depsReplying({ status: 403, body: { success: false, error: 'Permissions insuffisantes' } });
+    const before = seeded([link({ currentUses: 7 })]);
+    queryClient.setQueryData(SHARE_LINKS_QUERY_KEY, before);
+    expect(await performResetShareLinkUses({ link: link({ currentUses: 7 }), deps })).toBe('failed');
+    expect(cached(queryClient)).toEqual(before);
+  });
+
+  test('hors ligne : rien ne part, rien ne change', async () => {
+    const { deps, queryClient, calls } = depsReplying({ status: 200, body: { success: true, data: {} } }, { online: false });
+    const before = seeded([link({ currentUses: 7 })]);
+    queryClient.setQueryData(SHARE_LINKS_QUERY_KEY, before);
+    expect(await performResetShareLinkUses({ link: link({ currentUses: 7 }), deps })).toBe('offline');
+    expect(calls).toHaveLength(0);
+    expect(cached(queryClient)).toEqual(before);
   });
 });
 

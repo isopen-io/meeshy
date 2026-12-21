@@ -66,6 +66,8 @@ final class SessionTransitionPlanTests: XCTestCase {
             .untagCrashReports,
             .resetNotifications,
             .clearFriendships,
+            .clearComposerRecents,
+            .clearStickerReads,
             .clearE2EESessions,
             .stopEndToEnd,
             .unbindCache,
@@ -77,7 +79,30 @@ final class SessionTransitionPlanTests: XCTestCase {
         ])
     }
 
+    /// Les contacts partagés depuis le panneau d'ajout ne survivent pas au compte (#22446).
+    func test_closing_anySession_clearsTheComposerRecents() {
+        XCTAssertTrue(SessionTransitionPlan.closing(makeContext(activeCall: false)).contains(.clearComposerRecents))
+    }
+
+    /// Un sticker de bibliothèque lu par ce compte ne se peint pas pour le suivant (#23147).
+    func test_closing_anySession_clearsTheStickerReads() {
+        XCTAssertTrue(SessionTransitionPlan.closing(makeContext(activeCall: false)).contains(.clearStickerReads))
+    }
+
     func test_closing_cancelsBackgroundTasksLast() {
         XCTAssertEqual(SessionTransitionPlan.closing(makeContext()).last, .cancelBackgroundTasks)
+    }
+
+    /// #23147 — les images fixes des stickers par référence s'oublient avec les stickers de bibliothèque : une
+    /// session suivante ne reçoit rien de la précédente.
+    func test_clearStickerReads_alsoPurgesTheSceneStills() throws {
+        let appRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: appRoot.appendingPathComponent("Meeshy/MeeshyApp+Lifecycle.swift"), encoding: .utf8)
+        let step = try XCTUnwrap(source.range(of: "case .clearStickerReads:"))
+        let following = source[step.upperBound...].prefix(160)
+        XCTAssertTrue(following.contains("UserStickerStore.shared.purge()"))
+        XCTAssertTrue(following.contains("StickerRefStill.purge()"))
     }
 }

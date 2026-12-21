@@ -40,6 +40,7 @@ import { MessagingService } from '../../services/MessagingService';
 import { serveNewMessagePostReply } from '../../services/messaging/servedPostReply';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/location/sharedPlace';
 import { carriesNonTextBody } from '../../services/messaging/nonTextBody';
+import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
 import { StatusService } from '../../services/StatusService';
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
@@ -49,7 +50,7 @@ import { serializeAttachmentForSocket, serializeMessageAttachmentsForSocket } fr
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
 import { emitMessageDeletedToAudience } from '../emitMessageDeletedToAudience';
-import { enqueueForOfflineParticipants } from '../offlineParticipantQueue';
+import { enqueueForOfflineParticipants, type LiveAudienceAddress } from '../offlineParticipantQueue';
 import { offlineSignedPayload } from '../offlineSignedPayload';
 import { offlineSignedEdit, queueSigningFields } from '../editedOfflineSigning';
 import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
@@ -72,7 +73,7 @@ import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource
 import { isServerAtRestMode, isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { resolvePeerBroadcastSplit } from '../peerBroadcastSplit.js';
 import { safeBroadcast } from '../serverEmit';
-import { emitMessageNewBestEffort } from '../messageNewEmission';
+import { emitMessageNewBestEffort, messageNewLiveAudience } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
 import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
@@ -120,6 +121,7 @@ import {
 import { emitMentionCreated } from '../emitMentionCreated';
 import { TrackingLinkService } from '../../services/TrackingLinkService';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { giveBackMessageSendBudgetOnReplay, spendMessageSendBudget } from '../utils/message-send-budget.js';
 import type { ZmqAgentClient } from '../../services/zmq-agent/ZmqAgentClient.js';
 import { AttachmentService } from '../../services/attachments/AttachmentService';
 import { MessageReadStatusService } from '../../services/MessageReadStatusService.js';
@@ -277,22 +279,15 @@ export class MessageHandler {
       const { participantId, userId, isAnonymous } = userContext;
       handlerLogger.debug('message:send received', { conversationId: validated.conversationId, userId: userId ?? participantId, isAnonymous });
 
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-      if (!rateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-        const refusal = messageRateLimitRefusal({ scope: 'account', resetInMs: info.resetIn });
-        if (callback) callback(refusal.ack);
-        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
-        return;
-      }
-
-      // Per-conversation burst guard: prevents flooding a single conversation
-      // even within the global 20 msg/min budget.
-      const convRateLimitKey = `${userId || participantId}:${validated.conversationId}`;
-      const convRateLimitAllowed = await this.rateLimiter.checkLimit(convRateLimitKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-      if (!convRateLimitAllowed) {
-        const convInfo = this.rateLimiter.getRateLimitInfo(convRateLimitKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-        const refusal = messageRateLimitRefusal({ scope: 'conversation', resetInMs: convInfo.resetIn });
+      // Les deux budgets d'envoi, dépensés par leur unité unique — qui les REND
+      // si la réponse est celle d'un rejeu (`message-send-budget.ts`, #21945).
+      const sendBudget = await spendMessageSendBudget({
+        limiter: this.rateLimiter,
+        actorKey: userId || participantId,
+        conversationId: validated.conversationId,
+      });
+      if (sendBudget.refusal) {
+        const refusal = messageRateLimitRefusal(sendBudget.refusal);
         if (callback) callback(refusal.ack);
         socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
@@ -391,6 +386,7 @@ export class MessageHandler {
         // validés et écrits dans `metadata.location` / `metadata.sticker` par
         // `MessageProcessor.saveMessage`.
         location: validated.location,
+        liveLocation: validated.liveLocation,
         sticker: validated.sticker,
         // Mentionnés nommés par l'ÉMETTEUR — parité avec POST /messages, qui
         // les honore depuis toujours. Sans cette propagation, la résolution
@@ -416,6 +412,9 @@ export class MessageHandler {
       // Répondre au client. Le cid SOUMIS voyage explicitement : celui de la
       // ligne relue nomme un AUTRE message sur un hit de dédup (#17058).
       this._sendResponse(callback, response, socket, validated.clientMessageId);
+
+      // Le rejeu rend son jeton : la ligne existait déjà (#21945).
+      await giveBackMessageSendBudgetOnReplay(sendBudget, response);
 
       // Broadcaster le message si succès — SAUF sur un dedup idempotent
       // (même clientMessageId renvoyé). Le message existe déjà et a déjà été
@@ -480,21 +479,15 @@ export class MessageHandler {
 
       const { participantId, userId, isAnonymous } = userContext;
 
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-      if (!rateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-        const refusal = messageRateLimitRefusal({ scope: 'account', resetInMs: info.resetIn });
-        if (callback) callback(refusal.ack);
-        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
-        return;
-      }
-
-      // Per-conversation burst guard (mirrors handleMessageSend logic)
-      const convRateLimitKeyWA = `${userId || participantId}:${validated.conversationId}`;
-      const convRateLimitAllowedWA = await this.rateLimiter.checkLimit(convRateLimitKeyWA, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-      if (!convRateLimitAllowedWA) {
-        const convInfoWA = this.rateLimiter.getRateLimitInfo(convRateLimitKeyWA, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-        const refusal = messageRateLimitRefusal({ scope: 'conversation', resetInMs: convInfoWA.resetIn });
+      // Les deux budgets, par la MÊME unité que `handleMessageSend` (#21945) :
+      // les deux transports en portaient la paire de gardes COPIÉE.
+      const sendBudget = await spendMessageSendBudget({
+        limiter: this.rateLimiter,
+        actorKey: userId || participantId,
+        conversationId: validated.conversationId,
+      });
+      if (sendBudget.refusal) {
+        const refusal = messageRateLimitRefusal(sendBudget.refusal);
         if (callback) callback(refusal.ack);
         socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
@@ -596,6 +589,7 @@ export class MessageHandler {
         // Lieu partagé et sticker — même contrat que handleMessageSend ci-dessus.
         // Ce chemin est le NOMINAL du sticker : PNG rendu joint + descripteur.
         location: validated.location,
+        liveLocation: validated.liveLocation,
         sticker: validated.sticker,
         // Mentionnés nommés par l'émetteur — même contrat que handleMessageSend.
         // Ce path porte TOUT l'audio : la légende d'un média y est souvent le
@@ -625,6 +619,9 @@ export class MessageHandler {
       // callback and leave iOS / web waiting indefinitely → spurious
       // retry. Mirror the order used by `handleMessageSend` above.
       this._sendResponse(callback, response, socket, validated.clientMessageId);
+
+      // Idem transport texte : un rejeu rend son jeton (#21945).
+      await giveBackMessageSendBudgetOnReplay(sendBudget, response);
 
       if (response.success && response.data && !(response.data as { isDuplicate?: boolean }).isDuplicate) {
         const message = response.data as unknown as import('@meeshy/shared/types/index').Message;
@@ -689,10 +686,10 @@ export class MessageHandler {
 
       const { userId } = userContext;
 
-      const editRateLimitAllowed = await this.rateLimiter.checkLimit(userId, SOCKET_RATE_LIMITS.MESSAGE_EDIT);
-      if (!editRateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId, SOCKET_RATE_LIMITS.MESSAGE_EDIT);
-        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`, socket);
+      const editBudget = await this.rateLimiter.spend(userId, SOCKET_RATE_LIMITS.MESSAGE_EDIT);
+      if (!editBudget.allowed) {
+        const secondes = Math.max(1, Math.ceil(editBudget.resetInMs / 1000));
+        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${secondes} seconds.`, socket);
         return;
       }
 
@@ -1013,10 +1010,22 @@ export class MessageHandler {
           atRest: queuedEventSealsAtRest(message),
           ...(editBlocked.size > 0 ? { excludedQueueKeys: editBlocked } : {}),
           ...queueSigningFields(signedEdit),
+          // #23892 — `readershipAudienceRooms` porte les rooms personnelles : tout pair CONNECTÉ est servi en direct.
+          liveAudience: 'participant-rooms',
         }).catch((err) => handlerLogger.warn('offline enqueue (edit) failed', { error: err }));
       }
 
-      callback?.({ success: true, data: { messageId: validated.messageId } });
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23639).
+      //
+      // Le champ ne part QUE sur l'accusé — jamais sur la diffusion plus haut :
+      // un lecteur tiers n'a rien à faire d'une mention non résolue, et la
+      // diffuser la lui apprendrait. C'est le pendant, côté AUTEUR, de
+      // l'omission de `validatedMentions` dans `editedPayload` : là on
+      // s'abstient d'effacer, ici on DIT pourquoi.
+      callback?.({
+        success: true,
+        data: { messageId: validated.messageId, ...mentionsResolutionField(editedMentions) },
+      });
       handlerLogger.debug('message:edit processed', { messageId: validated.messageId, userId, conversationId: message.conversationId });
     } catch (error: unknown) {
       handlerLogger.error('message:edit failed', { error });
@@ -1052,10 +1061,10 @@ export class MessageHandler {
 
       const { userId } = userContext;
 
-      const deleteRateLimitAllowed = await this.rateLimiter.checkLimit(userId, SOCKET_RATE_LIMITS.MESSAGE_DELETE);
-      if (!deleteRateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId, SOCKET_RATE_LIMITS.MESSAGE_DELETE);
-        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`, socket);
+      const deleteBudget = await this.rateLimiter.spend(userId, SOCKET_RATE_LIMITS.MESSAGE_DELETE);
+      if (!deleteBudget.allowed) {
+        const secondes = Math.max(1, Math.ceil(deleteBudget.resetInMs / 1000));
+        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${secondes} seconds.`, socket);
         return;
       }
 
@@ -1227,6 +1236,8 @@ export class MessageHandler {
         eventType: 'deleted',
         messageId: validated.messageId,
         payload: deletedPayload,
+        // #23892 — `emitMessageDeletedToAudience` porte les rooms personnelles (`conversationAudienceRooms`).
+        liveAudience: 'participant-rooms',
       }).catch((err) => handlerLogger.warn('offline enqueue (delete) failed', { error: err }));
 
       callback?.({ success: true, data: { messageId: validated.messageId } });
@@ -1315,7 +1326,7 @@ export class MessageHandler {
         if (!message.content) return {};
         // Best-effort : une résolution de mention en échec ne doit pas avorter
         // le broadcast (cf. `_resolveMentionUserIds` plus bas, même contrat).
-        const mentionedUsers = await resolveMentionedUsers(this.prisma, [message.content]).catch(() => []);
+        const mentionedUsers = await resolveMentionedUsers(this.prisma, [message.content], { validated: message.validatedMentions ?? [] }).catch(() => []);
         return mentionedUsers.length > 0 ? { mentionedUsers } : {};
       })();
 
@@ -1509,6 +1520,8 @@ export class MessageHandler {
           // et la signature, dans l'ordre qui les rend justes.
           ...(offlineSigned.kind === 'per-reader' ? { resolvePayloadForReader: offlineSigned.resolve } : {}),
           participants: sharedParticipants,
+          // #23892 — l'adresse que l'émission vient d'employer, dérivée du MÊME plan (`messageNewLiveAudience`).
+          liveAudience: messageNewLiveAudience(readerPlan),
         }
       );
 
@@ -1690,6 +1703,8 @@ export class MessageHandler {
     excludedQueueKeys?: ReadonlySet<string>;
     /** #19939 — la charge de ce lecteur, signée pour sa ligne `Participant` (`offlineParticipantQueue.ts`). */
     resolvePayloadForReader?: (queueKey: string, participantId: string) => Record<string, unknown>;
+    /** #23892 — l'adresse de l'émission, déclarée par l'appelant qui l'a composée (`LiveAudienceAddress`). */
+    liveAudience?: LiveAudienceAddress;
   } & QueuedVariantFor<'edited' | 'deleted'>): Promise<void> {
     await enqueueForOfflineParticipants(
       { deliveryQueue: this.deliveryQueue, prisma: this.prisma, connectedUsers: this.connectedUsers },

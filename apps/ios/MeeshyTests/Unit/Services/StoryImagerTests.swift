@@ -79,7 +79,9 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertTrue(photos.savedImageFileURLs.isEmpty)
     }
 
-    func test_lead_ofAComposedPost_rendersTheBareScene_withoutTouchingPhotos() async throws {
+    /// La vidéo de tête d'une carte Imager finit, elle aussi, sur le générique
+    /// de son auteur (décision porteur du 2026-12-07, #22721).
+    func test_lead_ofAComposedPost_endsOnTheAuthorsCard_withoutTouchingPhotos() async throws {
         let (sut, exporter, photos) = makeSUT()
         let request = try XCTUnwrap(ImagerCardRequest.post(composedPost(), viewer: Self.viewer, preferredLanguages: ["fr"], service: sut))
 
@@ -88,7 +90,8 @@ final class StoryImagerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
 
         XCTAssertEqual(exporter.prepareCallCount, 1)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false, "l'œuvre seule : la carte signe elle-même")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de clôture sur tous, Imager compris")
+        XCTAssertNil(exporter.lastIntro, "la carte présente déjà l'œuvre : pas d'interlude")
         XCTAssertTrue(photos.savedVideoURLs.isEmpty)
         XCTAssertEqual(request.lead?.media(rendered: file).media.kind, .video)
     }
@@ -129,6 +132,44 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertNil(PostSaveAction.imagerAction(for: post, coordinator: MediaSaveCoordinator(exitGate: .open)))
     }
 
+    func test_imagerAction_offered_buildsItsRequestOnlyWhenTouched() throws {
+        let workshop = Workshop()
+        var built = 0
+        let post = FeedPost(author: "alice", authorUsername: "alice", type: "POST", content: "Un texte simple")
+
+        let action = try XCTUnwrap(PostSaveAction.imagerAction(
+            for: post, coordinator: MediaSaveCoordinator(exitGate: .open),
+            build: { post, quick in
+                built += 1
+                return ImagerCardRequest.post(post, quick: quick, viewer: Self.viewer, preferredLanguages: ["fr"])
+            },
+            present: { workshop.presented.append($0) }))
+
+        XCTAssertEqual(built, 0, "une carte du fil se dessine sans construire sa requête Imager")
+        action()
+        XCTAssertEqual(built, 1)
+        XCTAssertEqual(workshop.presented.first?.subject.reply.text, "Un texte simple")
+    }
+
+    func test_imagerAction_storyWithoutScene_offersNothing() {
+        let post = FeedPost(author: "alice", type: "STORY", content: "Une story sans scène")
+        XCTAssertNil(PostSaveAction.imagerAction(for: post, coordinator: MediaSaveCoordinator(exitGate: .open)))
+    }
+
+    func test_offers_agreesWithTheRequest_forTextPhotoEmptyStoryAndScene() {
+        let photo = FeedMedia(id: "p1", type: .image, url: "https://staging.meeshy.me/p1.jpg", width: 1200, height: 800)
+        let posts = [FeedPost(author: "alice", type: "POST", content: "texte"),
+                     FeedPost(author: "alice", type: "POST", content: "", media: [photo]),
+                     FeedPost(author: "alice", type: "POST", content: "   "),
+                     FeedPost(author: "alice", type: "STORY", content: "story"),
+                     composedPost()]
+        for post in posts {
+            XCTAssertEqual(ImagerCardRequest.offers(post),
+                           ImagerCardRequest.post(post, viewer: Self.viewer, preferredLanguages: ["fr"]) != nil,
+                           "type \(post.type ?? "") contenu « \(post.content) »")
+        }
+    }
+
     func test_postRequest_originalBelowRankOne_imagesTheServedLanguage() throws {
         let post = FeedPost(author: "alice", type: "POST", content: "Hello", originalLanguage: "en",
                             translations: ["fr": PostTranslation(text: "Bonjour")])
@@ -163,7 +204,8 @@ final class StoryImagerTests: XCTestCase {
         let rendered = await request.lead?.render()
         let file = try XCTUnwrap(rendered)
         defer { try? FileManager.default.removeItem(at: file) }
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de clôture sur tous, Imager compris (#22721)")
+        XCTAssertNil(exporter.lastIntro, "la carte présente déjà la story : pas d'interlude")
         XCTAssertEqual(exporter.lastSlide?.computedTotalDuration(), 45)
     }
 
@@ -224,7 +266,7 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertEqual(callers, [], "« Imager » n'ouvre que l'atelier de carte")
         let rules = MyStoriesSourceCorpus.strippingComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPlaybackRules.swift"))
-        XCTAssertTrue(rules.contains("ImagerCardRequest.post(post, quick: quick, service: service)"))
+        XCTAssertTrue(rules.contains("ImagerCardRequest.post($0, quick: $1, service: service)"))
     }
 
     func test_storyRail_imagesThroughTheCardWorkshop() throws {
@@ -245,7 +287,7 @@ final class StoryImagerTests: XCTestCase {
 
     func test_storyMenu_offersImager_rightAfterTheVideoExport() {
         let plan = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: false, hasAudioTranscript: false, canCompose: true)
-        XCTAssertTrue(plan.sections.contains([.share, .compose, .exportVideo, .imager]))
+        XCTAssertTrue(plan.sections.contains([.share, .compose, .save, .imager]))
         let bare = StoryOptionsMenuPlan.resolve(hasStory: false, isOwnStory: false, hasAudioTranscript: false, canCompose: true)
         XCTAssertFalse(bare.entries.contains(.imager), "sans story, rien à imager")
     }
@@ -310,15 +352,18 @@ final class StoryImagerTests: XCTestCase {
     }
 
     /// « Imager » a UN chemin au détail, la baguette de la barre (#16541) : le ⋯
-    /// ne garde que « Sauvegarder » le média, sans redire « Imager » ni le
-    /// favori (#21859).
+    /// ne garde que « Sauvegarder » le média et « Ajouter au Kernel », sans
+    /// redire « Imager » ni le favori (#21859).
     func test_thePostDetail_offersImager_onlyFromItsBar_andTheMenuKeepsSaveMedia() throws {
         let detail = MyStoriesSourceCorpus.strippingComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/PostDetailView.swift"))
+        let bar = MyStoriesSourceCorpus.strippingComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/PostDetailView+Actions.swift"))
         XCTAssertTrue(detail.contains("imager: nil"), "le ⋯ ne redit pas la baguette de la barre")
         XCTAssertFalse(detail.contains("\"feed.post.save\""), "le ⋯ ne redit pas le favori de la barre")
-        XCTAssertTrue(detail.contains("ImagerWandButton("), "la baguette de la barre est le chemin d'« Imager »")
-        XCTAssertTrue(detail.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
+        XCTAssertTrue(detail.contains("keepInKernel: keepInKernel"), "« Ajouter au Kernel » reste au ⋯")
+        XCTAssertTrue(bar.contains("ImagerWandButton("), "la baguette de la barre est le chemin d'« Imager »")
+        XCTAssertTrue(bar.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }
 
     func test_theGalleryScene_offersImager_rightAfterSave_andImagesTheOpenScene() throws {

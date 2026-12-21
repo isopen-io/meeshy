@@ -415,6 +415,10 @@ export async function updateUsername(fastify: FastifyInstance) {
           banner: true,
           // #19201 — l'instantané de `profile:updated` porte l'accent : le lire, sinon il partirait `null`.
           profileAccentColor: true,
+          // #19399 — l'instantané porte aussi la bio et la ville : les lire, sinon elles partiraient vides.
+          bio: true,
+          city: true,
+          cityCircle: true,
           updatedAt: true
         }
       });

@@ -94,7 +94,7 @@ describe('applyMessageConsumed — la vue unique se consomme PAR PERSONNE (#7578
 
   test('je l\'ouvre sur un AUTRE appareil : la rangée passe « déjà ouverte » et son contenu est purgé', () => {
     const client = new QueryClient();
-    const target = localMessage({ id: 'm-1', conversationId: 'c-a', isViewOnce: true, viewOnceCount: 0, content: 'secret' });
+    const target = { ...localMessage({ id: 'm-1', conversationId: 'c-a', isViewOnce: true, viewOnceCount: 0, content: 'secret' }), metadata: { sticker: { templateId: 'cat.animes.duo-calin-a' }, keep: 1 }, sticker: { templateId: 'cat.animes.duo-calin-a' } };
     const other = localMessage({ id: 'm-2', conversationId: 'c-a', createdAt: new Date('2026-09-21T09:05:00.000Z') });
     client.setQueryData(messagesQueryKey('c-a'), threadPages([target, other]));
 
@@ -104,6 +104,8 @@ describe('applyMessageConsumed — la vue unique se consomme PAR PERSONNE (#7578
     expect(sealed?.consumedByMe).toBe(true);
     expect(sealed?.content).toBe('');
     expect(sealed?.attachments).toEqual([]);
+    expect(sealed?.metadata).toEqual({ keep: 1 });
+    expect('sticker' in (sealed ?? {})).toBe(false);
     expect(cachedMessages(client)?.find((m) => m.id === 'm-2')).toBe(other);
   });
 

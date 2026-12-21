@@ -24,6 +24,7 @@ final class MessageListViewController: UIViewController {
     let storyViewModel: StoryViewModel
     let statusViewModel: StatusViewModel
     let conversationListViewModel: ConversationListViewModel?  // #7006 — remis aux cellules, jamais lu ici ; nil hors liste montée.
+    var liveLocationBridge = MessageLiveLocationBridge()  // #25010 — reposé sur chaque cellule, que l'environnement n'atteint pas
     /// `internal` : le cluster snapshot vit dans un autre fichier.
     var cancellables = Set<AnyCancellable>()
     var isLoadingOlder = false
@@ -63,6 +64,9 @@ final class MessageListViewController: UIViewController {
     /// faire reconstruire. Voir `MessageListSnapshotPrep` pour ce qui entre
     /// dans l'empreinte — et ce qui n'y entre volontairement pas.
     var lastSnapshotPrep: MessageListSnapshotPrep?
+
+    /// Les stickers à deux du fil (#22858) : la table des combinaisons, et les lignes dont la fusion vient de changer.
+    let stickerFusions = MessageListStickerFusions()
 
     /// Point d'accès de test — `internal`, lu par `@testable import
     /// Meeshy`, jamais par une autre cible app. Compte les préparations
@@ -155,6 +159,8 @@ final class MessageListViewController: UIViewController {
     /// Invoked when the user swipes a bubble in the opposite direction
     /// (forward gesture). Receives the message id of the swiped bubble.
     var onSwipeForward: ((String) -> Void)?
+    /// L'écran de partage avec ces messages, dans l'ordre du fil — la ligne de l'auteur d'un bloc (#24913).
+    var onForwardMessages: (([String]) -> Void)?
     /// Long press on a bubble — opens the contextual options menu. L'aperçu
     /// élevé est le message NORMAL, dans tous les modes de lecture.
     /// Carries the message id and the tapped bubble
@@ -238,8 +244,7 @@ final class MessageListViewController: UIViewController {
     /// **Les opérations servies EN PREMIER par le menu système** (« Imager » y remplace « Composer »), plus la porte du GRAND menu.
     var onEditMessage: ((String) -> Void)?
     var onSelectMessage: ((String) -> Void)?
-    var onComposeFromMessage: ((String) -> Void)?
-    var onImagineFromMessage: ((String) -> Void)?
+    var onCreateFromMessage: ((MessageCreation, String) -> Void)?
     /// « Plus… » ouvre `MessageMoreSheet` — la feuille COMPLÈTE — et non
     /// l'overlay d'appui long. Les deux sont des menus distincts.
     var onOpenMoreSheet: ((String) -> Void)?
@@ -324,13 +329,11 @@ final class MessageListViewController: UIViewController {
 
     // MARK: - Mode de lecture rendu (Script/bulles)
 
-    /// Mode de lecture réellement rendu. Décision de l'orchestrateur,
-    /// clampée par `ReadingModeController` : `.focal` n'atteint jamais cet hôte
-    /// (il n'y a pas de pass de perspective).
-    /// Deux rendus : `.bubbles` et la rangée plate
-    /// uniforme (`usesFlatRow` — Script). Un changement de mode re-registre
-    /// toutes les cellules (bulle ↔ rangée plate) et recale les estimations
-    /// de hauteur du layout.
+    /// Mode de lecture réellement rendu, décidé par l'orchestrateur. Deux
+    /// rendus : `.bubbles` et la rangée plate uniforme (`usesFlatRow` — Focal
+    /// ET Script, que cet hôte reçoit tous deux). Un changement de mode
+    /// re-registre toutes les cellules (bulle ↔ rangée plate) et recale les
+    /// estimations de hauteur du layout.
     /// Message EN FOCUS (Focal) — l'élu de la ligne, avec hystérésis ; porte
     /// la carte teintée accent. Mis à jour par la passe, jamais par un événement.
     var focalFocusedLocalId: String?
@@ -408,11 +411,6 @@ final class MessageListViewController: UIViewController {
             }
         }
     }
-    /// États non encore accusés par le gateway — « message en vol ». Rendu
-    /// à 0,7 d'opacité PAR LA RANGÉE PLATE (`FocalRowInput.isOptimistic` —
-    /// depuis le retrait du pass, la rangée possède son opacité).
-    static let optimisticStates: Set<MessageState> = [.draft, .queued, .sending]
-
     /// Estimations de layout — voir `configureCollectionView` pour le
     /// raisonnement. Rangée plate : en-tête + une ligne de texte + marges.
     /// Bulle : la valeur historique, inchangée.
@@ -730,6 +728,7 @@ final class MessageListViewController: UIViewController {
         applyTopInsetToViews()
         configureDataSource()
         observeStore()
+        stickerFusions.follow(viewerId: currentUserId) { [weak self] in self?.applySnapshot() }
         // `syncThreadQuiescence()` et non `startSeenTracking()` : le mode de
         // lecture est PERSISTANT et arrive AVANT le chargement de la vue, si
         // bien que son `didSet` y sort sur `isViewLoaded`. Une conversation
@@ -829,19 +828,9 @@ final class MessageListViewController: UIViewController {
         view.addSubview(collectionView)
     }
 
-    // MARK: - Groupe de rangées (Script/Focal)
-
-    /// Identifiants (ordre chronologique) du groupe qui se TERMINE au
-    /// message `lastLocalId` — remonte `store.messages` tant que le message
-    /// précédent CONTINUE le groupe (`MessageDayGrouping`, même règle que
-    /// `isFirstInGroup`/`isLastInGroup`). Sert à appliquer un choix de langue
-    /// posé sur le drapeau du DERNIER message à tout le groupe qu'il ferme.
-    /// Portée non-`private` pour rester directement testable (même patron
-    /// que `fireOrDeferRecoveryInvalidation` de `MessageListLayout`).
-    func messageIdsInGroup(endingAt lastLocalId: String) -> [String] {
-        let window = MessageRowGrouping.displayedWindow(of: lastLocalId, prep: lastSnapshotPrep, store: store)
-        guard let lastIndex = window.index else { return [lastLocalId] }
-        return MessageGroupRules.idsInGroup(endingAt: lastLocalId, lastIndex: lastIndex, messages: window.records)
+    /// Les groupes de rangées (Script/Focal), lus sur la fenêtre affichée.
+    var rowGroups: MessageRowGroupReader {
+        MessageRowGroupReader(prep: lastSnapshotPrep, store: store, viewModel: conversationViewModel, currentUserId: currentUserId)
     }
 
     // MARK: - Snapshot

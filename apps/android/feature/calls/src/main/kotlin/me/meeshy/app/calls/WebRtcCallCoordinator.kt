@@ -17,6 +17,7 @@ import me.meeshy.sdk.call.inboundAudioLevel
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
 import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
+import me.meeshy.sdk.model.call.CallPreviewIce
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.ThermalState
@@ -24,6 +25,7 @@ import me.meeshy.sdk.model.phonecall.MeeshyCallRinging
 import me.meeshy.sdk.model.call.WebRtcError
 import me.meeshy.sdk.playback.CallHandoff
 import me.meeshy.sdk.socket.CallSignalManager
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -50,7 +52,7 @@ class WebRtcCallCoordinator @Inject constructor(
     private val dataProfile: CallDataProfileController? = null,
     private val videoHealth: CallVideoHealthImpl? = null,
     private val thermalMonitor: ThermalStateMonitor? = null,
-) : CallReliabilityMedia {
+) : CallReliabilityMedia, CallWarmPair {
     private val negotiator = CallNegotiator(engine, signals)
     private val iceMonitor = CallIceStateMonitor(engine, signals)
     private val statsCollector = CallStatsCollector(engine)
@@ -120,6 +122,9 @@ class WebRtcCallCoordinator @Inject constructor(
     /** L'appel est prouvé réunir plus de deux personnes (le plafond de reconnexion quitte au lieu de raccrocher). */
     val isGroupCall: Boolean get() = mesh.isGroup
 
+    /** L'appel vit dans une conversation de groupe, ou s'est prouvé groupe (#23611, iOS `isGroupConversation`). */
+    val isKnownGroupConversation: Boolean get() = mesh.isKnownGroupConversation
+
     /** Le principal a quitté un groupe qui continue : sa connexion n'est plus surveillée, l'appel tient par le maillage. */
     var onPrimaryVacated: (() -> Unit)? = null
 
@@ -127,6 +132,14 @@ class WebRtcCallCoordinator @Inject constructor(
 
     /** Le pair a raccroché in-band (`bye`) : coupure immédiate, le `call:ended` qui suit est dédupliqué. */
     var onRemoteBye: ((reason: String?) -> Unit)? = null
+
+    /** L'offre du pair est posée : l'appelé qui décrochait sans elle n'attend plus (borne de 30 s, libellé d'attente). */
+    var onRemoteOfferApplied: (() -> Unit)?
+        get() = negotiator.onRemoteOfferApplied
+        set(value) { negotiator.onRemoteOfferApplied = value }
+
+    /** `true` quand l'offre du pair attend déjà, retenue par le préchauffage de la sonnerie : le décroché n'a rien à attendre. */
+    fun hasBufferedOffer(callId: String): Boolean = hasWarmPair(callId) && negotiator.hasBufferedOffer
 
     /** L'installation du pair a échoué (fabrique sans pair) : message précis, l'appel est abandonné. */
     var onSetupFailed: ((message: String) -> Unit)? = null
@@ -167,7 +180,63 @@ class WebRtcCallCoordinator @Inject constructor(
      * the incoming flow replays nothing — without this hold the offer was lost and the
      * answered call stayed on « Connexion… » until the caller gave up.
      */
-    fun holdIncomingSignals(scope: CoroutineScope, callId: String) = negotiator.hold(scope, callId)
+    fun holdIncomingSignals(scope: CoroutineScope, callId: String) {
+        if (warmCallId == callId) return
+        negotiator.hold(scope, callId)
+    }
+
+    /** L'appel dont le pair est ouvert depuis la SONNERIE ([warmIncoming]) et que le décroché n'a pas encore pris. */
+    private var warmCallId: String? = null
+    private var warmIceServers: List<SocketIceServer> = emptyList()
+
+    /** `true` quand le pair de [callId] est déjà ouvert : le décroché le prend ([startIncoming]) au lieu d'en ouvrir un. */
+    fun hasWarmPair(callId: String): Boolean = warmCallId == callId && callScope != null
+
+    /**
+     * Appelé, À LA SONNERIE (iOS `CallIncomingRing.startRingingPipeline`) : le pair est ouvert avec les serveurs reçus,
+     * les signaux de l'appel sont gardés et l'offre du pair est RETENUE sans réponse. Ni caméra, ni route audio, ni focus,
+     * et rien ne part : le décroché ([startIncoming]) active le pair et répond au même instant. `false` : le pair n'a
+     * pas pu s'ouvrir (relais exigé et absent, fabrique sans pair) ; le décroché ouvrira le sien, comme avant.
+     */
+    override fun warmIncoming(
+        scope: CoroutineScope,
+        callId: String,
+        servedIceServers: List<SocketIceServer>,
+        peerId: String,
+        selfId: String,
+    ): Boolean {
+        discardWarm()
+        negotiator.beginRinging(callId, peerId, selfId)
+        negotiator.hold(scope, callId)
+        val iceServers = CallPreviewIce.orDefault(servedIceServers)
+        try {
+            engine.createWarmConnection(iceServers)
+        } catch (error: WebRtcError) {
+            Timber.w(error, "call %s: pair de sonnerie impossible, le décroché ouvrira le sien", callId)
+            negotiator.release()
+            return false
+        }
+        val cs = scope + SupervisorJob(scope.coroutineContext[Job])
+        callScope = cs
+        warmCallId = callId
+        warmIceServers = iceServers
+        negotiator.observe(cs)
+        return true
+    }
+
+    /** Un jeu TURN frais est arrivé pendant la sonnerie (accusé du join) : le pair le prend, sans reconnexion. */
+    override fun refreshWarmIceServers(iceServers: List<SocketIceServer>) {
+        if (warmCallId == null || iceServers.isEmpty() || iceServers == warmIceServers) return
+        if (engine.updateIceServers(iceServers)) warmIceServers = iceServers
+    }
+
+    /** La sonnerie finit sans décroché (refus, délai, autre appareil) : pair, collecte et signaux gardés sont libérés. */
+    private fun discardWarm() {
+        if (warmCallId == null) return
+        warmCallId = null
+        teardown()
+        negotiator.release()
+    }
 
     /** Caller: opens the connection now; the SDP offer is sent on [onParticipantJoined]. */
     fun startOutgoing(
@@ -181,12 +250,16 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = true,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
+        onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
     )
 
-    /** Callee: opens the connection now; the remote offer arrives via the incoming signals. */
+    /**
+     * Callee: opens the connection now; the remote offer arrives via the incoming signals. Un pair déjà ouvert à la
+     * sonnerie ([warmIncoming]) est PRIS à la place : pistes attachées, offre retenue répondue, sans second aller-retour.
+     */
     fun startIncoming(
         scope: CoroutineScope,
         callId: String,
@@ -198,15 +271,59 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
-    ) = begin(
-        scope, callId, iceServers, peerId, selfId, isVideo, isCaller = false,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
-    )
+        isGroupConversation: Boolean = false,
+    ) {
+        if (hasWarmPair(callId)) {
+            return commitWarm(
+                callId, iceServers, peerId, selfId, isVideo, onMediaConnected, onMediaStalled, speakerOn,
+                conversationId, isGroupConversation,
+            )
+        }
+        begin(
+            scope, callId, iceServers, peerId, selfId, isVideo, isCaller = false,
+            onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
+        )
+    }
+
+    /** Le décroché prend le pair de sonnerie : l'appel commence ici, l'offre retenue est répondue dans la foulée. */
+    private fun commitWarm(
+        callId: String,
+        servedIceServers: List<SocketIceServer>,
+        peerId: String,
+        selfId: String,
+        isVideo: Boolean,
+        onMediaConnected: () -> Unit,
+        onMediaStalled: () -> Unit,
+        speakerOn: Boolean,
+        conversationId: String,
+        isGroupConversation: Boolean,
+    ) {
+        val cs = callScope ?: return
+        val iceServers = CallPreviewIce.orDefault(servedIceServers)
+        CallPreviewIce.turnFault(iceServers)?.let { Timber.w("call %s: %s", callId, it) }
+        if (iceServers != warmIceServers) engine.updateIceServers(iceServers)
+        warmCallId = null
+        MeeshyCallRinging.set(false)
+        handoff?.onCallStarted()
+        iceMonitor.begin(callId, selfId, onMediaConnected = {
+            videoEncoding.mediaConnected()
+            onMediaConnected()
+        }, onMediaStalled = onMediaStalled)
+        audio.route(speakerOn = speakerOn, isVideo = isVideo)
+        val videoUnavailable = engine.commitWarmConnection(enableVideo = isVideo)
+        // Comme [begin] : un micro coupé avant que la piste existe est dit au pair dès que l'appel la pose.
+        if (userMuted) signals.emitToggleAudio(callId, enabled = false)
+        activate(
+            cs, callId, iceServers, peerId, selfId, isVideo, isCaller = false, conversationId, isGroupConversation,
+            videoUnavailable, observesSignals = false,
+        )
+        negotiator.answerHeldSignals()
+    }
 
     private fun begin(
         scope: CoroutineScope,
         callId: String,
-        iceServers: List<SocketIceServer>,
+        servedIceServers: List<SocketIceServer>,
         peerId: String,
         selfId: String,
         isVideo: Boolean,
@@ -215,13 +332,19 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit,
         speakerOn: Boolean,
         conversationId: String,
+        isGroupConversation: Boolean,
     ) {
+        val iceServers = CallPreviewIce.orDefault(servedIceServers)
+        CallPreviewIce.turnFault(iceServers)?.let { Timber.w("call %s: %s", callId, it) }
         val mutedBeforeTrack = userMuted
         teardown()
         handoff?.onCallStarted()
         userMuted = mutedBeforeTrack
         negotiator.begin(callId, peerId, selfId, isCaller)
-        iceMonitor.begin(callId, selfId, onMediaConnected, onMediaStalled)
+        iceMonitor.begin(callId, selfId, onMediaConnected = {
+            videoEncoding.mediaConnected()
+            onMediaConnected()
+        }, onMediaStalled = onMediaStalled)
         val cs = scope + SupervisorJob(scope.coroutineContext[Job])
         callScope = cs
         // Parity iOS `CallManager` (`isSpeaker = isVideo`): a video call defaults to
@@ -237,11 +360,32 @@ class WebRtcCallCoordinator @Inject constructor(
             onSetupFailed?.invoke(error.message ?: "WebRTC setup failed")
             return
         }
-        applyMicrophone()
         if (mutedBeforeTrack) signals.emitToggleAudio(callId, enabled = false)
+        activate(
+            cs, callId, iceServers, peerId, selfId, isVideo, isCaller, conversationId, isGroupConversation,
+            videoUnavailable, observesSignals = true,
+        )
+    }
+
+    /** Ce qu'un appel démarre une fois son pair ouvert : micro, maillage, profil de données, encodage, signaux, ICE. */
+    private fun activate(
+        cs: CoroutineScope,
+        callId: String,
+        iceServers: List<SocketIceServer>,
+        peerId: String,
+        selfId: String,
+        isVideo: Boolean,
+        isCaller: Boolean,
+        conversationId: String,
+        isGroupConversation: Boolean,
+        videoUnavailable: Boolean,
+        observesSignals: Boolean,
+    ) {
+        applyMicrophone()
         val sendsVideo = isVideo && !videoUnavailable
         mesh.bind(cs, callId, selfId, isOutgoing = isCaller, primaryUserId = peerId, iceServers = iceServers,
-            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId)
+            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId,
+            isGroupConversation = isGroupConversation)
         dataProfile?.let {
             it.onChanged = videoEncoding::reapply
             it.begin(cs)
@@ -249,7 +393,7 @@ class WebRtcCallCoordinator @Inject constructor(
         videoEncoding.begin(cs, wantsVideo = sendsVideo)
         watchThermal(cs)
         videoEncoding.reapply()
-        negotiator.observe(cs)
+        if (observesSignals) negotiator.observe(cs)
         iceMonitor.observe(cs, restartIce = ::restartIceAndRenegotiate)
         dataChannel.observe(cs) { reason ->
             if (mesh.primaryDidLeave()) vacatePrimary() else onRemoteBye?.invoke(reason)
@@ -363,12 +507,13 @@ class WebRtcCallCoordinator @Inject constructor(
      * et ne se rend que si l'appel lui-même n'a pas encore pris l'audio (au décroché, [begin] la reprend).
      */
     fun routePreviewAudio(audible: Boolean, isVideo: Boolean) {
+        val callOpen = callScope != null && warmCallId == null
         if (audible) {
-            if (callScope == null) MeeshyCallRinging.set(true)
+            if (!callOpen) MeeshyCallRinging.set(true)
             audio.route(speakerOn = true, isVideo = isVideo)
             return
         }
-        if (callScope == null) {
+        if (!callOpen) {
             MeeshyCallRinging.set(false)
             audio.restore()
         }
@@ -382,6 +527,7 @@ class WebRtcCallCoordinator @Inject constructor(
     private fun teardown() {
         // Décroché (`begin` passe par ici) ou fin : l'appel ne sonne plus — « en appel » redevient vrai (#18753).
         MeeshyCallRinging.set(false)
+        warmCallId = null
         thermalMonitor?.stop()
         videoHealth?.reset()
         videoEncoding.end()
@@ -399,9 +545,9 @@ class WebRtcCallCoordinator @Inject constructor(
 
     /**
      * Le budget d'une tentative de reconnexion a expiré (escalade du VM) :
-     * force un restart ICE frais — couvre le stall DISCONNECTED qui ne dégénère
-     * jamais en FAILED (donc jamais restarté spontanément) et l'offre de
-     * restart perdue en route. Inerte hors stall.
+     * force un restart ICE frais — couvre le pair resté DISCONNECTED après la
+     * relance de l'échéance (le moniteur n'en relance pas d'autre pendant un
+     * cycle ouvert) et l'offre de restart perdue en route. Inerte hors stall.
      */
     fun retryIceRestart() {
         if (!iceMonitor.stalled) return

@@ -21,10 +21,19 @@ struct SharedLocationPin: Identifiable, Equatable {
     var updatedAt: Date = .distantPast
     /// Le mouvement servi avec la position (#19887, précision exacte seulement) ; `nil` : non servi.
     var motion: SharedLocationMotion? = nil
+    /// L'heure d'arrivée servie avec la position (#24806, précision exacte seulement) ; `nil` : non servie.
+    var arrival: SharedLocationArrival? = nil
+    /// Le décor d'avatar servi par l'annuaire des cercles (#21406) ; `nil` : aucun. Relayé, jamais fabriqué.
+    var ring: ServedProfileDecorItem? = nil
 
     /// Le mouvement à montrer maintenant : aucun dès que la position a cinq minutes.
     func shownMotion(now: Date = Date()) -> SharedLocationMotion? {
         SharedLocationMotion.shown(motion, updatedAt: updatedAt, now: now)
+    }
+
+    /// L'arrivée à dire maintenant : aucune dès que la position a cinq minutes.
+    func shownArrival(now: Date = Date()) -> SharedLocationShownArrival? {
+        arrival?.shown(updatedAt: updatedAt, now: now)
     }
 
     var detail: String {
@@ -228,7 +237,9 @@ final class SharedLocationsMapViewModel: ObservableObject {
             avatarURL: known[userId]?.avatarURL,
             circle: entry.circle,
             updatedAt: entry.updatedAt,
-            motion: entry.motion
+            motion: entry.motion,
+            arrival: entry.arrival,
+            ring: known[userId]?.ring
         )
     }
 

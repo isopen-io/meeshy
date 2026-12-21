@@ -72,6 +72,21 @@ enum UnifiedMapZoneSheetModel {
         UnifiedMapDensity.dominant(cell, enabled: enabled).map(UnifiedMapZoneHeadline.mostly) ?? .mixed
     }
 
+    /// Les onglets montés (#22641, #21420 : rien ne se dit « aucun ») : les publications d'abord, puis seulement les
+    /// cercles qui ont quelqu'un autour de la zone.
+    static func tabs(peopleByTab: [UnifiedMapZoneTab: [UnifiedMapZonePersonRow]]) -> [UnifiedMapZoneTab] {
+        UnifiedMapZoneTab.allCases.filter { tab in tab == .publications || !(peopleByTab[tab] ?? []).isEmpty }
+    }
+
+    /// La maille à laquelle une zone se nomme : celle de sa cellule ; une région est trop large pour être un lieu.
+    static func namingPrecision(_ cellSize: NearbyDensityCellSize) -> SharedLocationPrecision? {
+        switch cellSize {
+        case .neighborhood: return .neighborhood
+        case .city: return .city
+        case .region: return nil
+        }
+    }
+
     /// Les personnes de l'onglet, dans l'ordre de `UnifiedMapZonePeople.order`. Un cercle non servi n'entre dans aucun
     /// onglet ; l'onglet des publications ne liste personne.
     static func rows(tab: UnifiedMapZoneTab, people: [SharedLocationPin], zone: UnifiedMapPoint,

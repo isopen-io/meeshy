@@ -30,13 +30,19 @@ struct MediaSaveRequest: Identifiable, Equatable {
     /// L'auteur d'une œuvre COMPOSÉE, que la marque nomme (« "" » = inconnu :
     /// aucun nom). `nil` = l'œuvre de l'utilisateur connecté lui-même.
     let authorUsername: String?
+    /// Le type MIME de la pièce, quand le point d'entrée le connaît — ce que le
+    /// Kernel range sous sa catégorie (#22453).
+    let mimeType: String?
+    let thumbnailURLString: String?
 
     init(kind: AttachmentKind,
          origin: MediaOrigin,
          remoteURLString: String,
          suggestedFileName: String? = nil,
          attachmentId: String? = nil,
-         authorUsername: String? = nil) {
+         authorUsername: String? = nil,
+         mimeType: String? = nil,
+         thumbnailURLString: String? = nil) {
         self.id = UUID()
         self.kind = kind
         self.origin = origin
@@ -44,11 +50,23 @@ struct MediaSaveRequest: Identifiable, Equatable {
         self.suggestedFileName = suggestedFileName
         self.attachmentId = attachmentId
         self.authorUsername = authorUsername
+        self.mimeType = mimeType
+        self.thumbnailURLString = thumbnailURLString
+    }
+
+    var previewURLString: String? {
+        if let thumbnailURLString, !thumbnailURLString.isEmpty { return thumbnailURLString }
+        return kind == .image && !remoteURLString.isEmpty ? remoteURLString : nil
     }
 
     var destinations: [MediaSaveDestination] {
         MediaSaveDestination.available(for: kind)
     }
+}
+
+struct AlreadyInPhoneNotice: Identifiable, Equatable {
+    let request: MediaSaveRequest
+    var id: UUID { request.id }
 }
 
 // MARK: - Seams (protocols for tests)
@@ -150,6 +168,14 @@ final class MediaSaveCoordinator: ObservableObject {
     @Published var shareURL: URL?
     @Published private(set) var isProcessing = false
     @Published private(set) var lastOutcome: Outcome?
+    /// Non-nil quand la feuille « Ajouter au Kernel » doit s'afficher (#22453) :
+    /// les médias, résolus par le MÊME résolveur qu'« Enregistrer », en mémoire.
+    @Published var kernelBatch: KernelKeepBatch?
+    /// Non-nil quand une publication à plusieurs médias demande « toute la
+    /// publication ou ce média » (G4, #22451).
+    @Published var pendingKernelChoice: PublicationKernelKeep?
+    @Published var alreadyInPhone: AlreadyInPhoneNotice?
+    var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
     ///
@@ -178,22 +204,29 @@ final class MediaSaveCoordinator: ObservableObject {
     private let photoSaver: PhotoLibrarySaving
     private let downloadReporter: MediaSaveDownloadReporting
     private let branding: MediaSaveBranding
+    private let origins: GalleryOriginLinking
+    private let originProbe: GalleryOriginProbing
 
     init(exitGate: ContentExitGate? = nil,
          resolver: MediaSaveSourceResolving = AttachmentMediaSaveResolver(),
          photoSaver: PhotoLibrarySaving = PhotoLibraryManagerAdapter(),
          downloadReporter: MediaSaveDownloadReporting = AttachmentStatusDownloadReporter(),
-         branding: MediaSaveBranding = MeeshyMediaSaveBranding()) {
+         branding: MediaSaveBranding = MeeshyMediaSaveBranding(),
+         origins: GalleryOriginLinking? = nil,
+         originProbe: GalleryOriginProbing = PhotosOriginAssetProbe()) {
         self.exitGate = exitGate
         self.resolver = resolver
         self.photoSaver = photoSaver
         self.downloadReporter = downloadReporter
         self.branding = branding
+        self.origins = origins ?? SentMediaOriginLedger.shared
+        self.originProbe = originProbe
     }
 
     func requestSave(_ request: MediaSaveRequest) {
         guard mayLeave(request.attachmentId) else { return }
         lastOutcome = nil
+        alreadyInPhone = nil
         activeRequest = nil
         pendingRequest = request
     }
@@ -205,9 +238,208 @@ final class MediaSaveCoordinator: ObservableObject {
         guard mayLeave(request.attachmentId) else { return }
         guard Self.savesStraightToAlbum(request.kind) else { return requestSave(request) }
         lastOutcome = nil
+        alreadyInPhone = nil
         activeRequest = nil
         pendingRequest = nil
         Task { await pick(.photoLibrary, request: request) }
+    }
+
+    func saveCopy(_ notice: AlreadyInPhoneNotice) async {
+        alreadyInPhone = nil
+        lastOutcome = nil
+        await pick(.photoLibrary, request: notice.request, intent: .explicitCopy)
+    }
+
+    func dismissAlreadyInPhone() {
+        alreadyInPhone = nil
+    }
+
+    /// **« Ajouter au Kernel »** (#22453) — même portillon, même résolveur
+    /// qu'« Enregistrer ». Le fichier est PROJETÉ en mémoire (jamais copié), la
+    /// feuille le scelle part par part ; au-delà de ce qu'accepte la passerelle,
+    /// le refus se dit avant toute lecture. Le temporaire que le résolveur a posé
+    /// lui-même ne reste pas en clair dans `tmp` ; un fichier du cache, si.
+    func keepInKernel(_ request: MediaSaveRequest, source: KernelKeepSource) async {
+        await keepInKernel([request], source: source)
+    }
+
+    /// Plusieurs médias d'un coup (une publication entière, une story) : tous
+    /// préparés, ou aucun — un média trop lourd ou injoignable se dit, et la
+    /// feuille ne s'ouvre pas sur une publication amputée en silence. Seul
+    /// chaque média est borné, jamais leur total : chacun est PROJETÉ depuis
+    /// son fichier, et la feuille les scelle un à un, une part à la fois — une
+    /// publication à plusieurs vidéos se garde donc entière.
+    func keepInKernel(_ requests: [MediaSaveRequest], source: KernelKeepSource) async {
+        guard !isProcessing, kernelBatch == nil, !requests.isEmpty, requests.allSatisfy({ mayLeave($0.attachmentId) }) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        var items: [KernelIncoming] = []
+        for request in requests {
+            let prepared = await kernelIncoming(for: request, source: source)
+            guard case .success(let incoming) = prepared else {
+                lastOutcome = .failed(Self.message(for: prepared))
+                return
+            }
+            items.append(incoming)
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    /// **G5 (#22800) : des médias de la Galerie du panneau**, déjà lus par
+    /// PhotoKit. Tous prêts ou aucun, comme une publication ; la copie
+    /// temporaire d'une vidéo ne reste pas en clair dans `tmp`, même en échec.
+    func keepInKernel(galleryAssets assets: [RecentMediaAsset]) async {
+        guard !isProcessing, kernelBatch == nil, !assets.isEmpty, mayLeave(nil) else {
+            return RecentMediaAsset.discardTemporaryCopies(assets)
+        }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        let now = Date()
+        var prepared: [KernelPreparation] = []
+        for asset in assets { prepared.append(await Self.galleryIncoming(asset.payload, at: now)) }
+        let items = prepared.compactMap { if case .success(let incoming) = $0 { incoming } else { nil } }
+        if let failure = prepared.first(where: { if case .success = $0 { false } else { true } }) {
+            lastOutcome = .failed(Self.message(for: failure))
+            return
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    /// **#23117 : des fichiers de l'appareil** — les pièces en attente de la zone (ce que rendent l'app Fichiers et
+    /// la photothèque). Tous prêts ou aucun ; chaque fichier est PROJETÉ en mémoire, jamais recopié, et reste où il
+    /// est (la pièce ne quitte pas la zone).
+    func keepInKernel(localFiles files: [KernelLocalFile]) async {
+        guard !isProcessing, kernelBatch == nil, !files.isEmpty, mayLeave(nil) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        await prepareLocal(files)
+    }
+
+    /// **#23117 : un fichier déjà passé par Meeshy**, dont `fetch` pose une copie locale (téléchargée ou lue du
+    /// cache). La copie est lue puis EFFACÉE par `discard` (le fichier, ou son dossier pour qui en pose un), gardée
+    /// ou non : rien ne reste en clair dans `tmp`. Un échec se dit.
+    func keepInKernel(fetching fetch: () async -> KernelLocalFile?,
+                      discard: (URL) -> Void = { FileManager.default.removeItemLogging(at: $0, context: "media-save kernel fetched copy cleanup") }) async {
+        guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        guard let file = await fetch() else {
+            lastOutcome = .failed(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+            return
+        }
+        defer { discard(file.url) }
+        await prepareLocal([file])
+    }
+
+    private func prepareLocal(_ files: [KernelLocalFile]) async {
+        let now = Date()
+        var items: [KernelIncoming] = []
+        for file in files {
+            let prepared = await Self.localIncoming(file, at: now)
+            guard case .success(let incoming) = prepared else {
+                lastOutcome = .failed(Self.message(for: prepared))
+                return
+            }
+            items.append(incoming)
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    /// Hors du fil principal (#25159) : la projection du fichier, le type que ses octets disent et la vignette.
+    @concurrent nonisolated private static func localIncoming(_ file: KernelLocalFile, at date: Date) async -> KernelPreparation {
+        do {
+            let size = try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
+            let data = try Data(contentsOf: file.url, options: .alwaysMapped)
+            return .success(KernelIncoming.fromLocalFile(data, file: file, at: date))
+        } catch {
+            return .unavailable
+        }
+    }
+
+    @concurrent nonisolated private static func galleryIncoming(_ payload: RecentMediaAsset.Payload,
+                                                                at date: Date) async -> KernelPreparation {
+        switch payload {
+        case .imageData(let data):
+            guard KernelVaultModel.fitsTheKernel(plainSize: data.count) else { return .tooLarge }
+            return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date))
+        case .video(let file):
+            defer { FileManager.default.removeItemLogging(at: file, context: "media-save kernel gallery temporary cleanup") }
+            do {
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
+                let data = try Data(contentsOf: file, options: .alwaysMapped)
+                return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date))
+            } catch {
+                return .unavailable
+            }
+        }
+    }
+
+    @concurrent nonisolated private static func conversationIncoming(
+        _ file: URL, kind: AttachmentKind, declaredMimeType: String?, suggestedName: String?,
+        source: KernelKeepSource, at date: Date
+    ) async -> KernelPreparation {
+        do {
+            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
+            let data = try Data(contentsOf: file, options: .alwaysMapped)
+            return .success(KernelIncoming.fromConversation(data, kind: kind, declaredMimeType: declaredMimeType,
+                                                            suggestedName: suggestedName, fileExtension: file.pathExtension,
+                                                            source: source, at: date))
+        } catch {
+            return .unavailable
+        }
+    }
+
+    private static func message(for preparation: KernelPreparation) -> String {
+        switch preparation {
+        case .success: ""
+        case .tooLarge: KernelKeepCopy.tooLarge
+        case .unavailable: MediaSaveError.sourceUnavailable.errorDescription ?? ""
+        }
+    }
+
+    /// G4 : la publication entière ou le média affiché.
+    func keepInKernel(choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) async {
+        pendingKernelChoice = nil
+        await keepInKernel(keep.requests(for: choice), source: .publication)
+    }
+
+    /// **G4, le site unique** : une publication à plusieurs médias dont on sait
+    /// lequel est montré demande « toute la publication ou ce média » ; sinon
+    /// elle se garde entière, sans question.
+    func keepOrAsk(_ keep: PublicationKernelKeep) {
+        guard !keep.asksFirst else { return askWhatToKeep(keep) }
+        Task { await keepInKernel(choice: .whole, of: keep) }
+    }
+
+    func askWhatToKeep(_ keep: PublicationKernelKeep) {
+        guard mayLeave(nil) else { return }
+        lastOutcome = nil
+        pendingKernelChoice = keep
+    }
+
+    /// Ce que la préparation d'un ajout rend, hors du fil principal ; le message se compose au retour.
+    private nonisolated enum KernelPreparation: Sendable {
+        case success(KernelIncoming)
+        case tooLarge
+        case unavailable
+    }
+
+    private func kernelIncoming(for request: MediaSaveRequest, source: KernelKeepSource) async -> KernelPreparation {
+        do {
+            let file = try await resolver.resolveLocalFile(for: request)
+            defer { AttachmentMediaSaveResolver.discardOwnedTemporary(file) }
+            return await Self.conversationIncoming(file, kind: request.kind, declaredMimeType: request.mimeType,
+                                                   suggestedName: request.suggestedFileName, source: source, at: Date())
+        } catch {
+            return .unavailable
+        }
     }
 
     nonisolated static func savesStraightToAlbum(_ kind: AttachmentKind) -> Bool {
@@ -225,7 +457,8 @@ final class MediaSaveCoordinator: ObservableObject {
     ///   `pendingRequest` serait déjà nil ici et la sauvegarde ne se ferait
     ///   jamais (aucun appel système). `pendingRequest` reste le fallback pour
     ///   les tests / appels programmatiques hors dialog.
-    func pick(_ destination: MediaSaveDestination, request explicitRequest: MediaSaveRequest? = nil) async {
+    func pick(_ destination: MediaSaveDestination, request explicitRequest: MediaSaveRequest? = nil,
+              intent: GallerySaveIntent = .explicit) async {
         guard let request = explicitRequest ?? pendingRequest else { return }
         pendingRequest = nil
         guard mayLeave(request.attachmentId) else { return }
@@ -238,40 +471,16 @@ final class MediaSaveCoordinator: ObservableObject {
         defer { isProcessing = false }
         do {
             let localFile = try await resolver.resolveLocalFile(for: request)
-            // L'empreinte de la SOURCE, avant toute marque : enregistrer deux fois
-            // la même story produit deux copies marquées différentes, mais c'est
-            // le même média (#10370). Déjà dans l'album ⇒ rien à préparer.
             let signature = await Self.sourceSignature(of: localFile, for: destination)
-            if let signature, await photoSaver.albumContains(signature, alias: request.attachmentId) {
-                lastOutcome = .alreadyInPhotoLibrary
-                activeRequest = nil
-                return
-            }
-            // On marque ce que Meeshy a COMPOSÉ — story, scène de post, scène
-            // de réel —, jamais ce que l'utilisateur a seulement TRANSMIS
-            // (cf. `MeeshyMediaSaveBranding`).
-            // Quand marque il y a, elle produit TOUJOURS une copie : `localFile`
-            // est très souvent le fichier du cache disque, qui doit rester la
-            // copie fidèle de l'original. Un marquage impossible, comme un média
-            // transmis, retombe sur ce fichier d'origine — et `isStamped`
-            // interdit alors de le supprimer.
+            let presence = await galleryPresence(of: request, signature: signature)
+            let decision = GallerySaveLaw.decide(intent: intent, presence: presence)
+            guard decision.writes else { return reportAlreadyInPhone(request, decision: decision) }
             let branded = await branding.stamp(localFile, kind: request.kind, origin: request.origin,
                                                author: request.authorUsername)
             defer { if branded.isStamped { Self.discardStagingDirectory(of: branded.url) } }
             switch destination {
             case .photoLibrary:
-                // Par fichier, jamais par `UIImage` (#9685). La copie marquée nous
-                // appartient : Photos la DÉPLACE. Le fichier du cache, jamais.
-                let written = try await photoSaver.addToAlbum(branded.url, kind: request.kind,
-                                                              moveFile: branded.isStamped,
-                                                              signature: signature, alias: request.attachmentId)
-                guard written == .saved else {
-                    lastOutcome = .alreadyInPhotoLibrary
-                    activeRequest = nil
-                    return
-                }
-                lastOutcome = .saved(.photoLibrary)
-                await reportDownloadedOnce()
+                try await writeToGallery(branded, request: request, signature: signature, decision: decision)
             case .files:
                 // Le save n'est acquis qu'au retour du document picker — pas
                 // d'outcome ici, l'hôte UI le rapporte à la complétion.
@@ -284,6 +493,55 @@ final class MediaSaveCoordinator: ObservableObject {
             lastOutcome = .failed(error.localizedDescription)
             activeRequest = nil
         }
+    }
+
+    private func galleryPresence(of request: MediaSaveRequest,
+                                 signature: PhotoLibraryMediaSignature?) async -> GalleryPresence {
+        guard let signature else { return .absent }
+        let inAlbum = await photoSaver.albumContains(signature, alias: request.attachmentId)
+        return GallerySaveLaw.presence(inAlbum: inAlbum, originAsset: inAlbum ? nil : originPresence(of: request))
+    }
+
+    private func originPresence(of request: MediaSaveRequest) -> PhotoLibraryAssetPresence? {
+        guard let attachmentId = request.attachmentId,
+              let assetId = origins.originAssetId(forAttachment: attachmentId) else { return nil }
+        let presence = originProbe.presence(ofAsset: assetId)
+        if presence == .absent { origins.forget(attachmentId: attachmentId) }
+        return presence
+    }
+
+    private func writeToGallery(_ branded: BrandedMedia, request: MediaSaveRequest,
+                                signature: PhotoLibraryMediaSignature?, decision: GallerySaveDecision) async throws {
+        let copies = decision == .writeCopy
+        let written = try await photoSaver.addToAlbum(
+            branded.url, kind: request.kind, moveFile: branded.isStamped,
+            signature: copies ? GallerySaveLaw.copySignature(of: signature, nonce: UUID().uuidString) : signature,
+            alias: copies ? nil : request.attachmentId)
+        guard written == .saved else { return reportAlreadyInPhone(request, decision: .signalAlreadyInPhone) }
+        lastOutcome = .saved(.photoLibrary)
+        GalleryInPhoneIndex.noteChange(request.attachmentId)
+        await reportDownloadedOnce()
+    }
+
+    private func reportAlreadyInPhone(_ request: MediaSaveRequest, decision: GallerySaveDecision) {
+        lastOutcome = .alreadyInPhotoLibrary
+        activeRequest = nil
+        if decision == .signalAlreadyInPhone { alreadyInPhone = AlreadyInPhoneNotice(request: request) }
+    }
+
+    /// **Le fichier que « Partager » d'un message emporte** (#25184) : le même
+    /// portillon, le même résolveur (cache d'abord, réseau sinon) et la même
+    /// copie nommée que le partage de la feuille « Enregistrer », sans rien
+    /// présenter — la feuille du message se présente elle-même et dit la
+    /// préparation. Lève quand le portillon retient la pièce.
+    func stageForShare(_ request: MediaSaveRequest) async throws -> URL {
+        guard mayLeave(request.attachmentId) else { throw MediaSaveError.destinationUnsupported }
+        let localFile = try await resolver.resolveLocalFile(for: request)
+        defer { AttachmentMediaSaveResolver.discardOwnedTemporary(localFile) }
+        let branded = await branding.stamp(localFile, kind: request.kind, origin: request.origin,
+                                           author: request.authorUsername)
+        defer { if branded.isStamped { Self.discardStagingDirectory(of: branded.url) } }
+        return try Self.stageForExport(branded.url, request: request)
     }
 
     func reportExportCompleted() {
@@ -401,6 +659,22 @@ final class MediaSaveCoordinator: ObservableObject {
 /// familles sans cache typé (documents, archives…). Miroir des chemins
 /// historiques `AttachmentDownloader` / `DocumentViewerView.saveDocument`.
 struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
+    /// Le préfixe des temporaires que CE résolveur pose dans `tmp` — les seuls
+    /// fichiers qu'un appelant a le droit de supprimer après lecture.
+    nonisolated static let ownedTemporaryPrefix = "media-save-dl-"
+
+    nonisolated static func isOwnedTemporary(_ url: URL) -> Bool {
+        url.isFileURL
+            && url.lastPathComponent.hasPrefix(ownedTemporaryPrefix)
+            && url.deletingLastPathComponent().standardizedFileURL.path
+                == FileManager.default.temporaryDirectory.standardizedFileURL.path
+    }
+
+    nonisolated static func discardOwnedTemporary(_ url: URL) {
+        guard isOwnedTemporary(url) else { return }
+        FileManager.default.removeItemLogging(at: url, context: "media-save kernel temporary cleanup")
+    }
+
     func resolveLocalFile(for request: MediaSaveRequest) async throws -> URL {
         let raw = request.remoteURLString
         if raw.hasPrefix("file://") {
@@ -415,16 +689,16 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
         }
         switch request.kind {
         case .image:
-            return try await materialize(from: CacheCoordinator.shared.images, key: resolved.absoluteString, ext: resolved.pathExtension)
+            return try await materialize(from: CacheCoordinator.shared.images, key: resolved.absoluteString, ext: resolved.pathExtension, through: .image)
         case .video:
-            return try await materialize(from: CacheCoordinator.shared.video, key: resolved.absoluteString, ext: resolved.pathExtension)
+            return try await materialize(from: CacheCoordinator.shared.video, key: resolved.absoluteString, ext: resolved.pathExtension, through: .video)
         case .audio:
-            return try await materialize(from: CacheCoordinator.shared.audio, key: resolved.absoluteString, ext: resolved.pathExtension)
+            return try await materialize(from: CacheCoordinator.shared.audio, key: resolved.absoluteString, ext: resolved.pathExtension, through: .audio)
         default:
             let (tempURL, _) = try await URLSession.shared.download(from: resolved)
             let suffix = resolved.pathExtension.isEmpty ? "" : ".\(resolved.pathExtension)"
             let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent("media-save-dl-\(UUID().uuidString)\(suffix)")
+                .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
             try FileManager.default.moveItem(at: tempURL, to: destination)
             return destination
         }
@@ -448,7 +722,16 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
     /// qui traversent le chemin « Créer avec ce média » remplacent toutes ce
     /// resolver par un double, de sorte que le resolver de production n'était
     /// éprouvé nulle part.
-    func materialize(from store: DiskCacheStore, key: String, ext: String) async throws -> URL {
+    ///
+    /// **`through` — le téléchargement d'un média absent passe par le registre**
+    /// (#25139) : la tuile qui le montre porte alors son anneau, au lieu d'un
+    /// indicateur global muet. Sans `through`, le store télécharge seul (témoins).
+    func materialize(
+        from store: DiskCacheStore,
+        key: String,
+        ext: String,
+        through kind: AttachmentDownloadCenter.CacheStoreKind? = nil
+    ) async throws -> URL {
         // `cachedFileURL` est `nonisolated` et ne coûte qu'un `stat`. Il rend le
         // fichier dès qu'il EXISTE, sans consulter sa fraîcheur — et c'est la
         // bonne question ici : réutiliser un média qu'on vient de regarder ne
@@ -460,15 +743,30 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
         }
         // Vrai défaut de cache : c'est ici, et ici seulement, que le réseau a sa
         // place.
+        if let kind {
+            try await download(key: key, kind: kind)
+            if let onDisk = store.cachedFileURL(for: key) { return onDisk }
+        }
         let data = try await store.data(for: key)
         if let onDisk = await store.localFileURL(for: key) {
             return onDisk
         }
         let suffix = ext.isEmpty ? "" : ".\(ext)"
         let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent("media-save-dl-\(UUID().uuidString)\(suffix)")
+            .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
         try data.write(to: destination)
         return destination
+    }
+}
+
+extension AttachmentMediaSaveResolver {
+    /// Rapatrie `key` par le registre des téléchargements et attend sa fin.
+    /// Un téléchargement déjà en vol (auto-DL, tap) est rejoint, jamais doublé.
+    func download(key: String, kind: AttachmentDownloadCenter.CacheStoreKind) async throws {
+        let finished = await AttachmentDownloadCenter.shared.downloadAndWait(urlString: key, cacheStore: kind)
+        guard PieceDownloadLaw.saveMayProceed(afterDownloadEnded: finished) else {
+            throw MediaSaveError.sourceUnavailable
+        }
     }
 }
 

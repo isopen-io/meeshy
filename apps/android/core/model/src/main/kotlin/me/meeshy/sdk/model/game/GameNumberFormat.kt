@@ -20,8 +20,14 @@ public object GameNumberFormat {
     /** Le seuil à partir duquel un texte serré passe au nombre compact. */
     public const val COMPACT_THRESHOLD: Int = 10_000
 
+    /**
+     * UN formateur par locale et par fil : `NumberFormat.getIntegerInstance` reconstruit ses tables à chaque appel, et le
+     * bandeau du jeu le payait à chaque composition de la racine (trace S8 du retour sur la liste, #22566).
+     */
+    private val formatters = ThreadLocal.withInitial { HashMap<Locale, NumberFormat>() }
+
     public fun formatCount(count: Int, locale: Locale): String =
-        NumberFormat.getIntegerInstance(locale).format(count.toLong())
+        formatters.get().getOrPut(locale) { NumberFormat.getIntegerInstance(locale) }.format(count.toLong())
 
     /** « 8,7 k » dès 10 000, le chiffre plein en dessous — pour les textes serrés (bandeau). */
     public fun tightCount(count: Int, locale: Locale): String =

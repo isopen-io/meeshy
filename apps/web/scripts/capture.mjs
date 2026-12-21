@@ -5,6 +5,7 @@
  * lieu de le supposer. Les captures vont dans `render/`, non versionnees.
  */
 import { launchChromium } from './lib/browser.mjs';
+import { chooseReadingMode } from './lib/reading-mode-choice.mjs';
 import { mkdirSync } from 'node:fs';
 
 const BASE = process.env.BASE ?? 'http://localhost:4173';
@@ -248,10 +249,7 @@ for (const scheme of ['dark', 'light']) {
     await page.clock.setFixedTime(INSTANT);
     await page.goto(`${BASE}/c/c-salon-riviere`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
-    await page.waitForTimeout(150);
-    await page.getByRole('menuitemradio', { name: /Script/ }).click();
-    await page.waitForTimeout(300);
+    await chooseReadingMode(page, /Script/);
     await page.screenshot({ path: `${OUTPUT}thread-script.${scheme}.png` });
     console.log(`  thread-script · ${scheme}`);
     await page.close();
@@ -293,10 +291,7 @@ for (const scheme of ['dark', 'light']) {
     await page.clock.setFixedTime(INSTANT);
     await page.goto(`${BASE}/c/c-protection`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
-    await page.waitForTimeout(150);
-    await page.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await page.waitForTimeout(300);
+    await chooseReadingMode(page, /Bulles/);
     await page.screenshot({ path: `${OUTPUT}thread-protected-bubbles.${scheme}.png` });
     console.log(`  thread-protected-bubbles · ${scheme}`);
     await page.close();
@@ -323,10 +318,7 @@ for (const scheme of ['dark', 'light']) {
     await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(300);
     if (skin === 'bulles') {
-      await page.getByRole('button', { name: /Mode de lecture/ }).click();
-      await page.waitForTimeout(150);
-      await page.getByRole('menuitemradio', { name: /Bulles/ }).click();
-      await page.waitForTimeout(300);
+      await chooseReadingMode(page, /Bulles/);
     }
     await page.evaluate(() =>
       document.querySelector('[data-attachment="media-1-a1"]')?.scrollIntoView({ block: 'start' }),
@@ -363,10 +355,7 @@ for (const scheme of ['dark', 'light']) {
     await page.clock.setFixedTime(INSTANT);
     await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
-    await page.waitForTimeout(150);
-    await page.getByRole('menuitemradio', { name: new RegExp(menuLabel) }).click();
-    await page.waitForTimeout(300);
+    await chooseReadingMode(page, new RegExp(menuLabel));
     await page.evaluate(() =>
       document.querySelector('[data-message="media-13"]')?.scrollIntoView({ block: 'center' }),
     );
@@ -407,10 +396,7 @@ for (const scheme of ['dark', 'light']) {
     await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(300);
     if (skin === 'bubbles') {
-      await page.getByRole('button', { name: /Mode de lecture/ }).click();
-      await page.waitForTimeout(150);
-      await page.getByRole('menuitemradio', { name: /Bulles/ }).click();
-      await page.waitForTimeout(300);
+      await chooseReadingMode(page, /Bulles/);
     }
     page.__context = context;
     return page;

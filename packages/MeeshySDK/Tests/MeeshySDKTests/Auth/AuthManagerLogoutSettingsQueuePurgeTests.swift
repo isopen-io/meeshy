@@ -1,44 +1,64 @@
 import XCTest
 @testable import MeeshySDK
 
-/// P0 (revue local-first 2026-08-01, fiche outbox-02) — le logout doit purger
-/// `SettingsActionQueue` : la file persiste endpoint + corps verbatim sur
-/// disque, non scopée par userId, et son flush rejoue sous le token de la
-/// session COURANTE (y compris ~2 s après l'abonnement de l'observer réseau).
-/// Sans purge, le `PATCH /users/me` composé hors-ligne par le compte A est
-/// appliqué au profil du compte B au premier front réseau — écriture
-/// cross-compte destructive et invisible. Même contrat de perte assumée que
-/// `StoryPublishQueue` (décision E9).
+/// P0 (revue local-first 2026-08-01, fiche outbox-02) — la fin de session doit
+/// effacer les éditions de réglages encore GRAVÉES sur le disque.
+///
+/// La file qui les écrivait (`SettingsActionQueue`) est partie avec #24933 : une
+/// édition de profil hors ligne entre désormais dans l'`OfflineQueue`, que le
+/// crochet de fin de session purge déjà (`OutboxLogoutHookCoverageTests`). Mais
+/// son FICHIER survit sur les appareils qui ont enregistré un profil avant ce
+/// lot, et il ne porte ni `userId` ni jeton : traduit au démarrage suivant, un
+/// `PATCH /users/me` composé par le compte A s'appliquerait au profil du compte
+/// B — écriture inter-comptes destructive et invisible.
+///
+/// **La garde devait donc SUIVRE la file, pas disparaître avec elle**, et c'est
+/// ce que ce témoin tient.
 @MainActor
 final class AuthManagerLogoutSettingsQueuePurgeTests: XCTestCase {
 
+    private var fileURL: URL { SettingsQueueMigration.fileURL }
+
     override func setUp() async throws {
-        await SettingsActionQueue.shared.clearAll()
+        try await super.setUp()
+        SettingsQueueMigration.discardEngravedActions()
     }
 
     override func tearDown() async throws {
-        await SettingsActionQueue.shared.clearAll()
+        SettingsQueueMigration.discardEngravedActions()
+        try await super.tearDown()
     }
 
-    func test_logout_purgesSettingsActionQueue() async throws {
-        await SettingsActionQueue.shared.enqueue(
-            SettingsAction(
-                // `SettingsAction` PERSISTE son chemin pour le rejouer : il lui
-                // faut une chaîne, pas une adresse typée (#4282).
-                endpoint: APIClient.shared.legacyPath(for: UsersEndpoint.me),
-                httpMethod: "PATCH",
-                payload: Data(#"{"displayName":"Compte A"}"#.utf8)
-            )
+    private func engraveOneProfileEdit() throws {
+        _ = MeeshyCacheDirectory.ensured()
+        let action = PersistedSettingsAction(
+            id: UUID().uuidString,
+            endpoint: "/api/v1/users/me",
+            httpMethod: "PATCH",
+            payload: Data(#"{"displayName":"Compte A"}"#.utf8),
+            createdAt: Date()
         )
-        let seeded = await SettingsActionQueue.shared.count
-        XCTAssertEqual(seeded, 1, "precondition: one pending settings mutation")
+        let data = try MeeshyCoders.encoder(.persistence).encode([action])
+        try data.write(to: fileURL, options: [.atomic])
+    }
+
+    func test_logout_discardsEngravedSettingsActions() async throws {
+        try engraveOneProfileEdit()
+        XCTAssertEqual(
+            SettingsQueueMigration.engravedActions().count, 1,
+            "precondition: one engraved profile edit"
+        )
 
         await AuthManager.shared.logout()
 
-        let remaining = await SettingsActionQueue.shared.count
-        XCTAssertEqual(
-            remaining, 0,
-            "logout must drop pending settings mutations — they would replay under the next account's token"
+        XCTAssertTrue(
+            SettingsQueueMigration.engravedActions().isEmpty,
+            "la sortie de session doit effacer les éditions gravées — traduites au démarrage suivant, "
+            + "elles partiraient sous le jeton du compte d'après"
+        )
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: fileURL.path),
+            "le fichier lui-même part : un reliquat vide serait relu à chaque démarrage"
         )
     }
 }

@@ -23,7 +23,8 @@ struct ThreadedCommentSection: View {
     let hearts: CommentHeartLedger
     let onReply: (FeedComment) -> Void
     let onToggleThread: () -> Void
-    let onLikeComment: (String) -> Void
+    /// Bascule une réaction : l'identifiant du commentaire, puis l'emoji.
+    let onLikeComment: (String, String) -> Void
     /// Supprime un commentaire (racine ou réponse). Le parent gère le retrait
     /// optimiste + l'appel API. Câblé sur chaque ligne uniquement quand
     /// l'utilisateur courant est l'auteur (`canDelete`).
@@ -34,15 +35,14 @@ struct ThreadedCommentSection: View {
     /// Édite un commentaire (contenu + effets visuels). Même règle
     /// d'éligibilité que la suppression : auteur uniquement.
     var onEditComment: ((FeedComment) -> Void)? = nil
-    /// Demande la traduction d'un commentaire vers la langue préférée du
-    /// lecteur — câblé par l'hôte (sheet / détail) vers le endpoint on-demand.
-    var onRequestTranslation: ((FeedComment) -> Void)? = nil
+    /// Demande la traduction d'un commentaire vers la langue choisie dans sa
+    /// feuille des traductions — câblé par l'hôte (sheet / détail) vers le
+    /// endpoint on-demand.
+    var onRequestTranslation: ((FeedComment, String) -> Void)? = nil
     var moodEmoji: String? = nil
     var storyState: StoryRingState = .none
-    var presenceState: PresenceState? = nil
     var replyMoodResolver: ((String) -> String?)? = nil
     var replyStoryResolver: ((String) -> StoryRingState)? = nil
-    var replyPresenceResolver: ((String) -> PresenceState?)? = nil
     /// Vrai quand le serveur a d'autres pages de réponses au-delà de celles
     /// chargées (le endpoint replies est paginé à 20). Affiche le bouton
     /// « Voir plus de réponses » en bas du fil déplié.
@@ -85,18 +85,15 @@ struct ThreadedCommentSection: View {
             comment: reply,
             accentColor: accentColor,
             isReply: true,
-            isLiked: hearts.isLiked(reply.id),
-            likeCount: hearts.displayedLikes(of: reply),
-            isInFlight: hearts.isInFlight(reply.id),
+            reactions: hearts.tally(of: reply),
             onReply: { onReply(reply) },
-            onLikeComment: { onLikeComment(reply.id) },
+            onReact: { onLikeComment(reply.id, $0) },
             onDeleteComment: deleteHandler(for: reply),
             onRemoveComment: removeHandler(for: reply),
             onEditComment: editHandler(for: reply), commentsClosed: commentsClosed,
-            onRequestTranslation: onRequestTranslation.map { handler in { handler(reply) } },
+            onRequestTranslation: onRequestTranslation.map { handler in { handler(reply, $0) } },
             moodEmoji: replyMoodResolver?(reply.authorId),
             storyState: replyStoryResolver?(reply.authorId) ?? .none,
-            presenceState: replyPresenceResolver?(reply.authorId) ?? nil,
             threadRoot: comment,
             threadReplies: replies,
             post: post
@@ -127,20 +124,17 @@ struct ThreadedCommentSection: View {
             CommentRowView(
                 comment: comment,
                 accentColor: accentColor,
-                isLiked: hearts.isLiked(comment.id),
-                likeCount: hearts.displayedLikes(of: comment),
-                isInFlight: hearts.isInFlight(comment.id),
+                reactions: hearts.tally(of: comment),
                 onReply: { onReply(comment) },
-                onLikeComment: { onLikeComment(comment.id) },
+                onReact: { onLikeComment(comment.id, $0) },
                 onDeleteComment: deleteHandler(for: comment),
                 onRemoveComment: removeHandler(for: comment),
                 onEditComment: editHandler(for: comment), commentsClosed: commentsClosed,
-                onRequestTranslation: onRequestTranslation.map { handler in { handler(comment) } },
+                onRequestTranslation: onRequestTranslation.map { handler in { handler(comment, $0) } },
                 showSeeReplies: showSeeReplies,
                 onSeeReplies: { onToggleThread() },
                 moodEmoji: moodEmoji,
                 storyState: storyState,
-                presenceState: presenceState,
                 threadReplies: replies,
                 post: post
             )
@@ -189,7 +183,6 @@ struct ThreadedCommentSection: View {
 
                 if hasMoreReplies, let onLoadMoreReplies {
                     Button {
-                        HapticFeedback.light()
                         Task { await onLoadMoreReplies() }
                     } label: {
                         HStack(spacing: MeeshySpacing.xs) {

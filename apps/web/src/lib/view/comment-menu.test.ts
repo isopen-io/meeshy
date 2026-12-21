@@ -34,6 +34,15 @@ const entries = (
   });
 
 describe('commentMenuEntries — le menu « … » d’un commentaire (#8734, jumelle de #8709)', () => {
+  test('mon commentaire porté par une RÉFÉRENCE de sticker : « Modifier » ne s’offre pas (la passerelle le refuse, #23325)', () => {
+    const referenced = mine({ content: 'coucou', sticker: { emoji: '👋', ref: { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: '👋' } } });
+    expect(entries(referenced)).toEqual(['copy', 'delete']);
+  });
+
+  test('mon commentaire au sticker HÉRITÉ (image jointe) reste modifiable', () => {
+    expect(entries(mine({ sticker: { stickerId: 'st-1' } }))).toEqual(['copy', 'edit', 'delete']);
+  });
+
   test('le commentaire d’un AUTRE : copier, signaler — jamais modifier ni supprimer', () => {
     expect(entries(comment())).toEqual(['copy', 'report']);
   });

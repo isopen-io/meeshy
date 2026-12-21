@@ -3,199 +3,6 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Visual style of the leading status dot in a `SyncPillEntry`. Maps to
-/// concrete `MeeshyColors` tokens at render time — kept as an opaque enum
-/// here so `SyncPillEntry` stays `Equatable`/`Sendable` without depending
-/// on SwiftUI `Color` / `LinearGradient` types (which are not stable
-/// `Equatable` across iOS versions).
-enum SyncPillDotStyle: Equatable, Sendable {
-    case brand     // Indigo brand gradient — default for "in-flight" ops
-    case warning   // Amber — used for offline / transient reconnection states
-    case success   // Green — used for the transient "En ligne" entry that
-                   // appears for ~4s after coming back from offline
-    case error     // Red — used for permanently failed ops in the queue
-}
-
-/// One row of information surfaced by the rotating sync pill. Built by the
-/// orchestrator (`ConnectionBanner`) from a heterogenous set of sources:
-/// pending outbox items (with concrete `source` for navigation),
-/// connection states (offline / disconnected / syncing — no source,
-/// label is the state name).
-/// Les annonces de batterie des proches (#14147) sont la seule famille
-/// d'ÉVÉNEMENTS : elles ont une échéance, s'éteignent seules et ne reviennent
-/// qu'avec un nouvel événement (`BatteryAnnouncementFeed`).
-///
-/// The view layer (`SyncPill`) is agnostic to the entry's origin — it
-/// just rotates through the array, renders the label, and forwards taps
-/// when `source != nil`.
-/// Métriques partagées de la pastille — la taille qu'elle prend. Sa POSITION
-/// ne vit pas ici : c'est `SyncPillPlacement` qui la décide, pour tous ses
-/// points de montage.
-///
-/// **Deux tailles, et la frappe seule ouvre la grande.** La grande taille
-/// n'est affichée QUE lorsque des amis écrivent dans les conversations
-/// communes. Au repos — envoi, synchronisation, hors ligne — la pastille
-/// garde sa taille compacte (22 pt) ; une entrée de frappe lui rend
-/// l'agrandissement ×1,6.
-nonisolated struct SyncPillMetrics: Equatable, Sendable {
-    /// Hauteur rendue de la capsule, à la taille de texte par défaut : ligne de
-    /// `labelSize` + `verticalPadding` des deux côtés ; Dynamic Type la fait
-    /// grandir au-delà.
-    let height: CGFloat
-    let labelSize: CGFloat
-    let counterSize: CGFloat
-    let glyphSize: CGFloat
-    let dotDiameter: CGFloat
-    let verticalPadding: CGFloat
-    let horizontalPadding: CGFloat
-    let itemSpacing: CGFloat
-    let maxTextWidth: CGFloat
-
-    /// La pastille compacte (22 pt).
-    static let compact = SyncPillMetrics(
-        height: 22,
-        labelSize: MeeshyFont.footnoteSize,
-        counterSize: MeeshyFont.captionSize,
-        glyphSize: MeeshyFont.footnoteSize,
-        dotDiameter: 6,
-        verticalPadding: MeeshySpacing.xs,
-        horizontalPadding: MeeshySpacing.smPlus,
-        itemSpacing: MeeshySpacing.xsPlus,
-        maxTextWidth: 160
-    )
-
-    /// L'agrandissement ×1,6, réservé à
-    /// la frappe.
-    static let typing = SyncPillMetrics(
-        height: 35,
-        labelSize: MeeshyFont.bodySize,
-        counterSize: MeeshyFont.labelSize,
-        glyphSize: MeeshyFont.calloutSize,
-        dotDiameter: 10,
-        verticalPadding: MeeshySpacing.sm,
-        horizontalPadding: MeeshySpacing.lg,
-        itemSpacing: MeeshySpacing.sm,
-        maxTextWidth: 220
-    )
-
-    /// La grande taille tant qu'au moins une entrée dit qu'un contact écrit
-    /// (`typing.<conversationId>`, posée par `ConnectionBanner.typingEntries`),
-    /// la compacte sinon.
-    static func `for`(entries: [SyncPillEntry]) -> SyncPillMetrics {
-        let someoneTypes = entries.contains {
-            TypingAnnouncementLaw.conversationId(fromEntryId: $0.id) != nil
-        }
-        return someoneTypes ? .typing : .compact
-    }
-}
-
-struct SyncPillEntry: Identifiable, Equatable, Sendable {
-    let id: String
-    let label: String
-    /// SFSymbol name shown to the left of the label. Optional — when nil
-    /// the leading slot is filled with the dotStyle's pulsing circle.
-    let iconName: String?
-    let dotStyle: SyncPillDotStyle
-    /// Navigation target when the user taps this entry. `nil` for pure
-    /// status rows (offline / reconnecting / syncing) — those swallow the
-    /// tap as a manual advance instead.
-    let source: OutboxUIItem.Source?
-    /// Whether the trailing animated ellipsis ("…") is shown. `true` only for
-    /// entries representing work actually in flight (sending, syncing,
-    /// reconnecting); `false` for terminal / static states (offline, online,
-    /// permanently failed) so a finished operation never reads as ongoing.
-    let showsActivityDots: Bool
-    /// **L'identifiant de la ligne outbox à RELANCER** quand cette entrée dit
-    /// un échec définitif. `nil` partout ailleurs.
-    ///
-    /// Il vit ICI plutôt que dans `source` parce que ce n'est pas une
-    /// destination : relancer une publication ne mène nulle part, ça agit sur
-    /// place. Et il vit sur l'ENTRÉE plutôt que chez les deux racines parce que
-    /// `RootView` et `iPadRootView` montent des arbres différents — un geste
-    /// écrit deux fois diverge, et la divergence ne rougit nulle part
-    /// (« Publier un post »). La pastille est le seul étage
-    /// que les deux racines partagent.
-    let retryOutboxId: String?
-    /// **Le cmid d'une publication encore dans la file** (#10331) — celui que
-    /// « Annuler l'envoi » retire. `nil` pour tout ce qui n'est pas une
-    /// publication en attente (`PendingPublicationPill.cancellableId`).
-    let pendingPublicationId: String?
-
-    init(
-        id: String,
-        label: String,
-        iconName: String?,
-        dotStyle: SyncPillDotStyle,
-        source: OutboxUIItem.Source?,
-        showsActivityDots: Bool = true,
-        retryOutboxId: String? = nil,
-        pendingPublicationId: String? = nil
-    ) {
-        self.id = id
-        self.label = label
-        self.iconName = iconName
-        self.dotStyle = dotStyle
-        self.source = source
-        self.showsActivityDots = showsActivityDots
-        self.retryOutboxId = retryOutboxId
-        self.pendingPublicationId = pendingPublicationId
-    }
-
-    /// **Ce qu'un doigt sur CETTE entrée déclenche** — une seule question, une
-    /// seule réponse, hors de la vue pour être jouable sans écran.
-    ///
-    /// L'ordre n'est pas arbitraire : une publication en file ouvre son choix
-    /// (annuler, ou relancer si elle a renoncé) ; sur toute autre ligne
-    /// définitivement échouée, RELANCER est ce que le doigt veut. Naviguer vers
-    /// « l'emplacement de l'opération » n'a pas de sens pour une publication —
-    /// le post n'existe pas encore côté serveur, sa source ne vise que sa carte
-    /// optimiste.
-    enum TapOutcome: Equatable {
-        /// Une publication en file : le doigt ouvre le choix « Annuler
-        /// l'envoi », à côté de « Réessayer » quand la ligne est terminale
-        /// (#10331). Elle ne navigue pas — son détail n'existe pas encore.
-        case publicationChoices(cmid: String, retryOutboxId: String?)
-        case retry(outboxId: String)
-        case navigate(OutboxUIItem.Source)
-        /// Ligne de statut pure (hors ligne, reconnexion, synchronisation), ou
-        /// entrée sans destination (`.unknown`) : le tap fait juste avancer la
-        /// rotation, et VoiceOver ne promet aucune ouverture.
-        case advance
-    }
-
-    var tapOutcome: TapOutcome {
-        if let pendingPublicationId {
-            return .publicationChoices(cmid: pendingPublicationId, retryOutboxId: retryOutboxId)
-        }
-        if let retryOutboxId { return .retry(outboxId: retryOutboxId) }
-        if let source, source != .unknown { return .navigate(source) }
-        return .advance
-    }
-}
-
-/// **Les contextes auxquels la pastille CÈDE, en un seul endroit.**
-///
-/// La règle tient en UNE écriture : trois écritures d'une même question
-/// (le viewer de story dans la bannière, les réels chez l'hôte iPhone,
-/// l'iPad) sont trois occasions de diverger, et une garde des réels absente
-/// de l'iPad ne se distinguerait pas d'un oubli.
-///
-/// Elle applique la doctrine : **un contenu qui prend le haut de
-/// l'écran est un contexte à lui, et le chrome lui cède.** Une notification
-/// in-app en est un — et l'ordre de rendu ne peut de toute façon pas les
-/// départager, la pastille étant un `.overlay` appliqué APRÈS le `ZStack` qui
-/// porte le toast : aucun `zIndex` interne ne pourrait la passer.
-nonisolated enum SyncPillVisibility {
-    static func isVisible(storyViewerPresenting: Bool,
-                          inAppNoticePresenting: Bool) -> Bool {
-        #if DEBUG
-        // Vitrine : le serveur injoignable est voulu, son bandeau hors champ.
-        if VitrineLaunch.isActive { return false }
-        #endif
-        return !storyViewerPresenting && !inAppNoticePresenting
-    }
-}
-
 /// Inline rotating pill that lists every signal the user might care about
 /// from the top of the screen — connection state, queued offline ops, and
 /// stuck inflight work — in a single discreet chip. Matches the legacy
@@ -253,6 +60,9 @@ struct SyncPill: View {
     let onRetry: ((String) -> Void)?
     /// « Annuler l'envoi » d'une publication en file (#10331), reçu avec son cmid.
     let onCancelPublication: ((String) -> Void)?
+    /// Une annonce (proche, acte du Jeu) touchée, reçue avec son identifiant
+    /// (#25336). Rend `false` quand rien ne s'est ouvert : la rotation avance.
+    let onOpenAnnouncement: ((String) -> Bool)?
 
     /// Le choix ouvert par un doigt sur une publication en file. Capturé au
     /// tap : la rotation peut changer d'entrée pendant que le choix est ouvert.
@@ -335,12 +145,14 @@ struct SyncPill: View {
         entries: [SyncPillEntry],
         onTap: ((OutboxUIItem.Source) -> Bool)? = nil,
         onRetry: ((String) -> Void)? = nil,
-        onCancelPublication: ((String) -> Void)? = nil
+        onCancelPublication: ((String) -> Void)? = nil,
+        onOpenAnnouncement: ((String) -> Bool)? = nil
     ) {
         self.entries = entries
         self.onTap = onTap
         self.onRetry = onRetry
         self.onCancelPublication = onCancelPublication
+        self.onOpenAnnouncement = onOpenAnnouncement
     }
 
     private var isDark: Bool { colorScheme == .dark }
@@ -764,7 +576,7 @@ struct SyncPill: View {
             return String(localized: "sync.pill.a11y.retry.hint", defaultValue: "Touchez pour réessayer l’opération.", bundle: .main)
         case .navigate:
             return String(localized: "sync.pill.a11y.openLocation.hint", defaultValue: "Touchez pour ouvrir l'emplacement de l'opération.", bundle: .main)
-        case .advance, .none:
+        case .openAnnouncement, .advance, .none:
             return ""
         }
     }
@@ -781,6 +593,8 @@ struct SyncPill: View {
             onRetry(outboxId)
         case .navigate(let source):
             guard let onTap, onTap(source) else { return rotator.advance() }
+        case .openAnnouncement(let id):
+            guard let onOpenAnnouncement, onOpenAnnouncement(id) else { return rotator.advance() }
         case .advance:
             // Pure status row (offline/syncing/reconnecting) — single tap
             // just advances the rotation manually.
@@ -799,7 +613,6 @@ struct SyncPill: View {
         }
         isPausedByUser.toggle()
         rotator.setAutoRotation(!isPausedByUser)
-        HapticFeedback.light()
     }
 
     private var accessibilityText: String {
@@ -808,26 +621,6 @@ struct SyncPill: View {
             return entry.label
         }
         return String(localized: "sync.pill.a11y.multiple", defaultValue: "\(entries.count) signaux. Actif : \(entry.label).", bundle: .main)
-    }
-}
-
-/// Ce que le choix « Annuler l'envoi » d'une publication en file porte (#10331).
-struct SyncPillPublicationChoice: Equatable {
-    let cmid: String
-    let retryOutboxId: String?
-}
-
-/// **Les points d'activité « . .. ... » d'une entrée en cours**
-///
-/// Leur place est RÉSERVÉE à la largeur de trois points : seuls les points
-/// visibles changent au tic, jamais la largeur de la capsule. Une frappe
-/// entrante garde ainsi la taille de repos de la pastille — l'accent de
-/// `TypingAnnouncementLaw` est le seul changement de taille permis.
-nonisolated enum SyncPillActivityDots {
-    static let reserved = "..."
-
-    static func visible(phase: Int) -> String {
-        String(repeating: ".", count: (abs(phase) % reserved.count) + 1)
     }
 }
 

@@ -74,7 +74,6 @@ internal fun NotificationTypesEditor(
                 label = labels.getValue(item.type),
                 subtitle = notificationTypeSubtitleRes(item.type)?.let { stringResource(it) },
                 checked = item.enabled,
-                enabled = notifications.pushEnabled,
                 onCheckedChange = { onToggleType(item.type, it) },
             )
         }
@@ -100,6 +99,9 @@ private fun notificationTypeLabelRes(type: NotificationType): Int = when (type) 
     NotificationType.REACTION -> R.string.settings_notif_type_reaction
     NotificationType.CONVERSATION -> R.string.settings_notif_type_conversation
     NotificationType.INCOMING_CALL -> R.string.settings_notif_type_incoming_call
+    NotificationType.BRING -> R.string.settings_notif_type_bring
+    NotificationType.TALKIE -> R.string.settings_notif_type_talkie
+    NotificationType.TOGETHER -> R.string.settings_notif_type_together
     NotificationType.MISSED_CALL -> R.string.settings_notif_type_missed_call
     NotificationType.VOICEMAIL -> R.string.settings_notif_type_voicemail
     NotificationType.POST_LIKE -> R.string.settings_notif_type_post_like

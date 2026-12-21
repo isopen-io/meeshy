@@ -138,9 +138,11 @@ final class CallDetailRoutingTests: XCTestCase {
         guard let body = closureBody(after: "onLongPress: { messageId", in: view) else {
             XCTFail("La couche de la liste must define the onLongPress closure"); return
         }
+        let gestures = try source("Features/Main/Views/ConversationView+MessageGestures.swift")
         XCTAssertTrue(
-            host.contains("presentMenu: { presentLongPressMenu("),
-            "l'hôte remet à la liste l'unité qui présente le menu"
+            host.contains("presentMenu: { longPressDispatcher.handle(")
+                && gestures.contains("presentMenu: { presentLongPressMenu("),
+            "l'hôte remet à la liste l'aiguillage de l'appui long, qui présente le menu (#25117)"
         )
 
         // L'OUVERTURE a été extraite dans `presentLongPressMenu(for:cellFrame:)`

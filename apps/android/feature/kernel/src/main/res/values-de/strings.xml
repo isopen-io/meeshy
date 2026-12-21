@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kernel_attempt_succeeded">Erfolgreich</string>
+    <string name="kernel_attempt_failed">Fehlgeschlagen</string>
+    <string name="kernel_journal_loading">Versuchsprotokoll wird geladen</string>
+    <string name="kernel_keep_device_memory">Dieses Telefon hat gerade zu wenig freien Speicher für diese Datei.</string>
+</resources>

@@ -103,6 +103,7 @@ const GLYPH_OF: Partial<Readonly<Record<StoryActionRailButton, RailGlyphs>>> = {
   sound: { idle: MEDIA_TRANSPORT_GLYPHS.speakerSlash, active: MEDIA_TRANSPORT_GLYPHS.speakerHigh },
   react: { idle: FEED_GLYPHS.heart, active: FEED_GLYPHS.heartFill },
   reply: { idle: THREAD_STATES_GLYPHS.arrowBendUpLeft },
+  bookmark: { idle: FEED_GLYPHS.bookmark, active: FEED_GLYPHS.bookmarkFill },
   forward: { idle: FEED_GLYPHS.paperPlaneTilt },
   repost: { idle: FEED_GLYPHS.arrowsClockwise },
   compose: { idle: THREAD_MENU_GLYPHS.notePencil },
@@ -126,6 +127,7 @@ type StoryActionLabelKey = Extract<
   | 'story.sound.off'
   | 'story.action.react'
   | 'story.action.reply'
+  | 'story.action.bookmark'
   | 'story.action.forward'
   | 'story.action.repost'
   | 'media.viewer.compose'
@@ -145,6 +147,9 @@ const LABEL_OF: Readonly<Record<StoryActionRailButton, StoryActionLabelKey>> = {
   sound: 'story.sound.off',
   react: 'story.action.react',
   reply: 'story.action.reply',
+  /* « Favori », jamais « Enregistrer » : sur MA story, l'export sur l'appareil
+     porte déjà ce nom, et deux boutons au même nom n'en font qu'un à l'oreille. */
+  bookmark: 'story.action.bookmark',
   forward: 'story.action.forward',
   repost: 'story.action.repost',
   compose: 'media.viewer.compose',
@@ -293,7 +298,7 @@ export function StoryActionRail({
       /* Le cœur POSÉ prend le rouge du SDK HORS SCHÉMA (`--ios-error`), comme celui des Réels : même geste, même teinte — `--color-error` tombe à #c81e1e en clair, sous 3:1 sur le verre sombre. */
       ink: action === 'react' && isPressed === true ? 'var(--ios-error)' : undefined,
       glow: glowOf(action, showsActive),
-      contour: participated?.[action] === true || (action === 'react' && isPressed === true) ? accent : undefined,
+      contour: participated?.[action] === true || ((action === 'react' || action === 'bookmark') && isPressed === true) ? accent : undefined,
       probe: probeOf(action),
       override:
         ring && saving !== null && saving !== undefined ? <SaveProgressRing job={saving} onCancel={onCancelSave} language={language} /> : undefined,

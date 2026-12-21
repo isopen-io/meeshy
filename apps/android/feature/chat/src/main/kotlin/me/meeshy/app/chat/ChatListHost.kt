@@ -34,13 +34,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
 import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import androidx.compose.ui.Modifier
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.sdk.model.selection.MessageSelection
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,10 +62,12 @@ import me.meeshy.ui.component.permission.rememberPermissionFlow
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.app.chat.piece.PieceSaveRoute
 import me.meeshy.app.chat.river.RiverPaneState
 import me.meeshy.app.chat.river.RiverScreen
 import me.meeshy.sdk.model.reading.river.RiverModeGate
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.app.chat.appearance.TrackThreadBackdropDrift
 import me.meeshy.sdk.model.reading.focal.ScrollTimePillLaw
 import me.meeshy.ui.component.location.LiveLocationBadge
 import me.meeshy.ui.component.location.LocationFullscreen
@@ -90,6 +93,8 @@ internal fun ChatListHost(
     val accentColor = host.accentColor
     val bubbleFrames = host.bubbleFrames
     val listState = rememberLazyListState()
+    // Le fond suit le fil au quart (#24363) : la distance se lit au dessin de la couche, jamais en composition.
+    TrackThreadBackdropDrift(listState, host.chrome.backdropDrift)
     val expansionHost = rememberLongMessageExpansionHost(listState) { host.expandedLongMessages += it }
     // La fiche de l'auteur ouverte depuis l'avatar du pied d'identité (iOS `selectedProfileUser`).
     val profileTap = rememberProfileTap(state.conversationId, accentColor, host.viewerRole)
@@ -115,6 +120,7 @@ internal fun ChatListHost(
     }
     // Script / Focal : la rangée plate d'iOS (`FocalRow`) ; Bulles, Résumé, Rivière : la bulle.
     val flatRows = ThreadRowMux.rendering(host.readingMode?.state?.mode) == ThreadRowRendering.Flat
+    val threadSettle = remember(listState) { ThreadSettleState(listState) }
     val scope = rememberCoroutineScope()
     // Async OpenGraph link previews: one screen-scoped store dedupes fetches across bubbles and
     // dies with the screen (its cache is discarded on logout/leave — nothing leaks to the next
@@ -169,7 +175,7 @@ internal fun ChatListHost(
     // Auto-scroll on a new message only when the user is already at the
     // bottom — or when the message is their own. Reading history must never
     // be yanked down; the scroll-to-bottom control covers that case.
-    LaunchedEffect(state.messages.lastOrNull()?.messageId) {
+    LaunchedEffect(state.messages.lastOrNull()?.let { ChatScrollGeometry.arrivalKey(it.clientMessageId, it.messageId) }) {
         // A window anchored on an old message does not end at the present: its last row is no arrival.
         if (listItems.isEmpty() || host.landing.hasMoreNewer) return@LaunchedEffect
         val isOwnMessage = state.messages.lastOrNull()?.isOutgoing == true
@@ -183,9 +189,14 @@ internal fun ChatListHost(
             orientation = orientation,
         )
         if (isOwnMessage || nearBottom) {
-            listState.animateScrollToItem(
-                ChatScrollGeometry.bottomIndex(listItems.lastIndex, orientation),
-            )
+            val bottom = ChatScrollGeometry.bottomIndex(listItems.lastIndex, orientation)
+            // #25181 — un message arrivé en temps réel se cale par la pose : le fil le rejoint d'un coup.
+            if (threadSettle.landsArrival) {
+                listState.scrollToItem(bottom)
+                threadSettle.remeasured()
+            } else {
+                listState.animateScrollToItem(bottom)
+            }
         }
     }
 
@@ -267,7 +278,6 @@ internal fun ChatListHost(
     var pieceOverlay by remember { mutableStateOf<PieceOverlayModel?>(null) }
     val currentMessages by rememberUpdatedState(state.messages)
     val haptics = rememberMeeshyHaptics()
-    val selectionContext = LocalContext.current
     val capReachedMessage = stringResource(R.string.chat_selection_cap_reached)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -296,7 +306,9 @@ internal fun ChatListHost(
                 val opening = if (bubble != null && file != null) ThreadPieceOpener.of(bubble, file) else ThreadPieceOpening.ExternalFile
                 when (opening) {
                     // Une vidéo du fil se regarde dans le lecteur de Meeshy, avec son PiP (#13822) ; un autre fichier sort par ACTION_VIEW.
-                    is ThreadPieceOpening.Video -> media.open(MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave))
+                    is ThreadPieceOpening.Video -> media.open(
+                        MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave, opening.messageId, opening.attachmentId),
+                    )
                     ThreadPieceOpening.ExternalFile -> actions.onFileAttachmentTap(messageId, attachmentId)
                     ThreadPieceOpening.Nothing -> Unit
                 }
@@ -306,6 +318,9 @@ internal fun ChatListHost(
             },
             onReplyPreviewClick = { messageId -> actions.onReplyPreviewTap(messageId) },
             onFlagTap = { messageId, code -> actions.onFlagTap(messageId, code) },
+            onGroupFlagTap = { messageId, code ->
+                actions.onGroupFlagTap(messageId, ChatGroupBearers.members(currentMessages, messageId), code)
+            },
             onAudioLanguage = { messageId, code -> actions.onAudioLanguage(messageId, code) },
             onReplyCountTap = { messageId -> actions.onReplyCountTap(messageId) },
             onReplyCountLongPress = { messageId -> actions.openReplyThread(messageId) },
@@ -345,7 +360,7 @@ internal fun ChatListHost(
                     is MessageSelection.Toggle.Changed -> haptics.light()
                     MessageSelection.Toggle.CapReached -> {
                         haptics.error()
-                        Toast.makeText(selectionContext, capReachedMessage, Toast.LENGTH_SHORT).show()
+                        host.chrome.announceNearComposer(id = "selection-cap", message = capReachedMessage, kind = MeeshyStatusCapsuleKind.Warning)
                     }
                     MessageSelection.Toggle.Ignored -> Unit
                 }
@@ -397,6 +412,10 @@ internal fun ChatListHost(
 
     val storageAccess = rememberPermissionFlow()
     PermissionFlowHost(storageAccess)
+    val saveToGallery = rememberSaveToGallery()
+    val kernelKeep = LocalKernelKeep.current
+    // #24445 — l'adresse en clair de chaque page, le modèle de l'aperçu la tient (PieceClearAddress), comme le menu.
+    val kernelOffered = kernelKeepOffered()
     pieceOverlay?.let { overlay ->
         MessagePieceOverlay(
             model = overlay,
@@ -407,9 +426,17 @@ internal fun ChatListHost(
                 // Dès l'API 29 la porte ne demande rien ; en 26–28 elle obtient WRITE_EXTERNAL_STORAGE avant d'écrire.
                 scope.launch {
                     if (storageAccess.ensure(PermissionNature.PHOTO_LIBRARY_ADD, announcesRefusal = true)) {
-                        actions.onPieceSave(overlay.messageId, attachmentId)
+                        val page = overlay.pages.firstOrNull { it.attachmentId == attachmentId }
+                        when (val route = page?.let(PieceSaveRoute::of) ?: PieceSaveRoute.Download) {
+                            is PieceSaveRoute.Gallery -> saveToGallery(GallerySource(route.url, route.mimeHint))
+                            PieceSaveRoute.Download -> actions.onPieceSave(overlay.messageId, attachmentId)
+                        }
                     }
                 }
+            },
+            kernelOffered = kernelOffered,
+            onKeepInKernel = { attachmentId ->
+                overlay.kernelKeepRequest(attachmentId)?.let { kernelKeep.keep(listOf(it)) }
             },
             onForward = { attachmentId -> actions.openForwardPiece(overlay.messageId, attachmentId) },
             onDelete = { attachmentId -> actions.onPieceDelete(overlay.messageId, attachmentId) },
@@ -423,13 +450,20 @@ internal fun ChatListHost(
     LaunchedEffect(actions.pieceFailures) {
         actions.pieceFailures.collect { failure ->
             when (failure) {
-                PieceFailure.REMOVE -> Toast.makeText(selectionContext, pieceRemoveFailed, Toast.LENGTH_SHORT).show()
+                PieceFailure.REMOVE ->
+                    host.chrome.announceNearComposer(id = "piece-remove-failed", message = pieceRemoveFailed, kind = MeeshyStatusCapsuleKind.Failure)
             }
         }
     }
     when (val presented = media.active) {
         is MediaPresentation.Video ->
-            ChatVideoViewer(mediaUrl = presented.url, secure = presented.secure, mayLeave = presented.mayLeave, onDismiss = media::close)
+            ChatVideoViewer(
+                mediaUrl = presented.url,
+                secure = presented.secure,
+                mayLeave = presented.mayLeave,
+                onDismiss = media::close,
+                actions = rememberVideoPieceActions(presented, host),
+            )
         is MediaPresentation.Place -> LocationFullscreen(
             place = presented.place,
             accentColor = state.accentColorHex ?: DEFAULT_PLACE_ACCENT,
@@ -485,7 +519,7 @@ internal fun ChatListHost(
 
             state.messages.isEmpty() -> Box(Modifier.padding(top = topInset, bottom = bottomInset)) {
                 val notice = state.emptyThreadNotice()
-                ChatNotice(stringResource(notice.text), onRetry = actions.refresh.takeIf { notice.offersRetry })
+                ChatNotice(stringResource(notice.text), accentColor = accentColor, onRetry = actions.refresh.takeIf { notice.offersRetry })
             }
 
             else -> Box(Modifier.fillMaxSize()) {
@@ -540,6 +574,8 @@ internal fun ChatListHost(
                     modifier = Modifier.weight(1f),
                     topInset = listTopInset,
                     bottomInset = bottomInset + typingReserve,
+                    settle = threadSettle,
+                    flatRows = flatRows,
                 ) { item ->
                     val row: @Composable (Boolean, Float) -> Unit = { elected, scale -> ChatListRow(
                         item = item,

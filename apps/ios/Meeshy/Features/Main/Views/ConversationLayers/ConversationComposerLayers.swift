@@ -20,14 +20,17 @@ struct ConversationComposerCore: View {
     let animationKeys: ComposerBarAnimationKeys
     let bar: (Binding<String>, Bool, TimeInterval, [CGFloat]) -> UniversalComposerBar
     let onReplyRoute: (String?) -> Void
-    let onFold: () -> Void
     /// L'id de la conversation : son repli se retient (#16341).
     var foldMemoryKey: String? = nil
+    /// Ce que la barre MONTRE (#24328) : à clé égale, la passe de l'hôte ne la reconstruit pas.
+    /// Sans clé, chaque passe la reconstruit, comme avant.
+    var barKey: ConversationComposerBarKey? = nil
 
     var body: some View {
         ComposerAudioHost(recorder: recorder) { isRecording, recordingDuration, audioLevels in
             ComposerTextHost(model: composerText) { textBinding in
                 bar(textBinding, isRecording, recordingDuration, audioLevels)
+                    .modifier(ComposerBarHostDeclaration(host: .conversation)) // SwiftUI lève la barre : le panneau tient la place du clavier
             }
             .meeshyMotion(.rise, value: animationKeys)
             .adaptiveOnChange(of: replyToId, initial: true) { _, replyToId in
@@ -37,9 +40,23 @@ struct ConversationComposerCore: View {
                 isComposing: ConversationComposerFold.isComposing(
                     isFocused: isFocusedOrRequested,
                     isRecording: isRecording),
-                memoryKey: foldMemoryKey,
-                onFold: onFold)
+                memoryKey: foldMemoryKey)
         }
+        // G6 (#24358) : les appuis longs, dits une fois par appareil à la première conversation ouverte.
+        .modifier(ComposerGestureTipHost(accentColor: barKey?.accentColor ?? MeeshyColors.brandPrimaryHex))
+    }
+}
+
+/// **Le cœur se compare par ce qu'il montre, jamais par ses fermetures** (#24328) : l'hôte les recrée à
+/// chaque passe, et une comparaison qui les inclurait rendrait toujours « changé ». Les fermetures
+/// gardées d'une passe précédente lisent l'état de l'hôte à jour ; ce qu'elles ont CALCULÉ est dans la clé.
+extension ConversationComposerCore: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        guard let key = lhs.barKey else { return false }
+        return key == rhs.barKey
+            && lhs.recorder === rhs.recorder && lhs.composerText === rhs.composerText
+            && lhs.isFocusedOrRequested == rhs.isFocusedOrRequested && lhs.replyToId == rhs.replyToId
+            && lhs.animationKeys == rhs.animationKeys && lhs.foldMemoryKey == rhs.foldMemoryKey
     }
 }
 
@@ -62,16 +79,44 @@ struct ComposerBarAnimationKeys: Equatable {
 /// la prise rejoint le message en attente, la scène reste à un geste, par
 /// « Éditer » sur la pièce posée (#9126).
 struct ConversationComposerPickers: ViewModifier {
+    @Environment(\.meeshyRouter) private var router
     @Binding var composerState: ConversationComposerState
     let accentColor: String
+    /// La conversation et la demande « Envoyer un fichier » d'une fiche (#21910), lue par l'hôte qui observe le routeur.
+    let peer: Conversation?
+    let filePicker: ProfileFilePickerRequest?
     let onFileImport: (Result<[URL], Error>) -> Void
     let onCapture: (CameraResult) -> Void
     let onLocation: (SharedPlace) -> Void
+    /// L'onglet Position EN LIGNE envoie aussitôt (retour porteur 27) ; la feuille garde la tuile dans la zone.
+    let onLocationSend: (SharedPlace) -> Void
     let onContact: (CNContact) -> Void
     let onPhotos: ([PhotosPickerItem]) -> Void
+    let poll: PollComposeContext
+    /// La porte demandée depuis une ligne d'ami (`Router.pendingComposerDoor`), ouverte une fois la
+    /// conversation posée, et seulement par la conversation qu'elle vise.
+    let door: ConversationComposerDoorRequest?
+    let conversationId: String
+    /// Retire de la zone les pièces venues d'un média Meeshy (second toucher sur sa tuile, #22448).
+    let onRemoveSourcePiece: (String) -> Void
+    /// Les actions de création de l'onglet Meeshy que l'écrivain peut ouvrir (#23205).
+    var spaceActions: Set<MeeshySpaceAction> = []
+    /// L'enregistrement vocal de la barre, démarré par l'action Audio de l'onglet Meeshy.
+    var onRecordAudio: () -> Void = {}
+    /// Un lien partagé de la conversation, posé dans le message par la puce Liens.
+    var onLink: ((String) -> Void)?
+    /// Le partage EN DIRECT que le sélecteur de lieu offre (#23886) ; `nil` hors d'une conversation qui le permet.
+    var liveShareOffer: LiveLocationShareOffer?
+    @Environment(\.routerCommands) var routerCommands
+    @EnvironmentObject private var storyViewModel: StoryViewModel
+    @EnvironmentObject private var statusViewModel: StatusViewModel
+    @State private var showsNewConversation = false
+    @State private var drawerRelay = ComposerDrawerPagesRelay()
 
     func body(content: Content) -> some View {
         content
+            .environment(\.composerDrawerPages, drawerPages)
+            .task(id: door) { await openRequestedDoor() }
             .photosPicker(isPresented: $composerState.showPhotoPicker, selection: $composerState.selectedPhotoItems, maxSelectionCount: ConversationComposerState.maxMediaSelection, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
             .fileImporter(isPresented: $composerState.showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 onFileImport(result)
@@ -81,11 +126,13 @@ struct ConversationComposerPickers: ViewModifier {
                     onCapture(result)
                 }
                 .environment(\.captureCountsDown, true)
+                .environment(\.captureExit, .closeCamera)
             }
             .sheet(isPresented: $composerState.showLocationPicker) {
                 LocationPickerView(accentColor: accentColor) { place in
                     onLocation(place)
                 }
+                .environment(\.liveLocationShareOffer, liveShareOffer)
             }
             .sheet(isPresented: $composerState.showContactPicker) {
                 ContactPickerView(
@@ -96,12 +143,93 @@ struct ConversationComposerPickers: ViewModifier {
                     onCancel: { composerState.showContactPicker = false }
                 )
             }
-            .sheet(isPresented: $composerState.showSourcesSheet) {
-                SourcesSheet { urls in onFileImport(.success(urls)) }
+            .sheet(isPresented: $composerState.showPollComposer) {
+                PollComposeSheet(context: poll, accentColor: accentColor)
+            }
+            .sheet(isPresented: $showsNewConversation) {
+                NewConversationView()
+                    .environmentObject(statusViewModel)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .closesForConversationOpening(.sheet)
             }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
                 onPhotos(items)
             }
+            .task { await openRequestedFilePicker() }
+            .adaptiveOnChange(of: filePicker) { _, request in
+                if request != nil { Task { await openRequestedFilePicker() } }
+            }
+    }
+
+    /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
+    /// sous la barre, le sondage et la carte compris (écran P5, #22112).
+    ///
+    /// Posées à chaque passe, elles restent ÉGALES tant que ce qu'elles montrent ne change pas (#24328) :
+    /// le relais reçoit le dernier constructeur, et la barre n'est plus invalidée par l'environnement.
+    private var drawerPages: ComposerDrawerInlinePages {
+        drawerRelay.onContact = onContact
+        drawerRelay.page = { [composerState = $composerState] tab in
+            guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
+            switch tab {
+            case .contact:
+                return ComposerBarSlot.erase(ComposerContactsPage(tint: Color(hex: accentColor), onSelect: onContact,
+                                                                  onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
+            case .meeshy:
+                return ComposerBarSlot.erase(SourcesSheet(onPick: { onFileImport(.success($0)) })
+                    .environment(\.composerSourcePieces, ComposerSourcePieces(
+                        attached: composerState.wrappedValue.attachedSourcePieceKeys, remove: onRemoveSourcePiece))
+                    .environment(\.composerMeeshySpaceActions, ComposerMeeshySpaceActions(permitted: spaceActions,
+                                                                                          perform: performSpaceAction))
+                    .environment(\.composerConversationLinks, onLink.map {
+                        ComposerConversationLinks(conversationId: conversationId, accentHex: accentColor, onLink: $0)
+                    }))
+            case .kernel:
+                return ComposerBarSlot.erase(MyKernelPage(
+                    onKernelPick: { composerState.wrappedValue.receive($0) }))
+            case .poll:
+                return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
+            case .location:
+                return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) }
+                    .environment(\.liveLocationShareOffer, liveShareOffer))
+            case .recents, .gallery, .stickers, .emoji: return nil
+            }
+        }
+        return drawerRelay.pages(served: ComposerDrawerInlinePages.conversationTabs, identity: .conversation(
+            accentColor: accentColor, conversationId: conversationId, spaceActions: spaceActions,
+            offersLinks: onLink != nil, offersLiveShare: liveShareOffer != nil, pollLanguage: poll.originalLanguage,
+            attachedSourcePieces: composerState.attachedSourcePieceKeys))
+    }
+
+    /// Chaque action de l'onglet Meeshy ouvre le parcours qui existe déjà (#23205) : la caméra du composer,
+    /// l'enregistrement de la barre, le composer de publication de la racine — dont la story, le réel et le post
+    /// se choisissent à l'envoi —, la nouvelle conversation.
+    private func performSpaceAction(_ action: MeeshySpaceAction) {
+        switch action {
+        case .takePhoto: composerState.open(.camera)
+        case .recordAudio: onRecordAudio()
+        case .createStory, .createReel, .createPost: storyViewModel.showStoryComposer = true
+        case .createConversation: showsNewConversation = true
+        }
+    }
+
+    /// Consommée à l'ouverture ET à chaud (la directe déjà à l'écran ne se recrée pas) : une seule fois, par la seule
+    /// directe visée, et une fois la feuille de profil fermée et la conversation entrée.
+    private func openRequestedFilePicker() async {
+        guard ProfileFilePickerIntent.opens(router?.pendingFilePicker, conversationType: peer?.type,
+                                            participantUserId: peer?.participantUserId) else { return }
+        router?.pendingFilePicker = nil
+        guard await cancellableSleep(for: ProfileFilePickerIntent.settleDelay), !Task.isCancelled else { return }
+        composerState.showFilePicker = true
+    }
+
+    /// La caméra ou le plateau s'ouvrent après la transition qui pose la conversation : une couverture
+    /// présentée pendant la poussée ne monterait pas.
+    private func openRequestedDoor() async {
+        guard door?.conversationId == conversationId,
+              await cancellableSleep(for: .milliseconds(450)),
+              let opened = routerCommands.consumePendingComposerDoor(for: conversationId) else { return }
+        composerState.open(opened)
     }
 }
 
@@ -114,15 +242,21 @@ struct ConversationComposerPickers: ViewModifier {
 struct ConversationComposerStickerSheet: ViewModifier {
     @Binding var composerState: ConversationComposerState
     let accentColor: String
+    /// Ce que le catalogue de la feuille lit de la conversation (#22810). Posé ICI, autour du composer entier :
+    /// la feuille de la barre du haut et l'onglet Stickers du tiroir le reçoivent tous deux.
+    var catalogue: StickerCatalogueContext? = nil
+    /// La conversation reçoit un sticker PAR SA RÉFÉRENCE (#23147) : `ConversationStickerDestination.receivesReferences`.
+    var receivesReferences = false
     let onChoice: (StickerSheetChoice) -> Void
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $composerState.showStickerPicker) {
-            MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: true, leadsToVitrine: true) { choice in
+            MeeshyStickerSheet(destination: ConversationStickerDestination.make(receivesReferences: receivesReferences) { choice in
                 composerState.showStickerPicker = false
                 onChoice(choice)
             }, accentColor: accentColor)
         }
+        .environment(\.stickerCatalogueContext, catalogue)
     }
 }
 

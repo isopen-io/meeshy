@@ -5,6 +5,7 @@ import { StreamVideo } from '@/components/call-media-elements';
 import { CallTileNameplate } from '@/components/call-tile-nameplate';
 import { useTileDrag, type TileOffset } from '@/components/use-tile-drag';
 import { useTilePinch } from '@/components/use-tile-pinch';
+import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 import { cornerAfterArrow } from '@/lib/calls/call-self-tile-gestures';
 import { HeldSwap } from '@/lib/calls/use-pill-motion';
@@ -13,6 +14,7 @@ import type { SelfTileCorner, SelfTileScale } from '@/lib/calls/call-self-tile';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useFlip } from '@/lib/use-flip';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LA VIGNETTE DU COIN, EN DUO VIDÉO** (#8577, #8747, #17982) — ma caméra, ou l'autre une fois permutée. Elle paraît
@@ -44,8 +46,8 @@ export type CornerPlace = {
   readonly onCorner: (corner: SelfTileCorner) => void;
 };
 
-/** Le tempo d'un changement de coin : celui de l'ancienne transition. */
-const SELF_TILE_FLIP_MS = 300;
+/** Le ressort d'iOS au dépôt (0,35 / 0,75) : le jeton `morph` du kit, sa durée et sa courbe. */
+const SELF_TILE_FLIP = meeshyMotionRecipe('morph');
 
 const both =
   <E,>(first: (event: E) => void, second: (event: E) => void) =>
@@ -56,10 +58,18 @@ const both =
 
 /** Pincer, glisser, les flèches : ce que mes gestes font de ma vignette, et le FLIP qui joue sa nouvelle place. */
 function useCornerGestures(tile: CornerPlace, swapped: boolean) {
-  const pinch = useTilePinch(tile.scale, tile.onScale);
+  const toScale = (scale: SelfTileScale): void => {
+    if (scale !== tile.scale) impact('light');
+    tile.onScale(scale);
+  };
+  const toCorner = (corner: SelfTileCorner): void => {
+    impact('light');
+    tile.onCorner(corner);
+  };
+  const pinch = useTilePinch(tile.scale, toScale);
   const drag = useTileDrag((offset) => {
     const next = tile.dropAt(offset);
-    if (next !== tile.corner) tile.onCorner(next);
+    if (next !== tile.corner) toCorner(next);
   });
   const offset = swapped ? null : drag.offset;
   const frame = useRef<HTMLDivElement>(null);
@@ -67,9 +77,9 @@ function useCornerGestures(tile: CornerPlace, swapped: boolean) {
     key: tile.shape === null ? null : `${tile.shape}:${offset === null}`,
     origin: { x: tile.corner.endsWith('left') ? 0 : 1, y: tile.corner.startsWith('top') ? 0 : 1 },
     held: offset !== null,
-    duration: SELF_TILE_FLIP_MS,
+    duration: SELF_TILE_FLIP.durationMs,
     reducedDuration: STOW_REDUCED_MS,
-    easing: 'ease-out',
+    easing: SELF_TILE_FLIP.easing,
     /* W1.20 : la colonne qui entre ou repart fait glisser la scène vers son nouveau centre (`useFollowInline`, `call-screen.tsx`) ; elle porte ma vignette d'une part du chemin, le FLIP n'en joue que le reste. */
     carrier: '[data-call-stage-surface]',
   });
@@ -77,7 +87,7 @@ function useCornerGestures(tile: CornerPlace, swapped: boolean) {
     const next = swapped ? null : cornerAfterArrow(tile.corner, event.key);
     if (next === null) return;
     event.preventDefault();
-    tile.onCorner(next);
+    toCorner(next);
   };
   return {
     offset,

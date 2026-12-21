@@ -19,6 +19,8 @@ final class BubbleMoodQuoteLayoutTests: XCTestCase {
             .deletingLastPathComponent()   // ios
             .appendingPathComponent("Meeshy/Features/Main/Views/Bubble/BubbleQuotedReply.swift")
         let raw = try String(contentsOf: url, encoding: .utf8)
+            + "\n" + String(contentsOf: url.deletingLastPathComponent()
+                .appendingPathComponent("BubbleMoodReplyPreview.swift"), encoding: .utf8)
         return raw
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { line -> String in

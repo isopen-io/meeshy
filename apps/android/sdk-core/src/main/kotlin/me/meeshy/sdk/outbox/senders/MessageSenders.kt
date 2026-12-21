@@ -5,6 +5,10 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.conversation.MessageMediaWriteBack
@@ -185,15 +189,23 @@ internal object PlaintextRefusal {
 /**
  * `DELETE_MESSAGE`: deletes the message for everyone. Only an ACCEPTED deletion lets the end-to-end plaintext leave the
  * vault (#14656, iOS `confirmDeletion`). An exhausted deletion (refused in clear for an end-to-end conversation, #13790,
- * refused for good, or retries spent) reads the message back by its id (#18915) — wherever it sits in the thread: a
- * refresh of the conversation only reads its recent window — and its tombstone falls only when the server serves the
- * message alive; a read back that does not serve it confirms the deletion and erases its plaintext, and a refusal that
- * already said the target is gone (404, 410) never brings it back (#19047, [MessageRepository.settleRefusedDeletion]).
+ * refused for good, or retries spent) keeps its tombstone and its plaintext until the server proves something (#19047,
+ * #22341, ADR-039, [MessageRepository.settleRefusedDeletion]). The message is read back by its id (#18915) — wherever it
+ * sits in the thread: a refresh of the conversation only reads its recent window — and comes back when the server serves
+ * it alive, or when the refusal was one the gateway serves only once it FOUND the message alive (the signal channel,
+ * #13790; a moderation without its reason) and the page does not carry it. Its plaintext is erased only on the gateway's
+ * word that it is gone (`MESSAGE_NOT_FOUND`, served by `dev` since #22475). The production gateway (and `dev` before
+ * #22475) answers the deletion of a message it already deleted with a 404 WITHOUT a code: retried, then exhausted on a reason that says
+ * nothing of the message, it proves nothing — the tombstone and the plaintext stay, and the row waits, unmarked, for
+ * [RefusedDeletionReplay] and a read that proves. A deletion of the same message still on its way owns the tombstone: the
+ * settlement of an older row leaves it, without reading (audit D3).
  */
 public class DeleteMessageHandler @Inject constructor(
     private val messageApi: MessageApi,
     private val messageRepository: MessageRepository,
     private val ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
+    /** Audit A1 — a settlement that finished is marked: [RefusedDeletionReplay] settles again only the others. */
+    private val settledMarks: RefusedDeletionMarks = RefusedDeletionMarks.None,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult {
@@ -202,13 +214,67 @@ public class DeleteMessageHandler @Inject constructor(
         return result
     }
 
+    /** The drainer's settlement, of a row it exhausted a moment ago: its refusal is the gateway's word of NOW. */
     override suspend fun onExhausted(row: OutboxEntity) {
-        messageRepository.settleRefusedDeletion(
+        settle(row)
+    }
+
+    /**
+     * Audit A1 — [RefusedDeletionReplay]'s settlement, at a later session: the refusal the row keeps is no longer fresh, so
+     * only a read that proves something — or the gateway's word that the message is gone — decides. `true` once decided.
+     *
+     * Audit D1 — a row whose message is no longer marked deleted (an earlier settlement gave it back alive, and nothing marked
+     * the row: marks did not exist yet, or the process died between) is marked settled WITHOUT reading: nothing is left to
+     * decide, and a read that served nothing (a history floor, #22313) must not erase a live message's plaintext. Not a
+     * decided settlement: `false`.
+     */
+    internal suspend fun replaySettlement(row: OutboxEntity): Boolean =
+        withContext(NonCancellable) {
+            settlementLock(row.cmid).withLock {
+                when {
+                    settledMarks.isSettled(row.cmid) -> false
+                    messageRepository.isMarkedDeleted(row.targetId) == false -> settledWithoutReading(row)
+                    else -> settleLocked(row, refusalIsFresh = false)
+                }
+            }
+        }
+
+    /**
+     * The drainer (a row exhausted a moment ago) and the replay (the session opening) can reach the same row together: the
+     * settlements of ONE row run one after the other, and the replay, entering second, finds the row marked.
+     */
+    private suspend fun settle(row: OutboxEntity): Boolean = withContext(NonCancellable) {
+        settlementLock(row.cmid).withLock { settleLocked(row, refusalIsFresh = true) }
+    }
+
+    /**
+     * Audit D3 — on both paths, a deletion of the same message still on its way owns the tombstone the message carries: the
+     * older row neither reads nor lifts it, and is marked settled — the newer deletion decides for itself.
+     */
+    private suspend fun settleLocked(row: OutboxEntity, refusalIsFresh: Boolean): Boolean {
+        if (messageRepository.hasQueuedDeletion(row.targetId)) return settledWithoutReading(row)
+        val settled = messageRepository.settleRefusedDeletion(
             PlaintextRefusal.laneConversation(row.lane),
             row.targetId,
-            refusedAsGone = SendFailureClassifier.refusedAsGone(row.lastError),
+            refusal = SendFailureClassifier.deletionRefusal(row.lastError),
+            refusalIsFresh = refusalIsFresh,
             authorId = row.ownerId,
         )
+        if (settled) settledMarks.markSettled(row.cmid)
+        return settled
+    }
+
+    /** Nothing is left for this row to decide: marked settled without a read, never counted as a decided settlement. */
+    private suspend fun settledWithoutReading(row: OutboxEntity): Boolean {
+        settledMarks.markSettled(row.cmid)
+        return false
+    }
+
+    private companion object {
+        /** Striped by cmid, process-wide: the drainer's handler and the replay's may be two instances, the lock is not. */
+        val SETTLEMENT_LOCKS = Array(16) { Mutex() }
+
+        fun settlementLock(cmid: String): Mutex = SETTLEMENT_LOCKS[Math.floorMod(cmid.hashCode(), SETTLEMENT_LOCKS.size)]
     }
 }
 

@@ -9,7 +9,7 @@ const arAccounts = {
   'accounts.row.signed_in': 'متصل',
   'accounts.row.forget': 'إزالة {name} من هذا الجهاز',
   'accounts.add': 'إضافة',
-  'accounts.keep_signed_in': 'البقاء متصلاً على هذا الجهاز',
+  'accounts.keep_signed_in': 'البقاء متصلاً',
   'settings.switch_account.title': 'تبديل الحساب',
   'login.server_origin': 'متصل بـ: {origin}',
 };

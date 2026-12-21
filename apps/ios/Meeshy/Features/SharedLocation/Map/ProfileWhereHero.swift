@@ -29,54 +29,58 @@ nonisolated enum ProfileWhereStamp: Equatable {
                                      time: .shortened))
         }
     }
-
-    /// « Dernière position · il y a 7 min ».
-    static func caption(_ stamp: ProfileWhereStamp?, now: Date) -> String {
-        let lead = String(localized: "profile.where.hero.lastKnown", defaultValue: "Dernière position", bundle: .main)
-        guard let stamp else { return lead }
-        return "\(lead) · \(stamp.text(now: now))"
-    }
 }
 
 /// LE BLOC HÉROS DE CARTE d'une fiche (#20242) : la carte pleine largeur centrée sur la DERNIÈRE position connue, le lieu
-/// (ou le nom) et l'heure de cette position posés sur un voile en bas ; un toucher ouvre la carte. L'hôte ne le pose que
-/// s'il a une position : jamais de carte vide.
+/// (ou le nom) et l'âge seul de cette position posés sur un voile en bas ; le lecteur d'écran, lui, dit « dernière
+/// position connue ». Un toucher ouvre la carte. L'hôte ne le pose que s'il a une position : jamais de carte vide.
 struct ProfileWhereHero<MapContent: View>: View {
     let title: String
     let stamp: ProfileWhereStamp?
     let now: Date
     let onTap: () -> Void
+    /// Le mode de déplacement SERVI (#23520) : une ligne de plus sous l'heure, rien quand il ne l'est pas.
+    var motion: PersonWhereMotionLine? = nil
+    /// Le nom dit à VoiceOver avant le lieu, quand le titre est un lieu.
+    var spokenName: String? = nil
     @ViewBuilder let map: () -> MapContent
 
     static var height: CGFloat { 200 }
 
     var body: some View {
-        let caption = ProfileWhereStamp.caption(stamp, now: now)
+        let spoken = LocationMapCopy.lastKnown(stamp, now: now)
         Button(action: onTap) {
             map()
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.height)
-                .overlay(alignment: .bottomLeading) { legend(caption: caption) }
+                .overlay(alignment: .bottomLeading) { legend }
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(caption)")
+        .accessibilityLabel(PersonWhereContent.spokenLabel(name: spokenName, title: title, caption: spoken, motion: motion))
         .accessibilityHint(LocationMapCopy.openMap)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("profile.where.hero")
     }
 
-    private func legend(caption: String) -> some View {
+    private var legend: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
             Text(title)
                 .meeshyScaledFont(17, weight: .semibold)
                 .lineLimit(1)
-            Text(caption)
-                .meeshyScaledFont(13)
-                .lineLimit(1)
-                .opacity(0.9)
+            if let stamp {
+                Text(stamp.text(now: now))
+                    .meeshyScaledFont(13)
+                    .lineLimit(1)
+                    .opacity(0.9)
+            }
+            if let motion {
+                Label(motion.text, systemImage: motion.systemImage)
+                    .meeshyScaledFont(13, weight: .semibold)
+                    .lineLimit(1)
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, MeeshySpacing.lg)

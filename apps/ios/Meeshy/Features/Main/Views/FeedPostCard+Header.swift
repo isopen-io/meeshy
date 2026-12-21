@@ -45,15 +45,10 @@ extension FeedPostCard {
                 storyState: authorStoryRing,
                 moodEmoji: authorMoodEmoji,
                 presenceState: PresenceManager.shared.knownPresenceState(for: post.authorId),
-                ring: post.authorRing, circleUserId: post.authorId,
+                ring: post.authorRing, circleUserId: post.authorId, personId: post.authorId,
                 onViewProfile: { selectedProfileUser = .from(feedPost: post) },
                 onViewStory: onViewAuthorStory,
-                onMoodTap: onAuthorMoodTap,
-                contextMenuItems: [
-                    AvatarContextMenuItem(label: String(localized: "feed.post.view_profile", defaultValue: "Voir le profil", bundle: .main), icon: "person.fill") {
-                        selectedProfileUser = .from(feedPost: post)
-                    }
-                ]
+                onMoodTap: onAuthorMoodTap
             ) }
             .accessibilityLabel(String(format: String(localized: "a11y.feed.post.author_avatar", defaultValue: "Profil de %@", bundle: .main), post.author))
             .accessibilityHint(String(localized: "a11y.feed.post.author_avatar.hint", defaultValue: "Ouvre le profil de l'auteur", bundle: .main))
@@ -174,7 +169,6 @@ extension FeedPostCard {
                 if let onTapPost {
                     Button {
                         onTapPost(post)
-                        HapticFeedback.light()
                     } label: {
                         Label(String(localized: "feed.post.open", defaultValue: "Ouvrir", bundle: .main), systemImage: "arrow.up.right.square")
                     }
@@ -188,7 +182,7 @@ extension FeedPostCard {
                 if !PendingPublicationMarker.isPending(postId: post.id) {
                     FeedPostOnlineMenuItems(
                         post: post, canSaveMedia: canSaveMedia, canListViewers: canListViewers,
-                        requestSaveMedia: requestSaveMedia,
+                        requestSaveMedia: requestSaveMedia, saveCoordinator: mediaSaveCoordinator,
                         showViewers: { showViewersSheet = true },
                         onPin: onPin, onEdit: onEdit
                     )
@@ -198,7 +192,6 @@ extension FeedPostCard {
                     Divider()
                     Button(role: .destructive) {
                         onReport?(post.id)
-                        HapticFeedback.medium()
                     } label: {
                         Label(String(localized: "feed.post.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
                     }
@@ -228,6 +221,7 @@ struct FeedPostOnlineMenuItems: View {
     let canSaveMedia: Bool
     let canListViewers: Bool
     let requestSaveMedia: () -> Void
+    let saveCoordinator: MediaSaveCoordinator
     let showViewers: () -> Void
     var onPin: ((String) -> Void)?
     var onEdit: ((FeedPost) -> Void)?
@@ -235,13 +229,17 @@ struct FeedPostOnlineMenuItems: View {
     @Environment(\.commentSettingsAction) private var onToggleComments
 
     var body: some View {
+        let keepInKernel = PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)
         if canSaveMedia {
             PostSaveMenuItems(
                 title: String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main),
                 systemImage: "arrow.down.to.line",
                 save: requestSaveMedia,
-                imager: nil
+                imager: nil,
+                keepInKernel: keepInKernel
             )
+        } else {
+            KernelKeepMenuButton(action: keepInKernel)
         }
         if canListViewers {
             PublicationViewersMenuButton(action: showViewers)
@@ -249,7 +247,6 @@ struct FeedPostOnlineMenuItems: View {
         if onPin != nil {
             Button {
                 onPin?(post.id)
-                HapticFeedback.light()
             } label: {
                 Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
             }
@@ -257,7 +254,6 @@ struct FeedPostOnlineMenuItems: View {
         if onEdit != nil {
             Button {
                 onEdit?(post)
-                HapticFeedback.light()
             } label: {
                 Label(String(localized: "feed.post.edit", defaultValue: "Modifier", bundle: .main), systemImage: "pencil")
             }

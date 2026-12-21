@@ -24,9 +24,9 @@ class AudioTalkieNoteTest {
     }
 
     @Test
-    fun `au repos le decompte part de la duree entiere a cote de la duree totale`() {
+    fun `au repos seule la duree totale s'ecrit, le decompte se tait comme sur iOS`() {
         val clocks = AudioTalkieClocks.of(durationSeconds = 7.0, elapsedSeconds = 0.0)
-        assertThat(clocks).isEqualTo(AudioTalkieClocks(remaining = "-0:07", total = "0:07"))
+        assertThat(clocks).isEqualTo(AudioTalkieClocks(remaining = null, total = "0:07"))
     }
 
     @Test

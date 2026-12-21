@@ -2,17 +2,21 @@ package me.meeshy.app.profile
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.model.relation.LocationAskNotice
+import me.meeshy.sdk.model.relation.LocationAskOutcome
 import me.meeshy.sdk.model.relation.SharedLocationPointReplacement
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationRoster
 import me.meeshy.sdk.model.relation.SharedLocationSendOutcome
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
+import me.meeshy.sdk.relation.LocationAskGateway
 import me.meeshy.sdk.relation.SharedLocationKnownPeople
 import me.meeshy.sdk.relation.SharedLocationShareProblem
 import me.meeshy.sdk.relation.SharedLocationSharing
@@ -170,5 +174,45 @@ class ProfileShareLocationViewModelTest {
 
         assertThat(question.audience(friend, "Léo"))
             .isEqualTo(SharedLocationPointReplacement.Audience(listOf("Léo", "Bob"), 0))
+    }
+
+    @Test
+    fun `Tu es ou dit Demande envoyee des le geste, puis le refus de 30 minutes le remplace (#23317)`() {
+        val answer = CompletableDeferred<LocationAskOutcome>()
+        val asked = mutableListOf<String>()
+        val vm = ProfileShareLocationViewModel(
+            FakeSharing(),
+            SharedLocationKnownPeople.NONE,
+            LocationAskGateway { userId -> asked += userId; answer.await() },
+        ).also { it.load(friend) }
+
+        vm.askLocation()
+        assertThat(vm.askStatus.value.isSending).isTrue()
+        assertThat(vm.askStatus.value.notice).isEqualTo(LocationAskNotice.SENT)
+
+        vm.askLocation()
+        assertThat(asked).containsExactly(friend)
+
+        answer.complete(LocationAskOutcome.TOO_SOON)
+        assertThat(vm.askStatus.value.isSending).isFalse()
+        assertThat(vm.askStatus.value.notice).isEqualTo(LocationAskNotice.TOO_SOON)
+
+        vm.consumeAskNotice()
+        assertThat(vm.askStatus.value.notice).isNull()
+    }
+
+    @Test
+    fun `une demande partie garde Demande envoyee, hors ligne le dit (#23317)`() {
+        var outcome = LocationAskOutcome.ASKED
+        val vm = ProfileShareLocationViewModel(FakeSharing(), SharedLocationKnownPeople.NONE, LocationAskGateway { outcome })
+            .also { it.load(friend) }
+
+        vm.askLocation()
+        assertThat(vm.askStatus.value.notice).isEqualTo(LocationAskNotice.SENT)
+        assertThat(vm.askStatus.value.isSending).isFalse()
+
+        outcome = LocationAskOutcome.OFFLINE
+        vm.askLocation()
+        assertThat(vm.askStatus.value.notice).isEqualTo(LocationAskNotice.OFFLINE)
     }
 }

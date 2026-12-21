@@ -223,6 +223,9 @@ ENV NODE_ENV=production \
 # libavif-bin : `avifenc`, qui écrit la variante AVIF HDR (10 bits, BT.2100 PQ)
 # d'une photo à carte de gain (#12290, `services/attachments/hdr-avif.ts`) —
 # sharp n'écrit pas l'étiquette CICP. Sans lui, une photo HDR n'a aucun AVIF.
+# fonts-noto-color-emoji : l'émoji de la pastille d'humeur de l'image d'aperçu
+# d'un contenu (#22628, `services/linkUnfurl/ogImage/compose.ts`) — Pango ne voit
+# que les polices de fontconfig ; sans elle, l'humeur serait un carré vide.
 RUN . /etc/os-release \
     && echo "deb http://deb.debian.org/debian ${VERSION_CODENAME}-backports main" > /etc/apt/sources.list.d/backports.list \
     && apt-get update && apt-get install -y --no-install-recommends \
@@ -230,6 +233,7 @@ RUN . /etc/os-release \
     curl \
     ffmpeg \
     fonts-dejavu-core \
+    fonts-noto-color-emoji \
     libjpeg-turbo-progs \
     libavif-bin \
     && apt-get install -y --no-install-recommends -t "${VERSION_CODENAME}-backports" \

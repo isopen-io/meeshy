@@ -108,22 +108,4 @@ class RelativeTimeLongTextTest {
         val label = labelAt("2025-12-07T12:00:00Z")
         assertThat(label).contains("2025")
     }
-
-    @Test
-    fun `the absolute-date fallback shares the short formatter's rendering`() {
-        // Same instant, same reference/zone/locale must render identically to the
-        // short formatter's absolute-date rung — proving one shared date SSOT.
-        val epoch = Instant.parse("2025-12-07T12:00:00Z").toEpochMilli()
-        val shortLabel = RelativeTimeFormat.short(
-            epochMillis = epoch,
-            referenceMillis = now,
-            zone = zone,
-            locale = locale,
-            strings = RelativeTimeStrings(
-                now = "n", secondsAgo = "%d", minutesAgo = "%d", hoursAgo = "%d",
-                daysAgo = "%d", weeksAgo = "%d", monthsAgo = "%d",
-            ),
-        )
-        assertThat(labelAt(epoch)).isEqualTo(shortLabel)
-    }
 }

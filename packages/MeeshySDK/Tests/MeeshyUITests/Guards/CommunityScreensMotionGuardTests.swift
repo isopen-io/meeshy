@@ -22,9 +22,9 @@ final class CommunityScreensMotionGuardTests: XCTestCase {
 
     func test_listHeaderPlus_hidesExactlyWhenTheEmptyStateOffersCreation() {
         let source = Self.source("CommunityListScreen.swift")
-        XCTAssertTrue(source.contains("if !(viewModel.communities.isEmpty && !viewModel.isLoading) {"),
+        XCTAssertTrue(source.contains("if phase != .empty {"),
                       "le « + » de l'en-tête doublait « Créer une communauté » de l'état vide")
-        XCTAssertTrue(source.contains("} else if viewModel.communities.isEmpty && !viewModel.isLoading {"))
+        XCTAssertTrue(source.contains("case .empty:"), "l'état vide est la phase où le « + » se tait")
     }
 
     func test_communityScreens_declareNoLocalSpringNorBareWithAnimation() {

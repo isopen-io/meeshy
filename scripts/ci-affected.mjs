@@ -20,13 +20,21 @@
 // (`web_navigateur`) ont, elles, leur carte, tenue par
 // `scripts/ci/check-web-navigateur-read-set.mjs`.
 //
-// En cas de doute, TOUT tourne : `workflow_dispatch`, un push sans parent
-// connu (branche neuve, force-push), un diff illisible, ou un fichier
+// En cas de doute, TOUT tourne : un `workflow_dispatch` COMPLET, un push sans
+// parent connu (branche neuve, force-push), un diff illisible, ou un fichier
 // GLOBAL (ce workflow, ce script, un manifeste ou un lockfile de la racine).
+//
+// LE DISPATCH D'UNE BRANCHE SE LIT COMME UNE PR (#23936). La CI des PR étant
+// gelée, chaque session vérifie sa branche par `workflow_dispatch` ; quand le
+// dispatch faisait tout tourner, une PR iOS de onze fichiers demandait vingt-
+// trois jobs Linux, et le 2026-12-14 un run a attendu plus de deux heures ses
+// runners. `CI_PERIMETRE=branche` (le défaut d'un dispatch hors `dev`, `main`
+// et `ci/promotion-*`) confronte donc la branche à `CI_BASE` en trois points,
+// comme une PR ; `complet` garde l'ancien « tout tourne ».
 //
 // Usage :
 //   node scripts/ci-affected.mjs --self-test
-//   CI_EVENT=… CI_BASE=… CI_HEAD=… node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
+//   CI_EVENT=… CI_BASE=… CI_HEAD=… [CI_PERIMETRE=branche|complet] node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
 import { execFileSync } from 'node:child_process';
 
 export const GLOBAUX = [
@@ -132,9 +140,14 @@ export const domainesTouches = (fichiers) => {
 
 const SANS_PARENT = /^0+$/;
 
-const fichiersChanges = ({ event, base, head }) => {
-  if (event === 'workflow_dispatch' || !base || !head || SANS_PARENT.test(base)) return null;
-  const plage = event === 'pull_request' ? `${base}...${head}` : `${base}..${head}`;
+export const dispatchDeBranche = ({ event, perimetre }) => event === 'workflow_dispatch' && perimetre === 'branche';
+
+export const runComplet = ({ event, perimetre }) => event === 'workflow_dispatch' && !dispatchDeBranche({ event, perimetre });
+
+const fichiersChanges = ({ event, base, head, perimetre }) => {
+  const deBranche = dispatchDeBranche({ event, perimetre });
+  if ((event === 'workflow_dispatch' && !deBranche) || !base || !head || SANS_PARENT.test(base)) return null;
+  const plage = event === 'pull_request' || deBranche ? `${base}...${head}` : `${base}..${head}`;
   try {
     return execFileSync('git', ['diff', '--name-only', plage], { encoding: 'utf8' })
       .split('\n')
@@ -220,24 +233,29 @@ const selfTest = () => {
     console.error(`ÉCHEC : « ${titre} » rend web_navigateur=${domainesTouches(fichiers).web_navigateur}`),
   );
   if (echecsNavigateur.length > 0) return 1;
-  const nonDispatch = fichiersChanges({ event: 'workflow_dispatch', base: 'a', head: 'b' }) === null;
+  const nonDispatch = fichiersChanges({ event: 'workflow_dispatch', base: 'HEAD', head: 'HEAD' }) === null
+    && fichiersChanges({ event: 'workflow_dispatch', base: 'HEAD', head: 'HEAD', perimetre: 'complet' }) === null;
   const nouvelleBranche = fichiersChanges({ event: 'push', base: '0'.repeat(40), head: 'b' }) === null;
-  if (!nonDispatch || !nouvelleBranche) console.error('ÉCHEC : un dispatch ou une branche neuve ne fait pas tout tourner');
-  if (echecs.length > 0 || !nonDispatch || !nouvelleBranche) return 1;
-  console.log(`self-test : ${CAS.length + CAS_NAVIGATEUR.length + CAS_SUITES.length} cas tenus, dispatch et branche neuve font tout tourner`);
+  if (!nonDispatch || !nouvelleBranche) console.error('ÉCHEC : un dispatch complet ou une branche neuve ne fait pas tout tourner');
+  const dispatchLu = Array.isArray(fichiersChanges({ event: 'workflow_dispatch', base: 'HEAD', head: 'HEAD', perimetre: 'branche' }));
+  if (!dispatchLu) console.error('ÉCHEC : le dispatch d\'une branche ne lit pas son diff');
+  const complets = runComplet({ event: 'workflow_dispatch' }) && runComplet({ event: 'workflow_dispatch', perimetre: 'complet' })
+    && !runComplet({ event: 'workflow_dispatch', perimetre: 'branche' }) && !runComplet({ event: 'push' })
+    && !runComplet({ event: 'pull_request' }) && !runComplet({ event: 'schedule' });
+  if (!complets) console.error('ÉCHEC : seul un dispatch non borné à sa branche est un run complet');
+  if (echecs.length > 0 || !nonDispatch || !nouvelleBranche || !dispatchLu || !complets) return 1;
+  console.log(`self-test : ${CAS.length + CAS_NAVIGATEUR.length + CAS_SUITES.length} cas tenus, dispatch complet et branche neuve font tout tourner, dispatch de branche lit son diff`);
   return 0;
 };
 
 const main = () => {
   if (process.argv.includes('--self-test')) return selfTest();
-  const fichiers = fichiersChanges({
-    event: process.env.CI_EVENT,
-    base: process.env.CI_BASE,
-    head: process.env.CI_HEAD,
-  });
+  const run = { event: process.env.CI_EVENT, perimetre: process.env.CI_PERIMETRE };
+  const fichiers = fichiersChanges({ ...run, base: process.env.CI_BASE, head: process.env.CI_HEAD });
   const touches = domainesTouches(fichiers);
   console.error(`fichiers changés : ${fichiers === null ? 'inconnus, tout tourne' : fichiers.length}`);
   Object.entries(touches).forEach(([domaine, valeur]) => console.log(`${domaine}=${valeur}`));
+  console.log(`complet=${runComplet(run)}`);
   return 0;
 };
 

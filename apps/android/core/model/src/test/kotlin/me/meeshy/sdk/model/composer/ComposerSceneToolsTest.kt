@@ -48,6 +48,21 @@ class ComposerSceneToolsTest {
     }
 
     @Test
+    fun `the camera stands in the column right after the drawing, as on iOS, only while the viewfinder can be armed`() {
+        val served = ComposerSceneTools.column(writesPostText = false, cameraServed = true)
+        assertThat(served).containsExactly(
+            ComposerSceneTool.TEXT, ComposerSceneTool.MEDIA, ComposerSceneTool.STICKER,
+            ComposerSceneTool.SOUND, ComposerSceneTool.DRAWING, ComposerSceneTool.CAMERA,
+            ComposerSceneTool.BACKGROUND, ComposerSceneTool.MENTION, ComposerSceneTool.PLACE,
+            ComposerSceneTool.MORE,
+        ).inOrder()
+        assertThat(ComposerSceneTools.column(writesPostText = false, cameraServed = false)).doesNotContain(ComposerSceneTool.CAMERA)
+        assertThat(ComposerSceneTools.column(writesPostText = true, cameraServed = true).takeLast(2))
+            .containsExactly(ComposerSceneTool.POST_TEXT, ComposerSceneTool.MORE).inOrder()
+        assertThat(ComposerLabeledRail.tools(writesPostText = false, cameraServed = true)).contains(ComposerSceneTool.CAMERA)
+    }
+
+    @Test
     fun `a bare scene's more menu holds what every scene can do, then nothing to export`() {
         assertThat(more()).containsExactly(
             ComposerMoreEntry.ADD_SLIDE, ComposerMoreEntry.SLIDE_DURATION,

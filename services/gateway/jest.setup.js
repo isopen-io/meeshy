@@ -1,7 +1,13 @@
 // Configuration Jest pour les tests unitaires du service Fastify
 
 // Configuration des timeouts pour les tests
-jest.setTimeout(10000);
+// Le PREMIER témoin d'une suite de routes paie le démarrage à froid de son graphe de modules (transpilation
+// ts-jest, instrumentation de couverture, schémas) : 3,5 à 5 s mesurés en local, une seule fois par fichier.
+// Sous la couverture d'une tranche CI chargée, ce coût a dépassé 10 s dans quatre suites le 2026-12-16 —
+// packs-capture-frame, game-wave2, person-link-visits, comments-replay-credit — sans qu'aucune assertion
+// ne soit en cause. Le délai borne un témoin qui PEND, il ne mesure pas une performance : 30 s, comme
+// jest.config.status-tests.json.
+jest.setTimeout(30000);
 
 // Mock des variables d'environnement pour les tests
 process.env.NODE_ENV = 'test';

@@ -46,6 +46,7 @@ import me.meeshy.sdk.model.game.rules.AtlasMedalShape
 import me.meeshy.sdk.model.game.rules.AtlasPlate
 import me.meeshy.sdk.model.game.rules.AtlasTrophyPlate
 import me.meeshy.sdk.model.game.rules.GameRulesAtlas
+import me.meeshy.sdk.model.game.rules.GameRulesLanding
 import me.meeshy.sdk.model.game.rules.GuideSpeaker
 import me.meeshy.ui.component.game.GameBadgeShape
 import me.meeshy.ui.component.game.GameBadgeState
@@ -72,14 +73,17 @@ import me.meeshy.sdk.model.game.GameMaterial as ModelMaterial
  * Flamme, gemme, médaille, coupe, liseré). Rien ne s'y touche, tout s'y lit ; la loi ([GameRulesAtlas]) dit quoi montrer.
  */
 @Composable
-internal fun RulesAtlas(modifier: Modifier = Modifier) {
+internal fun RulesAtlas(modifier: Modifier = Modifier, landers: RulesLanders? = null) {
     Column(modifier.fillMaxWidth().testTag(RULES_ATLAS_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xl)) {
-        GameRulesAtlas.families.forEach { family -> AtlasSection(family) }
+        GameRulesAtlas.families.forEachIndexed { index, family ->
+            val title = if (index == 0) Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Atlas)) else Modifier
+            AtlasSection(family, title)
+        }
     }
 }
 
 @Composable
-private fun AtlasSection(family: AtlasFamily) {
+private fun AtlasSection(family: AtlasFamily, title: Modifier) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -89,7 +93,7 @@ private fun AtlasSection(family: AtlasFamily) {
             .testTag(atlasFamilyTag(family)),
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
-        AtlasSpeaker(family)
+        AtlasSpeaker(family, title)
         AtlasGrid(GameRulesAtlas.plates(family)) { plate -> AtlasCell(family, plate) }
         if (family == AtlasFamily.Tiers) AtlasLevelRules()
     }
@@ -97,7 +101,7 @@ private fun AtlasSection(family: AtlasFamily) {
 
 /** Mee ou Meo — le colibri, puis le titre et UNE ligne. Meo est retourné pour regarder vers le texte. */
 @Composable
-private fun AtlasSpeaker(family: AtlasFamily) {
+private fun AtlasSpeaker(family: AtlasFamily, title: Modifier) {
     val tokens = MeeshyTheme.tokens
     val copy = AtlasCopy.family(family)
     Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -111,7 +115,7 @@ private fun AtlasSpeaker(family: AtlasFamily) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 stringResource(copy.title),
-                Modifier.semantics { heading() },
+                title.semantics { heading() },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = tokens.textPrimary,

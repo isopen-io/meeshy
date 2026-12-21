@@ -1,59 +1,5 @@
 import SwiftUI
 
-public struct EmojiCategory: Identifiable, Sendable {
-    public var id: String { name }
-    public let name: String
-    public let icon: String
-    public let emojis: [String]
-
-    public init(name: String, icon: String, emojis: [String]) {
-        self.name = name; self.icon = icon; self.emojis = emojis
-    }
-
-    public static let all: [EmojiCategory] = [
-        EmojiCategory(name: String(localized: "emoji.category.reactions", defaultValue: "Réactions", bundle: .module), icon: "🔥", emojis: [
-            "❤️", "😂", "🔥", "👏", "😮", "😢", "🥰", "😍",
-            "💯", "🙏", "🤣", "😭", "✨", "🎉", "💪", "👍",
-            "😊", "💕", "🤩", "😘", "❤️‍🔥", "🥺", "😎", "👀",
-            "🫶", "💖", "😅", "🤔", "🥳", "💀", "😏", "🙌",
-        ]),
-        EmojiCategory(name: String(localized: "emoji.category.faces", defaultValue: "Visages", bundle: .module), icon: "😀", emojis: [
-            "😀", "😃", "😄", "😁", "😆", "🥹", "😊", "😇",
-            "🙂", "😉", "😌", "😍", "🥰", "😘", "😗", "😙",
-            "🥲", "😋", "😛", "😜", "🤪", "😝", "🤑", "🤗",
-            "🤭", "🫢", "🫣", "🤫", "🤔", "🫡", "🤐", "🤨",
-            "😐", "😑", "😶", "🫥", "😏", "😒", "🙄", "😬",
-            "😮‍💨", "🤥", "🫨", "😞", "😔", "😪", "🤤", "😴",
-            "😷", "🤒", "🤕", "🤢", "🤮", "🥵", "🥶", "🥴",
-            "😵", "🤯", "🤠", "🥳", "🥸", "😎", "🤓", "🧐",
-        ]),
-        EmojiCategory(name: String(localized: "emoji.category.gestures", defaultValue: "Gestes", bundle: .module), icon: "👋", emojis: [
-            "👍", "👎", "👏", "🙌", "🫶", "🙏", "💪", "✊",
-            "👊", "🤛", "🤜", "🤝", "👋", "🤚", "🖐️", "✋",
-            "🖖", "🫱", "🫲", "🫳", "🫴", "👌", "🤌", "🤏",
-            "✌️", "🤞", "🫰", "🤟", "🤘", "🤙", "👈", "👉",
-            "👆", "🖕", "👇", "☝️", "🫵", "👐", "🤲", "🦾",
-        ]),
-        EmojiCategory(name: String(localized: "emoji.category.hearts", defaultValue: "Coeurs", bundle: .module), icon: "❤️", emojis: [
-            "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍",
-            "🤎", "💔", "❤️‍🔥", "❤️‍🩹", "❣️", "💕", "💞", "💓",
-            "💗", "💖", "💘", "💝", "💟", "♥️", "🫀", "💋",
-        ]),
-        EmojiCategory(name: String(localized: "emoji.category.animals", defaultValue: "Animaux", bundle: .module), icon: "🐶", emojis: [
-            "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼",
-            "🐻‍❄️", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵",
-            "🙈", "🙉", "🙊", "🐔", "🐧", "🐦", "🐤", "🦄",
-            "🐝", "🦋", "🐌", "🐙", "🦑", "🐠", "🐡", "🐬",
-        ]),
-        EmojiCategory(name: String(localized: "emoji.category.objects", defaultValue: "Objets", bundle: .module), icon: "🎁", emojis: [
-            "🎁", "🎈", "🎉", "🎊", "🎂", "🍰", "🥂", "🍾",
-            "🏆", "🥇", "🎯", "🎮", "🎲", "🎭", "🎬", "🎤",
-            "🎧", "🎵", "🎶", "🎸", "🥁", "🎺", "🎨", "🖌️",
-            "📸", "📱", "💻", "⌚", "💡", "🔮", "💎", "🪄",
-        ]),
-    ]
-}
-
 /// Cadres des tuiles d'une barre scrubbable, indexés par position (le « + »
 /// terminal porte l'index `count`). Publiés dans le coordinateSpace nommé
 /// fourni par l'appelant via `scrubFrameSpace` — le SDK reste agnostique :
@@ -157,6 +103,9 @@ public struct EmojiReactionPicker: View {
     /// passe a `true` dans `onAppear` ce qui declenche, tuile par tuile et
     /// avec un decalage croissant, la montee de chaque emoji.
     @State private var hasEntered = false
+    /// La largeur du défilement, mesurée par `onGeometryChange` : un `GeometryReader` à fermeture dans le masque
+    /// serait atteignable depuis un candidat de `ViewThatFits`, qu'iOS 26 appelle sur le rendu asynchrone.
+    @State private var stripViewportWidth: CGFloat = 0
 
     public init(
         quickEmojis: [String] = ["❤️", "😂", "😮", "🔥", "😢", "👏"],
@@ -236,7 +185,6 @@ public struct EmojiReactionPicker: View {
     private var expandButton: some View {
         if let onExpandFullPicker {
             Button {
-                HapticFeedback.light()
                 onExpandFullPicker()
             } label: {
                 ZStack {
@@ -264,7 +212,6 @@ public struct EmojiReactionPicker: View {
     private var extraTileButton: some View {
         if let extraTile {
             Button {
-                HapticFeedback.light()
                 extraTile.action()
             } label: {
                 ZStack {
@@ -311,24 +258,22 @@ public struct EmojiReactionPicker: View {
     private var scrollableQuickEmojiStrip: some View {
         // Layout : emojis dans un ScrollView horizontal qui occupe toute
         // la place restante, bouton "+" fige a droite hors du ScrollView
-        // pour qu'il reste accessible meme apres avoir scrolle. Un fade
-        // mask sur le bord droit du ScrollView indique visuellement qu'il
-        // y a plus de contenu apres.
-        chromed(
+        // pour qu'il reste accessible meme apres avoir scrolle. Le fondu
+        // se pose aux DEUX bords (#25182) : les emojis restent DANS la
+        // pilule, ils s'effacent avant son bord arrondi des deux côtés.
+        let fade = ReactionStripEdgeFade.fadeWidth(scale: scale)
+        return chromed(
             HStack(spacing: 6 * scale) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     emojiList
                         .padding(.vertical, 6 * scale)
-                        .padding(.leading, 10 * scale)
-                        .padding(.trailing, 4 * scale)
+                        .padding(.horizontal, fade)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripViewportWidth = $0 }
                 .mask(
                     LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.92),
-                            .init(color: .black.opacity(0.0), location: 1.0)
-                        ],
+                        stops: ReactionStripEdgeFade.stops(viewportWidth: stripViewportWidth, fadeWidth: fade)
+                            .map { Gradient.Stop(color: .black.opacity($0.opacity), location: $0.location) },
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -344,7 +289,6 @@ public struct EmojiReactionPicker: View {
     }
 
     private func reactToEmoji(_ emoji: String) {
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
         onReact?(emoji)
     }
@@ -360,6 +304,32 @@ public struct EmojiReactionPicker: View {
             GeometryReader(content: FramePreferenceProbe(ScrubTileFramesKey.self,
                                                          in: .named(scrubFrameSpace)) { [index: $0] }.content)
         }
+    }
+}
+
+// MARK: - Le fondu des deux bords de la rangée défilante (#25182)
+
+/// **Le fondu de la rangée défilante, aux DEUX bords.** Une largeur en POINTS —
+/// le rembourrage de la rangée —, jamais une fraction : au repos, le premier
+/// emoji commence où le fondu s'arrête et n'est pas atténué ; en défilant, les
+/// emojis s'effacent avant le bord arrondi de la pilule, à gauche comme à droite.
+public nonisolated enum ReactionStripEdgeFade {
+    public struct Stop: Equatable, Sendable {
+        public let location: CGFloat
+        public let opacity: Double
+    }
+
+    public static func fadeWidth(scale: CGFloat) -> CGFloat { 10 * scale }
+
+    public static func stops(viewportWidth: CGFloat, fadeWidth: CGFloat) -> [Stop] {
+        guard viewportWidth > 0 else { return [Stop(location: 0, opacity: 1), Stop(location: 1, opacity: 1)] }
+        let inner = min(max(0, fadeWidth), viewportWidth / 2)
+        return [
+            Stop(location: 0, opacity: 0),
+            Stop(location: inner / viewportWidth, opacity: 1),
+            Stop(location: (viewportWidth - inner) / viewportWidth, opacity: 1),
+            Stop(location: 1, opacity: 0),
+        ]
     }
 }
 
@@ -481,320 +451,5 @@ private struct WaveTileModifier: ViewModifier {
         ) {
             t = 1
         }
-    }
-}
-
-public struct EmojiFullPickerSheet: View {
-    public enum Style { case dark, light }
-    public var style: Style
-    public var onReact: ((String) -> Void)?
-    public var onDismiss: (() -> Void)?
-
-    @State private var selectedCategory = 0
-    @State private var reactedEmoji: String?
-    @State private var sheetHeight: CGFloat = 340
-    @State private var dragOffset: CGFloat = 0
-    @State private var dismissal: Task<Void, Never>?
-    /// Dernière hauteur du conteneur lue dans le `GeometryReader` du body.
-    /// Captée ici parce que `sheetDragGesture` et `dismiss()` tournent en
-    /// dehors du scope du `GeometryReader` (computed properties) et ont
-    /// besoin de `maxHeight(for: containerHeight)` pour borner `sheetHeight`
-    /// / `dragOffset` proprement sur iPhone comme iPad.
-    @State private var containerHeight: CGFloat = 340
-
-    private let minHeight: CGFloat = 340
-
-    public init(style: Style = .dark, onReact: ((String) -> Void)? = nil, onDismiss: (() -> Void)? = nil) {
-        self.style = style; self.onReact = onReact; self.onDismiss = onDismiss
-    }
-
-    private func maxHeight(for containerHeight: CGFloat) -> CGFloat {
-        // On large screens (iPad) cap the picker to avoid towering above
-        // the message it reacts to.
-        min(containerHeight * 0.85, 620)
-    }
-
-    private func currentHeight(for containerHeight: CGFloat) -> CGFloat {
-        min(max(sheetHeight - dragOffset, minHeight), maxHeight(for: containerHeight))
-    }
-
-    public var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                Color.black.opacity(0.4).ignoresSafeArea().meeshyTapAction(label: String(localized: "common.close", bundle: .module)) { dismiss() }
-                VStack(spacing: 0) {
-                    dragHandle
-                    categoryTabs
-                    emojiGrid
-                }
-                .frame(height: currentHeight(for: geo.size.height))
-                .frame(maxWidth: min(geo.size.width, 560))
-                .background(sheetBackground)
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous))
-                .gesture(sheetDragGesture)
-                .transition(.move(edge: .bottom))
-            }
-            .frame(maxWidth: .infinity)
-            .onAppear { containerHeight = geo.size.height }
-            .adaptiveOnChange(of: geo.size.height) { _, newValue in
-                containerHeight = newValue
-            }
-        }
-        .ignoresSafeArea()
-        .settling($reactedEmoji, to: nil, after: .milliseconds(300), animation: .default)
-    }
-
-    private var dragHandle: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            Capsule()
-                .fill(style == .dark ? Color.white.opacity(MeeshyOpacity.medium) : Color.gray.opacity(MeeshyOpacity.medium))
-                .frame(width: 36, height: 4).padding(.top, MeeshySpacing.smPlus)
-            Text(String(localized: "emoji.picker.title", defaultValue: "Réactions", bundle: .module))
-                .font(.system(size: MeeshyFont.bodySize, weight: .semibold))
-                .foregroundStyle(style == .dark ? .white.opacity(MeeshyOpacity.intense) : Color.primary)
-                .padding(.bottom, MeeshySpacing.xs)
-        }
-    }
-
-    private var categoryTabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.xxs) {
-                ForEach(Array(EmojiCategory.all.enumerated()), id: \.element.id) { index, category in
-                    Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { selectedCategory = index }
-                    } label: {
-                        VStack(spacing: MeeshySpacing.xxs) {
-                            Text(category.icon).font(MeeshyFont.relative(MeeshyFont.title3Size))
-                            Text(category.name)
-                                .meeshyScaledFont(MeeshyFont.microSize, weight: .medium)
-                                .foregroundColor(selectedCategory == index
-                                    ? (style == .dark ? .white : MeeshyColors.brandPrimary)
-                                    : (style == .dark ? .white.opacity(MeeshyOpacity.strong) : .gray))
-                        }
-                        .padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.xsPlus)
-                        .background(
-                            RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                                .fill(selectedCategory == index
-                                    ? (style == .dark ? Color.white.opacity(MeeshyOpacity.light) : MeeshyColors.brandPrimary.opacity(MeeshyOpacity.light))
-                                    : Color.clear)
-                        )
-                    }
-                }
-            }.padding(.horizontal, MeeshySpacing.md)
-        }.padding(.bottom, MeeshySpacing.xsPlus)
-    }
-
-    private var emojiGrid: some View {
-        let category = EmojiCategory.all[selectedCategory]
-        return ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 8), spacing: MeeshySpacing.smPlus) {
-                ForEach(category.emojis, id: \.self) { emoji in
-                    Button { selectEmoji(emoji) } label: {
-                        Text(emoji).font(.system(size: MeeshyFont.displaySize)).frame(maxWidth: .infinity)
-                            .scaleEffect(reactedEmoji == emoji ? 1.35 : 1.0)
-                            .animation(.spring(response: 0.2, dampingFraction: 0.5), value: reactedEmoji)
-                    }
-                }
-            }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.sm)
-        }
-    }
-
-    private var sheetBackground: some View {
-        Group {
-            if style == .dark {
-                RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous).fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous).fill(Color.black.opacity(MeeshyOpacity.strong)))
-                    .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous).stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: MeeshyBorder.hairline))
-            } else {
-                RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous).fill(.regularMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous).stroke(Color.gray.opacity(MeeshyOpacity.subtle), lineWidth: MeeshyBorder.hairline))
-                    .shadow(color: .black.opacity(MeeshyOpacity.light), radius: 20, y: -5)
-            }
-        }
-    }
-
-    private var sheetDragGesture: some Gesture {
-        DragGesture()
-            .onChanged { value in dragOffset = value.translation.height }
-            .onEnded { value in
-                let dy = value.translation.height
-                let velocity = value.predictedEndTranslation.height
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                    if dy > 100 || velocity > 300 {
-                        if sheetHeight > minHeight + 50 { sheetHeight = minHeight }
-                        else { dismiss(); return }
-                    } else if dy < -80 || velocity < -300 { sheetHeight = maxHeight(for: containerHeight) }
-                    dragOffset = 0
-                }
-            }
-    }
-
-    private func selectEmoji(_ emoji: String) {
-        HapticFeedback.light()
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
-        onReact?(emoji)
-    }
-
-    private func dismiss() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { dragOffset = maxHeight(for: containerHeight) }
-        dismissal = Task { await DelayedUI.perform(after: .milliseconds(300)) { onDismiss?() } }
-    }
-}
-
-/// Picker de réactions CATÉGORISÉ présenté en `.sheet` — titre « Reactions »,
-/// onglets `EmojiCategory` (Reactions / Visages / Gestes / Cœurs / Animaux /
-/// Objets) + grille. VOLONTAIREMENT sans bouton « Close » ni champ de recherche
-/// (contrairement au picker clavier standard) et verre du kit
-/// (`meeshyGlass`). Réutilise le tableau `EmojiCategory` (SSOT des catégories),
-/// partagé avec `EmojiFullPickerSheet` / `EmojiKeyboardPanel`. Pensé pour un
-/// `.sheet(item:)` avec `presentationDetents` fournis par l'appelant.
-public struct CategorizedEmojiPickerSheet: View {
-    public enum Style { case dark, light }
-    public var style: Style
-    public var onReact: ((String) -> Void)?
-
-    @State private var selectedCategory = 0
-    @State private var reactedEmoji: String?
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
-
-    public init(style: Style = .dark, onReact: ((String) -> Void)? = nil) {
-        self.style = style; self.onReact = onReact
-    }
-
-    public var body: some View {
-        VStack(spacing: MeeshySpacing.smPlus) {
-            // Titre seul — pas de bouton Close (dismiss via drag/detent) ni recherche.
-            Text(String(localized: "emoji.picker.title", defaultValue: "Réactions", bundle: .module))
-                .font(.system(size: MeeshyFont.bodySize, weight: .semibold))
-                .foregroundStyle(style == .dark ? .white.opacity(MeeshyOpacity.intense) : Color.primary)
-                .padding(.top, MeeshySpacing.lg)
-                .padding(.bottom, MeeshySpacing.xxs)
-            categoryTabs
-            emojiGrid
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Verre du kit — la feuille translucide (`adaptiveSheetGlassBackground`)
-        // laisse le verre échantillonner le fond.
-        .meeshyGlass(in: Rectangle())
-        .adaptiveSheetGlassBackground()
-        .settling($reactedEmoji, to: nil, after: .milliseconds(300), animation: .default)
-    }
-
-    private var categoryTabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.xxs) {
-                ForEach(Array(EmojiCategory.all.enumerated()), id: \.element.id) { index, category in
-                    Button {
-                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selectedCategory = index }
-                    } label: {
-                        VStack(spacing: MeeshySpacing.xxs) {
-                            Text(category.icon).font(MeeshyFont.relative(MeeshyFont.title3Size))
-                            Text(category.name)
-                                .meeshyScaledFont(MeeshyFont.microSize, weight: .medium)
-                                .foregroundColor(selectedCategory == index
-                                    ? (style == .dark ? .white : MeeshyColors.brandPrimary)
-                                    : (style == .dark ? .white.opacity(MeeshyOpacity.strong) : .gray))
-                        }
-                        .padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.xsPlus)
-                        .background(
-                            RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                                .fill(selectedCategory == index
-                                    ? (style == .dark ? Color.white.opacity(MeeshyOpacity.light) : MeeshyColors.brandPrimary.opacity(MeeshyOpacity.light))
-                                    : Color.clear)
-                        )
-                    }
-                }
-            }.padding(.horizontal, MeeshySpacing.md)
-        }.padding(.bottom, MeeshySpacing.xs)
-    }
-
-    private var emojiGrid: some View {
-        let category = EmojiCategory.all[selectedCategory]
-        return ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 8), spacing: MeeshySpacing.smPlus) {
-                ForEach(category.emojis, id: \.self) { emoji in
-                    Button { selectEmoji(emoji) } label: {
-                        Text(emoji).font(.system(size: MeeshyFont.displaySize)).frame(maxWidth: .infinity)
-                            .scaleEffect(reactedEmoji == emoji ? 1.35 : 1.0)
-                            .meeshyMotion(.morph, value: reactedEmoji)
-                    }
-                }
-            }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.sm)
-        }
-    }
-
-    private func selectEmoji(_ emoji: String) {
-        HapticFeedback.light()
-        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { reactedEmoji = emoji }
-        onReact?(emoji)
-    }
-}
-
-public struct EmojiKeyboardPanel: View {
-    public enum Style { case dark, light }
-    public var style: Style
-    public var onSelect: ((String) -> Void)?
-
-    @State private var selectedCategory = 0
-    @State private var tappedEmoji: String?
-
-    public init(style: Style = .dark, onSelect: ((String) -> Void)? = nil) {
-        self.style = style; self.onSelect = onSelect
-    }
-
-    public var body: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(style == .dark ? Color.white.opacity(MeeshyOpacity.subtle) : Color.gray.opacity(MeeshyOpacity.light)).frame(height: 0.5)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: MeeshySpacing.xxs) {
-                    ForEach(Array(EmojiCategory.all.enumerated()), id: \.element.id) { index, category in
-                        Button {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { selectedCategory = index }
-                        } label: {
-                            VStack(spacing: MeeshySpacing.xxs) {
-                                Text(category.icon).font(MeeshyFont.relative(MeeshyFont.title3Size))
-                                Text(category.name)
-                                    .meeshyScaledFont(MeeshyFont.microSize, weight: .medium)
-                                    .foregroundColor(selectedCategory == index
-                                        ? (style == .dark ? .white : MeeshyColors.brandPrimary)
-                                        : (style == .dark ? .white.opacity(0.4) : .gray))
-                            }
-                            .padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.xsPlus)
-                            .background(
-                                RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                                    .fill(selectedCategory == index
-                                        ? (style == .dark ? Color.white.opacity(MeeshyOpacity.light) : MeeshyColors.brandPrimary.opacity(MeeshyOpacity.light))
-                                        : Color.clear)
-                            )
-                        }
-                    }
-                }.padding(.horizontal, MeeshySpacing.md)
-            }.padding(.vertical, MeeshySpacing.xsPlus)
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 8), spacing: MeeshySpacing.sm) {
-                    ForEach(EmojiCategory.all[selectedCategory].emojis, id: \.self) { emoji in
-                        Button {
-                            HapticFeedback.light()
-                            withAnimation(.spring(response: 0.2, dampingFraction: 0.5)) { tappedEmoji = emoji }
-                            onSelect?(emoji)
-                        } label: {
-                            Text(emoji).font(.system(size: MeeshyFont.displaySize)).frame(maxWidth: .infinity)
-                                .scaleEffect(tappedEmoji == emoji ? 1.3 : 1.0)
-                                .animation(.spring(response: 0.2, dampingFraction: 0.5), value: tappedEmoji)
-                        }
-                    }
-                }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.xs)
-            }
-        }
-        .background(Group {
-            if style == .dark {
-                Rectangle().fill(.ultraThinMaterial).overlay(Rectangle().fill(Color.black.opacity(MeeshyOpacity.strong)))
-            } else {
-                Rectangle().fill(.regularMaterial)
-            }
-        })
-        .settling($tappedEmoji, to: nil, after: .milliseconds(150), animation: .default)
     }
 }

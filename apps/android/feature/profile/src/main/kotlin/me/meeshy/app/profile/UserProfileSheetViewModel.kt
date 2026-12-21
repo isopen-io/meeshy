@@ -6,12 +6,16 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.UserStats
 import me.meeshy.sdk.model.UserUpdatedEvent
@@ -107,6 +111,7 @@ class UserProfileSheetViewModel @Inject constructor(
     socket: MessageSocketManager,
     private val session: SessionRepository,
     private val networkMonitor: NetworkMonitor,
+    @DefaultDispatcher private val work: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     /** Avant toute ouverture, le squelette : jamais un « Personne ici » d'une image le temps que l'ouverture arrive. */
@@ -179,7 +184,7 @@ class UserProfileSheetViewModel @Inject constructor(
             )
         }
         loadJob = viewModelScope.launch {
-            loader.open(accented.userId, accented.username, retry).collect { next ->
+            loader.open(accented.userId, accented.username, retry).flowOn(work).collect { next ->
                 load = next
                 publish()
             }
@@ -191,7 +196,7 @@ class UserProfileSheetViewModel @Inject constructor(
         val repainted = event.repainted(current) ?: return
         load = ProfileLoadReducer.reduce(load, ProfileLoadEvent.Repainted(repainted))
         publish()
-        viewModelScope.launch { cache.repaint(event) }
+        viewModelScope.launch(work) { cache.repaint(event) }
     }
 
     private fun publish() {

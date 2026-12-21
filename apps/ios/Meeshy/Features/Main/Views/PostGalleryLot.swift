@@ -70,6 +70,8 @@ nonisolated struct GallerySceneItem: Equatable {
     var timeline: TimeInterval? = nil
     /// L'auteur du post, que le filigrane d'un enregistrement nomme.
     var authorUsername: String? = nil
+    /// L'auteur que la carte de fin d'un enregistrement peint (#22721).
+    var author: StoryExportAuthor? = nil
     /// La couleur d'auteur sur laquelle une scène sans fond se lit (#14258).
     var sceneFloorHex: String? = nil
 
@@ -273,6 +275,16 @@ nonisolated struct PostGalleryLot {
         return publication.followed(by: commentMedia(comments, preferredLanguages: preferredLanguages))
     }
 
+    /// **Les pages dont les fichiers bruts ne vont pas au Kernel de ce
+    /// spectateur** — celles de la PUBLICATION quand elle est la scène d'un
+    /// autre, même rendue en pages de médias (une scène qui ne couvre pas tous
+    /// les visuels, un ancien format sans canvas). Les médias joints aux
+    /// commentaires suivent la règle de leur porteur, pas celle du post.
+    func kernelWithheld(in post: FeedPost, viewerId: String?) -> Set<String> {
+        guard !post.mayLeaveRawToKernel(viewerId: viewerId) else { return [] }
+        return Set(attachments.map(\.id).filter { attributions[$0]?.commentId == nil })
+    }
+
     /// **La page par laquelle on ENTRE.**
     ///
     /// 1. Une page dont l'identité est celle demandée — un média du post, ou un
@@ -415,6 +427,7 @@ nonisolated struct PostGalleryLot {
             thumbnailURL: media.flatMap(thumbnailURL(of:))
         )
         item.authorUsername = post.authorUsername
+        item.author = post.savedWorkAuthor
         item.sceneFloorHex = post.storyAccentHex
         item.timeline = GallerySceneTimeline.duration(moves: item.moves) { [item] in
             item.renderableSlide(preferredLanguages: []).computedTotalDuration()

@@ -22,6 +22,7 @@ extension EndToEndMessagingRuntime: EndToEndSignalingProviding {
         guard let sealer = device.signalSealer else { throw E2EESealError.devicesMismatchUnresolved }
         let transport = signalTransport
         let conversationId = signal.conversationId
+        defer { noteSecurityRevision() }
         do {
             return try await sealer.sealAndDeliver(signal, to: peerUserId) { sealed in
                 try await transport.relay(sealed, conversationId: conversationId, wake: wake)

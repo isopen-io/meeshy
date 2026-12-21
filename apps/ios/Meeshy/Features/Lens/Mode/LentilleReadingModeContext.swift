@@ -183,13 +183,12 @@ nonisolated enum LentilleReadingModeContext {
         store: FocalReadingModePreferenceStoring = ReadingModePreferenceStore(),
         now: Date = Date()
     ) -> ReadingModeOrchestrator.OrchestratorDecision {
-        let capabilities = ReadingModeOrchestrator.resolveCapabilities(.init(
-            identity: identity.readingModeIdentity,
+        let capabilities = threadCapabilities(
+            for: conversation,
+            identity: identity,
             isFlagEnabled: isFlagEnabled,
-            isRiverFlagEnabled: isRiverFlagEnabled,
-            conversationType: orchestratorType(for: conversation.type),
-            activeParticipantCount: conversation.memberCount
-        ))
+            isRiverFlagEnabled: isRiverFlagEnabled
+        )
         return ReadingModeController.openingDecision(
             conversationId: conversation.id,
             scope: identity.scope,
@@ -199,6 +198,25 @@ nonisolated enum LentilleReadingModeContext {
             store: store,
             now: now
         )
+    }
+
+    /// Les capacités du FIL — les entrées que `ConversationView.init` remet à
+    /// `resolveCapabilities` (compte de membres, pas le compte d'actifs de la
+    /// liste). La décision d'ouverture et la section « Affichage » des réglages
+    /// de la conversation (#24154) les lisent ici, jamais recopiées.
+    static func threadCapabilities(
+        for conversation: Conversation,
+        identity: ConversationViewerIdentity,
+        isFlagEnabled: Bool = MeeshyFeatureFlags.isReadingModesEnabled,
+        isRiverFlagEnabled: Bool = LentilleFeatureFlag.isRiviereModeEnabled
+    ) -> ReadingModeOrchestrator.ReadingModeCapabilities {
+        ReadingModeOrchestrator.resolveCapabilities(.init(
+            identity: identity.readingModeIdentity,
+            isFlagEnabled: isFlagEnabled,
+            isRiverFlagEnabled: isRiverFlagEnabled,
+            conversationType: orchestratorType(for: conversation.type),
+            activeParticipantCount: conversation.memberCount
+        ))
     }
 
     /// Le mode dans lequel l'aperçu d'appui long dessine les derniers

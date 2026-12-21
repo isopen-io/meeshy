@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import MeeshySDK
 /// **La piste servie d'un audio SOCIAL — la projection de la loi du fil vers le
@@ -191,5 +192,138 @@ extension SocialAudioTrack {
             preferredLanguages: readerLanguages(),
             translatedAudios: translatedAudios
         )
+    }
+}
+
+/// **La piste qu'on ENTEND pour une langue élue** (#24125).
+///
+/// `language(…)` dit QUELLE langue sert le texte ; ce type dit quel FICHIER la
+/// parle. Sans lui, un commentaire vocal mettait en file `attachment.fileUrl`
+/// quoi qu'il arrive : la puce de langue changeait la transcription, la voix
+/// restait l'originale, et le karaoké surlignait un texte français au rythme
+/// d'une voix espagnole.
+///
+/// Une langue SANS piste retombe sur l'original, exactement comme la langue
+/// d'origine elle-même (`AudioTrackLanguageResolver.url(for:)`).
+nonisolated struct SocialAudioServedTrack: Equatable {
+    let url: String
+    /// `nil` ⇒ l'original.
+    let language: String?
+
+    var isTranslated: Bool { language != nil }
+
+    static func of(
+        language: String?,
+        translatedAudios: [MessageTranslatedAudio],
+        originalURL: String
+    ) -> SocialAudioServedTrack {
+        let wanted = (language ?? "").lowercased()
+        guard !wanted.isEmpty, wanted != SocialAudioTrack.originalSentinel,
+              let track = translatedAudios.first(where: { $0.targetLanguage.lowercased() == wanted && !$0.url.isEmpty })
+        else { return SocialAudioServedTrack(url: originalURL, language: nil) }
+        return SocialAudioServedTrack(url: track.url, language: track.targetLanguage)
+    }
+}
+
+/// **Ce qu'un vocal social ENTEND et ce qu'il AFFICHE, sous une seule valeur**
+/// (#24125).
+///
+/// Les trois surfaces qui montent un vocal social — un commentaire, la carte
+/// d'un post, le détail d'un post — mettaient en file `attachment.fileUrl`
+/// quoi qu'il arrive, et ne passaient aucun `externalLanguage` au lecteur.
+/// Toucher un drapeau changeait donc la transcription et laissait la voix dans
+/// la langue de l'auteur ; le karaoké surlignait un texte français au rythme
+/// d'une voix espagnole.
+///
+/// Ce type tient les trois choses ensemble, pour un média :
+/// - la langue SERVIE — le choix de l'utilisateur s'il en a fait un, sinon
+///   l'élection du Prisme (`SocialAudioTrack.servedLanguage`) ;
+/// - la PISTE qui parle cette langue (`SocialAudioServedTrack`), que la file
+///   du coordinateur reçoit ;
+/// - le `Binding` du drapeau, qui pose le choix ET fait basculer la lecture en
+///   cours quand c'est CE média qui joue.
+///
+/// Les choix vivent chez l'hôte, dans un dictionnaire par id de média : un
+/// post peut porter plusieurs vocaux, chacun avec sa langue.
+@MainActor
+struct SocialVoiceSelection {
+    let media: FeedMedia
+    /// Langue d'origine du PORTEUR (commentaire, post, repost cité) — repli du
+    /// Prisme quand la transcription n'est pas encore revenue (#4926).
+    let carrierOriginalLanguage: String?
+    let choices: Binding<[String: String]>
+
+    /// L'élection du Prisme, sans tenir compte d'un choix.
+    var electedLanguage: String? {
+        SocialAudioTrack.servedLanguage(
+            originalLanguage: SocialAudioTrack.originalLanguage(
+                transcription: media.transcription,
+                carrier: carrierOriginalLanguage
+            ),
+            translatedAudios: media.translatedAudios
+        )
+    }
+
+    /// La langue servie : le choix s'il existe, sinon l'élection.
+    var servedLanguage: String? {
+        choices.wrappedValue[media.id] ?? electedLanguage
+    }
+
+    /// La piste que la voix joue pour la langue servie.
+    var track: SocialAudioServedTrack {
+        track(for: servedLanguage)
+    }
+
+    /// Le `Binding` à passer en `externalLanguage` : le drapeau touché pose le
+    /// choix, et la lecture EN COURS de ce média bascule sur sa piste.
+    var language: Binding<String?> {
+        Binding(
+            get: { servedLanguage },
+            set: { code in
+                let chosen = code ?? SocialAudioTrack.originalSentinel
+                choices.wrappedValue[media.id] = chosen
+                follow(track(for: chosen))
+            }
+        )
+    }
+
+    /// Ce que le coordinateur met en file : la piste de la langue SERVIE,
+    /// jamais l'original par défaut.
+    func queued(
+        entityId: String,
+        senderName: String,
+        senderAvatarURL: String?,
+        receivedAt: Date
+    ) -> QueuedAudio {
+        let served = track
+        return QueuedAudio(
+            attachmentId: media.id,
+            messageId: entityId,
+            conversationId: entityId,
+            fileUrl: served.url,
+            durationMs: media.toMessageAttachment().duration ?? 0,
+            senderName: senderName,
+            senderAvatarURL: senderAvatarURL,
+            receivedAt: receivedAt,
+            trackLanguage: served.language,
+            isTranslatedTrack: served.isTranslated,
+            playsOverMedia: true
+        )
+    }
+
+    private func track(for language: String?) -> SocialAudioServedTrack {
+        SocialAudioServedTrack.of(
+            language: language,
+            translatedAudios: media.translatedAudios,
+            originalURL: media.toMessageAttachment().fileUrl
+        )
+    }
+
+    /// Muet quand le coordinateur joue autre chose : la piste sera prise au
+    /// prochain play, par `queued(…)`.
+    private func follow(_ served: SocialAudioServedTrack) {
+        let coordinator = ConversationAudioCoordinator.shared
+        guard coordinator.activeContext?.attachmentId == media.id else { return }
+        coordinator.syncActiveTrack(urlString: served.url, language: served.language, isTranslated: served.isTranslated)
     }
 }

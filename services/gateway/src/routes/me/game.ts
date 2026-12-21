@@ -22,7 +22,6 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { FLAME_PAUSE_MAX_DAYS, FLAME_PAUSE_MIN_DAYS } from '@meeshy/shared/utils/game/flame-pause';
 import { FLAME_GOAL_LADDER } from '@meeshy/shared/utils/game/flame-goal';
-import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import { getEngagementEmitIO } from '../../services/engagement/engagement-emit-registry';
 import { FlameService } from '../../services/game/FlameService';
@@ -36,10 +35,11 @@ import { meGameWave2Routes } from './game-wave2';
 import { meGamePhotoRoutes } from './game-photo';
 import { meGameGroupChallengeRoutes } from './game-group-challenge';
 import type { PackIndex } from '../../services/packs/PackIndex';
+import type { CreditGamePoints } from '../../services/game/GameCredit';
 
 export type GameRoutesOptions = {
   /** Le crédit des points de jeu — l'`EngagementService` partagé, remplaçable en test. */
-  readonly engagement?: { creditGamePoints(userId: string, points: number, axisKey: EngagementAxisKey): Promise<void> };
+  readonly engagement?: { readonly creditGamePoints: CreditGamePoints };
   /** Le registre des packs de cadres que l'atmosphère installe (#10162) ; absent : celui lu au démarrage. */
   readonly packIndex?: PackIndex;
 };
@@ -76,8 +76,7 @@ const guideBody = {
 
 export async function meGameRoutes(fastify: FastifyInstance, options: GameRoutesOptions = {}) {
   const engagement = options.engagement ?? new EngagementService(fastify.prisma);
-  const creditPoints = (userId: string, points: number, axisKey: EngagementAxisKey) =>
-    engagement.creditGamePoints(userId, points, axisKey);
+  const creditPoints: CreditGamePoints = (userId, points, axisKey, credit) => engagement.creditGamePoints(userId, points, axisKey, credit);
   const missions = new MissionService(fastify.prisma, { creditPoints, emitIO: getEngagementEmitIO });
   const flame = new FlameService(fastify.prisma);
   const blocks = new GameBlockService(fastify.prisma, { missions, personal: new PersonalMissionService(fastify.prisma, { missions }) });

@@ -3,7 +3,7 @@ import MeeshySDK
 @testable import Meeshy
 
 /// Ce que l'écran de la carte unifiée monte (#21326, #21420) : les bannières E2 à E4, et rien d'autre que ce qui existe
-/// — pas de rail sans personne, pas de liste sans zone, aucun état vide ; ma fiche quand je touche ma position ; la
+/// — le rail toujours, mon profil en tête (#24115), pas de liste sans zone, aucun état vide ; ma carte de configuration ouverte d'office ; la
 /// densité pleine tant qu'aucun ami n'est localisé ; la disposition (rail, ou colonne libellée sur grand écran).
 @MainActor
 final class UnifiedMapStageTests: XCTestCase {
@@ -15,12 +15,12 @@ final class UnifiedMapStageTests: XCTestCase {
     }
 
     private func stage(mode: UnifiedMapPublicationMode = .density, focus: UnifiedMapFocus = .friends,
-                       selected: String? = nil, rail: [String] = ["awa", "lina"], railEntries: Int? = nil,
-                       zones: Int = 3, publications: Int = 0, selfIsOpen: Bool = false,
-                       hasMyPosition: Bool = true) -> UnifiedMapStage {
+                       selected: String? = nil, rail: [String] = ["awa", "lina"],
+                       zones: Int = 3, publications: Int = 0,
+                       selfPanel: UnifiedMapSelfPanel = .folded) -> UnifiedMapStage {
         UnifiedMapStage.make(mode: mode, focus: focus, selectedPersonId: selected, rail: rail,
-                             railEntryCount: railEntries ?? rail.count, zoneCount: zones,
-                             publicationCount: publications, selfIsOpen: selfIsOpen, hasMyPosition: hasMyPosition)
+                             zoneCount: zones,
+                             publicationCount: publications, selfPanel: selfPanel)
     }
 
     private func pin(_ id: String, _ name: String) -> SharedLocationPin {
@@ -61,20 +61,16 @@ final class UnifiedMapStageTests: XCTestCase {
 
     // MARK: - Aucun état vide : ce qui n'existe pas ne se monte pas (#21420)
 
-    func test_stage_noOneLocatedNorEnded_mountsNoRail() {
-        XCTAssertFalse(stage(rail: [], railEntries: 0).showsRail)
+    func test_stage_noOneLocatedNorEnded_stillMountsTheRail_myProfileLeadsIt() {
+        XCTAssertTrue(stage(rail: []).showsRail, "mon profil se touche toujours dans le rail (#24115)")
     }
 
     func test_stage_someoneLocated_mountsTheRail() {
         XCTAssertTrue(stage(rail: ["lina"]).showsRail)
     }
 
-    func test_stage_onlyEndedShares_keepsTheRail_theirPositionWasKnown() {
-        XCTAssertTrue(stage(rail: [], railEntries: 1).showsRail)
-    }
-
     func test_stage_noOneLocated_mountsNothingAtTheBottom() {
-        let shown = stage(rail: [], railEntries: 0)
+        let shown = stage(rail: [])
 
         XCTAssertFalse(shown.showsCards)
         XCTAssertFalse(shown.showsZoneList)
@@ -90,7 +86,7 @@ final class UnifiedMapStageTests: XCTestCase {
     // MARK: - La densité, pleine tant qu'aucun ami ne la recouvre
 
     func test_stage_noOneLocated_densityStaysFull_evenOnFriendsFocus() {
-        XCTAssertEqual(stage(focus: .friends, rail: [], railEntries: 0).densityOpacity, 1)
+        XCTAssertEqual(stage(focus: .friends, rail: []).densityOpacity, 1)
     }
 
     func test_stage_friendsLocatedOnFriendsFocus_densityYields() {
@@ -144,16 +140,29 @@ final class UnifiedMapStageTests: XCTestCase {
 
     // MARK: - Ma fiche
 
-    func test_stage_myPositionTouched_showsMyCard_alone() {
-        let shown = stage(mode: .list, selected: "lina", selfIsOpen: true)
+    /// Ma carte ouverte passe devant la liste ; une personne choisie la fait céder sans la replier (#22199).
+    func test_stage_myCardOpen_coversTheList_aChosenPersonHoldsTheBottom() {
+        let overList = stage(mode: .list, selfPanel: .open)
+        let withPerson = stage(mode: .list, selected: "lina", selfPanel: .open)
 
-        XCTAssertTrue(shown.showsSelfCard)
-        XCTAssertFalse(shown.showsCards)
-        XCTAssertFalse(shown.showsZoneList)
+        XCTAssertTrue(overList.showsSelfCard)
+        XCTAssertFalse(overList.showsZoneList)
+        XCTAssertTrue(withPerson.showsCards)
+        XCTAssertFalse(withPerson.showsSelfCard)
     }
 
-    func test_stage_myCard_needsMyPosition() {
-        XCTAssertFalse(stage(selfIsOpen: true, hasMyPosition: false).showsSelfCard)
+    /// Directive porteur 2026-12-06 (#22199) : ma carte de configuration ne dépend plus de ma position — sans elle,
+    /// c'est la carte qui propose de l'activer.
+    func test_stage_myCard_doesNotNeedMyPosition() {
+        XCTAssertTrue(stage(rail: [], selfPanel: .open).showsSelfCard)
+    }
+
+    /// Ma fiche et celles de mes proches sont les pages d'UNE rangée (#24116) : l'une ou l'autre la monte.
+    func test_stage_myCardOrAPersonCard_mountTheSameRow_foldedAndNoOneChosen_neither() {
+        XCTAssertTrue(stage(rail: [], selfPanel: .open).showsCardRow)
+        XCTAssertTrue(stage(selected: "lina", selfPanel: .folded).showsCardRow)
+        XCTAssertFalse(stage(selfPanel: .folded).showsCardRow)
+        XCTAssertFalse(stage(mode: .list, selfPanel: .folded).showsCardRow, "la liste des zones tient le bas")
     }
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -167,9 +176,10 @@ final class UnifiedMapStageTests: XCTestCase {
     }
 
     private func selfCard(_ shares: [UnifiedMapSelfShare], known: [ShareMyLocationRecipient] = [],
-                          battery: Bool = false, fixedPoint: Bool = false) -> UnifiedMapSelfCardModel {
+                          battery: Bool = false, fixedPoint: Bool = false, bloods: [String] = [],
+                          ghost: Bool = false) -> UnifiedMapSelfCardModel {
         UnifiedMapSelfCardModel.make(shares: shares, known: known, someone: "Quelqu'un", sharesBattery: battery,
-                                     isFixedPoint: fixedPoint, now: now)
+                                     isFixedPoint: fixedPoint, bloods: bloods, isGhost: ghost, now: now)
     }
 
     func test_selfCard_sharedWithNoOne_saysSo_andShowsNoData() {
@@ -226,6 +236,128 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertTrue(card.isFixedPoint)
     }
 
+    // MARK: - Mes Sangs me voient en direct, sauf en fantôme (#24113)
+
+    func test_selfCard_myBloods_seeMeLive_evenWithoutAnyShare() {
+        let card = selfCard([], bloods: ["s1", "s2"])
+
+        XCTAssertEqual(card.bloods, 2)
+        XCTAssertEqual(card.seenBy, 2, "« personne » serait faux : mes Sangs me voient")
+        XCTAssertFalse(card.isShared, "aucun partage à gérer")
+    }
+
+    func test_selfCard_aBloodIAlsoShareWith_isCountedOnce() {
+        let card = selfCard([share("s1"), share("a")], bloods: ["S1", "s2", "s2"])
+
+        XCTAssertEqual(card.bloods, 2)
+        XCTAssertEqual(card.seenBy, 3)
+    }
+
+    func test_selfCard_ghost_nobodySeesMe_SangIncluded_andNothingLeaves() {
+        let card = selfCard([share("a")], battery: true, fixedPoint: true, bloods: ["s1"], ghost: true)
+
+        XCTAssertTrue(card.isGhost)
+        XCTAssertEqual(card.seenBy, 0)
+        XCTAssertEqual(card.bloods, 0)
+        XCTAssertFalse(card.sharesBattery)
+        XCTAssertFalse(card.isFixedPoint)
+        XCTAssertEqual(card.viewers.map(\.id), ["a"], "le partage reste à gérer, il reprend en quittant le fantôme")
+    }
+
+    // MARK: - La couche Amis atténuée côté publications (#22640)
+
+    func test_stage_friendsFocus_friendsPinsAreFull() {
+        XCTAssertEqual(stage(focus: .friends, rail: ["lina"]).peopleOpacity, 1)
+    }
+
+    func test_stage_publicationsFocus_friendsPinsYield_neverVanish() {
+        let opacity = stage(focus: .publications, rail: ["lina"]).peopleOpacity
+
+        XCTAssertEqual(opacity, UnifiedMapFocus.publications.peopleOpacity)
+        XCTAssertGreaterThan(opacity, 0)
+        XCTAssertLessThan(opacity, 1)
+    }
+
+    // MARK: - L'avatar complet : le contour de story vient de l'hôte, sinon du rail de stories (#21406)
+
+    func test_storyState_hostGivesNone_theStoryTrayDecides() {
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: { $0 == "lina" ? .unread : .none })
+
+        XCTAssertEqual(state("lina"), .unread)
+        XCTAssertEqual(state("awa"), .none)
+    }
+
+    func test_storyState_hostGivesARing_itWins() {
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .read }, tray: { _ in .unread })
+
+        XCTAssertEqual(state("lina"), .read)
+    }
+
+    func test_storyState_noTray_staysAsGiven() {
+        XCTAssertEqual(UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: nil)("lina"), .none)
+    }
+
+    func test_faces_carryTheServedDecorOfEachPin() {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        var decorated = pin("lina", "Lina")
+        decorated.ring = ring
+
+        let faces = UnifiedMapPersonFace.faces(pins: [decorated, pin("awa", "Awa")], ended: [], spoken: [:],
+                                               storyState: { _ in .none }, ring: UnifiedMapPersonFace.servedRing(of: [decorated]))
+
+        XCTAssertEqual(faces["lina"]?.ring, ring)
+        XCTAssertNil(faces["awa"]?.ring)
+    }
+
+    // MARK: - Moi et mes amis habillés sur toute carte (#24950)
+
+    func test_mine_portsMyPhotoMyNameAndTheDecorIWear() {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        let user = MeeshyUser(id: "moi", username: "carla", displayName: "Carla", avatar: "https://a/b.jpg",
+                              profileDecor: ServedProfileDecor(avatarRing: ring))
+
+        let face = UnifiedMapPersonFace.mine(user, storyState: .unread)
+
+        XCTAssertEqual(face?.name, "Carla")
+        XCTAssertEqual(face?.avatarURL, "https://a/b.jpg")
+        XCTAssertEqual(face?.ring, ring)
+        XCTAssertEqual(face?.storyState, .unread)
+        XCTAssertNil(UnifiedMapPersonFace.mine(nil))
+    }
+
+    func test_servedDress_prefersTheDecorServedWithThePin() {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        var decorated = pin("lina-\(UUID().uuidString)", "Lina")
+        decorated.ring = ring
+
+        let dress = LocationMapPinDress.served([decorated])
+
+        XCTAssertEqual(dress.ring(decorated.id), ring)
+        XCTAssertEqual(dress.storyState(decorated.id), .none)
+        XCTAssertNil(dress.ring("inconnu-\(UUID().uuidString)"))
+    }
+
+    // MARK: - Le clavier sur grand écran et la phrase du rail (#22642)
+
+    func test_keys_digitsChooseTheDisplay() {
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 1), .density)
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 2), .pins)
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 3), .list)
+        XCTAssertNil(UnifiedMapKeys.mode(digit: 4))
+    }
+
+    func test_railSpoken_saysTheWholeCardSentence_notTheNameAlone() {
+        let card = UnifiedMapPersonCardModel.make(pin: pin("lina", "Lina"), place: "Bastille",
+                                                  me: UnifiedMapPoint(latitude: 48.84, longitude: 2.35),
+                                                  isOffline: false, served: UnifiedMapCardServed())
+
+        let spoken = UnifiedMapPeopleCopy.railSpoken([card], now: Date(), locale: Locale(identifier: "fr_FR"))
+
+        XCTAssertTrue(spoken["lina"]?.contains("Lina") == true)
+        XCTAssertTrue(spoken["lina"]?.contains("Bastille") == true)
+        XCTAssertNotEqual(spoken["lina"], "Lina")
+    }
+
     // MARK: - La disposition
 
     func test_layout_phoneWidth_compact() {
@@ -240,14 +372,40 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertEqual(UnifiedMapLayout.make(width: 1024), .column)
     }
 
+    // MARK: - La zone : une feuille, ou un panneau à droite quand la carte garde sa place (#22663)
+
+    func test_zone_phone_isASheet() {
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 393), .sheet)
+    }
+
+    func test_zone_wideLandscape_isAPanel() {
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 1194), .panel)
+    }
+
+    func test_zone_columnWithoutRoomForTheMap_staysASheet() {
+        XCTAssertEqual(UnifiedMapLayout.make(width: 834), .column)
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 834), .sheet, "la carte garderait moins que sa largeur minimale")
+    }
+
+    func test_zone_panelLeavesTheMapItsMinimumWidth() {
+        let narrowest = UnifiedMapLayout.columnWidth + UnifiedMapLayout.zonePanelWidth + UnifiedMapLayout.mapMinimumWidth
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: narrowest), .panel)
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: narrowest - 1), .sheet)
+    }
+
     // MARK: - Qui voit ma position
 
     func test_viewers_none_noCapsule() {
-        XCTAssertNil(UnifiedMapViewers.count(recipients: 0))
+        XCTAssertNil(UnifiedMapViewers.count(recipients: 0, isGhost: false))
     }
 
     func test_viewers_some_countsThem() {
-        XCTAssertEqual(UnifiedMapViewers.count(recipients: 3), 3)
+        XCTAssertEqual(UnifiedMapViewers.count(recipients: 3, isGhost: false), 3)
+    }
+
+    /// En fantôme, personne ne me voit : la capsule « N voient ta position » mentirait (#24113).
+    func test_viewers_ghost_noCapsule() {
+        XCTAssertNil(UnifiedMapViewers.count(recipients: 3, isGhost: true))
     }
 
     // MARK: - La capsule ouvre le partage de CEUX QUI ME VOIENT
@@ -299,23 +457,6 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertEqual(recipients.first?.circle, .close)
     }
 
-    /// Le visage d'une personne qui me voit hors de la carte : son décor servi et sa présence connue, sous celui de la
-    /// carte quand elle y est.
-    func test_viewerFaces_offTheMap_carryRingAndPresence_mapFaceWins() {
-        let directory = ["zoe": CirclePerson(id: "zoe", name: "Zoé", username: nil, avatarURL: "https://a/zoe.jpg"),
-                         "awa": CirclePerson(id: "awa", name: "Awa annuaire", username: nil, avatarURL: nil)]
-        let onMap = ["awa": UnifiedMapPersonFace(name: "Awa")]
-
-        let faces = UnifiedMapPersonFace.viewerFaces(ids: ["zoe", "awa"], directory: directory, onMap: onMap,
-                                                     storyState: { _ in .none },
-                                                     presence: { $0 == "zoe" ? .online : nil })
-
-        XCTAssertEqual(faces["zoe"]?.name, "Zoé")
-        XCTAssertEqual(faces["zoe"]?.avatarURL, "https://a/zoe.jpg")
-        XCTAssertEqual(faces["zoe"]?.presence, .online)
-        XCTAssertEqual(faces["awa"]?.name, "Awa")
-    }
-
     /// Personne ne me voit et personne n'est sur la carte : la feuille de partage propose mes cercles, de Ami au Sang,
     /// du plus proche au plus lointain — jamais une feuille vide (retour porteur 2026-12-04, #21559).
     func test_shareCandidates_nobodyToOffer_proposesMyCirclesFromFriendUp_closestFirst() {
@@ -333,14 +474,30 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertEqual(candidates.map(\.circle), [.blood, .friend])
     }
 
-    func test_shareCandidates_someoneToOffer_keepsThem() {
+    /// « Gérer » offre TOUJOURS tous mes amis, même quand quelqu'un me voit déjà (retour porteur 2026-12-19, #25032) :
+    /// ceux qui me voient restent, mes amis s'y ajoutent, une seule fois chacun.
+    func test_shareCandidates_someoneSeesMe_stillOffersAllMyFriends_once() {
         let recipients = [ShareMyLocationRecipient(userId: "lina", name: "Lina", circle: .close)]
+        let links = [RelationLink(userId: "awa", effectiveLevel: .friend, grantedByMe: .friend),
+                     RelationLink(userId: "lina", effectiveLevel: .close, grantedByMe: .close)]
+        let directory = ["awa": CirclePerson(id: "awa", name: "Awa", username: nil, avatarURL: nil),
+                         "lina": CirclePerson(id: "lina", name: "Lina B.", username: nil, avatarURL: nil)]
 
-        let candidates = UnifiedMapShareCandidates.make(
-            recipients: recipients, links: [RelationLink(userId: "awa", effectiveLevel: .friend, grantedByMe: .friend)],
-            directory: [:])
+        let candidates = UnifiedMapShareCandidates.make(recipients: recipients, links: links, directory: directory)
 
-        XCTAssertEqual(candidates.map(\.userId), ["lina"])
+        XCTAssertEqual(candidates.map(\.userId), ["lina", "awa"])
+        XCTAssertEqual(candidates.first?.name, "Lina", "qui est déjà proposé garde son nom")
+    }
+
+    /// L'œil ouvre ceux qui me voient ; « Gérer », tout le monde (#25032).
+    func test_sharingDoor_eyeOpensWhoSeesMe_manageOpensEveryone() {
+        XCTAssertEqual(UnifiedMapSharingDoor.viewers.tab, .seeing)
+        XCTAssertEqual(UnifiedMapSharingDoor.manage.tab, .all)
+    }
+
+    func test_sharingDoor_manageSearchesThePlatform_theEyeDoesNot() {
+        XCTAssertTrue(UnifiedMapSharingDoor.manage.searchesPlatform)
+        XCTAssertFalse(UnifiedMapSharingDoor.viewers.searchesPlatform)
     }
 
     func test_opening_sharing_centresOnMe_andOpensTheShareSheet() {

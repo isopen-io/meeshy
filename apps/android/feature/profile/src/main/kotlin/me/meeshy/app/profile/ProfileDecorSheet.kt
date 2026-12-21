@@ -67,6 +67,7 @@ import me.meeshy.sdk.model.appearance.AvatarRingDesign
 import me.meeshy.sdk.model.appearance.BannerFrameDesign
 import me.meeshy.sdk.model.appearance.ProfileBannerPaint
 import me.meeshy.sdk.model.appearance.ProfileDecorOptions
+import me.meeshy.sdk.model.banner.EntityBannerLayout
 import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.ui.appearance.AvatarRingLayer
 import me.meeshy.ui.appearance.BannerDesignView
@@ -87,7 +88,6 @@ import me.meeshy.ui.theme.meeshyText
 private val RING_TILE_WIDTH = 84.dp
 private val RING_AVATAR = 56.dp
 private val RING_FOOTPRINT = 68.dp
-private const val BANNER_ASPECT = 3f
 private const val BANNER_COLUMNS = 2
 
 /**
@@ -268,7 +268,7 @@ private fun ImageTile(preview: String?, label: String, selected: Boolean, upload
     val hint = stringResource(R.string.profile_decor_image_hint)
     val base = LocalMediaBaseUrl.current
     DecorTile(label, selected, modifier, onClick.takeUnless { uploading } ?: {}, hint = hint) {
-        Box(Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT).clip(RoundedCornerShape(MeeshyRadius.sm)).background(MeeshyPalette.Indigo500.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(EntityBannerLayout.FRAME_ASPECT).clip(RoundedCornerShape(MeeshyRadius.sm)).background(MeeshyPalette.Indigo500.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
             val url = resolveServedImageUrl(preview, base)
             if (url != null) {
                 AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -284,7 +284,7 @@ private fun ImageTile(preview: String?, label: String, selected: Boolean, upload
 @Composable
 private fun BannerTile(design: AppearanceDesign, label: String, selected: Boolean, accent: String, modifier: Modifier, onClick: () -> Unit) {
     DecorTile(label, selected, modifier, onClick) {
-        BannerDesignView(design, MeeshyTheme.isDark, accent, Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT).clip(RoundedCornerShape(MeeshyRadius.sm)))
+        BannerDesignView(design, MeeshyTheme.isDark, accent, Modifier.fillMaxWidth().aspectRatio(EntityBannerLayout.FRAME_ASPECT).clip(RoundedCornerShape(MeeshyRadius.sm)))
         TileLabel(label)
     }
 }
@@ -318,7 +318,7 @@ private fun FrameSection(ui: ProfileDecorUiState, catalog: AppearanceCatalog, sh
 private fun FrameTile(design: BannerFrameDesign?, paint: ProfileBannerPaint, accent: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val base = LocalMediaBaseUrl.current
     DecorTile(label, selected, modifier, onClick) {
-        Box(Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT).clip(RoundedCornerShape(MeeshyRadius.sm))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(EntityBannerLayout.FRAME_ASPECT).clip(RoundedCornerShape(MeeshyRadius.sm))) {
             when (paint) {
                 is ProfileBannerPaint.Design -> BannerDesignView(paint.design, MeeshyTheme.isDark, accent, Modifier.fillMaxSize())
                 is ProfileBannerPaint.Photo -> AsyncImage(

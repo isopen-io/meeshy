@@ -64,7 +64,7 @@ enum ProfileSendContent {
                           isPublic: (post.visibility ?? "").uppercased() == "PUBLIC", imageURL: imageURL)
         }
         return .publication(id: post.id, isReel: post.isReel, authorName: post.author, authorId: post.authorId,
-                            imageURL: imageURL)
+                            imageURL: imageURL, type: PostType(rawValue: (post.type ?? "").uppercased()))
     }
 }
 

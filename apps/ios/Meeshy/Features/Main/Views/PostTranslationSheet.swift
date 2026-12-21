@@ -76,7 +76,6 @@ struct PostTranslationSheet: View {
 
     private var originalSection: some View {
         Button {
-            HapticFeedback.light()
             onSelectLanguage?(post.originalLanguage ?? "")
             dismiss()
         } label: {
@@ -125,7 +124,6 @@ struct PostTranslationSheet: View {
 
             ForEach(Array(availableTranslations.keys.sorted()), id: \.self) { lang in
                 Button {
-                    HapticFeedback.light()
                     onSelectLanguage?(lang)
                     dismiss()
                 } label: {
@@ -209,7 +207,6 @@ struct PostTranslationSheet: View {
                             .scaleEffect(0.7)
                     } else {
                         Button {
-                            HapticFeedback.light()
                             requestingLanguages.insert(lang)
                             Task {
                                 do {

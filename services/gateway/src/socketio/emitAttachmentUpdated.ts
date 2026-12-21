@@ -276,6 +276,12 @@ export async function emitAttachmentUpdated(params: AttachmentUpdatedParams): Pr
       // `complete` est la seule des deux phrases qui distingue l'affirmation de
       // l'ignorance ; sur `false`, la file ouvre sa propre lecture, bornée.
       ...(audience.complete ? { participants: [...participants] } : {}),
+      // #23892 — les DEUX régimes d'émission de cette unité adressent les rooms
+      // personnelles : par lecteur (`io.to(target.room)`) elles sont les seules
+      // adresses, et en nominal `emitToConversationParticipants` compose la room
+      // du fil PLUS `ROOMS.user(...)` de chaque participant admis. Un pair
+      // connecté qui a fermé le fil est donc servi en direct.
+      liveAudience: 'participant-rooms',
     },
   );
 }

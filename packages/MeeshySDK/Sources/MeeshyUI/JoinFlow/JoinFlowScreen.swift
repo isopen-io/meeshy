@@ -126,7 +126,6 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
             Spacer()
 
             Button {
-                HapticFeedback.light()
                 dismiss()
             } label: {
                 Image(systemName: "xmark")

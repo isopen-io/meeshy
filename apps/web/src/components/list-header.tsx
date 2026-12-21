@@ -5,7 +5,8 @@ import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meesh
 import { FriendsDoor } from '@/components/friends-door';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { LENS_PREVIEW_GLYPHS } from '@/components/glyphs-lens-preview';
-import { RailTitleSlot } from '@/components/rail-title-slot';
+import { LargeTitle } from '@/components/large-title';
+import { PinnedRailBand } from '@/components/pinned-rail-band';
 import { ShareLinkSheet } from '@/components/share-link-sheet';
 import type { StoryRailProps } from '@/components/story-rail';
 import { publicWebOrigin } from '@/lib/links/public-origin';
@@ -18,21 +19,27 @@ import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { Link } from '@/routes/route-table';
 
 /**
- * **L'EN-TÊTE DE LA LENTILLE — LA BANDE ÉPINGLÉE PREND LA PLACE DU TITRE**
- * (#6103, décision #6070).
+ * **L'EN-TÊTE DE LA LENTILLE — SA RANGÉE NE CÈDE RIEN, LA BANDE ÉPINGLÉE A LA
+ * SIENNE** (#24573, directive porteur du 2026-12-18 ; D-260, qui relit D-36).
  *
- * Miroir de `PinnedStoryTrailBand` (`StoryTrayView.swift:656-671`) : « it
- * cross-fades in as the full-size `StoryTrayView` scrolls up under the
- * header […] It used to render as a second row BELOW a title that stayed on
- * screen for nothing. » — exactement le défaut que cet en-tête remplace : avant
- * lui, le rail compactait SUR PLACE et laissait une réserve de hauteur vide
- * entre l'en-tête et les filtres une fois défilé (mesuré,
- * `render/list-scrolled.*.png` avant correction).
+ * « La barre header où on lit Chats et Feeds avec les boutons à droite doit
+ * toujours rester visible. C'est la barre des stories qui doit se réduire. »
+ * Le titre et les quatre portes sont peints, lus et atteignables à toute
+ * position de défilement ; le rail compact se révèle SOUS eux, dans sa rangée,
+ * quand le grand rail est sorti du scrollport. De #6103 à ce lot, la bande
+ * prenait la place du titre, qui s'effaçait : c'est ce que la directive
+ * retire.
  *
- * **LA FENTE DU TITRE VIT DANS `RailTitleSlot`** depuis que le Flux la partage
- * (#6277) : la bascule titre ↔ bande, la hauteur de la fente et la reprise du
- * focus par la tuile jumelle y sont écrites UNE fois, avec leurs raisons. Cet
- * en-tête ne porte plus que ce qui est propre à la liste.
+ * Ce que #6103 avait corrigé reste corrigé : le rail ne compacte pas SUR
+ * PLACE, et la bande ne réserve aucune hauteur dans le flux — elle est
+ * `absolute` sous cet en-tête, qui est son repère (`relative`).
+ *
+ * **LE TITRE VIT DANS `LargeTitle`, LA BANDE DANS `PinnedRailBand`** — le Flux
+ * les partage (#6277) : la hauteur du créneau, le rétrécissement du titre, la
+ * révélation de la bande et la reprise du focus par la tuile jumelle y sont
+ * écrits UNE fois, avec leurs raisons. Cet en-tête ne porte que ce qui est
+ * propre à la liste. La bande est sa DERNIÈRE enfant : l'ordre du document
+ * est l'ordre lu, le titre et les portes d'abord.
  *
  * LES DEUX BOUTONS D'EN-TÊTE (#5652, bloc D, réaccordés à la fusion #6080) —
  * miroir des deux cercles `AdaptiveGlassContainer`
@@ -84,9 +91,12 @@ export function ListHeader({
        « CHATS », ET LES QUATRE PORTES D'iOS (#21315, #21704) : à 375 px,
        quatre portes de 44, quatre écarts de 4 et 32 de marge laissent 151 px
        au titre ; « Chats » en demande 82 à sa taille pleine
-       (`rail-title-slot.test.tsx`). */
-    <header className="flex shrink-0 items-center gap-1 px-4 pt-3 pb-2">
-      <RailTitleSlot title={LIST_TITLE} pinned={pinned} railProps={railProps} />
+       (`large-title.test.tsx`).
+
+       `relative` : le repère de la bande épinglée, qui s'accroche à son bord
+       bas (`top-full`) sans rien pousser (#24573). */
+    <header className="relative flex shrink-0 items-center gap-1 px-4 pt-3 pb-2">
+      <LargeTitle title={LIST_TITLE} />
       <Link
         to="sharedLocations"
         data-list-map
@@ -123,6 +133,7 @@ export function ListHeader({
           onFeedback={announceShareLink}
         />
       ) : null}
+      <PinnedRailBand pinned={pinned} railProps={railProps} />
     </header>
   );
 }

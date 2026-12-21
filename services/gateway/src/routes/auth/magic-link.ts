@@ -29,6 +29,7 @@ import {
 } from '../../services/auth/session-jwt';
 import { depreciee, dateDeRetrait } from '../../utils/deprecation';
 import { handleGetMe, meRouteSharedOptions } from '../me/get-me';
+import { loadOwnCity, ownCityJsonSchemaProperties } from '../me/own-city';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { verifyEmailResponseSchema } from '@meeshy/shared/types';
 import { getRequestContext } from '../../services/GeoIPService';
@@ -52,6 +53,14 @@ import {
 import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { countLegacyLinkLogin, getLegacyLinkLoginCounter, linkLoginConsent } from '../../services/auth/legacy-link-client';
 import { adoptProvenSession, provenSessionAdoption } from '../../services/auth/session-adoption';
+import { slideSessionExpiry, tokenOutlivedSessionClass, type SlidableSession } from '../../services/auth/session-sliding';
+import { SESSION_GENERATION_SELECT, type GenerationRow } from '../../services/auth/session-generation';
+import {
+  noteRefreshFromAnotherCountry,
+  refusalOfUnrotatableToken,
+  settleRefreshGeneration,
+  type GenerationRefusal,
+} from '../../services/auth/session-replay-response';
 
 // Logger dédié pour magic-link
 const logger = enhancedLogger.child({ module: 'magic-link' });
@@ -128,7 +137,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             data: {
               type: 'object',
               properties: {
-                user: userSchema,
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownCityJsonSchemaProperties } },
                 token: { type: 'string', description: 'New JWT token' },
                 sessionToken: { type: 'string', description: 'Same session token (rotated forward in TTL)' },
                 expiresIn: { type: 'number', description: 'JWT expiration in seconds' }
@@ -193,6 +202,11 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           ? refuseDeletedAccount()
           : sendUnauthorized(reply, 'Session révoquée — veuillez vous reconnecter', { code: AUTH_ERROR_CODES.SESSION_REVOKED });
 
+      const refuseGeneration = async (userId: string, refusal: GenerationRefusal) =>
+        refusal === 'superseded'
+          ? sendUnauthorized(reply, 'Jeton remplacé — relisez le jeton de la session', { code: AUTH_ERROR_CODES.SESSION_TOKEN_SUPERSEDED })
+          : refuseSession(userId);
+
       // À partir d'ici, la signature est AUTHENTIQUE — éventuellement
       // expirée, ce qui est la raison d'être de cette route
       // (`ignoreExpiration` ci-dessus). C'est la SEULE forme acceptée :
@@ -202,7 +216,10 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // l'authentification elle-même, et ne discrimine plus par application
       // (task-1-fix-round-6 retire la règle du round 5 : être connecté
       // depuis plusieurs applications à la fois est légitime).
-      let activeSession: { id: string } | null = null;
+      // #23996 — elle ne glisse plus qu'À DÉFAUT de session nommée par le
+      // jeton : c'est la session du `sid` qui a servi, c'est elle qui glisse.
+      let activeSession: SlidableSession | null = null;
+      let sessionAGlisser: SlidableSession | null = null;
 
       if (sessionToken) {
         const session = await findTrustedSession(context.prisma, {
@@ -234,6 +251,22 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // NOMMER au lieu de compter. Deux régimes, et un seul est permanent :
       const sid = decoded.sid;
       let attenteAdoption: Date | null = null;
+      let generationLue: (GenerationRow & { readonly country?: string | null; readonly platform?: string | null; readonly sessionToken?: string | null }) | null = null;
+      const generationParams = (session: NonNullable<typeof generationLue>, sessionId: string) => ({
+        sessionId,
+        userId: decoded.userId,
+        claims: decoded,
+        session,
+        now: new Date(),
+        presentedSessionToken: sessionToken ?? null,
+        sessionTokenHash: session.sessionToken ?? null,
+        platform: session.platform ?? null,
+      });
+      const replayDeps = () => ({
+        prisma: context.prisma,
+        emailService: fastify.emailService,
+        io: fastify.socketIOHandler?.getManager?.()?.getIO(),
+      });
 
       if (sid) {
         // Régime NOMINAL — le jeton dit sa session ; c'est celle-là, et aucune
@@ -246,7 +279,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         // passage ; seul l'intervalle entre l'échéance et le balayage change.
         const sessionNommee = await context.prisma.userSession.findFirst({
           where: { id: sid, userId: decoded.userId, isValid: true, expiresAt: { gt: new Date() } },
-          select: { id: true, adoptedExpiresAt: true },
+          select: { id: true, adoptedExpiresAt: true, expiresAt: true, isTrusted: true, userAgent: true, deviceType: true, country: true, platform: true, sessionToken: true, ...SESSION_GENERATION_SELECT },
         });
 
         if (!sessionNommee) {
@@ -256,7 +289,19 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           });
           return refuseSession(decoded.userId);
         }
+        // #23996 — un jeton plus vieux que la durée de sa session se refuse
+        // comme une session échue : aucun client vivant n'en tient un.
+        if (tokenOutlivedSessionClass(decoded, sessionNommee, new Date())) {
+          logger.warn('Refus de refresh : jeton plus vieux que la durée de sa session', { userId: decoded.userId, sid });
+          return refuseSession(decoded.userId);
+        }
+        const refusGeneration = await refusalOfUnrotatableToken(replayDeps(), generationParams(sessionNommee, sid), request);
+        if (refusGeneration) return refuseGeneration(decoded.userId, refusGeneration);
+        generationLue = sessionNommee;
         attenteAdoption = sessionNommee.adoptedExpiresAt ?? null;
+        // #23996 — en attente d'adoption, l'échéance qui compte est celle mise
+        // de côté : la fenêtre courte ne se lit jamais comme un gain à prendre.
+        sessionAGlisser = { ...sessionNommee, expiresAt: attenteAdoption ?? sessionNommee.expiresAt };
       } else {
         // Régime de TRANSITION — un jeton émis avant #4264 ne nomme rien.
         //
@@ -291,6 +336,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           });
           return refuseSession(decoded.userId);
         }
+        sessionAGlisser = activeSession;
       }
 
       const user = await authService.getUserById(decoded.userId);
@@ -330,7 +376,21 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         await adoptProvenSession(context.prisma, { sessionId: sid, adoptedExpiresAt: attenteAdoption, now: new Date() });
       }
 
-      const newToken = authService.generateToken(user, sid ?? activeSession?.id);
+      const generation = sid && generationLue
+        ? await settleRefreshGeneration(replayDeps(), generationParams(generationLue, sid), request)
+        : null;
+      if (generation?.kind === 'refuse') return refuseGeneration(decoded.userId, generation.refusal);
+
+      const newToken = generation
+        ? authService.generateToken(user, sid, generation.generation)
+        : authService.generateToken(user, sid ?? activeSession?.id);
+      if (sid && generationLue) {
+        void noteRefreshFromAnotherCountry(
+          context.prisma,
+          { userId: decoded.userId, sessionId: sid, sessionCountry: generationLue.country },
+          request
+        ).catch((error: unknown) => logger.warn('Pays du rafraîchissement non journalisé', { error }));
+      }
 
       // #9610 — la version, le build et la plateforme se relèvent à chaque
       // rafraîchissement, sur la session que le jeton NOMME. Détaché : la
@@ -344,36 +404,21 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         }).catch(() => undefined);
       }
 
-      // Sliding window: extend the trusted session another full cycle on every
-      // successful refresh and bump lastActiveAt. As long as the user opens the
-      // app at least once per session lifetime (365d for mobile), the session
-      // never expires — the same sessionToken stays valid indefinitely.
-      if (activeSession) {
-        const now = new Date();
-        const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
-        const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-        await context.prisma.userSession.update({
-          where: { id: activeSession.id },
-          data: {
-            expiresAt: nextExpiresAt,
-            // #10477 — l'échéance glissée vaut adoption : aucune attente ne
-            // doit survivre pour la raccourcir ensuite.
-            adoptedExpiresAt: null,
-            // P7-3 : le champ du modèle UserSession est `lastActivityAt` —
-            // `lastActiveAt` (champ du modèle User) levait
-            // PrismaClientValidationError sur CHAQUE refresh, avalée par le
-            // .catch ci-dessous → le sliding window n'a jamais fonctionné.
-            lastActivityAt: now
-          }
-        }).catch((err: unknown) => {
-          logger.warn('Failed to slide session expiresAt on refresh', { err });
-        });
+      // #19389 — la ville du propriétaire se relit pendant que la session glisse.
+      const ownCityRead = loadOwnCity(context.prisma, user.id);
+
+      // #23996 — une session utilisée ne se ferme plus : après toutes les
+      // preuves, l'échéance de la session nommée (à défaut, de la session de
+      // confiance présentée) est repoussée de la durée de sa classe, par une
+      // écriture conditionnelle et bornée (`services/auth/session-sliding.ts`).
+      if (sessionAGlisser) {
+        await slideSessionExpiry(context.prisma, { session: sessionAGlisser, userId: decoded.userId, now: new Date() });
       }
 
       const permissions = authService.getUserPermissions(user as any);
 
       sendSuccess(reply, {
-        user: formatUserResponse(user, permissions),
+        user: { ...formatUserResponse(user, permissions), ...(await ownCityRead) },
         token: newToken,
         sessionToken: sessionToken ?? undefined,
         expiresIn: 24 * 60 * 60

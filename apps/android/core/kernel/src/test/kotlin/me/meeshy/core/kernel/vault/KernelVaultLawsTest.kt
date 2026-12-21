@@ -1,0 +1,82 @@
+package me.meeshy.core.kernel.vault
+
+import com.google.common.truth.Truth.assertThat
+import me.meeshy.core.kernel.service.KernelServiceError
+import me.meeshy.core.kernel.service.KernelStatus
+import org.junit.Test
+
+class KernelVaultLawsTest {
+
+    private val now = 1_800_000_000_000L
+
+    @Test
+    fun `la phase se lit de l'état servi`() {
+        assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.NO_VAULT), isOpen = false, now = now)).isEqualTo(KernelPhase.Intro)
+        assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.ACTIVE, ready = false), isOpen = true, now = now)).isEqualTo(KernelPhase.Intro)
+        assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.ACTIVE, ready = true), isOpen = true, now = now)).isEqualTo(KernelPhase.Open)
+        assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.ACTIVE, ready = true, consecutiveFailures = 2), isOpen = false, now = now))
+            .isEqualTo(KernelPhase.Locked(KernelLockInfo(failures = 2, attemptsBeforeNextConsequence = 0, nextConsequenceIsDestroy = false, nextPauseMs = 0, nextFailureDestroys = false)))
+        assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.DESTROYED, reason = "FAILURES"), isOpen = false, now = now))
+            .isEqualTo(KernelPhase.Destroyed(atEpochMs = null, byFailures = true))
+    }
+
+    @Test
+    fun `une pause en cours prime sur un coffre ouvert, une pause passée ne compte plus`() {
+        val paused = KernelStatus(KernelStatus.State.ACTIVE, ready = true, lockedUntil = "2027-01-15T09:00:00Z", consecutiveFailures = 3)
+        val phase = KernelPhases.phase(paused, isOpen = true, now = now)
+        assertThat(phase).isEqualTo(KernelPhase.PausedUntil(java.time.Instant.parse("2027-01-15T09:00:00Z").toEpochMilli(), 3))
+
+        val past = paused.copy(lockedUntil = "2020-01-01T00:00:00Z")
+        assertThat(KernelPhases.phase(past, isOpen = true, now = now)).isEqualTo(KernelPhase.Open)
+    }
+
+    @Test
+    fun `seul un refus de la passerelle prouve qu'une création n'a pas eu lieu`() {
+        assertThat(KernelPhases.mayHaveBeenApplied(java.io.IOException())).isTrue()
+        assertThat(KernelPhases.mayHaveBeenApplied(KernelServiceError.Unavailable)).isTrue()
+        assertThat(KernelPhases.mayHaveBeenApplied(KernelServiceError.Server(502))).isTrue()
+        assertThat(KernelPhases.mayHaveBeenApplied(KernelServiceError.Server(409))).isFalse()
+        assertThat(KernelPhases.mayHaveBeenApplied(KernelServiceError.AlreadyExists)).isFalse()
+    }
+
+    @Test
+    fun `l'écho attendu s'absorbe une fois, dans sa fenêtre, pour sa raison`() {
+        val echoes = KernelOwnEchoes()
+        echoes.expect("created", "o1", at = now)
+
+        assertThat(echoes.absorb("code-changed", "o1", now)).isFalse()
+        assertThat(echoes.absorb("created", "o1", now + 1_000)).isTrue()
+        assertThat(echoes.absorb("created", "o1", now + 2_000)).isFalse()
+        assertThat(echoes.wasAbsorbed("o1")).isTrue()
+
+        echoes.expect("created", "o2", at = now)
+        assertThat(echoes.absorb("created", "o2", now + 31_000)).isFalse()
+        assertThat(echoes.absorb("created", null, now)).isFalse()
+    }
+
+    @Test
+    fun `la fenêtre de Récents s'étend d'une page sans dépasser le contenu`() {
+        assertThat(KernelFeed.extended(0, total = 200)).isEqualTo(60)
+        assertThat(KernelFeed.extended(180, total = 200)).isEqualTo(200)
+        assertThat(KernelFeed.needsListing(listed = null, served = 3)).isTrue()
+        assertThat(KernelFeed.needsListing(listed = 3, served = 3)).isFalse()
+        assertThat(KernelFeed.needsListing(listed = 3, served = 4)).isTrue()
+        assertThat(KernelFeed.needsListing(listed = 3, served = null)).isFalse()
+    }
+
+    @Test
+    fun `la sélection s'ouvre par l'appui long, coche dans l'ordre et se referme vide`() {
+        val selection = KernelSelection().begin("a").toggle("b").toggle("c").toggle("a")
+        assertThat(selection.ids).containsExactly("b", "c").inOrder()
+        assertThat(selection.isActive).isTrue()
+        assertThat(KernelSelection().toggle("x").ids).isEmpty()
+        assertThat(selection.end()).isEqualTo(KernelSelection())
+    }
+
+    @Test
+    fun `la lecture garde le dernier dixième pour le déchiffrement`() {
+        assertThat(KernelReading.fraction(received = 0, of = 4)).isEqualTo(0.0)
+        assertThat(KernelReading.fraction(received = 4, of = 4)).isWithin(1e-9).of(0.9)
+        assertThat(KernelReading.fraction(received = 9, of = 4)).isWithin(1e-9).of(0.9)
+    }
+}

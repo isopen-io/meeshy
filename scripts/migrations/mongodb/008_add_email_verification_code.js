@@ -15,17 +15,20 @@
  * Idempotent: safe to run multiple times.
  */
 
-const db = db.getSiblingDB("meeshy");
+// `const db = …` OMBRERAIT le global sur toute la portée du script, et son
+// propre initialiseur ne pourrait pas le lire : `ReferenceError` avant la
+// première écriture, donc une migration qui ne tourne jamais (#23683).
+const meeshy = db.getSiblingDB("meeshy");
 
 print("=== Migration 008: Add emailVerificationCode field ===\n");
 
 // Report current state
-const totalUsers = db.User.countDocuments();
-const withCode = db.User.countDocuments({ emailVerificationCode: { $exists: true } });
-const withoutCode = db.User.countDocuments({ emailVerificationCode: { $exists: false } });
-const verified = db.User.countDocuments({ emailVerifiedAt: { $ne: null } });
-const unverified = db.User.countDocuments({ emailVerifiedAt: null });
-const pendingVerification = db.User.countDocuments({
+const totalUsers = meeshy.User.countDocuments();
+const withCode = meeshy.User.countDocuments({ emailVerificationCode: { $exists: true } });
+const withoutCode = meeshy.User.countDocuments({ emailVerificationCode: { $exists: false } });
+const verified = meeshy.User.countDocuments({ emailVerifiedAt: { $ne: null } });
+const unverified = meeshy.User.countDocuments({ emailVerifiedAt: null });
+const pendingVerification = meeshy.User.countDocuments({
   emailVerificationToken: { $ne: null },
   emailVerifiedAt: null
 });
@@ -41,7 +44,7 @@ print("");
 // Set emailVerificationCode to null for users that don't have it
 // This ensures the field exists for consistent querying
 if (withoutCode > 0) {
-  const result = db.User.updateMany(
+  const result = meeshy.User.updateMany(
     { emailVerificationCode: { $exists: false } },
     { $set: { emailVerificationCode: null } }
   );

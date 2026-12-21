@@ -119,7 +119,6 @@ struct ConversationSearchCommunitiesBand: View {
 
                     Button {
                         onClose()
-                        HapticFeedback.light()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(MeeshyFont.relative(MeeshyIconSize.lg))
@@ -141,7 +140,6 @@ struct ConversationSearchCommunitiesBand: View {
                 HStack(spacing: MeeshySpacing.sm) {
                     ForEach(communities, id: \.id) { community in
                         ThemedCommunityCard(community: community) {
-                            HapticFeedback.light()
                             router.push(.communityDetail(community.id))
                         }
                         .equatable()

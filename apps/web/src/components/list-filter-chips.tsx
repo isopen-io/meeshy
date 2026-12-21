@@ -1,4 +1,5 @@
 import '@/styles/kit-motion.css';
+import '@/styles/chip-motion.css';
 import '@/styles/list-filter-chips.css';
 import { useState, type CSSProperties } from 'react';
 

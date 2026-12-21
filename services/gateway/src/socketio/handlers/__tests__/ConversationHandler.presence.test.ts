@@ -31,12 +31,13 @@ jest.mock('../../utils/socket-helpers', () => ({
   normalizeConversationId: (...args: unknown[]) => mockNormalizeConversationId(...args),
 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: (...a: unknown[]) => mockCheckLimit(...a) }),
-  SOCKET_RATE_LIMITS: {
-    CONVERSATION_JOIN: { maxRequests: 5, windowMs: 60000, keyPrefix: 'socket:conv:join' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: (...a: unknown[]) => mockCheckLimit(...a) },
+  });
+});
 
 jest.mock('../../../middleware/validation.js', () => ({
   validateSocketEvent: (...args: unknown[]) => mockValidateSocketEvent(...args),
@@ -156,6 +157,7 @@ function makeHandler({
   prisma = makePrisma(),
   connectedUsers = makeConnectedUsers(),
   socketToUser = new Map([[SOCKET_ID, USER_ID]]),
+  userSockets = new Map([[USER_ID, new Set([SOCKET_ID])]]),
   readStatusService = makeReadStatusService(),
   retractTyping = undefined as undefined | ((socket: any, conversationId: string) => Promise<void>),
   replayLiveLocations = undefined as undefined | ((socket: any, conversationId: string) => void),
@@ -166,6 +168,11 @@ function makeHandler({
     prisma,
     connectedUsers,
     socketToUser,
+    // #23892 — la carte des sockets par compte, requise depuis que l'entrée
+    // `connectedUsers` se DÉRIVE après une entrée ou une sortie de salon. Un
+    // double qui l'omet ne garde plus la moitié du contrat (leçon « double
+    // partiel » du `CLAUDE.md` de la passerelle).
+    userSockets,
     readStatusService: readStatusService as any,
     retractTyping,
     replayLiveLocations,

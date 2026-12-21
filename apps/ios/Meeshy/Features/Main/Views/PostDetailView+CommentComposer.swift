@@ -23,7 +23,7 @@ import MeeshyUI
 extension PostDetailView {
 
     var composer: some View {
-        UniversalComposerBar(
+        commentAttachmentDoors(on: UniversalComposerBar(
             style: .light,
             mode: .comment,
             onIngest: { ingests in handleComposerIngest(ingests) },
@@ -35,29 +35,10 @@ extension PostDetailView {
             onLanguageChange: { composerLanguage = $0 },
             onFocusChange: { composerIsFocused = $0 },
             onSendMessage: { text, attachments, _ in submitComment(text: text, attachments: attachments) },
-            onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $composerText,
             replyBanner: replyBannerView,
-            // **CE DONT ON PARLE, puis CE QU'ON JOINT** (#6578). Deux bandes
-            // distinctes dans la même zone : la citation désigne un média du
-            // POST, les pièces stagées sont les nôtres. Les confondre ferait
-            // croire qu'on peut retirer l'une en retirant l'autre.
-            //
-            // `CommentQuotationChip` lit le magasin LUI-MÊME et se rend vide
-            // quand il n'y a rien à citer — d'où le `AnyView` inconditionnel :
-            // le test « y a-t-il quelque chose à montrer ? » ne peut pas
-            // s'écrire ici sans dupliquer la lecture, et un hôte hors budget ne
-            // peut pas porter l'état qui le permettrait.
-            customAttachmentsPreview: AnyView(
-                VStack(spacing: 0) {
-                    CommentQuotationChip(postId: postId, accentColor: accentColor)
-                    if !commentAttachments.isEmpty || pendingPlace != nil {
-                        CommentAttachmentsTray(attachments: commentAttachments, onRemove: { id in
-                            commentAttachments.removeAll { $0.id == id }
-                        }, place: pendingPlace, onRemovePlace: { pendingPlace = nil }, accentColor: accentColor)
-                    }
-                }
-            ),
+            customAttachmentsPreview: AnyView(PostDetailCommentZone(
+                postId: postId, attachments: $commentAttachments, place: $pendingPlace, accentColor: accentColor)),
             onTextChange: { text in
                 mentionController.handleQuery(in: text, participants: MentionParticipants.of(post: displayPost, comments: viewModel.comments))
                 CommentDraftStore.shared.save(postId: postId, text: text)
@@ -67,74 +48,62 @@ extension PostDetailView {
             onSendRecording: { stopAndSendCommentRecording() },
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
-            externalRecordingDuration: audioRecorder.duration,
+            externalRecordingDuration: audioRecorder.duration, addPanelSeed: .comment,
             externalAudioLevels: audioRecorder.audioLevels,
             // La citation COMPTE comme du contenu : désigner une photo puis
             // n'écrire que « 😍 » est le cas nominal, et un bouton d'envoi
             // éteint sur une citation posée serait un contrôle qui ment.
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || pendingPlace != nil
                 || CommentQuotationStore.shared.quotation(for: postId) != nil,
-            onPhotoLibrary: { showCommentPhotoPicker = true },
+            onPhotoLibrary: { commentLibraryOpening = [] },
             onFilePicker: { showCommentFilePicker = true },
             // Le panneau « + » retient la scène comme le clavier (#10544) :
             // dit AVANT qu'il ne se monte, relâché quand il se referme.
             onShowAttachments: { sceneMeasures = sceneMeasures.recordingInputPanel(open: true) },
             onAttachmentsVisibilityChange: { sceneMeasures = sceneMeasures.recordingInputPanel(open: $0) },
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments) }, onRecentMediaEdit: { commentRecentEdit = $0 },
+            onRecentLibraryAssetSelected: { CommentAttachmentIntake.stageLinked($0, into: $commentAttachments, library: &commentLibrary) },
+            recentAttachedAssetIds: commentLibrary.attachedAssetIds(liveAttachmentIds: commentAttachments.map(\.id)),
+            onPhotoLibraryPreselecting: { commentLibraryOpening = $0 },
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
-            focusTrigger: $composerFocusTrigger
-        )
+            focusTrigger: $composerFocusTrigger,
+            mentionSource: ComposerMentionHost.postDetail.source { .writing(into: $composerText, controller: mentionController) }
+        ).modifier(ComposerBarHostDeclaration(host: .postDetail))
+        .environment(\.composerDrawerPages, .place(accentColor: accentColor) { pendingPlace = $0 }))
         #if DEBUG
         .onAppear { preterLEnvoiDuVocalALaVitrine() }
         #endif
-        // **Le plafond du choix est celui de l'envoi** (#6578). Il valait 1 —
-        // un contrôle qui ment, puisque le bandeau affiche un TABLEAU — et vaut
-        // désormais `MAX_POST_MEDIA`, la MÊME constante que le schéma du
-        // serveur : deux plafonds seraient deux vérités, et la seconde
-        // dériverait au premier ajustement.
-        .photosPicker(
-            isPresented: $showCommentPhotoPicker,
-            selection: $commentPhotoItems,
-            maxSelectionCount: MAX_POST_MEDIA,
-            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
-        )
+        // #9743 — un commentaire non envoyé auquel l'auteur renonce quitte la liste.
+        .unsentComments(restore: {}, discard: { viewModel.discardUnsentComment($0) }, draft: $composerText)
+    }
+
+    /// Les portes de pièces jointes de la barre : sélecteurs, citation, retouche, caméra, sticker.
+    func commentAttachmentDoors<Bar: View>(on bar: Bar) -> some View {
+        bar
+        // La photothèque, ce qui est joint et la sélection de la grille cochés : la porte des deux hôtes (#23055).
+        .modifier(CommentLibraryDoor(opening: $commentLibraryOpening, attachments: $commentAttachments, library: $commentLibrary))
         .fileImporter(
             isPresented: $showCommentFilePicker,
-            allowedContentTypes: [.item],
+            allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
             allowsMultipleSelection: true
         ) { result in
             if case .success(let urls) = result {
                 CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments)
             }
         }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                pendingPlace = place
-                showCommentLocationPicker = false
-            }
-        }
-        // **Désigner depuis le plein écran doit AMENER au clavier.** La
-        // galerie se referme sur le fil ; sans ce relais l'utilisateur voit une
-        // puce apparaître sous un champ qu'il doit aller toucher lui-même, et
-        // le geste « commenter cette photo » s'arrête à mi-chemin.
+        // **Désigner depuis le plein écran doit AMENER au clavier** : sans ce relais, le
+        // geste « commenter cette photo » s'arrête sur un champ à aller toucher soi-même.
         .adaptiveOnChange(of: CommentQuotationStore.shared.quotation(for: postId)?.postMediaId) { avant, apres in
             guard apres != nil, avant != apres else { return }
             composerFocusTrigger = true
         }
-        // Ce qu'on choisit REJOINT la zone, aussitôt (#9736) : il remplaçait
-        // ce qui s'y trouvait, et n'apparaissait qu'une fois son fichier lu.
-        .adaptiveOnChange(of: commentPhotoItems) { _, items in
-            guard !items.isEmpty else { return }
-            commentPhotoItems = []
-            CommentAttachmentIntake.stage(items, into: $commentAttachments)
-        }
-        // « Éditer » une pièce jointe : la scène du composeur (#9127).
+        // « Éditer » un média récent ou une pièce jointe : la scène du composeur (#9127).
+        .commentRecentMediaScene(editing: $commentRecentEdit) { CommentAttachmentIntake.ingest($0, into: &commentAttachments) }
         .commentSceneRetouch(attachments: $commentAttachments)
-        // La caméra (#9736) et le sticker (#14335), comme dans un message.
+        // La caméra (#9736) et le sticker (#14335), comme dans un message ; une référence part seule (#23147).
         .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
-        // #9743 — un commentaire non envoyé auquel l'auteur renonce quitte la liste.
-        .unsentComments(restore: {}, discard: { viewModel.discardUnsentComment($0) }, draft: $composerText)
     }
 
     // MARK: - Reply targeting
@@ -187,17 +156,16 @@ extension PostDetailView {
             return
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let media = CommentComposerStaging.pendingMedia(in: attachments)
         let staged = commentAttachments
         commentAttachments = CommentAttachmentIntake.stillLoading(commentAttachments)
         let place = pendingPlace
         pendingPlace = nil
-        // **La citation se LIT puis s'EFFACE, dans le même geste** (#6578) :
-        // la garder ferait citer le même média au commentaire suivant, comme
-        // un réglage collant, alors qu'elle décrit UNE phrase.
+        // **La citation se LIT puis s'EFFACE, dans le même geste** (#6578) : la garder ferait citer
+        // le même média au commentaire suivant, comme un réglage collant, alors qu'elle décrit UNE phrase.
         let citation = CommentQuotationStore.shared.quotation(for: postId)
         CommentQuotationStore.shared.clear(for: postId)
-        guard !trimmed.isEmpty || !media.isEmpty || place != nil || citation != nil else { return }
+        let (media, sticker) = CommentStickerWire.outgoing(zone: attachments, carriesPlaceOrCitation: place != nil || citation != nil)
+        guard !trimmed.isEmpty || !media.isEmpty || sticker != nil || place != nil || citation != nil else { return }
         let flags = commentEffects.flags.rawValue | (commentBlurEnabled ? MessageEffectFlags.blurred.rawValue : 0)
         commentEffects = .none
         commentBlurEnabled = false
@@ -208,8 +176,8 @@ extension PostDetailView {
         let lang = composerLanguage
         Task {
             let sent: Bool
-            if !media.isEmpty {
-                sent = await viewModel.submitCommentWithMedia(trimmed, originalLanguage: lang, effectFlags: effectFlags, parentId: parentId, pendingMedia: media, location: place, quoted: citation)
+            if !media.isEmpty || sticker != nil {
+                sent = await viewModel.submitCommentWithMedia(trimmed, originalLanguage: lang, effectFlags: effectFlags, parentId: parentId, pendingMedia: media, location: place, quoted: citation, sticker: sticker)
             } else if parentId != nil {
                 sent = await viewModel.sendReply(trimmed, originalLanguage: lang, effectFlags: effectFlags, location: place, quoted: citation)
             } else {
@@ -227,7 +195,6 @@ extension PostDetailView {
 
     private func startCommentRecording() {
         audioRecorder.startRecording()
-        HapticFeedback.medium()
     }
 
     @discardableResult
@@ -250,7 +217,8 @@ extension PostDetailView {
 
     private func stopAndSendCommentRecording() {
         guard stopCommentRecordingToAttachment() else { return }
-        submitComment(text: "", attachments: commentAttachments)
+        submitComment(text: composerText, attachments: commentAttachments)
+        composerText = ""
     }
 
     #if DEBUG
@@ -351,5 +319,28 @@ extension PostDetailView {
                     )
             )
         )
+    }
+}
+
+/// **CE DONT ON PARLE, puis CE QU'ON JOINT** (#6578). Deux bandes distinctes
+/// dans la même zone : la citation désigne un média du POST, les pièces
+/// stagées sont les nôtres. Les confondre ferait croire qu'on peut retirer
+/// l'une en retirant l'autre. `CommentQuotationChip` lit le magasin LUI-MÊME
+/// et se rend vide quand il n'y a rien à citer.
+struct PostDetailCommentZone: View {
+    let postId: String
+    @Binding var attachments: [ComposerAttachment]
+    @Binding var place: SharedPlace?
+    let accentColor: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CommentQuotationChip(postId: postId, accentColor: accentColor)
+            if !attachments.isEmpty || place != nil {
+                CommentAttachmentsTray(attachments: attachments, onRemove: { id in
+                    attachments.removeAll { $0.id == id }
+                }, place: place, onRemovePlace: { place = nil }, accentColor: accentColor)
+            }
+        }
     }
 }

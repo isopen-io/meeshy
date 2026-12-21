@@ -18,7 +18,7 @@ import { AffiliateTokenRow } from './affiliate-links';
 import { CommunityLinkRow } from './community-links';
 import { ShareLinkRow } from './links-parts';
 import { EditLinkForm } from './share-link-edit';
-import { LinkConfiguration } from './share-link-configuration';
+import { LinkConfiguration, useShareLinkEditing } from './share-link-configuration';
 import { ConfigurationCard, LinkStatTiles } from './share-link-detail-parts';
 
 /**
@@ -83,6 +83,7 @@ const shareLink = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: null,
   createdAt: '2026-09-10T09:00:00.000Z',
   conversationTitle: 'Salle sécurité du réseau',
+  conversationId: null,
   inactiveReason: null,
   description: 'Viens',
   policy: POLICY,
@@ -265,13 +266,13 @@ describe('les tuiles de statistiques', () => {
     const text = seen(host);
     expect(text).toContain('Pas encore mesuré');
     expect(text.join(' | ')).not.toContain('Les statistiques de ce lien');
-    expect(host.querySelectorAll('.sr-only')).toHaveLength(3);
+    expect([...host.querySelectorAll('.sr-only')].filter((node) => node.textContent === 'pas encore mesuré')).toHaveLength(3);
   });
 });
 
 describe('la configuration en lecture', () => {
   test('« Demander aux invités », des rangées nominales, « Pseudo » — plus de « Demandé à l’arrivée » ni de « Prénom »', async () => {
-    const host = await mount(<ConfigurationCard language="fr" link={shareLink()} policy={{ ...POLICY, requireEmail: true }} />);
+    const host = await mount(<ConfigurationCard language="fr" policy={{ ...POLICY, requireEmail: true }} />);
     const text = seen(host).join(' | ');
     expect(text).toContain('Demander aux invités');
     expect(text).toContain('Pseudo');
@@ -282,34 +283,42 @@ describe('la configuration en lecture', () => {
   });
 
   test('compte obligatoire : seules les rangées utiles restent, sans « Rien »', async () => {
-    const host = await mount(<ConfigurationCard language="fr" link={shareLink()} policy={{ ...POLICY, requireAccount: true }} />);
+    const host = await mount(<ConfigurationCard language="fr" policy={{ ...POLICY, requireAccount: true }} />);
     const text = seen(host).join(' | ');
     expect(text).toContain('Compte Meeshy');
     expect(text).toContain('Obligatoire');
     expect(text).not.toContain('Rien');
   });
 
-  test('« Modifier » reste une ancre #link-edit atteignable', () => {
-    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={shareLink()} policy={POLICY} />)).toContain('href="#link-edit"');
+  test('la configuration ne redit pas « Modifier » : le billet le porte', () => {
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />)).not.toContain('Modifier');
   });
 });
 
 describe('la fiche d’un lien : la configuration, puis le formulaire derrière « Modifier »', () => {
-  const mountConfiguration = (onSave: (outcome: ShareLinkUpdateOutcome) => void = noop) =>
-    mount(
-      <LinkConfiguration
-        language="fr"
-        link={shareLink()}
-        policy={POLICY}
-        now={() => new Date('2026-09-24T12:00:00Z')}
-        onSave={async () => {
-          onSave('done');
-          return 'done';
-        }}
-        onToggleActive={noop}
-        onDelete={noop}
-      />,
+  function ConfigurationHost({ onSave }: { readonly onSave: (outcome: ShareLinkUpdateOutcome) => void }) {
+    const editing = useShareLinkEditing();
+    return (
+      <>
+        <button type="button" data-open-edit onClick={editing.open} />
+        <LinkConfiguration
+          language="fr"
+          link={shareLink()}
+          policy={POLICY}
+          now={() => new Date('2026-09-24T12:00:00Z')}
+          editing={editing.editing}
+          onClose={editing.close}
+          onSave={async () => {
+            onSave('done');
+            return 'done';
+          }}
+          onToggleActive={noop}
+          onDelete={noop}
+        />
+      </>
     );
+  }
+  const mountConfiguration = (onSave: (outcome: ShareLinkUpdateOutcome) => void = noop) => mount(<ConfigurationHost onSave={onSave} />);
 
   test('au repos, la configuration se lit et le formulaire qui redit les huit réglages n’est pas monté', async () => {
     const host = await mountConfiguration();
@@ -318,9 +327,9 @@ describe('la fiche d’un lien : la configuration, puis le formulaire derrière 
     expect(document.querySelector('[data-link-edit-form]')).toBeNull();
   });
 
-  test('« Modifier » ouvre le formulaire dans une fiche, avec ses gestes (désactiver, supprimer)', async () => {
+  test('ouvrir l’édition monte le formulaire dans une fiche, avec ses gestes (désactiver, supprimer)', async () => {
     const host = await mountConfiguration();
-    await click(host.querySelector('[data-share-link-edit-anchor]'));
+    await click(host.querySelector('[data-open-edit]'));
     const form = document.querySelector('[data-link-edit-form]');
     expect(form).not.toBeNull();
     expect(document.querySelector('[data-share-link-action="delete"]')).not.toBeNull();
@@ -336,7 +345,7 @@ describe('la fiche d’un lien : la configuration, puis le formulaire derrière 
   test('enregistrer referme la fiche', async () => {
     const saved: string[] = [];
     const host = await mountConfiguration((outcome) => saved.push(outcome));
-    await click(host.querySelector('[data-share-link-edit-anchor]'));
+    await click(host.querySelector('[data-open-edit]'));
     await click(document.querySelector('[data-link-rule="allowAnonymousFiles"]'));
     await act(async () => {
       document.querySelector('[data-link-edit-form]')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));

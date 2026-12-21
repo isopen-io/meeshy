@@ -45,6 +45,14 @@ class AccountKindsSendersTest {
     }
 
     @Test
+    fun `a delete is sent to the relative endpoint, with no body`() = runTest {
+        coEvery { api.delete("users/me/addresses/a") } returns accepted<JsonElement>(JsonObject(emptyMap()))
+
+        assertThat(handler.send(row("DELETE", "/users/me/addresses/a"))).isEqualTo(SendResult.Success)
+        coVerify { api.delete("users/me/addresses/a") }
+    }
+
+    @Test
     fun `an acknowledgement without data still succeeds`() = runTest {
         coEvery { api.put("me/x", body) } returns ApiResponse<JsonElement>(success = true)
 

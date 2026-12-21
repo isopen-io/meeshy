@@ -1,0 +1,1002 @@
+{
+  "_doc": "La loi des traces du mode fantôme (#25120) : qui partage quelle trace, l'état de l'interrupteur, le patch d'un réglage, celui de l'interrupteur, et la réciprocité, lien de Sang compris (#25217 : entre Sangs, le mode fantôme ne retient rien). Table rejouée par packages/shared (vitest) et par MeeshySDK (Swift Testing). Toute évolution de packages/shared/utils/trace-visibility.ts la met à jour, et les miroirs suivent.",
+  "kinds": [
+    "delivery",
+    "read",
+    "storyView",
+    "conversationPresence",
+    "activity",
+    "mediaConsumption"
+  ],
+  "preferenceKeys": {
+    "delivery": "showDeliveryReceipts",
+    "read": "showReadReceipts",
+    "storyView": "showStoryViews",
+    "conversationPresence": "showConversationPresence",
+    "activity": "showTypingIndicator",
+    "mediaConsumption": "showMediaConsumption"
+  },
+  "sharing": [
+    {
+      "_label": "aucun réglage : tout se partage",
+      "stored": {},
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "off"
+    },
+    {
+      "_label": "lecture coupée : la remise et la consommation héritent du refus",
+      "stored": {
+        "showReadReceipts": false
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "lecture coupée, remise rouverte : la lecture reste retenue",
+      "stored": {
+        "showReadReceipts": false,
+        "showDeliveryReceipts": true
+      },
+      "shares": {
+        "delivery": true,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "remise coupée seule : la lecture exige la remise, la consommation suit la lecture",
+      "stored": {
+        "showDeliveryReceipts": false
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "remise coupée, lecture posée ouverte : la lecture reste retenue",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": true
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "lecture coupée, consommation rouverte : la clé posée l'emporte sur l'héritage",
+      "stored": {
+        "showReadReceipts": false,
+        "showMediaConsumption": true
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "consommation coupée seule",
+      "stored": {
+        "showMediaConsumption": false
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "vues de story coupées seules",
+      "stored": {
+        "showStoryViews": false
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": false,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "statut en ligne coupé : la présence en conversation hérite du refus",
+      "stored": {
+        "showOnlineStatus": false
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": false,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "statut en ligne coupé, présence en conversation rouverte",
+      "stored": {
+        "showOnlineStatus": false,
+        "showConversationPresence": true
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "off"
+    },
+    {
+      "_label": "statut en ligne ouvert, présence en conversation coupée",
+      "stored": {
+        "showOnlineStatus": true,
+        "showConversationPresence": false
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": false,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "frappe coupée seule",
+      "stored": {
+        "showTypingIndicator": false
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": false,
+        "mediaConsumption": true
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "les six clés coupées : le mode fantôme est allumé",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": false,
+        "conversationPresence": false,
+        "activity": false,
+        "mediaConsumption": false
+      },
+      "ghostState": "on"
+    },
+    {
+      "_label": "lecture, vues, frappe et statut en ligne coupés : allumé par les seuls héritages",
+      "stored": {
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showTypingIndicator": false,
+        "showOnlineStatus": false
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": false,
+        "conversationPresence": false,
+        "activity": false,
+        "mediaConsumption": false
+      },
+      "ghostState": "on"
+    },
+    {
+      "_label": "les six clés coupées sauf les vues de story : partiel",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": true,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": false,
+        "activity": false,
+        "mediaConsumption": false
+      },
+      "ghostState": "partial"
+    },
+    {
+      "_label": "les six clés posées ouvertes",
+      "stored": {
+        "showDeliveryReceipts": true,
+        "showReadReceipts": true,
+        "showStoryViews": true,
+        "showConversationPresence": true,
+        "showTypingIndicator": true,
+        "showMediaConsumption": true
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "off"
+    },
+    {
+      "_label": "le bloc qu'iOS encode sans les clés nouvelles",
+      "stored": {
+        "showOnlineStatus": true,
+        "showLastSeen": true,
+        "showReadReceipts": true,
+        "showTypingIndicator": true
+      },
+      "shares": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostState": "off"
+    },
+    {
+      "_label": "le bloc qu'iOS encode, accusés de lecture coupés",
+      "stored": {
+        "showOnlineStatus": true,
+        "showLastSeen": true,
+        "showReadReceipts": false,
+        "showTypingIndicator": true
+      },
+      "shares": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostState": "partial"
+    }
+  ],
+  "toggle": [
+    {
+      "_label": "couper la lecture depuis un document vide : la remise et la consommation suivent par héritage",
+      "stored": {},
+      "kind": "read",
+      "shares": false,
+      "expected": {
+        "showReadReceipts": false
+      },
+      "sharesAfter": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "rallumer la lecture seule : la remise héritée revient avec elle",
+      "stored": {
+        "showReadReceipts": false
+      },
+      "kind": "read",
+      "shares": true,
+      "expected": {
+        "showReadReceipts": true,
+        "showDeliveryReceipts": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "off"
+    },
+    {
+      "_label": "rallumer la lecture quand la remise est coupée : la remise se rallume, la loi l'exige",
+      "stored": {
+        "showReadReceipts": false,
+        "showDeliveryReceipts": false
+      },
+      "kind": "read",
+      "shares": true,
+      "expected": {
+        "showReadReceipts": true,
+        "showDeliveryReceipts": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "off"
+    },
+    {
+      "_label": "rallumer la lecture en mode fantôme : seules la lecture et la remise reviennent",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false
+      },
+      "kind": "read",
+      "shares": true,
+      "expected": {
+        "showReadReceipts": true,
+        "showDeliveryReceipts": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": false,
+        "conversationPresence": false,
+        "activity": false,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "couper la remise : la lecture est retenue sans que sa clé change",
+      "stored": {},
+      "kind": "delivery",
+      "shares": false,
+      "expected": {
+        "showDeliveryReceipts": false
+      },
+      "sharesAfter": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "rallumer la remise quand la lecture est coupée : la lecture reste retenue",
+      "stored": {
+        "showReadReceipts": false
+      },
+      "kind": "delivery",
+      "shares": true,
+      "expected": {
+        "showDeliveryReceipts": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "couper les vues de story",
+      "stored": {},
+      "kind": "storyView",
+      "shares": false,
+      "expected": {
+        "showStoryViews": false
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": false,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "rallumer les vues de story en mode fantôme",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false
+      },
+      "kind": "storyView",
+      "shares": true,
+      "expected": {
+        "showStoryViews": true
+      },
+      "sharesAfter": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": false,
+        "activity": false,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "couper la présence en conversation, statut en ligne ouvert",
+      "stored": {
+        "showOnlineStatus": true
+      },
+      "kind": "conversationPresence",
+      "shares": false,
+      "expected": {
+        "showConversationPresence": false
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": false,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "rallumer la présence en conversation, statut en ligne coupé",
+      "stored": {
+        "showOnlineStatus": false
+      },
+      "kind": "conversationPresence",
+      "shares": true,
+      "expected": {
+        "showConversationPresence": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "off"
+    },
+    {
+      "_label": "couper la frappe",
+      "stored": {},
+      "kind": "activity",
+      "shares": false,
+      "expected": {
+        "showTypingIndicator": false
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": false,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "rallumer la consommation quand la lecture est coupée : la clé posée l'emporte",
+      "stored": {
+        "showReadReceipts": false
+      },
+      "kind": "mediaConsumption",
+      "shares": true,
+      "expected": {
+        "showMediaConsumption": true
+      },
+      "sharesAfter": {
+        "delivery": false,
+        "read": false,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "couper la consommation seule",
+      "stored": {},
+      "kind": "mediaConsumption",
+      "shares": false,
+      "expected": {
+        "showMediaConsumption": false
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "partial"
+    }
+  ],
+  "ghostPatch": [
+    {
+      "_label": "allumer depuis un document vide",
+      "stored": {},
+      "on": true,
+      "expected": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false
+      },
+      "sharesAfter": {
+        "delivery": false,
+        "read": false,
+        "storyView": false,
+        "conversationPresence": false,
+        "activity": false,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "on"
+    },
+    {
+      "_label": "allumer depuis un document déjà partiel",
+      "stored": {
+        "showReadReceipts": false,
+        "showStoryViews": true
+      },
+      "on": true,
+      "expected": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false
+      },
+      "sharesAfter": {
+        "delivery": false,
+        "read": false,
+        "storyView": false,
+        "conversationPresence": false,
+        "activity": false,
+        "mediaConsumption": false
+      },
+      "ghostStateAfter": "on"
+    },
+    {
+      "_label": "éteindre depuis un document vide",
+      "stored": {},
+      "on": false,
+      "expected": {
+        "showDeliveryReceipts": true,
+        "showReadReceipts": true,
+        "showStoryViews": true,
+        "showConversationPresence": true,
+        "showTypingIndicator": true,
+        "showMediaConsumption": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "off"
+    },
+    {
+      "_label": "éteindre après avoir tout coupé",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false
+      },
+      "on": false,
+      "expected": {
+        "showDeliveryReceipts": true,
+        "showReadReceipts": true,
+        "showStoryViews": true,
+        "showConversationPresence": true,
+        "showTypingIndicator": true,
+        "showMediaConsumption": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "off"
+    },
+    {
+      "_label": "éteindre quand le statut en ligne est coupé : la présence en conversation garde son héritage",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false,
+        "showOnlineStatus": false
+      },
+      "on": false,
+      "expected": {
+        "showDeliveryReceipts": true,
+        "showReadReceipts": true,
+        "showStoryViews": true,
+        "showConversationPresence": false,
+        "showTypingIndicator": true,
+        "showMediaConsumption": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": false,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "partial"
+    },
+    {
+      "_label": "éteindre quand le statut en ligne est posé ouvert",
+      "stored": {
+        "showDeliveryReceipts": false,
+        "showReadReceipts": false,
+        "showStoryViews": false,
+        "showConversationPresence": false,
+        "showTypingIndicator": false,
+        "showMediaConsumption": false,
+        "showOnlineStatus": true
+      },
+      "on": false,
+      "expected": {
+        "showDeliveryReceipts": true,
+        "showReadReceipts": true,
+        "showStoryViews": true,
+        "showConversationPresence": true,
+        "showTypingIndicator": true,
+        "showMediaConsumption": true
+      },
+      "sharesAfter": {
+        "delivery": true,
+        "read": true,
+        "storyView": true,
+        "conversationPresence": true,
+        "activity": true,
+        "mediaConsumption": true
+      },
+      "ghostStateAfter": "off"
+    }
+  ],
+  "reciprocity": [
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": false
+    },
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": false
+    },
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": false
+    },
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": false
+    },
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": false
+    },
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": false,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": false,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": false,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": false,
+      "disclosed": true,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": false,
+      "visible": true
+    },
+    {
+      "isSelf": true,
+      "bloodBond": true,
+      "viewerShares": true,
+      "subjectShares": true,
+      "disclosed": true,
+      "visible": true
+    }
+  ]
+}

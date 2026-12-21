@@ -13,7 +13,8 @@ final class FeedSingleMentionGuardTests: XCTestCase {
 
     private static let card = "Meeshy/Features/Main/Views/FeedPostCard.swift"
     private static let detail = "Meeshy/Features/Main/Views/PostDetailView.swift"
-    private static let panel = "Meeshy/Features/Main/Views/PostDetailSecondaryTranslationPanel.swift"
+    private static let detailBar = "Meeshy/Features/Main/Views/PostDetailView+Actions.swift"
+    private static let panel = "Meeshy/Features/Main/Views/FeedPostSecondaryTranslationPanel.swift"
 
     // MARK: - feed-05 : le panneau secondaire ne redit pas le drapeau de la puce
 
@@ -26,14 +27,14 @@ final class FeedSingleMentionGuardTests: XCTestCase {
 
     func test_feedCard_mountsTheSharedSecondaryPanel_notATwin() throws {
         let card = try source(Self.card)
-        XCTAssertTrue(card.contains("PostDetailSecondaryTranslationPanel("), "un seul panneau pour le fil et le détail")
+        XCTAssertTrue(card.contains("FeedPostSecondaryTranslationPanel("), "la carte monte le panneau partagé, pas un jumeau inline")
         XCTAssertFalse(card.contains("\"a11y.feed.post.translation\""), "l'ancien nom accessible ne disait pas la langue")
     }
 
     // MARK: - feed-06 : l'en-tête des commentaires ne redit pas le nombre de la bulle
 
     func test_detailCommentsHeader_saysCommentsOnce_theCountStaysInTheBar() throws {
-        let detail = try source(Self.detail)
+        let detail = try source(Self.detailBar)
         XCTAssertFalse(detail.contains("Text(\"(\\(displayPost?.commentCount ?? 0))\")"), "« (N) » redisait la bulle de la barre")
         XCTAssertTrue(detail.contains("\"a11y.comment.section_header\""), "l'en-tête garde son nom et sa valeur accessibles")
     }
@@ -41,20 +42,24 @@ final class FeedSingleMentionGuardTests: XCTestCase {
     // MARK: - feed-09 : « Envoyer » a la même place qu'au fil
 
     func test_detailSend_livesInTheBar_betweenBookmarkAndWand_notInTheMenu() throws {
-        let detail = try source(Self.detail)
-        let bookmark = try XCTUnwrap(detail.range(of: "detailCountText(detailBookmarkCount"))
-        let send = try XCTUnwrap(detail.range(of: "detailSendButton\n", range: bookmark.upperBound..<detail.endIndex))
-        let wand = try XCTUnwrap(detail.range(of: "detailImagerButton\n", range: send.upperBound..<detail.endIndex))
+        let bar = try source(Self.detailBar)
+        let bookmark = try XCTUnwrap(bar.range(of: "count: detailBookmarkCount"))
+        let send = try XCTUnwrap(bar.range(of: "PostDetailSendButton(post: post, sent: $sentPost)", range: bookmark.upperBound..<bar.endIndex))
+        let wand = try XCTUnwrap(bar.range(of: "detailImagerButton\n", range: send.upperBound..<bar.endIndex))
         XCTAssertLessThan(send.lowerBound, wand.lowerBound)
         let link = try source("Meeshy/Features/Main/Views/PostDetailView+ShareLink.swift")
         XCTAssertFalse(link.contains("\"feed.post.send\""), "le ⋯ ne redit pas « Envoyer »")
-        XCTAssertTrue(detail.contains("MeeshySendSheet(sent: $sentPost, onSave:"), "la vue d'envoi du détail offre « Enregistrer » le média, comme au fil")
+        let presentations = try source("Meeshy/Features/Main/Views/PostDetailView+Presentations.swift")
+        XCTAssertTrue(presentations.contains("MeeshySendSheet(sent: $sentPost, onSave:"), "la vue d'envoi du détail offre « Enregistrer » le média, comme au fil")
     }
 
     // MARK: - feed-10 : une portée, un ordre ; le détail compte comme le fil
+    //
+    // La portée a quitté le détail avec son bloc auteur (#24315) : elle reste
+    // au fil et au réel, écrite par le même composant.
 
     func test_reach_isWrittenByOneComponent_everywhereAPostShowsIt() throws {
-        for path in [Self.detail, "Meeshy/Features/Main/Views/FeedPostCard.swift", "Meeshy/Features/Main/Views/ReelFeedCard.swift"] {
+        for path in ["Meeshy/Features/Main/Views/FeedPostCard+Header.swift", "Meeshy/Features/Main/Views/ReelFeedCard.swift"] {
             let code = try source(path)
             XCTAssertTrue(code.contains("PostReachMetrics("), "\(path) : la portée passe par le composant unique")
             XCTAssertFalse(code.contains("icon: \"eye.fill\""), "\(path) : aucun compteur de portée écrit à la main")
@@ -62,9 +67,9 @@ final class FeedSingleMentionGuardTests: XCTestCase {
     }
 
     func test_detailBar_countsRepostsAndBookmarks_likeTheFeed() throws {
-        let detail = try source(Self.detail)
-        XCTAssertTrue(detail.contains("detailCountText(detailRepostCount"))
-        XCTAssertTrue(detail.contains("detailCountText(detailBookmarkCount"))
+        let bar = try source(Self.detailBar)
+        XCTAssertTrue(bar.contains("count: detailRepostCount"))
+        XCTAssertTrue(bar.contains("count: detailBookmarkCount"))
     }
 
     // MARK: - feed-12, feed-22 : un seul dessin, celui du kit

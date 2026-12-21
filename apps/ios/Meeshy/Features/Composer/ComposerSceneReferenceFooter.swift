@@ -125,7 +125,6 @@ struct ComposerSceneReferenceFooter: View {
                                  currentUserId: nil,
                                  accentColor: tint) { _ in
                     onOpenMentions?()
-                    HapticFeedback.light()
                 }
                 .equatable()
             }
@@ -171,7 +170,6 @@ struct ComposerSceneReferenceFooter: View {
         if let onOpenHashtags {
             Button {
                 onOpenHashtags()
-                HapticFeedback.light()
             } label: { etiquette }
                 .buttonStyle(.plain)
         } else {

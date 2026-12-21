@@ -34,6 +34,12 @@ import { Link } from '@/routes/route-table';
  * de visite `text/vcard`, gardée par le droit « Fichiers » comme la passerelle
  * la jugera.
  *
+ * ## UNE FEATURE, UNE PORTE (#21965, iOS #22113)
+ *
+ * Le vocal n'a plus de tuile : le micro du champ est sa porte. Caméra, emoji
+ * et sticker gardent la leur ici tant que le web n'a ni caméra à l'angle de la
+ * plaque ni onglets de tiroir — sans elle, la feature n'aurait aucune porte.
+ *
  * ## LOI 4 — UNE TUILE N'EXISTE QUE SI SON GESTE A UN EFFET
  *
  * Chaque tuile est gardée par ce qui la rendrait vaine : le DROIT d'envoi
@@ -42,6 +48,13 @@ import { Link } from '@/routes/route-table';
  * position. Jamais grisée — iOS ne liste pas une tuile dont l'hôte n'a pas
  * câblé le rappel, et une porte fermée qu'on montre quand même est pire que
  * l'absence de porte.
+ *
+ * ## LE STUDIO LE MONTE AUSSI (#23033)
+ *
+ * La porte « Ajouter » du studio monte CE composant, sans copie : seul le
+ * contenant change (une carte de verre sur la scène), et ce qu'on y choisit se
+ * pose sur la scène. Il n'y sert que Photos, Caméra et Fichier : chaque autre
+ * rappel est absent, donc sa tuile aussi.
  *
  * ## AUCUN LIBELLÉ EN DUR
  *
@@ -188,8 +201,10 @@ export type ComposerAttachmentPanelProps = {
    * viseur armé ; absente ⇒ l'appareil photo de l'OS (`onPickCamera`). */
   readonly onOpenCamera?: () => void;
   readonly onPickFile: (files: FileList | null) => void;
-  readonly onRequestLocation: () => void;
-  readonly onRequestEmoji: () => void;
+  /** ABSENT ⇒ PAS DE TUILE (loi 4) : le studio (#23033) ne pose ni position
+   * ni emoji sur une scène, il ne montre donc pas leurs portes. */
+  readonly onRequestLocation?: () => void;
+  readonly onRequestEmoji?: () => void;
   /** ABSENT ⇒ PAS DE TUILE (loi 4) : un hôte qui ne monte pas « Mes stickers »
    * ne montre pas une porte qui ne mène nulle part. */
   readonly onRequestSticker?: () => void;
@@ -199,8 +214,6 @@ export type ComposerAttachmentPanelProps = {
    * un fil où un sondage peut partir (jamais en bout en bout), libellés du
    * catalogue du sondage déjà chargés (`composer-poll.tsx`). */
   readonly poll?: { readonly label: string; readonly action: string; readonly onRequest: () => void };
-  readonly onStartVoice: () => void;
-  readonly canRecord: boolean;
   /** `navigator.geolocation` existe DANS CE NAVIGATEUR — reçu, jamais lu ici :
    * l'hôte le mesure une fois (`locationSupported`) et le sert, motif de
    * `canRecord`. */
@@ -237,8 +250,6 @@ export function ComposerAttachmentPanel({
   onRequestSticker,
   contact,
   poll,
-  onStartVoice,
-  canRecord,
   canLocate,
   rights,
   guest,
@@ -258,7 +269,6 @@ export function ComposerAttachmentPanel({
   const allows = (mimeType: string): boolean => (guest === undefined ? mayAttach(rights, mimeType) : guestKindsAllowMime(guest.kinds, mimeType));
   const canImages = allows('image/*');
   const canFiles = guest === undefined && mayAttach(rights, 'application/octet-stream');
-  const canAudios = canRecord && allows('audio/*');
   const canContacts = allows(CONTACT_CARD_MIME_TYPE);
   const guestTiles = guest === undefined ? [] : GUEST_FILE_TILES.filter((tile) => guest.kinds.includes(tile.kind));
 
@@ -385,7 +395,7 @@ export function ComposerAttachmentPanel({
           </GestureSource>
         ) : null}
 
-        {canLocate && guest === undefined ? (
+        {canLocate && guest === undefined && onRequestLocation !== undefined ? (
           <GestureSource
             id="location"
             label={translate(language, 'composer.attach.location')}
@@ -397,27 +407,17 @@ export function ComposerAttachmentPanel({
           </GestureSource>
         ) : null}
 
-        {canAudios ? (
+        {onRequestEmoji !== undefined ? (
           <GestureSource
-            id="voice"
-            label={translate(language, 'composer.attach.voice')}
-            action={translate(language, 'composer.attach.voice.action')}
-            color="var(--ios-tile-voice)"
-            onTrigger={onStartVoice}
+            id="emoji"
+            label={translate(language, 'composer.attach.emoji')}
+            action={translate(language, 'composer.attach.emoji.action')}
+            color="var(--ios-tile-emoji)"
+            onTrigger={onRequestEmoji}
           >
-            <Glyph name="microphone" size={26} />
+            <Glyph name="smiley" size={26} />
           </GestureSource>
         ) : null}
-
-        <GestureSource
-          id="emoji"
-          label={translate(language, 'composer.attach.emoji')}
-          action={translate(language, 'composer.attach.emoji.action')}
-          color="var(--ios-tile-emoji)"
-          onTrigger={onRequestEmoji}
-        >
-          <Glyph name="smiley" size={26} />
-        </GestureSource>
 
         {canImages && onRequestSticker !== undefined ? (
           <GestureSource
@@ -430,6 +430,7 @@ export function ComposerAttachmentPanel({
             <GlyphSvg glyph={COMPOSER_GLYPHS.sticker} size={26} />
           </GestureSource>
         ) : null}
+
       </div>
       {guest === undefined ? null : (
         <p data-composer-guest-note className="mt-3 rounded-card px-3.5 py-3 text-caption leading-snug" style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 8%, transparent)' }}>

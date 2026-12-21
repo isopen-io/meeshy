@@ -795,6 +795,18 @@ describe('createRealtimeConnection (#5793) — la connexion, sans réseau', () =
     expect(cleared).toBe(2);
   });
 
+  test('`auth:token-expired` d’un compte renouvelle le jeton : la session ne se ferme pas (#23996)', () => {
+    let cleared = 0;
+    let renewals = 0;
+    const { deps, socket } = buildDeps({ onClearSession: () => (cleared += 1), onTokenExpired: () => (renewals += 1) });
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.AUTH_TOKEN_EXPIRED, { code: 'token_expired', message: 'expiré' });
+
+    expect(renewals).toBe(1);
+    expect(cleared).toBe(0);
+  });
+
   test('le MOTIF d’une révocation accompagne la fin de session — l’écran de connexion l’explique (#9613)', () => {
     const reasons: unknown[] = [];
     const { deps, socket } = buildDeps({ onClearSession: (reason) => reasons.push(reason) });

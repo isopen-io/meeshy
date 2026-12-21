@@ -131,6 +131,16 @@ public nonisolated struct MeeshyStateBlockRecipe: Sendable, Equatable {
         )
     }
 
+    /// Ce que le journal dit d'un bloc rendu SANS sortie principale : `nil` si la recette l'accepte, sinon la phrase
+    /// du défaut. Un seul critère, celui de `resolve` : le refus et sa phrase ne peuvent pas diverger.
+    public static func missingExitDiagnostic(kind: MeeshyStateBlockKind, size: MeeshyStateBlockSize) -> String? {
+        let accepted = resolve(kind: kind, size: size, hasPrimary: false, hasSecondary: false, hasMessage: false,
+                               isPending: false, isOverContent: false, isDark: false, reduceTransparency: false) != nil
+        guard !accepted else { return nil }
+        let form = size == .regular ? "plein écran" : "compact"
+        return "MeeshyStateBlock : un genre \(kind.rawValue) \(form) exige une sortie principale ; le bloc n'est pas dessiné"
+    }
+
     public static func tone(of kind: MeeshyStateBlockKind) -> MeeshyStateBlockTone {
         switch kind {
         case .empty: return .accent

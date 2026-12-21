@@ -136,7 +136,7 @@ private fun SceneFirstFrame(
             trailing = {
                 SceneRail(
                     content = editing.rail,
-                    tools = { StorySceneTools(state, viewModel, more, ComposerSceneTools.column(state.writesPostText)) },
+                    tools = { StorySceneTools(state, viewModel, more, ComposerSceneTools.column(state.writesPostText, more.cameraServed)) },
                     options = { SceneEditingOptions(edited, levels) },
                     background = { SceneEditingBackground(edited, levels) },
                 )
@@ -149,7 +149,7 @@ private fun SceneFirstFrame(
                         viewModel = viewModel,
                         comparison = comparison,
                         toolPanel = {
-                            StoryComposerPanel(state, viewModel, onPickMedia = doors.onPickMedia, onOpenSoundShelf = doors.onOpenSoundShelf)
+                            StoryComposerPanel(state, viewModel, onPickMedia = doors.onPickMedia)
                         },
                         onCloseLocal = { onMorePanel(null) },
                         zoom = zoom,
@@ -487,7 +487,8 @@ private fun StoryComposerUiState.activeSceneTool(): ComposerSceneTool? = when (b
 }
 
 /**
- * Texte pose un texte, Média et Son ouvrent leur sélecteur (ou leur panneau s'il y a déjà de quoi), Dessin prend le pinceau,
+ * Texte pose un texte, Média ouvre le tiroir d'ajout de la barre de saisie (#23034) et Son son étagère (ou leur panneau
+ * s'il y a déjà de quoi), Dessin prend le pinceau,
  * Fond sélectionne le fond média peint, sinon ouvre son panneau (#15863), Mention et Lieu leur feuille (#14049), « Texte du post » son champ collé au clavier (#14457).
  */
 @Composable
@@ -499,16 +500,19 @@ private fun rememberSceneToolAction(
     val doors = more.doors
     val addText = rememberGuardedAddition(state.deck.selectedCanAddTextElement, R.string.composer_scene_cap_text, viewModel::onAddTextElement)
     val openStickers = rememberGuardedAddition(state.deck.selectedCanAddSticker, R.string.composer_scene_cap_sticker, doors.onOpenStickers)
-    val pickMedia = rememberGuardedAddition(state.deck.selectedCanAddMedia, R.string.composer_scene_cap_media, doors.onPickMedia)
+    val openAdd = rememberGuardedAddition(state.deck.selectedCanAddMedia, R.string.composer_scene_cap_media) {
+        more.onOpenSheet(StoryComposerSheet.ADD)
+    }
     val hasMedia = state.selectedSlideAttachments.isNotEmpty() || state.selectedSlidePending.isNotEmpty() || state.isPreparingMedia
     return { tool ->
         more.onMorePanel(null)
         when (tool) {
             ComposerSceneTool.TEXT -> addText()
-            ComposerSceneTool.MEDIA -> if (hasMedia) viewModel.onBandToolTap(StoryToolMode.MEDIA) else pickMedia()
+            ComposerSceneTool.MEDIA -> if (hasMedia) viewModel.onBandToolTap(StoryToolMode.MEDIA) else openAdd()
             ComposerSceneTool.STICKER -> openStickers()
             ComposerSceneTool.SOUND -> doors.onOpenSoundShelf()
             ComposerSceneTool.DRAWING -> viewModel.onEnterDrawingMode()
+            ComposerSceneTool.CAMERA -> more.capture?.arm()
             ComposerSceneTool.BACKGROUND -> viewModel.onBackgroundTool()
             ComposerSceneTool.MENTION -> more.onOpenSheet(StoryComposerSheet.MENTION)
             ComposerSceneTool.PLACE -> more.onOpenSheet(StoryComposerSheet.PLACE)
@@ -653,6 +657,8 @@ private fun StoryPublish(
         canPublish = state.canPublish,
         onPublish = viewModel::publish,
         chevron = formatChevron,
+        isPublishing = state.isPublishing,
+        showsPublish = state.showsPublish,
     )
 }
 

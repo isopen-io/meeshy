@@ -15,7 +15,9 @@ import { CallStage, callGridView, duoCornerView, screenZoomSurfaceView, selfPrev
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
+import { CallPreviewConsentToggles } from '@/components/call-preview-consent';
 import { callActions } from '@/lib/calls/call-actions';
+import { PREVIEW_EXPOSURE_KEY, previewExposure } from '@/lib/calls/call-preview-exposure';
 import type { EffectsCategory } from '@/lib/calls/call-effects-mode-rule';
 import { once, preloadedView } from '@/lib/calls/preloaded-view';
 import { callControlSet, cameraSwitchOf, isVideoScene, tapStowsChrome, type CameraSwitch } from '@/lib/calls/call-controls';
@@ -33,7 +35,7 @@ import { formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
 import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
-import { audioAvatarSize, audioStageCompact, callLayout, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer, STATUS_PILL_KEY, visibleStatusPills } from '@/lib/calls/call-view';
+import { audioAvatarSize, audioStageCompact, callLayout, callStatusHintKey, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer } from '@/lib/calls/call-view';
 import { useLocalZoom } from '@/lib/calls/self-zoom';
 import { useStageFlip } from '@/lib/calls/use-stage-flip';
 import { useCallViewport } from '@/lib/calls/use-call-viewport';
@@ -47,10 +49,12 @@ import { useCallModeration } from '@/lib/calls/use-call-moderation';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { blurCapable, browserColorSupport, cameraSourceOf, effectsOffered, effectsUsedOf, videoEffectsStore } from '@/lib/calls/video-effects';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 
+import '@/styles/kit-motion.css';
 import '@/styles/call-motion.css';
 
 /**
@@ -110,15 +114,18 @@ const BACKDROP = 'linear-gradient(180deg, var(--ios-indigo-950) 0%, var(--color-
  * montre ENTIÈRE, portrait et réponses ensemble (`ActiveCallView`), jamais un
  * portrait sans ses boutons.
  */
-const incomingAnswer = preloadedView(() => import('./call-ring-and-end').then((module) => module.CallIncomingAnswer));
+const loadRingAndEnd = () => import('./call-ring-and-end');
+const incomingNote = preloadedView(() => loadRingAndEnd().then((module) => module.CallIncomingNote));
+const CallIncomingNote = incomingNote.View;
+const incomingAnswer = preloadedView(() => Promise.all([loadRingAndEnd(), incomingNote.load()]).then(([module]) => module.CallIncomingAnswer));
 const CallIncomingAnswer = incomingAnswer.View;
 
 /** Les réponses de l'écran de fin (#17650) : l'appel vivant les précharge quand le navigateur souffle (`PREFETCH`) ; jusque-là, l'écran de fin se montre sans attendre, ses boutons le rejoignent. */
-const endedControls = preloadedView(() => import('./call-ring-and-end').then((module) => module.CallEndedControls));
+const endedControls = preloadedView(() => loadRingAndEnd().then((module) => module.CallEndedControls));
 const CallEndedControls = endedControls.View;
 
 /** Tout ce que l'écran charge à part pour un PREMIER rendu selon l'appel — la sonnerie, la grille d'un groupe, l'écran reçu, ma vignette du duo, la capture déjà en cours, la fin. */
-export const loadColdCallViews = (): Promise<unknown> => Promise.all([incomingAnswer.load(), callGridView.load(), screenZoomSurfaceView.load(), duoCornerView.load(), serviceBanners.load(), peerAlerts.load(), endedControls.load()]);
+export const loadColdCallViews = (): Promise<unknown> => Promise.all([incomingAnswer.load(), callGridView.load(), screenZoomSurfaceView.load(), duoCornerView.load(), serviceBanners.load(), peerAlerts.load(), stateIconRow.load(), endedControls.load()]);
 
 /** La couleur STABLE d'une personne, remise aux vues chargées à part — `null` : moi sans identifiant, le liseré neutre. */
 const personColor = (userId: string | null): string => (userId === null ? SELF_SPEAKER_COLOR : speakerColor(userId));
@@ -145,6 +152,9 @@ const serviceBanners = preloadedView(() => loadShareBanner().then((module) => ((
 const CallServiceBanners = serviceBanners.View;
 const peerAlerts = preloadedView(() => loadShareBanner().then((module) => module.CallPeerAlerts));
 const CallPeerAlerts = peerAlerts.View;
+/* Les icônes d'état (#24129) ont leur chunk (#18528) : chargées dès que l'appel vit, car un réseau perdu ne les chargerait plus. */
+const stateIconRow = preloadedView(() => import('./call-state-icon-row').then((module) => module.CallStateIconRow));
+const CallStateIconRow = stateIconRow.View;
 const CallPreview = lazy(() => loadPreview().then((module) => ({ default: module.CallPreview })));
 const CallPreviewSound = lazy(() => loadPreview().then((module) => ({ default: module.CallPreviewSound })));
 
@@ -164,26 +174,28 @@ const ROWS_KIT: CallRowsKit = {
   cameraSourceOf,
 };
 
+/* Les modes, l'atelier des cadres et la feuille des personnes atteignent du code partagé hors appel : leurs `import()` vivent dans le relais (`call-screen-relay.ts`), que le premier préchargement de l'appel vivant apporte. */
+const loadRelay = () => import('./call-screen-relay');
 const loadEffectsMode = once(() =>
-  import('./call-effects-mode').then(async (module) => {
+  loadRelay().then((relay) => relay.loadEffectsMode()).then(async (module) => {
     await module.loadEffectsModeText(currentInterfaceLanguage());
     return { default: module.CallEffectsMode };
   }),
 );
 const CallEffectsMode = lazy(loadEffectsMode);
 const loadMontageMode = once(() =>
-  import('./call-montage-mode').then(async (module) => {
+  loadRelay().then((relay) => relay.loadMontageMode()).then(async (module) => {
     await module.loadMontageModeText(currentInterfaceLanguage());
     return { default: module.CallMontageMode };
   }),
 );
 const CallMontageMode = lazy(loadMontageMode);
 /* L'atelier des cadres de capture (#8743) : son chunk à lui, que le mode Montage charge À SON ENTRÉE, jamais préchargé avec l'appel. */
-const loadFrameStudio = () => import('@/lib/calls/frames/frame-studio');
+const loadFrameStudio = () => loadRelay().then((relay) => relay.loadFrameStudio());
 const loadPanels = once(() => import('./call-control-panels'));
 const CallReactionPalette = lazy(() => loadPanels().then((module) => ({ default: module.CallReactionPalette })));
 const CallRecordChoice = lazy(() => loadPanels().then((module) => ({ default: module.CallRecordChoice })));
-const loadPeople = once(() => import('./call-people-sheet'));
+const loadPeople = once(() => loadRelay().then((relay) => relay.loadPeopleSheet()));
 const CallPeopleSheet = lazy(() => loadPeople().then((module) => ({ default: module.CallPeopleSheet })));
 const loadJournal = once(() => import('./call-journal-panel'));
 const CallJournalPanel = lazy(() => loadJournal().then((module) => ({ default: module.CallJournalPanel })));
@@ -296,11 +308,7 @@ function useCameraSwitch(cameraOn: boolean): CameraSwitch {
   return cameraSwitch;
 }
 
-const CallDeclineSheet = lazy(() =>
-  import('./call-decline-entry').then((module) => ({
-    default: module.ConnectedCallDeclineSheet,
-  })),
-);
+const CallDeclineSheet = lazy(() => import('./call-decline-relay').then((relay) => relay.loadConnectedCallDeclineSheet()));
 
 const browserCanShare = (): boolean => typeof navigator !== 'undefined' && canShareScreen(navigator.mediaDevices);
 
@@ -411,10 +419,14 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const moderation = useCallModeration(call);
   const liveFrame = useLiveFrameState();
   const phase = call.phase.kind;
+  const declineLayer = useLayerPresence(declineOpen && phase === 'incoming' ? true : null);
   const joined = phase === 'connected' || phase === 'reconnecting';
   const statusKey = callStatusKey(call);
+  const hintKey = callStatusHintKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
   const live = phase !== 'ended' && phase !== 'incoming';
+  const rang = useRef(phase === 'incoming');
+  if (phase === 'incoming') rang.current = true;
   const endedClock = phase === 'ended' && call.endedDurationSec !== null && call.endedDurationSec > 0 ? formatCallClock(call.endedDurationSec) : null;
   const arrived = layout === 'grid' ? membersInArrival(call.members) : [];
   const [choice, setChoice] = useSpotlightChoice(autoSharer(arrived, call.remoteStreams)?.userId ?? null);
@@ -478,6 +490,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     void loadActions().catch(() => undefined);
     void loadRails().catch(() => undefined);
     void loadFloatingPill().catch(() => undefined);
+    void stateIconRow.load().catch(() => undefined);
     return whenIdle(prefetchCallChunks);
   }, [live]);
 
@@ -519,6 +532,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const clock = statusKey === null ? <CallClock call={call} active={joined} /> : endedClock;
   /* P17.2, P17.13 : un appel VIDÉO qui sonne se lit dans l'ordre de la planche — la puce de verre « Appel vidéo entrant » (caméra), le nom, puis la puce « Activer le son » quand l'appelant s'écoute. */
   const videoRinging = phase === 'incoming' && call.media === 'video';
+  const exposure = previewExposure(call);
   const status = (
     <span role="status" aria-live="polite">
       {statusKey === null ? null : t(statusKey)}
@@ -545,20 +559,10 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
       <h2 className={compactStage ? 'truncate text-[17px] font-semibold leading-tight' : 'text-[1.6rem] font-bold leading-tight'} style={{ color: INK }} data-call-stage-label="">
         {call.title}
       </h2>
-      {phase === 'incoming' && call.invitedBy !== null && call.callerName !== null ? (
-        <p className="text-body" style={{ color: INK_2 }} data-call-invited-by="">
-          {translateCallControls(language, 'callControls.incomingInvite', { name: call.callerName })}
-        </p>
-      ) : phase === 'incoming' && call.isGroup && call.callerName !== null ? (
-        <p className="text-body" style={{ color: INK_2 }}>
-          {translate(language, 'call.incoming.group', {
-            caller: call.callerName,
-          })}
-        </p>
-      ) : null}
-      {phase === 'outgoing' && call.previewed ? (
+      {phase === 'incoming' ? <CallIncomingNote call={call} language={language} /> : null}
+      {phase === 'outgoing' && exposure !== 'nothing' ? (
         <p className={STAGE_CHIP} data-call-previewed="">
-          {translate(language, call.media === 'video' ? 'call.preview.seenBy' : 'call.preview.heardBy', { name: call.title })}
+          {translate(language, PREVIEW_EXPOSURE_KEY[exposure], { name: call.title })}
         </p>
       ) : null}
       {videoRinging ? null : (
@@ -573,6 +577,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           )}
         </p>
       )}
+      {hintKey === null ? null : (
+        <p className="text-mini" style={{ color: INK_2 }} data-call-status-hint="">
+          {translateCallControls(language, hintKey)}
+        </p>
+      )}
       {videoRinging && call.preview !== null ? (
         <Suspense fallback={null}>
           <CallPreviewSound language={language} kit={PREVIEW_KIT} audible={audible} onAudible={setAudible} />
@@ -582,22 +591,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     </div>
   );
 
-  const pills = visibleStatusPills(call, layout);
   const pillRow = live ? (
-    <>
-      {pills.length > 0 ? (
-        <div className="flex flex-wrap justify-center gap-2 px-4" data-call-pill-row="" data-call-chrome-fade="">
-          {pills.map((pill) => (
-            <span key={pill} className={STAGE_CHIP} data-call-pill={pill}>
-              {t(STATUS_PILL_KEY[pill])}
-            </span>
-          ))}
-        </div>
-      ) : null}
-      <Suspense fallback={null}>
-        <CallPeerAlerts members={call.members} language={language} />
-      </Suspense>
-    </>
+    <Suspense fallback={null}>
+      <CallStateIconRow call={call} layout={layout} language={language} />
+      <CallPeerAlerts members={call.members} language={language} />
+    </Suspense>
   ) : null;
 
   const present = usePresentBanners(call, live, liveFrame);
@@ -798,29 +796,36 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         {live ? (
           <div ref={controlsPlane} className={`relative z-20 flex flex-col gap-3 ${lowAudio ? 'pb-2' : 'pb-6'} ${mode === null ? '' : 'min-h-0 [@media(max-height:480px)]:pb-2'}`} style={reserveEnd} data-call-plane="" {...reserve}>
             {mode !== null && text === 'captionsAlone' ? standaloneCaptions() : null}
-            <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
+            <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" appear={rang.current} className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
               {() => (
-                <CallControlPill
-                  call={call}
-                  language={language}
-                  rows={pillRows(disposition, set, shown)}
-                  expanded={expanded}
-                  grown={grown}
-                  onToggle={() => send({ type: 'toggle-menu' })}
-                  prominent={sharedScreenShown}
-                  text={text}
-                  captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
-                  panels={panels}
-                  kit={ROWS_KIT}
-                  panel={pillPanel === null ? null : <Suspense fallback={null}>{panelOf(pillPanel)}</Suspense>}
-                  stowed={stowedWithCaptions}
-                />
+                <>
+                  {phase === 'outgoing' && !call.isGroup ? <CallPreviewConsentToggles call={call} language={language} /> : null}
+                  <CallControlPill
+                    call={call}
+                    language={language}
+                    rows={pillRows(disposition, set, shown)}
+                    expanded={expanded}
+                    grown={grown}
+                    onToggle={() => send({ type: 'toggle-menu' })}
+                    prominent={sharedScreenShown}
+                    text={text}
+                    captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
+                    panels={panels}
+                    kit={ROWS_KIT}
+                    panel={pillPanel === null ? null : <Suspense fallback={null}>{panelOf(pillPanel)}</Suspense>}
+                    stowed={stowedWithCaptions}
+                  />
+                </>
               )}
             </HeldSwap>
             {mode === null ? null : <Suspense fallback={held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />}>{mode}</Suspense>}
           </div>
         ) : (
-          <div className="pb-6">{phase === 'incoming' ? incomingControls : endedView}</div>
+          <div className="pb-6">
+            <HeldSwap key={phase} value={phase} shape="bottom" appear data-call-phase-controls="">
+              {(held) => (held === 'incoming' ? incomingControls : endedView)}
+            </HeldSwap>
+          </div>
         )}
         {live && chrome.mode === null ? (
           <Suspense fallback={null}>
@@ -846,11 +851,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           )}
         </HeldSwap>
         {chrome.panel !== null && !panelInThePill(chrome.panel) ? <Suspense fallback={null}>{panelOf(chrome.panel)}</Suspense> : null}
-        {declineOpen && phase === 'incoming' ? (
+        {declineLayer.value === null ? null : (
           <Suspense fallback={null}>
-            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} />
+            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} leaving={declineLayer.leaving} />
           </Suspense>
-        ) : null}
+        )}
       </div>
     </div>
   );

@@ -62,6 +62,10 @@ nonisolated struct EndToEndReadyDevice: Sendable {
     let signalSealer: (any E2EESignalSealing)?
     /// La boîte des signaux reçus, rangés avec leur déchiffrement (#13142).
     let signalInbox: (any E2EESignalInboxProviding)?
+    /// Ce qui a changé chez un contact et reste à lire (#13196, #24342).
+    let peerSecurity: (any E2EEPeerSecurityAlertProviding)?
+    /// Les numéros de sécurité des contacts et leur vérification (#12520).
+    let safetyNumbers: (any E2EESafetyNumberProviding)?
 
     init(
         device: E2EELocalDevice,
@@ -70,7 +74,9 @@ nonisolated struct EndToEndReadyDevice: Sendable {
         linking: any E2EEOwnDeviceLinkingProviding = UnavailableOwnDeviceLinking(),
         ownDeviceDetails: @escaping @concurrent @Sendable () async throws -> [E2EEOwnDeviceDetails] = { [] },
         signalSealer: (any E2EESignalSealing)? = nil,
-        signalInbox: (any E2EESignalInboxProviding)? = nil
+        signalInbox: (any E2EESignalInboxProviding)? = nil,
+        peerSecurity: (any E2EEPeerSecurityAlertProviding)? = nil,
+        safetyNumbers: (any E2EESafetyNumberProviding)? = nil
     ) {
         self.device = device
         self.sealer = sealer
@@ -79,6 +85,8 @@ nonisolated struct EndToEndReadyDevice: Sendable {
         self.ownDeviceDetails = ownDeviceDetails
         self.signalSealer = signalSealer
         self.signalInbox = signalInbox
+        self.peerSecurity = peerSecurity
+        self.safetyNumbers = safetyNumbers
     }
 }
 
@@ -160,6 +168,17 @@ actor EndToEndMessagingRuntime: EndToEndMessagingProviding, EndToEndDeviceManagi
 
     nonisolated var opened: AnyPublisher<E2EEOpenOutcome, Never> { relay.publisher }
     nonisolated var sessions: AnyPublisher<String?, Never> { relay.sessions }
+    /// Bat chaque fois qu'une clé de contact a pu être rangée ou lue (#13196) :
+    /// une enveloppe ouverte, un envoi scellé, un changement marqué lu.
+    nonisolated var securityRevisions: AnyPublisher<Void, Never> { relay.securityRevisions }
+
+    func noteSecurityRevision() { relay.noteSecurityRevision() }
+
+    /// Bat quand l'utilisateur a LU un changement chez un contact : les gestes
+    /// retenus de ce contact se rejugent (`EndToEndSignalApplier`, #13196).
+    nonisolated var securityAcknowledgements: AnyPublisher<Void, Never> { relay.securityAcknowledgements }
+
+    func noteSecurityAcknowledgement() { relay.noteSecurityAcknowledgement() }
 
     /// L'installation de ce compte, enrôlée une fois ; une préparation en cours
     /// pour CE compte est partagée. Celle d'un autre compte est annulée et
@@ -240,6 +259,7 @@ actor EndToEndMessagingRuntime: EndToEndMessagingProviding, EndToEndDeviceManagi
         via deliver: @concurrent @Sendable (E2EESealedMessage) async throws -> T
     ) async throws -> T {
         let device = try await ready(for: userId)
+        defer { noteSecurityRevision() }
         do {
             return try await device.sealer.sealAndDeliver(content, to: peerUserId, deliver: deliver)
         } catch let error as MeeshyError where error.e2eeCode == E2EEErrorCode.deviceNotBound {
@@ -346,12 +366,13 @@ actor EndToEndMessagingRuntime: EndToEndMessagingProviding, EndToEndDeviceManagi
             Logger.e2ee.info("e2ee signal received id=\(received.signalId, privacy: .public)")
         }
         relay.send(outcome)
+        relay.noteSecurityRevision()
     }
 }
 
 /// Le relais des enveloppes ouvertes, lisible hors de l'acteur. Il n'est
 /// alimenté QUE par l'acteur, donc jamais par deux fils à la fois.
-/// unchecked: `PassthroughSubject` sérialise déjà ses envois, et aucun des deux sujets n'est réassigné après l'init.
+/// unchecked: `PassthroughSubject` sérialise déjà ses envois, et aucun des sujets n'est réassigné après l'init.
 nonisolated final class OutcomeRelay: @unchecked Sendable {
     private let subject = PassthroughSubject<E2EEOpenOutcome, Never>()
     private let sessionSubject = PassthroughSubject<String?, Never>()
@@ -359,4 +380,12 @@ nonisolated final class OutcomeRelay: @unchecked Sendable {
     var sessions: AnyPublisher<String?, Never> { sessionSubject.eraseToAnyPublisher() }
     func send(_ outcome: E2EEOpenOutcome) { subject.send(outcome) }
     func announce(_ account: String?) { sessionSubject.send(account) }
+
+    private let securitySubject = PassthroughSubject<Void, Never>()
+    var securityRevisions: AnyPublisher<Void, Never> { securitySubject.eraseToAnyPublisher() }
+    func noteSecurityRevision() { securitySubject.send(()) }
+
+    private let acknowledgementSubject = PassthroughSubject<Void, Never>()
+    var securityAcknowledgements: AnyPublisher<Void, Never> { acknowledgementSubject.eraseToAnyPublisher() }
+    func noteSecurityAcknowledgement() { acknowledgementSubject.send(()) }
 }

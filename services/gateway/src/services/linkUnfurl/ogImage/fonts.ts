@@ -43,6 +43,13 @@ export type OgUiWeight = 'SemiBold' | 'Bold' | 'ExtraBold';
 /** L'habillage (auteur, type, marque, durée) : Manrope, la police d'interface du web. */
 export const ogUiFont = (weight: OgUiWeight): OgFont => ({ file: 'manrope.ttf', family: `Manrope ExtraLight, ${weight}`, scale: 1 });
 
+/**
+ * L'émoji de la pastille d'humeur (#22628) : la police d'émojis en couleur du SYSTÈME,
+ * que l'étage d'exécution de l'image installe (`fonts-noto-color-emoji`, Dockerfile) —
+ * elle ne voyage pas avec la passerelle (10 Mo), fontconfig la trouve par son nom.
+ */
+export const OG_EMOJI_FONT_FAMILY = 'Noto Color Emoji';
+
 /** Les guillemets du motif `guillemets` sont toujours en Prata, comme sur la planche. */
 export const OG_QUOTE_FONT: OgFont = OG_TYPEFACE_FONTS.didone;
 

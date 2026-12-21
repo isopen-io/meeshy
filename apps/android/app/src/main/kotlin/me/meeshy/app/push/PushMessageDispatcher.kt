@@ -2,6 +2,7 @@ package me.meeshy.app.push
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.app.battery.BatteryAskActionProvider
 import me.meeshy.app.battery.BatteryPushHandler
 import me.meeshy.app.bring.BringPushHandler
 import me.meeshy.app.callavailability.CallAvailabilityPushHandler
@@ -16,6 +17,7 @@ import me.meeshy.sdk.model.call.IncomingCallPushRoute
 import me.meeshy.sdk.auth.SavedAccountsStore
 import me.meeshy.sdk.model.auth.SavedAccounts
 import me.meeshy.sdk.model.push.OtherAccountBanner
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.push.PushRecipient
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.session.SessionRepository
@@ -34,8 +36,9 @@ import javax.inject.Singleton
  *  4. a **Bring** ring or stop (`bring` / `bring_stopped`, #13936) ([BringPushHandler]) — before the message path,
  *     which would render it as an ordinary banner ;
  *  5. a **talkie wake** (`talkie_incoming`, #17144) ([TalkieWakeHandler]) — a foreground service, never a banner ;
- *  6. a **battery** push (`battery_pull`, `device_battery` app open — #14147) ([BatteryPushHandler]) — a silent reading,
- *     or the SyncPill instead of the banner ;
+ *  6. a **battery** push (`battery_pull`, `device_battery` app open — #14147 ; `device_battery_ask` app open, « Tu as la
+ *     charge ? ») ([BatteryPushHandler]) — a silent reading, the SyncPill, or the in-app ask sheet instead of the banner ;
+ *     app closed, `device_battery_ask` reaches the pipeline, which adds « Oui » / « Non » ([BatteryAskActionProvider]) ;
  *  7. a **phone reachability** push (`device_probe`, `device_unreachable` app open — #18737)
  *     ([PhoneReachabilityPushHandler]) — a silent `POST /me/device/alive`, or the SyncPill instead of the banner ;
  *  8. an **inactivity alert** (`inactivity_alert` app open — #18738) ([InactivityPushHandler]) — the SyncPill instead of
@@ -74,6 +77,7 @@ class PushMessageDispatcher @Inject constructor(
     private val freshness: CallFreshnessChecker,
     observers: Set<@JvmSuppressWildcards PushObserver>,
     private val savedAccounts: SavedAccountsStore,
+    private val ringIceServers: RingIceServers = RingIceServers(),
 ) {
     private val observers: List<PushObserver> =
         observers.sortedWith(compareBy<PushObserver> { it.order }.thenBy { it.javaClass.name })
@@ -138,6 +142,8 @@ class PushMessageDispatcher @Inject constructor(
     private fun render(push: IncomingPush, nowMillis: Long) {
         when (val route = ringStore.route(push.data, nowMillis, selfUserId = session.currentUserId)) {
             is IncomingCallPushRoute.Ring -> if (isStillLive(route.push.callId)) {
+                // #13815 : les relais du push attendent l'écran d'appel, qui les remet à l'aperçu avant le décroché.
+                ringIceServers.remember(route.push.callId, route.push.iceServers)
                 callPresenter.show(route.push)
             } else {
                 ringStore.remember(route.push.callId, nowMillis)

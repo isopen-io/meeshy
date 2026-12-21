@@ -11,6 +11,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { CallScreen } from './call-screen';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /**
  * LE VERRE DE LA PILULE SE DÉFORME, IL NE SE REMPLACE PAS (G2.11, G3.4, #17490, #17536 ;
@@ -217,7 +218,7 @@ describe('fermer une option : le verre se resserre et le contenu repart en fondu
         const ghost = view.find('[data-call-pill-ghost]');
         const leaving = played.find((entry) => entry.on === ghost);
         expect(leaving?.frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-        expect(leaving?.options.duration).toBe(150);
+        expect(leaving?.options.duration).toBe(STOW_REDUCED_MS);
         const pill = played.find((entry) => entry.on === view.find('[data-call-control-pill]'));
         expect(pill?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
         view.done();
@@ -228,7 +229,7 @@ describe('fermer une option : le verre se resserre et le contenu repart en fondu
 });
 
 describe('ranger les commandes, sous « Réduire les animations » : un fondu court, sans déplacement (G1.11, G2.8)', () => {
-  test('le toucher qui range joue un fondu de 150 ms sur l’en-tête, la pilule et les bandeaux ; le suivant les rend de même', async () => {
+  test('le toucher qui range joue un fondu court sur l’en-tête, la pilule et les bandeaux ; le suivant les rend de même', async () => {
     await withProbe(
       async (played) => {
         const view = mount();
@@ -236,7 +237,7 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
         played.length = 0;
         act(() => view.find('[data-call-stage-surface]')?.click());
         await view.settle();
-        const stowed = played.filter((entry) => entry.options.duration === 150);
+        const stowed = played.filter((entry) => entry.options.duration === STOW_REDUCED_MS);
         expect(stowed.some((entry) => entry.on.hasAttribute('data-call-plane') && entry.on.getAttribute('data-call-stow') === 'top')).toBe(true);
         expect(stowed.some((entry) => entry.on.getAttribute('data-call-stow') === 'bottom')).toBe(true);
         expect(stowed.every((entry) => entry.frames.every((frame) => !('transform' in frame) && !('translate' in frame)))).toBe(true);
@@ -247,7 +248,7 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
         played.length = 0;
         act(() => view.find('[data-call-stage-surface]')?.click());
         await view.settle();
-        expect(played.filter((entry) => entry.options.duration === 150).every((entry) => entry.frames.length === 2 && entry.frames[0]?.opacity === 0)).toBe(true);
+        expect(played.filter((entry) => entry.options.duration === STOW_REDUCED_MS).every((entry) => entry.frames.length === 2 && entry.frames[0]?.opacity === 0)).toBe(true);
         view.done();
       },
       { reducedMotion: true },
@@ -261,7 +262,7 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
       played.length = 0;
       act(() => view.find('[data-call-stage-surface]')?.click());
       await view.settle();
-      expect(played.filter((entry) => entry.options.duration === 150)).toHaveLength(0);
+      expect(played.filter((entry) => entry.options.duration === STOW_REDUCED_MS)).toHaveLength(0);
       view.done();
     });
   });

@@ -854,4 +854,19 @@ class ConversationMediaGalleryTest {
         assertThat(asked).isEmpty()
         assertThat(gallery.imageUrls).containsExactly("https://gate.meeshy.me/a.jpg")
     }
+
+    @Test
+    fun every_page_names_its_carrier_message_and_its_piece() {
+        val gallery = ConversationMediaGallery.of(
+            listOf(
+                bubble("m1", images = listOf(img("a", "https://gate.meeshy.me/a.jpg"), img("b", "https://gate.meeshy.me/b.jpg"))),
+                bubble("m2", images = listOf(img("c", "https://gate.meeshy.me/c.jpg"))),
+            ),
+            messageId = "m2",
+            imageIndex = 0,
+        )
+
+        assertThat(gallery.pages.map { it.messageId to it.attachmentId })
+            .containsExactly("m1" to "a", "m1" to "b", "m2" to "c").inOrder()
+    }
 }

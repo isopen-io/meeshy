@@ -151,7 +151,6 @@ struct ReelsPlayerView: View {
             if chromeHidden { chromeHidden = false }
             elect(trigger: "settled") { $0.settled(newId) }
             if let newId { ReelSwitchSignpost.settled(newId) }
-            if newId != nil { HapticFeedback.light() }
             // Consommation des notifications du réel affiché (voir .task) —
             // fermeture conditionnelle à l'identité puis ouverture du suivant.
             if let old { NotificationToastManager.shared.onPostClosed(old) }
@@ -346,7 +345,6 @@ struct ReelsPlayerView: View {
     /// `onOpenProfile` callback wired in RootView.
     private func openProfile(for reel: FeedPost) {
         guard !reel.authorId.isEmpty else { return }
-        HapticFeedback.light()
         onOpenProfile?(reel.authorId, reel.authorUsername ?? reel.author)
     }
 
@@ -354,7 +352,6 @@ struct ReelsPlayerView: View {
     /// feed avatar's story-ring behavior), otherwise opens the profile.
     private func openAvatarDestination(for reel: FeedPost) {
         guard !reel.authorId.isEmpty else { return }
-        HapticFeedback.light()
         if authorHasStory?(reel.authorId) == true {
             onOpenStory?(reel.authorId)
         } else {

@@ -20,7 +20,7 @@ final class FeedPostCardMentionColorGuardTests: XCTestCase {
     }
 
     func test_postDetailView_messageTextRenderer_passesMentionColor() throws {
-        let source = try sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView.swift")
+        let source = try sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView+TextZone.swift")
         XCTAssertTrue(source.contains("mentionColor:"),
             "PostDetailView doit passer mentionColor à MessageTextRenderer.render, sinon les mentions ne sont pas colorées")
     }

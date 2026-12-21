@@ -22,6 +22,7 @@ import {
   KernelVaultService,
   isKernelCategory,
   isKernelTarget,
+  kernelOrigin,
   type KernelSideEffects,
 } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp, processKernelEffects } from '../../services/kernel/kernel-effects';
@@ -123,6 +124,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       registrationRecord: str(body.registrationRecord),
       wrappedMasterKey: str(body.wrappedMasterKey),
       categories,
+      origin: kernelOrigin(body.origin),
     }));
   }));
 
@@ -177,6 +179,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
       registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
       wrappedKey: str(body.wrappedKey),
+      origin: kernelOrigin(body.origin),
     });
     return sendSuccess(reply, await service.status(userId));
   }));

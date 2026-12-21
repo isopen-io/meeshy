@@ -1,4 +1,4 @@
-import { parseMessageSticker } from '../stickers/messageSticker';
+import { carriesStickerReference, parseMessageSticker } from '../stickers/messageSticker';
 
 /**
  * CE QUI REND UN CORPS NON VIDE SANS TEXTE — une seule loi pour deux portes.
@@ -25,7 +25,9 @@ import { parseMessageSticker } from '../stickers/messageSticker';
  *   est la loi qui l'écrira dans `metadata.sticker`. Un sticker qu'elle rejette
  *   ne rendrait rien, il ne rend donc pas le corps non vide. Le chemin iOS
  *   nominal joint le PNG rendu (pièce jointe) ; ce porteur sert le sticker à
- *   gabarit sans image, et le transport REST.
+ *   gabarit sans image, et le transport REST. Une RÉFÉRENCE bien formée, de
+ *   tout genre (#23142), rend aussi le corps non vide : `handleMessage` la
+ *   prouve ensuite (`stickerRefAdmission.ts`), ou refuse l'envoi.
  *
  * Toute évolution de cette liste touche aussi le `refine` de `messages-send.ts`.
  */
@@ -45,6 +47,7 @@ export function carriesNonTextBody(carriers: NonTextBodyCarriers): boolean {
     carriers.forwardedFromId ||
     carriers.copyAttachmentsFromMessageId ||
     carriers.location ||
-    parseMessageSticker(carriers.sticker) !== null
+    parseMessageSticker(carriers.sticker) !== null ||
+    carriesStickerReference(carriers.sticker)
   );
 }

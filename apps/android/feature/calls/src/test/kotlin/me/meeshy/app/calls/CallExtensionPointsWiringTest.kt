@@ -90,6 +90,7 @@ class CallExtensionPointsWiringTest {
     private class RecordingController : CallFeatureController {
         val transitions = mutableListOf<Triple<CallState, CallState, String>>()
         val remoteEvents = mutableListOf<CallEvent>()
+        val degradedLinks = mutableListOf<String>()
         var cleared = 0
 
         override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {
@@ -98,6 +99,10 @@ class CallExtensionPointsWiringTest {
 
         override fun onRemoteEvent(event: CallEvent, session: CallSessionInfo) {
             remoteEvents += event
+        }
+
+        override fun onLinkDegraded(session: CallSessionInfo) {
+            degradedLinks += session.callId
         }
 
         override fun onCleared() {
@@ -139,8 +144,9 @@ class CallExtensionPointsWiringTest {
         controller: CallFeatureController? = null,
         videoHealth: CallVideoHealth = NoopCallVideoHealth(),
         peerVisuals: CallPeerVisualSource = CallPeerVisualSource { emptyFlow() },
+        samples: CallQualitySampler = silentSamples,
     ) = CallViewModel(
-        signalManager, coordinator, sessionRepository, silentSeconds, silentTones, silentTelecom, silentSamples,
+        signalManager, coordinator, sessionRepository, silentSeconds, silentTones, silentTelecom, samples,
         appStatePresence,
         CallPeerIndicatorsController(signalManager, silentTimer, silentRecording),
         CallWaitingController(signalManager, silentTimer, mockk(relaxed = true)),
@@ -174,6 +180,24 @@ class CallExtensionPointsWiringTest {
             Triple(CallState.Idle, CallState.Ringing(isOutgoing = false), "call-9"),
             Triple(CallState.Ringing(isOutgoing = false), CallState.Connecting, "call-9"),
         ).inOrder()
+    }
+
+    @Test
+    fun `a sustained degraded link of a connected call reaches the controllers, a single bad reading does not`() {
+        val readings = MutableSharedFlow<CallQualitySample>(extraBufferCapacity = 8)
+        val controller = RecordingController()
+        val vm = vm(controller, samples = object : CallQualitySampler {
+            override val samples: Flow<CallQualitySample> = readings
+        })
+        vm.start(incomingAudio)
+        vm.accept()
+        vm.onSignal(CallEvent.MediaConnected)
+
+        readings.tryEmit(CallQualitySample(rttMs = 600.0, packetLoss = 0.0))
+        assertThat(controller.degradedLinks).isEmpty()
+
+        readings.tryEmit(CallQualitySample(rttMs = 600.0, packetLoss = 0.0))
+        assertThat(controller.degradedLinks).contains("call-9")
     }
 
     @Test
@@ -239,7 +263,8 @@ class CallExtensionPointsWiringTest {
         vm.start(outgoingVideo)
         events.tryEmit(CallEvent.ParticipantJoined("u1"))
 
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        assertThat(vm.state.value.isPeerRinging).isTrue()
     }
 
     @Test

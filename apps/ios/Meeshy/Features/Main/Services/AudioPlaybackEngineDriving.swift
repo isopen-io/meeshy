@@ -20,6 +20,9 @@ public protocol AudioPlaybackEngineDriving: AnyObject {
 
     var attachmentId: String? { get set }
     var onPlaybackFinished: (() -> Void)? { get set }
+    /// Le vocal parle par-dessus des médias que son hôte a mis en pause : en
+    /// démarrant, il ne les détruit pas (#24148).
+    var playsOverHeldMedia: Bool { get set }
 
     func play(urlString: String)
     func playLocal(url: URL)
@@ -59,13 +62,17 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
     /// Éphémère, vue unique, flouté ou chiffré : rien de son contenu ne part
     /// vers l'écran verrouillé (#9783).
     public let isProtected: Bool
+    /// Écouté PAR-DESSUS un post, un réel ou une story (le vocal d'un
+    /// commentaire ou d'un post) : ces médias se mettent en pause le temps du
+    /// vocal, puis reprennent (#24148). Un vocal de conversation les arrête.
+    public let playsOverMedia: Bool
     public var id: String { attachmentId }
 
     public init(attachmentId: String, messageId: String, conversationId: String,
                 fileUrl: String, durationMs: Int, senderName: String,
                 senderAvatarURL: String?, receivedAt: Date,
                 trackLanguage: String? = nil, isTranslatedTrack: Bool = false,
-                isProtected: Bool = false) {
+                isProtected: Bool = false, playsOverMedia: Bool = false) {
         self.attachmentId = attachmentId
         self.messageId = messageId
         self.conversationId = conversationId
@@ -77,6 +84,7 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
         self.trackLanguage = trackLanguage
         self.isTranslatedTrack = isTranslatedTrack
         self.isProtected = isProtected
+        self.playsOverMedia = playsOverMedia
     }
 
     /// La même entrée sur une autre piste (variante de langue) : seuls l'URL
@@ -86,7 +94,8 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
             attachmentId: attachmentId, messageId: messageId, conversationId: conversationId,
             fileUrl: url, durationMs: durationMs, senderName: senderName,
             senderAvatarURL: senderAvatarURL, receivedAt: receivedAt,
-            trackLanguage: language, isTranslatedTrack: isTranslated, isProtected: isProtected
+            trackLanguage: language, isTranslatedTrack: isTranslated, isProtected: isProtected,
+            playsOverMedia: playsOverMedia
         )
     }
 }

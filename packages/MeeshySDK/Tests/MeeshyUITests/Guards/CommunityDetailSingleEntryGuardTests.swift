@@ -1,8 +1,8 @@
 import XCTest
 
 /// Passe d'interface « feed » (#21859, constats feed-27 à feed-31) : sur la fiche
-/// d'une communauté, chaque action n'a qu'UNE place, et l'en-tête flottant ne
-/// porte plus que le Retour, en verre du kit.
+/// d'une communauté, les membres n'ont qu'UNE entrée, le cœur inerte est parti,
+/// et l'en-tête flottant se dessine en verre du kit.
 final class CommunityDetailSingleEntryGuardTests: XCTestCase {
 
     private static var source: String {
@@ -30,10 +30,12 @@ final class CommunityDetailSingleEntryGuardTests: XCTestCase {
         return root["strings"] as? [String: Any] ?? [:]
     }
 
-    func test_header_hasNoOverflowMenu_settingsAndLeaveKeepTheirOnlyPlace() {
+    /// Le ⋯ de l'en-tête est celui de #21974 (Réglages, Quitter, Signaler selon
+    /// le lecteur) : il se dessine en verre du kit, et Réglages et Quitter
+    /// gardent leur place dans la fiche.
+    func test_headerMenu_isKitGlass_settingsAndLeaveKeepTheirPlaceInTheSheet() {
         let source = Self.source
-        XCTAssertFalse(source.contains("Menu {"), "le ⋯ doublait la tuile Réglages et le bouton Quitter")
-        XCTAssertFalse(source.contains("community.detail.menu."))
+        XCTAssertTrue(source.contains("MeeshyGlassButtonFace(systemImage: \"ellipsis\""), "le ⋯ est en verre du kit")
         XCTAssertTrue(source.contains("community.detail.action.settings"))
         XCTAssertTrue(source.contains("community.detail.leave.label"))
     }

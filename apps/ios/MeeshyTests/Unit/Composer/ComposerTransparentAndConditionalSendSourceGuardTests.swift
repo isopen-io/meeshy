@@ -1,7 +1,7 @@
 import XCTest
 
-/// Garde de forme pour #3920 : la barre de composition est transparente et le
-/// bouton d'envoi n'apparaît que lorsqu'il y a du contenu à envoyer.
+/// Garde de forme pour #3920 : la barre de composition est transparente ; le
+/// bouton d'envoi a quitté la barre (retour porteur 10 du 2026-12-07).
 ///
 /// Directive porteur (2026-08-26) : « La barre de composition doit être
 /// principalement transparent sans fond et le bouton envoyer ne doit
@@ -18,24 +18,15 @@ final class ComposerTransparentAndConditionalSendSourceGuardTests: XCTestCase {
     /// Le dock du composeur a quitté `ConversationView.swift` (cohésion) : l'hôte du composer vit ici.
     private static let composerDockPath = "Meeshy/Features/Main/Views/ConversationView+ComposerDock.swift"
 
-    // MARK: - Bouton d'envoi : invisible à vide, pas seulement estompé
+    // MARK: - Plus de bouton d'envoi : la touche Retour envoie (retour porteur 10, 2026-12-07)
 
-    func test_actionButtonBlock_isExtractedWhole() throws {
-        let block = try Self.actionButtonBlock()
-        XCTAssertTrue(block.contains("sendButton"), "le bloc extrait ne contient pas `sendButton`")
-        XCTAssertTrue(block.contains("allowsHitTesting(isReady)"), "l'extraction est tronquée avant sa dernière ligne")
-    }
-
-    func test_actionButton_isInvisible_notMerelyFaded_whenNotReady() throws {
-        let block = try Self.actionButtonBlock()
-        XCTAssertTrue(
-            block.contains("opacity(isReady ? 1.0 : 0)"),
-            "sans contenu à envoyer, le bouton doit être INVISIBLE (opacité 0) — pas seulement estompé (0.4) : #3920"
-        )
-        XCTAssertFalse(
-            block.contains("opacity(isReady ? 1.0 : 0.4)"),
-            "l'ancienne opacité estompée (0.4) doit avoir disparu du bloc"
-        )
+    func test_bar_hasNoSendButton_theReturnKeySendsAlways() throws {
+        let source = try Self.strippedSource(at: Self.composerPath)
+        XCTAssertFalse(source.contains("var actionButton"), "plus d'emplacement d'envoi à droite du champ")
+        XCTAssertFalse(source.contains("var sendButton"), "plus de bouton d'envoi dans la barre")
+        XCTAssertFalse(source.contains("paperplane.fill"), "plus aucun avion en papier dans la barre")
+        XCTAssertTrue(source.contains(".submitLabel(.send)"), "la touche Retour s'annonce « Envoyer », quelle que soit la longueur")
+        XCTAssertFalse(source.contains("exceedsTextStickerLimit"), "aucune borne ne transforme plus Retour en saut de ligne")
     }
 
     // MARK: - Hôte du composer : plus de fond opaque forcé
@@ -86,26 +77,4 @@ final class ComposerTransparentAndConditionalSendSourceGuardTests: XCTestCase {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(relativePath))
     }
 
-    private static func actionButtonBlock() throws -> String {
-        let source = try strippedSource(at: composerPath)
-        let anchor = "var actionButton: some View {"
-        guard let anchorRange = source.range(of: anchor) else {
-            throw GuardIsBlind(description: "Ancre « \(anchor) » introuvable : la garde ne garde plus rien")
-        }
-        var depth = 0
-        var index = anchorRange.lowerBound
-        while index < source.endIndex {
-            let character = source[index]
-            if character == "{" {
-                depth += 1
-            } else if character == "}" {
-                depth -= 1
-                if depth == 0 {
-                    return String(source[anchorRange.lowerBound...index])
-                }
-            }
-            index = source.index(after: index)
-        }
-        throw GuardIsBlind(description: "Accolade fermante du bloc `actionButton` introuvable")
-    }
 }

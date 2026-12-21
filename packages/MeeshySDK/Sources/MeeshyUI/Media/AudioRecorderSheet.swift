@@ -178,11 +178,8 @@ public struct AudioRecorderSheet<Recorder: AudioRecordingProviding>: View {
                 recorder.cancelRecording()
             }
         }
-        .adaptiveOnChange(of: recorder.isRecording) { _, isRecording in
-            if !isRecording {
-                stopRecording()
-            }
-        }
+        .adaptiveOnChange(of: recorder.isRecording) { _, isRecording in if !isRecording { stopRecording() } }
+        .recordingHaptics(isRecording: recorder.isRecording)
     }
 
     // MARK: - Recording time label
@@ -203,7 +200,6 @@ public struct AudioRecorderSheet<Recorder: AudioRecordingProviding>: View {
                 ForEach(LanguageData.allLanguagesCommonFirst, id: \.code) { language in
                     let isActive = selectedLanguage == language.code
                     Button {
-                        HapticFeedback.light()
                         selectedLanguage = language.code
                     } label: {
                         HStack(spacing: MeeshySpacing.xs) {
@@ -249,7 +245,6 @@ public struct AudioRecorderSheet<Recorder: AudioRecordingProviding>: View {
         Button {
             recorder.cancelRecording()
             stopPhaseTimer()
-            HapticFeedback.light()
         } label: {
             ZStack {
                 Circle()
@@ -319,7 +314,6 @@ public struct AudioRecorderSheet<Recorder: AudioRecordingProviding>: View {
             errorMessage = nil
             recorder.configure(with: .story)
             recorder.startRecording()
-            HapticFeedback.medium()
 
         }
     }
@@ -336,7 +330,6 @@ public struct AudioRecorderSheet<Recorder: AudioRecordingProviding>: View {
         }
 
         stopPhaseTimer()
-        HapticFeedback.success()
 
         if let url, recorder.duration > 0.5 {
             onRecordComplete(url, selectedLanguage)

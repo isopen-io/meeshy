@@ -28,7 +28,8 @@ internal object ChatListQuiescence {
  */
 internal data class CoveredListInputs(
     val covered: Boolean,
-    val mode: ChatReadingMode = ChatReadingMode.Default,
+    /** Le mode servi (iOS `CoveredInputs.mode`) : en changer réveille toujours la liste. */
+    val mode: ConversationReadingMode? = null,
     val currentUserId: String? = null,
     val accentHex: String? = null,
     val topInsetPx: Int = 0,

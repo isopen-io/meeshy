@@ -128,7 +128,8 @@ public struct CommunityMembersScreen<ViewModel: CommunityMembersModeling, Invite
                         ForEach(section.members) { member in
                             MemberRow(
                                 member: member,
-                                isCurrentUserAdmin: viewModel.isCurrentUserAdmin,
+                                actions: viewModel.memberActions(for: member),
+                                notice: viewModel.memberNotice?.memberId == member.id ? viewModel.memberNotice?.kind : nil,
                                 onRoleChange: { newRole in
                                     Task { await viewModel.updateRole(memberId: member.id, role: newRole) }
                                 },
@@ -179,7 +180,8 @@ public struct CommunityMembersScreen<ViewModel: CommunityMembersModeling, Invite
 
 struct MemberRow: View {
     let member: APICommunityMember
-    let isCurrentUserAdmin: Bool
+    let actions: CommunityMemberActions
+    var notice: CommunityMemberNotice.Kind? = nil
     var onRoleChange: ((MemberRole) -> Void)? = nil
     var onRemove: (() -> Void)? = nil
 
@@ -214,27 +216,36 @@ struct MemberRow: View {
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                 }
                 .foregroundStyle(roleColor)
+
+                if let notice {
+                    Text(Self.text(of: notice))
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
+                        .foregroundStyle(notice == .offline ? theme.textSecondary : MeeshyColors.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
             }
 
             Spacer()
 
-            if isCurrentUserAdmin {
+            if !actions.isEmpty {
                 Menu {
-                    ForEach(MemberRole.allCases, id: \.self) { role in
+                    ForEach(actions.assignableRoles, id: \.self) { role in
                         Button {
                             onRoleChange?(role)
                         } label: {
                             Label(role.displayName, systemImage: role.icon)
                         }
-                        .disabled(role == member.communityRole)
                     }
 
-                    Divider()
+                    if actions.canRemove {
+                        if !actions.assignableRoles.isEmpty { Divider() }
 
-                    Button(role: .destructive) {
-                        onRemove?()
-                    } label: {
-                        Label(String(localized: "community.members.remove", defaultValue: "Remove", bundle: .module), systemImage: "person.badge.minus")
+                        Button(role: .destructive) {
+                            onRemove?()
+                        } label: {
+                            Label(String(localized: "community.members.remove", defaultValue: "Remove", bundle: .module), systemImage: "person.badge.minus")
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -249,6 +260,17 @@ struct MemberRow: View {
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)
+    }
+
+    static func text(of notice: CommunityMemberNotice.Kind) -> String {
+        switch notice {
+        case .refused:
+            return String(localized: "community.members.gesture.refused", defaultValue: "Seul un administrateur peut gérer les membres.", bundle: .module)
+        case .offline:
+            return String(localized: "community.members.gesture.offline", defaultValue: "Hors ligne.", bundle: .module)
+        case .failed:
+            return String(localized: "community.members.gesture.failed", defaultValue: "Échec. Réessayez.", bundle: .module)
+        }
     }
 
     private var roleColor: Color {

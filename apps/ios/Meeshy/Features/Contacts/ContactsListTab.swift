@@ -5,9 +5,9 @@ import MeeshyUI
 
 // MARK: - L'écran « Mes amis »
 
-/// « Mes amis » (V2 de la planche `docs/product/vues-complexes-vue-finale.md`), ouvert par la tuile
-/// Amis de la vue Amis et par `Route.contacts(.contacts)` (#21587). Les filleuls passent par le menu
-/// « Plus d'options ».
+/// « Mes amis » (V2 de la planche `docs/product/vues-complexes-vue-finale.md`), servi par
+/// `Route.contacts(.contacts)` pour les liens existants (#21587) — la vue Amis porte désormais ses amis
+/// dans sa section « Amis ». Les filleuls passent par le menu « Plus d'options ».
 struct MyFriendsScreen: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.routerCommands) private var router
@@ -51,7 +51,7 @@ struct MyFriendsScreen: View {
             }
             .accessibilityIdentifier("contacts.more.affiliates")
         } label: {
-            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
         }
         .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
         .accessibilityIdentifier("contacts.more")
@@ -76,6 +76,8 @@ private struct MyAffiliatesSheet: View {
                     }
                 }
         }
+        // La feuille recouvre les disques flottants : ses listes ne réservent rien (#22115).
+        .coversFloatingDiscs()
     }
 }
 
@@ -87,7 +89,8 @@ private struct MyAffiliatesSheet: View {
 /// - Une section vide ne se dessine pas, et n'a pas de puce.
 /// - À partir de deux caractères, la recherche porte sur toute la vue : le rail sort, chaque section ne
 ///   garde que ce qui répond. Effacer la recherche rend la puce qui était active.
-/// - Le carnet se synchronise depuis la tuile Carnet de la vue Amis ; ici, il se lit.
+/// - Le carnet se synchronise depuis le bouton Carnet de la vue Amis ; ici, il se lit.
+/// - Chaque ami porte ses deux gestes (`FriendReachButtons`) : écrire, et la caméra.
 struct ContactsListTab: View {
     @ObservedObject var viewModel: ContactsListViewModel
     /// Le carnet synchronisé : ses contacts sur Meeshy et ceux à inviter.
@@ -101,6 +104,8 @@ struct ContactsListTab: View {
     @State private var invitationTarget: PhonebookInvitation?
     /// La puce gardée : « Tout » à chaque ouverture, gardée au retour d'un profil ou d'une conversation.
     @State private var railSelection: MeeshySectionRailItem<MyFriendsSection> = .all
+    /// La conversation directe de chaque ami, lue une fois dans le cache : sa flamme, sans requête par ligne.
+    @StateObject private var flames = FriendFlameDirectory()
 
     var body: some View {
         let sections = MyFriendsSections.resolve(
@@ -127,6 +132,7 @@ struct ContactsListTab: View {
         }
         .task { await viewModel.loadFriends() }
         .task { await phonebookViewModel.load() }
+        .task { await flames.load() }
         .adaptiveOnChange(of: RailInputs(filled: sections.filled, isSearching: isSearching)) { _, inputs in
             railSelection = MeeshySectionRail<MyFriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
         }
@@ -145,8 +151,7 @@ struct ContactsListTab: View {
     }
 
     private func rename(_ friend: FriendRequestUser, to name: String) async {
-        guard await !viewModel.renameFriend(userId: friend.id, to: name) else { return }
-        FeedbackToastManager.shared.showError(String(localized: "contacts.list.rename.error", defaultValue: "Impossible de renommer ce contact", bundle: .main))
+        await FriendRename.apply(friend, to: name, in: viewModel)
     }
 
     private func beginRename(_ friend: FriendRequestUser) {
@@ -203,6 +208,7 @@ struct ContactsListTab: View {
         async let friends: Void = viewModel.loadFriends(forceNetwork: true)
         async let phonebook: Void = phonebookViewModel.load(forceNetwork: true)
         _ = await (friends, phonebook)
+        await flames.load()
     }
 
     private func header(_ section: MyFriendsSection, count: Int) -> some View {
@@ -215,16 +221,14 @@ struct ContactsListTab: View {
 
     private func friendRows(_ friends: [FriendRequestUser]) -> some View {
         ForEach(friends, id: \.id) { friend in
-            LivePresence { ContactRow(
-                user: friend,
-                moodEmoji: statusViewModel.statusForUser(userId: friend.id)?.moodEmoji,
-                presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
+            LiveFriendRow(
+                friend: friend,
+                flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
                 isDark: colorScheme == .dark,
                 onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
                 onRename: { beginRename(friend) },
-                onMoodTap: statusViewModel.moodTapHandler(for: friend.id)
+                onReach: { reach(friend, opening: $0) }
             )
-            .equatable() }
             .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
                 statusViewModel.trackImpression($0)
             }
@@ -259,6 +263,16 @@ struct ContactsListTab: View {
         }
     }
 
+    /// Écrire à un ami, ou lui envoyer une photo : la conversation directe s'ouvre (ou se crée), puis la
+    /// porte demandée de son composeur.
+    private func reach(_ friend: FriendRequestUser, opening door: ConversationComposerDoor?) {
+        Task {
+            guard let conversation = await phonebookViewModel.startConversation(withUserId: friend.id) else { return }
+            HapticFeedback.success()
+            router.navigateToConversation(conversation, opening: door)
+        }
+    }
+
     private func invite(_ contact: DirectoryContact) {
         // Les mêmes gardes et le même texte que le carnet : le SMS porte le lien de parrainage.
         guard let draft = PhonebookInvitation.prepare(for: contact) else { return }
@@ -281,102 +295,222 @@ struct ContactsListTab: View {
     }
 }
 
-// MARK: - Contact Row
+// MARK: - La ligne d'un ami
 
-/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) —
-/// une ligne ne se réévalue que si la personne, son humeur, sa présence ou le
-/// thème change, plus à chaque publication de `StatusViewModel`.
-private struct ContactRow: View, Equatable {
+/// La ligne d'un ami — dans « Mes amis » et dans la section Amis de la vue Amis (vue Amis v2, #22468). L'avatar entier
+/// du kit (anneau, humeur, présence, pastille de cercle) ; la batterie pendant un épisode, en haut à gauche ; ce qu'il
+/// écoute, en orbite autour de l'avatar ; la flamme d'amitié à côté du nom tant qu'elle court ; sous le `@pseudo`, la
+/// ligne de détail. Un élément ne paraît que si sa donnée est servie ; « En ligne » ne s'écrit plus, le point vert le
+/// dit et VoiceOver le lit. Toucher l'identité ouvre le profil ; à droite, les deux gestes de `FriendReachButtons`.
+/// Un appui long ouvre son aperçu et le menu de ce qu'on peut faire avec lui (`FriendPreviewMenu`, B1–B2) ; « Renommer »
+/// y est offert si l'hôte le sait faire.
+///
+/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) — une ligne ne se réévalue que si la
+/// personne, son humeur, sa présence, son cercle, sa flamme, ce qu'elle vit ou le thème change, plus à chaque
+/// publication de `StatusViewModel`.
+struct FriendRow: View, Equatable {
     let user: FriendRequestUser
     let moodEmoji: String?
+    /// La présence résolue (`PresenceManager.resolvedState`), la même que le point de l'avatar.
     let presence: PresenceState
+    /// Mon cercle avec lui, tel que servi ; `nil` : aucun lien, la ligne de détail ne le dit pas.
+    var circle: RelationLevel? = nil
+    /// Les jours de la flamme d'amitié, tant que la série de notre conversation directe court.
+    var flameDays: Int? = nil
+    /// Ce qu'il vit en direct : son écoute, sa batterie, la distance d'un Sang.
+    var live: FriendLiveSignals = FriendLiveSignals()
     let isDark: Bool
     let onOpen: () -> Void
-    let onRename: () -> Void
+    var onRename: (() -> Void)?
     let onMoodTap: ((CGPoint) -> Void)?
+    /// Écrire (`nil`), ou ouvrir la caméra ou le plateau des pièces jointes de la conversation.
+    let onReach: (ConversationComposerDoor?) -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
 
-    static func == (lhs: ContactRow, rhs: ContactRow) -> Bool {
-        lhs.user == rhs.user && lhs.moodEmoji == rhs.moodEmoji
-            && lhs.presence == rhs.presence && lhs.isDark == rhs.isDark
+    static func == (lhs: FriendRow, rhs: FriendRow) -> Bool {
+        lhs.user == rhs.user && lhs.moodEmoji == rhs.moodEmoji && lhs.presence == rhs.presence
+            && lhs.circle == rhs.circle && lhs.flameDays == rhs.flameDays && lhs.live == rhs.live
+            && lhs.isDark == rhs.isDark
+    }
+
+    /// L'écoute peinte en orbite : servie, et sur un avatar assez grand pour qu'elle se lise.
+    private var orbit: AvatarListening? {
+        guard let listening = live.listening,
+              AvatarListeningOverlay.paints(userId: user.id, avatarSize: FriendRowLayout.avatarSize) else { return nil }
+        return listening
+    }
+
+    private var detail: [FriendRowDetail.Part] {
+        FriendRowDetail.parts(circle: circle, distance: live.distance, presence: presence,
+                              lastActiveAt: user.lastActiveAt, at: Date())
     }
 
     var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            identity
+            FriendReachButtons(userId: user.id, name: user.shownName, onReach: onReach)
+        }
+        .padding(.horizontal, FriendRowLayout.leadingInset)
+        .padding(.vertical, FriendRowLayout.verticalPadding(isListening: orbit != nil, avatarSize: FriendRowLayout.avatarSize))
+        .meeshyMotion(.rise, value: orbit)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var identity: some View {
         let name = user.shownName
-        let color = DynamicColorGenerator.colorForName(name)
+        let parts = detail
+        let shown = FriendRowDetail.shown(parts)
         return Button(action: onOpen) {
-            HStack(spacing: MeeshySpacing.mdPlus) {
-                MeeshyAvatar(
-                    name: name,
-                    context: .userListItem,
-                    accentColor: color,
-                    avatarURL: user.avatar,
-                    moodEmoji: moodEmoji,
-                    presenceState: presence,
-                    ring: user.avatarRing,
-                    circleUserId: user.id,
-                    onMoodTap: onMoodTap
-                )
+            HStack(spacing: FriendRowLayout.identityGap(avatarSize: FriendRowLayout.avatarSize)) {
+                avatar(name: name)
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(1)
+                    nameLine(name)
 
                     Text("@\(user.username)")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
 
-                    if presence == .online {
-                        Text(String(localized: "contacts.list.online", defaultValue: "En ligne", bundle: .main))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(MeeshyColors.success)
-                    } else if let lastActive = user.lastActiveAt {
-                        Text(String(format: String(localized: "contacts.list.last-seen", defaultValue: "Vu %@", bundle: .main), lastActive.relativeTimeString.lowercased()))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(theme.textMuted)
+                    if !shown.isEmpty {
+                        FriendRowDetailLine(parts: shown, isDark: isDark).equatable()
                     }
                 }
 
-                Spacer()
-
-                Image(systemName: "chevron.forward")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(theme.textMuted.opacity(MeeshyOpacity.strong))
+                Spacer(minLength: MeeshySpacing.xs)
             }
-            .padding(.horizontal, MeeshySpacing.xl)
-            .padding(.vertical, MeeshySpacing.md)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button(action: onRename) {
-                Label(String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main), systemImage: "pencil")
-            }
-        }
+        .modifier(FriendPreviewMenu(friend: user, moodEmoji: moodEmoji, presence: presence, circle: circle,
+                                    flameDays: flameDays, live: live, onOpen: onOpen, onWrite: { onReach(nil) },
+                                    onRename: onRename))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(contactRowAccessibilityLabel(user, presence: presence))
+        .accessibilityLabel(FriendRowSpeech.label(
+            name: name,
+            username: user.username,
+            presence: presence,
+            detail: parts,
+            flameDays: flameDays,
+            battery: live.battery,
+            listening: orbit
+        ))
     }
 
-    private func contactRowAccessibilityLabel(_ user: FriendRequestUser, presence: PresenceState) -> String {
-        var parts = [user.shownName, "@\(user.username)"]
-        if presence == .online {
-            parts.append(String(localized: "contacts.list.online.lower", defaultValue: "en ligne", bundle: .main))
-        } else if let lastActive = user.lastActiveAt {
-            parts.append(String(format: String(localized: "contacts.list.last-seen", defaultValue: "Vu %@", bundle: .main), lastActive.relativeTimeString.lowercased()))
-        } else {
-            parts.append(String(localized: "contacts.list.offline.lower", defaultValue: "hors ligne", bundle: .main))
+    private func avatar(name: String) -> some View {
+        MeeshyAvatar(
+            name: name,
+            context: FriendRowLayout.avatarContext,
+            accentColor: DynamicColorGenerator.colorForName(name),
+            avatarURL: user.avatar,
+            moodEmoji: moodEmoji,
+            presenceState: presence,
+            ring: user.avatarRing,
+            circleUserId: user.id,
+            personId: user.id,
+            onMoodTap: onMoodTap
+        )
+        // Ce qu'il écoute (#19854), en orbite : décoratif, le libellé de la ligne dit « En ce moment : … ».
+        .overlay {
+            if let orbit {
+                AvatarListeningOrbit(
+                    listening: orbit, avatarSize: FriendRowLayout.avatarSize,
+                    outerRadius: MeeshyAvatar.paintedOuterRadius(ring: user.avatarRing, footprint: FriendRowLayout.avatarSize)
+                )
+                .accessibilityHidden(true)
+            }
         }
-        return parts.joined(separator: ", ")
+        // Sa batterie pendant un épisode (#14147) : la capsule en haut à gauche, rien hors épisode.
+        .overlay {
+            if let battery = live.battery {
+                BatteryGlyph(state: battery, layout: FriendRowLayout.badgeLayout)
+                    .equatable()
+                    .avatarBadge(in: .topLeading, of: FriendRowLayout.badgeLayout)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// Le nom, et à côté la flamme d'amitié quand une série court.
+    private func nameLine(_ name: String) -> some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Text(name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+
+            if let flameDays {
+                FriendFlamePill(days: flameDays).equatable()
+            }
+        }
+    }
+}
+
+// MARK: - Écrire à un ami, lui envoyer une photo
+
+/// Les deux gestes d'une ligne d'ami, sans texte visible. Chacun ouvre (ou crée) la conversation directe :
+/// - le message, pour écrire ;
+/// - la caméra : un toucher la lance pour prendre et envoyer une photo, un appui long ouvre le plateau des
+///   pièces jointes du composeur. VoiceOver offre l'appui long comme action « Joindre un fichier ».
+struct FriendReachButtons: View {
+    private static let attachPress: Double = 0.4
+
+    let userId: String
+    let name: String
+    let onReach: (ConversationComposerDoor?) -> Void
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Button { onReach(nil) } label: { glyph("bubble.left.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "friends.row.write.a11y", defaultValue: "Écrire à \(name)", bundle: .main))
+                .accessibilityIdentifier("friends.row.write.\(userId)")
+            camera
+        }
+    }
+
+    private var camera: some View {
+        glyph("camera.fill")
+            .onTapGesture { onReach(.camera) }
+            .onLongPressGesture(minimumDuration: Self.attachPress) {
+                HapticFeedback.light()
+                onReach(.attachments)
+            }
+            .accessibilityElement()
+            .accessibilityLabel(Text(String(localized: "friends.row.photo.a11y", defaultValue: "Envoyer une photo à \(name)", bundle: .main)))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onReach(.camera) }
+            .accessibilityAction(named: Text(String(localized: "friends.row.attach.a11y", defaultValue: "Joindre un fichier", bundle: .main))) {
+                onReach(.attachments)
+            }
+            .accessibilityIdentifier("friends.row.camera.\(userId)")
+    }
+
+    private func glyph(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(MeeshyColors.indigo500)
+            .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
+            .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
+            .meeshyTapTarget()
     }
 }
 
 // MARK: - Renommer un ami
 
+/// Renommer un ami (#21418) : le nom part, et un échec se dit. Partagé par « Mes amis » et la vue Amis, où « Renommer »
+/// vit au menu de l'aperçu de la ligne.
+enum FriendRename {
+    static func apply(_ friend: FriendRequestUser, to name: String, in viewModel: ContactsListViewModel) async {
+        guard await !viewModel.renameFriend(userId: friend.id, to: name) else { return }
+        FeedbackToastManager.shared.showError(String(localized: "contacts.list.rename.error", defaultValue: "Impossible de renommer ce contact", bundle: .main))
+    }
+}
+
 /// L'alerte « Renommer » d'un ami (#21418) : le champ part du nom affiché ; valider un texte le
 /// change, valider un champ vide rend à la personne son nom de profil.
-private struct FriendRenameAlert: ViewModifier {
+struct FriendRenameAlert: ViewModifier {
     @Binding var target: FriendRequestUser?
     @Binding var text: String
     let onSubmit: (FriendRequestUser, String) -> Void

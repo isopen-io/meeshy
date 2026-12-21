@@ -1,11 +1,12 @@
 package me.meeshy.app.conversations.links
 
+import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,13 +18,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.links.LinksHubEntry
 import me.meeshy.sdk.model.links.LinksHubFigures
 import me.meeshy.sdk.model.links.LinksHubSummary
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonHaptic
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyTicket
 import me.meeshy.ui.component.kit.MeeshyTicketSize
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -32,7 +36,7 @@ import me.meeshy.ui.motion.staggeredAppear
 
 /**
  * La face Liens (iOS `LinksHubView`, entrée du menu flottant) : le billet de mon lien de profil avec son QR et ses trois gestes,
- * « Mes adresses » quand le serveur en sert, puis les quatre familles de liens en billets avec leurs chiffres — chargés en
+ * « Mes adresses » (qu'on ajoute, modifie, masque, supprime et réordonne), puis les quatre familles de liens en billets avec leurs chiffres — chargés en
  * parallèle et animés. Tout se peint d'abord du cache ; un échec garde ce qui était là.
  */
 @Composable
@@ -47,6 +51,20 @@ fun LinksHubScreen(
     val actions = rememberLinkActions()
     var showsQr by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            if (event is LinksHubEvent.AddressRefused) Toast.makeText(context, event.reason.messageRes(), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val addressActions = remember(viewModel) {
+        AddressActions(
+            save = { id, draft -> if (id == null) viewModel.addAddress(draft) else viewModel.editAddress(id, draft) },
+            setShown = viewModel::setAddressShown,
+            delete = viewModel::deleteAddress,
+            move = viewModel::moveAddress,
+        )
+    }
 
     LinksPage(
         title = stringResource(R.string.links_hub_title),
@@ -60,10 +78,8 @@ fun LinksHubScreen(
                 LinksProfileTicket(link = link, actions = actions, onShowQr = { showsQr = true }, modifier = Modifier.staggeredAppear(0))
             }
         }
-        if (state.addresses.isNotEmpty()) {
-            item(key = "addresses", contentType = "addresses") {
-                LinksAddressesSection(addresses = state.addresses, modifier = Modifier.staggeredAppear(1))
-            }
+        item(key = "addresses", contentType = "addresses") {
+            LinksAddressesSection(addresses = state.addresses, actions = addressActions, modifier = Modifier.staggeredAppear(1))
         }
         itemsIndexed(LinksHubEntry.entries, key = { _, entry -> entry.name }, contentType = { _, _ -> "card" }) { index, entry ->
             HubCard(
@@ -96,11 +112,17 @@ private fun HubCard(
     val openCard = { haptics.light(); onOpen() }
     val createCard = { haptics.medium(); onCreate() }
 
-    val createButton: (@Composable () -> Unit)? = if (entry.canCreate) {
+    val createButton: (@Composable () -> Unit)? = if (entry.canCreate && createLabel != null) {
         {
-            IconButton(onClick = createCard) {
-                Icon(MeeshyIcons.AddCircleFilled, contentDescription = createLabel, tint = accent, modifier = Modifier.size(28.dp))
-            }
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Add,
+                label = createLabel,
+                onClick = createCard,
+                kind = MeeshyGlassButtonKind.Soft,
+                size = MeeshyGlassButtonSize.S36,
+                tint = accent,
+                haptic = MeeshyGlassButtonHaptic.None,
+            )
         }
     } else {
         null

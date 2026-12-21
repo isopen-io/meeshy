@@ -99,6 +99,7 @@ class BringSendControl(
                 availability = before.counted(before.perDay, 0),
                 notice = BringNotice.QUOTA,
             )
+            BringSendOutcome.Cancelled -> copy(isSending = false)
             BringSendOutcome.Offline -> copy(isSending = false, notice = BringNotice.OFFLINE)
             BringSendOutcome.Failed -> copy(isSending = false, notice = BringNotice.FAILED)
         }

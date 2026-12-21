@@ -38,6 +38,8 @@ class CallWatchdogsReliabilityTest {
             events += event
             callState = CallStateMachine.reduce(callState, event)
         }
+        val wireEnds = mutableListOf<String?>()
+        override fun endOnWire(reason: String?) { wireEnds += reason }
         override fun endMedia() = Unit
         override fun restartMediaIce() { restarts += 1 }
         override fun publish() = Unit
@@ -118,6 +120,7 @@ class CallWatchdogsReliabilityTest {
         assertThat(host.callState).isInstanceOf(CallState.Ended::class.java)
         verify(exactly = 1) { signals.emitLeave("call-1") }
         verify(exactly = 0) { signals.emitEnd(any(), any()) }
+        assertThat(host.wireEnds).isEmpty()
     }
 
     @Test
@@ -130,7 +133,8 @@ class CallWatchdogsReliabilityTest {
 
         budget.emit(Unit)
 
-        verify(exactly = 1) { signals.emitEnd("call-1", any()) }
+        assertThat(host.wireEnds).containsExactly(null)
+        verify(exactly = 0) { signals.emitEnd(any(), any()) }
         verify(exactly = 0) { signals.emitLeave(any()) }
     }
 }

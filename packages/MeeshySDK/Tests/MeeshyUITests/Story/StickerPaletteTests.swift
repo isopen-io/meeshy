@@ -24,7 +24,7 @@ final class StickerPaletteTests: XCTestCase {
     /// lisible.
     func test_threeTabs_neverDependOnAProvider() {
         let nu = StickerPaletteTab.offered(hasLibrary: false, hasNearbyPlaces: false)
-        XCTAssertEqual(nu, StickerPaletteTab.canonicalOrder.filter { $0 != .library })
+        XCTAssertEqual(nu, StickerPaletteTab.canonicalOrder.filter { $0 != .library && $0 != .link })
         XCTAssertTrue(nu.contains(.emoji) && nu.contains(.text) && nu.contains(.love) && nu.contains(.time))
         XCTAssertTrue(nu.contains(.place), "les styles de lieu ne dépendent pas du GPS")
     }
@@ -71,7 +71,7 @@ final class StickerPaletteTests: XCTestCase {
     /// L'ordre est celui que les doigts apprennent : il vient de la liste
     /// canonique, jamais de l'ordre de déclaration de l'enum.
     func test_offeredTabs_keepTheCanonicalOrder() {
-        let tous = StickerPaletteTab.offered(hasLibrary: true, hasNearbyPlaces: true)
+        let tous = StickerPaletteTab.offered(hasLibrary: true, hasNearbyPlaces: true, hasSceneLinks: true)
         XCTAssertEqual(tous, StickerPaletteTab.canonicalOrder)
         XCTAssertEqual(tous.first, .emoji, "l'emoji ouvre la marche")
         XCTAssertEqual(tous.last, .library, "« Mes stickers » ferme la marche")
@@ -195,7 +195,7 @@ final class StickerPaletteTests: XCTestCase {
             try String(contentsOf: Self.verticalSourceURL, encoding: .utf8))
 
         let sectionContent = try XCTUnwrap(
-            Self.blockBody(after: "private func stickerSectionContent(_ onglet: StickerPaletteTab) -> some View {", in: sections),
+            Self.blockBody(after: "func stickerSectionContent(_ onglet: StickerPaletteTab) -> some View {", in: sections),
             "Le switch de nature est introuvable.")
         let placeCase = try XCTUnwrap(sectionContent.range(of: "case .place:"),
                                       "Le cas .place est introuvable dans le switch de nature.")

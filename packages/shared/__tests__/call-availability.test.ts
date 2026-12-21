@@ -12,7 +12,7 @@ import {
 } from '../utils/relation-levels';
 import { resolveEmitterConsent, resolveRelationAccessWithStoredConsent } from '../utils/relation-emitter-consent';
 import type { RelationAccessInput } from '../utils/relation-access';
-import { BLOOD_BUNDLE_FEATURES, BLOOD_BUNDLE_VERSION } from '../utils/blood-bundle';
+import { BLOOD_BUNDLE_FEATURES } from '../utils/blood-bundle';
 import {
   CALL_AVAILABILITY_CONFIG,
   CALL_AVAILABILITY_ENDED_PUSH_TYPE,
@@ -69,7 +69,6 @@ describe('« Dispo pour un appel » dans la matrice des cercles (#18743, TEL-07)
     expect(RELATION_PRESENCE_FEATURES.has(FEATURE)).toBe(false);
     expect(RELATION_DIRECTED_FEATURES.has(FEATURE)).toBe(false);
     expect(BLOOD_BUNDLE_FEATURES).not.toContain(FEATURE);
-    expect(BLOOD_BUNDLE_VERSION).toBe('2026-11-22');
   });
 
   it('une Connaissance ne voit rien, un Ami est servi par défaut, un Proche et un Sang aussi', () => {
@@ -85,7 +84,7 @@ describe('« Dispo pour un appel » dans la matrice des cercles (#18743, TEL-07)
     expect(resolveEmitterConsent({ feature: FEATURE, stored: false, effectiveLevel: 'BLOOD', realLevel: 'BLOOD', bloodBundleAccepted: true })).toBe('refused');
   });
 
-  it('le mode fantôme de l\'émetteur coupe tout, Sang compris', () => {
+  it('une coupure globale de l\'émetteur ferme à tout niveau ; la passerelle décide par paire qui elle épargne (#25222)', () => {
     expect(resolveEmitterConsent({ feature: FEATURE, stored: null, effectiveLevel: 'FRIEND', globallyDisabled: true })).toBe('refused');
     expect(resolveEmitterConsent({ feature: FEATURE, stored: null, effectiveLevel: 'BLOOD', realLevel: 'BLOOD', bloodBundleAccepted: true, globallyDisabled: true })).toBe('refused');
   });

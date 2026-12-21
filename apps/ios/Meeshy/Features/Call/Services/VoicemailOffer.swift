@@ -77,6 +77,23 @@ extension VoicemailOfferFacts {
     }
 }
 
+/// #24212 — ce que la rangée de fin d'appel propose : l'action utile à gauche, « Fermer » toujours à droite.
+/// Un échec transitoire offre « Réessayer », un appel resté sans réponse « Laisser un message » (qui prime :
+/// une seule rangée) ; une fin ordinaire ne propose rien, l'écran se retire seul.
+nonisolated enum CallEndedChoice: Equatable, Sendable {
+    case retry
+    case leaveMessage
+    case close
+}
+
+nonisolated enum CallEndedChoices {
+    static func resolve(canRetry: Bool, offersVoicemail: Bool) -> [CallEndedChoice] {
+        if offersVoicemail { return [.leaveMessage, .close] }
+        if canRetry { return [.retry, .close] }
+        return []
+    }
+}
+
 /// Ce que l'écran de fin fait de la messagerie offerte : ne pas l'offrir vers une conversation chiffrée de bout en
 /// bout, qui ne reçoit pas encore de pièce jointe depuis iOS ; tenir l'écran le temps de l'enregistrement ; le
 /// retirer à l'envoi ou à l'abandon.

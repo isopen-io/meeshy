@@ -51,7 +51,7 @@ struct CallGroupStageTopReserve: View {
     private var present: Set<CallTopBanner> {
         CallTopBannerStack.present(
             isScreenShareShown: screenShare.isSharing || screenShare.isRemoteSharing,
-            isRecordingShown: recording.phase != .idle || recording.notice != nil,
+            isRecordingShown: recording.phase.showsTopCapsule,
             isCaptureAlertShown: captureJournal.alert != nil,
             isLiveFrameShown: hasLiveFrameStatus,
             service: service

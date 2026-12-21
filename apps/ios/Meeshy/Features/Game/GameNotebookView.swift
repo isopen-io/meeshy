@@ -100,7 +100,6 @@ struct GameNotebookPage: View {
                     entryTitles(entry)
                     Spacer(minLength: 0)
                     Button {
-                        HapticFeedback.light()
                         taking = viewModel.makeSession(for: entry)
                     } label: {
                         Text(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main))
@@ -157,7 +156,6 @@ struct GameNotebookPage: View {
             Spacer(minLength: 0)
             if step.isOpen {
                 Button {
-                    HapticFeedback.light()
                     taking = viewModel.makeSession(for: step)
                 } label: {
                     Text(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main))
@@ -245,7 +243,6 @@ struct GameNotebookPage: View {
 
     private func smallButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Text(title)

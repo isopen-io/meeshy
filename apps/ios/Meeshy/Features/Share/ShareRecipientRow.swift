@@ -31,15 +31,16 @@ struct ShareRecipientRow: View, Equatable {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: MeeshySpacing.md) {
-                MeeshyAvatar(
+                MeeshyKnownIdentity(recipient.isGroup ? nil : recipient.userId) { ring in MeeshyAvatar(
                     name: recipient.title,
                     context: .conversationList,
                     kind: recipient.isGroup ? .entity : .user,
                     accentColor: DynamicColorGenerator.colorForName(recipient.title),
                     avatarURL: recipient.avatarURL,
                     presenceState: presence,
+                    ring: ring,
                     isDark: isDark
-                )
+                ) }
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(recipient.title)
@@ -138,15 +139,16 @@ struct ShareRecentChip: View, Equatable {
     var body: some View {
         Button(action: onTap) {
             VStack(spacing: MeeshySpacing.xs) {
-                MeeshyAvatar(
+                MeeshyKnownIdentity(recipient.isGroup ? nil : recipient.userId) { ring in MeeshyAvatar(
                     name: recipient.title,
                     context: .conversationList,
                     kind: recipient.isGroup ? .entity : .user,
                     accentColor: DynamicColorGenerator.colorForName(recipient.title),
                     avatarURL: recipient.avatarURL,
                     presenceState: presence,
+                    ring: ring,
                     isDark: isDark
-                )
+                ) }
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")

@@ -252,8 +252,8 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['services/conversationPreferencesSync.ts#clause:userId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['services/conversations/ensureGlobalConversationMembership.ts#clause:conversationId: globalConversation.id, userId: input.userId', 'clause-d-appartenance'],
   ['services/conversations/shareLinkArrivalAnnounce.ts#clause:id: params.participantId', 'clause-par-cle-primaire'],
-  ['services/e2ee/E2EESignalRelay.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['services/e2ee/key-access.ts#clause:userId: targetUserId, conversationId: { in: conversationIds }, isActi...', 'clause-d-appartenance'],
+  ['services/e2ee/signal-conversation-admission.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['services/external-conversation/open-external-conversation.ts#clause:userId, isActive: true', 'clause-par-utilisateur-sans-conversation'],
   ['services/message-translation/MessageTranslationService.ts#clause:id: attachment.message.senderId', 'clause-par-cle-primaire'],
   ['services/message-translation/MessageTranslationService.ts#clause:id: message.senderId', 'clause-par-cle-primaire'],
@@ -295,10 +295,19 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['socketio/call-invite-events.ts#clause:conversationId: request.conversationId, userId: request.inviterUserId...', 'clause-d-appel'],
   ['socketio/call-invite-lifecycle.ts#clause:conversationId: invitation.conversationId, userId: invitation.invitee...', 'clause-d-appel'],
   ['socketio/handlers/ConversationHandler.ts#clause:conversationId: normalizedId, userId', 'clause-d-appartenance'],
-  ['socketio/handlers/LocationHandler.ts#clause:id: context.participantId, conversationId, isActive: true', 'clause-d-appartenance'],
-  ['socketio/handlers/LocationHandler.ts#clause:userId: context.userId, conversationId, isActive: true', 'clause-d-appartenance'],
-  ['socketio/handlers/StatusHandler.ts#clause:id: userId', 'clause-par-cle-primaire'],
   ['socketio/handlers/guestLinkWatch.ts#clause:id: guest.id', 'clause-par-cle-primaire'],
+  // #24541 — la clause a DÉMÉNAGÉ, elle n'est pas neuve : `StatusHandler._resolveIdentity`
+  // (budget de taille) l'a portée dans `typingIdentityCache`, `userId` renommé
+  // `participantId`. Même famille, même lecture : l'identité d'un invité de lien.
+  ['socketio/handlers/typingIdentityCache.ts#clause:id: participantId', 'clause-par-cle-primaire'],
+  // #23885 — les deux clauses ont DÉMÉNAGÉ, elles ne sont pas neuves : l'extraction
+  // de `LocationHandler._resolveParticipantId` (budget de taille, #4426) les a
+  // portées ici telles quelles, `context` renommé `caller`. Même famille, même
+  // raison : c'est la clause d'APPARTENANCE des trois verbes de position en
+  // direct, et elle choisit sa COLONNE parce que `Participant.userId` est nul
+  // pour un invité de lien.
+  ['socketio/handlers/liveLocationCaller.ts#clause:id: caller.participantId, conversationId, isActive: true', 'clause-d-appartenance'],
+  ['socketio/handlers/liveLocationCaller.ts#clause:userId: caller.userId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['socketio/utils/participant-resolver.ts#clause:id: anonymousParticipantId, conversationId', 'clause-d-appartenance'],
   ['socketio/utils/participant-resolver.ts#clause:userId, conversationId', 'clause-d-appartenance'],
 ] as ReadonlyArray<readonly [string, FamilleDePorte]>);

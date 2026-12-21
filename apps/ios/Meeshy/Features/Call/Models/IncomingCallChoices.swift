@@ -37,12 +37,6 @@ nonisolated enum IncomingCallChoices {
         isVideoCall
     }
 
-    /// La graine de MA couleur sur ma vignette (loi 4) : mon identifiant,
-    /// jamais mon nom. Pas d'identifiant ⇒ pas de couleur inventée.
-    static func selfColorKey(userId: String?) -> String? {
-        CallSelfTileStroke.colorKey(showsLocal: true, myId: userId, peerId: nil)
-    }
-
     /// Le disque de l'appelant (avatar et anneaux) ne se pose pas sur son
     /// visage : dès que sa vidéo joue derrière la sonnerie, elle le remplace
     /// (vue P17).

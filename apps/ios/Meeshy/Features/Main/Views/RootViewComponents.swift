@@ -14,7 +14,7 @@ struct ThemedFeedOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
-    @StateObject private var viewModel = FeedViewModel()
+    @StateObject var viewModel = FeedViewModel()
     /// Élit le réel le plus centré dans le viewport et pilote sa lecture muette
     /// (source UNIQUE de "quel réel joue"). Call-aware via son init par défaut.
     ///
@@ -82,179 +82,17 @@ struct ThemedFeedOverlay: View {
     @State private var scrollRelay = ScrollOffsetRelay()
 
     // Post reaction state — socket-driven, mirrors FeedView pattern.
-    @State private var postLikedIds: Set<String> = []
-    @State private var postLikeDelta: [String: Int] = [:]
-    @State private var postHeartInFlightIds: Set<String> = []
-    @State private var postBookmarkedIds: Set<String> = []
-    @State private var postBookmarkInFlightIds: Set<String> = []
-    @State private var postBookmarkDelta: [String: Int] = [:]
-    @State private var postRepostedIds: Set<String> = []
-    @State private var postRepostInFlightIds: Set<String> = []
-    @State private var postRepostDelta: [String: Int] = [:]
-    @State private var sentPost: SharedContentWrapper?
+    @State var postLikedIds: Set<String> = []
+    @State var postLikeDelta: [String: Int] = [:]
+    @State var postHeartInFlightIds: Set<String> = []
+    @State var postBookmarkedIds: Set<String> = []
+    @State var postBookmarkInFlightIds: Set<String> = []
+    @State var postBookmarkDelta: [String: Int] = [:]
+    @State var postRepostedIds: Set<String> = []
+    @State var postRepostInFlightIds: Set<String> = []
+    @State var postRepostDelta: [String: Int] = [:]
+    @State var sentPost: SharedContentWrapper?
     @State private var editingPost: FeedPost?
-
-    private struct LikeRESTPayload: Decodable { let liked: Bool? }
-
-    @MainActor
-    private func togglePostHeart(post: FeedPost) {
-        let postId = post.id
-        Task {
-            guard !postHeartInFlightIds.contains(postId) else { return }
-            postHeartInFlightIds.insert(postId)
-            defer { Task { @MainActor in postHeartInFlightIds.remove(postId) } }
-            let wasLiked = postLikedIds.contains(postId)
-            if wasLiked {
-                postLikedIds.remove(postId)
-                postLikeDelta[postId, default: 0] -= 1
-            } else {
-                postLikedIds.insert(postId)
-                postLikeDelta[postId, default: 0] += 1
-            }
-            do {
-                try await withTaskTimeout(seconds: TaskTimeoutDefaults.socialReaction) {
-                    if wasLiked {
-                        _ = try await SocialSocketManager.shared.removePostReaction(
-                            postId: postId, emoji: StoryViewerView.heartEmoji
-                        )
-                    } else {
-                        _ = try await SocialSocketManager.shared.addPostReaction(
-                            postId: postId, emoji: StoryViewerView.heartEmoji
-                        )
-                    }
-                }
-            } catch {
-                // REST fallback: only rollback if REST also fails.
-                let ok = await postLikeViaREST(postId: postId, like: !wasLiked)
-                if !ok {
-                    if wasLiked {
-                        postLikedIds.insert(postId)
-                        postLikeDelta[postId, default: 0] += 1
-                    } else {
-                        postLikedIds.remove(postId)
-                        postLikeDelta[postId, default: 0] -= 1
-                    }
-                }
-            }
-        }
-    }
-
-    private func postLikeViaREST(postId: String, like: Bool) async -> Bool {
-        do {
-            let _: APIResponse<LikeRESTPayload> = try await APIClient.shared.request(
-                PostsEndpoint.byPostIdLike(postId: postId),
-                method: like ? "POST" : "DELETE"
-            )
-            return true
-        } catch { DailyGestureLimitNotice.surface(error); return false }
-    }
-
-    /// Hydrates `postBookmarkedIds` from the shared "bookmarks" cache so the
-    /// filled icon shows up correctly on first render — symmetric with the
-    /// FeedView helper. Cache-first; on empty/expired triggers a background
-    /// refresh so the next mount is hydrated.
-    private func hydrateBookmarkSeeding() async {
-        let cached = await CacheCoordinator.shared.feed.load(for: "bookmarks")
-        let bookmarks: [FeedPost]
-        switch cached {
-        case .fresh(let v, _), .stale(let v, _):
-            bookmarks = v
-        case .expired, .empty:
-            Task(priority: .utility) {
-                do {
-                    let resp = try await PostService.shared.getBookmarks(cursor: nil, limit: 50)
-                    let langs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
-                    let posts = resp.data.map { $0.toFeedPost(preferredLanguages: langs) }
-                    await bestEffort("rootViewComponents.feed.saveBookmarks", category: .cache) { try await CacheCoordinator.shared.feed.save(posts, for: "bookmarks") }
-                    await MainActor.run {
-                        for p in posts where !postBookmarkInFlightIds.contains(p.id) {
-                            postBookmarkedIds.insert(p.id)
-                        }
-                    }
-                } catch {
-                    Logger.network.error("bookmarks refresh failed: \(error.localizedDescription)")
-                }
-            }
-            return
-        }
-        for p in bookmarks where !postBookmarkInFlightIds.contains(p.id) {
-            postBookmarkedIds.insert(p.id)
-        }
-    }
-
-    @MainActor
-    private func togglePostBookmark(postId: String) {
-        guard !postBookmarkInFlightIds.contains(postId) else { return }
-        let wasBookmarked = postBookmarkedIds.contains(postId)
-        if wasBookmarked {
-            postBookmarkedIds.remove(postId)
-            postBookmarkDelta[postId, default: 0] -= 1
-        } else {
-            postBookmarkedIds.insert(postId)
-            postBookmarkDelta[postId, default: 0] += 1
-        }
-        postBookmarkInFlightIds.insert(postId)
-        // L'écrivain unique (#15994) : envoi, cache des favoris, toasts. La
-        // carte se lit DANS le `Task`, sur le MainActor : un `post:updated`
-        // peut l'avoir remplacée entre le toucher et l'écriture du cache.
-        Task {
-            defer { postBookmarkInFlightIds.remove(postId) }
-            let shown = viewModel.posts.first(where: { $0.id == postId })
-            await PostBookmarkWriter().write(bookmarked: !wasBookmarked, postId: postId, post: shown, onRejected: {
-                if wasBookmarked {
-                    postBookmarkedIds.insert(postId)
-                    postBookmarkDelta[postId, default: 0] += 1
-                } else {
-                    postBookmarkedIds.remove(postId)
-                    postBookmarkDelta[postId, default: 0] -= 1
-                }
-            })
-        }
-    }
-
-    @MainActor
-    private func togglePostRepost(postId: String) {
-        guard !postRepostInFlightIds.contains(postId) else { return }
-        postRepostedIds.insert(postId)
-        postRepostDelta[postId, default: 0] += 1
-        postRepostInFlightIds.insert(postId)
-        // L'instantané se prend AVANT d'ouvrir le `Task`, donc dans le tour de
-        // boucle du tap : cette fonction est déjà `@MainActor`, mais un `Task`
-        // ne s'exécute pas au tap — il s'ENFILE. Lire la carte à l'intérieur
-        // laissait au socket un tour de boucle pour la retirer de
-        // `viewModel.posts` ; `cardType` rendait alors `nil`, le gateway
-        // repliait sur `POST` (`?? PostType.POST`) et une story repartagée
-        // devenait un post permanent. Le `Task` reçoit une cible déjà
-        // résolue : il n'a plus de lecture à faire.
-        let carte = viewModel.posts.first(where: { $0.id == postId })
-        let cible = RepostTargeting.target(
-            cardId: postId, cardType: carte?.type,
-            repostOfId: carte?.repost?.id,
-            originalRepostOfId: carte?.repost?.originalRepostOfId
-        )
-        Task {
-            defer { Task { @MainActor in postRepostInFlightIds.remove(postId) } }
-            do {
-                try await RepostPublisher.shared.publish(
-                    .simple(postId: cible.postId, targetType: cible.targetType, visibility: nil)
-                )
-                FeedbackToastManager.shared.showSuccess(String(localized: "post.repost.label", defaultValue: "Repartage"))
-            } catch {
-                postRepostedIds.remove(postId)
-                postRepostDelta[postId, default: 0] -= 1
-                FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(for: error, otherwise: String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost")))
-            }
-        }
-    }
-
-    /// « Envoyer » (#21306) : le ⋯ d'un post ouvre la vue d'envoi Meeshy, d'où
-    /// l'on partage aussi hors de Meeshy (« Partager »), enregistre et copie.
-    @MainActor
-    private func sendPost(postId: String) {
-        guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
-        HapticFeedback.light()
-        sentPost = SharedContentWrapper(subject: .publication(post))
-    }
 
     // MARK: - Feed header (mirror de « Chats »)
 
@@ -281,12 +119,11 @@ struct ThemedFeedOverlay: View {
                     .minimumScaleFactor(0.55)
             },
             trailing: { feedHeaderActions },
-            // Compact story trail that TAKES THE TITLE'S PLACE in the bar —
-            // reveals as the full Story Tray scrolls up under the header, so a
-            // scrolled feed shows the trail immediately left of these actions
-            // instead of a shrunken « Feed ». Mirrors `FeedView` and the
-            // chats list.
-            titleAccessory: {
+            // La bande compacte de stories, dans sa rangée SOUS la barre : elle
+            // se révèle quand le grand rail passe sous l'en-tête. Le titre
+            // « Feed » et ses boutons restent en place (#24573) — même montage
+            // que `FeedView` et la liste des conversations.
+            accessory: {
                 AnyView(
                     // Lancement unifié via StoryViewerCoordinator (chemin unique trail).
                     PinnedStoryTrailBand(
@@ -296,9 +133,6 @@ struct ThemedFeedOverlay: View {
                 )
             }
         )
-        // L'offset du feed change à chaque frame défilée puis se tait : seul
-        // signal de mouvement d'un `ScrollView` SwiftUI avant iOS 17.
-        .scrollMotionActive(offset: scrollOffset)
     }
 
     /// Actions du header, dans l'ordre de lecture : les Réels, la CARTE, puis les
@@ -306,20 +140,19 @@ struct ThemedFeedOverlay: View {
     /// trio. La carte est l'ancienne entrée « À proximité » : elle ouvre la carte
     /// des publications, et la carte des posts du feed y vit toujours (mode
     /// Discover, réservé au staff de la plateforme).
+    ///
+    /// Ces boutons ne s'effacent JAMAIS au défilement (#24573, directive
+    /// porteur) — même règle que le chemin iPad (`FeedView`).
     private var feedHeaderActions: some View {
         HStack(spacing: MeeshySpacing.sm) {
             reelsButton
             mapButton
             FriendsHeaderButton(chrome: .glass)
         }
-        // Loi commune `ScrollMotion` : une vue en mouvement ne montre pas ses
-        // boutons d'action. Même traitement que le chemin iPad (`FeedView`).
-        .hiddenWhileScrolling()
     }
 
     private var reelsButton: some View {
         Button {
-            HapticFeedback.medium()
             ReelsPresenter.shared.presentFresh()
         } label: {
             Image(systemName: "play.rectangle.on.rectangle.fill")
@@ -340,7 +173,6 @@ struct ThemedFeedOverlay: View {
     /// autour, publié ou non dans le fil de cet utilisateur.
     private var mapButton: some View {
         Button {
-            HapticFeedback.light()
             router.push(.nearbyDiscovery())
         } label: {
             Image(meeshySymbol: MapPinGlyph.systemImage)
@@ -382,9 +214,8 @@ struct ThemedFeedOverlay: View {
                 // Handoff : le viewer prend la session via son propre usage de
                 // SharedAVPlayerManager ; on stoppe d'abord la lecture muette du
                 // feed pour éviter un conflit de moteur.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
-                HapticFeedback.medium()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },
             onTapGlyph: {
@@ -396,9 +227,8 @@ struct ThemedFeedOverlay: View {
             onComment: { _ in
                 // Les commentaires d'un réel vivent dans le viewer plein écran :
                 // même handoff que le tap média.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
-                HapticFeedback.medium()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },
             onRepost: { postId in togglePostRepost(postId: postId) },
@@ -440,7 +270,6 @@ struct ThemedFeedOverlay: View {
         FeedPostCard(
             post: post,
             onSeeNearby: { place in
-                HapticFeedback.light()
                 router.push(.nearbyDiscovery(initialCoordinate: RouteCoordinate(
                     latitude: place.latitude, longitude: place.longitude
                 )))
@@ -471,9 +300,7 @@ struct ThemedFeedOverlay: View {
             onTapPost: { post in
                 router.openPostDetail(post, from: .feed)
             },
-            onTapRepost: { repostId in
-                router.openPostDetail(id: repostId, from: .feed)
-            },
+            onTapRepost: { router.openReposted(id: $0, of: post.repost, from: .feed) },
             onDelete: post.authorId == AuthManager.shared.currentUser?.id ? { postId in
                 Task { await viewModel.deletePost(postId) }
             } : nil,
@@ -818,7 +645,6 @@ extension ThemedFeedOverlay {
             // Composer placeholder — tap to open full composer
             Button {
                 showFullComposer = true
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.md) {
                     MeeshyAvatar(

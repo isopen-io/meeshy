@@ -12,6 +12,8 @@ enum PrimaryAction: String, Equatable {
     /// **Les actions du TYPE** (#11214), que la loi propose après Répondre :
     /// le lien (ouvrir, copier), le lieu (ouvrir dans Plans, copier l'adresse).
     case openLink, copyLink, openInMaps, copyAddress
+    /// **Voir les résultats** d'un sondage (#12640) : la feuille en direct.
+    case viewResults
     /// **Composer** (lot 5, O13) — ouvre l'atelier sur le média reçu, déjà
     /// posé. Elle vit dans la liste VERTICALE et non dans « Plus… » parce que
     /// O13 fixe le budget à DEUX gestes : la feuille en coûterait trois.
@@ -20,6 +22,10 @@ enum PrimaryAction: String, Equatable {
     /// de transfert PUBLIE ; cette entrée-ci ouvre un atelier, où rien ne part
     /// tant que l'auteur n'a pas pressé la flèche.
     case compose
+    /// **Post it** (#23013) — l'ancien « Composer » : l'atelier s'ouvre sur le
+    /// message tel quel. « Composer » y pose désormais une carte Imager tirée
+    /// au hasard et ouvre la caméra pour le fond ; « Post it » le suit partout.
+    case postIt
     /// Feuille de détail d'un appel (durée précise, données, qualité réseau,
     /// transcript). Elle vivait sur l'appui long de la CARTE d'appel jusqu'au
     /// 2026-08-24 ; l'appui long étant rendu au menu du message, la
@@ -63,6 +69,9 @@ enum PrimaryAction: String, Equatable {
     /// supprime rien d'elle-même : l'hôte ouvre la confirmation qui offre
     /// « pour tous », « retirer » ou « pour moi » selon les verdicts.
     case deleteMessage
+    /// **Ajouter au Kernel** (#22453) — juste après « Enregistrer », par la
+    /// même loi de sortie : le média est rechiffré sur l'appareil pour le coffre.
+    case keepInKernel
 }
 
 extension PrimaryAction {
@@ -127,6 +136,10 @@ struct MessageMenuContext: Equatable {
     /// « Enregistrer » n'apparaît que pour EXACTEMENT UN attachment —
     /// le multi-attachment passe par la galerie (qui a son propre save).
     var saveableAttachmentCount: Int = 0
+    /// Le Kernel est disponible : serveur qui le sert ET client OPAQUE embarqué
+    /// (`KernelEntryAvailability.offersKeep`). Sans lui, « Ajouter au Kernel »
+    /// n'existe pas.
+    var offersKernel: Bool = false
     /// Le VERDICT de `ComposableAttachment.offers(message:)`, jamais ses
     /// ingrédients.
     ///
@@ -417,14 +430,17 @@ enum MessageActionResolver {
         // d'Éditer, parmi les premiers éléments (jamais dans « Plus… »).
         out.append(.select)
         if ctx.hasText && showsContent && (ctx.canTranslate || ctx.translatesOnDevice) { out.append(.translate) }
-        if ctx.hasText && showsContent && !ctx.isLocation && ctx.exits.offers(.copy) { out.append(.copy) }
+        if (ctx.hasText || ctx.isSticker) && showsContent && !ctx.isLocation && ctx.exits.offers(.copy) { out.append(.copy) }
         if ctx.canImagine && showsContent && ctx.exits.offers(.imagine) {
             out.append(.exportImage)
             if ctx.hasDefaultExportFormat { out.append(.exportQuick) }
         }
-        if ctx.saveableAttachmentCount == 1 && !ctx.isSticker && showsContent && ctx.exits.offers(.save) { out.append(.saveMedia) }
+        if ctx.saveableAttachmentCount == 1 && !ctx.isSticker && showsContent && ctx.exits.offers(.save) {
+            out.append(.saveMedia)
+            if ctx.offersKernel { out.append(.keepInKernel) }
+        }
         if ctx.stickerAddable && showsContent && ctx.exits.offers(.save) { out.append(.addSticker) }
-        if let favorite = ctx.stickerFavorite, showsContent {
+        if let favorite = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
             out.append(favorite ? .unfavoriteSticker : .favoriteSticker)
         }
         // « Composer » suit immédiatement « Enregistrer » : ce sont les deux
@@ -432,7 +448,10 @@ enum MessageActionResolver {
         // cherche à côté du premier. La CONDITION, elle, n'est pas ici : elle
         // vit dans `ComposableAttachment.offers`, que les lecteurs de ce geste
         // partagent. Le résolveur n'en tient qu'un fait.
-        if ctx.canComposeMedia && showsContent && ctx.exits.offers(.publish) { out.append(.compose) }
+        // #23013 — « Composer » pose une carte Imager : il s'offre là où le
+        // message s'image ET se publie. « Post it » garde l'ancienne règle.
+        if ctx.canComposeMedia && ctx.canImagine && showsContent && ctx.exits.offers(.imagine) && ctx.exits.offers(.publish) { out.append(.compose) }
+        if ctx.canComposeMedia && showsContent && ctx.exits.offers(.publish) { out.append(.postIt) }
         return out
     }
 
@@ -445,7 +464,7 @@ enum MessageActionResolver {
         var sections: [MoreSection] = []
 
         // « Faire » (exécutent + ferment) : répondre, transférer, discussion,
-        // éditer (si éditable), copier (si texte), partager, épingler/favori,
+        // éditer (si éditable), copier (texte, ou sticker en image), partager, épingler/favori,
         // supprimer.
         let showsContent = !ctx.isBlurred
         var actions: [MoreItem] = ctx.canReply ? [.reply] : []
@@ -455,15 +474,17 @@ enum MessageActionResolver {
         if ctx.canForward && ctx.exits.offers(.forward) { actions.append(.forward) }
         actions.append(.thread)
         if ctx.canEdit && ctx.hasText { actions.append(.edit) }
-        if ctx.hasText && showsContent && ctx.exits.offers(.copy) { actions.append(.copy) }
+        if (ctx.hasText || ctx.isSticker) && showsContent && ctx.exits.offers(.copy) { actions.append(.copy) }
         if showsContent && ctx.exits.offers(.share) { actions.append(.share) }
         if ctx.canImagine && showsContent && ctx.exits.offers(.imagine) { actions.append(.imager) }
         if ctx.canPin { actions.append(ctx.isPinned ? .unpin : .pin) }
         if ctx.canStar { actions.append(ctx.isStarred ? .unstar : .star) }
         // **La décoration, juste après le favori du MESSAGE** — c'est le
         // voisin qu'on cherche quand on vient d'y penser, et le libellé fait
-        // la différence entre les deux objets.
-        if let epinglee = ctx.stickerFavorite {
+        // la différence entre les deux objets. Épingler GARDE le sticker dans
+        // la palette : sous un flou, le geste le sortirait de son voile, et
+        // le menu compact le refuse déjà (#23010).
+        if let epinglee = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
             actions.append(epinglee ? .unpinSticker : .pinSticker)
         }
         if ctx.canDeleteOnServer && ctx.hasMedia && !ctx.isLocation { actions.append(.media) }

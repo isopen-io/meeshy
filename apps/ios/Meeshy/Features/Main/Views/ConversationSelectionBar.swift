@@ -55,7 +55,7 @@ struct ConversationSelectionBar: View {
         }
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.vertical, MeeshySpacing.xs)
-        .meeshyGlass(in: Capsule())
+        .meeshyGlass(in: Capsule(), tone: .theme)
         .frame(maxWidth: ConversationSelectionBarLayout.maxWidth)
         .padding(.horizontal, ConversationSelectionBarLayout.sideMargin)
         .frame(maxWidth: .infinity)

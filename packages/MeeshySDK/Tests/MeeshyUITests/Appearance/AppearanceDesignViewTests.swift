@@ -36,9 +36,40 @@ final class AppearanceDesignViewTests: XCTestCase {
     func test_tileImage_hasTheTileSizeTimesScale() throws {
         let zellige = try design("heritages", "zellige")
         let tile = try XCTUnwrap(zellige.tile)
-        let image = try XCTUnwrap(AppearanceTileRenderer.tileImage(design: zellige, isDark: false, accentHex: "#6366F1", displayScale: 3))
+        let image = try XCTUnwrap(AppearanceTileRenderer.tileImage(design: zellige, isDark: false, accentHex: "#6366F1", displayScale: 2))
         XCTAssertEqual(image.size.width, tile.width * tile.scale, accuracy: 0.01)
-        XCTAssertEqual(image.scale, 3)
+        XCTAssertEqual(image.size.height, tile.height * tile.scale, accuracy: 0.01)
+        XCTAssertEqual(image.scale, 2)
+    }
+
+    /// #24363 — un écran @3x ne paie pas un bitmap @3x : la tuile se rend à @2x au plus
+    /// (Prisme, 520 pt de côté : 4,3 Mo au lieu de 9,7), sa taille en points ne bouge pas.
+    func test_tileImage_onA3xScreen_isRenderedAt2x() throws {
+        AppearanceTileCache.shared.removeAll()
+        let prisme = try design("essentiels", "signature-prisme")
+        let tile = try XCTUnwrap(prisme.tile)
+        let image = try XCTUnwrap(AppearanceTileRenderer.tileImage(design: prisme, isDark: false, accentHex: "#6366F1", displayScale: 3))
+        XCTAssertEqual(image.scale, 2)
+        XCTAssertEqual(image.size.width, tile.width * tile.scale, accuracy: 0.01)
+        let bitmap = try XCTUnwrap(image.cgImage)
+        XCTAssertEqual(bitmap.width, Int((tile.width * tile.scale * 2).rounded()))
+        XCTAssertEqual(bitmap.height, Int((tile.height * tile.scale * 2).rounded()))
+    }
+
+    func test_tileImage_a3xAndA2xScreen_shareTheSameCachedTile() throws {
+        AppearanceTileCache.shared.removeAll()
+        let zellige = try design("heritages", "zellige")
+        let at3x = AppearanceTileRenderer.tileImage(design: zellige, isDark: false, accentHex: "#6366F1", displayScale: 3)
+        let at2x = AppearanceTileRenderer.tileImage(design: zellige, isDark: false, accentHex: "#6366F1", displayScale: 2)
+        XCTAssertNotNil(at3x)
+        XCTAssertTrue(at3x === at2x, "la clé du cache suit l'échelle PLAFONNÉE : une seule tuile pour les deux écrans")
+    }
+
+    func test_renderScale_keepsALowerScreenScale_andCapsTheHigherOnes() {
+        XCTAssertEqual(AppearanceTileRenderer.renderScale(forDisplayScale: 1), 1)
+        XCTAssertEqual(AppearanceTileRenderer.renderScale(forDisplayScale: 2), 2)
+        XCTAssertEqual(AppearanceTileRenderer.renderScale(forDisplayScale: 3), 2)
+        XCTAssertEqual(AppearanceTileRenderer.renderScale(forDisplayScale: 0), 1, "une échelle nulle ne rend jamais un bitmap vide")
     }
 
     func test_tileImage_forAnIllustration_isNil() throws {

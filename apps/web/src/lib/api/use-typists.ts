@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { typingStore, typistNamesOf, type TypingEntry } from './typing-store';
@@ -20,12 +20,37 @@ const EMPTY: readonly TypingEntry[] = [];
  * le meneur (`typingLead`, `lib/view/typing-roster.ts`).
  */
 export function useTypists(conversationId: string, viewerId: string): readonly TypingEntry[] {
-  const raw = useStore(typingStore, (s) => s.byConversation[conversationId] ?? EMPTY);
+  const shown = useRef<readonly TypingEntry[]>(EMPTY);
+  const raw = useStore(typingStore, (s) => {
+    const next = s.byConversation[conversationId] ?? EMPTY;
+    if (!sameRoster(shown.current, next)) shown.current = next;
+    return shown.current;
+  });
   return useMemo(() => {
     const now = Date.now();
     const alive = raw.filter((t) => t.userId !== viewerId && t.expiresAt > now);
     return alive.length === raw.length ? raw : alive;
   }, [raw, viewerId]);
+}
+
+/**
+ * LE MÊME ROSTER (#22414) — mêmes frappeurs, dans le même ordre, sous les
+ * mêmes noms. L'échéance n'y entre pas : un pair qui écrit renvoie
+ * `typing:start` toutes les trois secondes, et chaque maintien repoussait
+ * l'échéance de son entrée, donc changeait le tableau du magasin, donc
+ * re-rendait tout l'écran du fil — deux à quatre images perdues à chaque
+ * maintien (processeur ×4), pendant qu'on écrit soi-même. `useTypists` garde
+ * alors le tableau DÉJÀ rendu : ce que l'écran montre n'a pas changé.
+ *
+ * L'échéance gardée est celle du dernier roster rendu. Elle ne sert qu'au
+ * filtre de `useTypists`, qui ne se rejoue qu'avec un NOUVEAU roster (frais par
+ * construction) ou un autre lecteur (le magasin est vidé au changement
+ * d'identité, `watchIdentityScopedStores`).
+ */
+function sameRoster(shown: readonly TypingEntry[], next: readonly TypingEntry[]): boolean {
+  if (shown === next) return true;
+  if (shown.length !== next.length) return false;
+  return shown.every((entry, i) => entry.userId === next[i]?.userId && entry.displayName === next[i]?.displayName);
 }
 
 /**

@@ -69,6 +69,9 @@ export const makeNotificationPrisma = (): NotificationPrismaDouble => ({
       Object.fromEntries(methods.map((method) => [method, jest.fn()])),
     ])
   ),
+  // #19434 — les exceptions « nouveautés » par personne : aucune par défaut. Leur lecture JETTE sur une
+  // panne (un « ne plus me prévenir » ne se perd pas), donc un double muet fermerait tout l'éventail.
+  relationFeatureSetting: { findMany: jest.fn(async () => []) },
   $transaction: jest.fn((operations: unknown) =>
     Array.isArray(operations) ? Promise.all(operations) : Promise.resolve(undefined)
   ),

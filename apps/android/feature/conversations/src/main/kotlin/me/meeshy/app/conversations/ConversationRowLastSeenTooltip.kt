@@ -1,5 +1,6 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,7 +32,11 @@ import androidx.compose.ui.window.PopupPositionProvider
 import kotlinx.coroutines.delay
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.PresenceLastSeen
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.LocalPresenceStore
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.rememberHeldPresence
 import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -88,23 +94,36 @@ internal fun Modifier.lastSeenAccessibilityAction(state: LastSeenTipState): Modi
     }
 }
 
-/** La bulle noire au-dessus de l'avatar (iOS: capsule noire à `MeeshyOpacity.heavy`, texte blanc, légende grasse). */
+/**
+ * La bulle noire au-dessus de l'avatar (iOS: capsule noire à `MeeshyOpacity.heavy`, texte blanc, légende grasse). Elle
+ * naît de l'avatar par le rebond d'apparition et s'y retire, en gardant son texte jusqu'au bout de la sortie.
+ */
 @Composable
 internal fun LastSeenTooltip(tip: LastSeenTip?) {
-    if (tip == null) return
-    val text = lastSeenText(tip.seen)
+    val presence = rememberHeldPresence(tip, animateFirstAppearance = true)
+    if (presence.isGone) return
+    val reduce = LocalReduceMotion.current
     val gap = with(LocalDensity.current) { MeeshySpacing.xs.roundToPx() }
     val position = remember(gap) { AboveAnchor(gap) }
+    val origin = TransformOrigin(0.5f, 1f)
     Popup(popupPositionProvider = position) {
-        Text(
-            text = text,
-            color = MeeshyPalette.White,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .background(Color.Black.copy(alpha = MeeshyOpacity.heavy), CircleShape)
-                .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
-        )
+        AnimatedVisibility(
+            visibleState = presence.visibleState,
+            enter = meeshyPopIn(reduce, transformOrigin = origin),
+            exit = meeshyPopOut(reduce, transformOrigin = origin),
+        ) {
+            presence.value?.let { shown ->
+                Text(
+                    text = lastSeenText(shown.seen),
+                    color = MeeshyPalette.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .background(Color.Black.copy(alpha = MeeshyOpacity.heavy), CircleShape)
+                        .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
+                )
+            }
+        }
     }
 }
 

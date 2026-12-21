@@ -155,6 +155,11 @@ export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise
         conversationId,
         actorUserId: null,
         messageId,
+        // #23892 — les trois adresses de l'émission ci-dessus sont des rooms
+        // personnelles ou en portent (`conversationAudienceRooms`,
+        // `ROOMS.user(openerKey)`) : un pair connecté hors du salon est servi en
+        // direct.
+        liveAudience: 'participant-rooms',
         ...queuedFact(fact, messageId),
       }),
     ).catch((error: unknown) => onError?.(error));

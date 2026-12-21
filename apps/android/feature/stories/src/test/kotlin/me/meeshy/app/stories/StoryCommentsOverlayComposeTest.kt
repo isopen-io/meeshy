@@ -7,6 +7,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.StoryComment
@@ -34,10 +39,10 @@ class StoryCommentsOverlayComposeTest {
 
     private val frame = StoryCommentsZone.Frame(bottomInset = 80f, maxHeight = 400f)
 
-    private fun actions(replied: MutableList<String> = mutableListOf()) = StoryCommentsOverlayActions(
+    private fun actions(replied: MutableList<String> = mutableListOf(), reacted: MutableList<Pair<String, String>> = mutableListOf()) = StoryCommentsOverlayActions(
         row = StoryCommentRowCallbacks(
             onReply = { replied += it.id },
-            onToggleLike = {},
+            onReact = { id, emoji -> reacted += id to emoji },
             onToggleOriginal = {},
             onCommitEdit = { _, _ -> },
             onDelete = {},
@@ -102,28 +107,55 @@ class StoryCommentsOverlayComposeTest {
             actions = actions(replied),
         )
 
-        compose.onNodeWithText("Reply").performClick()
+        compose.onNodeWithContentDescription("Reply").performClick()
 
         assertThat(replied).containsExactly("a")
     }
 
     @Test
-    fun `an expired story keeps its comments and shows the banner`() {
-        show(StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(comment("a")), hasLoaded = true)), expired = true)
+    fun `a comment offers four reactions drawn as glyphs, and a tap sends the emoji`() {
+        val reacted = mutableListOf<Pair<String, String>>()
+        show(
+            StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(comment("a")), hasLoaded = true), viewerId = "u-me"),
+            actions = actions(reacted = reacted),
+        )
 
-        compose.onNodeWithText("Story expired — comments remain visible").assertIsDisplayed()
-        compose.onNodeWithText("Bonjour a").assertIsDisplayed()
+        compose.onNodeWithContentDescription("\uD83D\uDC4D").performClick()
+        compose.onNodeWithContentDescription("Like").performClick()
+
+        assertThat(reacted).containsExactly("a" to "\uD83D\uDC4D", "a" to "❤️").inOrder()
+        compose.onAllNodesWithText("\uD83D\uDC4D").assertCountEquals(0)
     }
 
     @Test
-    fun `the options menu is absent when the reader has nothing to do on a comment`() {
-        show(
-            StoryCommentsUiState(
-                comments = StoryCommentsState(roots = listOf(comment("a").copy(effectFlags = MessageEffectFlags.BLURRED.toInt())), hasLoaded = true),
-                viewerId = null,
-            ),
-        )
+    fun `my reaction and the served counts come from the reaction summary`() {
+        val mine = comment("a").copy(reactions = mapOf("❤️" to 2, "\uD83E\uDD23" to 5), myReactions = setOf("❤️"))
+        show(StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(mine), hasLoaded = true), viewerId = "u-me"))
 
-        compose.onNodeWithContentDescription("Comment options").assertDoesNotExist()
+        val heart = compose.onNodeWithContentDescription("Unlike").assertIsSelected().fetchSemanticsNode()
+        val laugh = compose.onNodeWithContentDescription("\uD83E\uDD23").fetchSemanticsNode()
+        assertThat(heart.config[SemanticsProperties.StateDescription]).isEqualTo("2")
+        assertThat(laugh.config[SemanticsProperties.StateDescription]).isEqualTo("5")
+    }
+
+    @Test
+    fun `an emoji-only comment grows like a message bubble`() {
+        show(StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(comment("a").copy(content = "🎉🎉")), hasLoaded = true)))
+
+        compose.onNodeWithTag(StoryCommentEmojiTag, useUnmergedTree = true).assertIsDisplayed()
+        compose.onAllNodesWithTag(StoryCommentTextTag, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a very long author name is cut on one line, inside the row`() {
+        val long = comment("a", author = "Maximilien-Alexandre de la Tour d'Auvergne ".repeat(4)).copy(createdAt = "2026-12-19T10:00:00Z")
+        val short = comment("b", author = "Bo", authorId = "u-bo").copy(createdAt = "2026-12-19T10:00:00Z")
+        show(StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(long, short), hasLoaded = true)))
+
+        val names = compose.onAllNodesWithTag(StoryCommentAuthorTag, useUnmergedTree = true).fetchSemanticsNodes()
+        assertThat(names).hasSize(2)
+        assertThat(names[0].size.height).isEqualTo(names[1].size.height)
+        val rootWidth = compose.onRoot().fetchSemanticsNode().size.width
+        assertThat(names[0].boundsInRoot.right).isLessThan(rootWidth.toFloat())
     }
 }

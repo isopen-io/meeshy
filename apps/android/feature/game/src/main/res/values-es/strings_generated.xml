@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">%1$s vídeo enviado</string>
     <string name="achievement_voice_send_count">%1$s notas de voz enviadas</string>
     <string name="achievement_voice_send_count_one">%1$s nota de voz enviada</string>
+    <string name="game2_atlas_empty">Aún no hay sellos: escribe en otro idioma.</string>
     <string name="game2_atlas_intro">Un sello por idioma realmente intercambiado: un mensaje enviado, uno recibido.</string>
     <string name="game2_atlas_pending">Intercambios a medias</string>
     <string name="game2_atlas_pending_received">recibido — falta un mensaje enviado</string>
@@ -186,6 +187,7 @@
     <string name="game2_league_friends_title">Justa de los amigos</string>
     <string name="game2_league_friends_unknown">Un amigo</string>
     <string name="game2_league_in_promotion">Subes al círculo siguiente si mantienes tu puesto.</string>
+    <string name="game2_league_locked_what">Cada semana te mides con 29 héroes de luz parecida.</string>
     <string name="game2_league_me">Tú</string>
     <string name="game2_league_minor">La justa pública no está abierta para tu cuenta. La Justa de los amigos, en cambio, lo está siempre.</string>
     <string name="game2_league_name_ambre">Ámbar</string>
@@ -257,6 +259,7 @@
     <string name="game2_season_to_next">%1$s hasta la parada siguiente</string>
     <string name="game2_season_upcoming">El viaje %1$s sale el %2$s.</string>
     <string name="game2_settings_celebrations_body">Las tarjetas de Mee y Meo se muestran en Progreso</string>
+    <string name="game2_settings_celebrations_switch">Signos de los ancestros</string>
     <string name="game2_settings_celebrations_title">Mee y Meo</string>
     <string name="game2_settings_friends_league_switch">Retirarme</string>
     <string name="game2_settings_friends_league_title">Justa de los amigos</string>
@@ -275,6 +278,7 @@
     <string name="game2_showcase_move_up">Subir: %1$s</string>
     <string name="game2_showcase_title">Tus trofeos</string>
     <string name="game2_showcase_visibility">Quién ve tus trofeos</string>
+    <string name="game2_showcase_visibility_hint">Un visitante solo ve el mes de obtención, nunca la fecha exacta.</string>
     <string name="game2_trophy_flame">Trofeo de Llama, %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — justa %2$s, semana del %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — justa %2$s, %3$s</string>
@@ -419,6 +423,7 @@
     <string name="game_concept_fact_rank">Rango</string>
     <string name="game_concept_fact_record">En lo más alto</string>
     <string name="game_concept_fact_remaining">Restantes</string>
+    <string name="game_concept_fact_required">Requerido</string>
     <string name="game_concept_fact_seal">Sello</string>
     <string name="game_concept_fact_state">Estado</string>
     <string name="game_concept_fact_tier">Estado de tu luz</string>
@@ -445,6 +450,7 @@
     <string name="game_concept_level_tip_1">Haz realidad el sueño de cada noche: sus actos hacen brotar muchas chispas.</string>
     <string name="game_concept_level_tip_2">Mantén tu Llama encendida: alimenta tus sueños.</string>
     <string name="game_concept_level_use">Tu luz abre el sueño en el nivel 5, la justa en el 10, la alianza en el 20 y el renacimiento en el 100.</string>
+    <string name="game_concept_level_what">Tu nivel es la cifra del centro de tu anillo: se lee en tu luz.</string>
     <string name="game_concept_link_atlas">Ver mis sellos</string>
     <string name="game_concept_link_badges">Todas las medallas</string>
     <string name="game_concept_link_defis">Todos los desafíos</string>
@@ -923,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">Escribir a alguien por primera vez</string>
     <string name="game_mission_write_someone_new_other">Escribir a %1$s personas por primera vez</string>
     <string name="game_missions_full_dream_in">Tu primer sueño completo llega en %1$s.</string>
-    <string name="game_missions_locked">El sueño se abre en el nivel 5 · estás en el nivel %1$s.</string>
+    <string name="game_missions_locked">El sueño se abre en el nivel 5.</string>
+    <string name="game_missions_locked_what">Cada noche, tus ancestros te envían un sueño en tres actos, y una Ofrenda.</string>
     <string name="game_missions_prism_day">Día del Prisma: uno de los actos se juega en un idioma distinto al tuyo.</string>
     <string name="game_missions_prism_hour">Hora del Prisma: %1$s – %2$s — cada acto cuenta doble.</string>
     <string name="game_missions_title">El sueño de esta noche</string>
@@ -1060,6 +1067,7 @@
         <item quantity="many">%1$d chispas</item>
         <item quantity="other">%1$d chispas</item>
     </plurals>
+    <string name="game_sparks_cumul_record">%1$s en esta Edad · %2$s en total</string>
     <string name="game_sparks_debt">Una sombra sobre %1$s chispas</string>
     <string name="game_sparks_level_label">Nivel actual</string>
     <string name="game_sparks_level_max_label">En lo más alto</string>

@@ -63,7 +63,7 @@ struct BubbleFooter: View, Equatable {
             }
             if model.delivery != nil {
                 if model.isFailed, let onRetry = actions.onRetry {
-                    Button(action: { onRetry(); HapticFeedback.light() }) {
+                    Button(action: { onRetry() }) {
                         HStack(spacing: MeeshySpacing.xxs) {
                             deliveryView(tint: compactMetaColor, readTint: readColor)
                             Image(systemName: "arrow.clockwise")
@@ -105,14 +105,14 @@ struct BubbleFooter: View, Equatable {
                     isHere: sender.isHere,
                     ring: sender.ring,
                     circleUserId: sender.userId,
+                    personId: sender.personId,
                     enablePulse: false,
                     onTap: actions.onSenderTap,
                     onViewProfile: actions.onSenderTap,
-                    onViewStory: actions.onViewStory,
-                    onMoodTap: senderMoodTap,
-                    contextMenuItems: avatarMenu(sender: sender)
+                    onViewStory: sender.storyRing == .none ? nil : actions.onViewStory,
+                    onMoodTap: senderMoodTap
                 )
-                .modifier(MessageAvatarPressClaim(hasMenu: avatarMenu(sender: sender) != nil))
+                .modifier(MessageAvatarPressClaim(hasMenu: claimsAvatarPress(sender: sender)))
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     HStack(spacing: MeeshySpacing.xs) {
                         // Nom borné à 16 caractères:
@@ -183,7 +183,7 @@ struct BubbleFooter: View, Equatable {
         // AUCUN drapeau ne dit déjà la traduction. La règle est celle du
         // MODÈLE : la vue ne la redécide pas à partir du seul rappel.
         if model.showsTranslateGlyph, let onTranslate = actions.onTranslate {
-            Button(action: { onTranslate(); HapticFeedback.light() }) {
+            Button(action: { onTranslate() }) {
                 Image(systemName: "translate")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(MeeshyColors.indigo400)
@@ -213,7 +213,7 @@ struct BubbleFooter: View, Equatable {
         }
         if model.delivery != nil {
             if model.isFailed, let onRetry = actions.onRetry {
-                Button(action: { onRetry(); HapticFeedback.light() }) {
+                Button(action: { onRetry() }) {
                     HStack(spacing: MeeshySpacing.xxs) {
                         deliveryView(tint: metaColor, readTint: readColor)
                         Image(systemName: "arrow.clockwise")
@@ -276,7 +276,6 @@ struct BubbleFooter: View, Equatable {
                 // englobe une hit-area 22pt pour rester confortable au
                 // pouce sans elargir visuellement la coche.
                 Button(action: {
-                    HapticFeedback.light()
                     onShowReadStatus()
                 }) {
                     check
@@ -320,23 +319,11 @@ struct BubbleFooter: View, Equatable {
         }
     }
 
-    private func avatarMenu(sender: SenderIdentity) -> [AvatarContextMenuItem]? {
-        var items: [AvatarContextMenuItem] = []
-        if let onViewStory = actions.onViewStory, sender.storyRing != .none {
-            items.append(AvatarContextMenuItem(
-                label: String(localized: "bubble.avatar.viewStory", defaultValue: "Voir la story", bundle: .main),
-                icon: "play.circle.fill",
-                action: onViewStory
-            ))
-        }
-        if let onSenderTap = actions.onSenderTap {
-            items.append(AvatarContextMenuItem(
-                label: String(localized: "bubble.avatar.viewProfile", defaultValue: "Voir le profil", bundle: .main),
-                icon: "person.circle",
-                action: onSenderTap
-            ))
-        }
-        return items.isEmpty ? nil : items
+    /// Le menu de la personne est celui de tous ses avatars (#24911) : l'avatar le compose depuis `personId`. Il
+    /// réclame l'appui long dès qu'il en a un, pour que le menu du message ne s'ouvre pas avec le sien.
+    private func claimsAvatarPress(sender: SenderIdentity) -> Bool {
+        PersonAvatarMenu.claimsLongPress(personId: sender.personId, hasProfile: actions.onSenderTap != nil,
+                                         hasStory: sender.storyRing != .none && actions.onViewStory != nil)
     }
 
     private var metaColor: Color {

@@ -25,6 +25,8 @@ afterAll(async () => {
 });
 
 const SIZE = { width: 400, height: 600 };
+/** Trente secondes après la position servie : elle est en direct, l'épingle ne porte pas d'âge (#25271). */
+const LIVE_NOW = Date.parse('2026-11-08T10:00:30.000Z');
 const VIEW = { center: { latitude: 48.85, longitude: 2.35 }, zoom: 12, ...SIZE };
 
 const location = (overrides: Partial<SharedLocation> = {}): SharedLocation => ({
@@ -53,11 +55,10 @@ const render = (props: Partial<Parameters<typeof SharedLocationsMapView>[0]> = {
       view={VIEW}
       personOf={people}
       formatTime={(iso) => (iso.endsWith('11:30:00.000Z') ? '11:30' : '12:00')}
-      online
       status="ready"
-      onRetry={() => undefined}
       onZoom={() => undefined}
       onPan={() => undefined}
+      now={LIVE_NOW}
       {...props}
     />,
   );
@@ -89,11 +90,10 @@ describe('la carte', () => {
     expect(html).toContain('position exacte');
   });
 
-  test('hors de l’emprise, l’épingle n’est pas posée — mais la liste la garde', () => {
+  test('hors de l’emprise, l’épingle n’est pas posée (le rail de l’hôte la garde, #22652)', () => {
     const far = location({ userId: 'u-loin', latitude: -33.9, longitude: 151.2 });
     const html = render({ locations: [far] });
     expect(html).not.toContain('data-shared-location-pin="u-loin"');
-    expect(html).toContain('data-shared-location-row="u-loin"');
   });
 
   test('l’anneau de présence n’existe que si la présence est servie', () => {
@@ -179,25 +179,13 @@ describe('le cercle d’où vient la personne (#17013)', () => {
     expect(render({ language: 'en', locations: [location({ circle: 'BLOOD' })] })).toContain('Ada Lovelace · Blood ·');
   });
 
-  test('la liste dit aussi le cercle', () => {
-    const html = render({ locations: [location({ circle: 'FRIEND' })] });
-    expect(html).toMatch(/data-shared-location-row="u-ada"[^>]*>Ada Lovelace · Ami · à un quartier près/);
-  });
-});
-
-describe('la liste alternative', () => {
-  test('dit la même chose que les épingles, pour qui n’a pas la carte', () => {
-    const html = render();
-    expect(html).toContain('Liste des positions');
-    expect(html).toContain('data-shared-location-row="u-ada"');
-    expect(html).toContain('Ada Lovelace · à un quartier près · jusqu’à 11:30');
-  });
 });
 
 describe('les états', () => {
-  test('sans partage : la carte reste, et le vide se dit', () => {
+  test('sans partage : la carte reste, et rien ne dit « personne » (#21420)', () => {
     const html = render({ locations: [] });
-    expect(html).toContain('Personne ne partage sa position avec vous pour le moment.');
+    expect(html).not.toContain('Personne ne partage');
+    expect(html).not.toContain('data-shared-locations-list');
     expect(html).toContain('https://tile.openstreetmap.org/');
   });
 
@@ -207,18 +195,13 @@ describe('les états', () => {
     expect(html).not.toContain('data-share-my-location');
   });
 
-  test('hors ligne : les positions affichées peuvent être dépassées', () => {
-    expect(render({ online: false })).toContain('Hors ligne : les positions affichées peuvent être dépassées.');
-    expect(render({ online: true })).not.toContain('Hors ligne');
-  });
-
-  test('deux boutons de zoom nommés, disques de verre du kit de 44 px, groupés au bord de fin', () => {
+  test('deux boutons de zoom nommés, disques de verre du kit dessinés à 36 px (cible de 44), groupés au bord de fin', () => {
     const host = document.createElement('div');
     host.innerHTML = render();
     const zoom = ['Agrandir la carte', 'Éloigner la carte'].map((label) => host.querySelector<HTMLElement>(`button[aria-label="${label}"]`));
     for (const button of zoom) {
       expect(button?.classList.contains('kit-btn')).toBe(true);
-      expect(button?.getAttribute('style') ?? '').toContain('--kit-btn-d:44px');
+      expect(button?.getAttribute('style') ?? '').toContain('--kit-btn-d:36px;--kit-btn-glyph:18px;--kit-btn-slack:4px');
       const corner = button?.closest('[data-glass-group]')?.parentElement?.className ?? '';
       expect(corner).toContain('end-2');
       expect(corner).not.toContain('right-2');
@@ -229,5 +212,30 @@ describe('les états', () => {
     const html = render({ language: 'en' });
     expect(html).toContain('Map of the locations shared with you');
     expect(html).toContain('Zoom in');
+  });
+});
+
+describe('la carte plein écran (#22651)', () => {
+  test('la carte couvre toute la scène, et le chrome se pose PAR-DESSUS elle', () => {
+    const host = document.createElement('div');
+    host.innerHTML = render({ top: <div data-test-top="" />, side: <div data-test-side="" /> });
+    const scene = host.querySelector('[data-shared-locations]');
+    expect(scene?.getAttribute('style') ?? '').toContain('height:600px');
+    expect(host.querySelector('[role="application"]')?.className).toContain('inset-0');
+    expect(scene?.querySelector('[data-test-top]')).not.toBeNull();
+    expect(scene?.querySelector('[data-test-side]')?.closest('[role="application"]')).toBeNull();
+  });
+
+  test('le fond satellite pose l’imagerie Esri et la crédite', () => {
+    const html = render({ mapStyle: 'satellite' });
+    expect(html).toContain('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/');
+    expect(html).toContain('© Esri, Maxar');
+    expect(html).not.toContain('tile.openstreetmap.org');
+  });
+
+  test('côté publications, les épingles d’amis s’atténuent sans disparaître (#22640)', () => {
+    const html = render({ peopleOpacity: 0.55 });
+    expect(html).toMatch(/data-shared-location-pin="u-ada"[^>]*data-pin-opacity="0.55"/);
+    expect(render()).toMatch(/data-shared-location-pin="u-ada"[^>]*data-pin-opacity="1"/);
   });
 });

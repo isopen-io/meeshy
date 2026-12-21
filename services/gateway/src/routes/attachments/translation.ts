@@ -248,7 +248,7 @@ export async function registerTranslationRoutes(
         return sendSuccess(reply, result.data);
       } catch (error: any) {
         logger.error('Error translating attachment', error as Error);
-        return sendInternalError(reply, 'TRANSLATION_FAILED', { message: error.message || 'Error translating attachment' });
+        return sendInternalError(reply, 'TRANSLATION_FAILED', { message: 'Error translating attachment' });
       }
     }
   );
@@ -464,7 +464,7 @@ export async function registerTranslationRoutes(
         });
       } catch (error: any) {
         logger.error('Error transcribing attachment', error as Error);
-        return sendInternalError(reply, 'TRANSCRIPTION_FAILED', { message: error.message || 'Error transcribing attachment' });
+        return sendInternalError(reply, 'TRANSCRIPTION_FAILED', { message: 'Error transcribing attachment' });
       }
     }
   );

@@ -47,6 +47,9 @@ describe('profile:updated — la charge est l’instantané des champs que mes a
       [
         'avatar',
         'banner',
+        'bio',
+        'city',
+        'cityCircle',
         'customDestinationLanguage',
         'displayName',
         'firstName',
@@ -57,7 +60,9 @@ describe('profile:updated — la charge est l’instantané des champs que mes a
         'username',
       ].sort(),
     );
-    expect(Object.keys(profileUpdatedEventDataSchema.shape.profile.shape).sort()).toEqual([...OWN_PROFILE_FIELDS].sort());
+    expect(Object.keys(profileUpdatedEventDataSchema.shape.profile.shape).sort()).toEqual(
+      [...OWN_PROFILE_FIELDS, 'voicePublic'].sort(),
+    );
   });
 
   it('une charge de la passerelle se lit telle quelle', () => {
@@ -79,11 +84,11 @@ describe('profile:updated — la charge est l’instantané des champs que mes a
   });
 
   it('une clé ajoutée par un serveur plus récent ne fait pas tomber la trame — elle est ignorée', () => {
-    const newer = { ...event(), revision: 4, profile: { ...event().profile, bio: 'nouveau champ' } };
+    const newer = { ...event(), revision: 4, profile: { ...event().profile, ouvertAuSoir: 'nouveau champ' } };
     const parsed = profileUpdatedEventDataSchema.safeParse(newer);
 
     expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.profile).not.toHaveProperty('bio');
+    expect(parsed.success && parsed.data.profile).not.toHaveProperty('ouvertAuSoir');
   });
 });
 

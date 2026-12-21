@@ -389,7 +389,7 @@ describe('ConversationPeekCard — le fond et la peau de la conversation (#12633
     (globalThis as { Image: unknown }).Image = LoadedImage;
     try {
       const { requests } = mount({ messages: THREE, conversation, seed: (client) => client.setQueryData(['appearance', 'photo', conversation.id, id], { thumb: null, full: 'https://cdn.x/fond.jpg' }) });
-      for (let i = 0; i < 10 && backdrop()?.dataset['appearance'] === undefined; i += 1) await settle();
+      for (let i = 0; i < 10 && backdrop()?.dataset['appearance'] !== 'photo'; i += 1) await settle();
       expect(card().getAttribute('data-peek-backdrop')).toBe('photo');
       expect(backdrop()?.dataset['appearance']).toBe('photo');
       expect(backdrop()?.innerHTML).toContain('cdn.x/fond.jpg');

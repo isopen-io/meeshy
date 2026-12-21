@@ -403,6 +403,11 @@ export interface CallInitiatedEvent {
  */
 export interface CallJoinEvent {
   readonly callId: string;
+  /**
+   * Marqueur ADDITIF (#24453) : le client rejoint la room pendant la SONNERIE,
+   * avant d'avoir décroché. Absent = sens d'avant (la jointure prouve le décroché).
+   */
+  readonly onRing?: boolean;
   readonly settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;
@@ -659,6 +664,29 @@ export interface CallReconnectingEvent {
 export interface CallReconnectedEvent {
   readonly callId: string;
   readonly participantId: string;
+}
+
+/**
+ * Event: call:peer-reconnecting (Server → Client, #24471)
+ * Relayé aux AUTRES participants de la room de l'appel quand l'un d'eux émet
+ * `call:reconnecting`. `participantId` / `userId` sont ceux que le serveur a
+ * résolus pour l'émetteur — jamais ceux de la charge du client.
+ */
+export interface CallPeerReconnectingEvent {
+  readonly callId: string;
+  readonly participantId: string;
+  readonly userId: string;
+  readonly attempt: number;
+}
+
+/**
+ * Event: call:peer-reconnected (Server → Client, #24471)
+ * Fin de `call:peer-reconnecting` : même estampille serveur.
+ */
+export interface CallPeerReconnectedEvent {
+  readonly callId: string;
+  readonly participantId: string;
+  readonly userId: string;
 }
 
 /**

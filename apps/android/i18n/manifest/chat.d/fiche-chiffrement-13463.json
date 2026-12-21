@@ -306,12 +306,6 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "security.verify.title",
-          "androidName": "security_verify_title",
-          "status": "adopted"
-        },
-        {
           "androidName": "security_verify_description",
           "status": "android-only"
         },

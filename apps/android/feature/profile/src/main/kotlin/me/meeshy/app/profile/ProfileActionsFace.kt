@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
+import me.meeshy.app.contacts.circles.ProfileNewsNotifyRow
 import me.meeshy.app.contacts.circles.ReceptionBlockSection
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.MeeshyUser
@@ -25,8 +26,6 @@ import me.meeshy.sdk.model.profile.ProfileFace
 import me.meeshy.sdk.model.profile.ProfileRelationAction
 import me.meeshy.sdk.model.relation.ProfileCircle
 import me.meeshy.sdk.model.relation.RelationLevel
-import me.meeshy.ui.component.battery.BatteryPersonSection
-import me.meeshy.ui.component.battery.BatteryPersonSurface
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyActionGrid
@@ -37,10 +36,9 @@ import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.kit.MeeshyLockedRow
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.layout.VisibleSpacedColumn
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -79,7 +77,7 @@ internal fun ProfileActionsFace(
     )
     val access = remember(level) { level?.let { ProfileActionAccess.plan(it).toMap() }.orEmpty() }
     val locked = remember(access) { access.lockedRows() }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxl)) {
+    VisibleSpacedColumn(space = MeeshySpacing.xxl, modifier = Modifier.fillMaxWidth()) {
         FaceHeader(title = stringResource(R.string.fiche_face_actions), level = input.circle?.level, onOpenCircle = onOpenCircle)
         ConnectionSection(input, callbacks)
         TalkSection(input, access, callbacks)
@@ -227,15 +225,17 @@ internal fun ProfileWhereSection(
 }
 
 /**
- * La batterie et le téléphone injoignable : chaque section se tait d'elle-même hors épisode servi et hors lien qui l'ouvre
- * (le serveur juge), comme sur la fiche d'un lien et les infos d'une conversation. Aucun niveau local ne les retient : un
- * lien en cache en retard sur le serveur ne masque pas un épisode servi. Émises sans enveloppe, pour qu'une section muette
- * ne laisse aucun espace dans la face.
+ * Les outils de la personne, dans l'ordre de `ProfilePhoneSection` iOS (#21930) : ses interrupteurs de partage, son heure,
+ * sa distance, puis la batterie et le téléphone injoignable. Chaque section se tait d'elle-même hors épisode servi et hors
+ * lien qui l'ouvre (le serveur juge) : aucun niveau local ne les retient.
  */
 @Composable
 private fun PhoneSections(input: ProfileActionsFaceInput) {
-    BatteryPersonSection(userId = input.userId, name = input.displayName, surface = BatteryPersonSurface.PROFILE)
-    PhoneReachabilityPersonSection(userId = input.userId, name = input.displayName, surface = PhoneReachabilityPersonSurface.PROFILE)
+    VisibleSpacedColumn(space = MeeshySpacing.md) {
+        ProfilePersonTools.ACTIONS.forEach { tool ->
+            ProfilePersonToolSection(tool = tool, userId = input.userId, name = input.displayName)
+        }
+    }
 }
 
 @Composable
@@ -254,6 +254,7 @@ private fun CardSection(input: ProfileActionsFaceInput, onOpenCircle: () -> Unit
                 width = MeeshyButtonWidth.Fill,
             )
         }
+        ProfileNewsNotifyRow(userId = input.userId)
         if (circle != null) {
             MeeshyButton(
                 title = stringResource(R.string.fiche_card_our_circle),

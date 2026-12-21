@@ -8,8 +8,8 @@ import me.meeshy.ui.component.chrome.LiquidGlassRecipe
 /**
  * La matière d'un verre. Elle se déduit de l'appareil et ne se passe jamais : [MeeshyGlassMaterial.resolve] est interne.
  *
- * Android n'a pas de Liquid Glass du système (il n'existe que sous iOS 26) : le verre est toujours DESSINÉ, et cède la
- * place au fond plein sous « réduire la transparence » (le texte à contraste élevé du système).
+ * Android n'a pas de Liquid Glass du système (il n'existe que sous iOS 26) : le verre est DESSINÉ, et cède la place au
+ * fond plein sous « réduire la transparence » (le texte à contraste élevé du système) et avant l'API 31, faute de flou.
  */
 public enum class MeeshyGlassMaterial {
     /** Le verre dessiné : flou du fond enregistré, remplissage du ton, reflet, liseré, ombre. */
@@ -21,13 +21,13 @@ public enum class MeeshyGlassMaterial {
 
     internal companion object {
         /**
-         * Un verre de ton est plein quand l'utilisateur demande moins de transparence ; avant l'API 31 il reste dessiné
-         * (seul le flou manque). Le ton [MeeshyGlassTone.Theme] garde la règle de `MeeshyGlassSurface` : plein quand le
-         * rendu l'est.
+         * Un verre est plein quand l'utilisateur demande moins de transparence, et quand le rendu l'est (avant l'API 31,
+         * aucun flou) : sans flou, le remplissage d'un ton n'est qu'un voile, qui laisse lire ce qu'il recouvre et voir
+         * son ombre au travers (#22558). Le ton [MeeshyGlassTone.Theme] y retrouve la règle de `MeeshyGlassSurface`.
          */
-        fun resolve(tone: MeeshyGlassTone, rendering: GlassRendering, reduceTransparency: Boolean): MeeshyGlassMaterial = when {
+        fun resolve(rendering: GlassRendering, reduceTransparency: Boolean): MeeshyGlassMaterial = when {
             reduceTransparency -> Opaque
-            tone == MeeshyGlassTone.Theme && rendering == GlassRendering.Opaque -> Opaque
+            rendering == GlassRendering.Opaque -> Opaque
             else -> Drawn
         }
     }

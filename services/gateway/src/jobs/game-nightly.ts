@@ -1,13 +1,20 @@
 /**
  * Le job NOCTURNE du Jeu Meeshy (#9390) : l'instantané de rareté des succès et
  * le drapeau Mythe (les 100 Légendes les plus glorieuses). Une fois par jour
- * UTC, à partir de 3 h : le job se réveille toutes les 30 minutes et ne calcule
- * que si le jour n'a pas encore été fait par CE processus. Idempotent — un
- * redémarrage ou une seconde instance recalcule le même résultat, rien de plus.
+ * UTC, à partir de 3 h : le job se réveille toutes les 30 minutes.
+ *
+ * Le jour se RÉSERVE dans le magasin partagé (`game:nightly:<jour>`, `SET NX`,
+ * #9691) : un redémarrage passé 3 h ou une seconde instance ne rejoue plus les
+ * deux balayages, qui lisent tous les succès et tout le registre de Gloire.
+ * Un calcul qui échoue RELÂCHE sa réservation, et la prochaine instance qui se
+ * réveille le refait. Un magasin muet (panne Redis) ne retient pas le calcul :
+ * le jour se tient alors par processus, comme avant — le calcul est idempotent,
+ * le rejouer ne coûte que de la charge.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AchievementRarityService } from '../services/game/AchievementRarityService.js';
+import { getCacheStore, type CacheStore } from '../services/CacheStore.js';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { guardedInterval } from '../utils/guarded-timer.js';
 
@@ -15,6 +22,14 @@ const logger = enhancedLogger.child({ module: 'GameNightlyJob' });
 
 export const GAME_NIGHTLY_CHECK_MS = 30 * 60 * 1000;
 export const GAME_NIGHTLY_HOUR_UTC = 3;
+/** Plus qu'un jour pour couvrir le jour entier, borné pour que le magasin ne garde pas l'historique. */
+export const GAME_NIGHTLY_CLAIM_TTL_SECONDS = 36 * 60 * 60;
+
+export type NightlyClaims = Pick<CacheStore, 'setnx' | 'del'>;
+
+const claimKeyOf = (day: string): string => `game:nightly:${day}`;
+
+type Claim = 'claimed' | 'taken' | 'unknown';
 
 export class GameNightlyJob {
   private intervalId: NodeJS.Timeout | null = null;
@@ -23,8 +38,15 @@ export class GameNightlyJob {
 
   private readonly rarity: AchievementRarityService;
 
-  constructor(prisma: PrismaClient, rarity?: AchievementRarityService) {
+  private readonly claimsOverride: NightlyClaims | undefined;
+
+  constructor(prisma: PrismaClient, rarity?: AchievementRarityService, claims?: NightlyClaims) {
     this.rarity = rarity ?? new AchievementRarityService(prisma);
+    this.claimsOverride = claims;
+  }
+
+  private claims(): NightlyClaims {
+    return this.claimsOverride ?? getCacheStore();
   }
 
   start(): void {
@@ -46,17 +68,31 @@ export class GameNightlyJob {
     }
   }
 
-  /** Calcule si l'heure est passée et que le jour n'a pas été fait. `true` quand le calcul a eu lieu. */
+  /** Calcule si l'heure est passée et que le jour n'a été fait par aucune instance. `true` quand le calcul a eu lieu ici. */
   async runIfDue(now: Date = new Date()): Promise<boolean> {
     const day = now.toISOString().slice(0, 10);
     if (now.getUTCHours() < GAME_NIGHTLY_HOUR_UTC || this.lastRunDay === day) return false;
-    await this.runNow(now);
-    return this.lastRunDay === day;
+    const claim = await this.claim(day);
+    if (claim === 'taken') return false;
+    const done = await this.compute(now);
+    if (done) {
+      this.lastRunDay = day;
+      return true;
+    }
+    if (claim === 'claimed') await this.release(day);
+    return false;
   }
 
-  /** Les deux calculs, isolés : l'échec de l'un ne retient pas l'autre. */
+  /** Les deux calculs, sans regarder l'heure ; un succès réserve le jour pour les autres instances. */
   async runNow(now: Date = new Date()): Promise<void> {
     const day = now.toISOString().slice(0, 10);
+    if (!(await this.compute(now))) return;
+    this.lastRunDay = day;
+    await this.claim(day);
+  }
+
+  /** Les deux calculs, isolés : l'échec de l'un ne retient pas l'autre. `true` quand les deux ont réussi. */
+  private async compute(now: Date): Promise<boolean> {
     const steps: readonly [string, () => Promise<unknown>][] = [
       ['rarity', () => this.rarity.recomputeRarity(now)],
       ['mythic', () => this.rarity.recomputeMythic(now)],
@@ -70,6 +106,24 @@ export class GameNightlyJob {
         logger.error(`Nightly ${name} failed`, error);
       }
     }
-    if (!failed) this.lastRunDay = day;
+    return !failed;
+  }
+
+  private async claim(day: string): Promise<Claim> {
+    try {
+      const won = await this.claims().setnx(claimKeyOf(day), new Date().toISOString(), GAME_NIGHTLY_CLAIM_TTL_SECONDS);
+      return won ? 'claimed' : 'taken';
+    } catch (error) {
+      logger.warn('Nightly claim unavailable, holding the day in this process only', error);
+      return 'unknown';
+    }
+  }
+
+  private async release(day: string): Promise<void> {
+    try {
+      await this.claims().del(claimKeyOf(day));
+    } catch (error) {
+      logger.warn('Nightly claim release failed, the day stays held until its expiry', error);
+    }
   }
 }

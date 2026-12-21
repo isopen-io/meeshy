@@ -105,11 +105,18 @@ describe('ce que reçoit un lecteur', () => {
 
 describe('les noms et la configuration', () => {
   it('suivent la convention entity:action-word, avec des tirets', () => {
-    expect(BATTERY_CLIENT_EVENTS).toEqual({ BATTERY_REPORT: 'battery:report', BATTERY_PULL: 'battery:pull' });
+    expect(BATTERY_CLIENT_EVENTS).toEqual({
+      BATTERY_REPORT: 'battery:report',
+      BATTERY_PULL: 'battery:pull',
+      BATTERY_ASK: 'battery:ask',
+      BATTERY_ASK_ANSWER: 'battery:ask-answer',
+    });
     expect(BATTERY_SERVER_EVENTS).toEqual({
       BATTERY_CHANGED: 'battery:changed',
       BATTERY_CLEARED: 'battery:cleared',
       BATTERY_PULL_REQUESTED: 'battery:pull-requested',
+      BATTERY_ASKED: 'battery:asked',
+      BATTERY_ASK_ANSWERED: 'battery:ask-answered',
     });
   });
 

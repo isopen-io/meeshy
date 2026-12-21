@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_duplicate_title">Bereits auf deinem Telefon</string>
+    <string name="gallery_duplicate_message">Dieses Medium ist bereits in deiner Galerie. Es wurde nichts hinzugefügt.</string>
+    <string name="gallery_duplicate_view">Ansehen</string>
+    <string name="gallery_duplicate_copy">Kopie speichern</string>
+    <string name="gallery_duplicate_copy_saved">Kopie gespeichert</string>
+    <string name="gallery_duplicate_copy_failed">Kopie konnte nicht gespeichert werden</string>
+</resources>

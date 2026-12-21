@@ -70,6 +70,12 @@ export type ContentWindowCandidate = {
   readonly senderId: string;
   readonly content: string;
   readonly attachmentIds?: readonly string[];
+  /**
+   * #23142 — l'envoi porte un sticker. Son `content` est le texte que la passerelle COMPOSE (zones,
+   * titre de l'item, titre d'un GIF) : deux stickers différents, ou un texte puis un sticker, auraient le
+   * même, et le second disparaîtrait dans le premier. Un sticker n'entre donc jamais dans la fenêtre.
+   */
+  readonly carriesSticker?: boolean;
 };
 
 /**
@@ -94,6 +100,7 @@ export type ContentWindowCandidate = {
  */
 export function isContentWindowDedupEligible(candidate: ContentWindowCandidate): boolean {
   if ((candidate.attachmentIds?.length ?? 0) > 0) return false;
+  if (candidate.carriesSticker === true) return false;
   if (isEmojiOnly(candidate.content)) return false;
   return candidate.content.trim().length > 0;
 }

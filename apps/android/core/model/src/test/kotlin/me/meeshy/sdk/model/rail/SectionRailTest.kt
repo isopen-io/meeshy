@@ -93,4 +93,31 @@ class SectionRailTest {
 
         assertThat(state.active).isEqualTo(RailChoice.All)
     }
+
+    @Test
+    fun `a chip shows its tally when it differs from its rows`() {
+        val friends = RailSection("friends", size = 5, tally = 3)
+
+        assertThat(friends.count).isEqualTo(3)
+        assertThat(friends.isEmpty).isFalse()
+        assertThat(RailSection("friends", size = 2, counted = false, tally = 0).count).isNull()
+    }
+
+    @Test
+    fun `the opening chip waits while its section is empty, then is posed once it has its chip`() {
+        val loading = listOf(section("to-answer", 2), section("friends", 0), section("suggestions", 5, counted = false))
+        val loaded = listOf(section("to-answer", 2), section("friends", 4), section("suggestions", 5, counted = false))
+
+        assertThat(SectionRail.opening(loading, "friends", isSearching = false)).isNull()
+        assertThat(SectionRail.opening(loaded, "friends", isSearching = false)).isEqualTo(RailChoice.Section("friends"))
+    }
+
+    @Test
+    fun `the opening chip waits during a search and while the rail is not posed`() {
+        val loaded = listOf(section("to-answer", 2), section("friends", 4), section("suggestions", 5, counted = false))
+        val noRail = listOf(section("to-answer", 0), section("friends", 4), section("suggestions", 5, counted = false))
+
+        assertThat(SectionRail.opening(loaded, "friends", isSearching = true)).isNull()
+        assertThat(SectionRail.opening(noRail, "friends", isSearching = false)).isNull()
+    }
 }

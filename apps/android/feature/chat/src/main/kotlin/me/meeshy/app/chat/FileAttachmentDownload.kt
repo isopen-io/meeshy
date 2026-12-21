@@ -18,6 +18,16 @@ sealed interface FileAttachmentDownloadState {
     data class Completed(val localUri: String, val mimeType: String) : FileAttachmentDownloadState
 
     data class Failed(val reason: FileAttachmentDownloadFailure) : FileAttachmentDownloadState
+
+    /**
+     * « Enregistrer » a trouvé la pièce déjà dans le téléphone (#25143) : rien n'a été écrit. [saveCopy] est le seul
+     * chemin qui écrit un doublon, sur la demande explicite de la feuille « déjà dans votre téléphone ».
+     */
+    class AlreadyPresent(
+        val existingUri: String?,
+        val mimeType: String,
+        val saveCopy: suspend () -> Boolean,
+    ) : FileAttachmentDownloadState
 }
 
 /**

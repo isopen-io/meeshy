@@ -66,6 +66,7 @@ export type LandingCopy = {
   readonly terms: string;
   /** Les normes de sécurité des enfants que Google Play exige (#9923). */
   readonly 'child-safety': string;
+  readonly minors: string;
   readonly download: string;
   readonly about: string;
   readonly contact: string;
@@ -138,6 +139,7 @@ const fr: LandingCopy = {
   privacy: 'Confidentialité',
   terms: "Conditions d'utilisation",
   'child-safety': 'Sécurité des enfants',
+  minors: 'Mineurs',
   download: "Télécharger l'app",
   about: 'À propos',
   contact: 'Contact',
@@ -207,6 +209,7 @@ const en: LandingCopy = {
   privacy: 'Privacy',
   terms: 'Terms of use',
   'child-safety': 'Child safety',
+  minors: 'Minors',
   download: 'Download the app',
   about: 'About',
   contact: 'Contact',
@@ -276,6 +279,7 @@ const es: LandingCopy = {
   privacy: 'Privacidad',
   terms: 'Condiciones de uso',
   'child-safety': 'Seguridad infantil',
+  minors: 'Menores',
   download: 'Descargar la app',
   about: 'Acerca de',
   contact: 'Contacto',
@@ -345,6 +349,7 @@ const pt: LandingCopy = {
   privacy: 'Privacidade',
   terms: 'Termos de uso',
   'child-safety': 'Segurança infantil',
+  minors: 'Menores',
   download: 'Baixar o app',
   about: 'Sobre',
   contact: 'Contato',
@@ -414,6 +419,7 @@ const de: LandingCopy = {
   privacy: 'Datenschutz',
   terms: 'Nutzungsbedingungen',
   'child-safety': 'Kinderschutz',
+  minors: 'Minderjährige',
   download: 'App herunterladen',
   about: 'Über uns',
   contact: 'Kontakt',
@@ -483,6 +489,7 @@ const it: LandingCopy = {
   privacy: 'Privacy',
   terms: "Condizioni d'uso",
   'child-safety': 'Tutela dei minori',
+  minors: 'Minori',
   download: "Scarica l'app",
   about: 'Chi siamo',
   contact: 'Contatti',
@@ -552,6 +559,7 @@ const ar: LandingCopy = {
   privacy: 'الخصوصية',
   terms: 'شروط الاستخدام',
   'child-safety': 'سلامة الأطفال',
+  minors: 'القاصرون',
   download: 'تنزيل التطبيق',
   about: 'حول Meeshy',
   contact: 'اتصل بنا',

@@ -39,6 +39,31 @@ export const relationLinkSchema = {
   },
 } as const;
 
+/**
+ * Le lien de la LISTE (`GET /relations`) : `relationLinkSchema` plus `identity` (#19401), additif et
+ * demandé (`?expand=identity`). Quatre champs, déclarés un à un : un champ voisin chargé par erreur
+ * (présence, pays, fuseau) est supprimé par le sérialiseur.
+ */
+export const relationListLinkSchema = {
+  type: 'object',
+  properties: {
+    ...relationLinkSchema.properties,
+    identity: {
+      type: 'object',
+      properties: {
+        username: { type: 'string' },
+        displayName: { type: 'string', nullable: true },
+        avatar: { type: 'string', nullable: true },
+        avatarRing: {
+          type: 'object',
+          nullable: true,
+          properties: { pack: { type: 'string' }, item: { type: 'string' }, origin: { type: 'string' }, contract: { type: 'string', nullable: true } },
+        },
+      },
+    },
+  },
+} as const;
+
 export const errorResponses = {
   400: errorResponseSchema,
   401: errorResponseSchema,

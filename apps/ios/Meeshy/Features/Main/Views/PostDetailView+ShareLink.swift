@@ -14,7 +14,7 @@ extension PostDetailView {
     func mintShareLink() async {
         guard let post = viewModel.post else { return }
         let trackingShortUrl = try? await PostService.shared.share(postId: post.id, platform: "copy", generateLink: true).shortUrl
-        let resolvedString = trackingShortUrl ?? "\(ShareableLink.webBaseURL)/feeds/post/\(post.id)"
+        let resolvedString = trackingShortUrl ?? ShareableLink.directAddress(of: post)
         await MainActor.run {
             UIPasteboard.general.string = resolvedString
             HapticFeedback.success()

@@ -56,6 +56,16 @@
     <string name="mini_player_next">Weiter</string>
     <string name="push_action_comment">Kommentieren</string>
     <string name="push_action_comment_hint">Kommentieren…</string>
+    <string name="relation_check_answer_available">Ja, ich habe Zeit</string>
+    <string name="relation_check_answer_call_back">Anrufen</string>
+    <string name="relation_check_answer_fine">Mir geht es gut</string>
+    <string name="relation_check_answer_not_now">Nicht jetzt</string>
+    <string name="relation_check_failed">Anfrage nicht gesendet, versuche es erneut</string>
+    <string name="relation_check_forbidden">Anfrage bei dieser Person nicht möglich</string>
+    <string name="relation_check_offline">Offline: versuche es erneut, sobald das Netz zurück ist</string>
+    <string name="relation_check_requested">Anfrage gesendet</string>
+    <string name="relation_check_too_soon">Bereits vor weniger als 10 Minuten gefragt</string>
+    <string name="relation_check_unavailable">Anfrage derzeit nicht verfügbar</string>
     <string name="root_pending_changes">Ausstehende Änderungen</string>
     <string name="root_sync_on_reconnect">Synchronisierung, sobald wieder online</string>
     <string name="route_title_affiliate">Empfehlung</string>

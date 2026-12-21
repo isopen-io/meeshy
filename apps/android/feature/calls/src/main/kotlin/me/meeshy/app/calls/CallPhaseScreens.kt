@@ -1,5 +1,6 @@
 package me.meeshy.app.calls
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallStatusLabelLaw
+import me.meeshy.sdk.model.call.ConnectingLabel
 import me.meeshy.sdk.model.call.OutgoingRingingLabel
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -72,9 +74,17 @@ private fun CallPeerTitle(name: String) {
 private fun callTypeLabel(isVideo: Boolean): String =
     stringResource(if (isVideo) R.string.call_type_video else R.string.call_type_audio)
 
+/** « Sonnerie… » est le mot de la pastille (`call_status_ringing`) : l'écran et la pastille disent le même état. */
+@StringRes
+internal fun outgoingLabelRes(label: OutgoingRingingLabel): Int = when (label) {
+    OutgoingRingingLabel.Placing -> R.string.call_outgoing_ringing
+    OutgoingRingingLabel.WaitingForPeer -> R.string.call_outgoing_waiting
+    OutgoingRingingLabel.PeerRinging -> R.string.call_status_ringing
+}
+
 /**
  * La sonnerie sortante, SANS état : « Appel en cours… » (ou, à [label] `WaitingForPeer`,
- * « En attente du correspondant… » avec son sous-texte, en fondu de 0,3 s), la pastille de
+ * « En attente du correspondant… » avec son sous-texte, à `PeerRinging` « Sonnerie… », en fondu de 0,3 s), la pastille de
  * type d'appel, puis « Raccrocher ». C'est le test qui lui passe le [label].
  */
 @Composable
@@ -99,10 +109,7 @@ internal fun CallOutgoingRingingBody(
         Spacer(Modifier.height(MeeshySpacing.sm))
         Crossfade(targetState = label, animationSpec = tween(fade), label = "ringing-label") { current ->
             Text(
-                text = stringResource(
-                    if (current == OutgoingRingingLabel.WaitingForPeer) R.string.call_outgoing_waiting
-                    else R.string.call_outgoing_ringing,
-                ),
+                text = stringResource(outgoingLabelRes(current)),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = CallPalette.InkSecondary,
@@ -148,11 +155,11 @@ internal fun CallOutgoingRingingScreen(
         delay(CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS * 1_000)
         secondsRinging = CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS
     }
-    val label = CallStatusLabelLaw.outgoing(secondsRinging)
+    val label = CallStatusLabelLaw.outgoing(secondsRinging, peerRinging = state.isPeerRinging)
     val context = LocalContext.current
     val announce = rememberCallAnnouncer()
     LaunchedEffect(label) {
-        if (label == OutgoingRingingLabel.WaitingForPeer) announce(context.getString(R.string.call_outgoing_waiting))
+        if (label != OutgoingRingingLabel.Placing) announce(context.getString(outgoingLabelRes(label)))
     }
     CallOutgoingRingingBody(state, label, peer, reduceMotion, onHangUp, previewPanel = previewPanel)
 }
@@ -166,6 +173,19 @@ internal fun CallConnectingScreen(
     onHangUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var secondsWaiting by remember { mutableStateOf(0L) }
+    LaunchedEffect(state.isAwaitingPeerOffer) {
+        secondsWaiting = 0
+        if (!state.isAwaitingPeerOffer) return@LaunchedEffect
+        delay(CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS * 1_000)
+        secondsWaiting = CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS
+    }
+    val label = CallStatusLabelLaw.connecting(state.isAwaitingPeerOffer, secondsWaiting)
+    val context = LocalContext.current
+    val announce = rememberCallAnnouncer()
+    LaunchedEffect(label) {
+        if (label == ConnectingLabel.WaitingForPeer) announce(context.getString(R.string.call_outgoing_waiting))
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(bottom = 80.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,12 +205,17 @@ internal fun CallConnectingScreen(
                 strokeWidth = 2.dp,
                 color = CallPalette.Brand,
             )
-            Text(
-                text = stringResource(R.string.call_connecting_label),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = CallPalette.InkSecondary,
-            )
+            Crossfade(targetState = label, animationSpec = tween(if (reduceMotion) 0 else FADE_MILLIS), label = "connecting-label") { current ->
+                Text(
+                    text = stringResource(
+                        if (current == ConnectingLabel.WaitingForPeer) R.string.call_outgoing_waiting
+                        else R.string.call_connecting_label,
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = CallPalette.InkSecondary,
+                )
+            }
         }
         Spacer(Modifier.height(60.dp))
         CallCircleButton(
@@ -259,11 +284,18 @@ internal fun CallEndedPanel(
                 },
             )
         }
-        if (voicemailOffer != null) CallVoicemailCapsule(onClick = onLeaveVoicemail)
-        if (state.canRetry) CallRetryCapsule(onClick = onRetry)
-        if (state.canRetry || voicemailOffer != null) {
+        if (state.canRetry) {
+            CallEndedGlassCapsule(
+                label = stringResource(R.string.call_action_retry),
+                icon = Icons.Filled.Refresh,
+                tint = CallPalette.Accept,
+                onClick = onRetry,
+            )
+        }
+        if (voicemailOffer != null) CallVoicemailOfferRow(onLeave = onLeaveVoicemail, onHangUp = onClose)
+        if (state.canRetry && voicemailOffer == null) {
             Text(
-                text = stringResource(if (voicemailOffer != null) R.string.call_action_hang_up else R.string.call_action_close),
+                text = stringResource(R.string.call_action_close),
                 style = MaterialTheme.typography.bodyMedium,
                 color = CallPalette.InkMuted,
                 modifier = Modifier
@@ -272,29 +304,5 @@ internal fun CallEndedPanel(
                     .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
             )
         }
-    }
-}
-
-@Composable
-private fun CallRetryCapsule(onClick: () -> Unit) {
-    val label = stringResource(R.string.call_action_retry)
-    Row(
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(CircleShape)
-            .background(CallPalette.Accept)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
-            .padding(horizontal = MeeshySpacing.xxl, vertical = MeeshySpacing.md)
-            .semantics { role = Role.Button },
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Refresh, contentDescription = null, tint = CallPalette.Ink)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = CallPalette.Ink,
-        )
     }
 }

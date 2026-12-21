@@ -34,7 +34,7 @@ extension PostDetailView {
             .fullScreenCover(item: $detailFullscreenPlace) { item in
                 // Même surface plein écran que la bulle et la card feed :
                 // carte + « Ouvrir dans Plans » / « Itinéraire ».
-                LocationFullscreenView(
+                LocationPlaceMapScreen(
                     latitude: item.place.latitude,
                     longitude: item.place.longitude,
                     placeName: item.place.name,
@@ -71,14 +71,13 @@ extension PostDetailView {
 
     /// Une langue choisie dans la feuille de traductions s'affiche si le post
     /// y est écrit ou traduit.
-    private func selectDisplayLanguage(_ language: String, of post: FeedPost) {
+    func selectDisplayLanguage(_ language: String, of post: FeedPost) {
         let langLower = language.lowercased()
         let isOriginal = langLower == post.originalLanguage?.lowercased()
         let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
         guard hasTranslation else { return }
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             activeDisplayLangCode = langLower
-            secondaryLangCode = nil
         }
     }
 }

@@ -17,27 +17,52 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.story.StoryLoadingOverlayPolicy
+import me.meeshy.ui.component.chrome.FullscreenTopBar
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
- * L'attente du lecteur avant sa première story : un indicateur discret sur fond sombre,
- * jamais un écran qui s'ouvre puis se referme (iOS `StoryViewerContainer`, chargement).
+ * L'attente du lecteur avant sa première story, comme iOS (`StoryViewerContainer.loadingOverlay`) : « Chargement… » et
+ * la croix pour sortir, sur fond sombre. Rien ne paraît pendant la grâce ([StoryLoadingOverlayPolicy.SPINNER_GRACE_MS]) :
+ * la relecture du cache répond en quelques millisecondes, et un spinner qui clignote à chaque ouverture dirait
+ * « j'attends le réseau » alors que la story est déjà là.
  */
 @Composable
-internal fun StoryViewerLoading() {
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(color = MeeshyPalette.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+internal fun StoryViewerLoading(onClose: () -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(StoryLoadingOverlayPolicy.SPINNER_GRACE_MS)
+        shown = true
+    }
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        if (!shown) return@Box
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            CircularProgressIndicator(color = MeeshyPalette.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+            Text(
+                text = stringResource(R.string.stories_viewer_loading),
+                color = MeeshyPalette.White.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        FullscreenTopBar(onClose = onClose, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Ce qui se réutilise</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:13px 16px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:14px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1560px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:32px">
+  <div style="display:flex;flex-direction:column;gap:14px;max-width:1120px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Relevé du code · dev 400904fb3 · 20 décembre 2026</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:44px;line-height:1.1;font-weight:700">Rien ne se dessine à neuf : chaque geste rebranche une pièce qui existe.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">Chaque besoin de la planche a été cherché dans <code>apps/ios</code> et <code>packages/MeeshySDK</code>. La colonne « à changer » est le seul code neuf. Elle tient en un aiguillage par geste et un drapeau.</p>
+  </div>
+
+  <table class="t">
+    <thead>
+      <tr><th scope="col" style="width:17%">Besoin</th><th scope="col" style="width:30%">Pièce existante</th><th scope="col" style="width:27%">Où elle vit</th><th scope="col" style="width:26%">À changer</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row" style="font-weight:600">Le menu complet (réactions, bulle soulevée, actions, « Plus… »)</th><td><code>MessageOverlayMenu</code>, monté par <code>ConversationOverlayMenu</code>. Tous ses rappels sont déjà câblés : copier, éditer, répondre, réagir, enregistrer, composer, sélectionner, supprimer, traduire, détails.</td><td><code>Features/Main/Components/MessageOverlayMenu.swift</code> (766 lignes), <code>Views/ConversationView+OverlayMenu.swift</code></td><td>Rien dans le menu pour la bêta. Le rangement en sections (page 5) est un second lot.</td></tr>
+      <tr><th scope="row" style="font-weight:600">Ouvrir ce menu depuis n'importe quel geste</th><td><code>presentLongPressMenu(for:cellFrame:pieceId:riverFace:)</code>, point d'entrée UNIQUE : bulles, Script, Focal et Rivière y passent.</td><td><code>Views/ConversationView+LongPressMenu.swift:34</code></td><td>Appelé par le double tap en bêta. Il ferme déjà le clavier et le restitue à la fermeture.</td></tr>
+      <tr><th scope="row" style="font-weight:600">Le geste double tap sur les trois peaux</th><td><code>NativeMessageEditMenu</code> : <code>SpatialTapGesture(count: 2)</code> posé sur <code>BubbleSwipeContainer</code>, le conteneur commun des peaux <code>.bubbles</code>, <code>.script</code> et <code>.focal</code>.</td><td><code>Views/NativeMessageEditMenu.swift:299</code></td><td>En bêta, le geste appelle le menu Meeshy au lieu de <code>presentEditMenu(with:)</code>. Le geste et son point restent.</td></tr>
+      <tr><th scope="row" style="font-weight:600">Mettre un message en réponse et ouvrir le clavier</th><td><code>triggerReply(for:)</code> : vérifie la loi du menu (<code>MessageRowOffer.canReply</code>), grave la citation par la fabrique unique (<code>optimisticReplyReference</code>), puis <code>requestReplyFocus</code> lève le clavier.</td><td><code>Views/ConversationView+MessageRow.swift:46</code></td><td>Appelé par l'appui long en bêta. Rien à écrire.</td></tr>
+      <tr><th scope="row" style="font-weight:600">Répondre à une pièce</th><td><code>triggerReply(for:citing:)</code> : la citation nomme la pièce, une pièce protégée ne se cite pas.</td><td><code>Views/ConversationView+MessageRow.swift:64</code></td><td>Appelé par l'appui long sur une pièce. Rien à écrire.</td></tr>
+      <tr><th scope="row" style="font-weight:600">La barre d'emoji « comme avant »</th><td><code>quickReactionBarOverlay</code> : <code>EmojiReactionPicker</code> partagé, 15 emoji les plus utilisés, « + » vers le sélecteur complet, accroché à la bulle, retourné au-dessus quand la bulle touche la barre de saisie (<code>QuickReactionBarPlacement</code>).</td><td><code>Views/ConversationView+MessageRow.swift:299-371</code>, ouverte par <code>onAddReaction</code> (<code>ConversationView+MessageListLayer.swift:250</code>)</td><td>Ouverte en même temps que la réponse. Son ancre se remesure une fois le clavier monté (page 4).</td></tr>
+      <tr><th scope="row" style="font-weight:600">Réagir à une pièce depuis la barre</th><td><code>toggleAttachmentReaction(attachmentId:messageId:emoji:)</code></td><td><code>ConversationViewModel</code></td><td>Une cible « pièce » pour la barre (aujourd'hui elle vise le message).</td></tr>
+      <tr><th scope="row" style="font-weight:600">Le menu d'une pièce</th><td><code>MessagePieceOverlay</code> via <code>pieceOverlayContent(for:)</code> ; « Tout le message » rebascule sur le menu du message sans se refermer.</td><td><code>Views/ConversationView+LongPressMenu.swift:123</code></td><td>Ouvert au double tap sur une pièce en bêta, à la place de <code>QuickReactionDoubleTap</code>.</td></tr>
+      <tr><th scope="row" style="font-weight:600">L'interrupteur de test</th><td><code>LentilleFeatureFlag</code> : environnement <code>"1"/"0"</code>, puis clé <code>UserDefaults</code> si elle a été écrite, puis défaut. Interrupteur en Réglages via <code>featureToggle(_:title:isOn:)</code>.</td><td><code>Features/Lens/Core/LentilleFeatureFlag.swift</code>, <code>Features/Settings/Views/SettingsView.swift:388</code></td><td>Un drapeau de plus, même cascade, défaut <code>#if DEBUG</code> vrai, faux en Release (page 6).</td></tr>
+      <tr><th scope="row" style="font-weight:600">Restituer l'état après le menu</th><td><code>restoreStateAfterLongPressIfNeeded()</code> : rend clavier et panneau d'options, sauf édition ou sélection en cours.</td><td><code>Views/ConversationView+LongPressMenu.swift:62</code></td><td>Rien : il vaut pour le double tap comme pour l'appui long.</td></tr>
+    </tbody>
+  </table>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
+    <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:36px;font-weight:700;color:#4F46E5">0</div>
+      <div style="font-size:15px;font-weight:600">nouvelle vue de menu</div>
+      <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Le menu complet, celui d'une pièce, la barre d'emoji et la bannière de réponse existent et sont gardés par leurs tests.</p>
+    </div>
+    <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:36px;font-weight:700;color:#4F46E5">3</div>
+      <div style="font-size:15px;font-weight:600">aiguillages à poser</div>
+      <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">L'appui long d'une bulle, l'appui long d'une pièce, le double tap. Chacun lit le drapeau et choisit l'ancien ou le nouveau chemin.</p>
+    </div>
+    <div style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:36px;font-weight:700;color:#B45309">1</div>
+      <div style="font-size:15px;font-weight:600">point délicat</div>
+      <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">La barre d'emoji est ancrée à la bulle, et le clavier qui monte fait défiler le fil. L'ancre doit suivre la bulle, sinon la barre flotte à côté (page 4, règle 3).</p>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

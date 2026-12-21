@@ -417,6 +417,12 @@ export interface MessageSendData {
    */
   readonly location?: unknown;
   /**
+   * Partage EN DIRECT attaché au lieu (#24830) : seule la durée demandée compte,
+   * en minutes. La passerelle pose l'horloge et l'échéance, et ne garde ce champ
+   * que s'il accompagne un lieu admis (`services/location/messageLiveLocation.ts`).
+   */
+  readonly liveLocation?: unknown;
+  /**
    * Sticker — champ dédié, même contrat que `location` : la forme est validée
    * côté passerelle (`services/stickers/messageSticker.ts`), jamais ici.
    */
@@ -494,6 +500,8 @@ export interface MessageSendWithAttachmentsData {
   readonly isViewOnce?: boolean;
   readonly maxViewOnceCount?: number;
   readonly location?: unknown;
+  /** Même contrat que `MessageSendData.liveLocation` ci-dessus. */
+  readonly liveLocation?: unknown;
   /** Même contrat que `MessageSendData.sticker` ci-dessus. */
   readonly sticker?: unknown;
   /** Même contrat que `MessageSendData.mentionedUserIds` ci-dessus. */
@@ -531,7 +539,7 @@ export interface MessageDeleteData {
  * Types de messages supportés dans l'architecture Meeshy
  * Défini une fois, réutilisé partout
  */
-export type MessageType = 'text' | 'image' | 'file' | 'audio' | 'video' | 'location' | 'system';
+export type MessageType = 'text' | 'image' | 'file' | 'audio' | 'video' | 'location' | 'system' | 'sticker';
 
 // ===== STRUCTURES DE DONNÉES =====
 

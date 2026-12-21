@@ -78,6 +78,23 @@ const en = {
   'conversationManage.header.muted': 'Notifications turned off',
   'conversationManage.pinned.title': 'Pinned messages',
   'conversationManage.pinned.see_all': 'See all {count} pinned messages',
+  'conversationManage.banned.section': 'Banned',
+  'conversationManage.banned.lift': 'Unban',
+  'conversationManage.banned.lift_named': 'Unban {name}',
+  'conversationManage.banned.lifted': 'Ban lifted',
+  'conversationManage.banned.withheld.title': 'Ban lifted, without a return to the conversation',
+  'conversationManage.banned.withheld.conversation_closed': 'This conversation is closed: the person does not come back.',
+  'conversationManage.banned.withheld.conversation_unverifiable': 'The conversation could not be checked: the person is not back. Try again.',
+  'conversationManage.banned.withheld.community_invite_forbidden': 'Only admins of this private community can bring someone back into it.',
+  'conversationManage.banned.withheld.community_not_addable': 'This person can no longer join this conversation’s community.',
+  'conversationManage.banned.withheld.community_budget': 'Too many recent additions to the community: the person is not back yet.',
+  'conversationManage.banned.withheld.community_admission_failed': 'Joining the community failed: the person is not back. Try again.',
+  'conversationManage.banned.withheld.community_withdrawn': 'The person was removed from the community in the meantime.',
+  'conversationManage.banned.withheld.community_unverifiable': 'Community membership could not be checked: the person is not back.',
+  'conversationManage.banned.withheld.pair_full': 'This conversation stays between two people: the person does not come back.',
+  'conversationManage.banned.withheld.pair_superseded': 'You have a newer conversation with this person: open that one instead.',
+  'conversationManage.banned.withheld.retry_after': 'Try again in {delay}.',
+  'conversationManage.banned.withheld.open_conversation': 'Open conversation',
 } satisfies ConversationManageCatalog;
 
 export default en;

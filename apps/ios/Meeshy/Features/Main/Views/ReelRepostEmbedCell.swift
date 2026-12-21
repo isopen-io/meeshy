@@ -97,12 +97,11 @@ struct ReelRepostEmbedCell: View {
 
             if let repost = post.repost {
                 Button {
-                    HapticFeedback.light()
                     onTap?()
                 } label: {
                     reelCard(repost)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ElasticPressButtonStyle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Self.reelCardAccessibilityLabel(for: repost))
                 .accessibilityHint(String(localized: "feed.reel.repost.hint", defaultValue: "Appuyez deux fois pour ouvrir le réel", bundle: .main))
@@ -131,7 +130,6 @@ struct ReelRepostEmbedCell: View {
            ) {
             ReelFeedSoundButton(isSoundAudible: isSoundAudible) {
                 ReelFeedSoundIntent.shared.toggleSound()
-                HapticFeedback.light()
             }
             .padding(.leading, MeeshySpacing.xl)
             .padding(.top, MeeshySpacing.xl)

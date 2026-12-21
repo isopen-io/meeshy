@@ -108,6 +108,6 @@ final class GameRulesAtlasTests: XCTestCase {
         let here = URL(fileURLWithPath: #filePath)
         let root = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let page = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Game/GameRulesView.swift"), encoding: .utf8)
-        XCTAssertTrue(page.contains("GameRulesAtlasView()"))
+        XCTAssertTrue(page.contains("GameRulesAtlasView(landing: $landing)"))
     }
 }

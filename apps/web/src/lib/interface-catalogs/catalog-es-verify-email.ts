@@ -14,6 +14,7 @@ const esVerifyEmail = {
   'verifyEmail.error.invalid': 'Código no válido o caducado',
   'verifyEmail.error.offline': 'Sin conexión. Revisa tu red e inténtalo de nuevo.',
   'verifyEmail.error.rateLimited': 'Demasiados intentos: vuelve a intentarlo en unos minutos.',
+  'verifyEmail.error.generic': 'La verificación falló: vuelve a intentarlo en un momento. ({code})',
   'verifyEmail.link.checking': 'Comprobando el enlace…',
   'verifyEmail.proven': 'Dirección confirmada ✓ — introduce el código recibido para iniciar sesión aquí.',
   'emailSent.codeOrLink': 'Introduce el código de 6 dígitos recibido en {email} o abre el enlace del mismo correo.',

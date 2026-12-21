@@ -4,6 +4,7 @@ import type { Virtualizer } from '@tanstack/react-virtual';
 import { BOTTOM_ANCHOR_FRAMES, pinToBottom } from './pin-to-bottom';
 import { threadOpenScrollDecision, type PlacedLike } from './unread-separator';
 import type { UnreadBoundarySnapshot } from './unread-boundary';
+import { threadRowKeyOf } from './use-arrival-motion';
 
 /**
  * **L'OUVERTURE DU FIL** (#5774, #6972, étendu #7202/D-L2) — REMPLACE
@@ -13,8 +14,8 @@ import type { UnreadBoundarySnapshot } from './unread-boundary';
  * ne pas agrandir `thread.tsx` pour loger la loi du séparateur.
  *
  * **CE QUI NE CHANGE PAS** : l'ancrage en bas reste sur l'IDENTITÉ de la
- * queue (`lastMessageId`, jamais `placed.length` — voir #6972, le
- * doc-comment original conservé ci-dessous pour la raison exacte), et
+ * queue (jamais `placed.length` — voir #6972, le doc-comment original
+ * conservé ci-dessous pour la raison exacte), et
  * `pinToBottom` reste la MÊME loi que le bouton « revenir en bas »
  * (`pin-to-bottom.ts`).
  *
@@ -24,9 +25,22 @@ import type { UnreadBoundarySnapshot } from './unread-boundary';
  * (`placed`), le fil s'ouvre SUR le séparateur au lieu du bas — la décision
  * elle-même est une loi PURE, testée séparément
  * (`threadOpenScrollDecision`, `unread-separator.ts`). Les arrivées
- * SUIVANTES (nouveaux messages pendant la session) gardent le comportement
- * historique : ancrage en bas, jamais un second saut vers le séparateur
- * (D-L2 ne gouverne que l'OUVERTURE).
+ * SUIVANTES (nouveaux messages pendant la session) ne sautent jamais une
+ * seconde fois vers le séparateur (D-L2 ne gouverne que l'OUVERTURE).
+ *
+ * **UNE ARRIVÉE NE SE SUIT QUE SI LE LECTEUR REGARDE LE BAS, OU S'IL VIENT
+ * D'ÉCRIRE (#25129)** : l'effet lançait vingt images d'ancrage à chaque
+ * nouvelle queue, donc un message reçu arrachait le lecteur à son historique
+ * et la pastille « N nouveaux » retombait à zéro. La décision est celle de
+ * `threadOpenScrollDecision` ; l'effet lui remet trois faits :
+ * - `nearBottom`, le verdict du CHROME (`use-thread-chrome-signals.ts`), lu
+ *   dans le rendu où la queue change, donc AVANT que la rangée n'allonge le
+ *   contenu : un lecteur collé en bas reste « près » même si la rangée
+ *   dépasse le seuil (même lecture que `use-thread-typing.ts`) ;
+ * - la queue est-elle de moi ;
+ * - la queue vient-elle d'ENTRER (absente des clés du rendu précédent).
+ * Et l'identité suivie est la CLÉ DE RANGÉE (`threadRowKeyOf`), pas l'id :
+ * l'accusé d'un envoi (id local → id serveur) n'est pas une nouvelle queue.
  *
  * ## UN SEUL `scrollToIndex` NE SUFFIT PAS POUR LE BAS, ET C'EST MESURÉ
  *
@@ -38,6 +52,13 @@ import type { UnreadBoundarySnapshot } from './unread-boundary';
  * patron que `jumpToMessage` (citation, `lib/view/use-thread-jump.ts`) : une seule
  * image suffit pour un index déjà dans la fenêtre virtualisée.
  */
+/**
+ * Les intentions qui relâchent l'ancrage d'ouverture. `pointerdown` couvre la souris et le stylet, que `touchstart`
+ * ignore : un clic sur « Lire la suite » pendant les vingt images de l'ancrage dépliait le message, puis l'ancrage le
+ * renvoyait sous l'écran (CI de `dev`, run 50281986783, `check-long-message.mjs`).
+ */
+const OPEN_PIN_INTENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
 export function useThreadOpenScroll(input: {
   readonly scroller: RefObject<HTMLElement | null>;
   readonly conversationId: string;
@@ -52,7 +73,7 @@ export function useThreadOpenScroll(input: {
    * **Pourquoi c'est une DÉPENDANCE et pas seulement une garde** (défaut
    * trouvé en revue de W3) : `useThreadData` compose DEUX requêtes
    * indépendantes, et rien ne dit laquelle répond la première. Quand les
-   * MESSAGES arrivent avant la CONVERSATION, `lastMessageId` est déjà défini
+   * MESSAGES arrivent avant la CONVERSATION, la queue du fil est déjà connue
    * pendant les rendus du squelette — l'effet s'y exécutait, repartait
    * aussitôt (`scroller.current === null`) et ne se rejouait JAMAIS, sa
    * seule dépendance étant la queue du fil. Le fil s'ouvrait alors en HAUT
@@ -72,20 +93,37 @@ export function useThreadOpenScroll(input: {
    * suit de nouveau.
    */
   readonly followTail?: boolean;
+  /** #25129 — le verdict « près du bas » du chrome. Absent (lecture d'administration) : la queue se suit comme avant. */
+  readonly nearBottom?: boolean;
+  /** #25129 — mon envoi ramène toujours en bas. */
+  readonly viewerId?: string;
 }): void {
-  const { scroller, conversationId, placed, unreadBoundary, ready, virtualizer, onProgrammaticScroll, anchorMessageId = null, onAnchor, followTail = true } = input;
-  const lastMessageId = placed[placed.length - 1]?.message.id;
+  const { scroller, conversationId, placed, unreadBoundary, ready, virtualizer, onProgrammaticScroll, anchorMessageId = null, onAnchor, followTail = true, nearBottom = true, viewerId = '' } = input;
+  const tail = placed[placed.length - 1]?.message;
+  const tailKey = tail === undefined ? undefined : threadRowKeyOf(tail);
   const openedFor = useRef<string | null>(null);
+  const knownKeys = useRef<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     const el = scroller.current;
-    if (!ready || el === null || lastMessageId === undefined) return;
+    if (!ready || el === null || tail === undefined || tailKey === undefined) return;
 
     const isInitialOpen = openedFor.current !== conversationId;
     openedFor.current = conversationId;
+    const tailIsNew = !knownKeys.current.has(tailKey);
+    knownKeys.current = new Set(placed.map((row) => threadRowKeyOf(row.message)));
     if (!isInitialOpen && !followTail) return;
 
-    const decision = threadOpenScrollDecision({ isInitialOpen, unreadBoundary, placed, anchorMessageId: onAnchor === undefined ? null : anchorMessageId });
+    const decision = threadOpenScrollDecision({
+      isInitialOpen,
+      unreadBoundary,
+      placed,
+      anchorMessageId: onAnchor === undefined ? null : anchorMessageId,
+      nearBottom,
+      tailIsMine: viewerId !== '' && tail.senderId === viewerId,
+      tailIsNew,
+    });
+    if (decision.kind === 'stay') return;
     if (decision.kind === 'jump-to-message') {
       onAnchor?.(decision.messageId);
       return;
@@ -101,12 +139,12 @@ export function useThreadOpenScroll(input: {
     // qui le RELÂCHE (`release`, mêmes écouteurs) rouvre la scène par le même
     // événement, sans course possible entre les deux effets.
     const release = pinToBottom(el, { frames: BOTTOM_ANCHOR_FRAMES, onFirstFrame: onProgrammaticScroll });
-    for (const event of ['wheel', 'touchstart', 'keydown'] as const) {
+    for (const event of OPEN_PIN_INTENTS) {
       el.addEventListener(event, release, { passive: true });
     }
     return () => {
       release();
-      for (const event of ['wheel', 'touchstart', 'keydown'] as const) {
+      for (const event of OPEN_PIN_INTENTS) {
         el.removeEventListener(event, release);
       }
     };
@@ -115,5 +153,5 @@ export function useThreadOpenScroll(input: {
     // ré-ancrer à chaque rendu empêcherait l'utilisateur de remonter son
     // historique.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastMessageId, ready]);
+  }, [tailKey, ready]);
 }

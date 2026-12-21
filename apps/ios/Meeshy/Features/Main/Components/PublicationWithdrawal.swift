@@ -19,6 +19,14 @@ enum PublicationWithdrawal: Equatable, Sendable {
         }
     }
 
+    /// Le retrait, puis toutes les copies que l'app garde du post : le cache du fil sous chacune de ses clés et le
+    /// miroir où les cartes de contenu s'amorcent (#19365) — sinon la citation du post retiré se montrait encore.
+    func perform(postId: String, with posts: any PostServiceProviding,
+                 forgettingIn feedCache: any FeedCacheStoring) async throws {
+        try await perform(postId: postId, with: posts)
+        await feedCache.removeEverywhere(itemId: postId)
+    }
+
     func successText(deleted: String) -> String {
         switch self {
         case .delete(let reason):

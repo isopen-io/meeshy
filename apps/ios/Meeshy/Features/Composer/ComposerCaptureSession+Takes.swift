@@ -60,7 +60,6 @@ nonisolated enum ComposerCaptureReadiness: Equatable, Sendable {
     }
 
     @MainActor static func announceNotReady() {
-        HapticFeedback.error()
         UIAccessibility.post(notification: .announcement, argument: ComposerCaptureCopy.cameraNotReady)
         FeedbackToastManager.shared.showError(ComposerCaptureCopy.cameraNotReady)
     }
@@ -154,7 +153,6 @@ extension ComposerCaptureSession {
         case .select:
             guard let item else { return }
             look = ComposerLookStripRule.look(of: item, combinedWith: look)
-            HapticFeedback.light()
         case .toggleEditChrome:
             editChromeShown ? hideEditChrome() : revealEditChrome()
         case .none, .focus, .zoom, .steerTake, .close, .openFamily, .reframe:

@@ -15,11 +15,13 @@ sealed interface RailChoice<out K> {
 
 /**
  * Une section telle que la liste la porte sous « Tout », dans l'ordre de la liste : sa clé, le nombre de lignes
- * qu'elle tient et si sa puce porte un compte (« Suggestions » n'en porte pas, loi 6).
+ * qu'elle tient et si sa puce porte un compte (« Suggestions » n'en porte pas, loi 6). [tally] est le nombre que la
+ * puce affiche : ses lignes, sauf quand une section groupe des lignes d'une autre nature sous un sous-titre qui porte
+ * son propre compte (« Amis » compte ses amis, pas ses demandes « En attente », #22022).
  */
-data class RailSection<K>(val key: K, val size: Int, val counted: Boolean = true) {
+data class RailSection<K>(val key: K, val size: Int, val counted: Boolean = true, val tally: Int = size) {
     /** Le compte de la puce, le même nombre que celui du titre de section ; `null` = puce sans compte. */
-    val count: Int? get() = if (counted) size else null
+    val count: Int? get() = if (counted) tally else null
 
     val isEmpty: Boolean get() = size <= 0
 }
@@ -70,4 +72,16 @@ object SectionRail {
      */
     fun <K> settle(sections: List<RailSection<K>>, selected: RailChoice<K>, isSearching: Boolean): RailChoice<K> =
         if (isSearching) selected else resolve(sections, selected, isSearching = false).active
+
+    /**
+     * La puce d'ouverture d'une vue (#22022) : une vue qui s'ouvre sur la section [opening] la rend active dès que
+     * cette section a sa puce dans le rail. Renvoie la puce à poser maintenant, ou `null` tant qu'il faut attendre :
+     * pendant une recherche, tant que la section est vide (chargement) ou que le rail ne se pose pas. L'hôte la pose
+     * UNE fois, puis l'oublie ; un choix de l'utilisateur l'annule.
+     */
+    fun <K> opening(sections: List<RailSection<K>>, opening: K, isSearching: Boolean): RailChoice<K>? {
+        if (isSearching) return null
+        val wanted = RailChoice.Section(opening)
+        return wanted.takeIf { resolve(sections, wanted, isSearching = false).active == it }
+    }
 }

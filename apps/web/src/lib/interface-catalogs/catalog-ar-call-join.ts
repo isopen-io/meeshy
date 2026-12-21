@@ -32,6 +32,7 @@ const arCallJoin = {
   'keypad.offline.title': 'غير متصل',
   'keypad.offline.body': 'سيُستأنف البحث عند عودة الشبكة.',
   'keypad.results': 'النتائج',
+  'keypad.call.named': 'الاتصال بـ{name}',
   'keypad.call.audio.named': 'مكالمة صوتية إلى {name}',
   'keypad.call.video.named': 'مكالمة فيديو إلى {name}',
   'keypad.call.failed': 'تعذّر بدء المكالمة. أعد المحاولة.',

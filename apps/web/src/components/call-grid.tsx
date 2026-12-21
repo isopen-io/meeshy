@@ -146,6 +146,7 @@ type Subject = {
   readonly video: boolean;
   readonly mirrored: boolean;
   readonly muted: boolean;
+  readonly reconnecting: string | null;
   readonly suffix: string | null;
   readonly ringing: boolean;
   readonly presenceKey: string | undefined;
@@ -156,13 +157,14 @@ const SELF = 'self';
 
 function peerSubject(kit: CallGridKit, member: CallMember, stream: MediaStream | undefined, language: InterfaceLanguage): Subject {
   const ringing = member.link === 'ringing';
-  const suffix = member.link === 'connected' ? null : ringing ? translateCallControls(language, 'callControls.ringing') : translate(language, member.link === 'reconnecting' ? 'call.reconnecting' : 'call.connecting');
-  return { id: member.userId, name: member.name, shown: member.name, avatar: member.avatar, color: kit.colorOf(member.userId), stream: stream ?? null, video: member.cameraOn && hasVideo(stream), mirrored: false, muted: member.micMuted, suffix, ringing, presenceKey: member.userId, self: false };
+  const reconnecting = member.link === 'reconnecting' ? translate(language, 'call.reconnecting') : null;
+  const suffix = member.link === 'connected' || reconnecting !== null ? null : ringing ? translateCallControls(language, 'callControls.ringing') : translate(language, 'call.connecting');
+  return { id: member.userId, name: member.name, shown: member.name, avatar: member.avatar, color: kit.colorOf(member.userId), stream: stream ?? null, video: member.cameraOn && hasVideo(stream), mirrored: false, muted: member.micMuted, reconnecting, suffix, ringing, presenceKey: member.userId, self: false };
 }
 
 function selfSubject(kit: CallGridKit, self: CallGridProps['self'], language: InterfaceLanguage): Subject {
   const you = translate(language, 'call.you');
-  return { id: SELF, name: self.name || you, shown: you, avatar: self.avatar ?? null, color: kit.colorOf(self.id || null), stream: self.stream, video: self.cameraOn, mirrored: self.mirrored, muted: self.micMuted, suffix: null, ringing: false, presenceKey: undefined, self: true };
+  return { id: SELF, name: self.name || you, shown: you, avatar: self.avatar ?? null, color: kit.colorOf(self.id || null), stream: self.stream, video: self.cameraOn, mirrored: self.mirrored, muted: self.micMuted, reconnecting: null, suffix: null, ringing: false, presenceKey: undefined, self: true };
 }
 
 /**
@@ -211,7 +213,7 @@ function Tile({ kit, subject, held, onPress, label, portrait, press }: TileProps
       ) : (
         <kit.CameraOff videoOn={subject.video} video={<HeldVideo held={held} subject={subject} />} name={subject.name} avatar={subject.avatar} presenceKey={subject.presenceKey} color={subject.color} speech={null} label={null} size={portrait} tile />
       )}
-      <CallTileNameplate name={subject.shown} muted={subject.muted} suffix={subject.suffix} />
+      <CallTileNameplate name={subject.shown} muted={subject.muted} reconnecting={subject.reconnecting} suffix={subject.suffix} />
     </>
   );
   const Tag = onPress === null || subject.ringing ? 'div' : 'button';
@@ -352,7 +354,7 @@ function SpotlightCapsule({ kit, language, screen, level, leaving, stowed, onBut
 function ShareAnnounce({ sharer, language }: { readonly sharer: CallMember | null; readonly language: InterfaceLanguage }) {
   return (
     <span role="status" className="sr-only" data-call-share-announce="">
-      {sharer === null ? '' : translate(language, 'call.screen.peerSharing', { name: sharer.name })}
+      {sharer === null ? '' : translate(language, 'call.screen.peerSharingAnnounce', { name: sharer.name })}
     </span>
   );
 }

@@ -76,7 +76,7 @@ final class ComposerSceneCameraMountingTests: XCTestCase {
         }
         // #9134 — le viseur en scène et le viseur servi SEUL en plein écran
         // (#9125) posent le MÊME aperçu partagé : un seul montage.
-        XCTAssertEqual(montages.sorted(), ["ComposerCaptureViews.swift"],
+        XCTAssertEqual(montages.sorted(), ["ComposerCapturePreview.swift"],
                        "un aperçu qui se remplace ne peut pas grandir fluidement")
     }
 
@@ -84,12 +84,9 @@ final class ComposerSceneCameraMountingTests: XCTestCase {
     /// toujours en cours SOUS lui — c'est sa levée qui décidera photo ou
     /// vidéo. Un aperçu qui capte le toucher couperait le geste en deux.
     func test_lAperçu_neCapteAucunGeste() throws {
-        let code = compact(try source("ComposerCaptureViews.swift"))
-        guard let début = code.range(of: "structComposerCapturePreview:View{"),
-              let fin = code.range(of: "structComposerCaptureChrome:View{", range: début.upperBound..<code.endIndex)
-        else { return XCTFail("l'aperçu ou le chrome a changé de nom") }
-        XCTAssertTrue(String(code[début.upperBound..<fin.lowerBound])
-            .contains("allowsHitTesting(false)"))
+        let code = compact(try source("ComposerCapturePreview.swift"))
+        guard code.contains("structComposerCapturePreview:View{") else { return XCTFail("l'aperçu a changé de nom") }
+        XCTAssertTrue(code.contains("allowsHitTesting(false)"))
     }
 
     /// **Le plein écran couvre le SOCLE.** C'est le deuxième reproche du

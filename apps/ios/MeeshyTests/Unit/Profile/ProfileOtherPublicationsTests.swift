@@ -109,41 +109,8 @@ final class ProfileOtherPublicationsTests: XCTestCase {
 
     // MARK: - Marque de traduction (K51)
 
-    func test_translationMark_whenTheTranslationIsServed_saysItsOrigin_andOffersTheOriginal() throws {
-        let plan = try XCTUnwrap(PostTranslationMarkPlan.resolve(originalLanguage: "it", prismLanguage: "fr",
-                                                                  override: nil, translatedLanguages: ["fr"]))
-        XCTAssertEqual(plan.originalLanguage, "it")
-        XCTAssertFalse(plan.isShowingOriginal)
-        XCTAssertEqual(plan.toggledOverride, "it", "« Voir l'original » force l'original")
-    }
-
-    func test_translationMark_afterSeeingTheOriginal_staysMounted_andGivesTheHandBackToThePrism() throws {
-        let plan = try XCTUnwrap(PostTranslationMarkPlan.resolve(originalLanguage: "IT", prismLanguage: "fr",
-                                                                  override: "it", translatedLanguages: ["FR"]))
-        XCTAssertTrue(plan.isShowingOriginal)
-        XCTAssertNil(plan.toggledOverride, "« Voir la traduction » rend la main au Prisme")
-    }
-
-    func test_translationMark_isAbsent_whenTheOriginalIsAlreadyInTheReadersLanguage_orNothingIsTranslated() {
-        XCTAssertNil(PostTranslationMarkPlan.resolve(originalLanguage: "fr", prismLanguage: "fr", override: nil,
-                                                     translatedLanguages: ["en"]))
-        XCTAssertNil(PostTranslationMarkPlan.resolve(originalLanguage: "it", prismLanguage: "fr", override: nil,
-                                                     translatedLanguages: []))
-        XCTAssertNil(PostTranslationMarkPlan.resolve(originalLanguage: nil, prismLanguage: "fr", override: nil,
-                                                     translatedLanguages: ["fr"]))
-    }
-
-    /// La marque dit déjà « Voir l'original » : la puce de la langue d'origine
-    /// ferait la même chose (#21859, feed-08).
-    func test_flagsBesideTheMark_dropTheOriginal_whenTheMarkIsMounted() throws {
-        let plan = try XCTUnwrap(PostTranslationMarkPlan.resolve(originalLanguage: "it", prismLanguage: "fr",
-                                                                  override: nil, translatedLanguages: ["fr", "en"]))
-        XCTAssertEqual(PostTranslationMarkPlan.flags(["it", "en"], besideMark: plan), ["en"])
-    }
-
-    func test_flagsBesideTheMark_keepEverything_withoutAMark() {
-        XCTAssertEqual(PostTranslationMarkPlan.flags(["it", "en"], besideMark: nil), ["it", "en"])
-    }
+    // Le détail d'un post ne la porte plus : la langue y est montée dans
+    // l'en-tête (#24315, `PostDetailHeaderTests`).
 
     func test_languagePhrase_isAgreedForTheMark_inFrench() {
         let french = Locale(identifier: "fr_FR")
@@ -196,7 +163,10 @@ final class ProfileOtherPublicationsTests: XCTestCase {
     func test_otherPublications_areMadeOfTheKit_chipsGridStateBlocksAndRail() throws {
         let grid = try code("Meeshy/Features/Profile/Views/ProfileOtherPublicationsGrid.swift")
         XCTAssertTrue(grid.contains("MeeshyChipRow("), "les genres sont la rangée de puces K04")
-        XCTAssertTrue(grid.contains("MeeshyMediaGrid("), "la grille est K49")
+        XCTAssertTrue(grid.contains("MeeshyMediaTile("), "chaque vignette est la tuile du kit K49")
+        XCTAssertTrue(grid.contains("LazyHGrid("), "deux rangées qui défilent de côté (#24854), jamais une colonne sans fin")
+        XCTAssertTrue(grid.contains("ScrollView(.horizontal"), "les publications défilent de côté, la fiche reste un seul défilement vertical")
+        XCTAssertFalse(grid.contains("layout: .masonry"), "la maçonnerie verticale allongeait la fiche d'une ligne par paire")
         XCTAssertTrue(grid.contains("MeeshyStateBlock(kind: .success"), "« Tu as tout vu » est le bloc d'état K38")
         XCTAssertTrue(grid.contains("MeeshyAvatarGroup(count: highlights.count, layout: .rail"), "« À la une » est K48")
         XCTAssertFalse(grid.contains("6366F1"), "aucun accent codé en dur : celui de la fiche")
@@ -205,10 +175,27 @@ final class ProfileOtherPublicationsTests: XCTestCase {
         XCTAssertTrue(list.contains("@Environment(\\.meeshyProfileAccent)"))
     }
 
-    func test_postDetail_mountsTheTranslationMarkOfTheKit_underItsText() throws {
-        let detail = try code("Meeshy/Features/Main/Views/PostDetailView.swift")
-        XCTAssertTrue(detail.contains("PostDetailTranslationLines(post: post"))
-        let mark = try code("Meeshy/Features/Main/Views/PostDetailTranslationLines.swift")
-        XCTAssertTrue(mark.contains("MeeshyTranslationMark("), "la marque est K51, jamais redessinée")
+    // MARK: - Deux rangées qui défilent de côté (#24854)
+
+    func test_strip_holdsTwoRowsAndShowsTwoColumnsAndAHalf() {
+        XCTAssertEqual(ProfilePublicationsStrip.rows, 2)
+        let side = ProfilePublicationsStrip.tileSide(width: 350, spacing: 8)
+        XCTAssertEqual(side, (350 - 16) / 2.5, accuracy: 0.001)
+        XCTAssertEqual(ProfilePublicationsStrip.height(side: side, spacing: 8), 2 * side + 8, accuracy: 0.001)
+    }
+
+    func test_strip_beforeAnyMeasure_usesTheEstimateAndNeverFallsUnderATapTarget() {
+        XCTAssertEqual(ProfilePublicationsStrip.tileSide(width: 0, spacing: 8), ProfilePublicationsStrip.estimatedSide)
+        XCTAssertGreaterThanOrEqual(ProfilePublicationsStrip.tileSide(width: 60, spacing: 8), 44)
+    }
+
+    func test_strip_asksForTheNextPageNearTheRightEdge_oncePerPage() {
+        let count = 20
+        XCTAssertNil(MeeshyMediaGridRecipe.reachEndRequest(index: 3, count: count, columns: ProfilePublicationsStrip.rows,
+                                                           lastRequestedCount: nil))
+        XCTAssertEqual(MeeshyMediaGridRecipe.reachEndRequest(index: count - 1, count: count,
+                                                             columns: ProfilePublicationsStrip.rows, lastRequestedCount: nil), count)
+        XCTAssertNil(MeeshyMediaGridRecipe.reachEndRequest(index: count - 1, count: count,
+                                                           columns: ProfilePublicationsStrip.rows, lastRequestedCount: count))
     }
 }

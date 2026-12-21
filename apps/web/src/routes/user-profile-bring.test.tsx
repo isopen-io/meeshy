@@ -62,13 +62,22 @@ describe('la ligne du Bring', () => {
     expect(view({ availability: availability({ available: false }) })).toBe('');
   });
 
-  test('le bouton s’explique et compte ce qui reste aujourd’hui', () => {
+  test('le bouton s’explique ; le compte ne s’écrit plus, il se dit (#24076)', () => {
     const html = view({ availability: availability() });
     expect(html).toContain('data-bring-send');
     expect(html).toContain('même verrouillé');
     expect(html).not.toContain('même en silencieux');
     expect(html).toContain('Pour une urgence extrême : son téléphone sonne, même verrouillé.');
-    expect(html).toContain('Restants aujourd’hui : 2');
+    expect(html).not.toContain('data-bring-remaining');
+    expect(html).not.toContain('data-bring-badge');
+    expect(html).not.toContain('>Restants aujourd’hui');
+    expect(html).toContain('aria-label="Bring, Restants aujourd’hui : 2"');
+  });
+
+  test('il n’en reste qu’UN : une pastille « 1 » sur l’icône, muette, et le compte reste dit', () => {
+    const html = view({ availability: availability({ remainingToday: 1 }) });
+    expect(html).toMatch(/<span aria-hidden="true" data-bring-badge="on-danger" class="bring-badge">1<\/span>/);
+    expect(html).toContain('aria-label="Bring, Restants aujourd’hui : 1"');
   });
 
   test('les exceptions passent derrière un (i) nommé par sa question, et restent lues par le lecteur d’écran', () => {
@@ -87,8 +96,12 @@ describe('la ligne du Bring', () => {
     expect(orientation?.textContent).not.toContain('Exceptions');
   });
 
-  test('illimité (Atome) : « Sans limite aujourd’hui », jamais « null »', () => {
-    expect(view({ availability: availability({ perDay: null, remainingToday: null }) })).toContain('Sans limite aujourd’hui');
+  test('illimité (Atome) : rien d’écrit, « Sans limite aujourd’hui » dit, jamais « null »', () => {
+    const html = view({ availability: availability({ perDay: null, remainingToday: null }) });
+    expect(html).toContain('aria-label="Bring, Sans limite aujourd’hui"');
+    expect(html).not.toContain('>Sans limite');
+    expect(html).not.toContain('data-bring-badge');
+    expect(html).not.toContain('null');
   });
 
   test('quota épuisé : le bouton laisse place à « Plus de Bring aujourd’hui vers Ada »', () => {
@@ -187,6 +200,17 @@ describe('envoyer un Bring', () => {
     await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
     expect(node.querySelector('[data-bring-row]')).toBeNull();
     expect(notices).toEqual([]);
+  });
+
+  test('un envoi que l’expéditeur a annulé avant la sonnerie ne dit aucun échec, et le bouton reste offert (#23953)', async () => {
+    appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
+    const notices: string[] = [];
+    const { deps } = scripted({ 'POST /api/v1/bring/u-ada': { ok: false, status: 404, error: 'x', code: 'BRING_CANCELLED' } });
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} onNotice={(text) => notices.push(text)} />);
+    await click(node.querySelector<HTMLButtonElement>('[data-bring-send]'));
+    await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
+    expect(notices).toEqual([]);
+    expect(node.querySelector('[data-bring-send]')).not.toBeNull();
   });
 
   test('quota atteint entre-temps : « Plus de Bring aujourd’hui vers Ada »', async () => {

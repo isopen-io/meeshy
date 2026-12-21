@@ -79,7 +79,7 @@ final class ComposerLookPainterWiringTests: XCTestCase {
     /// qu'on lui donne, et la toile prend SES proportions — plus de 9:16 centré
     /// entre deux bandes noires.
     func test_preview_fillsWhatItIsGiven_andTheCanvasTakesItsProportions() throws {
-        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertFalse(apercu.contains("ComposerCaptureCanvas"), "aucune toile ajustée : l'aperçu remplit son rectangle")
         XCTAssertTrue(apercu.contains("ComposerLookPainter.previewCanvas(aspect:"),
                       "la toile de l'aperçu prend les proportions du viseur")

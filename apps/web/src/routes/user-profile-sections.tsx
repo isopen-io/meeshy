@@ -125,7 +125,6 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
  * `UserProfileSheet.swift:132`, `:165-177`). */
 export function ProfileBlockedCard({
   language,
-  name,
   username,
   online,
   busy,
@@ -135,7 +134,6 @@ export function ProfileBlockedCard({
   children = null,
 }: {
   readonly language: InterfaceLanguage;
-  readonly name: string;
   readonly username: string;
   readonly online: boolean;
   readonly busy: boolean;
@@ -152,14 +150,14 @@ export function ProfileBlockedCard({
         title={translate(language, 'userProfile.blocked.title')}
         message={translate(language, 'userProfile.blocked.body')}
         primary={{
-          title: actionText(language, 'unblock', name),
+          title: actionText(language, 'unblock'),
           isPending: pending === 'unblock',
           disabled: busy || !online,
           data: { 'data-profile-action': 'unblock' },
           perform: () => onAction('unblock'),
         }}
         secondary={{
-          title: actionText(language, 'report', name),
+          title: actionText(language, 'report'),
           disabled: busy || !online,
           data: { 'data-profile-action': 'report' },
           perform: () => onAction('report'),

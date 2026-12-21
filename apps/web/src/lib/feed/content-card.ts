@@ -39,10 +39,10 @@ import { resolveFeedText } from './text';
  * `ContentCard.swift`, la référence iOS).
  */
 
-/** Hauteur maximale du bloc média d'une publication, en px CSS. */
-export const CONTENT_CARD_MEDIA_MAX_HEIGHT = 220;
-/** Hauteur maximale du bloc média d'un réel ou d'une story — un portrait. */
-export const CONTENT_CARD_PORTRAIT_MAX_HEIGHT = 260;
+/** Hauteur maximale du bloc média d'une publication, en px CSS : un 4:5 entier à 280 de large (#22421). */
+export const CONTENT_CARD_MEDIA_MAX_HEIGHT = 350;
+/** Hauteur maximale du bloc média d'un réel ou d'une story — un portrait, rendu en 2:3. */
+export const CONTENT_CARD_PORTRAIT_MAX_HEIGHT = 420;
 
 const PORTRAIT_RATIO = 9 / 16;
 const NARROWEST_RATIO = 4 / 5;
@@ -364,4 +364,16 @@ export function contentCardModelOf(
     visual,
     ...(scene === undefined ? {} : { scene }),
   };
+}
+
+/**
+ * **LE NOMBRE DE VUES N'APPARTIENT QU'À L'AUTEUR** (#24747, directive porteur
+ * du 2026-12-19 : « on ne voit le nombre de vues que si et seulement si on en
+ * est l'auteur ») — la loi UNE de la carte d'un contenu partagé : son compteur
+ * de vues et la liste des spectateurs qu'il ouvre. Un auteur inconnu ne se
+ * devine pas : sans `ownerId`, personne ne lit les vues. Miroirs iOS
+ * (`ContentLinkCard`) et Android (`ContentLinkCardFaceOverlay.kt`).
+ */
+export function seesContentViews(model: Pick<ContentCardModel, 'ownerId'>, viewerId: string | null | undefined): boolean {
+  return typeof viewerId === 'string' && viewerId !== '' && model.ownerId === viewerId;
 }

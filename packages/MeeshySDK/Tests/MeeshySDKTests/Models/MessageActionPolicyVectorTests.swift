@@ -29,13 +29,15 @@ struct MessageActionPolicyVectorTests {
         let conversation: WireConversation
         let viewer: WireViewer
         let now: Double
+        let deviceTranslation: String?
 
         var policyInput: MessageActionPolicy.Input {
             MessageActionPolicy.Input(
                 message: message.message,
                 conversation: conversation.conversation,
                 viewer: viewer.authority,
-                now: ActionPolicyVectorFixtures.instant(milliseconds: now)
+                now: ActionPolicyVectorFixtures.instant(milliseconds: now),
+                deviceTranslation: deviceTranslation.flatMap(DeviceTranslationCapability.init(rawValue:)) ?? .unavailable
             )
         }
     }
@@ -200,7 +202,7 @@ struct MessageActionPolicyVectorTests {
             "hybride-moderator-plateforme-modifie",
             "serveur-ligne-servie-scellee-ne-se-modifie-pas",
             "vocal-en-conversation-serveur-transcriptible",
-            "e2ee-texte-d-autrui-se-traduit-sur-l-appareil",
+            "e2ee-texte-d-autrui-appareil-capable-se-traduit-sur-l-appareil",
             "non-membre-supprimer-pour-moi-refuse",
             "membre-actif-supprimer-pour-moi",
             "ancien-membre-supprimer-pour-moi-refuse",
@@ -243,6 +245,19 @@ struct MessageActionPolicyVectorTests {
         #expect(edit("serveur-auteur-texte-se-modifie")??.asModerator == false)
         #expect(edit("hybride-moderator-plateforme-modifie")??.asModerator == true)
         #expect(edit("serveur-ligne-servie-scellee-ne-se-modifie-pas") == .some(nil))
+    }
+
+    /// #24612 — en bout en bout, « Traduire » exige un appareil capable ; hors bout en bout la capacité ne change rien.
+    @Test func translationEndToEndNeedsACapableDevice_andAtRestIgnoresTheCapability() throws {
+        let byLabel = Dictionary(uniqueKeysWithValues: try vectors().map { ($0.label, $0) })
+        let translate = { (label: String) -> MessageActionPolicy.TranslateVerdict?? in
+            byLabel[label].map { MessageActionPolicy.actions(for: $0.input.policyInput).verdicts.translate }
+        }
+        #expect(translate("e2ee-texte-d-autrui-appareil-capable-se-traduit-sur-l-appareil") == .some(.device))
+        #expect(translate("e2ee-texte-d-autrui-appareil-incapable-ne-se-traduit-pas") == .some(nil))
+        #expect(translate("e2ee-texte-d-autrui-sans-capacite-declaree-ne-se-traduit-pas") == .some(nil))
+        #expect(translate("serveur-texte-d-autrui-appareil-incapable-se-traduit-par-bascule") == .some(.servedSwitch))
+        #expect(translate("hybride-texte-d-autrui-appareil-incapable-se-traduit-par-bascule") == .some(.servedSwitch))
     }
 
     /// #11415 — « Supprimer pour moi » n'est offert qu'à un participant ACTIF,

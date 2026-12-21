@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import ptComposerAttach from './catalog-pt-composer-attach';
+import ptComposerLine from './catalog-pt-composer-line';
 import ptIdentity from './catalog-pt-identity';
 import ptMediaHub from './catalog-pt-media-hub';
 import ptMediaViewer from './catalog-pt-media-viewer';
@@ -32,6 +33,7 @@ import ptShellLabels from './catalog-pt-shell-labels';
 import ptStudioChrome from './catalog-pt-studio-chrome';
 import ptEphemeral from './catalog-pt-ephemeral';
 import ptWriteRestriction from './catalog-pt-write-restriction';
+import ptDailyLimit from './catalog-pt-daily-limit';
 import ptConversationCard from './catalog-pt-conversation-card';
 import ptContentCard from './catalog-pt-content-card';
 import ptContentOrigin from './catalog-pt-content-origin';
@@ -620,7 +622,6 @@ const pt = {
   'discover.connection.blocked': 'Bloqueado',
   'discover.connection.acceptLabel': 'Aceitar o pedido de {name}',
   'discover.connection.rejectLabel': 'Recusar o pedido de {name}',
-  'discover.requests.cancel': 'Cancelar',
   'discover.blocked.unblock': 'Desbloquear',
   'discover.blocked.unblockLabel': 'Desbloquear {name}',
   'discover.blocked.confirm.title': 'Desbloquear?',
@@ -889,6 +890,9 @@ const pt = {
   'story.action.views': 'Visualizações',
   'story.action.share': 'Enviar',
   'story.action.save': 'Guardar',
+  'story.action.bookmark': 'Favorito',
+  'story.viewer.fullscreen.enter': 'Ecrã inteiro',
+  'story.viewer.fullscreen.exit': 'Sair do ecrã inteiro',
   'story.action.comments': 'Comentários',
   'story.action.translations': 'Traduções',
   'story.language.bar': 'Idiomas disponíveis',
@@ -985,9 +989,8 @@ const pt = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...ptComposerAttach,
-  'composer.viewOnce.activate': 'Ativar o modo de visualização única',
+  ...ptComposerLine,
   'composer.viewOnce.active': 'Modo de visualização única ativo',
-  'composer.viewOnce.label': 'Visualização única',
   'conversation.composer.fold': 'Recolher a barra de mensagem',
   'conversation.composer.unfold': 'Mostrar a barra de mensagem',
   'composer.protection.ephemeral.state': 'Modo efêmero ativo',
@@ -1009,6 +1012,11 @@ const pt = {
   'send.failure.offline': 'rede indisponível',
   'send.failure.timeout': 'o servidor não respondeu',
   'send.failure.uploadPartial': 'não foi possível enviar um anexo',
+  'send.failure.cancelled': 'envio cancelado',
+  'transfer.upload.cancel': 'Cancelar o envio',
+  'transfer.download.label': 'Salvando',
+  'transfer.download.cancel': 'Cancelar o salvamento',
+  'media.viewer.save_cancelled': 'Salvamento cancelado',
   'send.failure.newcomerSlowMode': 'bem-vindo! contas novas podem enviar uma mensagem a cada 30 s — tente novamente em {seconds} s',
   'send.failure.newcomerSlowMode.soon': 'bem-vindo! contas novas podem enviar uma mensagem a cada 30 s — tente novamente em instantes',
   'send.failure.sessionExpired': 'sessão expirada — entre novamente',
@@ -1075,6 +1083,7 @@ const pt = {
   ...ptStudioChrome,
   ...ptEphemeral,
   ...ptWriteRestriction,
+  ...ptDailyLimit,
   ...ptGallery,
   ...ptMessageCard,
   ...ptConversationCard,

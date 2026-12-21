@@ -103,7 +103,8 @@ function makeHandler(overrides: {
       async (users: Array<{ id: string; isAnonymous: boolean }>) =>
         new Map(users.map((u) => [u.id, { showReadReceipts }]))
     ),
-    shouldShowReadReceipts: jest.fn().mockResolvedValue(showReadReceipts)
+    shouldShowReadReceipts: jest.fn().mockResolvedValue(showReadReceipts),
+    readersWithholdingTrace: async () => new Set<string>(),
   };
 
   const connectedUsers = new Map<string, unknown>();

@@ -102,6 +102,13 @@ describe('la reprise d’un appel', () => {
     expect(done).toEqual(['socket', 'ice:a', 'ice:b']);
   });
 
+  test('des identifiants TURN frais sont demandés AVANT que la socket et les liens repartent (#24464)', () => {
+    const done: string[] = [];
+    const recover = createNetworkRecovery({ now: () => 10_000, beforeRestart: () => void done.push('turn'), reconnect: () => void done.push('socket'), links: () => [{ restartIce: () => void done.push('ice') }] });
+    recover();
+    expect(done).toEqual(['turn', 'socket', 'ice']);
+  });
+
   test('les signaux d’un même changement (online + change) ne relancent qu’une fois', () => {
     const { done, clock, recover } = recovery();
     recover();

@@ -139,6 +139,15 @@ struct MeeshyGlassToneTests {
         #expect(!MeeshyGlassRecipe.liquidForcesDark(tone: .theme))
     }
 
+    @Test("sur iOS 26, le verre clair ne s'offre qu'au ton theme, et seulement si l'hôte le demande")
+    func liquidIsClear_onlyForThemeUnderAClearHost() {
+        #expect(MeeshyGlassRecipe.liquidIsClear(tone: .theme, hostAsksClear: true))
+        #expect(!MeeshyGlassRecipe.liquidIsClear(tone: .theme, hostAsksClear: false))
+        for tone in [MeeshyGlassTone.plain, .deep, .onLight] {
+            #expect(!MeeshyGlassRecipe.liquidIsClear(tone: tone, hostAsksClear: true))
+        }
+    }
+
     @Test("opaque : ni flou, ni reflet, ni ombre ; la surface pleine répond par l'échelle", arguments: MeeshyGlassTone.allCases)
     func recipe_opaque_hasNoBlurNorSheen(tone: MeeshyGlassTone) {
         let rest = Self.recipe(tone: tone, interactive: true, pressed: false, material: .opaque)
@@ -184,10 +193,26 @@ struct MeeshyGlassToneTests {
         }
     }
 
-    @Test("le ton theme des sites existants et le Liquid Glass ne changent pas une fois imbriqués")
-    func recipe_nested_leavesThemeAndLiquidUntouched() {
-        #expect(Self.recipe(tone: .theme, nested: true) == Self.recipe(tone: .theme))
-        #expect(Self.recipe(tone: .deep, material: .liquid, nested: true) == Self.recipe(tone: .deep, material: .liquid))
+    @Test("posée dans un verre, une surface ne pose jamais de seconde matière, quels que soient son ton et le verre de l'appareil (#25335)",
+          arguments: MeeshyGlassTone.allCases)
+    func recipe_nested_neverStacksASecondGlass(tone: MeeshyGlassTone) {
+        for material in [MeeshyGlassMaterial.liquid, .drawn] {
+            let rest = Self.recipe(tone: tone, interactive: true, material: material, nested: true)
+            let pressed = Self.recipe(tone: tone, interactive: true, pressed: true, material: material, nested: true)
+            #expect(rest.material == .drawn)
+            #expect(!rest.blursBackdrop)
+            #expect(rest.fillOpacity == 0 && rest.sheen == 0 && rest.topLight == 0)
+            #expect(rest.rimLit == 0 && rest.shadowOpacity == 0)
+            #expect(pressed.scale == 1.04)
+        }
+    }
+
+    @Test("hors imbrication, le Liquid Glass reste au système et le ton theme garde sa recette (#25335)")
+    func recipe_notNested_keepsLiquidAndTheme() {
+        let liquid = Self.recipe(tone: .deep, material: .liquid)
+        #expect(liquid.material == .liquid)
+        #expect(!liquid.blursBackdrop && liquid.fillOpacity == 0 && liquid.rimLit == 0 && liquid.shadowOpacity == 0)
+        #expect(Self.recipe(tone: .theme).blursBackdrop)
     }
 
     @Test("un seul flou par surface, jamais en verre opaque ni liquid")

@@ -12,6 +12,9 @@ protocol LiveActivityHostProviding<State>: AnyObject {
     /// Appelé sur le fil principal quand l'activité demandée est OUVERTE —
     /// l'ouverture se fait hors du fil principal, donc après `start`.
     var onStarted: ((String) -> Void)? { get set }
+    /// Appelé sur le fil principal à chaque jeton APNs de l'activité ouverte (premier, puis rotations), avec son
+    /// identifiant — seulement pour une activité ouverte pour la poussée (#24881).
+    var onPushToken: ((String, Data) -> Void)? { get set }
     func endOrphans()
     func start(_ state: State)
     func update(_ state: State)
@@ -58,8 +61,10 @@ final class LiveActivityHost<Attributes: Sendable, State: Sendable>: LiveActivit
     private var phase: Phase = .idle
     private var pending: Task<Void, Never>?
     private var closureWatch: Task<Void, Never>?
+    private var tokenWatch: Task<Void, Never>?
     private(set) var activityID: String?
     var onStarted: ((String) -> Void)?
+    var onPushToken: ((String, Data) -> Void)?
 
     init(backend: any LiveActivityBackend<Attributes, State>, attributes: @escaping () -> Attributes) {
         self.backend = backend
@@ -108,6 +113,8 @@ final class LiveActivityHost<Attributes: Sendable, State: Sendable>: LiveActivit
         activityID = nil
         closureWatch?.cancel()
         closureWatch = nil
+        tokenWatch?.cancel()
+        tokenWatch = nil
         switch closing {
         case .idle:
             return
@@ -144,6 +151,7 @@ final class LiveActivityHost<Attributes: Sendable, State: Sendable>: LiveActivit
             phase = .running(handle)
             activityID = handle.id
             watchClosure(of: handle)
+            watchTokens(of: handle)
             onStarted?(handle.id)
         }
     }
@@ -164,6 +172,22 @@ final class LiveActivityHost<Attributes: Sendable, State: Sendable>: LiveActivit
         phase = .idle
         activityID = nil
         closureWatch = nil
+        tokenWatch?.cancel()
+        tokenWatch = nil
+    }
+
+    /// Chaque jeton de l'activité TENUE part vers `onPushToken` ; un jeton d'une activité déjà fermée ou remplacée ne
+    /// part jamais.
+    private func watchTokens(of handle: any LiveActivityHandle<State>) {
+        tokenWatch?.cancel()
+        let id = handle.id
+        let tokens = handle.pushTokens
+        tokenWatch = Task { @MainActor [weak self] in
+            for await token in tokens {
+                guard !Task.isCancelled, let self, self.activityID == id else { return }
+                self.onPushToken?(id, token)
+            }
+        }
     }
 
     /// Rend la main quand tout ce qui a été chaîné est passé — y compris ce

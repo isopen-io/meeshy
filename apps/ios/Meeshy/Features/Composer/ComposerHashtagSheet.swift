@@ -126,7 +126,6 @@ struct ComposerHashtagSheet: View {
         guard let tag = ComposerHashtagEntry.pending(saisie, current: current) else { return }
         onToggle(tag)
         saisie = ""
-        HapticFeedback.light()
     }
 
     @ViewBuilder
@@ -140,7 +139,6 @@ struct ComposerHashtagSheet: View {
                 FlowingChips(items: tags) { tag in
                     Button {
                         onToggle(tag)
-                        HapticFeedback.light()
                     } label: {
                         HStack(spacing: MeeshySpacing.xsPlus) {
                             Text("#\(tag)")

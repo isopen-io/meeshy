@@ -31,7 +31,10 @@ export const ACTIVE_CALL_SELECT = {
   // (`include: { participants: { where: { OR: […isSet] } } }`), et elle coûte au
   // plus `CALL_MAX_PARTICIPANTS` identifiants par appel. Audit du cycle 180,
   // constat I.
-  participants: { where: LIVE_CALL_PARTICIPATION, select: { id: true } },
+  // #24185 — le rôle et le décroché de chaque ligne : l'appelé rejoint dès la
+  // SONNERIE, seuls ceux qui ont pris part comptent (`takingPart`).
+  answeredAt: true,
+  participants: { where: LIVE_CALL_PARTICIPATION, select: { id: true, role: true, answeredAt: true } },
 } as const;
 
 export interface ActiveCallRow {
@@ -39,7 +42,23 @@ export interface ActiveCallRow {
   readonly status: string;
   readonly startedAt: Date;
   readonly metadata?: unknown;
-  readonly participants?: readonly { readonly id: string }[] | null;
+  readonly answeredAt?: Date | null;
+  readonly participants?: readonly LiveCallLine[] | null;
+}
+
+type LiveCallLine = { readonly id: string; readonly role?: string | null; readonly answeredAt?: Date | null };
+
+/**
+ * #24185 — qui la pastille compte : l'initiateur, et chaque ligne qui a DÉCROCHÉ
+ * (`CallParticipant.answeredAt`, #18242 B1). Une ligne qui sonne encore n'est
+ * pas dans l'appel. Repli : un appel décroché dont aucune ligne non initiatrice
+ * n'est marquée (marque perdue) compte toutes ses lignes vivantes, comme avant.
+ */
+function takingPart(row: ActiveCallRow): number {
+  const lines = row.participants ?? [];
+  const answerers = lines.filter((line) => line.role !== 'initiator' && line.answeredAt);
+  if (row.answeredAt && answerers.length === 0) return lines.length;
+  return lines.filter((line) => line.role === 'initiator' || line.answeredAt).length;
 }
 
 /** `null` pour une session close — `Conversation.activeCallId` peut survivre un instant à sa fin. */
@@ -51,7 +70,7 @@ export function resolveActiveCall(row: ActiveCallRow | null | undefined): Conver
   return {
     id: row.id,
     kind: metadata.type === 'video' ? 'video' : 'audio',
-    participantCount: row.participants?.length ?? 0,
+    participantCount: takingPart(row),
     startedAt: row.startedAt.toISOString(),
   };
 }

@@ -108,3 +108,34 @@ struct CallHeaderNames: Equatable, Sendable {
         return CallHeaderNames(givenName: nil, groupName: groupName)
     }
 }
+
+/// #24195 · #24184 — l'indicateur « point · nom · durée » vit en haut à gauche, au-dessus de Réduire et
+/// Conversation ; quand ma vignette est en haut à gauche, il passe dessous et la vignette descend d'autant.
+/// Il ne se range jamais avec les boutons, et change de place en glissant (ressort), jamais d'un saut.
+nonisolated enum CallHeaderIndicatorPlacement: Equatable, Sendable {
+    case aboveButtons
+    case belowButtons
+
+    static let rowHeight: CGFloat = 44
+    static let gap: CGFloat = 4
+
+    static func resolve(selfTileCorner: CallSelfTileCorner, isSelfTileShown: Bool) -> CallHeaderIndicatorPlacement {
+        isSelfTileShown && selfTileCorner == .topLeading ? .belowButtons : .aboveButtons
+    }
+
+    var indicatorOffset: CGFloat {
+        self == .aboveButtons ? 0 : Self.rowHeight + Self.gap
+    }
+
+    var buttonsOffset: CGFloat {
+        self == .aboveButtons ? Self.rowHeight + Self.gap : 0
+    }
+
+    /// #24256 · #24227 — le haut de ma vignette, dans le repère de l'écran (celui de l'en-tête) : sous sa
+    /// marge, sous la colonne Réduire · Conversation (et l'indicateur) quand elle est en haut à gauche, sous
+    /// la pile des bandeaux quand il y en a. La plus basse des trois : rien ne se chevauche.
+    static func selfTileTop(base: CGFloat, corner: CallSelfTileCorner, chromeTopInset: CGFloat, isIndicatorShown: Bool, bannerStackBottom: CGFloat?) -> CGFloat {
+        let headerColumn = corner == .topLeading ? chromeTopInset + CGFloat(isIndicatorShown ? 2 : 1) * (rowHeight + gap) : 0
+        return max(base, headerColumn, bannerStackBottom ?? 0)
+    }
+}

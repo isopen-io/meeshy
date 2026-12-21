@@ -408,6 +408,25 @@ export const gameStandingSchema = z.object({
   glory: z.number().int().min(0).optional(),
 });
 
+/**
+ * LE JEU D'UN AMI, EN COMPACT (#22743, vue Amis v3 — M, S2) : ce que la liste d'amis sert par ami, en lot,
+ * quand le lecteur demande `include=game`. La MÊME règle de visibilité que `GET /users/:userId/game`
+ * (réglage « rang », « Jeu masqué », blocage) : refusé, le bloc est ABSENT — jamais nul, jamais à zéro.
+ *
+ * - `level` et `tier` sont ceux de l'échelle ouverte par le rang (`standing.ladder`), pas l'ancienne loi.
+ * - `division` va de V (5) à I (1), `null` pour le Mythe (`standing.division5`).
+ * - `mythicSeat` : la place du Mythe et son édition, `null` hors du Mythe (`standing.mythic`).
+ * - `glory` suit la visibilité des points (soi, Proche et au-dessus) : absente pour un autre lecteur.
+ */
+export const friendGameCompactSchema = z.object({
+  level: z.number().int().min(1),
+  tier: enumOf(LEVEL_TIER_KEYS),
+  rank: enumOf<(typeof GLORY_RANKS)[number]['key'] | 'mythe'>([...GLORY_RANKS.map((r) => r.key), 'mythe']),
+  division: division5Schema.nullable(),
+  mythicSeat: mythicSeatSchema.nullable(),
+  glory: z.number().int().min(0).optional(),
+});
+
 export const gameShownTreasurySchema = z.object({ tier: enumOf(TREASURY_TIERS.map((tier) => tier.key)).nullable() });
 
 export const userGameProfileResponseSchema = z.object({
@@ -464,5 +483,6 @@ export type GameAchievementRarityEntry = z.infer<typeof gameAchievementRarityEnt
 export type GameAchievementRarities = z.infer<typeof gameAchievementRaritiesSchema>;
 export type GameSettingsResponse = z.infer<typeof gameSettingsResponseSchema>;
 export type GameStanding = z.infer<typeof gameStandingSchema>;
+export type FriendGameCompact = z.infer<typeof friendGameCompactSchema>;
 export type UserGameProfileResponse = z.infer<typeof userGameProfileResponseSchema>;
 export type PrestigeResponse = z.infer<typeof prestigeResponseSchema>;

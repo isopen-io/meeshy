@@ -64,10 +64,15 @@
     <string name="keypad_no_match_title">Nessun contatto trovato</string>
     <string name="keypad_online_lower">online</string>
     <string name="keypad_result_open_profile_a11y">Apri il profilo</string>
+    <string name="location_map_arrival_in">Arriva tra %1$s · %2$s</string>
+    <string name="location_map_arrival_now">Sta arrivando · %1$s</string>
+    <string name="location_map_arrival_now_short">Arriva</string>
     <string name="location_map_motion_automotive">In auto</string>
     <string name="location_map_motion_cycling">In bici</string>
     <string name="location_map_motion_running">Di corsa</string>
     <string name="location_map_motion_walking">A piedi</string>
+    <string name="location_map_remaining_short_hours">%1$d h %2$02d</string>
+    <string name="location_map_remaining_short_minutes">%1$d min</string>
     <string name="phone_prompt_benefit">I tuoi contatti ti trovano grazie al tuo numero.</string>
     <string name="phone_prompt_code_label">Codice a 6 cifre</string>
     <string name="phone_prompt_code_sent">Codice inviato via SMS</string>
@@ -82,4 +87,10 @@
     <string name="phone_prompt_title">Aggiungi il tuo numero</string>
     <string name="phone_prompt_too_short">Questo numero è troppo corto: almeno %1$d cifre.</string>
     <string name="phone_prompt_verify">Verifica</string>
+    <string name="profile_actions_news_notify">Notifiche delle sue novità</string>
+    <string name="relation_check_call_action">Disponibile per una chiamata?</string>
+    <string name="relation_check_wellbeing_action">Stai bene?</string>
+    <string name="unified_map_card_vital_call_until">fino a %1$s</string>
+    <string name="unified_map_card_vital_steps">%1$s passi</string>
+    <string name="unified_map_card_vital_unwell_since">da %1$s</string>
 </resources>

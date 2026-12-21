@@ -14,7 +14,8 @@ public final class StoryStickerLayer: CALayer {
     // défaut) → double-free `pointer being freed was not allocated` (abrt)
     // au démontage hors d'une tâche (test XCTest synchrone, vue démontée).
     // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
-    nonisolated deinit {}
+    // Une lecture de référence en vol meurt avec la couche (#23147).
+    nonisolated deinit { currentLoadTask?.cancel() }
     public private(set) nonisolated(unsafe) var sticker: StorySticker?
 
     /// Chargeur du bitmap d'un sticker IMAGE publié — le même shim que celui de
@@ -94,22 +95,19 @@ public final class StoryStickerLayer: CALayer {
     ///     interrogé dans la tâche de chargement.
     ///   - resolver: `postMediaId` → URL du `PostMedia` publié, la même fermeture
     ///     que celle des médias (`StoryReaderContext.postMediaURLResolver`).
+    ///   - readerLanguages: la descente STRICTE du lecteur, qui élit la variante d'un item de pack (#23147).
     @MainActor
     public func configure(with sticker: StorySticker,
                           geometry: CanvasGeometry,
                           mode: RenderMode,
                           renderScale: CGFloat = StoryCanvasDisplayScale.ambient,
                           imageCache: ImageCacheReader? = nil,
-                          resolver: (@Sendable (String) -> URL?)? = nil) {
+                          resolver: (@Sendable (String) -> URL?)? = nil, readerLanguages: [String] = []) {
         self.sticker = sticker
-        currentLoadTask?.cancel()
-        currentLoadTask = nil
-        animatedFrames = nil
-
+        let keepsReferenceLoad = prepareLoad(for: sticker, prism: readerLanguages)
         // Règle partagée avec le composite et l'export — voir
         // `CanvasGeometry.stickerFontSize`, qui les faisait diverger.
-        let renderedSide = CanvasGeometry.stickerFontSize(baseSize: sticker.baseSize,
-                                                          scale: sticker.scale,
+        let renderedSide = CanvasGeometry.stickerFontSize(baseSize: sticker.baseSize, scale: sticker.scale,
                                                           canvasWidth: geometry.renderSize.width)
 
         // **Une décoration se dessine, elle ne se rasterise pas en glyphe**
@@ -148,6 +146,9 @@ public final class StoryStickerLayer: CALayer {
             contents = bitmap
             contentsGravity = .resizeAspect
             bounds = CGRect(x: 0, y: 0, width: renderedSide, height: renderedSide)
+        } else if let ref = Self.drawnReference(of: sticker) {
+            beginReference(ref, of: sticker, side: renderedSide, prism: readerLanguages,
+                           oneShot: Self.rendersOnce(imageCache), keepsLoad: keepsReferenceLoad)
         } else {
             // `wireEmoji` et non `emoji` : un sticker gabarit posé sans emoji,
             // ou dont le gabarit est inconnu, doit quand même peindre quelque
@@ -298,10 +299,129 @@ public final class StoryStickerLayer: CALayer {
         }
     }
 
+    /// Un rendu EN UN COUP (export, couverture, instantané) ne lance aucune lecture ; le canevas vivant du
+    /// composer, si (#23146) : c'est le lecteur qui le dit, jamais son type.
+    nonisolated static func rendersOnce(_ imageCache: (any ImageCacheReader)?) -> Bool {
+        (imageCache as? ComposerImageCacheReader)?.rendersOnce ?? false
+    }
+
+    /// Ce qui tient la place d'une référence le temps de la lire : son emoji de repli, sinon celui de l'objet.
+    nonisolated static func referencePlaceholder(_ ref: StickerReference, sticker: StorySticker) -> String {
+        ref.emojiAlt ?? sticker.wireEmoji
+    }
+
+    /// **La référence que la couche dessine (#23147)** — seulement pour un objet SANS image publiée : une image
+    /// publiée reste servie par les chemins d'hier (synchrones pour l'export, la couverture et la miniature), et
+    /// elle porte déjà les textes des zones que l'auteur a vus.
+    nonisolated static func drawnReference(of sticker: StorySticker) -> StickerReference? {
+        sticker.postMediaId.isEmpty ? sticker.ref : nil
+    }
+
+    /// Le nom, dans le stockage clé-valeur de la couche, de la référence dont la lecture est en vol.
+    private static let referenceLoadKeyName = "meeshy.sticker.referenceLoad"
+    /// Le nom, dans le même stockage, de la référence dont l'image est POSÉE sur la couche.
+    private static let referencePaintedKeyName = "meeshy.sticker.referencePainted"
+
+    /// Annule le chargement précédent — sauf la lecture EN VOL (ni finie, ni annulée) de la même référence : une
+    /// couche reconfigurée à chaque image d'un geste ne la relance pas. `true` quand cette lecture est gardée.
+    /// L'image posée d'une autre référence, ou d'un autre chemin, n'est plus celle de la couche.
     @MainActor
-    private func stampBitmap(_ bitmap: CGImage) {
+    private func prepareLoad(for sticker: StorySticker, prism: [String]) -> Bool {
+        let key = Self.drawnReference(of: sticker).map { StickerRefStill.key($0, prism: prism) }
+        let inFlight = currentLoadTask.map { !$0.isCancelled } ?? false
+        let keeps = key != nil && inFlight && value(forKey: Self.referenceLoadKeyName) as? String == key
+        if !keeps {
+            currentLoadTask?.cancel()
+            currentLoadTask = nil
+            setValue(nil, forKey: Self.referenceLoadKeyName)
+        }
+        if key == nil || value(forKey: Self.referencePaintedKeyName) as? String != key {
+            setValue(nil, forKey: Self.referencePaintedKeyName)
+        }
+        animatedFrames = nil
+        return keeps
+    }
+
+    /// **Un sticker par sa RÉFÉRENCE (#23147)** : l'image déjà posée reste, celle déjà fabriquée se pose aussitôt ;
+    /// sinon l'emoji de repli tient la place et la référence se lit par le même chargeur que `StickerRefView` — une
+    /// seule fois, `self` capturé faiblement. Un rendu EN UN COUP (export, couverture, instantané) ne lance aucune
+    /// tâche : il garde le repli, comme le ferait un actif pas encore sur l'appareil.
+    @MainActor
+    private func beginReference(_ ref: StickerReference,
+                                of sticker: StorySticker,
+                                side: CGFloat,
+                                prism: [String],
+                                oneShot: Bool,
+                                keepsLoad: Bool,
+                                loader: any StickerRefLoading = StickerRefLoader.shared) {
+        bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let key = StickerRefStill.key(ref, prism: prism)
+        if value(forKey: Self.referencePaintedKeyName) as? String == key { return }
+        if let still = StickerRefStill.remembered(StickerRefStill.memoKey(ref, prism: prism)) {
+            paintReference(still, key: key)
+            return
+        }
+        if let cg = StoryStickerRasterizer.shared.cgImage(for: Self.referencePlaceholder(ref, sticker: sticker), size: side) {
+            stopAnimatedContents()
+            contents = cg
+        }
+        guard !oneShot, !keepsLoad else { return }
+        setValue(key, forKey: Self.referenceLoadKeyName)
+        let memoKey = StickerRefStill.memoKey(ref, prism: prism)
+        currentLoadTask = Task { @MainActor [weak self] in
+            let artwork = await loader.artwork(for: ref, prism: prism)
+            guard !Task.isCancelled else { return }
+            // Un GIF ou un sticker KLIPY (#23146) se JOUE sur la scène vivante, par le même chemin qu'un sticker
+            // animé publié — et rien ne s'en garde pour les rendus en un coup (`StickerRefStill.memoKey`).
+            if case .providerMedia(_, let data) = artwork, let budget = self?.decodePixelBudget,
+               let animated = await StickerRefStill.animatedCycle(data, maxPixelSize: budget) {
+                guard !Task.isCancelled else { return }
+                self?.finishReference(key: key, animated: animated)
+                return
+            }
+            let still = await StickerRefStill.still(of: artwork)
+            if let still { StickerRefStill.remember(still, for: memoKey) }
+            guard !Task.isCancelled else { return }
+            self?.finishReference(key: key, still: still)
+        }
+    }
+
+    /// La fin d'une lecture, réussie ou non : si elle est toujours celle de la couche, la couche n'attend plus
+    /// rien — une reconfiguration relira — et l'image se pose quand il y en a une.
+    @MainActor
+    private func finishReference(key: String, still: CGImage?) {
+        guard value(forKey: Self.referenceLoadKeyName) as? String == key else { return }
+        currentLoadTask = nil
+        setValue(nil, forKey: Self.referenceLoadKeyName)
+        if let still { paintReference(still, key: key) }
+    }
+
+    /// La fin d'une lecture qui rend un média ANIMÉ : il se joue, et la couche n'attend plus rien.
+    @MainActor
+    private func finishReference(key: String, animated: AnimatedImageDecoder.Decoded) {
+        guard value(forKey: Self.referenceLoadKeyName) as? String == key else { return }
+        currentLoadTask = nil
+        setValue(nil, forKey: Self.referenceLoadKeyName)
+        stampAnimated(animated)
+        setValue(key, forKey: Self.referencePaintedKeyName)
+    }
+
+    @MainActor
+    private func paintReference(_ still: CGImage, key: String) {
+        stampBitmap(still)
+        setValue(key, forKey: Self.referencePaintedKeyName)
+    }
+
+    /// Arrête le contenu animé que la couche jouait : une couche recyclée ne garde jamais le cycle d'un autre.
+    @MainActor
+    private func stopAnimatedContents() {
         removeAnimation(forKey: Self.animatedContentsKey)
         playsAnimatedContents = false
+    }
+
+    @MainActor
+    private func stampBitmap(_ bitmap: CGImage) {
+        stopAnimatedContents()
         animatedFrames = nil
         contents = bitmap
         contentsGravity = .resizeAspect
@@ -349,8 +469,7 @@ public final class StoryStickerLayer: CALayer {
     /// contenu sans le mouvement.
     @MainActor
     private func stampAnimated(_ decoded: AnimatedImageDecoder.Decoded) {
-        removeAnimation(forKey: Self.animatedContentsKey)
-        playsAnimatedContents = false
+        stopAnimatedContents()
         animatedFrames = decoded.frames.count > 1 ? decoded : nil
         contents = decoded.frames.first
         contentsGravity = .resizeAspect

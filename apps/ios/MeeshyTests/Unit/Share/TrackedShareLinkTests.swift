@@ -35,8 +35,31 @@ final class TrackedShareLinkTests: XCTestCase {
     func test_publication_pointsAtThePostDetail_withItsKind() {
         let reel = card(.publication(id: "p9", isReel: true, authorName: "a"))
         XCTAssertEqual(reel.kind, .reel)
-        XCTAssertEqual(reel.url?.absoluteString, "https://meeshy.me/feeds/post/p9")
-        XCTAssertEqual(card(.publication(id: "p9", isReel: false, authorName: "a")).kind, .post)
+        XCTAssertEqual(reel.url?.absoluteString, "https://meeshy.me/reel/p9")
+        let post = card(.publication(id: "p9", isReel: false, authorName: "a"))
+        XCTAssertEqual(post.kind, .post)
+        XCTAssertEqual(post.url?.absoluteString, "https://meeshy.me/post/p9")
+        let mood = card(.publication(id: "p9", isReel: false, authorName: "a", type: .status))
+        XCTAssertEqual(mood.kind, .post)
+        XCTAssertEqual(mood.url?.absoluteString, "https://meeshy.me/mood/p9", "une humeur part à son adresse (#22422)")
+    }
+
+    func test_directAddress_isCanonicalByNature_andAnUnknownNatureReadsAsAPost() {
+        func post(_ type: String?) -> FeedPost {
+            FeedPost(id: "c1", author: "Aïssa", authorId: "u1", type: type, content: "")
+        }
+
+        XCTAssertEqual(ShareableLink.directAddress(of: post("POST")), "https://meeshy.me/post/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post("REEL")), "https://meeshy.me/reel/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post("STORY")), "https://meeshy.me/story/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post("STATUS")), "https://meeshy.me/mood/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post(nil)), "https://meeshy.me/post/c1")
+        XCTAssertEqual(ShareableLink.fallback(for: post("REEL"))?.url.absoluteString, "https://meeshy.me/reel/c1")
+    }
+
+    func test_theOldAddress_isStillRead() {
+        XCTAssertEqual(ContentLinkTarget.parse("https://meeshy.me/feeds/post/0123456789abcdef01234567"),
+                       .content(ContentPathTarget(postId: "0123456789abcdef01234567", type: nil)))
     }
 
     // MARK: - La frappe
@@ -73,7 +96,7 @@ final class TrackedShareLinkTests: XCTestCase {
         let url = await TrackedShareLink.outgoingURL(for: card(.publication(id: "p1", isReel: false, authorName: "a")),
                                                      service: service, isOnline: true)
 
-        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/feeds/post/p1")
+        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/post/p1")
     }
 
     // MARK: - « Partager » d'une story (menu ⋯)

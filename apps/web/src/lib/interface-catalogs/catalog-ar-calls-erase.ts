@@ -19,7 +19,7 @@ const arCallsErase = {
   'calls.participants.a11y': 'مع {names}',
   'callJoin.detail.participants': 'المشاركون',
   'callJoin.detail.reactions': 'التفاعلات',
-  'calls.filter.videoOnly': 'مكالمات الفيديو فقط',
+  'calls.filter.video': 'فيديو',
 } as const;
 
 export default arCallsErase;

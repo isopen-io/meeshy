@@ -156,7 +156,6 @@ struct AudioFullscreenDial: View {
             }
             .onEnded { _ in
                 scrubbing = nil
-                HapticFeedback.light()
             }
     }
 

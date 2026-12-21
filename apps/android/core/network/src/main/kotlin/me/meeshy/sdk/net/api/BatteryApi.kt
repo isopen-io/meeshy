@@ -5,6 +5,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.battery.BatteryAskAckWire
+import me.meeshy.sdk.model.battery.BatteryAskAnswerAckWire
+import me.meeshy.sdk.model.battery.BatteryAskAnswerBody
+import me.meeshy.sdk.model.battery.BatteryAskBody
 import me.meeshy.sdk.model.battery.BatteryEmitterSettings
 import me.meeshy.sdk.model.battery.BatteryEmitterSettingsBody
 import me.meeshy.sdk.model.battery.BatteryPersonSettingsBody
@@ -50,6 +54,14 @@ interface BatteryApi {
     /** Demander un relevé maintenant (Sang, une fois toutes les 5 min par paire). */
     @POST(ApiRoutesRelations.BY_USER_ID_BATTERY_PULL)
     suspend fun pull(@Path("userId") userId: String): ApiResponse<BatteryPullResultWire>
+
+    /** « Tu as la charge ? » (Sang, une fois toutes les 5 min par paire) : mon niveau part avec la demande. */
+    @POST(ApiRoutesRelations.BY_USER_ID_BATTERY_ASK)
+    suspend fun ask(@Path("userId") userId: String, @Body body: BatteryAskBody): ApiResponse<BatteryAskAckWire>
+
+    /** Oui ou Non à une demande : mon niveau part une fois (l'action de la notification passe par ici). */
+    @POST(ApiRoutesRelations.BATTERY_ASKS_BY_ASK_ID_ANSWER)
+    suspend fun answerAsk(@Path("askId") askId: String, @Body body: BatteryAskAnswerBody): ApiResponse<BatteryAskAnswerAckWire>
 
     /** Ce que je partage à cette personne, ce que je reçois d'elle. */
     @GET(ApiRoutesRelations.BY_USER_ID_BATTERY_SETTINGS)

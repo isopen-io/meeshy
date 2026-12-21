@@ -30,7 +30,7 @@ public data class UpdateConversationPayload(
 
 /**
  * Payload of a `SETTINGS_ACTION` outbox row (#15179, iOS `SettingsActionQueue`): any account setting that is one HTTP call.
- * [method] is `POST` | `PUT` | `PATCH`, [endpoint] a path relative to the API base, [body] the JSON sent. The row's
+ * [method] is `POST` | `PUT` | `PATCH` | `DELETE` (a delete sends no body), [endpoint] a path relative to the API base, [body] the JSON sent. The row's
  * `targetId` is `OutboxSentinelTargets.settingsAction(method, endpoint)`: two writes to the same couple merge their bodies
  * key by key, two different endpoints stay in arrival order.
  */

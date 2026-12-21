@@ -39,6 +39,11 @@ const noticeOf = (outcome: Exclude<MessageEditOutcome, 'unchanged'>): string | n
   const language = currentInterfaceLanguage();
   if (outcome === 'offline') return translate(language, 'media.viewer.offline');
   if (!isMessagePiecesCatalogLoaded(language)) return null;
+  // #23639 — l'édition a bien eu lieu, mais le serveur n'a pas pu établir les
+  // mentions : l'auteur l'APPREND, au lieu de croire son `@Alice` parti. Sans
+  // cette branche, le seul signal serait une absence de surlignage, et une
+  // absence n'est pas un message.
+  if (outcome === 'ok-mentions-unresolved') return translateMessagePieces(language, 'message.edit.mentions-unresolved');
   return translateMessagePieces(language, outcome === 'ok' ? 'message.edit.done' : 'message.edit.failed');
 };
 

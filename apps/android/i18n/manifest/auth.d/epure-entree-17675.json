@@ -181,10 +181,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "signup_password_why_detail",
-          "status": "android-only"
-        },
-        {
           "androidName": "visitor_body",
           "status": "android-only"
         },

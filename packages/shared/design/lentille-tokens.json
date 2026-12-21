@@ -108,7 +108,7 @@
   "thread": {
     "row": {
       "padding": {
-        "vertical": 3,
+        "vertical": 2,
         "horizontal": 16
       }
     },

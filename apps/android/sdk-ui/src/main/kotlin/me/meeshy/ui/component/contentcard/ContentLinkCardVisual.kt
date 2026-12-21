@@ -40,7 +40,7 @@ public val LocalContentCardSoundPlayer: ProvidableCompositionLocal<ContentCardSo
 public val LocalContentCardScenePainter: ProvidableCompositionLocal<ContentCardScenePainter?> = staticCompositionLocalOf { null }
 
 private const val PORTRAIT_ASPECT = 9f / 16f
-private const val PORTRAIT_MAX_HEIGHT_DP = 260
+private const val PORTRAIT_MAX_HEIGHT_DP = 420
 private const val FLOOR_ALPHA = 0.18f
 private const val DOT_ALPHA_IDLE = 0.45f
 private val DotSize = 6.dp

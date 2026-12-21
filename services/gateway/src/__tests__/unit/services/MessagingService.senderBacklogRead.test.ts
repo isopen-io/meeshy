@@ -166,7 +166,7 @@ describe('MessagingService — la réponse diffuse l’arriéré marqué lu (G-8
               new Map(BACKLOG.map((id) => [id, { totalMembers: 1, receivedCount: 1, readCount: 1, readByAllAt: null }]))
             ),
           },
-          privacyPreferencesService: { shouldShowReadReceipts: jest.fn().mockResolvedValue(true) },
+          privacyPreferencesService: { shouldShowReadReceipts: jest.fn().mockResolvedValue(true), readersWithholdingTrace: async () => new Set<string>() },
         })
       );
 

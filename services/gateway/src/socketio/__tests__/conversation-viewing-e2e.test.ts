@@ -74,7 +74,7 @@ describe('« Est dans la conversation » — e2e sur de vraies sockets', () => {
     const handler = new ConversationViewingHandler({
       io: io as never,
       prisma: prismaStub,
-      privacyPreferencesService: { shouldShowOnlineStatus: async () => true },
+      privacyPreferencesService: { shouldShowOnlineStatus: async () => true, shouldShareTrace: async () => true },
       connectedUsers,
       socketToUser,
     });

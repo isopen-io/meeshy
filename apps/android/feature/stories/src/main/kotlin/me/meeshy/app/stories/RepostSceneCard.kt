@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryItem
+import me.meeshy.ui.motion.elasticPress
 import me.meeshy.ui.theme.MeeshyRadius
 
 /**
@@ -45,6 +46,7 @@ fun RepostSceneCard(
         modifier = modifier
             .widthIn(max = SCENE_MAX_WIDTH)
             .aspectRatio(SCENE_ASPECT)
+            .elasticPress()
             .clip(RoundedCornerShape(MeeshyRadius.lg))
             .background(StorySceneFill.resolve(slide.background, slide.accentHex).brush())
             .clickable(role = Role.Button, onClickLabel = openHint, onClick = onOpen)

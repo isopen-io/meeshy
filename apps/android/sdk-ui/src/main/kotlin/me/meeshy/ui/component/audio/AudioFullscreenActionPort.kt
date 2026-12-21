@@ -3,6 +3,7 @@ package me.meeshy.ui.component.audio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
+import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 
@@ -37,6 +38,12 @@ public interface AudioFullscreenActionPort {
 
     /** « Créer avec ce média » : ferme et ouvre le composeur avec ce son. */
     public fun compose(source: AudioFullscreenSource) {}
+
+    /**
+     * « Ajouter au Kernel » (#24445, iOS `AudioFullscreenPage.offersKernelKeep`) : la voix d'ORIGINE de [source] par son
+     * adresse en clair, jugée par l'hôte ; `null` — le rail ne porte pas le disque. L'écran ajoute que le Kernel est là.
+     */
+    public fun kernelKeepRequest(source: AudioFullscreenSource): KernelKeepRequest? = null
 
     /**
      * La barre de réponse sur place, ancrée au bas de l'écran : la citation de [source], son brouillon, l'envoi. L'hôte la

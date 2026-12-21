@@ -106,9 +106,8 @@ struct ConversationMessageListLayer: View {
             // `ReadingModeOrchestrator.ConversationReadingMode`,
             // F-080) — aucune conversion.
             readingMode: readingMode,
-            onNewMessagesBadge: { count in
-                scrollState.unreadBadgeCount = count
-            },
+            contentNudge: scrollState.contentNudge,
+            onNewMessagesBadge: { scrollState.unreadBadgeCount = $0 },
             onScrollToMessage: { targetId in
                 // Tap on a reply chip inside a bubble: jump to the cited
                 // message. Uses the new jumpToQuotedMessage flow which:
@@ -162,58 +161,24 @@ struct ConversationMessageListLayer: View {
                 viewModel.markAsRead(messageIds: seenIds, visibleIds: visibleIds)
             },
             onStoryReplyTap: { storyId in
-                // Open the story viewer at the slide that originated the
-                // quoted reply. Resolves the story id to a (group, slide)
-                // pair via StoryViewModel — preserves the legacy behaviour
-                // from ConversationView+MessageRow (now dead code).
-                guard let groupIdx = storyViewModel.groupIndex(forStoryId: storyId) else {
-                    // Vue `3h` (#4098) — la citation SUBSISTE à l'expiration
-                    // de la story, mais son lien, lui, ne survit pas. Cette
-                    // branche n'existait pas : story expirée, purgée ou
-                    // jamais chargée, le tap ne faisait RIEN. Pas d'erreur,
-                    // pas d'explication — l'utilisateur touchait la carte
-                    // trois fois avant de conclure que l'app était figée.
-                    //
-                    // Loi 4 du dépôt : un contrôle existe s'il a un effet.
-                    // Le chemin voisin — un MESSAGE cité introuvable — fait
-                    // déjà exactement ceci douze lignes plus haut
-                    // (`conversation.messageNotFound`) ; la story n'avait
-                    // simplement jamais reçu son pendant.
-                    //
-                    // C'est ici, et NULLE PART ailleurs, que l'échec se
-                    // constate : le client ne PEUT pas préjuger de
-                    // l'expiration. Le droit d'ouvrir une story passé son
-                    // heure est DÉCLARÉ par le serveur
-                    // (`StoryItem.referenceAccess`, « never recomputed from
-                    // `expiresAt` here ») — une personne nommée dans la
-                    // story y accède encore. Une carte qui s'annoncerait
-                    // « expirée » d'après sa seule date mentirait sur une
-                    // story que ce tap aurait ouverte.
-                    FeedbackToastManager.shared.show(
-                        String(localized: "conversation.storyUnavailable", bundle: .main),
-                        type: .info
-                    )
-                    return
+                // La citation ouvre CETTE story par la porte commune (#22630) :
+                // chargée si le tray l'ignore, relue s'il la tient. Vue `3h`
+                // (#4098) — un lien mort le DIT (`conversation.storyUnavailable`) :
+                // seul le serveur sait si la story s'ouvre encore (`referenceAccess`).
+                let relay = StoryViewerRelay { overlayState.openStory($0, in: storyViewModel.storyGroups) }
+                Task { @MainActor in
+                    await StoryDoor(tray: storyViewModel, viewer: relay).open(postId: storyId) {
+                        FeedbackToastManager.shared.show(
+                            String(localized: "conversation.storyUnavailable", bundle: .main),
+                            type: .info
+                        )
+                    }
                 }
-                let group = storyViewModel.storyGroups[groupIdx]
-                let slideIdx = group.stories.firstIndex { $0.id == storyId } ?? 0
-                overlayState.storyViewerUserId = group.id
-                overlayState.storyViewerGroupIndex = groupIdx
-                overlayState.storyViewerSlideIndex = slideIdx
-                overlayState.storyViewerPostId = storyId
-                overlayState.storyViewerStartAtFirstUnviewed = false
-                overlayState.showStoryViewer = true
             },
-            onViewSenderStory: { userId in
-                // Anneau story d'un avatar de bulle (conversations de
-                // groupe) → story de CET expéditeur, première non-vue.
-                overlayState.storyViewerUserId = userId
-                overlayState.storyViewerSlideIndex = 0; overlayState.storyViewerPostId = nil
-                overlayState.storyViewerStartAtFirstUnviewed = true
-                overlayState.showStoryViewer = true
-            },
+            onViewSenderStory: { viewSenderStory($0) },
             onSwipeReply: { swipeReply($0) },
             onSwipeForward: { swipeForward($0) },
+            onForwardMessages: { forwardMessages($0) },
             onLongPress: { messageId, cellFrame in
                 guard overlayState.longPressEnabled else { return }
                 // Exclusivité mutuelle : si la barre de quick-reaction est
@@ -268,11 +233,9 @@ struct ConversationMessageListLayer: View {
                 messageActions.beginEdit(msg)
             },
             onSelectMessage: { messageId in messageActions.beginSelection(messageId) },
-            onComposeFromMessage: { messageId in
-                guard let msg = viewModel.messages.first(where: { $0.id == messageId }) else { return }
-                messageActions.compose(msg)
+            onCreateFromMessage: { creation, messageId in
+                if let msg = viewModel.messages.first(where: { $0.id == messageId }) { messageActions.create(creation, msg) }
             },
-            onImagineFromMessage: { messageId in if let msg = viewModel.messages.first(where: { $0.id == messageId }) { messageActions.export(msg, false) } },
             // « Plus… » ouvre le GRAND menu — `MessageMoreSheet`, présentée
             // par `overlayState.detailSheetMessage` — et non l'overlay
             // d'appui long. Directive porteur : « le plus doit ouvrir le
@@ -296,7 +259,6 @@ struct ConversationMessageListLayer: View {
                     overlayState.quickReactionAnchorFrame = bubbleFrame
                     overlayState.quickReactionMessageId = messageId
                 }
-                HapticFeedback.light()
             },
             onToggleReaction: { messageId, emoji in
                 viewModel.toggleReaction(messageId: messageId, emoji: emoji)
@@ -354,7 +316,8 @@ struct ConversationMessageListLayer: View {
             },
             onRequestTranslation: { messageId, targetLang in
                 MessageSocketManager.shared.requestTranslation(messageId: messageId, targetLanguage: targetLang)
-            }
+            },
+            onContentNudged: { adoptContentNudge($0) }
         ).equatable()
         // Le flux traverse la zone status bar / Dynamic Island jusqu'au bord
         // haut de l'écran: sans ça, SwiftUI pose le
@@ -378,6 +341,24 @@ struct ConversationMessageListLayer: View {
         .ignoresSafeArea(.container, edges: [.top, .bottom])
     }
 
+    /// Anneau story d'un avatar de bulle (conversations de groupe) → story de
+    /// CET expéditeur, première non-vue.
+    /// La barre armée suit la bulle, pas la demande (#25182) : l'ancre descend
+    /// de ce que le fil a RÉELLEMENT parcouru, et la demande se retire.
+    private func adoptContentNudge(_ applied: CGFloat) {
+        if applied > 0, let anchor = overlayState.quickReactionAnchorFrame {
+            overlayState.quickReactionAnchorFrame = anchor.offsetBy(dx: 0, dy: applied)
+        }
+        scrollState.contentNudge = nil
+    }
+
+    private func viewSenderStory(_ userId: String) {
+        overlayState.storyViewerUserId = userId
+        overlayState.storyViewerSlideIndex = 0; overlayState.storyViewerPostId = nil
+        overlayState.storyViewerStartAtFirstUnviewed = true
+        overlayState.showStoryViewer = true
+    }
+
     /// Restore swipe-to-reply: BubbleSwipeContainer commits when the bubble
     /// crosses the reply threshold. `triggerReply` mirrors the long-press reply
     /// path and re-reads the law (#12626) — glissé, VoiceOver, double toucher.
@@ -395,5 +376,16 @@ struct ConversationMessageListLayer: View {
         let msg = viewModel.messages[index]
         guard MessageRowOffer.of(msg, authority: authority()).canForward else { return }
         messageActions.beginSelection(msg.id)
+    }
+
+    /// **La ligne de l'auteur d'un bloc ouvre l'écran de partage** (#24913) avec
+    /// ces messages, dans l'ordre du fil. La loi est relue au moment d'agir
+    /// (#12626) : un message qu'elle refuse ne part pas.
+    private func forwardMessages(_ ids: [String]) {
+        let wanted = Set(ids)
+        let law = authority()
+        let messages = viewModel.messages.filter { wanted.contains($0.id) && MessageRowOffer.of($0, authority: law).canForward }
+        guard !messages.isEmpty else { return }
+        messageActions.forward(messages)
     }
 }

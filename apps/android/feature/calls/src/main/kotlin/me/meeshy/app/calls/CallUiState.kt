@@ -1,6 +1,7 @@
 package me.meeshy.app.calls
 
 import me.meeshy.sdk.model.call.CallVideoNotice
+import me.meeshy.sdk.model.call.CallCaptureKind
 import me.meeshy.sdk.model.call.CallConnectedLayoutLaw
 import me.meeshy.sdk.model.call.CallDuration
 import me.meeshy.sdk.model.call.CallEndReason
@@ -8,6 +9,7 @@ import me.meeshy.sdk.model.call.CallRetryPolicy
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallWaitingState
 import me.meeshy.sdk.model.call.ConnectionQuality
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
 /**
  * The coarse phase the call screen renders, derived from the pure
@@ -75,6 +77,13 @@ data class CallConfig(
     val peerAvatarUrl: String? = null,
     /** Bannière du contact : elle passe avant l'avatar pour le fond flouté. */
     val peerBannerUrl: String? = null,
+    /**
+     * Celui qui ouvre l'écran sait que la conversation est de groupe (la sonnerie qui le dit, ou le fil d'où l'on
+     * appelle) : l'appel le sait dès la sonnerie, sans attendre la sonde du maillage (#23632). `false` ne dit rien.
+     */
+    val isGroupConversation: Boolean = false,
+    /** Le nom du groupe que la sonnerie a servi (#23709) : `null` le plus souvent, et toujours pour un tête-à-tête. */
+    val groupTitle: String? = null,
 ) {
     companion object {
         val EMPTY: CallConfig = CallConfig(peerId = "", peerName = "", isVideo = false, isOutgoing = false)
@@ -140,6 +149,8 @@ data class CallUiState(
     val isPeerScreenCapturing: Boolean = false,
     /** #16665 — who the capsule names: the capturer in a group, the call's name in a duo. */
     val peerScreenCapturerName: String = "",
+    /** #24123 — what the capsule says they do: a one-off SCREENSHOT is never worded as a screen RECORDING. */
+    val peerScreenCaptureKind: CallCaptureKind = CallCaptureKind.RECORDING,
     /** R2.2 — who is who in the call, by user id: the consent card names the requester from it, never the call's main peer. */
     val participantNames: Map<String, String> = emptyMap(),
     /**
@@ -188,6 +199,19 @@ data class CallUiState(
     val isFrontCamera: Boolean = true,
     /** L'appel est en attente (appel GSM, alarme) : la surcouche « En attente » s'affiche, micro et caméra s'atténuent. */
     val isOnHold: Boolean = false,
+    /** L'appelé a décroché et l'offre du pair n'est pas encore posée : après 6 s l'écran dit qu'il attend le correspondant. */
+    val isAwaitingPeerOffer: Boolean = false,
+    /**
+     * #24241 — l'appareil de l'appelé SONNE : il a rejoint la salle dès la sonnerie (`call:participant-joined`, état
+     * `Offering`), sans avoir décroché. L'appelant reste sur l'écran de sonnerie, qui dit « Sonnerie… » (iOS
+     * `CallOutgoingStatus.ringing`).
+     */
+    val isPeerRinging: Boolean = false,
+    /**
+     * Le groupe où l'appel sonne (#23709), sous le nom de qui appelle — « Alice » puis « Design Team ». `null` pour un
+     * tête-à-tête et quand la sonnerie n'a servi aucun titre : l'écran entrant est alors exactement celui d'avant.
+     */
+    val groupName: String? = null,
 ) {
     /** Le chrono tourne : connecté, ou en reconnexion avec un média déjà établi. */
     val hasLiveClock: Boolean
@@ -302,8 +326,14 @@ object CallPresenter {
             videoNotice = if (onMediaPhase && config.isVideo && media.isCameraOn) videoNotice else CallVideoNotice.None,
             showsConnectedLayout = CallConnectedLayoutLaw.showsConnectedLayout(state, mediaEstablished),
             durationSeconds = elapsedSeconds.coerceAtLeast(0),
+            groupName = groupNameOf(config),
+            isPeerRinging = state is CallState.Offering,
         )
     }
+
+    /** #23709 — le groupe sous le nom de qui appelle : un groupe, un titre servi, et qui dit autre chose que ce nom. */
+    private fun groupNameOf(config: CallConfig): String? =
+        GroupCallEvidence.shownGroupTitle(config.groupTitle, config.isGroupConversation, callerName = config.peerName)
 
     /**
      * The indicator is meaningful only while media is (or is being re-)negotiated;
@@ -332,7 +362,8 @@ object CallPresenter {
     fun statusOf(state: CallState): CallStatus = when (state) {
         is CallState.Idle -> CallStatus.IDLE
         is CallState.Ringing -> if (state.isOutgoing) CallStatus.OUTGOING_RINGING else CallStatus.INCOMING
-        is CallState.Offering -> CallStatus.CONNECTING
+        // L'appelé a rejoint la salle à la SONNERIE, pas au décroché : l'appel sonne encore (iOS `CallStageMorph`, #24241).
+        is CallState.Offering -> CallStatus.OUTGOING_RINGING
         is CallState.Connecting -> CallStatus.CONNECTING
         is CallState.Connected -> CallStatus.CONNECTED
         is CallState.Reconnecting -> CallStatus.RECONNECTING

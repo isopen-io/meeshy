@@ -10,6 +10,9 @@ import type { TypingActionData, TypingEvent } from '@meeshy/shared/types/socketi
 import type { PostRoomActionData } from '@meeshy/shared/types/socketio-events/social';
 
 import type { ConversationStoreState } from '@/lib/conversation-store';
+import { applyUserIdentityUpdated } from '@/lib/people/identity-updated';
+import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
+import { webIdentityRefPort } from '@/lib/people/web-identity-ref-port';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { noteGalleryReception } from '@/lib/gallery/auto-save-runtime';
 import type { SocketAuth, SocketClient, SocketFactory } from '@/lib/net/socket';
@@ -51,6 +54,9 @@ import {
   ATTACHMENT_STATUS_DETAILS_QUERY_ROOT,
   COMMUNITIES_QUERY_ROOT,
   CONVERSATION_MEMBERS_QUERY_ROOT,
+  RELATION_BATTERY_SETTINGS_QUERY_ROOT,
+  RELATION_PERSON_SETTINGS_QUERY_ROOT,
+  RELATION_PHONE_REACHABILITY_SETTINGS_QUERY_ROOT,
   STICKERS_QUERY_KEY,
 } from './realtime-catch-up-keys';
 import { profileRepaintOfUserUpdated, repaintProfile } from './my-portrait';
@@ -268,6 +274,13 @@ const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
      fiche, les membres et les demandes d'adhésion vivent sous cette racine, et
      les quatre événements en touchent plusieurs à la fois. */
   { queryKey: COMMUNITIES_QUERY_ROOT, exact: false },
+  /* CE QUE J'ACCORDE À UNE PERSONNE (#19397) — `settings-changed-live.ts`
+     (`relation:settings-changed`) : un réglage changé sur un autre appareil
+     pendant la coupure. Par PRÉFIXE : une entrée par personne, et seule la fiche
+     OBSERVÉE sera relue. */
+  { queryKey: RELATION_PERSON_SETTINGS_QUERY_ROOT, exact: false },
+  { queryKey: RELATION_BATTERY_SETTINGS_QUERY_ROOT, exact: false },
+  { queryKey: RELATION_PHONE_REACHABILITY_SETTINGS_QUERY_ROOT, exact: false },
   /* LA PROGRESSION DU JEU — `game-state-live.ts` (`game:updated`,
      `game:missions-updated`). `exact` : `['me','engagement']` n'a pas de
      descendant, et sa racine `['me']` porte tout le reste de ce bloc. */
@@ -361,10 +374,12 @@ export type RealtimeDeps = {
    * appelant qui figerait cette valeur romprait le filtre « jamais soi-même »
    * sans qu'aucun test ne le voie). */
   readonly viewerId: () => string;
-  /** Le MÊME geste qu'un 401 HTTP (`api/client.ts` § `onUnauthorized`) —
-   * `auth:token-expired`/`auth:session-revoked` en sont l'équivalent socket
-   * (§ 1.1/3.1 de la spécification : pas de rafraîchissement ce lot, D-26). */
+  /** `auth:session-revoked` ferme la session, comme `auth:token-expired` quand
+   * `onTokenExpired` est absent (l'invité d'un lien). */
   readonly onClearSession: (reason?: AuthSessionRevokedEventData['reason']) => void;
+  /** `auth:token-expired` d'un COMPTE (#23996, D-250) : le jeton se renouvelle,
+   * la session reste ; la connexion repart quand le magasin tient le jeton neuf. */
+  readonly onTokenExpired?: () => void;
   /** `error { code: SHARE_LINK_EXPIRED }` (#10442) — l'accès de l'invité est
    * fini : la connexion se ferme d'elle-même et ne se rouvre plus. */
   readonly onGuestAccessEnded?: (reason: GuestAccessEnd) => void;
@@ -377,6 +392,9 @@ export type RealtimeDeps = {
   readonly notificationsApi?: NotificationsDeps;
   /** Le compte de la session qui a OUVERT la connexion — seul nommable (audit #10237) ; `null` pour un invité. */
   readonly account?: string | null;
+  /** Le port `identity-ref` (#23311) : le cache de personnes et son résolveur, par où `user:identity-updated` relit
+   * une identité à sa nouvelle version. Absent : celui de l'application (`webIdentityRefPort`). */
+  readonly identityRefs?: IdentityRefPort;
   /** Horloge INJECTABLE (motif `perform-send.ts`) — jamais `Date.now()` lu
    * directement, pour que le témoin d'expiration soit déterministe. */
   readonly now?: () => number;
@@ -878,6 +896,23 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   };
 
   /**
+   * `user:identity-updated` (#23310, #23311) — LE CONTOUR D'UN PAIR, que rien
+   * d'autre ne porte sur le fil. La charge ne nomme qu'une VERSION : la
+   * relecture par lot et la repeinture vivent dans `people/identity-updated.ts`.
+   *
+   * Le `.catch` n'est pas décoratif : `void p` DÉTACHE la promesse, et un rejet
+   * sans écouteur termine le processus sous Node 22. Côté navigateur il
+   * remonterait en `unhandledrejection` pour un canal best-effort.
+   */
+  const identityRefs = deps.identityRefs ?? webIdentityRefPort;
+  const onUserIdentityUpdated = (payload: unknown): void => {
+    void applyUserIdentityUpdated(
+      { queryClient: deps.queryClient, store: identityRefs.store, resolver: identityRefs.resolver },
+      payload,
+    ).catch(() => undefined);
+  };
+
+  /**
    * `conversation:new` (#6799) — UNE CONVERSATION QUI N'EST PAS ENCORE DANS LE
    * CACHE. `patchConversation` ne touche qu'une page qui porte DÉJÀ la ligne
    * (`conversations.ts:172-188`) : sans ce handler, un premier DM reçu, un
@@ -905,9 +940,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
   };
 
-  /** Le MÊME geste qu'un 401 HTTP (§ doc-comment de `RealtimeDeps`) — les
-   * DEUX motifs ferment la session, aucun ne tente de rafraîchir (D-26). */
-  const onTokenExpired = (_payload: AuthTokenExpiredEventData): void => deps.onClearSession();
+  const onTokenExpired = (_payload: AuthTokenExpiredEventData): void => (deps.onTokenExpired ?? deps.onClearSession)();
   /* Le MOTIF voyage (#9613) : l'écran de connexion dit pourquoi la session s'est fermée. */
   const onSessionRevoked = (payload: AuthSessionRevokedEventData): void => {
     deps.onClearSession(payload?.reason);
@@ -1059,6 +1092,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   socket.on<unknown>(SERVER_EVENTS.FRIEND_REQUEST_REJECTED, onFriendshipChanged);
   for (const event of CATEGORY_EVENTS) socket.on<unknown>(event, onCategoriesChanged);
   socket.on<unknown>(SERVER_EVENTS.USER_UPDATED, onUserUpdated);
+  socket.on<unknown>(SERVER_EVENTS.USER_IDENTITY_UPDATED, onUserIdentityUpdated);
   socket.on<AuthTokenExpiredEventData>(SERVER_EVENTS.AUTH_TOKEN_EXPIRED, onTokenExpired);
   socket.on<AuthSessionRevokedEventData>(SERVER_EVENTS.AUTH_SESSION_REVOKED, onSessionRevoked);
   socket.on<unknown>(SERVER_EVENTS.ERROR, onServerError);
@@ -1143,6 +1177,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
       socket.off<unknown>(SERVER_EVENTS.FRIEND_REQUEST_REJECTED, onFriendshipChanged);
       for (const event of CATEGORY_EVENTS) socket.off<unknown>(event, onCategoriesChanged);
       socket.off<unknown>(SERVER_EVENTS.USER_UPDATED, onUserUpdated);
+      socket.off<unknown>(SERVER_EVENTS.USER_IDENTITY_UPDATED, onUserIdentityUpdated);
       socket.off<AuthTokenExpiredEventData>(SERVER_EVENTS.AUTH_TOKEN_EXPIRED, onTokenExpired);
       socket.off<AuthSessionRevokedEventData>(SERVER_EVENTS.AUTH_SESSION_REVOKED, onSessionRevoked);
       socket.off<unknown>(SERVER_EVENTS.ERROR, onServerError);

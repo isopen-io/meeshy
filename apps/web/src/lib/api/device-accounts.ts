@@ -34,7 +34,7 @@ function storedKeys(): readonly string[] {
 }
 
 /**
- * CE QU'UN COMPTE LAISSE SUR L'APPAREIL, EFFACÉ (#8286, #8674) — brouillons,
+ * CE QU'UN COMPTE LAISSE SUR L'APPAREIL, EFFACÉ (#8286, #8674) — brouillons (pièces comprises, #24425),
  * modes de lecture, dernières ouvertures, cache de requêtes rangé, seaux du
  * service worker et envois en attente de la file de partage (#10948). Appelé par la déconnexion et par « retirer ce compte » ;
  * jamais par un changement de compte.
@@ -48,6 +48,8 @@ function forgetAccountLocally(userId: string): void {
   /* Ses envois en attente (contenu et fichiers dans IndexedDB) partent avec lui ; chargé au geste. */
   void import('../send/send-queue-instance').then(({ sendQueue }) => sendQueue.forget(userId)).catch(() => undefined);
   void import('../send/outbox-durability-instance').then(({ outboxDurability }) => outboxDurability.forget(userId)).catch(() => undefined);
+  /* Les pièces en attente de ses brouillons (#24425), rangées dans la même base. */
+  void import('../send/draft-pieces-instance').then(({ draftPieces }) => draftPieces.forgetScope(`u_${userId}`)).catch(() => undefined);
 }
 
 /**

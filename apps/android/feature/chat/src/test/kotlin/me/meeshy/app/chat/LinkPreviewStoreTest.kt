@@ -180,4 +180,15 @@ class LinkPreviewStoreTest {
         assertThat(store.cache.value.entries).isEmpty()
         assertThat(store.outcomeFor(rawUrl)).isEqualTo(LinkPreviewOutcome.Pending)
     }
+
+    @Test
+    fun `a fresh store finds nothing a previous one fetched, so no preview outlives memory`() = runTest {
+        val fetcher = FakeFetcher().apply { willReturn(LinkPreviewOutcome.Resolved(metadata())) }
+        LinkPreviewStore(storeScope(), fetcher) { 0 }.request(rawUrl)
+
+        val next = LinkPreviewStore(storeScope(), fetcher) { 0 }
+
+        assertThat(next.cache.value.entries).isEmpty()
+        assertThat(next.outcomeFor(rawUrl)).isEqualTo(LinkPreviewOutcome.Pending)
+    }
 }

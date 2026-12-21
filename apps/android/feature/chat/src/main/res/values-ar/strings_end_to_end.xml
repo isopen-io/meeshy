@@ -4,4 +4,5 @@
     <string name="chat_menu_e2ee_signals_notice">التفاعل والتثبيت والحذف للجميع: غير متاحة بعد على هذا الجهاز.</string>
     <string name="chat_menu_e2ee_signals_notice_alone">مشفّرة من طرف إلى طرف: التفاعل والتثبيت والحذف للجميع غير متاحة هنا بعد.</string>
     <string name="chat_e2ee_send_not_sent">لم تُرسل الرسالة المشفّرة: عاد نصّك إلى الحقل</string>
+    <string name="chat_e2ee_gesture_not_sent">لم يُرسل الإجراء: تحقّق من اتصالك وأعد المحاولة</string>
 </resources>

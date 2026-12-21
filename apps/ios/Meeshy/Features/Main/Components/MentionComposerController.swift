@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 import MeeshyUI
@@ -96,6 +97,9 @@ public final class MentionComposerController: ObservableObject {
     private var othersQuery: String?
     private var debounceTask: Task<Void, Never>?
     private var warmTask: Task<Void, Never>?
+    /// `community:updated` et `community:deleted` (#24810) : la portée du salon
+    /// ouvert suit la vie de sa communauté sans rouvrir le fil.
+    private var communityLive: Set<AnyCancellable> = []
 
     public static let defaultDebounceNanoseconds: UInt64 = 300_000_000
     /// Même plafond que `MentionSuggestionsModel` (SDK), qui interroge le même
@@ -116,7 +120,9 @@ public final class MentionComposerController: ObservableObject {
         directory: AudienceUserSearching = UserService.shared,
         contacts: MentionContactsProviding = MentionContactsStore.shared,
         currentUserId: String? = AuthManager.shared.currentUser?.id,
-        debounceNanoseconds: UInt64 = MentionComposerController.defaultDebounceNanoseconds
+        debounceNanoseconds: UInt64 = MentionComposerController.defaultDebounceNanoseconds,
+        communityUpdates: AnyPublisher<CommunityUpdatedEvent, Never> = CommunityUpdateChannel.live,
+        communityDeletions: AnyPublisher<String, Never> = CommunityDeletedChannel.live
     ) {
         self.context = context
         self.participants = participants
@@ -125,6 +131,16 @@ public final class MentionComposerController: ObservableObject {
         self.contacts = contacts
         self.currentUserId = currentUserId
         self.debounceNanoseconds = debounceNanoseconds
+        communityUpdates
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] event in
+                if event.isPrivate { self?.closeCommunity(event.communityId) } else { self?.reopenCommunity(event.communityId) }
+            }
+            .store(in: &communityLive)
+        communityDeletions
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] communityId in self?.closeCommunity(communityId) }
+            .store(in: &communityLive)
     }
 
     // MARK: - Public API
@@ -153,17 +169,133 @@ public final class MentionComposerController: ObservableObject {
     /// (cache d'abord), à la première frappe du `@` : ce sont les membres que la
     /// liste propose en local — et le lecteur parmi eux prouve son appartenance
     /// quand la ligne ouverte ne portait pas son rang.
-    func scope(to target: ConversationMentionTarget, servedMembers: ServedMembersLoader? = nil) {
-        if target.conversationId != self.target?.conversationId { servedMemberIds = [] }
+    ///
+    /// `cachedMembers` lit, au montage et sans réseau, la page des participants
+    /// EN CACHE : fraîche, elle vaut les membres servis ; périmée, elle ne sert
+    /// que l'ORDRE (MEMBRES d'abord), jamais la portée.
+    ///
+    /// `servedOpenness` lit, à la première frappe du `@`, l'ouverture de la
+    /// communauté d'un salon dont la ligne ouverte ne la portait pas (#24604) :
+    /// seul le détail la sert. Tant qu'elle n'est pas lue, la portée reste celle
+    /// des membres.
+    func scope(to target: ConversationMentionTarget, servedMembers: ServedMembersLoader? = nil,
+               cachedMembers: CachedMembersReader? = nil, servedOpenness: ServedOpennessLoader? = nil) {
+        let moved = target.conversationId != self.target?.conversationId
+        if moved {
+            servedOpenCommunity = nil
+            opennessTask?.cancel()
+            opennessLoading = nil
+            liveOpenness = nil
+            servedMemberIds = []
+            servedMembersConversationId = nil
+            staleMemberIds = []
+            membersTask?.cancel()
+            membersLoading = nil
+            cachedTask?.cancel()
+            hasReadCachedMembers = false
+        }
         self.target = target
         self.servedMembersLoader = servedMembers
+        self.servedOpennessLoader = servedOpenness
         recompute()
+        if moved { readCachedMembers(cachedMembers) }
+        if activeQuery != nil, !membersSettled { loadServedMembers() }
+        if activeQuery != nil { loadServedOpenness() }
+    }
+
+    /// L'ouverture lue par `servedOpennessLoader` pour la conversation courante.
+    private var servedOpenCommunity: Bool?
+    private var servedOpennessLoader: ServedOpennessLoader?
+    private var opennessTask: Task<Void, Never>?
+    private var opennessLoading: String?
+
+    /// Ce que le temps réel a dit de la communauté du salon (#24810) : fermée
+    /// (`false`) ou à relire (`nil`). Il prime sur la conversation que l'hôte
+    /// repasse, qui peut porter l'ouverture d'avant.
+    private var liveOpenness: (communityId: String, open: Bool?)?
+
+    /// L'ouverture dite par le temps réel, sinon celle que la ligne ouverte
+    /// portait, sinon celle lue au détail.
+    private var openCommunity: Bool? {
+        if let live = liveOpenness, live.communityId == target?.communityId { return live.open ?? servedOpenCommunity }
+        return target?.openCommunity ?? servedOpenCommunity
+    }
+
+    /// Seul un salon de communauté dont l'ouverture n'est pas encore connue la
+    /// demande : une directe, un groupe hors communauté ou un invité, jamais.
+    private func loadServedOpenness() {
+        guard let loader = servedOpennessLoader, let target, let conversationId = target.conversationId,
+              target.conversationType == "group", target.communityId != nil, openCommunity == nil,
+              !target.isGuest, opennessLoading != conversationId else { return }
+        opennessTask?.cancel()
+        opennessLoading = conversationId
+        opennessTask = Task { [weak self] in
+            let open = await loader(conversationId)
+            guard let self, !Task.isCancelled, self.target?.conversationId == conversationId else { return }
+            self.opennessLoading = nil
+            self.servedOpenCommunity = open
+            self.recompute()
+        }
+    }
+
+    /// La communauté du salon ouvert devient privée, est supprimée ou
+    /// désactivée (#24810) : fermer est CERTAIN, la portée revient aux membres
+    /// sans réseau. La passerelle reste seule juge à l'envoi.
+    private func closeCommunity(_ communityId: String) {
+        guard target?.communityId == communityId, openCommunity != false else { return }
+        opennessTask?.cancel()
+        opennessLoading = nil
+        liveOpenness = (communityId, false)
+        recompute()
+    }
+
+    /// Rouvrir ne l'est pas : seule la passerelle sait si la communauté est
+    /// vivante. L'ouverture oubliée se relit au détail, tout de suite si un `@`
+    /// est ouvert, sinon au prochain.
+    private func reopenCommunity(_ communityId: String) {
+        guard target?.communityId == communityId, openCommunity == false else { return }
+        liveOpenness = (communityId, nil)
+        servedOpenCommunity = nil
+        if activeQuery != nil { loadServedOpenness() }
+    }
+
+    /// Les membres d'une page de participants PÉRIMÉE : ils rangent la rangée
+    /// (loi 14), ils n'ouvrent aucune portée (#14071).
+    private var staleMemberIds: Set<String> = []
+    private var cachedTask: Task<Void, Never>?
+    /// La page en cache a été lue (ou n'existe pas) pour la conversation courante.
+    private(set) var hasReadCachedMembers = false
+
+    private func readCachedMembers(_ reader: CachedMembersReader?) {
+        guard let reader, let conversationId = target?.conversationId, target?.isGuest != true else { return }
+        cachedTask = Task { [weak self] in
+            let cached = await reader(conversationId)
+            guard let self, !Task.isCancelled, self.target?.conversationId == conversationId else { return }
+            self.hasReadCachedMembers = true
+            guard let cached, self.servedMembersConversationId != conversationId else { return }
+            if cached.isFresh {
+                self.servedMemberIds = Set(cached.ids)
+                self.servedMembersConversationId = conversationId
+            } else {
+                self.staleMemberIds = Set(cached.ids)
+            }
+            self.recompute()
+            self.refreshResolving()
+        }
     }
 
     /// Les participants actifs servis, lus par `servedMembersLoader`.
     private var servedMemberIds: Set<String> = []
+    /// La conversation dont `servedMemberIds` a été lu ; `nil` tant qu'aucune
+    /// lecture n'a abouti.
+    private var servedMembersConversationId: String?
+    /// Une recherche distante est en vol.
+    private var remotePending = false
     private var servedMembersLoader: ServedMembersLoader?
     private var membersTask: Task<Void, Never>?
+    /// La conversation dont les membres servis sont en cours de lecture : une
+    /// repeinte du fil ne relance pas une lecture déjà en vol.
+    private var membersLoading: String?
 
     /// Les membres que le fil SAIT actifs : soi, l'interlocuteur et les
     /// participants servis. Jamais les auteurs de l'historique, dont certains
@@ -174,8 +306,38 @@ public final class MentionComposerController: ObservableObject {
         let guestAuthors = target.isGuest ? participants().map(\.id) : []
         let known = [target.interlocutorId, currentUserId].compactMap { $0 } + guestAuthors
         let member = target.isMember || currentUserId.map(servedMemberIds.contains) == true
-        return MentionReach(conversationType: target.conversationType, isMember: member,
-                            memberIds: Set(known).union(servedMemberIds))
+        return MentionReach(conversationType: target.conversationType, openCommunity: openCommunity,
+                            isMember: member, memberIds: Set(known).union(servedMemberIds))
+    }
+
+    /// Les membres que la rangée AFFICHÉE range d'abord (loi 14) : la portée
+    /// — participants servis, interlocuteur, soi, auteurs servis à un invité —
+    /// plus les membres d'une page périmée, qui ne servent qu'à l'ordre. Jamais
+    /// les auteurs de l'historique, qu'une conversation publique laisse
+    /// proposer. Gelé avec l'ordre pendant une revalidation.
+    @Published public private(set) var memberIds: Set<String> = []
+
+    private var rankMemberIds: Set<String> {
+        (reach?.memberIds ?? []).union(staleMemberIds)
+    }
+
+    /// La frappe dont la rangée est affichée : tant qu'elle ne change pas, ce
+    /// qui arrive en arrière-plan (membres revalidés, contacts réchauffés,
+    /// serveur) s'ajoute sans déplacer une chip déjà affichée.
+    private var shownQuery: String?
+
+    /// **Les membres servis sont connus** : la rangée ne se trie qu'une fois,
+    /// sans qu'un membre passe de CONTACTS à MEMBRES sous le doigt. Un hôte
+    /// sans lecteur de membres, ou un invité (qui n'y a pas accès), n'attend
+    /// rien.
+    private var membersSettled: Bool {
+        guard servedMembersLoader != nil, let conversationId = target?.conversationId,
+              target?.isGuest != true else { return true }
+        return servedMembersConversationId == conversationId
+    }
+
+    private func refreshResolving() {
+        isResolving = remotePending || !membersSettled
     }
 
     /// Sans portée (type inconnu, non-membre), la passerelle refuserait la
@@ -187,13 +349,18 @@ public final class MentionComposerController: ObservableObject {
 
     private func loadServedMembers() {
         guard let loader = servedMembersLoader, let conversationId = target?.conversationId,
-              target?.isGuest != true else { return }
+              target?.isGuest != true, membersLoading != conversationId else { return }
         membersTask?.cancel()
+        membersLoading = conversationId
         membersTask = Task { [weak self] in
             let ids = await loader(conversationId)
             guard let self, !Task.isCancelled, self.target?.conversationId == conversationId else { return }
+            self.membersLoading = nil
             self.servedMemberIds = Set(ids)
+            self.servedMembersConversationId = conversationId
+            self.staleMemberIds = []
             self.recompute()
+            self.refreshResolving()
         }
     }
 
@@ -227,10 +394,11 @@ public final class MentionComposerController: ObservableObject {
         let stage = MentionLookupRule.stage(for: query, localMatchCount: localMatchCount(for: query))
         if stage != .remote { dropOthers() }
         recompute()
-        if opening { warmContacts(); loadServedMembers() }
+        if opening { warmContacts(); loadServedMembers(); loadServedOpenness() }
 
         guard stage == .remote, mayAskTheNetwork else {
-            isResolving = false
+            remotePending = false
+            refreshResolving()
             return
         }
         scheduleRemoteLookup(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -244,7 +412,10 @@ public final class MentionComposerController: ObservableObject {
         warmTask = nil
         dropOthers()
         activeQuery = nil
+        shownQuery = nil
         suggestions = []
+        memberIds = []
+        remotePending = false
         isResolving = false
     }
 
@@ -256,6 +427,12 @@ public final class MentionComposerController: ObservableObject {
         draftMentions[candidate.username] = candidate
         clearSuggestions()
         return result
+    }
+
+    /// Retient une mention écrite AILLEURS qu'au « @fragment » (le menu des
+    /// membres les plus actifs l'insère au curseur, F5) : l'envoi la résout.
+    public func noteMention(_ candidate: MentionCandidate) {
+        draftMentions[candidate.username] = candidate
     }
 
     /// Clears all draft mention tracking (call after a successful send).
@@ -287,6 +464,7 @@ public final class MentionComposerController: ObservableObject {
     /// conversation ou un post interrogent `/mentions/suggestions` ; un
     /// brouillon, sans id serveur, interroge l'annuaire.
     private func scheduleRemoteLookup(query: String) {
+        remotePending = true
         isResolving = true
         let debounce = debounceNanoseconds
         debounceTask = Task { [weak self] in
@@ -299,14 +477,16 @@ public final class MentionComposerController: ObservableObject {
                 self.others = found
                 self.othersQuery = query
                 self.recompute()
-                self.isResolving = false
+                self.remotePending = false
+                self.refreshResolving()
             } catch is CancellationError {
                 // Attendu : une frappe plus récente a déjà repris le témoin à
                 // son compte — le remettre à `false` ici l'éteindrait pour la
                 // recherche SUIVANTE, qui vient de commencer.
             } catch {
                 guard !Task.isCancelled else { return }
-                self.isResolving = false
+                self.remotePending = false
+                self.refreshResolving()
                 Logger.messages.error("MentionComposerController: remote suggestions failed: \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -343,9 +523,12 @@ public final class MentionComposerController: ObservableObject {
         ).count
     }
 
+    /// **Cache-first** : la rangée se rend aussitôt depuis le cache (contacts,
+    /// participants, interlocuteur), sans attendre les membres servis. Pour une
+    /// même frappe, l'ordre affiché est GELÉ (`MentionHeldOrder`).
     private func recompute() {
         guard let query = activeQuery else { return }
-        suggestions = MentionSuggestionRule.ordered(
+        let next = MentionSuggestionRule.ordered(
             contacts: contacts.snapshot,
             participants: participants(),
             others: others,
@@ -354,5 +537,31 @@ public final class MentionComposerController: ObservableObject {
             excludingUserId: currentUserId,
             reach: reach
         )
+        let held = MentionHeldOrder(
+            shown: shownQuery == query ? suggestions : [], shownMembers: memberIds,
+            next: next, nextMembers: rankMemberIds
+        )
+        shownQuery = query
+        suggestions = held.suggestions
+        memberIds = held.memberIds
+    }
+}
+
+/// **Aucune chip ne saute sous le doigt.** Pour une frappe déjà affichée, les
+/// chips restantes gardent leur place et leur section ; les nouvelles venues
+/// s'ajoutent derrière, classées par la dernière connaissance des membres.
+nonisolated struct MentionHeldOrder: Equatable {
+    let suggestions: [MentionCandidate]
+    let memberIds: Set<String>
+
+    init(shown: [MentionCandidate], shownMembers: Set<String>,
+         next: [MentionCandidate], nextMembers: Set<String>) {
+        let latest = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let kept = shown.compactMap { latest[$0.id] }
+        let keptIds = Set(kept.map(\.id))
+        let added = next.filter { !keptIds.contains($0.id) }
+        suggestions = kept + added
+        memberIds = shownMembers.intersection(keptIds)
+            .union(nextMembers.subtracting(keptIds))
     }
 }

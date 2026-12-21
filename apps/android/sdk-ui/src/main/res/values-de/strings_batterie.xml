@@ -20,11 +20,11 @@
     <string name="battery_measured_ago">vor %1$d min</string>
     <string name="battery_measured_now">Gerade eben</string>
     <string name="battery_off">Telefon wohl aus</string>
-    <string name="battery_pull">Messung anfordern</string>
+    <string name="battery_pull">Akkustand</string>
     <string name="battery_pull_sent">Messung angefordert</string>
     <string name="battery_pull_episode_only">Angefordert. Der Stand wird nur angezeigt, wenn er niedrig wird.</string>
     <string name="battery_pull_too_soon">Bereits angefordert. Versuche es in ein paar Minuten erneut.</string>
-    <string name="battery_pull_forbidden">Nur Blut kann eine Messung anfordern.</string>
+    <string name="battery_pull_forbidden">Nur ein Blut kann das fragen.</string>
     <string name="battery_pull_unavailable">Anfrage gerade nicht verfügbar.</string>
     <string name="battery_a11y">Akku von %1$s: %2$d %%</string>
     <string name="battery_a11y_charging">Akku von %1$s: %2$d %%, lädt</string>
@@ -43,4 +43,13 @@
     <string name="battery_receive_pill">Nur in der App</string>
     <string name="battery_receive_none">Nichts</string>
     <string name="battery_unavailable">Akku-Einstellungen nicht verfügbar.</string>
+    <string name="battery_ask">Hast du noch Akku?</string>
+    <string name="battery_ask_sent">Gefragt. Die Antwort kommt hier an.</string>
+    <string name="battery_ask_forbidden">Nur Blut kann fragen.</string>
+    <string name="battery_ask_question">%1$s fragt, ob du noch Akku hast</string>
+    <string name="battery_ask_yes">Ja</string>
+    <string name="battery_ask_no">Nein</string>
+    <string name="battery_ask_answered_yes">%1$s hat noch Akku</string>
+    <string name="battery_ask_answered_no">%1$s hat keinen Akku mehr</string>
+    <string name="battery_ask_close">Schließen</string>
 </resources>

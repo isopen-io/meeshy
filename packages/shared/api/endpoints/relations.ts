@@ -18,6 +18,12 @@ export const activity = '/api/v1/relations/activity';
 /** GET /api/v1/relations/battery */
 export const battery = '/api/v1/relations/battery';
 
+/** POST /api/v1/relations/battery/asks/:askId/answer */
+export const batteryAsksByAskIdAnswer = (askId: string): string => `/api/v1/relations/battery/asks/${encodeURIComponent(askId)}/answer`;
+
+/** GET /api/v1/relations/blood-bundle */
+export const bloodBundle = '/api/v1/relations/blood-bundle';
+
 /** GET /api/v1/relations/:userId */
 export const byUserId = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}`;
 
@@ -26,6 +32,9 @@ export const byUserIdActivitySettings = (userId: string): string => `/api/v1/rel
 
 /** GET /api/v1/relations/:userId/battery */
 export const byUserIdBattery = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery`;
+
+/** POST /api/v1/relations/:userId/battery/ask */
+export const byUserIdBatteryAsk = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery/ask`;
 
 /** POST /api/v1/relations/:userId/battery/pull */
 export const byUserIdBatteryPull = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery/pull`;
@@ -39,6 +48,9 @@ export const byUserIdBloodBundle = (userId: string): string => `/api/v1/relation
 /** GET · PUT /api/v1/relations/:userId/call-availability/settings */
 export const byUserIdCallAvailabilitySettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/call-availability/settings`;
 
+/** POST /api/v1/relations/:userId/check/ask */
+export const byUserIdCheckAsk = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/check/ask`;
+
 /** GET · PUT /api/v1/relations/:userId/fall/settings */
 export const byUserIdFallSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/fall/settings`;
 
@@ -48,8 +60,14 @@ export const byUserIdInactivitySettings = (userId: string): string => `/api/v1/r
 /** POST /api/v1/relations/:userId/level */
 export const byUserIdLevel = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/level`;
 
+/** POST /api/v1/relations/:userId/location/ask */
+export const byUserIdLocationAsk = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/ask`;
+
 /** GET /api/v1/relations/:userId/location/history */
 export const byUserIdLocationHistory = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/history`;
+
+/** DELETE /api/v1/relations/:userId/location/known */
+export const byUserIdLocationKnown = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/known`;
 
 /** POST /api/v1/relations/:userId/location/request */
 export const byUserIdLocationRequest = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/request`;
@@ -84,6 +102,9 @@ export const byUserIdUnwellSettings = (userId: string): string => `/api/v1/relat
 /** GET /api/v1/relations/call-availability */
 export const callAvailability = '/api/v1/relations/call-availability';
 
+/** POST /api/v1/relations/checks/:askId/answer */
+export const checksByAskIdAnswer = (askId: string): string => `/api/v1/relations/checks/${encodeURIComponent(askId)}/answer`;
+
 /** GET /api/v1/relations/config */
 export const config = '/api/v1/relations/config';
 
@@ -98,6 +119,9 @@ export const inactivity = '/api/v1/relations/inactivity';
 
 /** GET /api/v1/relations/local-times */
 export const localTimes = '/api/v1/relations/local-times';
+
+/** POST /api/v1/relations/location/asks/:askId/answer */
+export const locationAsksByAskIdAnswer = (askId: string): string => `/api/v1/relations/location/asks/${encodeURIComponent(askId)}/answer`;
 
 /** GET /api/v1/relations/locations */
 export const locations = '/api/v1/relations/locations';

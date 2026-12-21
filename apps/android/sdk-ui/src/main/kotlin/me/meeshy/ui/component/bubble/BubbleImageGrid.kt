@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.reading.focal.FocalMediaGridLayout
 import me.meeshy.ui.R
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.theme.MeeshyMotion
@@ -56,6 +57,7 @@ private val GRID_WIDTH = 252.dp
 internal fun BubbleImageGrid(
     images: List<BubbleImage>,
     onImageClick: ((Int) -> Unit)?,
+    accent: Color,
     modifier: Modifier = Modifier,
     onImageLongClick: ((Int) -> Unit)? = null,
 ) {
@@ -63,13 +65,13 @@ internal fun BubbleImageGrid(
     when {
         images.size == 1 -> {
             val image = images.first()
-            val ratio = imageAspectRatio(image)
+            val slot = FocalMediaGridLayout.soloImageSlot(image.width, image.height, GRID_WIDTH.value)
             Box(
                 modifier = modifier
-                    .width(GRID_WIDTH)
-                    .aspectRatio(ratio)
+                    .width(slot.width.dp)
+                    .aspectRatio(slot.width / slot.height)
                     .clip(shape)
-                    .background(MeeshyPalette.Indigo500.copy(alpha = 0.08f))
+                    .background(accent.copy(alpha = 0.08f))
                     .let { base ->
                         if (onImageClick == null) base
                         else base.pieceClickable(onClick = { onImageClick(0) }, onLongClick = onImageLongClick?.let { long -> { long(0) } })
@@ -82,7 +84,10 @@ internal fun BubbleImageGrid(
                     sizeBytes = image.sizeBytes,
                     contentDescription = bubbleImageContentDescription(image, stringResource(R.string.bubble_image_description)),
                     modifier = Modifier.fillMaxSize(),
+                    thumbHash = image.thumbHash,
+                    contentScale = ContentScale.Fit,
                 )
+                PieceUploadOverlay(image.attachmentId)
                 TileReactions(image.reactionLabel)
             }
         }
@@ -98,6 +103,7 @@ internal fun BubbleImageGrid(
                         shape = shape,
                         onImageClick = onImageClick,
                         onImageLongClick = onImageLongClick,
+                        accent = accent,
                     )
                 }
             }
@@ -136,12 +142,13 @@ private fun BubbleImageCell(
     shape: Shape,
     onImageClick: ((Int) -> Unit)?,
     onImageLongClick: ((Int) -> Unit)?,
+    accent: Color,
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clip(shape)
-            .background(MeeshyPalette.Indigo500.copy(alpha = 0.08f))
+            .background(accent.copy(alpha = 0.08f))
             .let { base ->
                 if (onImageClick == null) base
                 else base.pieceClickable(
@@ -156,7 +163,9 @@ private fun BubbleImageCell(
             sizeBytes = if (image.thumbnailUrl != null) null else image.sizeBytes,
             contentDescription = bubbleImageContentDescription(image, stringResource(R.string.bubble_image_description)),
             modifier = Modifier.fillMaxSize(),
+            thumbHash = image.thumbHash,
         )
+        PieceUploadOverlay(image.attachmentId)
         if (hiddenCount == 0) TileReactions(image.reactionLabel)
         if (hiddenCount > 0) {
             val hiddenLabel = pluralStringResource(R.plurals.bubble_hidden_images, hiddenCount, hiddenCount)
@@ -214,13 +223,6 @@ internal fun bubbleImageContentDescription(image: BubbleImage, fallback: String)
     image.alt?.takeIf { it.isNotBlank() } ?: fallback
 
 private const val TILE_REACTION_SCALE: Float = 0.8f
-
-private fun imageAspectRatio(image: BubbleImage): Float {
-    val width = image.width ?: return 1f
-    val height = image.height ?: return 1f
-    if (width <= 0 || height <= 0) return 1f
-    return (width.toFloat() / height.toFloat()).coerceIn(0.6f, 1.8f)
-}
 
 /**
  * Un appui ouvre la pièce ; un appui long (quand l'hôte l'offre) l'aperçoit SEULE. Sans appui long, l'appui long

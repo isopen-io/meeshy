@@ -136,14 +136,37 @@ describe('changer de compte', () => {
     expect(stored).toContain('"tB"');
   });
 
-  test('une session gardée mais ÉCHUE redemande le mot de passe, et quitte le coffre', () => {
+  test('une session GARDÉE dont l’horizon annoncé est passé se reprend sans mot de passe : c’est son renouvellement qui dira si elle vaut encore (#23996)', () => {
     const device = makeDevice();
     device.signIn(alice, 'tA');
     device.switcher.suspend();
     device.clock.now = NOW + (DAY_S + 1) * 1000;
 
-    expect(device.switcher.switchTo('a1')).toBe('needs-password');
-    expect(device.vault.hasPreservedSession('a1')).toBe(false);
+    expect(device.vault.hasPreservedSession('a1')).toBe(true);
+    expect(device.switcher.switchTo('a1')).toBe('switched');
+    expect(device.activeToken()).toBe('tA');
+  });
+
+  test('« Rester connecté » décoché à la connexion : la session ouverte porte ce choix (#23996)', () => {
+    const device = makeDevice();
+    device.signIn(alice, 'tA');
+    device.switcher.suspend();
+    device.store.getState().establish({ user: bob, token: 'tB', sessionToken: 's-tB', expiresIn: DAY_S });
+
+    device.switcher.admit(bob, false);
+
+    expect(device.store.getState().session).toMatchObject({ user: { id: 'b2' }, kept: false });
+    expect(JSON.parse(device.storage.raw.get('meeshy.session') ?? '')).toMatchObject({ kept: false });
+  });
+
+  test('la case cochée, ou non proposée : la session ouverte est gardée', () => {
+    const device = makeDevice();
+    device.store.getState().establish({ user: alice, token: 'tA', sessionToken: 's-tA', expiresIn: DAY_S });
+
+    device.switcher.admit(alice);
+
+    const session = device.store.getState().session;
+    expect(session.status === 'authenticated' ? session.kept : false).toBeUndefined();
   });
 
   test('un compte inconnu redemande le mot de passe', () => {
@@ -201,11 +224,46 @@ describe('le coffre', () => {
     expect(device.vault.list().map((a) => a.user.username)).toEqual(['bob', 'alice']);
   });
 
-  test('une entrée corrompue rend un coffre vide, jamais une exception', () => {
+  test('un coffre dont la seule entrée est corrompue rend vide, jamais une exception', () => {
     const storage = memoryStorage({ 'meeshy.accounts': '{"accounts":[{"user":{"id":1}}]}' });
     expect(createAccountVault({ storage, now: () => NOW }).list()).toEqual([]);
     const garbage = memoryStorage({ 'meeshy.accounts': 'pas du json' });
     expect(createAccountVault({ storage: garbage, now: () => NOW }).list()).toEqual([]);
+  });
+
+  /* #25110 — une entrée illisible ne coûte QU'ELLE. Le parse était par LOT :
+     une seule entrée abîmée rendait `[]`, et comme toute écriture relit
+     d'abord, la connexion suivante gravait un coffre qui ne contenait plus
+     qu'elle — les autres comptes et leurs sessions gardées partaient du
+     disque. */
+  const vaultWith = (...entries: readonly unknown[]) => memoryStorage({ 'meeshy.accounts': JSON.stringify({ accounts: entries }) });
+  const entryOf = (user: SessionUser, session: PreservedSession | null = null) => ({
+    user,
+    keepsSession: true,
+    lastActiveAt: NOW,
+    session,
+    origin: 'http://localhost:3000',
+  });
+
+  test('une entrée illisible parmi d’autres ne fait tomber qu’elle', () => {
+    const storage = vaultWith(entryOf(alice), { user: { id: 1 } }, entryOf(bob));
+
+    const listed = createAccountVault({ storage, now: () => NOW, origin: 'http://localhost:3000' }).list();
+
+    expect(listed.map((account) => account.user.username)).toEqual(['alice', 'bob']);
+  });
+
+  test('et la connexion qui suit n’efface pas les comptes qu’elle masquait', () => {
+    const kept: PreservedSession = { token: 'tA', sessionToken: 's-tA', expiresAt: NOW + DAY_S * 1000 };
+    const storage = vaultWith(entryOf(alice, kept), { lastActiveAt: 'hier' });
+    const vault = createAccountVault({ storage, now: () => NOW, origin: 'http://localhost:3000' });
+
+    vault.noteActive(bob);
+
+    // Même instant pour les deux entrées : le tri retombe sur l'identifiant (`a1` < `b2`).
+    expect(vault.list().map((account) => account.user.username)).toEqual(['alice', 'bob']);
+    expect(vault.preserved('a1')).toEqual(kept);
+    expect(storage.raw.get('meeshy.accounts') ?? '').toContain('alice');
   });
 
   test('ne retient de l’utilisateur que les champs de la session', () => {
@@ -240,12 +298,20 @@ describe('les données locales d’un compte déconnecté', () => {
       'meeshy.call-journal.u_a1': '[]',
       'meeshy.call-journal.u_a1.call-1': '[]',
       'meeshy.call-journal.u_b2': '[]',
+      'meeshy.composer-wand.u_a1.c1': '[]',
+      'meeshy.composer-wand.u_b2.c1': '[]',
       'meeshy.scheme': 'dark',
     });
 
     purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
 
-    expect([...storage.raw.keys()].sort()).toEqual(['meeshy.call-journal.u_b2', 'meeshy.draft.story.b2', 'meeshy.draft.u_b2.c1', 'meeshy.scheme']);
+    expect([...storage.raw.keys()].sort()).toEqual([
+      'meeshy.call-journal.u_b2',
+      'meeshy.composer-wand.u_b2.c1',
+      'meeshy.draft.story.b2',
+      'meeshy.draft.u_b2.c1',
+      'meeshy.scheme',
+    ]);
   });
 
   test('ses gestes de rangée en attente partent avec lui (#18917), jamais ceux d’un autre compte', () => {
@@ -304,5 +370,20 @@ describe('la liste des comptes montre MA photo du moment (#8886)', () => {
 
     expect(device.vault.list()[0]?.user.avatar).toBe('2026/09/a1/avatar_2.webp');
     expect(device.vault.hasPreservedSession('a1')).toBe(true);
+  });
+});
+
+describe('un compte gardé reçoit le jeton renouvelé (#23996)', () => {
+  test('le jeton renouvelé pendant la session est celui que le coffre range, et celui que la bascule rend', () => {
+    const device = makeDevice();
+    device.signIn(alice, 'ta');
+    device.store.getState().renewToken({ userId: alice.id, presentedToken: 'ta', token: 'ta-renouvele', expiresIn: DAY_S });
+
+    device.switcher.suspend();
+    device.signIn(bob, 'tb');
+
+    expect(device.vault.list().find((account) => account.user.id === alice.id)?.session).toMatchObject({ token: 'ta-renouvele', sessionToken: 's-ta' });
+    expect(device.switcher.switchTo(alice.id)).toBe('switched');
+    expect(device.activeToken()).toBe('ta-renouvele');
   });
 });

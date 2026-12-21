@@ -63,12 +63,20 @@ jest.mock('../../services/ZmqSingleton', () => {
   return { ZMQSingleton: { getInstance: jest.fn().mockResolvedValue(new EE()) } };
 });
 
-import { describe, it, expect } from '@jest/globals';
-import { buildRouteManifest } from '../../route-manifest';
+import { describe, it, expect, beforeAll } from '@jest/globals';
+import { buildRouteManifest, type RouteManifestArtifact } from '../../route-manifest';
 
 describe('Chaque route /admin/* montée déclare une garde de permission', () => {
-  it('aucune route /admin ne reste "authenticated-only" ou "no-standard-auth-hook" (#4157)', async () => {
-    const artifact = await buildRouteManifest();
+  // `buildRouteManifest()` assemble le serveur Fastify ENTIER : un coût qui a grandi avec le nombre
+  // de routes (même défaut que #24098 sur route-manifest-ratchet.test.ts) au point de dépasser,
+  // répété quatre fois dans ce fichier, le délai par défaut d'un test (10 s) sous charge CI. Bâti
+  // UNE fois et partagé entre les quatre `it()`, comme route-manifest-ratchet.test.ts.
+  let artifact: RouteManifestArtifact;
+  beforeAll(async () => {
+    artifact = await buildRouteManifest();
+  }, 45000);
+
+  it('aucune route /admin ne reste "authenticated-only" ou "no-standard-auth-hook" (#4157)', () => {
     const adminRoutes = artifact.routes.filter((r) => r.adminPrefixed);
 
     // Garde-fou du harnais lui-même : si l'assemblage cesse d'enregistrer les
@@ -131,8 +139,7 @@ describe('Chaque route /admin/* montée déclare une garde de permission', () =>
   // du service lui-même : « qui POSSÈDE ce service » plutôt que « qui
   // l'administre », et aucune permission de domaine ne doit pouvoir le
   // déléguer.
-  it('PUT /admin/agent/llm et DELETE /admin/agent/reset montent en S6 (souverain)', async () => {
-    const artifact = await buildRouteManifest();
+  it('PUT /admin/agent/llm et DELETE /admin/agent/reset montent en S6 (souverain)', () => {
     const cible = (method: string, path: string) =>
       artifact.routes.find((r) => r.method === method && r.path === path);
 
@@ -172,8 +179,7 @@ describe('Chaque route /admin/* montée déclare une garde de permission', () =>
    * écrit obligatoire et la trace `AdminAuditLog`. Un ADMIN lit ; sa lecture
    * laisse la même empreinte qu'un BIGBOSS.
    */
-  it("GET /admin/conversations/:id/messages reste GARDÉE après son passage en rang d'administration", async () => {
-    const artifact = await buildRouteManifest();
+  it("GET /admin/conversations/:id/messages reste GARDÉE après son passage en rang d'administration", () => {
     const conversationMessages = artifact.routes.find(
       (r) => r.method === 'GET' && r.path === '/api/v1/admin/conversations/:conversationId/messages',
     );
@@ -195,8 +201,7 @@ describe('Chaque route /admin/* montée déclare une garde de permission', () =>
    * distinct du précédent parce que les deux routes peuvent diverger — elles
    * vivent dans deux fichiers, et rien d'autre ne les tient d'accord.
    */
-  it('GET /admin/conversations monte en rang d\'administration', async () => {
-    const artifact = await buildRouteManifest();
+  it('GET /admin/conversations monte en rang d\'administration', () => {
     const listing = artifact.routes.find((r) => r.method === 'GET' && r.path === '/api/v1/admin/conversations');
 
     expect(listing).toBeDefined();

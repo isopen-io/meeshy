@@ -70,7 +70,7 @@ private const val PIECE_THUMBNAIL_LONG_SIDE = 256
  * l'ouvre en plein écran (#13915) quand un [CommentMediaFullscreen] l'entoure.
  */
 @Composable
-internal fun CommentMediaStrip(media: List<CommentMediaPreview>) {
+fun CommentMediaStrip(media: List<CommentMediaPreview>) {
     if (media.isEmpty()) return
     media.filter { it.isAudio }.forEach { CommentAudioPlayer(it) }
     media.filter { it.isFile }.forEach { CommentFileRow(it) }

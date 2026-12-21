@@ -32,7 +32,7 @@ final class LocationCardGeometryTests: XCTestCase {
 
     private func renderedSize(of place: SharedPlace, proposedWidth: CGFloat) -> CGSize {
         let host = UIHostingController(rootView: LocationMessageView(place: place, thumbnailProvider: NoTileProvider()))
-        return host.sizeThatFits(in: CGSize(width: proposedWidth, height: .greatestFiniteMagnitude))
+        return host.sizeThatFits(in: CGSize(width: proposedWidth, height: CGFloat.greatestFiniteMagnitude))
     }
 
     // MARK: - Loi pure
@@ -66,6 +66,45 @@ final class LocationCardGeometryTests: XCTestCase {
         XCTAssertEqual(LocationCardMetrics.height, LocationCardMetrics.mapHeight + LocationCardMetrics.infoBarHeight)
     }
 
+    // MARK: - Pied posé par l'hôte (#25010)
+
+    func test_height_withAFooter_addsExactlyOneFooterRow() {
+        XCTAssertEqual(LocationCardMetrics.height(hasFooter: true),
+                       LocationCardMetrics.height + LocationCardMetrics.footerHeight)
+        XCTAssertEqual(LocationCardMetrics.height(hasFooter: false), LocationCardMetrics.height)
+    }
+
+    func test_footerRow_holdsAFullTouchTarget() {
+        XCTAssertGreaterThanOrEqual(LocationCardMetrics.footerHeight, 44)
+    }
+
+    func test_size_withAFooter_heightNeverDependsOnTheProposal() {
+        let heights = [nil, 120, 223, 900].map { LocationCardMetrics.size(proposedWidth: $0, hasFooter: true).height }
+        XCTAssertEqual(Set(heights), [LocationCardMetrics.height(hasFooter: true)])
+    }
+
+    func test_renderedCard_withPinAndFooter_hasTheFooterHeight_whateverTheFooterSays() {
+        let place = makePlace(name: "Tour Eiffel")
+        let short = UIHostingController(rootView: LocationMessageView(
+            place: place, thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
+            footer: { Text("14:32") }))
+        let long = UIHostingController(rootView: LocationMessageView(
+            place: place, thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
+            footer: { Text(String(repeating: "Mise à jour 14:32 · encore 23 min ", count: 6)) }))
+        let proposal = CGSize(width: 253, height: CGFloat.greatestFiniteMagnitude)
+        XCTAssertEqual(short.sizeThatFits(in: proposal).height, LocationCardMetrics.height(hasFooter: true), accuracy: 0.5)
+        XCTAssertEqual(long.sizeThatFits(in: proposal).height, LocationCardMetrics.height(hasFooter: true), accuracy: 0.5)
+        XCTAssertLessThanOrEqual(long.sizeThatFits(in: proposal).width, 253)
+    }
+
+    func test_renderedCard_withAPinButNoFooter_keepsTheBareHeight() {
+        let host = UIHostingController(rootView: LocationMessageView(
+            place: makePlace(), thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
+            footer: { EmptyView() }))
+        XCTAssertEqual(host.sizeThatFits(in: CGSize(width: 400, height: CGFloat.greatestFiniteMagnitude)).height,
+                       LocationCardMetrics.height, accuracy: 0.5)
+    }
+
     // MARK: - Lignes « lieu · adresse »
 
     func test_infoLines_nameAndAddress_titleIsTheName_subtitleTheAddress() {
@@ -84,6 +123,25 @@ final class LocationCardGeometryTests: XCTestCase {
         let lines = LocationCardMetrics.infoLines(name: "  ", address: "")
         XCTAssertNil(lines.title)
         XCTAssertNil(lines.subtitle)
+    }
+
+    // MARK: - La ligne de détail de l'hôte (#25070)
+
+    func test_infoLines_withADetail_theDetailIsTheSubtitle_underTheName() {
+        let lines = LocationCardMetrics.infoLines(name: "Tour Eiffel", address: "Champ de Mars", detail: "En direct")
+        XCTAssertEqual(lines.title, "Tour Eiffel")
+        XCTAssertEqual(lines.subtitle, "En direct")
+    }
+
+    func test_infoLines_withADetail_theAddressTakesTheTitle_whenNoNameIsKnown() {
+        let lines = LocationCardMetrics.infoLines(name: nil, address: "Champ de Mars", detail: "En direct")
+        XCTAssertEqual(lines.title, "Champ de Mars")
+        XCTAssertEqual(lines.subtitle, "En direct")
+    }
+
+    func test_infoLines_aBlankDetail_changesNothing() {
+        let lines = LocationCardMetrics.infoLines(name: "Tour Eiffel", address: "Champ de Mars", detail: " ")
+        XCTAssertEqual(lines.subtitle, "Champ de Mars")
     }
 
     // MARK: - Rendu réel

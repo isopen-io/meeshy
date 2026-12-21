@@ -96,6 +96,19 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * par un fait — et alors il se grave plus bas dans le même commit. Il ne monte
  * jamais.
  *
+ * 100 → 99 au **#24573** : `check-lens.mjs` lisait la rangée d'en-tête au repos
+ * derrière un `waitForTimeout(200)`. L'en-tête ne cède plus rien au défilement,
+ * et le gate attend désormais le FAIT qu'il juge : titre « Chats » posé et
+ * opaque, quatre portes montées (`awaitCondition`, `await-fact.mjs`).
+ *
+ * 118 → 100 au **#24154** : la puce « Mode de lecture » a quitté l'en-tête, et
+ * les gardes qui l'ouvraient (`check-reading-mode.mjs`, `check-summary.mjs`,
+ * `capture.mjs`…) attendaient son menu derrière un délai fixe avant de lire le
+ * fil. Le mode se choisit désormais par `lib/reading-mode-choice.mjs`, qui
+ * attend des FAITS — la feuille ouverte, puis les feuilles refermées et
+ * l'historique revenu au fil — et le mode qui n'est qu'une prémisse est
+ * mémorisé avant le premier rendu.
+ *
  * 119 → 118 au **#21704** : `check-list-actions.mjs` lisait l'adresse de « Ma
  * Légende » derrière un `waitForTimeout(400)`. La porte a quitté l'en-tête (l'échelle
  * flottante la porte déjà) ; le gate constate son ABSENCE, qui se lit sans délai.
@@ -118,7 +131,7 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * servie à l'expiration, de sorte qu'une vraie dérive du Prisme reste rouge
  * avec le même libellé.
  */
-const PLAFOND = 118;
+const PLAFOND = 99;
 
 describe('aucun gate n’ajoute de délai fixe suivi d’une lecture', () => {
   test(`le motif ne dépasse pas son plafond de ${PLAFOND} sites`, async () => {

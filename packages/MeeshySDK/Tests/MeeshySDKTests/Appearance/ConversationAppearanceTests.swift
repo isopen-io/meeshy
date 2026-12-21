@@ -64,7 +64,7 @@ struct ConversationAppearanceTests {
 @Suite("AppearanceCatalog — la copie embarquée (#10631)")
 struct AppearanceCatalogTests {
 
-    @Test("le catalogue embarqué porte 16 couleurs, 11 packs de fonds, 41 modèles et 23 bannières (offres de Noël et du Nouvel An comprises, #16270, #16271)")
+    @Test("le catalogue embarqué porte 16 couleurs, 11 packs de fonds, 52 modèles et 23 bannières (offres de Noël et du Nouvel An comprises, #16270, #16271 ; les onze fonds signature, #24350)")
     func bundledCatalogShape() {
         let catalog = AppearanceCatalog.shared
         #expect(catalog.gamut.entries.count == 16)
@@ -73,7 +73,7 @@ struct AppearanceCatalogTests {
             "fonds-noel", "fonds-noel-vivants", "meeshy-fonds", "meeshy-fonds-vivants",
             "nouvel-an-fonds", "nouvel-an-fonds-vifs",
         ])
-        #expect(catalog.wallpaperPacks.flatMap(\.designs).count == 41)
+        #expect(catalog.wallpaperPacks.flatMap(\.designs).count == 52)
         #expect(catalog.bannerPacks.flatMap(\.designs).count == 23)
     }
 
@@ -109,6 +109,61 @@ struct AppearanceCatalogTests {
         #expect(catalog.designName("art-deco", language: "fr-CA") == "Art déco")
         #expect(catalog.designName("zzz", language: "en") == nil)
         #expect(catalog.gamutName("bleu-nuit", language: "xx") == "Bleu nuit")
+    }
+
+    // MARK: Le fond signature de chaque type (#24350, miroir de `defaultWallpaperFor`)
+
+    @Test("chaque type de conversation a son fond signature, dans Essentiels")
+    func defaultWallpaperPerType() {
+        let catalog = AppearanceCatalog.shared
+        #expect(catalog.conversationDefaults?.pack == "essentiels")
+        #expect(catalog.defaultWallpaper(forConversationType: "direct")?.key == "signature-prisme")
+        #expect(catalog.defaultWallpaper(forConversationType: "group")?.key == "signature-bulles")
+        #expect(catalog.defaultWallpaper(forConversationType: "public")?.key == "signature-constellation")
+        #expect(catalog.defaultWallpaper(forConversationType: "global")?.key == "signature-routes")
+        #expect(catalog.defaultWallpaper(forConversationType: "broadcast")?.key == "signature-diffusion")
+    }
+
+    @Test("un type que la table ne connaît pas se lit comme une conversation privée")
+    func unknownTypeReadsAsDirect() {
+        let catalog = AppearanceCatalog.shared
+        #expect(catalog.defaultWallpaper(forConversationType: "community")?.key == "signature-prisme")
+        #expect(catalog.defaultWallpaper(forConversationType: "hologramme")?.key == "signature-prisme")
+        #expect(catalog.defaultWallpaper(forConversationType: "")?.key == "signature-prisme")
+    }
+
+    private static let minimalCatalog = #"""
+    {"version":1,"gamut":[],"banners":[],"strings":{},
+     "wallpapers":[{"slug":"essentiels","order":0,"installedByDefault":true,"removable":false,"designs":[
+       {"key":"signature-prisme","style":"pattern","palettes":{"light":{"base":"#FFFFFF","ink":"#000000","soft":"#EEEEEE"},"dark":{"base":"#000000","ink":"#FFFFFF","soft":"#111111"}},"tile":{"width":8,"height":8,"scale":1,"rotation":0,"paths":[]}}
+     ]}]%@}
+    """#
+
+    @Test("un ancien catalogue sans la table se lit toujours, et n'a pas de fond par type")
+    func catalogWithoutDefaultsStillDecodes() throws {
+        let catalog = try AppearanceCatalog.decode(Data(Self.minimalCatalog.replacingOccurrences(of: "%@", with: "").utf8))
+        #expect(catalog.wallpaperPacks.first?.designs.map(\.key) == ["signature-prisme"])
+        #expect(catalog.conversationDefaults == nil)
+        #expect(catalog.defaultWallpaper(forConversationType: "direct") == nil)
+    }
+
+    @Test("une table illisible est écartée SEULE : le catalogue reste")
+    func malformedDefaultsAreDropped() throws {
+        let json = Self.minimalCatalog.replacingOccurrences(of: "%@", with: #","conversationDefaults":{"pack":7,"byType":"direct"}"#)
+        let catalog = try AppearanceCatalog.decode(Data(json.utf8))
+        #expect(catalog.wallpaperPacks.count == 1)
+        #expect(catalog.conversationDefaults == nil)
+    }
+
+    @Test("un modèle que la table nomme mais que le pack n'a pas ne se résout pas")
+    func missingDesignIsNil() throws {
+        let json = Self.minimalCatalog.replacingOccurrences(
+            of: "%@",
+            with: #","conversationDefaults":{"pack":"essentiels","byType":{"direct":"signature-prisme","group":"signature-absente"}}"#
+        )
+        let catalog = try AppearanceCatalog.decode(Data(json.utf8))
+        #expect(catalog.defaultWallpaper(forConversationType: "direct")?.key == "signature-prisme")
+        #expect(catalog.defaultWallpaper(forConversationType: "group") == nil)
     }
 
     @Test("un modèle illisible est écarté SEUL : le pack et le catalogue restent")

@@ -26,6 +26,18 @@ public enum class RecordKind(public val tag: String) {
 
     /** Un lot de clés publiques écrit au coffre avec ses clés privées, que la passerelle n'a pas encore accepté (#18974). */
     PENDING_PUBLICATION("pendingPublication"),
+
+    /** La clé d'identité d'un contact a été REMPLACÉE, et l'utilisateur ne l'a pas encore lu (#18982). */
+    REMOTE_IDENTITY_CHANGE("remoteIdentityChange"),
+
+    /** Un premier envoi vers ce contact a été accepté : un appareil qu'on lui ajoute désormais se dit (#24342). */
+    PEER_DEVICES_SETTLED("peerDevicesSettled"),
+
+    /** Une suppression pour tous demandée ici, dont le signal n'est pas encore accepté : rejouée au lancement (#24343). */
+    PENDING_DELETION("pendingDeletion"),
+
+    /** Un appareil d'un contact dont le numéro de sécurité a été comparé par QR, et la clé comparée (#12520, #24451). */
+    VERIFIED_PEER_IDENTITY("verifiedPeerIdentity"),
 }
 
 /** Une lecture cohérente du coffre. */

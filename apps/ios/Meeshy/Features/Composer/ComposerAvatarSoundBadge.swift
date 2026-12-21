@@ -69,7 +69,6 @@ struct ComposerAvatarSoundBadge: View {
         if let onTap {
             Button {
                 onTap()
-                HapticFeedback.light()
             } label: {
                 capsule
             }

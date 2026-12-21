@@ -704,7 +704,7 @@ class StoryComposerViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                _state.update { it.copy(isPublishing = false, errorMessage = e.message ?: "Publish failed") }
+                _state.update { it.copy(isPublishing = false, errorMessage = StoryPublishFailures.PUBLISH_FAILED, publishFailedFormats = current.publishedFormats) }
             }
         }
     }

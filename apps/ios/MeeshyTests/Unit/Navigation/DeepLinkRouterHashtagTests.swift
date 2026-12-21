@@ -52,6 +52,19 @@ final class DeepLinkShortProfileAddressTests: XCTestCase {
         }
     }
 
+    func test_parse_shortProfileCustomScheme_opensTheProfile() {
+        guard case .userProfile(let username, _) = DeepLinkParser.parse(URL(string: "meeshy://@Aissa")!) else {
+            return XCTFail("expected .userProfile for meeshy://@pseudo")
+        }
+        XCTAssertEqual(username, "Aissa")
+    }
+
+    func test_parse_shortProfileCustomSchemeWithAPath_isExternal() {
+        guard case .external = DeepLinkParser.parse(URL(string: "meeshy://@aissa/posts")!) else {
+            return XCTFail("expected .external for meeshy://@pseudo/…")
+        }
+    }
+
     func test_parse_shortProfileAddressOnAnotherHost_isExternal() {
         guard case .external = DeepLinkParser.parse(URL(string: "https://example.com/@aissa")!) else {
             return XCTFail("expected .external off the Meeshy host")

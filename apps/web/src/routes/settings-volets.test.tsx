@@ -35,6 +35,7 @@ const preferences: AppPreferences = {
   hideProfileFromSearch: false,
   acceptCallsFromNonContacts: true,
   notifyContactsOnReturn: true,
+  attachCityToPublications: true,
   contactActivityEnabled: true,
   bringEnabled: true,
   bloodProximityEnabled: true,

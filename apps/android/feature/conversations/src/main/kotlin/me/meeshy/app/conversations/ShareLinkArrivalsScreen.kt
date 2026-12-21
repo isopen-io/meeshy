@@ -41,7 +41,10 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.ShareLinkArrivalsListState
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.component.chrome.MeeshyCard
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -146,7 +149,8 @@ private fun ArrivalsList(state: ShareLinkArrivalsListState, viewModel: ShareLink
 
 @Composable
 private fun Footer(state: ShareLinkArrivalsListState, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+    val reduce = LocalReduceMotion.current
+    Column(Modifier.fillMaxWidth().animateContentSize(meeshySpec(reduce, MeeshyMotion.springDefault())), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         if (state.isLoadingNextPage) {
             repeat(2) { ShareLinkArrivalSkeletonRow() }
         } else if (state.showsFooterError) {

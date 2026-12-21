@@ -66,6 +66,23 @@ final class ConversationListEndToEndTextsTests: XCTestCase {
         XCTAssertEqual(text?.author, .peer(userId: peer))
     }
 
+    // MARK: - Le sticker scellé (#23431)
+
+    func test_adoption_sealedSticker_announcesStickerThenItsFallback_untranslated() throws {
+        let ref = try XCTUnwrap(PackStickerRef(pack: "mee", rev: 3, key: "instant-soleil", alt: "☀️", slots: ["ville": "Dakar"]))
+        let sealed = E2EEContent(
+            text: "☀️ Dakar", language: "fr", replyTo: nil, conversationId: conversationId, clientMessageId: "cmid-1",
+            sentAt: sentAt, sticker: .pack(ref), stickerRevision: String(repeating: "5e", count: 32)
+        )
+
+        let text = ConversationListEndToEndTexts.adoption(of: .readable(sealed, senderUserId: peer), for: sealedRow(from: peer), viewerId: me)
+
+        XCTAssertEqual(text?.text, ConversationListEndToEndTexts.stickerPreview("☀️ Dakar"))
+        XCTAssertTrue(text?.text.hasSuffix(" ☀️ Dakar") ?? false)
+        XCTAssertNil(text?.language, "le libellé « Sticker » ne part pas en traduction sur l'appareil")
+        XCTAssertFalse(text?.text.contains("pack-assets") ?? true, "jamais une adresse d'actif")
+    }
+
     func test_adoption_undecryptableOrAbsent_keepsTheLabel() {
         XCTAssertNil(ConversationListEndToEndTexts.adoption(of: .undecryptable, for: sealedRow(), viewerId: me))
         XCTAssertNil(ConversationListEndToEndTexts.adoption(of: nil, for: sealedRow(), viewerId: me))

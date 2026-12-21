@@ -23,24 +23,41 @@ extension GRDBCacheStore: FeedCacheStoring where Key == String, Value == FeedPos
 /// par défaut d'un init `@MainActor` ne peut pas lire
 /// `CacheCoordinator.shared.feed` (propriété d'un acteur d'un autre module)
 /// sans `await`. Ce relais le fait au moment de chaque opération.
+///
+/// Il tient aussi le MIROIR mémoire du cache par post (`FeedPostIndex`, #19365) :
+/// ce qu'il sert, garde, corrige ou retire s'y reporte, pour qu'une carte de
+/// contenu montre dès sa première image un post déjà vu dans le fil.
+@MainActor
 struct SharedFeedCache: FeedCacheStoring {
+    private let index: FeedPostIndex
+
+    init(index: FeedPostIndex = .shared) {
+        self.index = index
+    }
+
     func load(for key: String) async -> CacheResult<[FeedPost]> {
-        await CacheCoordinator.shared.feed.load(for: key)
+        let served = await CacheCoordinator.shared.feed.load(for: key)
+        index.record(served)
+        return served
     }
 
     func save(_ items: [FeedPost], for key: String) async throws {
+        index.record(items)
         try await CacheCoordinator.shared.feed.save(items, for: key)
     }
 
     func savePreservingFreshness(_ items: [FeedPost], for key: String) async throws {
+        index.record(items)
         try await CacheCoordinator.shared.feed.savePreservingFreshness(items, for: key)
     }
 
     func patchEverywhere(itemId: String, mutate: @Sendable (inout FeedPost) -> Void) async {
+        index.patch(id: itemId, mutate)
         await CacheCoordinator.shared.feed.patchEverywhere(itemId: itemId, mutate: mutate)
     }
 
     func removeEverywhere(itemId: String) async {
+        index.remove(id: itemId)
         await CacheCoordinator.shared.feed.removeEverywhere(itemId: itemId)
     }
 }

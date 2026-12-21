@@ -21,6 +21,7 @@ const enCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Mobile data',
   'call.quality.profile.economy': 'Data saver',
+  'call.quality.profile.degraded': 'Weak network',
   'call.quality.audioCap': 'Audio cap',
   'call.quality.videoCap': 'Video cap',
   'callJournal.title': 'Quality and network',
@@ -60,7 +61,8 @@ const enCallQuality = {
   'call.video.frozen': 'Weak network: your video is slowed down',
   'call.video.suspended': 'Weak network: your video is paused, audio continues',
   'call.alert.weakNetwork': '{name}’s connection is unstable',
-  'call.alert.capturing': '{name} is capturing the call screen',
+  'call.alert.screenshot': '{name} took a screenshot',
+  'call.alert.screenRecording': '{name} is recording the screen',
 } as const;
 
 export default enCallQuality;

@@ -265,7 +265,7 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         // L'en-tête a son fichier (`+HeaderOverlay`) : le négatif balaie les deux.
         let header = try source(of: "ConversationListView+HeaderOverlay.swift")
         let movedOut = try ["ConversationListView+BottomBar.swift", "ConversationListView+ChipDrag.swift",
-                            "ConversationListView+MoveToSectionMenuItems.swift"]
+                            "ConversationListView+MoveToSectionMenuItems.swift", "ConversationListView+PreviewMotion.swift"]
             .map { try source(of: $0) }.joined(separator: "\n")
         XCTAssertFalse((overlays + header + movedOut).contains(".frame(width: 340)"))
         // Depuis #17242 la carte suit la largeur de la colonne, marges comprises,

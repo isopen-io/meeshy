@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
 
 import type { CallButton } from '@/components/call-glass-button';
@@ -81,7 +82,7 @@ export function useZoomGestures(zoom: CameraZoom | null): ZoomGestures {
 
 type Glyphs = { readonly plus: ReactNode; readonly minus: ReactNode };
 
-const STEP = 'grid size-11 place-items-center rounded-full transition-transform active:scale-90 disabled:opacity-40 motion-reduce:transition-none';
+const STEP = 'grid size-11 place-items-center rounded-full call-button-press disabled:opacity-40';
 
 /** La capsule `+  1×  −`, debout sur le bord. */
 function ZoomCapsule({ zoom, language, glyphs }: { readonly zoom: CameraZoom; readonly language: InterfaceLanguage; readonly glyphs: Glyphs }) {

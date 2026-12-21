@@ -5,8 +5,8 @@ import MeeshyUI
 
 /// Ce que `Route.contacts` ouvre : le hub People pour les appels et le clavier, « Mes amis » et
 /// « Mes cercles » pour leurs routes (#21587). Les liens existants (`Route.contacts(.contacts)`,
-/// `Route.contacts(.circles, circle:)`, `ProfileDoor`) mènent ainsi aux écrans que la vue Amis
-/// ouvre par ses tuiles.
+/// `Route.contacts(.circles, circle:)`, `ProfileDoor`) mènent ainsi à ces écrans ; la vue Amis
+/// ouvre « Mes cercles » par son bouton Cercles et porte ses amis dans sa section « Amis ».
 struct PeopleRouteDestination: View {
     let tab: PeopleTab
     let circle: RelationLevel?
@@ -63,7 +63,6 @@ struct ContactsHubView: View {
             // Re-expand the header when switching tabs (the freshly shown tab's
             // offset only re-fires once the user scrolls it).
             scrollRelay.offset = 0
-            HapticFeedback.light()
         }
     }
 

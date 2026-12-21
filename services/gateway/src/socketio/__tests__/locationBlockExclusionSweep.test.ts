@@ -3,7 +3,7 @@
  * blocage, dans tout `services/gateway/src` (#16745).
  *
  * Quand il tombe, la réparation est de router l'émission par
- * `_fromSocketExcept` — jamais d'ajouter une ligne à un inventaire, ni
+ * `liveLocationAudienceFrom` — jamais d'ajouter une ligne à un inventaire, ni
  * d'élargir l'exception du balayage. Il n'y a pas d'annonce de position en
  * direct non filtrée qui soit légitime.
  *

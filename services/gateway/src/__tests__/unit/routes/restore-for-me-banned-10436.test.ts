@@ -50,6 +50,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import userDeletionsRoutes from '../../../routes/user-deletions';
+import { matchesNegation } from '../../helpers/mongo-where';
 
 type Doc = Record<string, unknown>;
 
@@ -67,7 +68,7 @@ function matches(doc: Doc, where: Doc): boolean {
   return Object.entries(where).every(([key, condition]) => {
     if (key === 'OR') return (condition as Doc[]).some((w) => matches(doc, w));
     if (key === 'AND') return (condition as Doc[]).every((w) => matches(doc, w));
-    if (key === 'NOT') return !matches(doc, condition as Doc);
+    if (key === 'NOT') return matchesNegation(doc, condition, matches);
     return matchesField(doc[key], condition);
   });
 }

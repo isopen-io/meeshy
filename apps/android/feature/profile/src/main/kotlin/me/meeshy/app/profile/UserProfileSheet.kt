@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
+import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.ui.accessibility.MeeshyMinTapTarget
 import me.meeshy.ui.component.ConnectionFeedbackHost
@@ -72,11 +73,19 @@ import me.meeshy.ui.theme.hexColor
 val PROFILE_SHEET_MAX_WIDTH: Dp = 640.dp
 
 internal const val PROFILE_SHEET_CLOSE_TAG = "profile-sheet-close"
+
+/**
+ * La fiche s'ouvre en entier, comme le plein écran d'iOS (`profileCover`, #21930) : la demi-hauteur ne montrait que
+ * l'en-tête et les onglets, et rien de ce qu'ils annoncent.
+ */
+internal object ProfileSheetPresentation {
+    const val SKIPS_HALF_HEIGHT: Boolean = true
+}
 private val CLOSE_VISUAL_SIZE = 36.dp
 
 /**
  * La fiche d'une personne, présentée en feuille d'où que l'on vienne (miroir de `UserProfileSheet`
- * iOS) : demi-hauteur puis plein écran, largeur bornée à [PROFILE_SHEET_MAX_WIDTH], fond
+ * iOS) : ouverte en entier, largeur bornée à [PROFILE_SHEET_MAX_WIDTH], fond
  * `backgroundPrimary`, contenu sous la barre d'état et bouton Fermer en verre toujours présent. Le
  * geste retour système, le glissement et le voile la ferment par [onDismiss]. Les sorties passent par
  * [environment], fourni par `:app`.
@@ -91,6 +100,7 @@ fun UserProfileSheet(
     actionsViewModel: ProfileActionsViewModel = hiltViewModel(),
     bannerViewModel: ProfileBannerViewModel = hiltViewModel(),
     sharedConversationsViewModel: ProfileSharedConversationsViewModel = hiltViewModel(),
+    inCommonViewModel: ProfileInCommonViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(user) { viewModel.onEvent(UserProfileSheetEvent.Open(user)) }
     DisposableEffect(viewModel) { onDispose { viewModel.onEvent(UserProfileSheetEvent.Closed) } }
@@ -99,7 +109,8 @@ fun UserProfileSheet(
     val actionsState by actionsViewModel.state.collectAsStateWithLifecycle()
     val catalog by bannerViewModel.catalog.collectAsStateWithLifecycle()
     val sharedConversations by sharedConversationsViewModel.state.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val inCommon by inCommonViewModel.state.collectAsStateWithLifecycle()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = ProfileSheetPresentation.SKIPS_HALF_HEIGHT)
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismiss)
     val close: () -> Unit = remember(sheetState, scope) {
@@ -111,6 +122,7 @@ fun UserProfileSheet(
     ProfileSheetActionsBinding(state, actionsViewModel, environment, toasts)
     val sharedId = state.profile?.id?.takeIf { it.isNotBlank() && !state.isSelf }
     LaunchedEffect(sharedId) { sharedId?.let(sharedConversationsViewModel::load) }
+    LaunchedEffect(sharedId) { sharedId?.let { inCommonViewModel.load(it) } }
     val servedDecor = state.profile?.servedDecor
     LaunchedEffect(servedDecor, catalog) { servedDecor?.let(bannerViewModel::request) }
     ModalBottomSheet(
@@ -132,6 +144,8 @@ fun UserProfileSheet(
                 actions = actionsViewModel.callbacks(state, environment, onBlockRequest = { blockConfirmOpen = true }) { reportChoiceOpen = true },
                 catalog = catalog,
                 sharedConversations = sharedConversations,
+                inCommon = inCommon,
+                onSelectInCommonFilter = inCommonViewModel::select,
             )
             ConnectionFeedbackHost(feedback = actionsViewModel.connectionFeedback)
             FeedbackToastHost(toasts = toasts)
@@ -244,6 +258,8 @@ internal fun UserProfileSheetBody(
     actions: ProfileActionCallbacks,
     catalog: AppearanceCatalog? = null,
     sharedConversations: ProfileSharedConversationsState = ProfileSharedConversationsState(),
+    inCommon: ProfileInCommonState = ProfileInCommonState(),
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit = {},
 ) {
     val accent = hexColor(state.accentHex, MeeshyPalette.Indigo500)
     val title = if (state.content == ProfileSheetContent.Nobody) {
@@ -271,6 +287,8 @@ internal fun UserProfileSheetBody(
                 isExpanded = isExpanded,
                 actions = actions,
                 sharedConversations = sharedConversations,
+                inCommon = inCommon,
+                onSelectInCommonFilter = onSelectInCommonFilter,
             )
         }
         if (state.content == ProfileSheetContent.Loaded && state.showsOfflineCapsule) {

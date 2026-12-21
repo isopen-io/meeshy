@@ -171,6 +171,64 @@ class IncomingCallLaunchProofTest {
         assertThat(intent.hasExtra(MeeshyFcmService.EXTRA_CALLER_ID)).isFalse()
     }
 
+    // #23632 — la conversation de groupe voyage avec la sonnerie et le décroché, signée par la même preuve.
+    @Test
+    fun `#23632 a ring pushed in a group conversation reaches the call route as a group`() {
+        val group = push.copy(callId = "group-call", conversationType = "group")
+        IncomingCallNotificationPresenter(context, proof).show(group)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = shadowOf(manager).getNotification(group.callId.hashCode())
+
+        val ringing = routeOf(notification.fullScreenIntent.savedIntent())
+        val answered = routeOf(notification.answerIntent().savedIntent())
+
+        assertThat(ringing).isEqualTo(
+            CallRoute.incoming(group.callId, group.conversationId!!, group.callerName!!, isVideo = true, isGroupConversation = true),
+        )
+        assertThat(answered).isEqualTo(
+            CallRoute.incoming(group.callId, group.conversationId!!, group.callerName!!, isVideo = true, autoAnswer = true, isGroupConversation = true),
+        )
+    }
+
+    @Test
+    fun `#23632 a ring pushed in a legacy dm one-to-one never reaches the call route as a group, whatever its flag`() {
+        val legacy = push.copy(callId = "dm-call", conversationType = "dm", isGroup = true)
+        IncomingCallNotificationPresenter(context, proof).show(legacy)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = shadowOf(manager).getNotification(legacy.callId.hashCode())
+
+        val ringing = notification.fullScreenIntent.savedIntent()
+
+        assertThat(ringing.hasExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION)).isFalse()
+        assertThat(routeOf(ringing)).isEqualTo(CallRoute.incoming(legacy.callId, legacy.conversationId!!, legacy.callerName!!, isVideo = true))
+    }
+
+    @Test
+    fun `#23632 a direct ring keeps the route and the proof it always had`() {
+        val ringing = postedNotification().fullScreenIntent.savedIntent()
+
+        assertThat(ringing.hasExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION)).isFalse()
+        assertThat(routeOf(ringing).orEmpty()).doesNotContain("${CallRoute.GROUP_ARG}=")
+    }
+
+    @Test
+    fun `#23632 a genuine proof never vouches for a group it did not sign`() {
+        val ringing = postedNotification().fullScreenIntent.savedIntent()
+
+        val regrouped = Intent(ringing).putExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION, true)
+
+        assertThat(routeOf(regrouped).orEmpty()).doesNotContain("call?")
+    }
+
+    @Test
+    fun `#23632 a forged group flag is stripped with the other call extras`() {
+        val intent = forged { putExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION, true) }
+
+        InboundIntentGate.admit(intent, proof::admits)
+
+        assertThat(intent.hasExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION)).isFalse()
+    }
+
     // Rouvrir Meeshy depuis les RÉCENTS relance l'activité avec l'intent RACINE de la tâche — celui du bouton
     // « Répondre » quand c'est lui qui l'a ouverte. Sa preuve est authentique, mais le geste qu'elle atteste est passé :
     // rejoué, il redécrochait un appel de groupe encore en cours que l'utilisateur avait quitté.

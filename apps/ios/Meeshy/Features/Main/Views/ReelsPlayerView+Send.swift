@@ -19,7 +19,6 @@ enum ReelSend {
     /// Le toucher : retour haptique, engagement compté, feuille ouverte
     /// AUSSITÔT — le lien se frappe pendant que la feuille charge.
     static func open(_ reel: FeedPost) -> SharedContentWrapper {
-        HapticFeedback.light()
         EngagementTracker.shared.recordAction(.shared, surface: .reels)
         return SharedContentWrapper(subject: subject(for: reel))
     }

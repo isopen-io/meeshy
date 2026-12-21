@@ -104,4 +104,18 @@ class UserPostsCacheRepositoryTest {
         assertThat(cached.value.posts.map { it.id }).containsExactly("p1")
         assertThat(cached.value.posts.single().likeCount).isEqualTo(7)
     }
+
+    @Test
+    fun `oublier une communaute efface sa page et rien d autre`() = runTest {
+        val repo = repository()
+        repo.persistCommunity("c1", UserPostsSnapshot(listOf(post("p1"))), ticket = null)
+        repo.persistCommunity("c2", UserPostsSnapshot(listOf(post("p2"))), ticket = null)
+        repo.persist("c1", UserPostsSnapshot(listOf(post("p3"))), ticket = null)
+
+        repo.forgetCommunity("c1")
+
+        assertThat(repo.cachedCommunity("c1")).isEqualTo(CacheResult.Empty)
+        assertThat(repo.cachedCommunity("c2")).isInstanceOf(CacheResult.Fresh::class.java)
+        assertThat(repo.cached("c1")).isInstanceOf(CacheResult.Fresh::class.java)
+    }
 }

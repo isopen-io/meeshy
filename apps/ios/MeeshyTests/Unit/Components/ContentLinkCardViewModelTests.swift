@@ -206,6 +206,17 @@ final class ContentLinkCardViewModelTests: XCTestCase {
         XCTAssertEqual(storyCard.kind, .story)
     }
 
+    func test_sendSubject_carriesTheCanonicalAddressOfItsNature() throws {
+        let (mood, _) = makeSUT(cached: .fresh(.card(makeCard(type: "STATUS")), age: 1))
+        let (reel, _) = makeSUT(cached: .fresh(.card(makeCard(type: "REEL")), age: 1))
+
+        guard case .card(let moodCard)? = mood.sendSubject, case .card(let reelCard)? = reel.sendSubject else {
+            return XCTFail("une carte affichée s'envoie comme une carte")
+        }
+        XCTAssertEqual(moodCard.url?.absoluteString, "https://meeshy.me/mood/\(cardPostId)")
+        XCTAssertEqual(reelCard.url?.absoluteString, "https://meeshy.me/reel/\(cardPostId)")
+    }
+
     func test_carriesSavableMedia_onlyForAVideoOrASound() {
         let (text, _) = makeSUT(cached: .fresh(.card(makeCard(type: "POST")), age: 1))
 
@@ -221,7 +232,7 @@ final class ContentLinkCardViewModelTests: XCTestCase {
     // MARK: - VoiceOver : un seul élément, une phrase
 
     func test_accessibilityLabel_namesTheAuthorTheTextAndTheViews_theTogglesSpeakForThemselves() {
-        let label = ContentLinkCardCopy.accessibilityLabel(for: makeCard())
+        let label = ContentLinkCardCopy.accessibilityLabel(for: makeCard(), showsViews: true)
 
         XCTAssertTrue(label.contains("Amani Diallo"))
         XCTAssertTrue(label.contains("Le coucher de soleil"))
@@ -231,7 +242,7 @@ final class ContentLinkCardViewModelTests: XCTestCase {
     }
 
     func test_accessibilityLabel_viewedByTheReader_saysSo() {
-        let label = ContentLinkCardCopy.accessibilityLabel(for: makeCard(viewed: true))
+        let label = ContentLinkCardCopy.accessibilityLabel(for: makeCard(viewed: true), showsViews: true)
 
         XCTAssertTrue(label.contains(ContentLinkCardCopy.viewedByYou))
     }
@@ -334,5 +345,25 @@ final class ContentLinkCardViewModelTests: XCTestCase {
         XCTAssertFalse(ContentLinkCardViewModel.viewsOpenViewers(card: post, viewerId: "a1", viewerRole: "USER"),
                        "la passerelle ne sert pas la liste d'un post à son auteur : rien de non actionnable")
         XCTAssertTrue(ContentLinkCardViewModel.viewsOpenViewers(card: post, viewerId: "a1", viewerRole: "ADMIN"))
+    }
+
+    // MARK: - Le nombre de vues ne se montre qu'à l'auteur (#24747)
+
+    func test_showsViewCount_onlyToTheAuthorOfTheSharedContent() {
+        for type in ["STORY", "POST", "REEL"] {
+            let card = makeCard(type: type)
+            XCTAssertTrue(ContentLinkCardViewModel.showsViewCount(card: card, viewerId: "a1"), type)
+            XCTAssertFalse(ContentLinkCardViewModel.showsViewCount(card: card, viewerId: "someone"),
+                           "\(type) partagé : un autre lecteur ne voit pas le nombre de vues")
+            XCTAssertFalse(ContentLinkCardViewModel.showsViewCount(card: card, viewerId: nil))
+            XCTAssertFalse(ContentLinkCardViewModel.showsViewCount(card: card, viewerId: ""))
+        }
+    }
+
+    func test_accessibilityLabel_forAnotherReader_neverSaysTheViews() {
+        let label = ContentLinkCardCopy.accessibilityLabel(for: makeCard(), showsViews: false)
+
+        XCTAssertFalse(label.contains(ContentLinkCardCopy.views(1234)))
+        XCTAssertTrue(label.contains("Amani Diallo"))
     }
 }

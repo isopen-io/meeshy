@@ -97,7 +97,17 @@ struct MeeshyGlassButtonTests {
         let rest = MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid)
         #expect(rest == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isPressed: true))
         #expect(rest == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isHovered: true))
-        #expect(rest == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isNested: true))
+    }
+
+    @Test("posé dans un verre sous le Liquid Glass, le bouton se tient comme dans un verre dessiné : fond plein, aucun second verre (#25335)",
+          arguments: MeeshyGlassButtonKind.allCases)
+    func recipe_liquidNested_matchesDrawnNested(kind: MeeshyGlassButtonKind) {
+        for pressed in [false, true] {
+            #expect(
+                MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .liquid, isNested: true, isPressed: pressed)
+                    == MeeshyGlassButtonRecipe.resolve(kind: kind, size: .s44, material: .drawn, isNested: true, isPressed: pressed)
+            )
+        }
     }
 
     @Test("seul l'actif porte une ombre, au flou de la planche réduit de moitié comme celle de K01 ; le normal ne porte aucun fond")
@@ -331,36 +341,24 @@ struct MeeshyGlassButtonTests {
         #expect(MeeshyGlassButtonWords.toggle(isOn: true) != MeeshyGlassButtonWords.toggle(isOn: false))
     }
 
-    // MARK: - Performance : égalité par valeurs
+    // MARK: - Performance : le disque se compare par valeurs, le bouton se re-rend
 
-    @MainActor
-    @Test("à valeurs égales deux boutons sont égaux, fermetures différentes ; une autre tenue les distingue")
-    func equality_comparesValuesNotClosures() {
-        let first = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", action: { _ = 1 })
-        let second = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", action: { _ = 2 })
-        let active = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", kind: .active, action: { _ = 1 })
-        let renamed = MeeshyGlassButton(systemImage: "plus", label: "Retirer", action: { _ = 1 })
-        #expect(first == second)
-        #expect(first != active)
-        #expect(first != renamed)
+    /// Un bouton qui se disait égal à valeurs égales gardait l'action de son
+    /// PREMIER rendu : SwiftUI ne relit pas une vue `Equatable` égale, et une
+    /// fermeture ne se compare pas. Le lecteur d'un vocal ne relançait plus le
+    /// son au second toucher (#24648). Le disque, lui, reste comparé.
+    @Test("le bouton n'est pas Equatable : SwiftUI le relit avec la dernière action de son hôte")
+    func equality_buttonIsNeverEquatable_soItsActionIsNeverStale() {
+        #expect(!Self.isEquatable(MeeshyGlassButton<MeeshyGlassButtonSymbol, MeeshyGlassButtonNoBadge>.self))
+        #expect(!Self.isEquatable(MeeshyGlassButton<MeeshyGlassButtonSymbol, MeeshyGlassButtonSymbol>.self))
+        #expect(Self.isEquatable(MeeshyGlassButtonFace<MeeshyGlassButtonSymbol, MeeshyGlassButtonNoBadge>.self))
     }
 
-    @MainActor
     @Test("sans tenue explicite, l'état dit choisit la tenue")
-    func equality_activationImpliesTheKind() {
-        let implied = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", activation: .toggle(true), action: {})
-        let forced = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", kind: .active, activation: .toggle(true), action: {})
-        let off = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", activation: .toggle(false), action: {})
-        #expect(implied == forced)
-        #expect(implied != off)
-    }
-
-    @MainActor
-    @Test("un bouton avec appui long ne s'égale pas à un bouton sans")
-    func equality_distinguishesAPresentLongPress() {
-        let plain = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", action: {})
-        let longPressable = MeeshyGlassButton(systemImage: "plus", label: "Ajouter", onLongPress: {}, action: {})
-        #expect(plain != longPressable)
+    func activation_impliesTheKind() {
+        #expect(MeeshyGlassButtonActivation.toggle(true).impliedKind == .active)
+        #expect(MeeshyGlassButtonActivation.toggle(false).impliedKind == .normal)
+        #expect(MeeshyGlassButtonActivation.none.impliedKind == .normal)
     }
 
     @MainActor
@@ -503,6 +501,10 @@ struct MeeshyGlassButtonTests {
         case .themeInverse: return "themeInverse"
         case .custom: return "custom"
         }
+    }
+
+    private static func isEquatable<T>(_ type: T.Type) -> Bool {
+        type is any Equatable.Type
     }
 
     /// Le code d'un fichier du kit, commentaires de ligne retirés.

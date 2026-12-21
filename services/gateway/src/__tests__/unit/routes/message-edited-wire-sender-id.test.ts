@@ -125,13 +125,22 @@ jest.mock('../../../services/messaging/messageLinks', () => ({
   mergeTrackingLinksIntoMetadata: () => null,
 }));
 
+/**
+ * HISSÉ dans une variable (#23795) : le verdict de réconciliation décide
+ * désormais d'un champ de l'ACCUSÉ, donc un témoin doit pouvoir le piloter.
+ * Le préfixe `mock` est ce qui autorise la fabrique hoistée de `jest.mock` à
+ * le référencer. Le défaut reste `reconciled: true`, la valeur que les témoins
+ * de ce fichier avaient avant ce lot — les surcharges se font par
+ * `mockResolvedValueOnce`, qui ne fuit pas d'un témoin à l'autre.
+ */
+const mockReconcileEditedMentions = jest.fn<any>().mockResolvedValue({
+  validatedUsernames: ['alice'],
+  validatedUserIds: [],
+  newlyMentionedUserIds: [],
+  reconciled: true,
+});
 jest.mock('../../../services/messaging/messageMentions', () => ({
-  reconcileEditedMentions: jest.fn<any>().mockResolvedValue({
-    validatedUsernames: ['alice'],
-    validatedUserIds: [],
-    newlyMentionedUserIds: [],
-    reconciled: true,
-  }),
+  reconcileEditedMentions: (...args: any[]) => mockReconcileEditedMentions(...args),
 }));
 
 // `admitMessageEdit` interroge la base pour le rang GLOBAL et l'appartenance ;
@@ -481,5 +490,99 @@ describe('PUT /conversations/:id/messages/:messageId — une omission n\'affirme
     expect(writtenData().originalLanguage).toBe('es');
     expect(editedPayload().originalLanguage).toBe('es');
     await app.close();
+  });
+});
+
+/**
+ * #23795 — **LES QUATRE ENTRÉES D'ÉDITION DISENT QUE LES MENTIONS N'ONT PAS PU
+ * ÊTRE ÉTABLIES, PAS DEUX.**
+ *
+ * #23781 a servi le marqueur sur l'accusé SOCKET et sur
+ * `PUT /messages/:messageId`, et son critère de fin parlait des « DEUX accusés
+ * d'édition ». Il y en a QUATRE : les deux autres — la forme
+ * conversation-scopée et `PATCH /messages/:messageId`, **le transport
+ * d'Android** — appelaient déjà `reconcileEditedMentions` et répondaient par
+ * `sendSuccess`, et restaient muettes. Leçon 261 appliquée au critère de fin
+ * d'une issue plutôt qu'à une liste de sites.
+ *
+ * Ces témoins vivent ici, et pas dans un fichier à eux, parce que ce harnais
+ * EST le relevé des trois entrées REST : co-localiser les deux propriétés est
+ * ce qui empêche la seconde de diverger de la première, ce que le dépôt vient
+ * précisément de payer deux fois (#23781, #23791).
+ *
+ * ─── UN TÉMOIN DE VALEUR SUFFIT ICI, ET C'EST LA DIFFÉRENCE AVEC #23781 ─────
+ *
+ * Les deux routes de `messages-advanced-edit.ts` **déclarent** un `response:`.
+ * `fast-json-stringify` appliquant `additionalProperties: false` par défaut, un
+ * champ non déclaré y est supprimé en SILENCE : le marqueur ne peut donc
+ * traverser que si `editedMessageDataSchema` le nomme. Un témoin de valeur
+ * tombe si cette ligne disparaît — là où `PUT /messages/:messageId`, qui ne
+ * déclare aucun schéma, exigeait un témoin de PORTE pour la raison inverse.
+ */
+describe('#23795 — le marqueur « mentions non établies » sur les TROIS entrées REST', () => {
+  const servedData = (raw: string): Record<string, unknown> =>
+    (JSON.parse(raw) as { data?: Record<string, unknown> }).data ?? {};
+
+  const unresolvedOnce = () =>
+    mockReconcileEditedMentions.mockResolvedValueOnce({
+      validatedUsernames: [],
+      validatedUserIds: [],
+      newlyMentionedUserIds: [],
+      reconciled: false,
+    });
+
+  beforeEach(() => {
+    mockReconcileEditedMentions.mockClear();
+    mockBroadcastMessageMutation.mockClear();
+  });
+
+  for (const transport of TRANSPORTS) {
+    describe(transport.name, () => {
+      it('rien n’a pu être établi — la réponse SERVIE porte le marqueur', async () => {
+        const app = await buildApp();
+        unresolvedOnce();
+
+        const res = await transport.inject(app);
+
+        expect(res.statusCode).toBe(200);
+        expect(servedData(res.body)).toMatchObject({ mentionsUnresolved: true });
+      });
+
+      it('la résolution a ABOUTI — la réponse est exactement celle d’avant ce lot', async () => {
+        const app = await buildApp();
+
+        const res = await transport.inject(app);
+
+        expect(res.statusCode).toBe(200);
+        expect(Object.prototype.hasOwnProperty.call(servedData(res.body), 'mentionsUnresolved')).toBe(false);
+      });
+
+      it('le marqueur ne part QUE sur l’accusé : la diffusion `message:edited` ne le porte pas', async () => {
+        const app = await buildApp();
+        unresolvedOnce();
+
+        await transport.inject(app);
+
+        expect(Object.prototype.hasOwnProperty.call(editedPayload(), 'mentionsUnresolved')).toBe(false);
+      });
+    });
+  }
+
+  /**
+   * LE TÉMOIN D'UNIFORMITÉ. Chacun des trois ci-dessus tombe pour lui-même, ce
+   * qui est le diagnostic ; celui-ci dit la propriété que le lot existe pour
+   * établir — qu'un auteur apprend la même chose quel que soit le client qu'il
+   * tient. Sans lui, trois transports corrects séparément pourraient encore
+   * répondre trois choses différentes au même défaut.
+   */
+  it('les trois transports disent la MÊME chose du même défaut', async () => {
+    const served: boolean[] = [];
+    for (const transport of TRANSPORTS) {
+      const app = await buildApp();
+      unresolvedOnce();
+      const res = await transport.inject(app);
+      served.push(servedData(res.body).mentionsUnresolved === true);
+    }
+    expect(served).toEqual([true, true, true]);
   });
 });

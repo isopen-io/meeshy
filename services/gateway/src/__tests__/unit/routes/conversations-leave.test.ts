@@ -16,17 +16,6 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
   resolveConversationId: jest.fn<any>().mockResolvedValue(null),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_LEFT: 'conversation:participant-left',
-    PARTICIPANT_ROLE_UPDATED: 'participant:role-updated',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerLeaveRoutes } from '../../../routes/conversations/leave';

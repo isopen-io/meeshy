@@ -6,6 +6,7 @@
  */
 
 import type { AccountActivation } from '../account-activation.js';
+import type { ServedProfileDecor } from '../profile-decor.js';
 
 /**
  * Payload de `USER_UPDATED` — émis aux user-rooms de tous les contacts
@@ -47,6 +48,56 @@ export interface UserUpdatedEventData {
 }
 
 /**
+ * La FICHE d'un pair, poussée sous `USER_UPDATED` à UN lecteur (#24912). Type DISTINCT de
+ * `UserUpdatedEventData` : la charge commune, qui part vers tous les co-participants, ne peut pas
+ * porter un champ de fiche sans que le compilateur le refuse.
+ */
+export interface UserFicheUpdatedEventData {
+  readonly userId: string;
+  readonly changes: ProfileFicheChanges;
+}
+
+/**
+ * **La FICHE d'un pair, poussée à UN lecteur** (#24912) — les champs que
+ * `GET /directory/people/:handle` sert à ce lecteur, composés par les mêmes portes
+ * (cercle de la ville et des adresses, présence pour le fuseau, Prisme pour la bio).
+ *
+ * Ils voyagent en GROUPE, comme le nom : une charge qui en porte un les porte tous,
+ * et `null` (ou une liste vide, ou `voicePublic: false`) dit « non servi à toi » —
+ * une clé absente dirait « inchangé », et le client garderait une ville que le
+ * cercle vient de lui fermer. `voicePublic` marque le groupe. Jamais une charge
+ * commune : cette part ne part que vers l'audience de `USER_PROFILE_CHANGED`, une
+ * room personnelle à la fois. Champs ajoutés, qu'un ancien client ignore.
+ */
+export type ProfileFicheChanges = {
+  readonly bio: string | null;
+  readonly bioLanguage: string | null;
+  readonly bioTranslation: { readonly language: string; readonly text: string } | null;
+  readonly languages: readonly string[];
+  readonly profileDecor: ServedProfileDecor | null;
+  readonly voicePublic: boolean;
+  readonly voiceSampleUrl: string | null;
+  readonly voiceSampleDurationMs: number | null;
+  readonly voiceQuality: number | null;
+  readonly city: string | null;
+  readonly addresses: readonly ProfileFicheAddress[];
+  readonly lockedAddresses: readonly ProfileFicheLockedAddresses[];
+  readonly timezone: string | null;
+};
+
+/** Une adresse servie à ce lecteur : jamais sa position ni ses clics (`ServedAddress`, `utils/profile-addresses`). */
+export type ProfileFicheAddress = {
+  readonly id: string;
+  readonly title: string;
+  readonly url: string;
+  readonly glyph: string;
+  readonly trackedPath?: string;
+};
+
+/** Ce qui reste fermé à ce lecteur, compté par cercle qui l'ouvrirait (`LockedAddressCount`). */
+export type ProfileFicheLockedAddresses = { readonly circle: string; readonly count: number };
+
+/**
  * Payload de `USER_PROFILE_CHANGED` (#19384) — la fiche de `userId` a changé
  * (bio, ville, langues, voix, décor, adresses). AUCUN contenu : chaque lecteur
  * a sa propre fiche, découpée par son cercle, et la revalide par
@@ -58,6 +109,20 @@ export interface UserUpdatedEventData {
  */
 export interface UserProfileChangedEventData {
   readonly userId: string;
+}
+
+/**
+ * Payload de `USER_IDENTITY_UPDATED` (#23310) — l'identité de `userId` (pseudo, nom
+ * affiché, avatar, contour) a changé, et `identityVersion` est sa NOUVELLE version,
+ * celle que `GET /users/identities` sert (`identityVersion()`, `utils/person-identity.ts`).
+ * Le delta de liste se règle sur `Conversation.updatedAt` : une conversation dont seule
+ * l'identité d'un participant change n'y est jamais resservie, d'où ce signal. Il ne
+ * porte aucun champ d'identité : le client compare la version à celle qu'il garde et
+ * relit par lot ce qui diffère. Audience : celle de `USER_PROFILE_CHANGED`.
+ */
+export interface UserIdentityUpdatedEventData {
+  readonly userId: string;
+  readonly identityVersion: string;
 }
 
 export interface UserPermissions {

@@ -44,6 +44,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { topBandSettled } from './lib/screen-top.mjs';
 import { writeOnStage } from './lib/stage-typing.mjs';
 
@@ -83,8 +84,9 @@ const capture = async (page, name) => {
 
 /** La boîte d'un élément, plus « son centre est-il ATTEIGNABLE » — un contrôle
  * couvert par une couche est un contrôle absent. */
-const boxOf = (page, selector) =>
-  page.evaluate((sel) => {
+const boxOf = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
@@ -98,6 +100,7 @@ const boxOf = (page, selector) =>
       atteint: hit !== null && (hit === el || el.contains(hit)),
     };
   }, selector);
+};
 
 const near = (a, b, tolerance = 1.5) => Math.abs(a - b) <= tolerance;
 
@@ -211,6 +214,7 @@ for (const scheme of ['light', 'dark']) {
     // -------------------------------------------- 5. deux lignes, deux adresses
     await page.click('[data-feed-create]');
     await page.waitForSelector('[data-feed-create-choice="reel"]');
+    await auRepos(page);
     const choix = await page.evaluate(() =>
       [...document.querySelectorAll('[data-feed-create-choice]')].map((el) => ({
         id: el.getAttribute('data-feed-create-choice'),
@@ -256,6 +260,7 @@ for (const scheme of ['light', 'dark']) {
     // ------ 8. le chevron offre les trois formats, le réel grisé AVEC sa raison
     await page.click('[data-publish-kind-toggle]');
     await page.waitForSelector('[data-publish-kind-menu]');
+    await auRepos(page);
     const formats = await page.evaluate(() =>
       [...document.querySelectorAll('[data-publish-kind-choice]')].map((el) => ({
         id: el.getAttribute('data-publish-kind-choice'),

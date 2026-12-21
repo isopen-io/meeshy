@@ -113,10 +113,18 @@ export async function resolveReferenceAccess(params: {
   post: ReferenceAccessPost;
   viewerId: string | undefined;
   now: Date;
+  /**
+   * `true` SEULEMENT quand l'appelant tient le post d'une lecture qui portait le
+   * filtre d'audience (`buildViewerVisibilityFilter`) : ce filtre écarte déjà
+   * tout auteur séparé du lecteur, dans les deux sens (#20720). Relire le
+   * blocage y coûtait un aller-retour de plus, en série (#21499). L'absence fait
+   * LIRE — la voie de secours, relue sans filtre, n'a pas cette preuve.
+   */
+  separationCleared?: boolean;
 }): Promise<ReferenceAccessVerdict> {
   const { prisma, post, viewerId, now } = params;
   if (!viewerId) return 'none';
-  if (await isBlockedWithAny(prisma, viewerId, [post.authorId])) return 'none';
+  if (!params.separationCleared && (await isBlockedWithAny(prisma, viewerId, [post.authorId]))) return 'none';
 
   try {
     const reference = await prisma.postMention.findUnique({
@@ -191,12 +199,8 @@ export async function attachReferenceAccess<T extends ReferenceAccessPost>(param
   post: T;
   viewerId: string | undefined;
   now: Date;
+  separationCleared?: boolean;
 }): Promise<T & { referenceAccess: ReferenceAccessVerdict }> {
-  const referenceAccess = await resolveReferenceAccess({
-    prisma: params.prisma,
-    post: params.post,
-    viewerId: params.viewerId,
-    now: params.now,
-  });
+  const referenceAccess = await resolveReferenceAccess(params);
   return { ...params.post, referenceAccess };
 }

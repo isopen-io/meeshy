@@ -105,7 +105,6 @@ struct CommentQuotationChip: View {
                 // désigné depuis une AUTRE surface, et sans ce bouton la seule
                 // sortie serait de fermer le fil.
                 Button {
-                    HapticFeedback.light()
                     meeshyWithMotion(.morph, reduceMotion: reduceMotion) { store.clear(for: postId) }
                 } label: {
                     Image(systemName: "xmark")

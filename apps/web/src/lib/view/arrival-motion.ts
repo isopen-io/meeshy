@@ -42,8 +42,18 @@ export type ArrivalInput = {
 /** Au-delà, un message neuf est un rattrapage, pas une arrivée. Même valeur qu'iOS. */
 export const ARRIVAL_FRESHNESS_MS = 30_000;
 
-/** La durée de l'animation d'arrivée (`.thread-row-arrival`, `thread-scene.css`). */
-export const ARRIVAL_MOTION_MS = 320;
+/**
+ * La durée de l'animation d'arrivée (`.thread-row-arrival`, `thread-scene.css`) —
+ * posée (#25180) : la rangée court depuis le bas de la page, plus loin que la
+ * petite montée d'avant. Même valeur qu'iOS (`MessageArrivalMotion.duration`, 0,42 s).
+ */
+export const ARRIVAL_MOTION_MS = 420;
+
+/** L'opacité est entière à cette part de la durée ; la translation, elle, court d'un seul trait. */
+export const ARRIVAL_REVEAL_FRACTION = 0.4;
+
+/** La course d'une rangée dont on ne sait pas mesurer la place, ou déjà posée au bord. */
+export const ARRIVAL_COURSE_MIN_PX = 12;
 
 /**
  * La courbe de l'entrée — les points de contrôle d'iOS
@@ -69,4 +79,16 @@ export function animatedArrival(input: ArrivalInput & { readonly reduceMotion: b
   if (input.reduceMotion) return null;
   if (arrivalCauseOf(input) !== 'realtime') return null;
   return input.next.at(-1)?.key ?? null;
+}
+
+/**
+ * LA COURSE D'ARRIVÉE (#25180) — de combien la rangée descend pour partir le
+ * pied posé sur le bord bas du fil (`floor`, derrière la barre de saisie),
+ * jamais plus bas : une rangée poussée sous ce bord allongerait le défilement
+ * du fil le temps de son vol. Bornée à une demi-fenêtre.
+ */
+export function arrivalCourse(params: { readonly rowBottom: number; readonly floor: number; readonly viewport: number }): number {
+  const room = params.floor - params.rowBottom;
+  if (!(room > ARRIVAL_COURSE_MIN_PX)) return ARRIVAL_COURSE_MIN_PX;
+  return Math.max(ARRIVAL_COURSE_MIN_PX, Math.min(room, params.viewport / 2));
 }

@@ -139,6 +139,46 @@ struct MeeshyStepperTests {
         #expect(MeeshyStepperWords.milestoneState(.todo, bundle: fr, locale: locale) == "à faire")
     }
 
+    @Test("un tronçon de la piste part du bord d'un repère et finit au bord du suivant")
+    func track_segmentsLinkTheEdges() {
+        let segments = MeeshyStepperTrackLaw.segments(width: 300, diameters: [52, 36, 12], selectedIndex: 1)
+        #expect(segments.count == 2)
+        #expect(segments[0].start == 76)
+        #expect(segments[0].length == 56)
+        #expect(segments[0].isFilled)
+        #expect(segments[1].start == 168)
+        #expect(segments[1].length == 76)
+        #expect(!segments[1].isFilled)
+    }
+
+    @Test("sans deux repères, ou sans largeur, la piste ne trace rien ; un tronçon n'est jamais négatif")
+    func track_segmentsDegenerate() {
+        #expect(MeeshyStepperTrackLaw.segments(width: 300, diameters: [52], selectedIndex: 0).isEmpty)
+        #expect(MeeshyStepperTrackLaw.segments(width: 0, diameters: [52, 36], selectedIndex: 0).isEmpty)
+        #expect(MeeshyStepperTrackLaw.segments(width: 60, diameters: [56, 56], selectedIndex: 0).map(\.length) == [0])
+    }
+
+    @Test("un jalon arrête le trait à son bord, avec un jour : le trait ne traverse jamais un médaillon")
+    func milestones_segmentsStopAtThePeripheryWithAGap() {
+        let segments = MeeshyStepperTrackLaw.milestoneSegments(width: 300, count: 3, disc: 44, selectedIndex: 1)
+        let reach = 22 + MeeshyStepperTrackLaw.milestoneGap
+        #expect(segments.count == 2)
+        #expect(segments[0].start == 50 + reach)
+        #expect(segments[0].length == 100 - 2 * reach)
+        #expect(segments[0].isFilled)
+        #expect(!segments[1].isFilled)
+        #expect(MeeshyStepperTrackLaw.milestoneGap > 0)
+    }
+
+    @Test("garde de source : les jalons tracent par tronçons, plus un trait continu de centre à centre")
+    func milestones_drawSegmentsNotACenterToCenterCapsule() throws {
+        let source = try KitAtomVectors.code("MeeshyStepper.swift")
+        let body = source.components(separatedBy: "private func milestones(").last ?? ""
+        let milestones = body.components(separatedBy: "private func milestone(").first ?? ""
+        #expect(milestones.contains("MeeshyStepperTrackLaw.milestoneSegments("))
+        #expect(!milestones.contains("fillFraction"))
+    }
+
     @Test("garde de source : aucun type du domaine, aucun singleton, aucune ombre ni flou")
     func source_isAnAgnosticAtom() throws {
         for file in ["MeeshyStepper.swift", "MeeshyStepperRecipe.swift"] {

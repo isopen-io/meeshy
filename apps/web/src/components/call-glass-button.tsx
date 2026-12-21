@@ -1,7 +1,12 @@
-import type { ReactNode } from 'react';
+import '@/styles/kit-motion.css';
+import '@/styles/call-button-press.css';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 
 import { callButtonGlassTreatment, type CallButtonTone } from '@/lib/calls/call-button-glass';
 import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
+import { playMeeshyRebound } from '@/components/kit/meeshy-motion';
+import { impact } from '@/lib/view/haptics';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 export type { CallButtonTone };
 
@@ -52,11 +57,29 @@ const TONE_STYLE: Readonly<Record<Exclude<CallButtonTone, 'glass'>, { readonly b
 
 export function CallButton({ label, glyph, onPress, tone = 'disc', prominent = false, pressed, expanded, controls, popup = false, disabled = false, caption, size = 48, data = {} }: CallButtonProps) {
   const treatment = callButtonGlassTreatment(tone);
-  const glassRef = useGlassToneRef(treatment.blursBackdrop && prominent);
+  const toneRef = useGlassToneRef(treatment.blursBackdrop && prominent);
+  const disc = useRef<HTMLElement | null>(null);
+  const glassRef = useCallback(
+    (node: HTMLElement | null) => {
+      disc.current = node;
+      toneRef(node);
+    },
+    [toneRef],
+  );
+  const shown = useRef(pressed);
+  useEffect(() => {
+    if (shown.current === pressed) return;
+    shown.current = pressed;
+    playMeeshyRebound(disc.current, prefersReducedMotion());
+  }, [pressed]);
+  const press = () => {
+    impact('light');
+    onPress();
+  };
   const surface = treatment.blursBackdrop ? (prominent ? 'glass-call-prominent ' : 'glass-call ') : treatment.surface === 'drawn-disc' ? 'glass-call-disc ' : '';
   const round = `${surface}grid shrink-0 place-items-center rounded-full`;
   const roundStyle = tone === 'glass' ? { width: size, height: size } : { width: size, height: size, ...TONE_STYLE[tone] };
-  const press = 'transition-transform active:scale-95 disabled:opacity-40 motion-reduce:transition-none';
+  const pressFeedback = 'call-button-press disabled:opacity-40';
   const aria = {
     'aria-label': label,
     ...(pressed === undefined ? {} : { 'aria-pressed': pressed }),
@@ -67,13 +90,13 @@ export function CallButton({ label, glyph, onPress, tone = 'disc', prominent = f
   if (caption === undefined)
     return (
       <div className="flex flex-col items-center gap-1">
-        <button ref={glassRef} type="button" {...aria} title={label} onClick={onPress} disabled={disabled} {...data} className={`${round} ${press}`} style={roundStyle}>
+        <button ref={glassRef} type="button" {...aria} title={label} onClick={press} disabled={disabled} {...data} className={`${round} ${pressFeedback}`} style={roundStyle}>
           {glyph}
         </button>
       </div>
     );
   return (
-    <button type="button" {...aria} onClick={onPress} disabled={disabled} {...data} className={`flex shrink-0 flex-col items-center gap-1 rounded-2xl ${press}`}>
+    <button type="button" {...aria} onClick={press} disabled={disabled} {...data} className={`flex shrink-0 flex-col items-center gap-1 rounded-2xl ${pressFeedback}`}>
       <span ref={glassRef} className={round} style={roundStyle}>
         {glyph}
       </span>

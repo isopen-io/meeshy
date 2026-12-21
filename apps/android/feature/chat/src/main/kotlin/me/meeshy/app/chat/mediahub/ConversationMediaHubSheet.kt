@@ -148,7 +148,7 @@ internal fun ConversationMediaHubContent(
     LaunchedEffect(conversationId) { viewModel.start(conversationId) }
     var query by rememberSaveable { mutableStateOf("") }
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
-    var video by remember { mutableStateOf<MediaHubLaunch.Video?>(null) }
+    var video by remember { mutableStateOf<OpenedVideo?>(null) }
     val audioPlayer = LocalChatVoicePlayback.current
     val haptics = rememberMeeshyHaptics()
     val context = LocalContext.current
@@ -176,7 +176,7 @@ internal fun ConversationMediaHubContent(
                 viewModel.carrier(item.messageId)?.let { carrier ->
                     carrier.attachments.firstOrNull { it.id == item.attachment?.id }?.let { onOpenFile(carrier, it) }
                 }
-            is MediaHubLaunch.Video -> video = launch
+            is MediaHubLaunch.Video -> video = OpenedVideo(item, launch)
             MediaHubLaunch.Refused -> Toast.makeText(context, R.string.chat_exit_blocked_title, Toast.LENGTH_SHORT).show()
             MediaHubLaunch.Ignored -> Unit
         }
@@ -275,10 +275,15 @@ internal fun ConversationMediaHubContent(
         }
     }
 
-    video?.let { v -> ChatVideoViewer(mediaUrl = v.url, secure = v.shieldsCapture, mayLeave = v.mayLeave, onDismiss = { video = null }) }
+    video?.let { opened ->
+        val v = opened.launch
+        val videoActions = remember(opened, isEndToEnd) { mediaHubViewerActions(listOf(opened.item), { v.url }, viewModel, isEndToEnd) }
+        ChatVideoViewer(mediaUrl = v.url, secure = v.shieldsCapture, mayLeave = v.mayLeave, onDismiss = { video = null }, actions = videoActions)
+    }
 
     val index = viewerIndex
     if (index != null && photos.isNotEmpty()) {
+        val photoActions = remember(photos, isEndToEnd) { mediaHubViewerActions(photos, { it.attachment?.url }, viewModel, isEndToEnd) }
         MeeshyImageViewer(
             imageUrls = photos.map { it.attachment?.url.orEmpty() },
             initialIndex = index,
@@ -288,9 +293,13 @@ internal fun ConversationMediaHubContent(
             altTexts = photos.map { it.attachment?.alt },
             exportable = photos.map { viewModel.rowExit(it, isEndToEnd).mayLeave },
             secure = photos.any { viewModel.rowExit(it, isEndToEnd).shieldsCapture },
+            actions = photoActions,
         )
     }
 }
+
+/** La vidéo ouverte depuis le hub et la ligne qui la porte : la garde du Kernel relit son porteur (#24445). */
+private data class OpenedVideo(val item: MediaHubItem, val launch: MediaHubLaunch.Video)
 
 private fun rowAnimation(reduceMotion: Boolean, scope: androidx.compose.foundation.lazy.grid.LazyGridItemScope): Modifier =
     if (reduceMotion) Modifier else with(scope) { Modifier.animateItem(fadeInSpec = MeeshyMotion.springFor(ROW_FADE_RESPONSE, ROW_FADE_DAMPING), fadeOutSpec = MeeshyMotion.springFor(ROW_FADE_RESPONSE, ROW_FADE_DAMPING)) }

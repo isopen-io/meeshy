@@ -132,7 +132,6 @@ private struct ProfilePostsStatsBand: View {
         if let action {
             Button {
                 action()
-                HapticFeedback.light()
             } label: {
                 chipFace(icon: icon, display: display, label: label, isSelected: isSelected)
             }
@@ -342,7 +341,6 @@ struct ProfileUserPostsList: View {
                 // Feuille de commentaires DIRECTE (parité FeedView) — avant, le
                 // bouton commentaire ouvrait le viewer immersif en FERMANT la
                 // feuille de profil : perçu comme « la barre d'action ne marche pas ».
-                HapticFeedback.medium()
                 commentingPost = post
             },
             onRepost: { id in Task { await viewModel.toggleRepost(id) } },
@@ -386,7 +384,7 @@ struct ProfileUserPostsList: View {
                 Task { await viewModel.requestTranslation(postId: postId, language: language) }
             },
             onTapPost: { tapped in openPost(tapped) },
-            onTapRepost: { _ in openPost(post) },
+            onTapRepost: { openReposted($0, of: post) },
             onDelete: isOwnPost ? { id in Task { await viewModel.deletePost(id) } } : nil,
             onRemove: ContentRemovalOffer.publication(for: post) { [viewModel] in await viewModel.withdrawPost($0, $1) },
             onReport: !isOwnPost ? { id in
@@ -443,7 +441,6 @@ struct ProfileUserPostsList: View {
 
     private func openReelAfterLeaving(_ reel: FeedPost, in reels: [FeedPost]) {
         departure.leave(dismissing: dismissHost) {
-            HapticFeedback.medium()
             ReelsPresenter.shared.present(posts: reels, startId: reel.id)
         }
     }
@@ -485,10 +482,18 @@ struct ProfileUserPostsList: View {
     }
 
     /// Un album « À la une » s'ouvre sur sa première story, une fois la feuille partie.
+    /// Un temps fort ouvre le lecteur des stories sur sa première story
+    /// (`StoryDoor`, #22630) ; une story expirée retombe sur son détail.
     private func openHighlight(_ highlight: ProfileHighlight) {
         guard let first = highlight.storyIds.first else { return }
         let router = router
-        departure.leave(dismissing: dismissHost) { router.push(.postDetail(first)) }
+        departure.leave(dismissing: dismissHost) { router.openContentFlow(.stories(postId: first)) }
+    }
+
+    /// Le contenu repartagé s'ouvre dans son moteur (#22630) — un post garde son détail.
+    private func openReposted(_ repostId: String, of post: FeedPost) {
+        let router = router
+        departure.leave(dismissing: dismissHost) { router.openReposted(id: repostId, of: post.repost, from: .profile) }
     }
 
     /// La tuile « Stories » n'ouvre que MES stories : sur le profil d'un autre, elle n'est qu'une valeur.
@@ -528,7 +533,7 @@ struct ProfileUserPostsList: View {
     /// Meeshy (#21306) — comme le fil (`RootViewComponents.sendPost`).
     private func send(_ postId: String) {
         guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
-        sentPost = SharedContentWrapper(subject: .publication(post))
+        sentPost = SharedContentWrapper.publication(post)
     }
 
     // MARK: - End of content

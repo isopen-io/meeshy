@@ -35,7 +35,7 @@ private const val BADGE_DP = 18
  * de son épingle, et le mot qui le dit au lecteur d'écran et dans « Autour de toi ». Immobile ne se dessine pas
  * ([SharedLocationMotion.drawn]), l'absence de glyphe le dit déjà.
  */
-internal fun motionIcon(motion: SharedLocationMotion): ImageVector? = when (motion) {
+fun motionIcon(motion: SharedLocationMotion): ImageVector? = when (motion) {
     SharedLocationMotion.STATIONARY -> null
     SharedLocationMotion.WALKING -> MeeshyIcons.Walking
     SharedLocationMotion.RUNNING -> MeeshyIcons.Running
@@ -44,7 +44,7 @@ internal fun motionIcon(motion: SharedLocationMotion): ImageVector? = when (moti
 }
 
 @StringRes
-internal fun motionRes(motion: SharedLocationMotion): Int? = when (motion) {
+fun motionRes(motion: SharedLocationMotion): Int? = when (motion) {
     SharedLocationMotion.STATIONARY -> null
     SharedLocationMotion.WALKING -> R.string.location_map_motion_walking
     SharedLocationMotion.RUNNING -> R.string.location_map_motion_running

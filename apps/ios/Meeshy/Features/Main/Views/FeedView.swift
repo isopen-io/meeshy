@@ -314,8 +314,7 @@ struct FeedView: View {
     @MainActor
     private func sendPost(postId: String) {
         guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
-        HapticFeedback.light()
-        sentPost = SharedContentWrapper(subject: .publication(post))
+        sentPost = SharedContentWrapper.publication(post)
     }
 
     /// Ce que les cartes du fil déclenchent chez l'hôte (l'état optimiste et les
@@ -384,9 +383,9 @@ struct FeedView: View {
             // reserves `CollapsibleHeaderMetrics.expandedHeight` of top padding,
             // so on iPad it simply fills the space that was previously left empty.
             VStack(spacing: 0) {
-                // Compact story trail that TAKES THE TITLE'S PLACE in the bar —
-                // reveals as the full-size trail scrolls up under it, so a
-                // scrolled feed shows the trail instead of « Feed ».
+                // Le titre « Feed » et ses boutons restent toujours en place
+                // (#24573) ; la bande compacte de stories se révèle dans sa
+                // rangée, SOUS la barre, quand le grand rail passe sous elle.
                 // Seul ce reader se re-rend au fil du défilement — cette
                 // racine écrit `scrollRelay.offset` sans s'y abonner.
                 ScrollOffsetReader(relay: scrollRelay) { offset in
@@ -401,7 +400,7 @@ struct FeedView: View {
                         // (l'ancienne « À proximité », où vit la carte des posts
                         // d'hier — mode Discover, staff) et les Amis (#21316).
                         trailing: { feedHeaderActions },
-                        titleAccessory: {
+                        accessory: {
                             AnyView(
                                 // Lancement unifié via StoryViewerCoordinator (cf.
                                 // PinnedStoryTrailBand.presentStory) — même chemin que la trail des chats.
@@ -412,10 +411,6 @@ struct FeedView: View {
                             )
                         }
                     )
-                    // L'offset du feed change à chaque frame défilée puis se tait :
-                    // c'est le seul signal de mouvement dont dispose un
-                    // `ScrollView` SwiftUI avant iOS 17.
-                    .scrollMotionActive(offset: offset)
                 }
                 Spacer()
             }
@@ -442,24 +437,21 @@ struct FeedView: View {
     /// porte le même trio. La carte est l'ancienne entrée « À proximité » : elle
     /// ouvre la carte des publications, et la carte des posts du feed y vit
     /// toujours (mode Discover, réservé au staff de la plateforme).
+    ///
+    /// La marge droite vient du header (`CollapsibleHeaderMetrics.trailingActionsInset`),
+    /// pas d'un padding local : posée ici, elle divergeait de celle de la liste
+    /// de conversations. Et ces boutons ne s'effacent JAMAIS au défilement
+    /// (#24573, directive porteur) : la barre « Feed » reste entière.
     private var feedHeaderActions: some View {
         HStack(spacing: MeeshySpacing.sm) {
             reelsButton
             mapButton
             FriendsHeaderButton(chrome: .plain)
         }
-        // La marge droite vient du header (`CollapsibleHeaderMetrics.trailingActionsInset`),
-        // pas d'un padding local : posée ici, elle divergeait de celle de la
-        // liste de conversations, qui n'en avait aucune.
-        // Loi commune `ScrollMotion` : une vue en mouvement ne montre pas ses
-        // boutons d'action. Le titre et la trail épinglée restent lisibles,
-        // les deux entrées de lecture s'effacent le temps du défilement.
-        .hiddenWhileScrolling()
     }
 
     private var reelsButton: some View {
         Button {
-            HapticFeedback.medium()
             ReelsPresenter.shared.presentFresh()
         } label: {
             Image(systemName: "play.rectangle.on.rectangle.fill")
@@ -492,7 +484,6 @@ struct FeedView: View {
     /// interroge le serveur pour tout ce qui est découvrable AUTOUR, feed ou pas.
     private var mapButton: some View {
         Button {
-            HapticFeedback.light()
             routerCommands.push(.nearbyDiscovery())
         } label: {
             Image(meeshySymbol: MapPinGlyph.systemImage)
@@ -517,7 +508,6 @@ struct FeedView: View {
                 scrollProxy.scrollTo("feed-top", anchor: .top)
             }
             viewModel.acknowledgeNewPosts()
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {
                 Image(systemName: "arrow.up")
@@ -542,7 +532,6 @@ struct FeedView: View {
         meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             showComposer = true
         }
-        HapticFeedback.light()
     }
 
     /// La porte du composeur. Une publication en attente ne se signale que par
@@ -554,7 +543,6 @@ struct FeedView: View {
 
     private func openAudioComposer() {
         showAudioComposer = true
-        HapticFeedback.light()
     }
 
     // MARK: - Feed Scroll View

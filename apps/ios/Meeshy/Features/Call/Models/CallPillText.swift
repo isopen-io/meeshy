@@ -19,11 +19,12 @@ enum CallPillText: Equatable, Sendable {
 
     /// `isCaptionsEnabled` : le réglage Sous-titres de l'utilisateur. Le journal, lui,
     /// garde tout l'appel sous-titres allumés ou non (#17342).
-    static func resolve(isCaptionsEnabled: Bool, layer: CallScreenLayer, isChromeRevealed: Bool) -> CallPillText {
+    /// `hasCaptionLines` (#24197) : barre masquée, la zone ne reste à l'écran que si quelqu'un a parlé.
+    static func resolve(isCaptionsEnabled: Bool, layer: CallScreenLayer, isChromeRevealed: Bool, hasCaptionLines: Bool = true) -> CallPillText {
         guard !layer.freesTheScreen else { return .none }
-        guard isChromeRevealed else { return isCaptionsEnabled ? .captionsAlone : .none }
+        guard isChromeRevealed else { return isCaptionsEnabled && hasCaptionLines ? .captionsAlone : .none }
         if layer.pillPanel == .journal { return .journal }
-        return isCaptionsEnabled && layer == .idle ? .captions : .none
+        return isCaptionsEnabled && layer.keepsCaptionsInThePill ? .captions : .none
     }
 
     /// Seule la pilule rangée laisse les sous-titres sans leur rangée de base.

@@ -133,7 +133,6 @@ struct ContentRemovalReasonSheet: View {
         ToolbarItem(placement: .confirmationAction) {
             Button(role: .destructive) {
                 guard let normalized else { return }
-                HapticFeedback.medium()
                 onConfirm(normalized)
                 onClose()
             } label: {
@@ -161,7 +160,6 @@ struct PublicationDestructiveMenuItems: View {
             Divider()
             Button(role: .destructive) {
                 onDelete(postId)
-                HapticFeedback.medium()
             } label: {
                 if PendingPublicationMarker.isPending(postId: postId) {
                     Label(UnsentPublicationsCopy.cancelSend, systemImage: "xmark.circle")
@@ -173,14 +171,12 @@ struct PublicationDestructiveMenuItems: View {
         if let onRemove {
             Divider()
             Button {
-                HapticFeedback.medium()
                 onRemove.makePrivate(postId)
             } label: {
                 Label(ContentModerationGesture.makePrivate.actionLabel, systemImage: ContentModerationGesture.privateSymbol)
             }
             .accessibilityIdentifier("moderation.private.action")
             Button(role: .destructive) {
-                HapticFeedback.medium()
                 onRemove.remove(postId)
             } label: {
                 Label(ContentModerationGesture.remove.actionLabel, systemImage: ContentRemovalKind.symbol)

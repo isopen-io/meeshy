@@ -25,5 +25,6 @@ struct MeeshyLiveActivityBundle: WidgetBundle {
         VoicePlaybackLiveActivity()
         VoiceRecordingLiveActivity()
         LocationShareLiveActivity()
+        SharedLocationArrivalLiveActivity()
     }
 }

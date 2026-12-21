@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_add_panel_label">Types de pièces jointes</string>
+    <string name="composer_drawer_tab_gallery">Galerie</string>
+    <string name="composer_drawer_tab_meeshy">Meeshy</string>
+    <string name="composer_drawer_tab_stickers">Stickers</string>
+    <string name="composer_drawer_tab_kernel">My Kernel</string>
+    <string name="composer_drawer_door_library">Ouvrir la photothèque</string>
+    <string name="composer_drawer_door_files">Parcourir les fichiers</string>
+    <string name="composer_drawer_door_poll">Nouveau sondage</string>
+    <string name="composer_drawer_door_location">Choisir un lieu</string>
+    <string name="composer_drawer_door_contact">Choisir un contact</string>
+    <string name="composer_drawer_door_sticker">Choisir un sticker</string>
+    <string name="composer_recent_filter_label">Filtres des médias</string>
+</resources>

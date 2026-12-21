@@ -85,14 +85,12 @@ extension FeedPostCard {
         fullscreenMediaId = nil
         fullscreenSceneIndex = index
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 
     func openFullscreen(_ media: FeedMedia) {
         guard media.type == .image || media.type == .video else { return }
         fullscreenMediaId = media.id
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 
     // `mediaIsCompact` vivait ici pour décider si `mediaPreview` devait imposer
@@ -154,22 +152,18 @@ extension FeedPostCard {
 
     func audioMediaView(_ media: FeedMedia) -> some View {
         let attachment = media.toMessageAttachment()
+        // Prisme AUDIO (#4926, #24125) — la transcription, la piste jouée et le
+        // drapeau sortent d'UNE valeur, par média.
+        let voice = SocialVoiceSelection(media: media, carrierOriginalLanguage: post.originalLanguage,
+                                         choices: $chosenAudioLanguages)
         return AudioAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
             CoordinatedAudioPlayer(
                 attachmentId: attachment.id,
                 nowPlayingName: post.author,
                 nowPlayingArtworkURL: post.authorAvatarURL,
                 makeQueuedAudio: {
-                    QueuedAudio(
-                        attachmentId: attachment.id,
-                        messageId: post.id,
-                        conversationId: post.id,
-                        fileUrl: attachment.fileUrl,
-                        durationMs: attachment.duration ?? 0,
-                        senderName: post.author,
-                        senderAvatarURL: post.authorAvatarURL,
-                        receivedAt: post.timestamp
-                    )
+                    voice.queued(entityId: post.id, senderName: post.author,
+                                 senderAvatarURL: post.authorAvatarURL, receivedAt: post.timestamp)
                 }
             ) { external, onPlay in
                 AudioPlayerView(
@@ -178,17 +172,7 @@ extension FeedPostCard {
                     accentColor: media.thumbnailColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,
-                    // Prisme AUDIO (#4926) — la piste ET la bande de
-                    // transcription sortent de la MÊME élection : un seul
-                    // paramètre, donc structurellement une seule descente
-                    // (§ cycle 128 du CLAUDE.md racine).
-                    initialTranscriptionLanguage: SocialAudioTrack.servedLanguage(
-                        originalLanguage: SocialAudioTrack.originalLanguage(
-                            transcription: media.transcription,
-                            carrier: post.originalLanguage
-                        ),
-                        translatedAudios: media.translatedAudios
-                    ),
+                    initialTranscriptionLanguage: voice.servedLanguage,
                     onFullscreen: {
                         audioFullscreen = .fromFeed(
                             media: media,
@@ -202,6 +186,7 @@ extension FeedPostCard {
                             conversationId: post.id
                         )
                     },
+                    externalLanguage: voice.language,
                     availability: availability,
                     onDownload: onDownload,
                     externalPlayer: external,

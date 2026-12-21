@@ -14,6 +14,7 @@ import { isHeifFamily } from '@/lib/media/heif';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { captureCountdownSeconds } from '@/lib/view/capture-countdown';
 import { floorMediaSeconds, formatMediaTime } from '@/lib/view/seek-track';
+import { reportImageGeometry, reportVideoGeometry } from '@/lib/media/pending-geometry';
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import { pendingTileGlyph } from '@/lib/send/pending-tile-glyph';
 import { type PendingAttachment } from '@/lib/send/attachments';
@@ -22,6 +23,7 @@ import type { SharedPlace } from '@/lib/send/shared-place';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
+import { mirroredLevels, voiceLevels, type VoiceMark } from '@/lib/send/composer-voice-band';
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
 import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 
@@ -55,6 +57,15 @@ import { MeeshyGlassButton } from './kit/meeshy-glass-button';
  * plateformes.
  */
 export type ComposerTrayProps =
+  | {
+      /** LA BANDE VOCALE de la barre sur une ligne (#24424, § I) : l'onde en miroir autour du compteur, au-dessus du
+       * champ qui reste libre. `mark` : le point rouge tant que le doigt tient le micro, ■ qui arrête et joint sinon. */
+      readonly variant: 'voice-band';
+      readonly recorderState: RecorderState;
+      readonly mark: VoiceMark;
+      readonly onStop: () => void;
+      readonly limitMs?: number;
+    }
   | {
       readonly variant: 'recording-bar';
       readonly recorderState: RecorderState;
@@ -361,12 +372,26 @@ function PreviewTile({
       style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)' }}
     >
       {shownUrl !== undefined && attachment.kind === 'image' ? (
-        <img src={shownUrl} alt="" className="size-full object-cover" onError={() => setUndecodable(true)} />
+        <img
+          src={shownUrl}
+          alt=""
+          className="size-full object-cover"
+          onLoad={(event) => reportImageGeometry(attachment.localId, event.currentTarget)}
+          onError={() => setUndecodable(true)}
+        />
       ) : null}
       {shownUrl !== undefined && attachment.kind === 'video' ? (
         /* `#t` — sans lui, Safari et la WebView ne peignent AUCUNE image d'une
            vidéo qui n'a pas joué : la vignette restait un carré vide (#9736). */
-        <video src={`${previewUrl}#t=0.001`} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden />
+        <video
+          src={`${previewUrl}#t=0.001`}
+          muted
+          playsInline
+          preload="metadata"
+          className="size-full object-cover"
+          aria-hidden
+          onLoadedMetadata={(event) => reportVideoGeometry(attachment.localId, event.currentTarget)}
+        />
       ) : null}
       {/* UN SON OU UN FICHIER SE RECONNAÎT (#9736) — son glyphe reste quand la
           vignette s'édite : au centre sans crayon, au coin avec lui. */}
@@ -679,7 +704,74 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
   );
 }
 
+/**
+ * LA BANDE VOCALE (#24424, § I1, I2, I7, I11) — jumelle de `ComposerVoiceBand` (iOS). L'onde se lit en MIROIR : le plus
+ * récent touche le compteur des deux côtés. Sous « Réduire les animations », elle est fixe. Le ■ arrête et fait de
+ * l'audio une pièce jointe ; sous la durée minimale il ne fait rien d'autre que le dire, la prise continue.
+ */
+function VoiceBand({
+  recorderState,
+  mark,
+  onStop,
+  limitMs,
+}: {
+  readonly recorderState: RecorderState;
+  readonly mark: VoiceMark;
+  readonly onStop: () => void;
+  readonly limitMs?: number | undefined;
+}) {
+  const language = currentInterfaceLanguage();
+  const levels = voiceLevels(recorderState.levels, REDUCED_MOTION());
+  const { leading, trailing } = mirroredLevels(levels);
+  const remaining = captureCountdownSeconds(recorderState.durationMs, limitMs);
+  const ink = remaining === null ? 'var(--recording-ink)' : 'var(--color-warning)';
+  const canStop = recorderState.durationMs >= MIN_SENDABLE_DURATION_MS;
+  return (
+    <div data-composer-voice-band={mark} className="flex min-h-11 items-center gap-2 px-4 pt-2">
+      <Waveform levels={leading} ink={ink} />
+      <span role="timer" className="flex shrink-0 items-center gap-1.5 text-time tabular-nums" {...(remaining === null ? {} : { 'data-recording-near-limit': '', style: { color: 'var(--color-warning)' } })}>
+        {mark === 'dot' ? (
+          <span aria-hidden className={`size-2 rounded-full${REDUCED_MOTION() ? '' : ' animate-pulse'}`} style={{ backgroundColor: 'var(--ios-error-strong)' }} />
+        ) : (
+          <button
+            type="button"
+            data-composer-voice-stop=""
+            onClick={() => {
+              if (!canStop) {
+                warning();
+                return;
+              }
+              impact('medium');
+              onStop();
+            }}
+            {...(canStop ? {} : { 'aria-disabled': true })}
+            className="-my-2 grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
+            aria-label={translate(language, 'composer.recording.stop')}
+            title={canStop ? translate(language, 'composer.recording.stop.hint') : translate(language, 'composer.recording.holdOn')}
+          >
+            <GlyphSvg glyph={COMPOSER_GLYPHS.stop} size={14} style={{ color: 'var(--ios-error-strong)' }} />
+          </button>
+        )}
+        <span className="sr-only">{`${translate(language, 'composer.recording.inProgress')}, `}</span>
+        <time dateTime={`PT${Math.round(recorderState.durationMs / 1000)}S`}>
+          <span aria-hidden>{formatDuration(recorderState.durationMs)}</span>
+          <span className="sr-only">{spokenDuration(recorderState.durationMs, language)}</span>
+        </time>
+        {remaining === null ? null : (
+          <span data-recording-countdown className="font-semibold">
+            {translate(language, 'composer.recording.remaining', { seconds: String(remaining) })}
+          </span>
+        )}
+      </span>
+      <Waveform levels={trailing} ink={ink} />
+    </div>
+  );
+}
+
 export default function ComposerTray(props: ComposerTrayProps) {
+  if (props.variant === 'voice-band') {
+    return <VoiceBand recorderState={props.recorderState} mark={props.mark} onStop={props.onStop} limitMs={props.limitMs} />;
+  }
   if (props.variant === 'recording-bar') {
     return (
       <RecordingBar

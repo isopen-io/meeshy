@@ -40,13 +40,22 @@ export function kitMount(): {
 
   afterEach(unmount);
 
+  /**
+   * LE CONTENEUR EST SUIVI AVANT LE RENDU (#22147) — un composant qui
+   * valide ses props et REFUSE (`expect(() => mount(…)).toThrow()`, motif
+   * courant du kit) fait sortir `act(() => root.render(…))` PAR UNE
+   * EXCEPTION. Poser `mounted` APRÈS cet appel laissait alors le conteneur
+   * ET sa racine sans AUCUNE référence : plus un seul `afterEach` ne les
+   * démonte, et la racine reste abonnée pour le reste du process — jusqu'à
+   * ce qu'un store global notifie un abonné qui n'existe plus pour personne.
+   */
   const mount = (element: ReactElement): HTMLElement => {
     unmount();
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    act(() => root.render(element));
     mounted = { container, root };
+    act(() => root.render(element));
     return container;
   };
 

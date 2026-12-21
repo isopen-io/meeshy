@@ -19,7 +19,7 @@ struct PostDetailCommentThread: View {
     @EnvironmentObject private var storyViewModel: StoryViewModel
 
     var body: some View {
-        LivePresence { ThreadedCommentSection(
+        ThreadedCommentSection(
             comment: comment,
             replies: viewModel.repliesFor(comment.id),
             isExpanded: viewModel.expandedThreads.contains(comment.id),
@@ -36,8 +36,8 @@ struct PostDetailCommentThread: View {
             onToggleThread: {
                 Task { await viewModel.toggleThread(comment.id, postId: postId) }
             },
-            onLikeComment: { commentId in
-                Task { await viewModel.toggleCommentLike(commentId, postId: postId) }
+            onLikeComment: { commentId, emoji in
+                Task { await viewModel.toggleCommentLike(commentId, postId: postId, emoji: emoji) }
             },
             onDeleteComment: { target in
                 Task { await viewModel.deleteComment(target) }
@@ -46,18 +46,16 @@ struct PostDetailCommentThread: View {
                 Task { await viewModel.deleteComment(target, reason: reason) }
             },
             onEditComment: { target in onEditComment(target) },
-            onRequestTranslation: { CommentSheetRules.requestTranslation(postId: postId, commentId: $0.id) },
+            onRequestTranslation: { CommentSheetRules.requestTranslation(postId: postId, commentId: $0.id, targetLanguage: $1) },
             moodEmoji: statusViewModel.statusForUser(userId: comment.authorId)?.moodEmoji,
             storyState: storyViewModel.storyRingState(forUserId: comment.authorId),
-            presenceState: PresenceManager.shared.knownPresenceState(for: comment.authorId),
             replyMoodResolver: { statusViewModel.statusForUser(userId: $0)?.moodEmoji },
             replyStoryResolver: { storyViewModel.storyRingState(forUserId: $0) },
-            replyPresenceResolver: { PresenceManager.shared.knownPresenceState(for: $0) },
             hasMoreReplies: viewModel.expandedThreads.contains(comment.id)
                 && (viewModel.repliesHasMore[comment.id] ?? false),
             onLoadMoreReplies: { await viewModel.loadMoreReplies(comment.id, postId: postId) },
             highlightedCommentId: highlightedCommentId
-        ) }
+        )
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, highlightedCommentId == comment.id ? 6 : 0)
         .background(

@@ -12,7 +12,7 @@ import UIKit
 ///   un autre compte, rien ne part et l'ancre ne bouge pas. Accord servi mais Santé inaccessible : `isDetectionBlocked`
 ///   le dit, durablement. Pendant l'épisode rapporté, la bannière offre « Je vais bien », retirée sur SUCCÈS seulement ;
 /// - **le Sang** : `fall:detected` / `fall:cleared` tiennent l'état cache-first (`FallStateStore`), la levée poussée
-///   (`safety_alert_cleared`) le retire aussi, et l'annonce défile dans la SyncPill (`FallAnnouncementFeed`).
+///   (`safety_alert_cleared`) le retire aussi, et l'annonce passe en toast (`CloseOneToast`).
 ///
 /// Le serveur a déjà jugé (accord, âge, cercles) : ce centre ne rejuge rien. Ma propre chute ne m'est jamais montrée
 /// comme celle d'un Sang. Un signal n'est JAMAIS un message de conversation. Tout passe par UNE file ordonnée.
@@ -20,7 +20,7 @@ import UIKit
 final class FallDetectionCenter: ObservableObject {
 
     let store: FallStateStore
-    let feed: FallAnnouncementFeed
+    let announcer: CloseOneAnnouncing
 
     /// L'instant de la chute que j'ai rapportée, tant que son épisode court — EN MÉMOIRE seulement : un instant de
     /// chute est une donnée de santé, il ne se range pas sur le disque.
@@ -47,7 +47,7 @@ final class FallDetectionCenter: ObservableObject {
 
     init(
         store: FallStateStore,
-        feed: FallAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         service: FallDetectionServiceProviding,
         source: FallSampleSourcing,
         viewerId: @escaping () -> String?,
@@ -59,7 +59,7 @@ final class FallDetectionCenter: ObservableObject {
         cacheOwner: FallCacheOwnerStoring = UserDefaultsFallCacheOwner()
     ) {
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.service = service
         self.source = source
         self.viewerId = viewerId
@@ -122,7 +122,8 @@ final class FallDetectionCenter: ObservableObject {
         let generation = accountGeneration
         let name = await displayName(userId)
         guard generation == accountGeneration else { return }
-        feed.post(userId: userId, kind: kind, label: FallDetectionWording.pillLabel(kind: kind, name: name))
+        announcer.announce(CloseOneToast(userId: userId, name: name, label: FallDetectionWording.pillLabel(kind: kind, name: name),
+                                         destination: .map, isAlert: kind == .detected))
     }
 
     /// Socket raccrochée : l'instantané des Sangs, puis l'accord — une panne au lancement ne coupe pas la détection
@@ -254,7 +255,6 @@ final class FallDetectionCenter: ObservableObject {
         accountGeneration += 1
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
-            feed.reset()
         }
         cacheOwner.owner = userId
         if userId == nil || previous != nil { stopObserving() }
@@ -273,7 +273,7 @@ extension FallDetectionCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = FallDetectionCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         service: FallDetectionService.shared,
         source: HealthKitFallSource(),
         viewerId: { AuthManager.shared.currentUser?.id },

@@ -70,6 +70,23 @@ const view = (
   );
 
 describe('ProfileTalkieRowView', () => {
+  test('le bloc n’a ni fond ni enveloppe : au repos, aucun spectre (#24075)', () => {
+    const html = view();
+    const row = /<div data-talkie-row=""[^>]*>/.exec(html)?.[0] ?? '';
+    expect(row).not.toContain('background');
+    expect(row).not.toContain('px-3.5');
+    expect(html).not.toContain('data-talkie-field');
+  });
+
+  test('tant que je parle, le spectre de ma voix occupe tout le bloc, né du bouton, muet au lecteur d’écran', () => {
+    (['starting', 'talking', 'recording-copy'] as const).forEach((phase) => {
+      const html = view({ phase });
+      expect(html).toContain('data-talkie-field=""');
+      expect(html).toMatch(/<span aria-hidden="true" data-talkie-field="" class="talkie-field"[^>]*--talkie-field-origin:50% 100%/);
+      expect(html).toContain('<canvas class="talkie-field__canvas"');
+    });
+  });
+
   test('au repos : « Maintenir pour parler », nommé pour le lecteur d’écran avec le geste clavier', () => {
     const html = view();
     expect(html).toContain('Maintenir pour parler');

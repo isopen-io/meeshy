@@ -36,7 +36,8 @@ extension MeeshyComposerHost {
         switch portail {
         case .location:     documentLocationPickerSheet
         case .emoji:        emojiPickerSheet
-        case .sticker:      stickerPickerSheet
+        case .sticker:      addPanelSheet(for: portail)
+        case .addPanel:     addPanelSheet(for: portail)
         case .sound:        composerSoundSheet
         case .soundLibrary: soundLibrarySheet
         case .reference:    referencePickerSheet

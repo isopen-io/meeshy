@@ -1,6 +1,7 @@
 package me.meeshy.app.navigation
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.app.navigation.graph.StoryRoutes
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.PostType
@@ -33,8 +34,8 @@ class ContentLinkRouteTest {
     }
 
     @Test
-    fun `a story whose author is not served is placed in the feed, never nowhere`() {
-        assertThat(routeOf("STORY", author = null)).isEqualTo(ContentLinkRoute.Opening(Routes.FEED, feedFocusPostId = id))
+    fun `a story whose author is not served still opens the stories reader on itself, never the feed`() {
+        assertThat(routeOf("STORY", author = null)).isEqualTo(ContentLinkRoute.Opening(StoryRoutes.storyPost(id)))
     }
 
     @Test

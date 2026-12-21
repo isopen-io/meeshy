@@ -14,15 +14,28 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
  * iOS tient exactement cette distinction — la tuile emoji insère dans le
  * champ, la tuile sticker compose un message (le doc-comment de
  * `carouselTiles` la formule mot pour mot).
+ *
+ * L'EMOJI S'ÉCRIT D'UN CLIC ET LA FEUILLE RESTE OUVERTE (#23058) : on en écrit
+ * plusieurs d'affilée, comme dans la grille en ligne d'iOS, puis on referme ;
+ * le focus revient alors au champ ([restoreFocusTo]).
  */
 export function ComposerEmojiSheet({
   onPick,
   onClose,
   title,
+  restoreFocusTo,
 }: {
   readonly onPick: (emoji: string) => void;
   readonly onClose: () => void;
   readonly title?: string;
+  readonly restoreFocusTo?: HTMLElement | null;
 }) {
-  return <EmojiPickerSheet title={title ?? translate(currentInterfaceLanguage(), 'composer.emoji.title')} onPick={onPick} onClose={onClose} />;
+  return (
+    <EmojiPickerSheet
+      title={title ?? translate(currentInterfaceLanguage(), 'composer.emoji.title')}
+      onPick={onPick}
+      onClose={onClose}
+      {...(restoreFocusTo === undefined ? {} : { restoreFocusTo })}
+    />
+  );
 }

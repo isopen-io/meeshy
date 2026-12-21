@@ -42,6 +42,13 @@ final class ReelFeedAutoplayCoordinator: ObservableObject {
     /// pour coalescer le churn de frames au scroll (I2).
     private var debounceTask: Task<Void, Never>?
     private var callStateCancellable: AnyCancellable?
+    private var readerCancellable: AnyCancellable?
+    /// La dernière géométrie du fil reçue par `update()` : ce que la carte
+    /// reprend quand le lecteur immersif se referme sans qu'aucun défilement
+    /// n'ait relancé l'élection (#25190).
+    private var geometry: ReelFeedGeometry?
+    /// Vrai tant que le lecteur immersif tient le moteur partagé.
+    private var yieldsToReader = false
 
     /// `callStatePublisher` injecte le flux d'état d'appel (true = appel actif).
     /// Défaut : `CallManagerHost.shared.callStatePublisher` mappé sur `isActive`, qui émet
@@ -50,6 +57,7 @@ final class ReelFeedAutoplayCoordinator: ObservableObject {
     init(
         isCallActive: @escaping () -> Bool = { MediaSessionCoordinator.shared.isCallActive },
         callStatePublisher: AnyPublisher<Bool, Never>? = ReelFeedAutoplayCoordinator.defaultCallStatePublisher,
+        readerOpenPublisher: AnyPublisher<Bool, Never>? = ReelFeedAutoplayCoordinator.defaultReaderOpenPublisher,
         prewarmsNeighbours: @escaping () -> Bool = { MediaPolicyMonitor.shared.policy.autoplaysNeighbors }
     ) {
         self.isCallActive = isCallActive
@@ -63,6 +71,19 @@ final class ReelFeedAutoplayCoordinator: ObservableObject {
                     self?.suspendForCall()
                 }
         }
+        readerCancellable = readerOpenPublisher?
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] open in
+                if open { self?.yieldToReader() } else { self?.readerDidClose() }
+            }
+    }
+
+    /// Le lecteur immersif s'ouvre ou se ferme : `ReelsPresenter.launch`.
+    static var defaultReaderOpenPublisher: AnyPublisher<Bool, Never> {
+        ReelsPresenter.shared.$launch
+            .map { $0 != nil }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 
     /// Source par défaut de l'état d'appel : transition de `CallManager.callState`
@@ -82,6 +103,28 @@ final class ReelFeedAutoplayCoordinator: ObservableObject {
             clear()
             return
         }
+        geometry = ReelFeedGeometry(frames: frames, viewportMinY: viewportMinY, viewportMaxY: viewportMaxY)
+        guard !yieldsToReader else { return }
+        elect(frames: frames, viewportMinY: viewportMinY, viewportMaxY: viewportMaxY)
+    }
+
+    /// Toucher une carte ouvre le lecteur immersif : l'élection se vide, la
+    /// géométrie est gardée pour la reprise.
+    func yieldToReader() {
+        yieldsToReader = true
+        clearElection()
+    }
+
+    /// Le lecteur s'est refermé : la carte centrée reprend sa lecture muette
+    /// et son bouton son, sans attendre un défilement (#25190).
+    func readerDidClose() {
+        guard yieldsToReader else { return }
+        yieldsToReader = false
+        guard let geometry else { return }
+        elect(frames: geometry.frames, viewportMinY: geometry.viewportMinY, viewportMaxY: geometry.viewportMaxY)
+    }
+
+    private func elect(frames: [ReelFrame], viewportMinY: CGFloat, viewportMaxY: CGFloat) {
         debounceTask?.cancel()
         debounceTask = Task { [weak self] in
             _ = await cancellableSleep(for: .milliseconds(100)) // 100 ms
@@ -98,7 +141,14 @@ final class ReelFeedAutoplayCoordinator: ObservableObject {
         }
     }
 
+    /// Le fil quitte l'écran (caché, appel) : rien ne rejouera à la fermeture
+    /// d'un lecteur ouvert entre-temps.
     func clear() {
+        geometry = nil
+        clearElection()
+    }
+
+    private func clearElection() {
         debounceTask?.cancel()
         debounceTask = nil
         if activeReelId != nil { activeReelId = nil }
@@ -112,4 +162,12 @@ final class ReelFeedAutoplayCoordinator: ObservableObject {
         clear()
         SharedAVPlayerManager.shared.pause()
     }
+}
+
+/// La géométrie du fil au dernier `update()` : ce que l'élection relit quand
+/// le lecteur immersif rend la main.
+struct ReelFeedGeometry {
+    let frames: [ReelFrame]
+    let viewportMinY: CGFloat
+    let viewportMaxY: CGFloat
 }

@@ -121,8 +121,8 @@ function shareLinkTable(initial: ShareLinkRow[]) {
 }
 
 function packTables(db: ReturnType<typeof fakePackDb>) {
-  const { userStickerPack, userSticker, stickerPack, stickerPackItem, userPackOwnership, communityAppearancePack, lensPack, lensPackAsset, partnerProfile, lensUsageDaily } = db;
-  return { userStickerPack, userSticker, stickerPack, stickerPackItem, userPackOwnership, communityAppearancePack, lensPack, lensPackAsset, partnerProfile, lensUsageDaily };
+  const { userStickerPack, userSticker, stickerPack, stickerPackItem, userPackOwnership, communityAppearancePack, lensPack, lensPackAsset, partnerProfile, lensUsageDaily, userStickerCitation } = db;
+  return { userStickerPack, userSticker, stickerPack, stickerPackItem, userPackOwnership, communityAppearancePack, lensPack, lensPackAsset, partnerProfile, lensUsageDaily, userStickerCitation };
 }
 
 const NO_FILES = { packFiles: fakeFileStore([]).store };
@@ -665,6 +665,14 @@ describe('anonymizeUserIdentity', () => {
 
     const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
     expect(data).toMatchObject({ city: null, cityCircle: null });
+  });
+
+  it('efface la langue de la bio et ses traductions (#19395) : une traduction de la bio EST la bio', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ bio: '', bioLanguage: null, bioTranslations: null });
   });
 
   it('efface le fuseau de l’appareil et sa coupure (#18739) : ils disent où vit la personne', async () => {

@@ -48,7 +48,6 @@ struct NotificationQuickActionPerformer: NotificationQuickActionPerforming {
             HapticFeedback.success()
             return true
         } catch {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "notifications.quick.connect.failed", defaultValue: "La demande n'a pas pu partir. Réessaie dans un instant.", bundle: .main)
             )

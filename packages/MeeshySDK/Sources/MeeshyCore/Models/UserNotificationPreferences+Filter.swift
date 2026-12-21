@@ -141,7 +141,7 @@ public extension UserNotificationPreferences {
             return contactRequestEnabled
         case .contactRecentlyActive:
             return contactActivityEnabled
-        case .deviceBattery:
+        case .deviceBattery, .deviceBatteryAsk:
             return receivesDeviceBattery
         case .deviceUnreachable:
             return receivesDeviceUnreachable

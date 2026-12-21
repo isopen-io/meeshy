@@ -161,6 +161,36 @@ final class CommunityServiceTests: XCTestCase {
         XCTAssertEqual(result.data.count, 1)
     }
 
+    // MARK: - getConversations (paginée, #23601)
+
+    func test_getConversationsPage_sendsOffsetAndLimit_andReadsHasMore() async throws {
+        let response = OffsetPaginatedAPIResponse<[APIConversation]>(
+            success: true, data: [],
+            pagination: OffsetPagination(total: 45, hasMore: true, limit: 20, offset: 20),
+            error: nil
+        )
+        mock.stub("/communities/comm1/conversations", result: response)
+
+        let page = try await service.getConversations(communityId: "comm1", offset: 20, limit: 20)
+
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/communities/comm1/conversations")
+        XCTAssertEqual(mock.lastRequest?.method, "GET")
+        let query = Dictionary(uniqueKeysWithValues: (mock.lastRequest?.queryItems ?? []).map { ($0.name, $0.value) })
+        XCTAssertEqual(query["offset"], "20")
+        XCTAssertEqual(query["limit"], "20")
+        XCTAssertEqual(page.pagination?.hasMore, true)
+    }
+
+    func test_getConversations_withoutPagination_staysForOlderCallers() async throws {
+        let response = APIResponse<[APIConversation]>(success: true, data: [], error: nil)
+        mock.stub("/communities/comm1/conversations", result: response)
+
+        let conversations = try await service.getConversations(communityId: "comm1")
+
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/communities/comm1/conversations")
+        XCTAssertTrue(conversations.isEmpty)
+    }
+
     // MARK: - addMember
 
     func test_addMember_callsCorrectEndpoint() async throws {

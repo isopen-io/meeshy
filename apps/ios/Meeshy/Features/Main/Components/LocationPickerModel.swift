@@ -47,6 +47,9 @@ nonisolated final class LocationPickerModel: NSObject, ObservableObject, CLLocat
     var selectedCoarseNames: PlaceCoarseNames = .empty { willSet { objectWillChange.send() } }
     var isGeocoding = false { willSet { objectWillChange.send() } }
     var searchResults: [MKMapItem] = [] { willSet { objectWillChange.send() } }
+    /// Les lieux proches listés SOUS la carte en ligne : une liste à part, qu'une
+    /// recherche ne remplace pas et qu'un résultat choisi ne vide pas.
+    var nearbyPlaces: [MKMapItem] = [] { willSet { objectWillChange.send() } }
     var userLocation: CLLocationCoordinate2D? {
         willSet {
             objectWillChange.send()
@@ -233,10 +236,25 @@ nonisolated final class LocationPickerModel: NSObject, ObservableObject, CLLocat
         }
     }
 
+    /// Où vont les lieux proches : la liste de la recherche (« Autour de moi »
+    /// de la feuille) ou celle, à part, sous la carte en ligne.
+    enum NearbyList { case search, nearby }
+
     /// **Autour de moi** : les lieux nommés dans un rayon d'un kilomètre, les
     /// plus proches d'abord, rendus dans la même liste que la recherche.
-    func searchNearby() {
-        guard let centre = userLocation else {
+    /// `around` : le relevé que `userLocationUpdates` vient de remettre — il part
+    /// AVANT que `userLocation` ne soit écrit (`willSet`).
+    func searchNearby(around fix: CLLocationCoordinate2D? = nil) {
+        fetchNearby(around: fix, into: .search)
+    }
+
+    /// Les lieux proches de la page EN LIGNE, dans leur propre liste.
+    func listNearby(around fix: CLLocationCoordinate2D? = nil) {
+        fetchNearby(around: fix, into: .nearby)
+    }
+
+    private func fetchNearby(around fix: CLLocationCoordinate2D?, into list: NearbyList) {
+        guard let centre = fix ?? userLocation else {
             requestPermission()
             return
         }
@@ -244,13 +262,20 @@ nonisolated final class LocationPickerModel: NSObject, ObservableObject, CLLocat
         let origine = CLLocation(latitude: centre.latitude, longitude: centre.longitude)
         MKLocalSearch(request: requête).start { [weak self] response, _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                let proches = (response?.mapItems ?? []).sorted {
-                    $0.placemark.location?.distance(from: origine) ?? .infinity
-                        < $1.placemark.location?.distance(from: origine) ?? .infinity
-                }
-                self.searchResults = Array(proches.prefix(LocationSearchPlan.maxResults))
+                self?.receive(response?.mapItems ?? [], from: origine, into: list)
             }
+        }
+    }
+
+    /// Range les lieux reçus, les plus proches d'abord, dans la liste demandée.
+    func receive(_ items: [MKMapItem], from origine: CLLocation, into list: NearbyList) {
+        let proches = Array(items.sorted {
+            $0.placemark.location?.distance(from: origine) ?? .infinity
+                < $1.placemark.location?.distance(from: origine) ?? .infinity
+        }.prefix(LocationSearchPlan.maxResults))
+        switch list {
+        case .search: searchResults = proches
+        case .nearby: nearbyPlaces = proches
         }
     }
 

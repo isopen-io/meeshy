@@ -41,10 +41,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 scrollContent
             }
         }
-        .alert(String(localized: "community.create.error.title", defaultValue: "Erreur", bundle: .module), isPresented: $viewModel.showError) {
+        .alert(Text(viewModel.errorMessage ?? String(localized: "community.create.error.default", defaultValue: "Une erreur est survenue", bundle: .module)), isPresented: $viewModel.showError) {
             Button(String(localized: "common.ok", defaultValue: "OK", bundle: .module)) {}
-        } message: {
-            Text(viewModel.errorMessage ?? String(localized: "community.create.error.default", defaultValue: "Une erreur est survenue", bundle: .module))
         }
     }
 
@@ -58,8 +56,11 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 size: .s36,
                 tone: .theme
             ) {
-                onDismiss?()
-                dismiss()
+                if let onDismiss {
+                    onDismiss()
+                } else {
+                    dismiss()
+                }
             }
 
             Spacer()
@@ -70,7 +71,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
             Spacer()
 
-            Color.clear.frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
+            Color.clear.frame(width: CGFloat(MeeshyGlassButtonSize.s36.diameter), height: CGFloat(MeeshyGlassButtonSize.s36.diameter))
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)
@@ -308,8 +309,10 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                             .foregroundStyle(theme.textMuted)
                     }
                     .accessibilityLabel(String(localized: "common.clear_input", bundle: .module))
+                    .meeshyTransition(.opacity)
                 }
             }
+            .meeshyMotion(.morph, value: viewModel.memberSearch.isEmpty)
             .padding(MeeshySpacing.md)
             .background(theme.backgroundSecondary.opacity(0.5))
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
@@ -334,6 +337,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     Spacer()
                 }
                 .padding(.vertical, MeeshySpacing.sm)
+                .meeshyTransition(.opacity)
             } else if !viewModel.searchResults.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(viewModel.searchResults, id: \.id) { user in
@@ -341,8 +345,11 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+                .meeshyTransition(.opacity)
             }
         }
+        .meeshyMotion(.morph, value: viewModel.isSearchingMembers)
+        .meeshyMotion(.morph, value: viewModel.searchResults.count)
     }
 
     private func selectedMemberBadge(_ user: UserSearchResult) -> some View {

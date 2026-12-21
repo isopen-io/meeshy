@@ -20,6 +20,120 @@ nonisolated struct ToggleLikePostBody: Encodable {
     }
 }
 
+// MARK: - toggleLikeComment wire body
+
+/// Corps de `POST|DELETE /posts/:postId/comments/:commentId/like` : `{ emoji }`,
+/// la forme que `LikeSchema` / `UnlikeSchema` lisent côté gateway et que le
+/// chemin direct émet déjà (`PostService.likeComment` / `.unlikeComment`,
+/// #24722).
+///
+/// **Il n'a pas de variante sans emoji, et c'est la différence avec
+/// `ToggleLikePostBody`** (#24817). Là-bas, un like SIMPLE n'a pas d'emoji et
+/// garde son corps vide ; ici, toute réaction en a un — le repli d'une ligne
+/// gravée avant le champ est ÉCRIT (`ToggleLikeCommentPayload.servedEmoji`),
+/// jamais laissé au défaut de la passerelle, qui pose un cœur à la place d'un
+/// 🤣 et retire au retrait la réaction la plus RÉCENTE.
+nonisolated struct ToggleLikeCommentBody: Encodable {
+    let emoji: String
+
+    /// SEUL site qui traduit un `ToggleLikeCommentPayload` persisté en octets
+    /// HTTP. Toujours un corps : il n'y a pas de réaction sans emoji.
+    static func encoded(for payload: ToggleLikeCommentPayload) throws -> Data {
+        try JSONEncoder().encode(ToggleLikeCommentBody(emoji: payload.servedEmoji))
+    }
+}
+
+/// **Ce qu'une réaction de commentaire rejouée DEMANDE au serveur** — adresse,
+/// verbe, corps et en-têtes, dérivés de la seule ligne d'outbox (#24817).
+///
+/// Extrait de `OutboxDispatcher` parce que l'unité de ce type était À SON
+/// PLAFOND de cohésion (1 500 lignes, déclaration + extensions) : le budget
+/// veut qu'on extraie AVANT d'ajouter, et ceci est la chose cohésive à
+/// extraire — la traduction d'une intention persistée en requête HTTP, à côté
+/// du corps qu'elle porte. Le dispatcher ne garde que l'envoi et son journal.
+///
+/// `nil` quand la ligne ne nomme aucun `postId` : elle ne désigne alors aucune
+/// route, et son rejeu n'a rien à poser.
+nonisolated struct ToggleLikeCommentRequest {
+    let endpoint: PostsEndpoint
+    let method: String
+    let body: Data
+    let headers: [String: String]
+
+    init?(record: OutboxRecord, payload: ToggleLikeCommentPayload) throws {
+        let anchor = record.conversationId
+        guard let postId = payload.resolvedPostId(
+            anchor: anchor == OfflineQueue.globalConversationSentinel ? nil : anchor
+        ) else { return nil }
+        self.endpoint = PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: payload.commentId)
+        self.method = payload.liked ? "POST" : "DELETE"
+        self.body = try ToggleLikeCommentBody.encoded(for: payload)
+        self.headers = ["X-Client-Mutation-Id": payload.clientMutationId]
+    }
+}
+
+// MARK: - deleteComment wire body
+
+/// Corps de `DELETE /posts/:postId/comments/:commentId` quand la ligne porte un
+/// retrait par la MODÉRATION : `{ reason }` (#24930).
+///
+/// **Il a une variante SANS corps, et c'est la différence qui compte.** La
+/// passerelle lit deux gestes sur cette seule route : l'AUTEUR qui retire son
+/// propre commentaire (DELETE sans corps, à l'octet près celui d'avant ce lot
+/// — `deleteRemovingContent`, #11151) et un TIERS admis à modérer, qui DOIT
+/// joindre son motif. Sans lui, `decideContentRemoval` rend
+/// `400 MODERATION_REASON_REQUIRED` : un refus TERMINAL, donc une ligne qui
+/// s'épuise, un commentaire retiré sous les yeux du modérateur et jamais
+/// retiré en base, ni dans l'audit (`recordContentRemoval`), ni chez l'auteur
+/// (`notifyContentRemoved`).
+///
+/// La FORME du corps n'est pas redéclarée ici : c'est `ContentRemovalBody`
+/// (SDK), celle que le chemin direct émet déjà. Une jumelle du contrat d'un
+/// retrait de modération ne se verrait diverger depuis aucun des deux sites.
+nonisolated enum DeleteCommentBody {
+
+    /// SEUL site qui traduit un `DeleteCommentPayload` persisté en octets
+    /// HTTP. `nil` sans motif : le retrait d'un auteur ne change pas de forme
+    /// sur le fil.
+    static func encoded(for payload: DeleteCommentPayload) throws -> Data? {
+        try payload.reason.map { try JSONEncoder().encode(ContentRemovalBody(reason: $0)) }
+    }
+}
+
+/// **Ce qu'une suppression de commentaire rejouée DEMANDE au serveur** —
+/// adresse, verbe, corps et en-têtes, dérivés de la seule ligne d'outbox
+/// (#24930).
+///
+/// Extrait de `OutboxDispatcher` pour la raison exacte qui a fait extraire
+/// `ToggleLikeCommentRequest` : l'unité de ce type est À SON PLAFOND de
+/// cohésion (1 500 lignes, déclaration + extensions), et le budget veut qu'on
+/// extraie AVANT d'ajouter. Le dispatcher ne garde que l'envoi et son journal.
+///
+/// `DeleteCommentPayload` ne porte que le `commentId` ; la route est
+/// `/posts/:postId/comments/:commentId`, et le `postId` est gravé dans
+/// `OutboxRecord.conversationId` à l'enfilage plutôt que réintroduit dans le
+/// payload, qui sert de clé de déduplication à la passerelle (`MutationLog`).
+/// `nil` quand la ligne ne le nomme pas : elle ne désigne alors aucune route.
+nonisolated struct DeleteCommentRequest {
+    let endpoint: PostsEndpoint
+    let method: String
+    /// `nil` pour le retrait d'un AUTEUR — la requête part sans corps, à
+    /// l'octet près celle d'avant #24930. Non-`nil` pour un retrait de
+    /// MODÉRATION, que la passerelle refuse en
+    /// `400 MODERATION_REASON_REQUIRED` sans son motif.
+    let body: Data?
+    let headers: [String: String]
+
+    init?(record: OutboxRecord, payload: DeleteCommentPayload) throws {
+        let anchor = record.conversationId
+        guard anchor != OfflineQueue.globalConversationSentinel else { return nil }
+        self.endpoint = PostsEndpoint.byPostIdCommentsByCommentId(postId: anchor, commentId: payload.commentId)
+        self.method = "DELETE"
+        self.body = try DeleteCommentBody.encoded(for: payload)
+        self.headers = ["X-Client-Mutation-Id": payload.clientMutationId]
+    }
+}
+
 // MARK: - createComment wire body
 
 /// Corps de `POST /posts/:postId/comments` — la forme que `CreateCommentSchema`
@@ -56,10 +170,13 @@ nonisolated struct CreateCommentBody: Encodable {
     /// porte aucun : la clé ne part pas, comme avant le champ.
     var attachmentIds: [String]? = nil
     var mobileTranscription: MobileTranscriptionPayload? = nil
+    /// Le sticker du commentaire (#23513) — sa référence seule, ou son
+    /// descripteur hérité à côté de son image (`attachmentIds`).
+    var sticker: MessageSticker? = nil
 
     enum CodingKeys: String, CodingKey {
         case content, parentId, location, effectFlags, originalLanguage, quotedPostMedia
-        case attachmentIds, mobileTranscription
+        case attachmentIds, mobileTranscription, sticker
     }
 
     func encode(to encoder: Encoder) throws {
@@ -77,6 +194,7 @@ nonisolated struct CreateCommentBody: Encodable {
         )
         try container.encodeIfPresent(attachmentIds, forKey: .attachmentIds)
         try container.encodeIfPresent(mobileTranscription, forKey: .mobileTranscription)
+        try container.encodeIfPresent(sticker, forKey: .sticker)
     }
 
     /// SEUL site qui traduit un `CreateCommentPayload` persisté en octets HTTP.
@@ -89,7 +207,8 @@ nonisolated struct CreateCommentBody: Encodable {
             originalLanguage: payload.originalLanguage,
             quotedPostMediaId: payload.quotedPostMediaId,
             attachmentIds: attachmentIds.isEmpty ? nil : attachmentIds,
-            mobileTranscription: attachmentIds.isEmpty ? nil : payload.mobileTranscription
+            mobileTranscription: attachmentIds.isEmpty ? nil : payload.mobileTranscription,
+            sticker: payload.sticker
         ))
     }
 }
@@ -101,6 +220,82 @@ nonisolated struct CreateCommentBody: Encodable {
 /// gateway: `{ avatar: string }`).
 nonisolated struct UpdateProfileAvatarBody: Encodable {
     let avatar: String
+}
+
+/// **Ce qu'une édition de profil rejouée DEMANDE au serveur** — jusqu'à DEUX
+/// requêtes, parce que l'avatar ne passe pas par la même route (#24933).
+///
+/// Extrait de `OutboxDispatcher` pour la raison exacte qui a fait extraire
+/// `DeleteCommentRequest` (#24930) : l'unité de ce type est à son plafond de
+/// cohésion (1 500 lignes, déclaration + extensions), et le budget veut qu'on
+/// extraie AVANT d'ajouter. Le dispatcher ne garde que l'envoi et son journal.
+///
+/// ## Les deux décisions qui vivent ici
+///
+/// 1. **Le corps du profil part en OCTETS**, tels que l'enfileur les a écrits.
+///    `UpdateProfilePayload` déclarait `displayName` et `bio` : recomposer
+///    perdait les dix autres champs d'un `UpdateProfileRequest`, et en aurait
+///    perdu un de plus à chaque champ ajouté.
+/// 2. **Une clé que le schéma strict refuse est arrêtée ICI.**
+///    `updateUserProfileSchema` (`packages/shared/utils/validation.ts`) est
+///    `.strict()` et ne déclare ni `avatar` ni `avatarUrl` : une telle clé
+///    rejette la requête ENTIÈRE en 400 et emporte les champs légitimes du même
+///    corps. Le refus est levé avant l'envoi plutôt que subi cinq fois — un 400
+///    est terminal pour `OutboxFlusher`, mais l'aller-retour, lui, ne sert à
+///    rien. L'avatar a sa route (`PATCH /users/me/avatar`, `updateAvatarSchema`),
+///    comme le chemin en ligne (`UserService.updateAvatar`).
+///
+/// **Le refus est ATOMIQUE, et c'est un choix — ne pas le « corriger » en succès
+/// partiel.** Il part de l'`init`, donc AVANT qu'aucune des deux requêtes ne soit
+/// envoyée : une charge fautive ne produit aucun effet, et sa ligne est
+/// dead-lettrée en disant « Profil non mis à jour » à la pastille. L'autre forme
+/// — sauter la seule étape des champs et laisser partir l'avatar — appliquerait
+/// une moitié du geste, retirerait la ligne, et **n'avertirait personne que les
+/// champs sont perdus**. C'est exactement le défaut que #24930 a nommé : un geste
+/// qui réussit à l'écran et échoue en base est pire qu'un geste qui échoue
+/// visiblement.
+nonisolated struct UpdateProfileRequests {
+
+    struct Step {
+        let endpoint: UsersEndpoint
+        let method: String
+        /// `nil` n'arrive pas pour ce genre — les deux étapes portent un corps —
+        /// mais la forme suit celle qu'`APIClient` attend.
+        let body: Data?
+        let headers: [String: String]
+    }
+
+    /// Dans l'ORDRE d'envoi : l'avatar d'abord, les champs ensuite. Vide quand
+    /// la ligne ne porte rien à écrire — le dispatcher n'envoie alors rien.
+    let steps: [Step]
+
+    init(record: OutboxRecord, payload: UpdateProfilePayload) throws {
+        let headers = ["X-Client-Mutation-Id": payload.clientMutationId]
+        var steps: [Step] = []
+
+        if let avatarUrl = payload.avatarUrl {
+            steps.append(
+                Step(
+                    endpoint: .meAvatar,
+                    method: "PATCH",
+                    body: try JSONEncoder().encode(UpdateProfileAvatarBody(avatar: avatarUrl)),
+                    headers: headers
+                )
+            )
+        }
+
+        if let fields = payload.fields, ProfileFieldsBody.carriesAnEdit(fields) {
+            guard !ProfileFieldsBody.carriesAKeyTheSchemaRefuses(fields) else {
+                throw MeeshyError.server(
+                    statusCode: 400,
+                    message: "Profile body carries a key updateUserProfileSchema refuses for \(record.id)"
+                )
+            }
+            steps.append(Step(endpoint: .me, method: "PATCH", body: fields, headers: headers))
+        }
+
+        self.steps = steps
+    }
 }
 
 /// Corps de `POST /conversations/:id/mark-read` — les messages RÉELLEMENT
@@ -146,25 +341,6 @@ nonisolated struct MarkAsReadBody: Encodable {
         let allowed = Set(reported)
         let scoped = table.filter { allowed.contains($0.key) }
         return scoped.isEmpty ? nil : scoped
-    }
-}
-
-/// Wire body for `PATCH /users/me`. Deliberately has NO `avatar` property —
-/// the gateway's `updateUserProfileSchema` (packages/shared/utils/validation.ts)
-/// is `.strict()` and rejects any key it doesn't declare with a 400 that takes
-/// down the WHOLE request, so an `avatar` key here previously blocked
-/// displayName/bio from ever saving. `internal` (not `private`) so its
-/// encoding contract is directly testable from `MeeshyTests`.
-nonisolated struct UpdateProfileFieldsBody: Encodable {
-    let displayName: String?
-    let bio: String?
-
-    enum CodingKeys: String, CodingKey { case displayName, bio }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        if let displayName { try container.encode(displayName, forKey: .displayName) }
-        if let bio { try container.encode(bio, forKey: .bio) }
     }
 }
 
@@ -254,6 +430,12 @@ nonisolated struct CreatePostBody: Encodable {
     /// Relue sur la ligne (`CreatePostPayload`) ; `nil` omet la clé.
     let communityId: String?
 
+    /// **La VILLE d'origine** (spec « ville des publications » § 1) — même clé top-level que le chemin direct
+    /// (`CreatePostRequest.originPosition`), déjà ramenée à la grille CITY. Seul champ À DÉFAUT de ce corps : il
+    /// vient en dernier, et un site qui ne la connaît pas (rejeu d'une ligne d'avant) publie sans ville, le sens
+    /// protecteur. `OutboxDispatcher.dispatchCreatePost` le pose toujours explicitement.
+    var originPosition: PostOriginPosition? = nil
+
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         if let content, !content.isEmpty { try container.encode(content, forKey: .content) }
@@ -307,6 +489,9 @@ nonisolated struct CreatePostBody: Encodable {
         if let communityId, !communityId.isEmpty {
             try container.encode(communityId, forKey: .communityId)
         }
+        if let originPosition {
+            try container.encode(originPosition, forKey: .originPosition)
+        }
     }
 
     enum CodingKeys: String, CodingKey {
@@ -318,5 +503,6 @@ nonisolated struct CreatePostBody: Encodable {
         case allowSoundExtraction
         case commentsDisabled
         case communityId
+        case originPosition
     }
 }

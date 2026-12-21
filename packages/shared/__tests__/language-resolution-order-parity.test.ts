@@ -14,7 +14,7 @@
  * (`resolveUserLanguage` / `resolveUserLanguagesOrdered`,
  * `utils/conversation-helpers.ts`), son miroir Swift
  * (`MeeshyUser.preferredContentLanguages`,
- * `packages/MeeshySDK/.../Auth/AuthModels.swift`) et son miroir Kotlin
+ * `packages/MeeshySDK/.../Auth/MeeshyUser.swift`) et son miroir Kotlin
  * (`LanguageResolver.preferredContentLanguages` / `.resolveUserLanguage`,
  * `apps/android/core/model/.../lang/LanguageResolver.kt`). Les trois construisent
  * la MÊME liste ordonnée depuis les MÊMES préférences : une divergence d'ordre
@@ -52,7 +52,7 @@ import {
 
 const SWIFT_SOURCE = join(
   __dirname,
-  '../../MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift'
+  '../../MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift'
 );
 
 const KOTLIN_SOURCE = join(

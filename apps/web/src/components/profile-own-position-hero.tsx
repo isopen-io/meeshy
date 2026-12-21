@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { useStore } from 'zustand/react';
 
+import { Glyph } from '@/components/glyph';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { navigate } from '@/lib/router';
@@ -9,7 +10,7 @@ import { mapSharingHref } from '@/lib/shared-locations/map-person';
 import { browserOwnLastPosition, type OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { EMPTY_ROSTER, rosterOps } from '@/lib/shared-locations/shared-location-roster';
 import type { SharedLocationSharingState } from '@/lib/shared-locations/shared-location-sharing';
-import { whereCaption, whereStampOf } from '@/lib/shared-locations/where-stamp';
+import { whereCaption, whereSpoken, whereStampOf } from '@/lib/shared-locations/where-stamp';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { useMinute } from '@/lib/view/use-minute';
 
@@ -69,7 +70,8 @@ export function ProfileOwnPositionHero({
   const entry = <OwnPositionEntry language={language} recipients={recipients} onOpen={openMap} />;
   if (!sends || known === null) return entry;
   const now = Date.now();
-  const caption = whereCaption(language, whereStampOf(new Date(known.at).toISOString(), now), now);
+  const stamp = whereStampOf(new Date(known.at).toISOString(), now);
+  const caption = whereCaption(language, stamp, now);
   return (
     <div data-own-position-hero="" className="grid gap-2">
       <ProfileWhereHero
@@ -78,7 +80,7 @@ export function ProfileOwnPositionHero({
         radiusMeters={known.fix.accuracy ?? 0}
         title={name}
         caption={caption}
-        label={`${translateCircles(language, 'positions.seeOnMap')}, ${caption}`}
+        label={`${translateCircles(language, 'positions.seeOnMap')}, ${whereSpoken(language, stamp, now)}`}
         attribution={translateCircles(language, 'positions.attribution')}
         pin={
           <span
@@ -106,11 +108,11 @@ export function ownPositionSubtitle(language: InterfaceLanguage, recipients: num
 
 function OwnPositionEntry({ language, recipients, onOpen }: { readonly language: InterfaceLanguage; readonly recipients: number; readonly onOpen: () => void }) {
   const title = translateCircles(language, 'map.profile.position');
-  const subtitle = ownPositionSubtitle(language, recipients);
   return (
     <button
       type="button"
       data-own-position-entry=""
+      aria-label={`${title}, ${ownPositionSubtitle(language, recipients)}`}
       onClick={onOpen}
       className="btn-press flex min-h-14 w-full items-center gap-3 rounded-card px-4 py-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ backgroundColor: 'var(--color-panel)', border: '1px solid var(--color-border)', outlineColor: 'var(--color-brand)' }}
@@ -118,22 +120,23 @@ function OwnPositionEntry({ language, recipients, onOpen }: { readonly language:
       <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-brand-softer)', color: 'var(--color-brand)' }}>
         📍
       </span>
-      <span className="grid min-w-0 flex-1">
-        <span className="truncate text-body font-semibold" style={{ color: 'var(--color-ink)' }}>
-          {title}
-        </span>
-        <span className="truncate text-caption" style={{ color: 'var(--color-ink-muted)' }}>
-          {subtitle}
-        </span>
+      <span aria-hidden="true" className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: 'var(--color-ink)' }}>
+        {title}
       </span>
       {recipients === 0 ? (
-        <span className="shrink-0 text-body font-semibold" style={{ color: 'var(--color-brand)' }}>
+        <span aria-hidden="true" className="shrink-0 text-body font-semibold" style={{ color: 'var(--color-brand)' }}>
           {translateCircles(language, 'map.profile.share')}
         </span>
       ) : (
-        <span aria-hidden="true" className="shrink-0 rtl:-scale-x-100" style={{ color: 'var(--color-ink-muted)' }}>
-          ›
-        </span>
+        <>
+          <span aria-hidden="true" data-own-position-viewers="" className="flex shrink-0 items-center gap-1 text-body font-semibold tabular-nums" style={{ color: 'var(--color-ink-muted)' }}>
+            <Glyph name="eye" size={16} />
+            {new Intl.NumberFormat(language).format(recipients)}
+          </span>
+          <span aria-hidden="true" className="shrink-0 rtl:-scale-x-100" style={{ color: 'var(--color-ink-muted)' }}>
+            ›
+          </span>
+        </>
       )}
     </button>
   );

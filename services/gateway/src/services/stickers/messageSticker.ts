@@ -20,6 +20,14 @@ import {
   type MessageSticker,
   type MessageStickerAnimation,
 } from '@meeshy/shared/types/message-sticker';
+import {
+  emojiGlyphFromStickerKey,
+  emojiStickerKey,
+  readStickerRef,
+  stickerRefIdentity,
+  type EmojiStickerRef,
+  type StickerRef,
+} from '@meeshy/shared/types/sticker-ref';
 
 const TEMPLATE_ID_MAX_LENGTH = 64;
 const TEMPLATE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
@@ -111,12 +119,90 @@ function parseStickerId(value: unknown): { ok: true; value?: string } | { ok: fa
 }
 
 /**
+ * Les genres de référence qu'une ENTRÉE client fait passer sans autre preuve (#23142) : l'emoji, que sa
+ * clé prouve. Une référence de pack, de bibliothèque ou de fournisseur n'entre que par
+ * `stickerRefAdmission.ts`, qui la prouve et marque le descripteur admis (`markAdmittedSticker`) ; sans
+ * cette marque elle n'est pas retenue, et le descripteur hérité qui la porte reste.
+ */
+const CLIENT_REF_KINDS: ReadonlySet<StickerRef['kind']> = new Set(['emoji']);
+
+/**
+ * Ce que la BASE garde : une référence de pack, de bibliothèque ou de fournisseur n'y entre que par
+ * `stickerRefAdmission.ts` (#23142), qui l'a prouvée et réécrite. Sa relecture la rejoue sur la forme.
+ */
+const STORED_REF_KINDS: ReadonlySet<StickerRef['kind']> = new Set(['pack', 'user', 'emoji', 'provider']);
+
+type RefReading = { ok: true; value?: StickerRef } | { ok: false };
+
+/** Une référence MALFORMÉE rejette le sticker ; une référence bien formée qu'on ne sait pas encore prouver est omise. */
+function parseRef(value: unknown, kinds: ReadonlySet<StickerRef['kind']>): RefReading {
+  if (value === undefined || value === null) return { ok: true };
+  const ref = readStickerRef(value);
+  if (ref === null) return { ok: false };
+  return kinds.has(ref.kind) ? { ok: true, value: ref } : { ok: true };
+}
+
+const sameEmoji = (glyph: string, ref: EmojiStickerRef): boolean => {
+  const key = emojiStickerKey(glyph);
+  return key !== null && stickerRefIdentity({ kind: 'emoji', key }) === stickerRefIdentity(ref);
+};
+
+/**
+ * Une référence d'emoji EST tout le sticker : ni gabarit, ni textes, ni sticker
+ * de bibliothèque à côté, et un emoji hérité qui désigne le MÊME emoji — sinon
+ * un ancien lecteur verrait autre chose que le nouveau. L'emoji hérité ÉCRIT est
+ * toujours le glyphe de la référence, jamais la variante du client (un cœur
+ * texte FE0E et un cœur emoji FE0F ont la même identité, pas le même rendu) ;
+ * EMOJI_MAX_LENGTH le borne comme une saisie.
+ */
+function legacyEmojiFor(ref: EmojiStickerRef, parts: { templateId?: string; slots?: unknown; stickerId?: string; emoji?: string }): { ok: true; value: string } | { ok: false } {
+  if (parts.templateId !== undefined || parts.slots !== undefined || parts.stickerId !== undefined) return { ok: false };
+  if (parts.emoji !== undefined && !sameEmoji(parts.emoji, ref)) return { ok: false };
+  const glyph = emojiGlyphFromStickerKey(ref.key);
+  if (glyph === null || glyph.length > EMOJI_MAX_LENGTH) return { ok: false };
+  return { ok: true, value: glyph };
+}
+
+/**
  * Valide une entrée CLIENT (le champ `sticker` d'une requête de message).
  * Rend `null` — pas de sticker — dès qu'une borne est franchie ou qu'il n'y a
  * ni gabarit, ni emoji, ni sticker de bibliothèque : un sticker sans rien à rendre n'existe pas, et un
  * refus silencieux vaut mieux qu'un message rejeté pour une décoration.
  */
 export function parseMessageSticker(input: unknown): MessageSticker | null {
+  return readMessageSticker(input, CLIENT_REF_KINDS);
+}
+
+/**
+ * Une référence de pack, de bibliothèque ou de fournisseur EST tout le sticker : seule, sans descripteur
+ * hérité à côté. Le mouvement de décoration appartient à l'objet posé sur une scène, jamais à elle.
+ */
+function referenceOnly(ref: StickerRef, parts: { templateId?: string; slots?: unknown; stickerId?: string; emoji?: string }): MessageSticker | null {
+  if (parts.templateId !== undefined || parts.slots !== undefined || parts.stickerId !== undefined) return null;
+  const legacyEmoji = legacyEmojiOf(ref);
+  if (parts.emoji !== undefined && parts.emoji !== legacyEmoji) return null;
+  return legacyEmoji === undefined ? { ref } : { emoji: legacyEmoji, ref };
+}
+
+/**
+ * Ce qu'un ANCIEN lecteur dessine d'une référence de pack ou de bibliothèque (décision #23141 § 9) :
+ * son `alt`, projeté dans le descripteur hérité, borné comme une saisie. Un lecteur qui ne connaît pas
+ * `ref` jette un descripteur sans gabarit, emoji ni bibliothèque, et montrerait une bulle vide. Un média
+ * de fournisseur n'a pas d'emoji : son titre voyage dans le texte du message.
+ */
+export function legacyEmojiOf(ref: StickerRef): string | undefined {
+  if (ref.kind !== 'pack' && ref.kind !== 'user') return undefined;
+  const alt = ref.alt.trim();
+  return alt.length > 0 && alt.length <= EMOJI_MAX_LENGTH ? alt : undefined;
+}
+
+/** Le genre de la référence bien formée que porte le champ `sticker`, ou `null`. */
+export function stickerReferenceKind(input: unknown): StickerRef['kind'] | null {
+  if (!isPlainObject(input) || input['ref'] === undefined || input['ref'] === null) return null;
+  return readStickerRef(input['ref'])?.kind ?? null;
+}
+
+function readMessageSticker(input: unknown, refKinds: ReadonlySet<StickerRef['kind']>): MessageSticker | null {
   if (!isPlainObject(input)) return null;
 
   const templateId = parseTemplateId(input['templateId']);
@@ -124,15 +210,25 @@ export function parseMessageSticker(input: unknown): MessageSticker | null {
   const animation = parseAnimation(input['animation']);
   const emoji = parseEmoji(input['emoji']);
   const stickerId = parseStickerId(input['stickerId']);
-  if (!templateId.ok || !slots.ok || !animation.ok || !emoji.ok || !stickerId.ok) return null;
-  if (templateId.value === undefined && emoji.value === undefined && stickerId.value === undefined) return null;
+  const ref = parseRef(input['ref'], refKinds);
+  if (!templateId.ok || !slots.ok || !animation.ok || !emoji.ok || !stickerId.ok || !ref.ok) return null;
+  if (ref.value !== undefined && ref.value.kind !== 'emoji') {
+    return referenceOnly(ref.value, { templateId: templateId.value, slots: slots.value, stickerId: stickerId.value, emoji: emoji.value });
+  }
+
+  const legacyEmoji = ref.value?.kind === 'emoji'
+    ? legacyEmojiFor(ref.value, { templateId: templateId.value, slots: slots.value, stickerId: stickerId.value, emoji: emoji.value })
+    : { ok: true as const, value: emoji.value };
+  if (!legacyEmoji.ok) return null;
+  if (templateId.value === undefined && legacyEmoji.value === undefined && stickerId.value === undefined) return null;
 
   return {
     ...(templateId.value !== undefined ? { templateId: templateId.value } : {}),
     ...(slots.value !== undefined ? { slots: slots.value } : {}),
     ...(animation.value !== undefined ? { animation: animation.value } : {}),
-    ...(emoji.value !== undefined ? { emoji: emoji.value } : {}),
+    ...(legacyEmoji.value !== undefined ? { emoji: legacyEmoji.value } : {}),
     ...(stickerId.value !== undefined ? { stickerId: stickerId.value } : {}),
+    ...(ref.value !== undefined ? { ref: ref.value } : {}),
   };
 }
 
@@ -145,7 +241,31 @@ export function parseMessageSticker(input: unknown): MessageSticker | null {
 export function stickerFromMetadata(metadata: unknown): MessageSticker | null {
   if (!isPlainObject(metadata)) return null;
   if (!('sticker' in metadata)) return null;
-  return parseMessageSticker(metadata['sticker']);
+  return readMessageSticker(metadata['sticker'], STORED_REF_KINDS);
+}
+
+/**
+ * Les descripteurs que `stickerRefAdmission.ts` a ADMIS (#23142). Une table d'identité, jamais un champ :
+ * une charge JSON ne peut pas fabriquer un objet qu'elle contient, donc aucun client ne fait passer une
+ * référence non prouvée pour admise.
+ */
+const ADMITTED = new WeakSet<MessageSticker>();
+
+/** Marque un descripteur admis, et le rend. Seule l'admission l'appelle. */
+export function markAdmittedSticker(sticker: MessageSticker): MessageSticker {
+  ADMITTED.add(sticker);
+  return sticker;
+}
+
+/** Ce qui s'écrit sous `metadata.sticker` : le descripteur ADMIS tel quel, sinon la loi d'une entrée client. */
+export function writableMessageSticker(input: unknown): MessageSticker | null {
+  if (isPlainObject(input) && ADMITTED.has(input as MessageSticker)) return input as MessageSticker;
+  return parseMessageSticker(input);
+}
+
+/** Le champ `sticker` porte-t-il une référence BIEN FORMÉE, de tout genre ? Elle reste à admettre. */
+export function carriesStickerReference(input: unknown): boolean {
+  return stickerReferenceKind(input) !== null;
 }
 
 /**
@@ -165,4 +285,24 @@ export function hoistStickerOnto<T extends object>(entity: T): T & { sticker?: M
   const sticker = stickerFromMetadata((entity as { metadata?: unknown }).metadata);
   if (!sticker) return entity;
   return { ...entity, sticker };
+}
+
+/**
+ * Une RÉFÉRENCE est tout le sticker (#23142) : posée à côté d'une pièce jointe,
+ * d'une copie ou d'un transfert, l'ancien lecteur dessinerait la pièce et le
+ * nouveau la référence — deux contenus pour un message. Le descripteur hérité
+ * garde, lui, sa pièce rendue.
+ */
+export function stickerReferenceTravelsWithPieces(params: {
+  readonly sticker: unknown;
+  readonly hasAttachments: boolean;
+  readonly forwardedFromId?: string | null;
+  readonly copyAttachmentsFromMessageId?: string | null;
+}): boolean {
+  if (params.hasAttachments) return carriesStickerReference(params.sticker);
+  // Un transfert ou une diffusion ne porte pas de référence de pack, de bibliothèque ou de fournisseur :
+  // elle y est IGNORÉE (`admitSendSticker`) et le descripteur hérité seul part, comme avant #23142. Seule
+  // la référence d'emoji, que la loi du client retient, y est refusée.
+  const copies = Boolean(params.forwardedFromId) || Boolean(params.copyAttachmentsFromMessageId);
+  return copies && parseMessageSticker(params.sticker)?.ref !== undefined;
 }

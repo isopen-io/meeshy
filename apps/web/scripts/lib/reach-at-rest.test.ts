@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { classerAtteinte, resumeExclusions } from './reach-at-rest.mjs';
+import { auRepos, ciblesAuRepos, classerAtteinte, classerCible, pageAuRepos, resumeCibles, resumeExclusions } from './reach-at-rest.mjs';
 import type { FaitAtteinte, Mesure } from './reach-at-rest.mjs';
 
 /**
@@ -231,5 +231,215 @@ describe("le relevé des exclusions se LIT — sinon un gate redevient aveugle e
 
   test('un seul écarté se dit au SINGULIER', () => {
     expect(resumeExclusions({ controls: [], texts: [], exclus: [{ quoi: 'contrôle', nom: 'a', raison: 'inert' }] })).toBe('1 écarté : 1 inert');
+  });
+});
+
+/**
+ * UNE CIBLE DE 44 SE MESURE SUR LA BOÎTE RENDUE — ET LE VERDICT NOMME LA CAUSE
+ * (#24563).
+ *
+ * #24558 a été corrigé par deux sessions en parallèle, et la correction gardée à
+ * la fusion mesure `offsetHeight` : la boîte de MISE EN PAGE, qu'aucune
+ * transformation ne fait varier. Elle règle le défaut visé — une pastille qui
+ * ENTRE en `pop` rend 37 pour une cible qui déclare 44 — en rendant le garde
+ * aveugle à l'autre moitié de la classe : une cible DURABLEMENT transformée
+ * passe à 44 en mesurant 35 sous le doigt.
+ *
+ * La loi des 44 pt porte sur ce que le doigt ATTEINT. Ces témoins fixent les
+ * trois verdicts que cela implique, et le quatrième que la boîte rendue
+ * impose : son bruit sous le pixel (#18607), qui faisait rougir une passe sur
+ * deux et qu'`offsetHeight` n'avait jamais eu.
+ */
+describe('une cible de 44 se juge sur la boîte RENDUE, pas sur celle de mise en page', () => {
+  test('une cible qui fait 44 à l’écran est atteinte', () => {
+    const v = classerCible({ nom: 'Retirer Bruno', rendue: 44, miseEnPage: 44 });
+    expect(v.ok).toBe(true);
+    expect(v.raison).toBe('atteinte');
+  });
+
+  test("une cible DURABLEMENT réduite rougit — c'est ce qu'`offsetHeight` ne voyait plus", () => {
+    const v = classerCible({ nom: 'Retirer Bruno', rendue: 35.2, miseEnPage: 44 });
+    expect(v.ok).toBe(false);
+    expect(v.raison).toBe('réduite par une transformation');
+  });
+
+  test('et le verdict distingue « réduite » de « trop courte », parce que cela se corrige ailleurs', () => {
+    const v = classerCible({ nom: 'Fermer', rendue: 32, miseEnPage: 32 });
+    expect(v.ok).toBe(false);
+    expect(v.raison).toBe('trop courte');
+  });
+
+  test('la boîte rendue d’une cible à `min-h-11` flappe sous le pixel, et la tolérance l’absorbe (#18607)', () => {
+    expect(classerCible({ nom: 'puce', rendue: 44.000030517578125, miseEnPage: 44 }).ok).toBe(true);
+    expect(classerCible({ nom: 'puce', rendue: 43.999969482421875, miseEnPage: 44 }).ok).toBe(true);
+  });
+
+  test("mais la tolérance est un demi-pixel, pas une porte : une cible trop petite l'est de plusieurs", () => {
+    expect(classerCible({ nom: 'puce', rendue: 43.5, miseEnPage: 44 }).ok).toBe(true);
+    expect(classerCible({ nom: 'puce', rendue: 43.49, miseEnPage: 44 }).ok).toBe(false);
+    expect(classerCible({ nom: 'puce', rendue: 40, miseEnPage: 44 }).raison).toBe('réduite par une transformation');
+  });
+
+  test('un plancher explicite remplace les 44, sans toucher à la tolérance', () => {
+    expect(classerCible({ nom: 'rangée', rendue: 35.6, miseEnPage: 36, plancher: 36 }).ok).toBe(true);
+    expect(classerCible({ nom: 'rangée', rendue: 35.4, miseEnPage: 36, plancher: 36 }).ok).toBe(false);
+  });
+
+  test("le résumé d'un gate dit la cause, pas seulement un nombre", () => {
+    expect(resumeCibles([classerCible({ nom: 'Retirer Bruno', rendue: 35.2, miseEnPage: 44 })])).toBe(
+      '["Retirer Bruno : 35 — réduite par une transformation"]',
+    );
+    expect(resumeCibles([classerCible({ nom: 'ok', rendue: 44, miseEnPage: 44 })])).toBe('[44]');
+  });
+});
+
+/**
+ * LE TÉMOIN DE COUPLAGE — les deux moitiés ne peuvent pas diverger en silence.
+ *
+ * #24558 est né de ce que `EN_MOUVEMENT` et les composants qui se déclarent en
+ * mouvement avaient divergé sans qu'aucun témoin ne tombe. Même risque ici :
+ * `ciblesAuRepos` ne vaut que parce qu'elle attend `auRepos` AVANT de mesurer la
+ * boîte rendue. Retirer l'attente laisserait un garde vert qui rougit une passe
+ * sur deux — exactement le défaut de départ.
+ */
+describe('la composition elle-même est sous témoin', () => {
+  test('`ciblesAuRepos` attend le repos avant de mesurer', async () => {
+    const ordre: string[] = [];
+    const page = {
+      waitForFunction: async () => {
+        ordre.push('repos');
+        return undefined;
+      },
+      $$eval: async () => {
+        ordre.push('mesure');
+        return [{ nom: 'cible', rendue: 44, miseEnPage: 44 }];
+      },
+    };
+    const cibles = await ciblesAuRepos(page as never, '[data-cible]');
+    expect(ordre).toEqual(['repos', 'mesure']);
+    expect(cibles[0]?.ok).toBe(true);
+  });
+
+  test('un sélecteur sans correspondance rend un relevé VIDE — le plancher de comptage reste au gate (#7040)', async () => {
+    const page = { waitForFunction: async () => undefined, $$eval: async () => [] };
+    expect(await ciblesAuRepos(page as never, '[data-absent]')).toEqual([]);
+  });
+});
+
+/**
+ * LE REPOS A SEPT DÉFINITIONS DANS CE DÉPÔT, ET CHACUNE SE TROMPE AUTREMENT (#24609).
+ *
+ * Mesuré : dix-huit fichiers de `apps/web/scripts/` attendent « que ça ne bouge
+ * plus », avec au moins sept prédicats distincts — `playState !== 'running'`,
+ * `… || iterations === Infinity`, `… || endTime === Infinity`,
+ * `!(a instanceof CSSTransition) || …`, `getAnimations().length === 0`,
+ * `playState === 'finished'`. Les deux cas qui les séparent sont les deux seuls
+ * qui comptent, et ils tombent de part et d'autre :
+ *
+ * - une animation **INFINIE** (pulsation, anneau d'attente) ne finit jamais :
+ *   l'attendre, c'est attendre le délai puis mesurer quand même ;
+ * - une **transition CSS** en cours est exactement ce qui fait ENTRER une
+ *   couche : l'écarter rend le repos aveugle au seul mouvement qu'il attend.
+ *
+ * Ces témoins jouent le prédicat tel qu'il part dans la page, sur un `document`
+ * simulé : c'est la même fonction, pas une relecture.
+ */
+const animation = (over: Record<string, unknown> = {}) => ({
+  playState: 'running',
+  effect: {
+    target: null,
+    getComputedTiming: () => ({ iterations: 1, endTime: 300, ...((over.timing as object) ?? {}) }),
+    ...((over.effect as object) ?? {}),
+  },
+  ...over,
+});
+
+/** Une seule classe simulée, pour que `instanceof Element` tienne d'un témoin à l'autre. */
+class ElementSimule {
+  closest(_sel: string): object | null {
+    return null;
+  }
+}
+
+/** Une cible animée qui se déclare DANS la portée [sel]. */
+const cibleDans = (sel: string) =>
+  Object.assign(new ElementSimule(), { closest: (demande: string) => (demande === sel ? {} : null) });
+
+const simuler = (animations: unknown[], { fantome = false } = {}) => {
+  const avant = { document: globalThis.document, Element: globalThis.Element };
+  Object.assign(globalThis, {
+    document: {
+      querySelector: (sel: string) => (sel === '[data-dialog-ghost]' && fantome ? {} : null),
+      getAnimations: () => animations,
+    },
+    Element: ElementSimule,
+  });
+  return () => Object.assign(globalThis, avant);
+};
+
+describe('le repos a UNE définition, et elle tranche les deux cas qui séparaient les sept copies', () => {
+  test('une animation terminée ne retient rien', () => {
+    const rendre = simuler([animation({ playState: 'finished' })]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("une PULSATION est au repos — on ne l'attend pas, parce qu'elle ne finira pas", () => {
+    const rendre = simuler([
+      animation({ effect: { target: cibleDans('dialog'), getComputedTiming: () => ({ iterations: Number.POSITIVE_INFINITY, endTime: Number.POSITIVE_INFINITY }) } }),
+    ]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("…y compris quand le navigateur ne l'exprime QUE par sa fin infinie", () => {
+    const rendre = simuler([
+      animation({ effect: { target: cibleDans('dialog'), getComputedTiming: () => ({ iterations: 7, endTime: Number.POSITIVE_INFINITY }) } }),
+    ]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("une TRANSITION finie et en cours, dans la portée, retient la mesure — c'est le mouvement même qu'on attend", () => {
+    const rendre = simuler([animation({ effect: { target: cibleDans('dialog'), getComputedTiming: () => ({ iterations: 1, endTime: 300 }) } })]);
+    expect(pageAuRepos('dialog')).toBe(false);
+    rendre();
+  });
+
+  test('la même animation HORS de la portée ne retient rien', () => {
+    const rendre = simuler([animation({ effect: { target: cibleDans('[data-autre]'), getComputedTiming: () => ({ iterations: 1, endTime: 300 }) } })]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("le fantôme d'une modale fermée retient la mesure à lui seul (#18362)", () => {
+    const rendre = simuler([], { fantome: true });
+    expect(pageAuRepos('dialog')).toBe(false);
+    rendre();
+  });
+
+  test('un effet sans horloge consultable ne fait pas tomber le prédicat', () => {
+    const rendre = simuler([{ playState: 'running', effect: { target: cibleDans('[data-autre]') } }]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("l'attente passe le prédicat et le sélecteur à la page, et un délai épuisé n'est pas une erreur", async () => {
+    const vus: unknown[] = [];
+    const page = {
+      waitForFunction: async (fn: unknown, arg: unknown, opts: unknown) => {
+        vus.push([fn, arg, opts]);
+        throw new Error('Timeout 3000ms exceeded');
+      },
+    };
+    expect(await auRepos(page as never)).toBeUndefined();
+    expect(vus[0]).toEqual([pageAuRepos, 'dialog, [data-layer-motion]', { timeout: 3000 }]);
+  });
+
+  test("un garde qui n'attend qu'une famille de couches le DIT, il ne réécrit pas le prédicat", async () => {
+    const vus: unknown[] = [];
+    const page = { waitForFunction: async (_fn: unknown, arg: unknown, _opts: unknown) => void vus.push(arg) };
+    await auRepos(page as never, { selecteur: '[data-call-rail]' });
+    expect(vus).toEqual(['[data-call-rail]']);
   });
 });

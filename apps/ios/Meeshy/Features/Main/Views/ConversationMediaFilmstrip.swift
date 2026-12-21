@@ -242,7 +242,6 @@ struct ConversationMediaFilmstrip: View {
 
     private func select(_ id: String) {
         guard id != currentPageID else { return }
-        HapticFeedback.light()
         currentPageID = id
     }
 }
@@ -299,7 +298,7 @@ private struct FilmstripThumbnail: View, Equatable {
     }
 
     var body: some View {
-        Button(action: onTap) {
+        CardBounceButton(action: onTap) {
             ProgressiveCachedImage(
                 thumbHash: attachment.thumbHash,
                 thumbnailUrl: thumbnailURL,
@@ -325,6 +324,7 @@ private struct FilmstripThumbnail: View, Equatable {
             .animation(.spring(response: 0.28, dampingFraction: 0.85), value: isCurrent)
         }
         .buttonStyle(.plain)
+        .modifier(ElasticPress())
         .accessibilityLabel(FilmstripThumbnailPresentation.accessibilityLabel(
             position: accessibilityLabel, isUnavailable: isUnavailable
         ))

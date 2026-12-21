@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -8,7 +8,11 @@ import { handInviteStatus, inviteStatusOf, takeInviteStatus } from '@/lib/commun
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
+
+import { EN_MOUVEMENT } from '../../scripts/lib/reach-at-rest.mjs';
 
 import { CommunityNewMembers } from './community-new-members';
 
@@ -28,7 +32,26 @@ beforeAll(async () => {
   await loadCommunityMembershipCatalog('fr');
 });
 
-afterEach(() => mounter.unmountAll());
+const restorers: (() => void)[] = [];
+
+/**
+ * La sortie de la pastille se met en scène (#18318) : ce que le témoin lit —
+ * « inerte, le temps de sa sortie » — n'existe que si le mouvement est permis ET
+ * si l'animation ne finit pas dans le même tour. `bun test` partage UN processus :
+ * un `matchMedia` ou un `animate` laissé par un autre fichier la rendait
+ * instantanée (rouge de dev, run 50325402401). On épingle donc les deux.
+ */
+beforeEach(() => {
+  restorers.push(
+    stubGlobal(window, 'matchMedia', () => ({ matches: false, media: '', addEventListener: () => {}, removeEventListener: () => {} })),
+    stubPrototype(HTMLElement.prototype, 'animate', () => ({ finished: new Promise<void>(() => {}), cancel: () => {} })),
+  );
+});
+
+afterEach(() => {
+  mounter.unmountAll();
+  restorers.splice(0).reverse().forEach((restore) => restore());
+});
 
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
@@ -78,7 +101,7 @@ describe('ajouter des membres à la création', () => {
     expect(chip('u-bruno')?.getAttribute('aria-label')).toBe('Retirer Bruno Laurent');
     await mounter.click(chip('u-bruno'));
     expect(chosen.current).toEqual([]);
-    expect(chip('u-bruno')).toBeNull();
+    expect(chip('u-bruno')?.closest('[inert]') ?? null).not.toBeNull();
   });
 
   test('une recherche sans réponse le dit', async () => {
@@ -97,3 +120,39 @@ describe('ce que la création remet au détail', () => {
   });
 });
 
+/**
+ * #24558 — LA PASTILLE QUI ENTRE EST RECONNUE PAR LE GARDE DE NAVIGATEUR.
+ *
+ * `--layer-scale: 0.85` sur la pastille (#18318) fait rendre **37** à
+ * `getBoundingClientRect().height` d'un bouton qui déclare `minHeight: 44` et
+ * qui l'EST au repos : la boîte rendue est la boîte TRANSFORMÉE. Le garde de
+ * navigateur attend donc la fin du mouvement avant de mesurer, et il reconnaît
+ * « ce qui entre » par le sélecteur `EN_MOUVEMENT` de `lib/reach-at-rest.mjs`.
+ *
+ * Ce témoin COUPLE les deux : il échoue si l'enveloppe de la pastille cesse de
+ * se déclarer en mouvement, comme si quelqu'un resserre le sélecteur du garde.
+ * Sans lui, les deux moitiés peuvent diverger en silence — et c'est exactement
+ * ce qui est arrivé : la règle existait pour le `<dialog>` depuis #18362 et
+ * n'avait pas suivi la seconde famille d'éléments animés.
+ */
+describe("la pastille choisie se déclare EN MOUVEMENT, comme le garde l'attend", () => {
+  test("son enveloppe correspond au sélecteur que le garde de navigateur attend au repos", async () => {
+    const { host } = await mountHost();
+
+    typeInto(host.querySelector<HTMLInputElement>('[data-community-new-members-search]'), 'b');
+    await mounter.settle();
+    await mounter.click(candidate('u-bruno'));
+
+    expect(chip('u-bruno')?.closest(EN_MOUVEMENT) ?? null).not.toBeNull();
+  });
+
+  test("et le bouton déclare bien 44 — c'est la MESURE pendant le mouvement qui mentait, pas la cible", async () => {
+    const { host } = await mountHost();
+
+    typeInto(host.querySelector<HTMLInputElement>('[data-community-new-members-search]'), 'b');
+    await mounter.settle();
+    await mounter.click(candidate('u-bruno'));
+
+    expect(chip('u-bruno')?.style.minHeight).toBe('44px');
+  });
+});

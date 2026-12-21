@@ -18,7 +18,15 @@ jest.setTimeout(30_000);
 
 const TEXT_ID = '66f0c0ffee0000000000c0de';
 
-const carte = (face: OgFace, seedId = TEXT_ID): OgCard => ({ seedId, authorName: 'Amani Diallo', kindLabel: 'Publication', face });
+const carte = (face: OgFace, seedId = TEXT_ID): OgCard => ({
+  seedId,
+  authorName: 'Amani Diallo',
+  authorAvatar: null,
+  authorMood: null,
+  authorRing: null,
+  kindLabel: 'Publication',
+  face
+});
 
 const sansImage: OgImageLoader = async () => null;
 

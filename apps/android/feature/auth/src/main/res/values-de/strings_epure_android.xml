@@ -48,8 +48,7 @@
     <string name="session_closed_signed_out_message">Diese Sitzung wurde beendet.</string>
     <string name="session_closed_user_revoke_message">Von einem deiner anderen Geräte beendet. Nicht du? Ändere dein Passwort.</string>
     <string name="signup_display_name_invalid_characters">Nur Buchstaben, Leerzeichen, Apostrophe, Punkte und Bindestriche.</string>
-    <string name="signup_password_why_detail">Ohne Passwort meldest du dich über einen Link per E-Mail an.</string>
-    <string name="signup_phone_conflict">Nummer bereits mit einem Konto verknüpft: Lass das Feld leer, um fortzufahren.</string>
+    <string name="signup_phone_conflict">Nummer bereits mit einem Konto verknüpft: Gib eine andere ein oder melde dich an.</string>
     <string name="visitor_body">Um zu reagieren, zu kommentieren und alles in deiner Sprache zu lesen.</string>
     <string name="welcome_tagline">Jede Nachricht in deiner Sprache.</string>
 </resources>

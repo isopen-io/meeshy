@@ -52,6 +52,7 @@ import { E2EE_PLAINTEXT_REFUSED } from '../../services/messaging/e2eePlaintextAd
 import { SERVER_AT_REST_CIPHERTEXT_REFUSED, SERVER_AT_REST_UNAVAILABLE } from '../../services/messaging/serverAtRest';
 import { isClientMessageType } from '../../validation/client-message-type';
 import { relayRefusalStatus } from '../../services/e2ee/e2ee-relay-errors';
+import { isStickerSendRefusalCode } from '../../services/messaging/messageStickerRefSend';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { logger } from './messages-shared';
 import { withQuoteServedToReader } from './ephemeralReaderDeadlines';
@@ -125,6 +126,9 @@ export const SendMessageBodySchema = z.object({
   // services/location/sharedPlace.ts). Validation stricte déléguée à
   // `parseSharedPlace`, appelé côté `MessageProcessor.saveMessage`.
   location: z.unknown().optional(),
+  // #24830 — carte d'un partage en direct, à côté de `location`. Validée par
+  // `admitMessageLiveLocation` côté `MessageProcessor.saveMessage`.
+  liveLocation: z.unknown().optional(),
   // Sticker (#4823) — même doctrine que `location` : champ dédié, jamais un
   // `metadata` brut. Validation stricte déléguée à `parseMessageSticker`,
   // appelé côté `MessageProcessor.saveMessage`. Un sticker seul rend aussi
@@ -177,7 +181,7 @@ export function registerSendMessageRoute(
             pattern: '^cid_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
           },
           originalLanguage: { type: 'string', description: 'Language code (e.g., fr, en)', default: 'fr' },
-          messageType: { type: 'string', enum: ['text', 'image', 'file', 'audio', 'video'], default: 'text' },
+          messageType: { type: 'string', enum: ['text', 'image', 'file', 'audio', 'video', 'sticker'], default: 'text' },
           replyToId: { type: 'string', description: 'ID of message being replied to' },
           attachmentReplyTo: {
             type: 'object',
@@ -222,6 +226,11 @@ export function registerSendMessageRoute(
             type: 'object',
             additionalProperties: true,
             description: 'Lieu partagé (latitude, longitude, name?, address?, category?) — validé serveur',
+          },
+          liveLocation: {
+            type: 'object',
+            additionalProperties: true,
+            description: 'Carte d’un partage de position en direct (#24830) : { durationMinutes } à côté de `location` ; le serveur borne la durée à 480 et écrit seul l’échéance dans metadata.liveLocation',
           },
           sticker: {
             type: 'object',
@@ -309,6 +318,7 @@ export function registerSendMessageRoute(
         maxViewOnceCount,
         mentionedUserIds,
         location,
+        liveLocation,
         sticker,
         origin
       } = bodyResult.data as SendMessageBody;
@@ -453,6 +463,7 @@ export function registerSendMessageRoute(
         // et écrits dans `metadata.location` / `metadata.sticker` par
         // `MessageProcessor.saveMessage`.
         location,
+        liveLocation,
         sticker,
         // #21177 — l'origine DÉCLARÉE, jugée à l'écriture (`resolveMessageOrigin`).
         origin,
@@ -541,7 +552,7 @@ export function registerSendMessageRoute(
         if (result.code === CLIENT_MESSAGE_ID_TAKEN) {
           return sendError(reply, 409, result.error || CLIENT_MESSAGE_ID_TAKEN_MESSAGE, { code: result.code });
         }
-        if (isForwardRefusalCode(result.code) || result.code === E2EE_PLAINTEXT_REFUSED || result.code === SERVER_AT_REST_CIPHERTEXT_REFUSED) {
+        if (isForwardRefusalCode(result.code) || result.code === E2EE_PLAINTEXT_REFUSED || result.code === SERVER_AT_REST_CIPHERTEXT_REFUSED || isStickerSendRefusalCode(result.code)) {
           return sendBadRequest(reply, result.error || 'Invalid message request', { code: result.code });
         }
         return sendBadRequest(reply, result.error || 'Invalid message request');

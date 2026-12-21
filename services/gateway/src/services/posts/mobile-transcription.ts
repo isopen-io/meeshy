@@ -87,3 +87,30 @@ function secondesEnMillisecondes(secondes: number | undefined): number {
   if (secondes === undefined || !Number.isFinite(secondes) || secondes < 0) return 0;
   return Math.round(secondes * 1000);
 }
+
+/**
+ * LA MÊME TRANSCRIPTION, REMISE AU TRADUCTEUR (#24125) — la forme que lit
+ * `mobileTranscription` d'une demande `audio_process` (segments en
+ * millisecondes, `source`). Le traducteur saute alors Whisper et traduit quand
+ * même : sans elle, un audio transcrit sur l'appareil n'avait jamais de piste
+ * dans une autre langue.
+ */
+export function zmqMobileTranscriptionOf(mobile: MobileTranscription): {
+  readonly text: string;
+  readonly language: string;
+  readonly confidence: number;
+  readonly source: string;
+  readonly segments: Array<{ text: string; startMs: number; endMs: number }>;
+} {
+  return {
+    text: mobile.text,
+    language: mobile.language,
+    confidence: mobile.confidence ?? 0,
+    source: 'mobile',
+    segments: (mobile.segments ?? []).map((segment) => ({
+      text: segment.text,
+      startMs: secondesEnMillisecondes(segment.start),
+      endMs: secondesEnMillisecondes(segment.end),
+    })),
+  };
+}

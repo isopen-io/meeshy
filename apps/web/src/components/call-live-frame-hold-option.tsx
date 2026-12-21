@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import type { CaptureFrame } from '@/lib/calls/frames/frame-spec';
 import type { FrameStudio } from '@/lib/calls/frames/frame-studio';
 import { translateCallStudio as t } from '@/lib/i18n-call-studio-catalog';
@@ -13,7 +14,7 @@ const holdGlyph = (
   </svg>
 );
 
-const SHAPE = 'flex h-12 items-center gap-2 rounded-full px-4 text-body font-semibold transition-transform active:scale-95 motion-reduce:transition-none';
+const SHAPE = 'flex h-12 items-center gap-2 rounded-full px-4 text-body font-semibold call-button-press';
 
 type Props = { readonly hold: LiveFrameHold | undefined; readonly frame: CaptureFrame | null; readonly frames: FrameStudio | null; readonly language: InterfaceLanguage };
 

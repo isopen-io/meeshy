@@ -9,7 +9,9 @@ import type { AppearanceCatalog } from '@/lib/i18n-appearance-catalog';
  */
 const de = {
   'appearance.title': 'Hintergrund und Farbe',
-  'appearance.preview': 'Vorschau',
+  'appearance.display': 'Nachrichtenanzeige',
+  'appearance.preview_incoming': 'Hi! Hast du den neuen Hintergrund gesehen?',
+  'appearance.preview_outgoing': 'Ja, er ist perfekt 😍',
   'appearance.background': 'Hintergrund',
   'appearance.signature': 'Signature',
   'appearance.solid': 'Einfarbig',

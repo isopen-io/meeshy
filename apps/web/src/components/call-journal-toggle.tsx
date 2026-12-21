@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -38,7 +39,7 @@ export function CallJournalToggle({ language, on, onPress, marker }: Props) {
       type="button"
       aria-pressed={on}
       onClick={onPress}
-      className={`${on ? '' : 'glass-call-disc '}inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 font-semibold transition-transform active:scale-95 motion-reduce:transition-none`}
+      className={`${on ? '' : 'glass-call-disc '}inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 font-semibold call-button-press`}
       style={on ? ON : OFF}
       {...{ [marker]: '' }}
     >

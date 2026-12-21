@@ -2,6 +2,7 @@ package me.meeshy.app.conversations
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import io.mockk.every
 import io.mockk.mockk
@@ -111,15 +112,16 @@ class PresenceSurfacesTest {
     }
 
     @Test
-    fun `recherche - un utilisateur passe du vert a l'orange et son En ligne s'eteint`() {
+    fun `recherche - un utilisateur passe du vert a l'orange et son En ligne annonce s'eteint`() {
         val user = UserSearchResult(id = "u1", username = "alice", displayName = "Alice", lastActiveAt = iso(nowMillis - 10_000))
         show(store()) { UserHitRow(user = user, onClick = {}) }
 
         assertDot(PresenceState.ONLINE)
-        compose.onNodeWithText("Online", substring = true, ignoreCase = true).assertExists()
+        compose.onNodeWithContentDescription("online", substring = true, ignoreCase = true).assertExists()
+        compose.onNodeWithText("Online", substring = true, ignoreCase = true).assertDoesNotExist()
         tick(100_000)
         assertDot(PresenceState.AWAY)
-        compose.onNodeWithText("Online", substring = true, ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("online", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
@@ -128,7 +130,7 @@ class PresenceSurfacesTest {
         show(store()) { UserHitRow(user = user, onClick = {}) }
 
         assertNoDot()
-        compose.onNodeWithText("Online", substring = true, ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("online", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test

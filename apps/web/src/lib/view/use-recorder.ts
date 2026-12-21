@@ -60,6 +60,7 @@ export function createBrowserRecorderEngine(): RecorderEngine {
   let chunks: Blob[] = [];
   let audioContext: AudioContext | null = null;
   let meterHandle: number | undefined;
+  let stopping: { readonly recorder: MediaRecorder; readonly promise: Promise<{ readonly blob: Blob; readonly mimeType: string }> } | null = null;
 
   return {
     async requestStream() {
@@ -117,24 +118,42 @@ export function createBrowserRecorderEngine(): RecorderEngine {
         sample();
       }
     },
+    /*
+     * UN SEUL ARRÊT EN VOL PAR ENREGISTREUR (revue de #24570) — un second appel pendant la latence de l'arrêt (86 ms
+     * mesurés, 371 ms sur un téléphone moyen) rend la MÊME promesse : réécrire `onstop` orphelinait la première, et
+     * `stop()` sur un enregistreur inactif lève `InvalidStateError` sur certains moteurs. L'arrêt ne rejette jamais.
+     */
     stop() {
-      return new Promise((resolve) => {
-        if (meterHandle !== undefined) {
-          window.clearTimeout(meterHandle);
-          meterHandle = undefined;
-        }
-        if (audioContext !== null) {
-          void audioContext.close();
-          audioContext = null;
-        }
-        if (recorder === null) {
-          resolve({ blob: new Blob([], { type: 'audio/webm' }), mimeType: 'audio/webm' });
-          return;
-        }
-        const mimeType = recorder.mimeType || 'audio/webm';
-        recorder.onstop = () => resolve({ blob: new Blob(chunks, { type: mimeType }), mimeType });
-        recorder.stop();
+      if (stopping !== null && stopping.recorder === recorder) return stopping.promise;
+      if (meterHandle !== undefined) {
+        window.clearTimeout(meterHandle);
+        meterHandle = undefined;
+      }
+      if (audioContext !== null) {
+        void audioContext.close();
+        audioContext = null;
+      }
+      const current = recorder;
+      if (current === null) return Promise.resolve({ blob: new Blob([], { type: 'audio/webm' }), mimeType: 'audio/webm' });
+      const mimeType = current.mimeType || 'audio/webm';
+      const taken = chunks;
+      const finished: { release: () => void } = { release: () => undefined };
+      const promise = new Promise<{ readonly blob: Blob; readonly mimeType: string }>((resolve) => {
+        finished.release = () => {
+          if (stopping?.recorder === current) stopping = null;
+          if (recorder === current) recorder = null;
+          resolve({ blob: new Blob(taken, { type: mimeType }), mimeType });
+        };
       });
+      stopping = { recorder: current, promise };
+      current.onstop = () => finished.release();
+      try {
+        if (current.state === 'inactive') finished.release();
+        else current.stop();
+      } catch {
+        finished.release();
+      }
+      return promise;
     },
     release(stream) {
       for (const track of stream.getTracks()) track.stop();
@@ -340,17 +359,38 @@ export function useRecorder(params?: {
     setState(RECORDER_IDLE_STATE);
   }, [engine, state.status, teardown]);
 
-  const stop = useCallback(async (): Promise<PendingAttachment | null> => {
-    if (state.status !== 'recording') return null;
+  /**
+   * UN SEUL ARRÊT EN VOL PAR PRISE (revue de #24570) — un second appel pendant la latence de l'arrêt REJOINT le premier
+   * (`joined`) au lieu d'en lancer un autre ; une annulation (ou une nouvelle prise) pendant le vol le fait rendre
+   * `null` sans rien défaire de ce qui a suivi. L'arrêt ne rejette jamais.
+   */
+  const flightRef = useRef<{ readonly take: number; readonly promise: Promise<PendingAttachment | null>; readonly joined: boolean } | null>(null);
+  const stop = useCallback((): Promise<PendingAttachment | null> => {
+    const take = attemptRef.current;
+    const flight = flightRef.current;
+    if (flight !== null && flight.take === take) {
+      flightRef.current = { ...flight, joined: true };
+      return flight.promise;
+    }
+    if (state.status !== 'recording') return Promise.resolve(null);
     const durationMs = now() - startedAtRef.current;
-    const { blob, mimeType } = await engine.stop();
-    teardown();
-    setState(RECORDER_IDLE_STATE);
-    if (durationMs < MIN_SENDABLE_DURATION_MS) return null; // ARRÊTER ANNULE.
-    const file = new File([blob], `Message vocal.${extensionFor(mimeType)}`, { type: mimeType });
-    const voicemailCallId = takeRef.current?.voicemailCallId;
-    takeRef.current = null;
-    return pendingAttachmentOf(file, { durationMs, origin: 'captured', ...(voicemailCallId === undefined ? { audioKind: 'voice' } : { audioKind: 'voicemail', voicemailCallId }) });
+    const promise = engine.stop().then(({ blob, mimeType }) => {
+      if (take !== attemptRef.current) return null;
+      teardown();
+      setState(RECORDER_IDLE_STATE);
+      if (durationMs < MIN_SENDABLE_DURATION_MS) return null; // ARRÊTER ANNULE.
+      const file = new File([blob], `Message vocal.${extensionFor(mimeType)}`, { type: mimeType });
+      const voicemailCallId = takeRef.current?.voicemailCallId;
+      takeRef.current = null;
+      return pendingAttachmentOf(file, { durationMs, origin: 'captured', ...(voicemailCallId === undefined ? { audioKind: 'voice' } : { audioKind: 'voicemail', voicemailCallId }) });
+    }, () => {
+      if (take !== attemptRef.current) return null;
+      teardown();
+      setState(RECORDER_IDLE_STATE);
+      return null;
+    });
+    flightRef.current = { take, promise, joined: false };
+    return promise;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `now`/`teardown` stables.
   }, [state.status]);
 
@@ -365,9 +405,13 @@ export function useRecorder(params?: {
     active: state.status === 'recording',
     elapsedMs: state.durationMs,
     limitMs: limit?.maxMs,
+    /* La limite ne décide qu'un arrêt qu'elle est SEULE à demander : un arrêt déjà en vol, ou rejoint ensuite (Envoyer,
+       ■), appartient à son appelant — sinon le même vocal partirait ET rejoindrait le tiroir. */
     onReached: () => {
+      const take = attemptRef.current;
+      if (flightRef.current?.take === take) return;
       void stop().then((attachment) => {
-        if (attachment !== null) limit?.onReached(attachment);
+        if (attachment !== null && flightRef.current?.take === take && !flightRef.current.joined) limit?.onReached(attachment);
       });
     },
   });

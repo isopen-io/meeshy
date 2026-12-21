@@ -1,6 +1,9 @@
 package me.meeshy.sdk.model.game
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.relation.CircleSignal
+import me.meeshy.sdk.model.relation.CircleSignalCause
+import me.meeshy.sdk.model.relation.RelationLevel
 import org.junit.Test
 
 /** Miroir des cas de `packages/shared/__tests__/friends/attention.test.ts` (#21586, #21604). */
@@ -78,10 +81,26 @@ class FriendsAttentionTest {
     }
 
     @Test
-    fun `la phrase dite ajoute chaque signal du duo apres les demandes`() {
+    fun `la phrase dite ajoute l'invitation en duo apres les demandes, jamais le duo a jouer`() {
         val both = FriendsAttention(requests = 2, duoInvitation = true, play = true)
-        assertThat(FriendsAttention.None.spoken("Amis", ", invitation", ", a jouer")).isEqualTo("Amis")
-        assertThat(both.spoken("Amis, 2", ", invitation", ", a jouer")).isEqualTo("Amis, 2, invitation, a jouer")
-        assertThat(both.copy(duoInvitation = false).spoken("Amis, 2", ", invitation", ", a jouer")).isEqualTo("Amis, 2, a jouer")
+        assertThat(FriendsAttention.None.spoken("Amis", ", invitation")).isEqualTo("Amis")
+        assertThat(both.spoken("Amis, 2", ", invitation")).isEqualTo("Amis, 2, invitation")
+        assertThat(both.copy(duoInvitation = false).spoken("Amis, 2", ", invitation")).isEqualTo("Amis, 2")
+    }
+
+    @Test
+    fun `la phrase dite finit par les raisons des cercles, dans l'ordre recu`() {
+        val waiting = FriendsAttention(requests = 1, duoInvitation = true, play = false)
+        assertThat(waiting.spoken("Amis, 1", ", invitation", listOf(", Sang", ", Ami"))).isEqualTo("Amis, 1, invitation, Sang, Ami")
+        assertThat(FriendsAttention.None.spoken("Amis", ", invitation", listOf(", Connaissance"))).isEqualTo("Amis, Connaissance")
+    }
+
+    @Test
+    fun `sans signal de cercle, la pastille de coin ne porte rien, et les signaux ne changent pas le chiffre`() {
+        val signals = listOf(CircleSignal(RelationLevel.CLOSE, CircleSignalCause.ELIGIBLE))
+        assertThat(FriendsAttention.None.circles).isEmpty()
+        assertThat(law(2).circles).isEmpty()
+        assertThat(law(2).copy(circles = signals).count).isEqualTo(2)
+        assertThat(FriendsAttention.None.copy(circles = signals).count).isEqualTo(0)
     }
 }

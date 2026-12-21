@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Call as FiCall
 import androidx.compose.material.icons.filled.CallEnd as FiCallEnd
 import androidx.compose.material.icons.filled.Campaign as FiCampaign
 import androidx.compose.material.icons.filled.Cancel as FiCancel
+import androidx.compose.material.icons.filled.CancelPresentation as FiCancelPresentation
 import androidx.compose.material.icons.filled.CardGiftcard as FiCardGiftcard
 import androidx.compose.material.icons.filled.CellTower as FiCellTower
 import androidx.compose.material.icons.filled.ChangeHistory as FiChangeHistory
@@ -89,6 +90,7 @@ import androidx.compose.material.icons.filled.Drafts as FiDrafts
 import androidx.compose.material.icons.filled.Edit as FiEdit
 import androidx.compose.material.icons.filled.Email as FiEmail
 import androidx.compose.material.icons.filled.EmojiEmotions as FiEmojiEmotions
+import androidx.compose.material.icons.filled.Style as FiStyle
 import androidx.compose.material.icons.filled.EmojiEvents as FiEmojiEvents
 import androidx.compose.material.icons.filled.Error as FiError
 import androidx.compose.material.icons.filled.FaceRetouchingOff as FiFaceRetouchingOff
@@ -183,6 +185,7 @@ import androidx.compose.material.icons.filled.Search as FiSearch
 import androidx.compose.material.icons.filled.Security as FiSecurity
 import androidx.compose.material.icons.filled.SelectAll as FiSelectAll
 import androidx.compose.material.icons.filled.Sensors as FiSensors
+import androidx.compose.material.icons.filled.SentimentVerySatisfied as FiSentimentVerySatisfied
 import androidx.compose.material.icons.filled.Settings as FiSettings
 import androidx.compose.material.icons.filled.Shield as FiShield
 import androidx.compose.material.icons.filled.ShoppingBag as FiShoppingBag
@@ -205,6 +208,8 @@ import androidx.compose.material.icons.filled.Sync as FiSync
 import androidx.compose.material.icons.filled.SyncProblem as FiSyncProblem
 import androidx.compose.material.icons.filled.TabletAndroid as FiTabletAndroid
 import androidx.compose.material.icons.filled.Tag as FiTag
+import androidx.compose.material.icons.filled.ThumbDown as FiThumbDown
+import androidx.compose.material.icons.filled.ThumbUp as FiThumbUp
 import androidx.compose.material.icons.filled.TextDecrease as FiTextDecrease
 import androidx.compose.material.icons.filled.TextFields as FiTextFields
 import androidx.compose.material.icons.filled.TextIncrease as FiTextIncrease
@@ -270,10 +275,12 @@ import androidx.compose.material.icons.outlined.Notifications as OuNotifications
 import androidx.compose.material.icons.outlined.Person as OuPerson
 import androidx.compose.material.icons.outlined.PlayCircle as OuPlayCircle
 import androidx.compose.material.icons.outlined.PushPin as OuPushPin
+import androidx.compose.material.icons.outlined.RadioButtonChecked as OuRadioButtonChecked
 import androidx.compose.material.icons.outlined.Schedule as OuSchedule
 import androidx.compose.material.icons.outlined.Shield as OuShield
 import androidx.compose.material.icons.outlined.ShoppingBag as OuShoppingBag
 import androidx.compose.material.icons.outlined.StarOutline as OuStarOutline
+import androidx.compose.material.icons.outlined.StopCircle as OuStopCircle
 import androidx.compose.material.icons.outlined.Verified as OuVerified
 import androidx.compose.material.icons.outlined.Visibility as OuVisibility
 import androidx.compose.material.icons.outlined.VisibilityOff as OuVisibilityOff
@@ -363,6 +370,8 @@ public object MeeshyIcons {
     public val ShoppingCart: ImageVector get() = Icons.Filled.FiShoppingCart
     public val SignIn: ImageVector get() = Icons.AutoMirrored.Filled.AfLogin
     public val SignOut: ImageVector get() = Icons.AutoMirrored.Filled.AfLogout
+    public val ThumbDownFilled: ImageVector get() = Icons.Filled.FiThumbDown
+    public val ThumbUpFilled: ImageVector get() = Icons.Filled.FiThumbUp
     public val TabletAndroid: ImageVector get() = Icons.Filled.FiTabletAndroid
     public val Undo: ImageVector get() = Icons.AutoMirrored.Filled.AfUndo
     public val VolumeOff: ImageVector get() = Icons.AutoMirrored.Filled.AfVolumeOff
@@ -438,6 +447,7 @@ public object MeeshyIcons {
     public val EditFilled: ImageVector get() = Icons.Filled.FiEdit
     public val Emoji: ImageVector get() = Icons.Outlined.OuEmojiEmotions
     public val EmojiFilled: ImageVector get() = Icons.Filled.FiEmojiEmotions
+    public val Sticker: ImageVector get() = Icons.Filled.FiStyle
     public val Error: ImageVector get() = Icons.Outlined.OuErrorOutline
     public val ErrorFilled: ImageVector get() = Icons.Filled.FiError
     public val Eye: ImageVector get() = Icons.Outlined.OuVisibility
@@ -536,6 +546,7 @@ public object MeeshyIcons {
     public val Quote: ImageVector get() = Icons.Filled.FiFormatQuote
     public val RadioUnchecked: ImageVector get() = Icons.Filled.FiRadioButtonUnchecked
     public val Record: ImageVector get() = Icons.Filled.FiFiberManualRecord
+    public val RecordRing: ImageVector get() = Icons.Outlined.OuRadioButtonChecked
     public val RecordVoice: ImageVector get() = Icons.Filled.FiRecordVoiceOver
     public val Refresh: ImageVector get() = Icons.Filled.FiRefresh
     public val Remove: ImageVector get() = Icons.Filled.FiRemove
@@ -551,6 +562,8 @@ public object MeeshyIcons {
     public val Security: ImageVector get() = Icons.Filled.FiSecurity
     public val SelectAll: ImageVector get() = Icons.Filled.FiSelectAll
     public val Sensors: ImageVector get() = Icons.Filled.FiSensors
+    /** Le rire d'une réaction de commentaire (🤣, #24746). */
+    public val LaughFilled: ImageVector get() = Icons.Filled.FiSentimentVerySatisfied
     public val SettingsFilled: ImageVector get() = Icons.Filled.FiSettings
     public val Share: ImageVector get() = Icons.Filled.FiIosShare
     public val Shield: ImageVector get() = Icons.Outlined.OuShield
@@ -570,6 +583,8 @@ public object MeeshyIcons {
     public val StarFilled: ImageVector get() = Icons.Filled.FiStar
     public val Stop: ImageVector get() = Icons.Filled.FiStop
     public val StopCircle: ImageVector get() = Icons.Filled.FiStopCircle
+    public val StopCircleOutlined: ImageVector get() = Icons.Outlined.OuStopCircle
+    public val StopScreenShare: ImageVector get() = Icons.Filled.FiCancelPresentation
     public val SwapHorizontal: ImageVector get() = Icons.Filled.FiSwapHoriz
     public val SwapVertical: ImageVector get() = Icons.Filled.FiSwapVert
     public val Sync: ImageVector get() = Icons.Filled.FiSync

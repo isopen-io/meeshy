@@ -1,0 +1,165 @@
+import SwiftUI
+import Combine
+import PhotosUI
+import UniformTypeIdentifiers
+import MeeshySDK
+import MeeshyUI
+
+extension CommentsSheetView {
+    // MARK: - Comment Reply Banner
+
+    func commentReplyBanner(_ reply: FeedComment) -> some View {
+        CommentReplyBanner(reply: reply, accentColor: accentColor) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { replyingTo = nil }
+        }
+    }
+
+
+    // MARK: - Comment Composer (UniversalComposerBar)
+
+    var commentComposer: some View {
+        commentAttachmentDoors(on: UniversalComposerBar(
+            style: .light,
+            mode: .comment,
+            onIngest: { ingests in handleComposerIngest(ingests) },
+            accentColor: accentColor,
+            secondaryColor: composerSecondaryColor,
+            // Opt comments into the attachment carousel + voice (parity with
+            // message-with-attachments). Pickers are wired below.
+            forceShowAttachment: true,
+            voiceDoor: .open,
+            selectedLanguage: composerLanguage,
+            onLanguageChange: { composerLanguage = $0 },
+            onFocusChange: { composerIsFocused = $0 },
+            onSendMessage: { text, attachments, _ in
+                submitComment(text: text, attachments: attachments)
+            },
+            textBinding: $composerText,
+            replyBanner: replyingTo.map { AnyView(commentReplyBanner($0)) },
+            customAttachmentsPreview: (commentAttachments.isEmpty && commentPendingPlace == nil)
+                ? nil
+                : AnyView(commentAttachmentsPreview),
+            onTextChange: { text in
+                mentionController.handleQuery(in: text, participants: MentionParticipants.of(post: post, comments: comments))
+                // Persiste le brouillon par post (un envoi vide le texte → efface).
+                CommentDraftStore.shared.save(postId: post.id, text: text)
+            },
+            // Capture voix réelle — mêmes composants que les conversations.
+            onStartRecording: { startCommentRecording() },
+            onStopRecordingToAttachment: { stopCommentRecordingToAttachment() },
+            onSendRecording: { stopAndSendCommentRecording() },
+            onCancelRecording: { audioRecorder.cancelRecording() },
+            externalIsRecording: audioRecorder.isRecording,
+            externalRecordingDuration: audioRecorder.duration,
+            addPanelSeed: .comment,
+            externalAudioLevels: audioRecorder.audioLevels,
+            externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,
+            onPhotoLibrary: { commentLibraryOpening = [] },
+            onFilePicker: { showCommentFilePicker = true },
+            onShowAttachments: { growSheetForComposer() },
+            onRecentMediaSelected: { pick in ingestCommentRecentMedia(pick) },
+            onRecentMediaEdit: { pick in commentRecentEdit = pick },
+            onRecentLibraryAssetSelected: { asset in ingestCommentLibraryAsset(asset) },
+            recentAttachedAssetIds: attachedCommentAssetIds,
+            onPhotoLibraryPreselecting: { ids in commentLibraryOpening = ids },
+            isBlurEnabled: $commentBlurEnabled,
+            pendingEffects: $commentEffects,
+            externalAttachments: commentAttachments,
+            focusTrigger: $composerFocusTrigger,
+            mentionSource: ComposerMentionHost.comments.source { .writing(into: $composerText, controller: mentionController) }
+        ).modifier(ComposerBarHostDeclaration(host: .feedComments))
+        // Le lieu se choisit dans l'onglet Position du panneau, sur place : le seul sélecteur de lieu (#23056).
+        .environment(\.composerDrawerPages, .place(accentColor: accentColor) { commentPendingPlace = $0 }))
+    }
+
+    /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,
+    /// fichiers), retouche dans la scène, caméra et sticker.
+    func commentAttachmentDoors<Bar: View>(on bar: Bar) -> some View {
+        bar
+        // La photothèque, ce qui est joint et la sélection de la grille cochés : la porte des deux hôtes (#23055).
+        .modifier(CommentLibraryDoor(opening: $commentLibraryOpening, attachments: $commentAttachments, library: $commentLibrary))
+        .fileImporter(
+            isPresented: $showCommentFilePicker,
+            allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            handleCommentFileImport(result)
+        }
+        // « Éditer » sur un média récent ou sur une pièce jointe : la SCÈNE du
+        // composeur, plus les anciens éditeurs (#9127).
+        .commentRecentMediaScene(editing: $commentRecentEdit, onDone: { pick in ingestCommentRecentMedia(pick) })
+        .commentSceneRetouch(attachments: $commentAttachments)
+        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
+        .adaptiveOnChange(of: commentAttachments.isEmpty) { _, isEmpty in if !isEmpty { growSheetForComposer() } }
+    }
+
+    /// Dépôt / collage arrivé par la bande du composer (`onIngest`) : textes
+    /// fusionnés en UNE insertion (au curseur si le champ a le focus, sinon à
+    /// la fin), fichiers routés vers le staging commentaire existant
+    /// (lot 1).
+    func handleComposerIngest(_ ingests: [ComposerIngest]) {
+        if let block = CommentComposerIngestion.mergedText(from: ingests) {
+            if !(composerIsFocused && CommentComposerIngestion.insertAtCursor(block)) {
+                composerText += block
+            }
+        }
+        CommentComposerIngestion.stageFiles(
+            CommentComposerIngestion.files(from: ingests),
+            accentColor: accentColor
+        ) { staged in stageCommentAttachments(staged) }
+    }
+
+    // MARK: - Comment Voice Recording (real capture — parity with conversations)
+
+    func startCommentRecording() {
+        audioRecorder.startRecording()
+    }
+
+    /// Stoppe l'enregistrement et dépose l'audio (vrai fichier `.m4a`) dans la tray
+    /// des attachements du commentaire — éditable avant envoi. < 0,5 s = ignoré.
+    /// Renvoie `true` si un attachement a été déposé.
+    @discardableResult
+    func stopCommentRecordingToAttachment() -> Bool {
+        guard audioRecorder.duration > 0.5 else {
+            audioRecorder.cancelRecording()
+            return false
+        }
+        let duration = audioRecorder.duration
+        guard let url = audioRecorder.stopRecording() else { return false }
+        return !stageCommentAttachments([CommentComposerStaging.voiceAttachment(duration: duration, url: url)]).isEmpty
+    }
+
+    /// Stoppe et envoie le commentaire vocal immédiatement (raw).
+    func stopAndSendCommentRecording() {
+        guard stopCommentRecordingToAttachment() else { return }
+        submitComment(text: composerText, attachments: commentAttachments)
+        composerText = ""
+    }
+
+    // MARK: - Reply targeting
+
+    /// Amorce une réponse vers `target`. Une réponse à un commentaire RACINE se
+    /// rattache à lui. Une réponse à une RÉPONSE (niveau 2) reste plate au niveau
+    /// 2 (cf. `submitComment` : parentId = racine) ; pour que l'auteur ciblé soit
+    /// notifié malgré ce reparentage, on préremplit une @mention — le backend
+    /// déclenche `user_mentioned` sur le contenu du commentaire.
+    func beginReply(to target: FeedComment) {
+        replyingTo = target
+        composerFocusTrigger = true
+        // Retire d'abord la @mention auto-injectée pour une cible précédente (si on
+        // change de cible sans envoyer) — sinon les mentions s'accumulent ou un
+        // mauvais auteur est notifié. La mention auto est toujours préfixée.
+        if let old = prefilledMention, composerText.hasPrefix(old) {
+            composerText = String(composerText.dropFirst(old.count))
+        }
+        prefilledMention = nil
+        guard target.parentId != nil,
+              let username = target.authorUsername, !username.isEmpty else { return }
+        let mention = "@\(username) "
+        // Match exact en préfixe (pas un `contains` qui confondrait @bob et @bobby).
+        if !composerText.hasPrefix(mention) {
+            composerText = mention + composerText
+        }
+        prefilledMention = mention
+    }
+}

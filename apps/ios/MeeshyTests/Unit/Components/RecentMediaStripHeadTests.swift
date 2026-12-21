@@ -45,23 +45,22 @@ final class RecentMediaStripHeadTests: XCTestCase {
     }
 
     private func stripSource() throws -> String {
-        try ["RecentMediaStrip", "RecentMediaCell", "RecentMediaPreview"]
+        try ["RecentMediaStrip", "RecentMediaStripModel", "RecentMediaCell", "RecentMediaPreview"]
             .map { try source("Meeshy/Features/Main/Components/\($0).swift") }
             .joined(separator: "\n")
     }
 
     // MARK: - Taille de l'échantillon
 
-    /// L'échantillon affiché est TOUT ce que le modèle va chercher (#8869) :
-    /// 40 médias. Le plafond de 19 masquait 21 médias déjà chargés, et la bande
-    /// horizontale de deux rangées n'en laissait voir que 7 sans défiler.
-    func test_headSampleCount_showsEveryFetchedMedia() throws {
+    /// La grille de la Galerie porte TOUTE la pellicule (#25155) ; Récents en
+    /// sections en montre la tête, 40 médias, sa section dépliée comprise.
+    func test_headSampleCount_boundsRecentsSections_whileTheGalleryCarriesTheWholeRoll() throws {
         XCTAssertEqual(RecentMediaStrip.headSampleCount, 40)
+        let recents = try source("Meeshy/Features/Main/Components/ComposerRecentsPage.swift")
+        XCTAssertTrue(recents.contains("model.assets.prefix(limit ?? RecentMediaStrip.headSampleCount)"),
+                      "une section dépliée ne crée pas toute la pellicule")
         let src = try stripSource()
-        XCTAssertTrue(
-            src.contains("func load(limit: Int = RecentMediaStrip.headSampleCount)"),
-            "Le fetch doit chercher exactement ce que la grille affiche"
-        )
+        XCTAssertTrue(src.contains("ForEach(0..<samples.count, id: \\.self)"), "la grille porte chaque rang")
     }
 
     /// iPhone comme iPad : une grille VERTICALE défilante qui remplit l'espace
@@ -88,7 +87,7 @@ final class RecentMediaStripHeadTests: XCTestCase {
         var cursor = src.startIndex
         while cursor < src.endIndex {
             let tile = src.range(of: "openLibraryTile(c)", range: cursor..<src.endIndex)
-            let samples = src.range(of: "ForEach(samples", range: cursor..<src.endIndex)
+            let samples = src.range(of: "ForEach(0..<samples.count", range: cursor..<src.endIndex)
             switch (tile, samples) {
             case let (tile?, samples?) where tile.lowerBound < samples.lowerBound:
                 trace.append("tile"); cursor = tile.upperBound

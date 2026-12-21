@@ -31,14 +31,26 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-let container: HTMLDivElement;
-let root: Root;
+/**
+ * PLUSIEURS MONTAGES VIVENT EN MÊME TEMPS ICI (#22147) — un témoin qui prouve
+ * qu'un second élément met le premier en pause a besoin des DEUX montés à la
+ * fois. Une paire `container`/`root` unique, réaffectée à chaque `mount()`,
+ * perdait la référence du PREMIER montage : lui seul restait démonté par
+ * `afterEach`, et les précédents restaient abonnés pour le reste du process —
+ * jusqu'à ce qu'un store global notifie un abonné qui n'existe plus pour
+ * personne. La liste ci-dessous démonte TOUS les montages du témoin, dans
+ * l'ordre inverse de leur création.
+ */
+const mounted: { readonly container: HTMLDivElement; readonly root: Root }[] = [];
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  mounted
+    .splice(0)
+    .reverse()
+    .forEach(({ container: c, root: r }) => {
+      act(() => r.unmount());
+      c.remove();
+    });
 });
 
 type HarnessReport = {
@@ -100,13 +112,22 @@ function mount(params: {
   readonly report?: HarnessReport;
   readonly onSoundBlocked?: () => void;
 }): HTMLDivElement {
-  container = document.createElement('div');
+  const container = document.createElement('div');
   document.body.appendChild(container);
-  root = createRoot(container);
+  const root = createRoot(container);
+  mounted.push({ container, root });
   act(() => {
     root.render(<Harness {...params} />);
   });
   return container;
+}
+
+/** Démonte UN SEUL montage, avant la fin du témoin (un effet qui ne se voit qu'au démontage) — sans retirer les autres du suivi d'`afterEach`. */
+function unmountOnly(el: HTMLDivElement): void {
+  const index = mounted.findIndex((entry) => entry.container === el);
+  const removed = index === -1 ? undefined : mounted.splice(index, 1)[0];
+  if (removed === undefined) throw new Error('conteneur non suivi');
+  act(() => removed.root.unmount());
 }
 
 /** Bouchon de dépendances réseau — même patron que `fakeFetch` (`attachments.test.ts`). */
@@ -337,9 +358,7 @@ describe('useMediaPlayback — une même pièce ne joue qu’à un endroit (#957
     stubMedia(video);
     Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: video, configurable: true });
     try {
-      act(() => {
-        root.unmount();
-      });
+      unmountOnly(el);
       expect(exitCalls).toBe(1);
     } finally {
       Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: null, configurable: true });
@@ -357,9 +376,7 @@ describe('useMediaPlayback — une même pièce ne joue qu’à un endroit (#957
     stubMedia(mediaOf(el));
     Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: document.createElement('video'), configurable: true });
     try {
-      act(() => {
-        root.unmount();
-      });
+      unmountOnly(el);
       expect(exitCalls).toBe(0);
     } finally {
       Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: null, configurable: true });
@@ -776,9 +793,7 @@ describe('useMediaPlayback — démontage (#5805)', () => {
     });
     expect(coordinator.active()).not.toBeNull();
 
-    act(() => {
-      root.unmount();
-    });
+    unmountOnly(el);
 
     expect(coordinator.active()).toBeNull();
     expect(calls.pauseCalls).toBe(1);
@@ -1019,9 +1034,7 @@ describe('useMediaPlayback — rapport au serveur, throttlé (#7225)', () => {
     });
     setMediaTime(media, { currentTime: 2 });
 
-    act(() => {
-      root.unmount();
-    });
+    unmountOnly(el);
 
     expect(calls).toHaveLength(1);
     const body = bodyOf(calls[0]!);
@@ -1035,9 +1048,7 @@ describe('useMediaPlayback — rapport au serveur, throttlé (#7225)', () => {
     const el = mount({ onReady: () => {}, attachmentId: 'att-9', coordinator, report: { kind: 'listened', deps } });
     stubMedia(mediaOf(el));
 
-    act(() => {
-      root.unmount();
-    });
+    unmountOnly(el);
 
     expect(calls).toHaveLength(0);
   });

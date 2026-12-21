@@ -3,13 +3,13 @@ import { memo, useRef, useState, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { Sheet } from '@/components/sheet';
-import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
+import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { RelationLink } from '@/lib/api/relations';
 import { personNameOf } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { progressSummary, raiseOffer, requestedLevelOf, type CircleLevel } from '@/lib/relations/circles';
+import { progressSummary, raiseOffer, type CircleLevel } from '@/lib/relations/circles';
 import { relationLevelIcon, relationLevelTint } from '@/lib/relations/level-labels';
 import { useExitMotion } from '@/lib/view/exit-presence';
 import { levelTitle, progressText } from '@/lib/relations/progress-text';
@@ -18,7 +18,7 @@ import { PERSON_ROW_HEIGHT, PersonAvatar, PersonText } from '@/routes/discover-p
 
 /**
  * **LES PIÈCES DE « MES CERCLES »** (#13938) — miroir de `CircleRowView`,
- * `CircleRequestRow`, l'en-tête de section de `CirclesTab` et `CircleLinkSheet`
+ * l'en-tête de section de `CirclesTab` et `CircleLinkSheet`
  * (`apps/ios/Meeshy/Features/Contacts/`). Chaque pièce est PURE : primitives en
  * props, aucun magasin global ; `discover-circles.test.tsx` les rend sans
  * TanStack Query.
@@ -129,94 +129,6 @@ export const CircleLinkRow = memo(function CircleLinkRow({
           </span>
         </button>
       ) : null}
-    </li>
-  );
-});
-
-export type CircleRequestHandlers = {
-  readonly onAccept: (request: FriendRequestRecord) => void;
-  readonly onDecline: (request: FriendRequestRecord) => void;
-  readonly onCancel: (request: FriendRequestRecord) => void;
-  readonly onRitual: (userId: string, person: PersonSummary | null) => void;
-};
-
-function RoundButton({ data, label, tone, onClick, children }: { readonly data: string; readonly label: string; readonly tone: 'muted' | 'accept' | 'blood'; readonly onClick: () => void; readonly children: ReactNode }) {
-  const style =
-    tone === 'muted'
-      ? { color: INK_2, backgroundColor: FIELD_FILL }
-      : tone === 'blood'
-        ? { color: 'var(--color-error)', backgroundColor: 'color-mix(in srgb, var(--color-error) 12%, transparent)' }
-        : {
-            color: 'var(--color-ios-on-brand)',
-            backgroundImage:
-              'linear-gradient(135deg, color-mix(in srgb, var(--color-success) 78%, var(--color-media-backdrop)), color-mix(in srgb, var(--color-success) 58%, var(--color-media-backdrop)))',
-          };
-  return (
-    <button type="button" data-circle-request-action={data} aria-label={label} onClick={onClick} className={`btn-press grid size-11 shrink-0 place-items-center rounded-full ${FOCUS}`} style={{ ...style, outlineColor: BRAND }}>
-      {children}
-    </button>
-  );
-}
-
-/**
- * La ligne d'une demande de montée — `CircleRequestRow` : reçue (refuser /
- * accepter) ou envoyée (annuler). Une demande de SANG n'a pas d'« accepter » :
- * c'est le rituel qui la scelle, et c'est lui que la ligne ouvre.
- */
-export const CircleRequestRow = memo(function CircleRequestRow({
-  language,
-  request,
-  direction,
-  person,
-  handlers,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly request: FriendRequestRecord;
-  readonly direction: 'incoming' | 'outgoing';
-  readonly person: PersonSummary | null;
-  readonly handlers: CircleRequestHandlers;
-}) {
-  const name = circlePersonName(language, person);
-  const level = requestedLevelOf(request);
-  const isBlood = level === 'BLOOD';
-  const otherId = direction === 'incoming' ? request.senderId : request.receiverId;
-  const caption = translateCircles(language, direction === 'incoming' ? 'circles.requests.incoming' : 'circles.requests.outgoing', { level: levelTitle(language, level) });
-  const ref = useRef<HTMLLIElement>(null);
-  useExitMotion(ref);
-  const ritual = (
-    <RoundButton data="ritual" tone="blood" label={translateCircles(language, 'circles.requests.ritualLabel', { name })} onClick={() => handlers.onRitual(otherId, person)}>
-      <span aria-hidden="true">{relationLevelIcon('BLOOD')}</span>
-    </RoundButton>
-  );
-  return (
-    <li ref={ref} data-circle-request={request.id} data-circle-request-direction={direction} className="flex items-center gap-3 px-5 py-2.5" style={{ minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={person} name={name} />
-      <PersonText person={person} name={name}>
-        <span data-circle-request-level={level} className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
-          {caption}
-        </span>
-      </PersonText>
-      {direction === 'incoming' ? (
-        <span className="flex shrink-0 items-center gap-2">
-          <RoundButton data="decline" tone="muted" label={translateCircles(language, 'circles.requests.declineLabel', { name })} onClick={() => handlers.onDecline(request)}>
-            <Glyph name="x" size={16} />
-          </RoundButton>
-          {isBlood ? (
-            ritual
-          ) : (
-            <RoundButton data="accept" tone="accept" label={translateCircles(language, 'circles.requests.acceptLabel', { name })} onClick={() => handlers.onAccept(request)}>
-              <Glyph name="check" size={16} />
-            </RoundButton>
-          )}
-        </span>
-      ) : (
-        <span className="flex shrink-0 items-center gap-2">
-          {isBlood ? ritual : null}
-          <RoundButton data="cancel" tone="muted" label={translateCircles(language, 'circles.requests.cancelLabel', { name })} onClick={() => handlers.onCancel(request)}>
-            <Glyph name="x" size={16} />
-          </RoundButton>
-        </span>
-      )}
     </li>
   );
 });

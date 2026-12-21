@@ -12,8 +12,10 @@
  * DEUX schémas et aux deux gabarits de la charte (390 × 844, 320 × 568) :
  *
  *  1. `/discover` rend la vue Amis sous le titre « Amis » : UNE liste, aucun
- *     onglet, ses sections dans l'ordre — « À répondre », « Suggestions »,
- *     « En attente » ;
+ *     onglet, ouverte sur la puce « Amis » (#22495, G1) — les amis, « En
+ *     attente » dessous ; « Tout » montre ses sections dans l'ordre — « À
+ *     répondre », « Amis » et « En attente », « Suggestions » ; « Cercles » est
+ *     un bouton de l'en-tête, il n'y a plus de tuiles « Mon réseau » ;
  *  1 bis. la porte « Amis » de l'en-tête de la liste porte le compte des
  *     demandes reçues et l'annonce ; l'échelle flottante n'a plus de barreau
  *     « Découvrir » ;
@@ -38,7 +40,8 @@
  *  7. inviter par e-mail refuse une adresse invalide sous le champ, puis confirme
  *     l'envoi ;
  *  8. chaque texte tient AA dans les deux schémas ;
- *  9. AUCUN point de présence n'est peint, dans aucun état ;
+ *  9. AUCUN point de présence n'est peint hors de la ligne d'un ami (A1 : la
+ *     sienne le porte), dans aucun état ;
  * 10. hors ligne, les demandes restent lisibles et le disent ; la pastille de
  *     synchronisation ne recouvre aucun lien de l'en-tête (#6401) ; aucune
  *     erreur de page.
@@ -48,6 +51,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { contrastOf } from './lib/contrast.mjs';
@@ -83,7 +87,8 @@ const capture = async (page, name) => {
 const textOf = (page, selector) => page.$eval(selector, (el) => (el.textContent ?? '').trim()).catch(() => null);
 const attrOf = (page, selector, name) => page.getAttribute(selector, name).catch(() => null);
 const ids = (page, selector, attribute) => page.$$eval(selector, (els, a) => els.map((el) => el.getAttribute(a)), attribute);
-const presenceDots = (page) => page.$$eval('[data-presence]', (els) => els.length);
+/** Les points de présence peints HORS de la ligne d'un ami : la ligne d'un ami porte le sien (#22495, A1), rien d'autre. */
+const presenceDots = (page) => page.$$eval('[data-presence]', (els) => els.filter((el) => el.closest('[data-friend-row]') === null).length);
 
 /**
  * LE RELEVÉ AU REPOS vit dans `lib/reach-at-rest.mjs`, SITE UNIQUE depuis #7040.
@@ -97,11 +102,15 @@ const presenceDots = (page) => page.$$eval('[data-presence]', (els) => els.lengt
  * une raison ÉCRITE, comptée par `resumeExclusions()`.
  */
 
-const expectReach = (label, where, rest, minimum) => {
+/** `extra` : les contrôles mesurés à part, au même critère (les puces du rail, dont la cible vit dans `::before`). */
+const expectReach = (label, where, rest, minimum, extra = 0) => {
   const blocked = rest.controls.filter((c) => !c.ok);
   const stolen = rest.texts.filter((t) => !t.ok);
   const small = rest.controls.filter((c) => c.hauteur < TAP_FLOOR);
-  check(rest.controls.length >= minimum, `${label} : ${where} — au moins ${minimum} contrôles mesurés au repos (${rest.controls.length}, ${resumeExclusions(rest)})`);
+  check(
+    rest.controls.length + extra >= minimum,
+    `${label} : ${where} — au moins ${minimum} contrôles mesurés au repos (${rest.controls.length} + ${extra} mesurés à part, ${resumeExclusions(rest)})`,
+  );
   check(blocked.length === 0, `${label} : ${where} — aucun contrôle volé à son centre — ${JSON.stringify(blocked)}`);
   check(rest.texts.length >= 1 && stolen.length === 0, `${label} : ${where} — aucun texte volé à son centre (${rest.texts.length}) — ${JSON.stringify(stolen)}`);
   check(small.length === 0, `${label} : ${where} — chaque contrôle fait au moins ${TAP_FLOOR} de haut — ${JSON.stringify(small)}`);
@@ -190,19 +199,25 @@ try {
       // ------------------------------------------------ 1 bis. la porte « Amis » de la liste porte les demandes reçues (#6321, #21315)
       await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
       await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
+      /* Les cercles qui attendent viennent d'une lecture du même panier, composée après la pastille
+         (`use-friends-door-signals.ts`) : lire l'étiquette dès la pastille rendait une annonce incomplète sous
+         charge (#22264). On attend que l'annonce dise le cercle, sans lever : si elle ne le dit jamais, le témoin
+         ci-dessous nomme le défaut. */
+      await awaitCondition(page, (selector) => document.querySelector(selector)?.getAttribute('aria-label')?.endsWith('cercles : Ami') === true, FRIENDS_DOOR);
       const doorAtStart = await friendsDoor(page);
       /* L'ÉTIQUETTE EST UNE CONCATÉNATION, PAS UNE PHRASE (#21712, depuis #21586).
          `friendsDoorLabel` (`src/components/friends-door.tsx`) compose
          `friends.door.requests.{one,other}` puis, selon l'état du jeu,
-         `friends.door.duo.invited` (`, une invitation en duo`) et
-         `friends.door.duo.play` (`, ton duo t’attend`). La recette porte un duo
-         EN COURS dont ma part reste à faire et aucune invitation : l'annonce dit
-         donc les demandes puis le duo. Geler la seule moitié « demandes » a rendu
+         `friends.door.duo.invited` (`, une invitation en duo`), puis les cercles
+         qui attendent, `friends.door.circles` (#22738). La recette porte trois
+         demandes d'ami, un duo EN COURS (que le bouton ne dit plus : la flamme
+         « jouer » l'a quitté) et aucune invitation : l'annonce dit donc les
+         demandes puis le cercle Ami. Geler la seule moitié « demandes » a rendu
          ce témoin rouge le jour où l'annonce s'est enrichie — si elle change
          encore, c'est ici, et le producteur est nommé pour qu'on le trouve. */
       check(
-        doorAtStart.count === '3' && doorAtStart.text === '3' && doorAtStart.label === 'Amis, 3 demandes reçues, ton duo t’attend' && doorAtStart.href === '/discover',
-        `${label} : la porte « Amis » porte « 3 », l'annonce (demandes puis duo) et mène à la vue Amis (${JSON.stringify(doorAtStart)})`,
+        doorAtStart.count === '3' && doorAtStart.text === '3' && doorAtStart.label === 'Amis, 3 demandes reçues, à voir dans tes cercles : Ami' && doorAtStart.href === '/discover',
+        `${label} : la porte « Amis » porte « 3 », l'annonce (demandes puis cercle) et mène à la vue Amis (${JSON.stringify(doorAtStart)})`,
       );
       check(doorAtStart.reachable && doorAtStart.height >= TAP_FLOOR, `${label} : la porte « Amis » fait 44 et sa pastille ne lui vole pas son centre`);
       check(doorAtStart.ink !== null && doorAtStart.ink >= WCAG_AA, `${label} : le chiffre de la porte « Amis » tient AA (${doorAtStart.ink})`);
@@ -218,35 +233,74 @@ try {
       await page.waitForSelector('[data-friends-section]');
       check(new URL(page.url()).pathname === '/discover', `${label} : la porte ouvre /discover (${page.url()})`);
       const menus = await page.waitForSelector('.floating-menus', { timeout: 8000 }).then(() => true, () => false);
+      /* LE RAIL DE SECTIONS (#22495, G1) : la vue s'ouvre sur « Amis » — les amis, « En attente » dessous ; « Tout »
+         rend les quatre sections, dans l'ordre. */
+      await page.waitForSelector('[data-friends-rail="friends"] [data-friends-chip]');
+      await page.waitForSelector('[data-friends-section="sent"]');
+      const chips = await ids(page, '[data-friends-chip]', 'data-friends-chip');
+      check(JSON.stringify(chips) === JSON.stringify(['all', 'received', 'friends', 'suggestions']), `${label} : les puces « Tout », « À répondre », « Amis », « Suggestions » (${JSON.stringify(chips)})`);
+      const opened = await sectionsOf(page);
+      check(JSON.stringify(opened) === JSON.stringify(['friends', 'sent']), `${label} : à l'ouverture, la puce « Amis » — les amis puis « En attente » (${JSON.stringify(opened)})`);
+      check((await page.$('[data-friends-section="friends"] [data-friend-row="u-bruno"] [data-friend-write]')) !== null, `${label} : la ligne d'un ami et son « Écrire »`);
+      await page.click('[data-friends-chip="all"]');
       await page.waitForSelector('[data-friends-section="suggestions"]');
       await page.waitForTimeout(300);
       check(menus, `${label} : les disques flottants sont posés — l'atteignabilité se mesure contre eux`);
       check((await textOf(page, 'header h1')) === 'Amis', `${label} : le titre de l'écran`);
       check((await page.$('[role="tablist"], [role="tab"]')) === null, `${label} : aucun onglet`);
       const sections = await sectionsOf(page);
-      check(JSON.stringify(sections) === JSON.stringify(['received', 'suggestions', 'sent']), `${label} : « À répondre », « Suggestions », « En attente », dans l'ordre (${JSON.stringify(sections)})`);
+      check(
+        JSON.stringify(sections) === JSON.stringify(['received', 'friends', 'sent', 'suggestions']),
+        `${label} : « Tout » — « À répondre », « Amis » et « En attente », « Suggestions », dans l'ordre (${JSON.stringify(sections)})`,
+      );
       const searchFirst = await page.evaluate(() => {
         const search = document.querySelector('[data-discover-search]');
         const first = document.querySelector('[data-friends-section]');
         return search !== null && first !== null && (search.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       });
       check(searchFirst, `${label} : la recherche est en tête, avant les sections`);
-      const lists = await ids(page, 'header [data-friends-list]', 'data-friends-list');
-      check(JSON.stringify(lists) === JSON.stringify(['blocked']), `${label} : « Bloqués » reste atteignable depuis l'en-tête (${JSON.stringify(lists)})`);
-      const networkTiles = await page.$$eval('[data-friends-network] button', (els) => els.map((el) => (el.textContent ?? '').trim()));
-      check(JSON.stringify(networkTiles) === JSON.stringify(['Amis', 'Cercles']), `${label} : « Mon réseau » ouvre « Mes amis » et les cercles par ses deux tuiles, comme iOS (${JSON.stringify(networkTiles)})`);
-      check((await presenceDots(page)) === 0, `${label} : aucun point de présence au premier rendu`);
+      check((await page.$('header [data-friends-list]')) === null, `${label} : au repos, l'en-tête ne porte aucune liste à part`);
+      check((await page.$('header [data-friends-more] button[aria-haspopup="menu"]')) !== null, `${label} : « Bloqués » reste atteignable derrière ⋯ de l'en-tête, comme iOS`);
+      check((await page.$('[data-friends-network]')) === null, `${label} : plus de tuiles « Mon réseau » (#22495, G1)`);
+      check((await attrOf(page, 'header button[data-friends-circles]', 'aria-label')) === 'Cercles', `${label} : « Cercles » est un bouton de l'en-tête`);
+      check((await presenceDots(page)) === 0, `${label} : aucun point de présence hors des lignes d'amis au premier rendu`);
       await capture(page, `amis-${slug}`);
 
       // ------------------------------------------------ 2. atteignabilité au repos
+      /* LES PUCES DU RAIL : une pastille du kit porte sa cible dans son `::before`, élargi au plancher (`--target-min`) —
+         le cadre peint fait 36, la zone qu'un doigt touche 44 (même mesure que `check-profile.mjs`). Chacune retombe sur
+         elle-même à son centre ; celle que le rail, qui défile de côté, écrête à son bord est écartée et comptée. */
+      const chipReach = await page.$$eval('[data-friends-chip]', (els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const row = el.closest('.kit-chip-row')?.getBoundingClientRect();
+          const clipped = row === undefined || x < row.left || x > row.right || x < 0 || x > innerWidth;
+          const hit = clipped ? null : document.elementFromPoint(x, y);
+          return {
+            puce: el.getAttribute('data-friends-chip'),
+            ecrete: clipped,
+            ok: clipped || (hit !== null && (hit === el || el.contains(hit))),
+            hauteur: Math.max(r.height, Number.parseFloat(getComputedStyle(el, '::before').height) || 0),
+          };
+        }),
+      );
+      const chipsAtRest = chipReach.filter((chip) => !chip.ecrete);
+      check(
+        chipReach.length === 4 && chipsAtRest.length >= 2 && chipReach.every((chip) => chip.ok && chip.hauteur >= TAP_FLOOR),
+        `${label} : chaque puce du rail retombe sur elle-même et offre une cible de ${TAP_FLOOR} (${JSON.stringify(chipReach)})`,
+      );
       expectReach(
         label,
         'Amis',
         await reachAtRest(page, {
-          controls: 'header a, [data-discover-search], [data-friends-network] button, #contenu [data-request] button, #contenu [data-suggestion] button',
-          texts: 'header h1, [data-friends-section] h2, [data-request] [data-person-name]',
+          controls:
+            'header a, header button[data-friends-circles], [data-discover-search], #contenu [data-friend-row] button, #contenu [data-request] button, #contenu [data-suggestion] button',
+          texts: 'header h1, [data-friends-section] [role="heading"], [data-request] [data-person-name]',
         }),
         4,
+        chipsAtRest.length,
       );
 
       // ------------------------------------------------ 3. la recherche rend chaque relation par son geste
@@ -296,23 +350,25 @@ try {
       check(JSON.stringify(received) === JSON.stringify(['fx-fr-amina', 'fx-fr-kwame', 'fx-fr-fatou']), `${label} : les trois demandes reçues, dans l'ordre servi (${JSON.stringify(received)})`);
       await page.waitForTimeout(200);
       const inks = {
-        'lien d’en-tête': await contrastOf(page, 'header [data-friends-list="blocked"] span'),
-        'titre de section': await contrastOf(page, '[data-friends-section="received"] h2'),
+        'titre de section': await contrastOf(page, '[data-friends-section="received"] [data-kit-section-title]'),
         nom: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-name]'),
         identifiant: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-handle]'),
         message: await contrastOf(page, '[data-request="fx-fr-amina"] [data-request-message]'),
         heure: await contrastOf(page, '[data-request="fx-fr-amina"] time'),
         'raison de suggestion': await contrastOf(page, '[data-suggestion="u-selma"] [data-suggestion-reason]'),
-        'Écrire': await contrastOf(page, '[data-suggestion="u-selma"] [data-suggestion-message] span'),
         'Ajouter': addInk,
         Contact: friendInk,
         'Bloqué': blockedInk,
         invitation: inviteInk,
       };
+      // « Écrire » n'est plus un texte : c'est le disque de verre du kit (#21983), le même que celui de « Mes amis ».
+      // Son encre et son verre sont tenus par le kit (`check-kit.mjs`) ; ici, qu'il EST ce disque, et qu'il se nomme.
+      const writeDisc = await page.$eval('[data-suggestion="u-selma"] [data-suggestion-message]', (el) => ({ glass: el.hasAttribute('data-kit-btn-glass'), label: el.getAttribute('aria-label') }));
+      check(writeDisc.glass && writeDisc.label === 'Écrire à Selma Okoye', `${label} : « Écrire » d'une suggestion est le disque du kit, nommé (${JSON.stringify(writeDisc)})`);
       await capture(page, `amis-sections-${slug}`);
 
       await doubleTap(page, '[data-request="fx-fr-kwame"] [data-request-reject]');
-      const rejected = await within(page, () => document.querySelector('[data-request="fx-fr-kwame"]') === null, null, INSTANT_MS);
+      const rejected = await within(page, () => document.querySelector('[data-request="fx-fr-kwame"]:not([data-row-exiting])') === null, null, INSTANT_MS);
       check(rejected, `${label} : refuser retire la ligne au geste (< ${INSTANT_MS} ms)`);
       await page.waitForTimeout(TAP_SETTLE_MS);
       const afterDoubleTap = await ids(page, '[data-request-list="received"] [data-request]', 'data-request');
@@ -321,7 +377,7 @@ try {
         `${label} : le second tap d'un double tap ne refuse pas la demande qui remonte sous le doigt (${JSON.stringify(afterDoubleTap)})`,
       );
       await page.click('[data-request="fx-fr-amina"] [data-request-accept]');
-      const acceptedTap = await within(page, () => document.querySelector('[data-request="fx-fr-amina"]') === null, null, INSTANT_MS);
+      const acceptedTap = await within(page, () => document.querySelector('[data-request="fx-fr-amina"]:not([data-row-exiting])') === null, null, INSTANT_MS);
       check(acceptedTap, `${label} : accepter retire la ligne au geste (< ${INSTANT_MS} ms)`);
       await page.waitForSelector('[data-discover-announce]:not(:empty)', { timeout: 2000 }).catch(() => null);
       check(((await textOf(page, '[data-discover-announce]')) ?? '').length > 0, `${label} : le geste s'annonce (« ${await textOf(page, '[data-discover-announce]')} »)`);
@@ -342,26 +398,31 @@ try {
       check(!sentNames.includes('Selma Okoye') && sentNames.length > 0, `${label} : la personne ajoutée depuis « Suggestions » n'est pas doublée dans « En attente » (${JSON.stringify(sentNames)})`);
       await page.waitForTimeout(TAP_SETTLE_MS);
       await page.click('[data-suggestion="u-tiago"] [data-suggestion-dismiss]');
-      check(await within(page, () => document.querySelector('[data-suggestion="u-tiago"]') === null, null, INSTANT_MS), `${label} : écarter retire la suggestion au geste`);
+      check(await within(page, () => document.querySelector('[data-suggestion="u-tiago"]:not([data-row-exiting])') === null, null, INSTANT_MS), `${label} : écarter retire la suggestion au geste`);
 
       // ------------------------------------------------ 5. « En attente »
       const sent = await ids(page, '[data-request-list="sent"] [data-request]', 'data-request');
       check(sent.includes('fx-fr-chloe') && sent.some((id) => id !== null && id.includes('u-lea')), `${label} : « En attente » porte Chloé et la demande envoyée à Léa depuis la recherche (${JSON.stringify(sent)})`);
-      const cancelInk = await contrastOf(page, '[data-request="fx-fr-chloe"] [data-request-cancel] span');
-      const pendingInk = await contrastOf(page, '[data-request="fx-fr-chloe"] [data-connection="pendingSent"]');
+      check((await page.$('[data-request="fx-fr-chloe"] [data-connection="pendingSent"]')) === null, `${label} : la ligne d'une demande envoyée ne redit pas « En attente » — le titre de la section le dit (#22118)`);
+      const cancelDisc = await page.$eval('[data-request="fx-fr-chloe"] [data-request-cancel]', (el) => {
+        const box = el.getBoundingClientRect();
+        return { width: Math.round(box.width), height: Math.round(box.height), glyph: el.querySelector('svg') !== null, text: (el.textContent ?? '').trim() };
+      });
+      check(cancelDisc.width >= 44 && cancelDisc.height >= 44 && cancelDisc.glyph && cancelDisc.text === '', `${label} : « Annuler » est un rond de 44 px à glyphe, comme dans Mes cercles (${JSON.stringify(cancelDisc)})`);
       await page.waitForTimeout(TAP_SETTLE_MS);
       await page.click('[data-request="fx-fr-chloe"] [data-request-cancel]');
-      check(await within(page, () => document.querySelector('[data-request="fx-fr-chloe"]') === null, null, INSTANT_MS), `${label} : « Annuler » retire la demande envoyée au geste`);
+      check(await within(page, () => document.querySelector('[data-request="fx-fr-chloe"]:not([data-row-exiting])') === null, null, INSTANT_MS), `${label} : « Annuler » retire la demande envoyée au geste`);
 
       // ------------------------------------------------ 4 bis. une seule source : Amina est désormais un contact
       const amina = (await searchFor(page, 'amina', 'u-amina')) ? await relationshipOf(page, 'u-amina') : null;
       check(amina === 'friend', `${label} : la personne acceptée est « Contact » dans la recherche (${amina})`);
       await page.fill('[data-discover-search]', '');
 
-      // ------------------------------------------------ 6. « Bloqués », par le lien de l'en-tête
+      // ------------------------------------------------ 6. « Bloqués », derrière ⋯ de l'en-tête
       // Prise UNIQUE (revue-correction #6149, issue #7858) : `ConfirmDialog`,
       // partagée avec Réglages › Déconnexion et Mes liens › Supprimer.
-      await page.click('header [data-friends-list="blocked"]');
+      await page.click('header [data-friends-more] button');
+      await page.click('[data-friends-more-menu] [data-friends-list="blocked"]');
       await page.waitForSelector('[data-blocked="u-yann"]');
       check(new URL(page.url()).search === '?onglet=blocked', `${label} : « Bloqués » garde son adresse d'avant (${new URL(page.url()).search})`);
       check((await textOf(page, 'header h1')) === 'Bloqués', `${label} : la liste des bloqués porte son titre`);
@@ -384,7 +445,7 @@ try {
       check(new URL(page.url()).search === '', `${label} : le retour rend la vue Amis (${page.url()})`);
 
       // ------------------------------------------------ 8. contraste AA
-      const allInks = { ...inks, 'En attente': pendingInk, Annuler: cancelInk, 'Débloquer': unblockInk, 'état vide': emptyInk };
+      const allInks = { ...inks, 'Débloquer': unblockInk, 'état vide': emptyInk };
       const faibles = Object.entries(allInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(faibles.length === 0, `${label} : chaque texte de la vue Amis tient AA — ${JSON.stringify(allInks)}`);
 
@@ -394,7 +455,7 @@ try {
       await page.click('header [data-discover-back]');
       await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
       const doorAfter = await friendsDoor(page);
-      check(doorAfter.count === '1' && doorAfter.label === 'Amis, 1 demande reçue, ton duo t’attend', `${label} : la porte « Amis » a suivi les deux gestes — « 1 », le duo toujours dit (${JSON.stringify(doorAfter)})`);
+      check(doorAfter.count === '1' && doorAfter.label === 'Amis, 1 demande reçue, à voir dans tes cercles : Ami', `${label} : la porte « Amis » a suivi les deux gestes — « 1 », le cercle toujours dit (${JSON.stringify(doorAfter)})`);
 
       // ------------------------------------------------ 6 bis. les adresses d'avant
       await page.goto(`${BASE}/discover?onglet=requests&demandes=sent`, { waitUntil: 'load' });
@@ -406,7 +467,7 @@ try {
           () => {
             const frameBox = document.getElementById('contenu')?.getBoundingClientRect();
             const box = document.querySelector('[data-friends-section="sent"]')?.getBoundingClientRect();
-            return frameBox !== undefined && box !== undefined && document.querySelector('[data-friends-section="suggestions"]') !== null && box.top >= frameBox.top - 1 && box.top < frameBox.bottom;
+            return frameBox !== undefined && box !== undefined && document.querySelector('[data-friend-row]') !== null && box.top >= frameBox.top - 1 && box.top < frameBox.bottom;
           },
           null,
           { timeout: 3000 },
@@ -441,7 +502,7 @@ try {
 
       // -------------------------------- 10 bis. la pastille ne recouvre pas l'en-tête (#6401)
       await page.waitForSelector('.sync-pill');
-      const discoverOverlap = await syncPillOverlap(page, ['header [data-friends-list]', 'header [data-discover-back]']);
+      const discoverOverlap = await syncPillOverlap(page, ['header [data-friends-more]', 'header [data-discover-back]']);
       check(discoverOverlap.pill !== null, `${label} : hors ligne, la pastille de synchronisation est posée`);
       check(
         discoverOverlap.covers.length === 0,
@@ -451,7 +512,7 @@ try {
       await capture(page, `amis-hors-ligne-${slug}`);
       await context.setOffline(false);
 
-      check((await presenceDots(page)) === 0, `${label} : aucun point de présence, dans aucun état`);
+      check((await presenceDots(page)) === 0, `${label} : aucun point de présence hors des lignes d'amis, dans aucun état`);
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
       await context.close();
 
@@ -476,8 +537,9 @@ try {
         }, online);
       await setNetwork(false);
       await coldPage.click(FRIENDS_DOOR);
-      await coldPage.waitForSelector('header [data-friends-list="blocked"]');
-      await coldPage.click('header [data-friends-list="blocked"]');
+      await coldPage.waitForSelector('header [data-friends-more] button');
+      await coldPage.click('header [data-friends-more] button');
+      await coldPage.click('[data-friends-more-menu] [data-friends-list="blocked"]');
       const saysOffline = await coldPage.waitForSelector('[data-discover-blocked] [data-discover-offline]', { timeout: 3000 }).then(() => true, () => false);
       const coldState = await coldPage.evaluate(() => ({
         squelette: document.querySelector('[data-discover-skeleton]') !== null,
@@ -498,14 +560,14 @@ try {
     }
   }
 
-  /* L'EN-TÊTE TIENT DANS SA LARGEUR (#18196, #21317) — le titre et les deux
-     liens « Cercles » et « Bloqués » restent dans l'en-tête à 320, sans
+  /* L'EN-TÊTE TIENT DANS SA LARGEUR (#18196, #21317, #22495) — le titre, « Cercles » et le
+     disque ⋯ qui range « Bloqués » restent dans l'en-tête à 320, sans
      défilement horizontal de la page, dans les langues les plus longues. */
   for (const locale of ['es', 'pt', 'de', 'it', 'ar', 'fr']) {
     const context = await browser.newContext({ viewport: { width: 320, height: 568 }, locale });
     const page = await context.newPage();
     await page.goto(`${BASE}/discover`, { waitUntil: 'load' });
-    await page.waitForSelector('header [data-friends-list]');
+    await page.waitForSelector('header [data-friends-more]');
     await page.evaluate(() => document.fonts.ready);
     const layout = await waitForValueSettled(page, () => {
       const header = document.querySelector('header');
@@ -514,7 +576,7 @@ try {
         spill:
           box === undefined
             ? ['(aucun en-tête)']
-            : [...document.querySelectorAll('header [data-friends-list], header [data-discover-back]')]
+            : [...document.querySelectorAll('header [data-friends-more], header [data-friends-circles], header [data-discover-back]')]
                 .map((part) => ({ part, rect: part.getBoundingClientRect() }))
                 .filter(({ rect }) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5)
                 .map(({ part }) => part.textContent.trim()),

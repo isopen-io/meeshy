@@ -12,6 +12,7 @@ import { describe, it, expect } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SLEEP_CONSENT_VERSION } from '@meeshy/shared/types/sleep';
 import { relationPairKey } from '@meeshy/shared/types/relation';
+import { BLOOD_BUNDLE_VERSION } from '@meeshy/shared/utils/blood-bundle';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import {
   reconcileSleepOfAccount,
@@ -74,7 +75,7 @@ function monde(options: Options = {}) {
       ...(id === PERSONNE ? (options.consent ?? CONSENT) : {}),
     })),
   });
-  const bundle = options.bloodBundle ? { bloodBundleAcceptedAt: new Date('2026-11-29T00:00:00.000Z'), bloodBundleVersion: '2026-11-22' } : {};
+  const bundle = options.bloodBundle ? { bloodBundleAcceptedAt: new Date('2026-11-29T00:00:00.000Z'), bloodBundleVersion: BLOOD_BUNDLE_VERSION } : {};
   const settings = table([
     ...PARTAGES.map((otherId) => ({ ownerId: PERSONNE, otherId, sleepShared: true, ...bundle })),
     { ownerId: PERSONNE, otherId: SANG_MUET, ...bundle },

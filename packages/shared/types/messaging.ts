@@ -191,6 +191,13 @@ export interface MessageRequest {
   readonly location?: unknown;
 
   /**
+   * Carte d'un partage de position EN DIRECT (#24830) — `{ durationMinutes }`,
+   * à côté de `location` (le point de départ). Le serveur borne la durée et
+   * écrit seul l'échéance dans `Message.metadata.liveLocation`.
+   */
+  readonly liveLocation?: unknown;
+
+  /**
    * Sticker (décoration de story ou emoji), champ dédié — même doctrine que
    * `location` : jamais fusionné dans `metadata` côté client, validé et écrit
    * dans `Message.metadata.sticker` par la seule passerelle

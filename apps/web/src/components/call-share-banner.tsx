@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { GlyphSvg } from '@/components/glyph';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
@@ -11,6 +12,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { pipOpenStore, shellPipStore } from '@/lib/calls/call-pip';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LE BANDEAU « VOUS PARTAGEZ VOTRE ÉCRAN · ARRÊTER »** (P16.4 à P16.12, #17746 ; `CallScreenShareBanner`
@@ -32,9 +34,12 @@ export default function CallScreenShareBanner({ sharing, language, hidden }: { r
           </span>
           <button
             type="button"
-            onClick={callActions.toggleScreen}
+            onClick={() => {
+              impact('medium');
+              callActions.toggleScreen();
+            }}
             aria-label={translate(language, 'call.screen.stop')}
-            className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
+            className="call-button-press min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
             style={{ background: 'var(--color-on-media)', color: 'var(--ios-error-dark)' }}
             data-call-screen-share-stop=""
           >
@@ -53,13 +58,13 @@ export default function CallScreenShareBanner({ sharing, language, hidden }: { r
  * vivant précharge : elle ne paraît qu'avec une capture, et l'écran d'appel n'en paie que l'`import()`.
  */
 export function CallCaptureAlerts({ members, notes = [], language }: { readonly members: Readonly<Record<string, CallMember>>; readonly notes?: readonly CallJournalNote[]; readonly language: InterfaceLanguage }) {
-  const member = captureAlertOf(members, notes);
+  const alert = captureAlertOf(members, notes);
   return (
     <div className="pointer-events-none flex max-w-full flex-col items-center gap-1 px-4" aria-live="assertive" data-call-capture-row="">
-      {member === null ? null : (
-        <span key={`capture-${member.userId}`} role="alert" className="inline-flex h-11 max-w-full items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold leading-none glass-call-danger" data-call-alert="capturing">
+      {alert === null ? null : (
+        <span key={`capture-${alert.member.userId}-${alert.kind}`} role="alert" className="inline-flex h-11 max-w-full items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold leading-none glass-call-danger" data-call-alert="capturing" data-call-capture-kind={alert.kind}>
           <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border-2 border-current" data-call-alert-dot=""></span>
-          <span className="truncate">{translate(language, 'call.alert.capturing', { name: member.name })}</span>
+          <span className="truncate">{translate(language, alert.kind === 'screenshot' ? 'call.alert.screenshot' : 'call.alert.screenRecording', { name: alert.member.name })}</span>
         </span>
       )}
     </div>
@@ -67,7 +72,7 @@ export function CallCaptureAlerts({ members, notes = [], language }: { readonly 
 }
 
 /**
- * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, dit poliment dans une région
+ * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, une ICÔNE nommée (#24129) dans une région
  * vivante, sous l'en-tête, sur le verre partagé du kit (loi 18.1). Elles vivent avec les bandeaux du haut (`call_top_banners`), que l'appel vivant
  * précharge : l'écran d'appel n'en paie que l'`import()`.
  */
@@ -77,8 +82,8 @@ export function CallPeerAlerts({ members, language }: { readonly members: Readon
       {Object.values(members)
         .filter((member) => member.weakNetwork)
         .map((member) => (
-          <MeeshyGlass as="span" key={`network-${member.userId}`} density="dense" className="rounded-full px-3 py-1 text-mini text-on-media" data-call-alert="weak-network">
-            {translate(language, 'call.alert.weakNetwork', { name: member.name })}
+          <MeeshyGlass as="span" key={`network-${member.userId}`} role="img" aria-label={translate(language, 'call.alert.weakNetwork', { name: member.name })} title={translate(language, 'call.alert.weakNetwork', { name: member.name })} density="dense" className="grid size-8 place-items-center rounded-full text-on-media" data-call-alert="weak-network">
+            <GlyphSvg glyph={CALL_SCREEN_GLYPHS.cellSignalLow} size={16} />
           </MeeshyGlass>
         ))}
     </div>

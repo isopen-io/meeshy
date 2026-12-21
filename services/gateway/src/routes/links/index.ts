@@ -10,7 +10,7 @@ import { registerUserRoutes } from './user';
 import { registerLinkStatsRoutes } from './stats';
 import { createUnifiedAuthMiddleware } from '../../middleware/auth';
 import { registerShareLinkCardRoute } from '../conversations/card';
-import { publicAppOrigin, registerLinkUnfurlRoute } from './unfurl';
+import { contentIndexingEnabled, publicAppOrigin, registerLinkUnfurlRoute } from './unfurl';
 import { personUnfurlNamedCardEnabled } from '../../services/linkUnfurl/person';
 
 /**
@@ -36,7 +36,8 @@ export async function linksRoutes(fastify: FastifyInstance) {
   registerLinkUnfurlRoute(fastify, {
     prisma: fastify.prisma,
     origin: publicAppOrigin(),
-    namedPersonCard: personUnfurlNamedCardEnabled()
+    namedPersonCard: personUnfurlNamedCardEnabled(),
+    indexableContent: contentIndexingEnabled({ origin: publicAppOrigin() })
   });
   await registerAdminRoutes(fastify);
 }

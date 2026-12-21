@@ -87,7 +87,7 @@ const CORNER = { x: 16, y: -16 };
 const MENTION_TYPES = ['user_mentioned', 'mention', 'MENTION'];
 
 const rowsOf = (page) =>
-  page.$$eval('[data-notification]', (els) =>
+  page.$$eval('[data-notification]:not([data-row-exiting])', (els) =>
     els.map((el) => ({ id: el.dataset.notification, type: el.dataset.notificationType, read: el.dataset.read })),
   );
 const badgeOf = (page) => page.$eval('[data-badge-pose="corner"]', (el) => el.getAttribute('data-unread')).catch(() => null);
@@ -398,7 +398,8 @@ try {
       check((await badgeOf(page)) === null, `${label} : à zéro, la pastille DISPARAÎT`);
       check((await countText(page)) === null, `${label} : à zéro, l'en-tête ne dit plus de compte`);
       check((await page.$('[data-mark-all-read]')) === null, `${label} : « Tout lire » s'efface avec ce qu'il avait à lire`);
-      check((await rowsOf(page)).every((r) => r.read === 'true'), `${label} : toutes les rangées sont lues`);
+      const readRows = await rowsOf(page);
+      check(readRows.every((r) => r.read === 'true'), `${label} : toutes les rangées sont lues (${JSON.stringify(readRows.filter((r) => r.read !== 'true'))})`);
       check((await page.getAttribute('[data-floating-menu]', 'aria-label')) === 'Menu', `${label} : le bouton redevient « Menu »`);
       const allRead = await rungState(page);
       check(

@@ -179,12 +179,23 @@ public struct NearbyPost: Decodable, Sendable, Identifiable {
     /// quantifié à 1° dessiné sans son cercle se lit comme une adresse.
     public let geoPrecision: DiscoverabilityPrecision?
 
+    /// D'où vient `geoPoint` (spec « ville des publications » § 1) : le LIEU donné par l'auteur (une épingle), ou la VILLE
+    /// d'origine (une zone, jamais une épingle). Absent ou inconnu vaut `place`, ce que tout serveur d'avant servait.
+    public let geoSource: PostGeoSource
+    /// Le nom de la ville d'origine, quand l'appareil de l'auteur l'a géocodée ; sert de libellé à la zone.
+    public let originCity: String?
+    /// Le pays de la ville d'origine (ISO à deux lettres).
+    public let originCountryCode: String?
+
     public var id: String { post.id }
 
     private enum CodingKeys: String, CodingKey {
         case distanceMeters
         case geoPoint
         case geoPrecision
+        case geoSource
+        case originCity
+        case originCountryCode
     }
 
     public init(from decoder: Decoder) throws {
@@ -199,6 +210,11 @@ public struct NearbyPost: Decodable, Sendable, Identifiable {
         geoPoint = Self.decodeTolerantly(NearbyGeoPoint.self, from: container, forKey: .geoPoint)
         geoPrecision = Self.decodeTolerantly(
             DiscoverabilityPrecision.self, from: container, forKey: .geoPrecision
+        )
+        geoSource = PostGeoSource(served: Self.decodeTolerantly(String.self, from: container, forKey: .geoSource))
+        originCity = PostOriginPosition.boundedCity(Self.decodeTolerantly(String.self, from: container, forKey: .originCity))
+        originCountryCode = PostOriginPosition.normalizedCountry(
+            Self.decodeTolerantly(String.self, from: container, forKey: .originCountryCode)
         )
     }
 
@@ -221,12 +237,18 @@ public struct NearbyPost: Decodable, Sendable, Identifiable {
         post: APIPost,
         distanceMeters: Double?,
         geoPoint: NearbyGeoPoint? = nil,
-        geoPrecision: DiscoverabilityPrecision? = nil
+        geoPrecision: DiscoverabilityPrecision? = nil,
+        geoSource: PostGeoSource = .place,
+        originCity: String? = nil,
+        originCountryCode: String? = nil
     ) {
         self.post = post
         self.distanceMeters = distanceMeters
         self.geoPoint = geoPoint
         self.geoPrecision = geoPrecision
+        self.geoSource = geoSource
+        self.originCity = PostOriginPosition.boundedCity(originCity)
+        self.originCountryCode = PostOriginPosition.normalizedCountry(originCountryCode)
     }
 }
 

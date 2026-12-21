@@ -31,7 +31,6 @@ struct ComposerSharedPalette: View {
                 let active = cible == target
                 Button {
                     chosen = cible
-                    HapticFeedback.light()
                 } label: {
                     Text(Self.title(of: cible))
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
@@ -53,7 +52,6 @@ struct ComposerSharedPalette: View {
         let active = selection == hex
         return Button {
             textObject = TextEditPalette.applying(hex, to: target, on: textObject)
-            HapticFeedback.light()
         } label: {
             Circle()
                 .fill(Color(hex: hex))

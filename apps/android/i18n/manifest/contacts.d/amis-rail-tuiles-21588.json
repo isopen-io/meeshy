@@ -14,7 +14,6 @@
         { "androidName": "contacts_rail_label", "status": "android-only" },
         { "androidName": "contacts_rail_chip_count", "status": "android-only" },
         { "androidName": "contacts_rail_chip_a11y", "status": "android-only" },
-        { "androidName": "contacts_network_title", "status": "android-only" },
         { "androidName": "contacts_network_phonebook", "status": "android-only" }
       ]
     }

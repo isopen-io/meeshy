@@ -56,6 +56,7 @@ import {
   resolveStoredPrivacyPreferences,
   retireLegacyPrivacyRows,
 } from '../../../services/preferences/privacy-storage';
+import { stopBringsAfterReceptionWrite } from '../../bring';
 import { invalidatePrivacyPreferences } from '../../../services/preferences/privacy-cache';
 import { revisitAutoAcquaintancesOnPrivacyWrite } from '../../../services/relations/autoAcquaintance';
 import {
@@ -65,6 +66,7 @@ import {
 } from '../../../services/preferences/preferences-broadcast';
 import { submittedKeysOnly } from '../../../utils/partial-update';
 import { enhancedLogger } from '../../../utils/logger-enhanced';
+import { TRACE_PREFERENCE_KEY } from '@meeshy/shared/utils/trace-visibility';
 
 const logger = enhancedLogger.child({ module: 'PreferenceRegistry' });
 
@@ -130,6 +132,17 @@ export type PreferenceEntry = {
 };
 
 /**
+ * Mode fantôme (#25120) — les clés de trace que la loi connaît et que les défauts
+ * de confidentialité ne portent pas sont NÉES avec lui, donc inconnues de tout client
+ * livré avant lui. Un tel client remplace le bloc entier sans les nommer : les garder
+ * empêche un réglage voisin écrit depuis un vieil appareil de rouvrir une trace tue
+ * ailleurs. Dérivées de la loi, pour qu'une clé de trace ajoutée demain y entre seule.
+ */
+const TRACE_KEYS_UNKNOWN_TO_LEGACY_CLIENTS: readonly string[] = Object.values(TRACE_PREFERENCE_KEY).filter(
+  (key) => !Object.prototype.hasOwnProperty.call(PRIVACY_PREFERENCE_DEFAULTS, key)
+);
+
+/**
  * La table. Sept lignes, lues par le montage des alias (`index.ts`), par les
  * trois routes unifiées (`unified-routes.ts`) et par la factory.
  *
@@ -157,7 +170,7 @@ export const PREFERENCE_REGISTRY: Readonly<Record<PreferenceCategory, Preference
     // #14406 (contre-audit #14464 N3) — ni un remplacement qui ne la nomme pas, ni une
     // réinitialisation ne lèvent un refus de la Connaissance automatique : le choix
     // stocké reste celui de la personne.
-    keptWhenUnnamed: ['autoAcquaintance'],
+    keptWhenUnnamed: ['autoAcquaintance', ...TRACE_KEYS_UNKNOWN_TO_LEGACY_CLIENTS],
   },
   audio: { schema: AudioPreferenceSchema, defaults: AUDIO_PREFERENCE_DEFAULTS },
   message: { schema: MessagePreferenceSchema, defaults: MESSAGE_PREFERENCE_DEFAULTS },
@@ -386,6 +399,8 @@ export async function applyCategoryWriteEffects(
   }
 
   if (categories.includes('privacy')) invalidatePrivacyPreferences(userId);
+  // #14474 — « Recevoir des Bring » coupé arrête aussi ce qui sonne déjà.
+  if (categories.includes('notification')) stopBringsAfterReceptionWrite(fastify, userId);
 
   for (const category of categories) {
     emitPreferenceCategoryUpdated(fastify, userId, category);

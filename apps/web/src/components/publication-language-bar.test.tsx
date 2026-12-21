@@ -32,7 +32,17 @@ afterEach(async () => {
   container = undefined;
 });
 
+/**
+ * UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — plusieurs témoins appellent
+ * `monter()` deux fois (une bascule de props, lue séquentiellement, jamais
+ * les deux en même temps) : `container`/`root`, réaffectés sans démonter
+ * l'ancien, laissaient le PREMIER rendu abonné pour le reste du process —
+ * jusqu'à ce qu'un store global notifie un abonné qui n'existe plus pour
+ * personne. `afterEach` ne voyait jamais que le DERNIER.
+ */
 async function monter(props: Partial<PublicationLanguageBarProps> = {}): Promise<HTMLDivElement> {
+  if (root !== undefined) await act(async () => root?.unmount());
+  container?.remove();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

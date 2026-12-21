@@ -46,8 +46,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Le partage d'écran sur l'écran d'appel (#13332), comme iOS `CallScreenShareBanner` : « Vous partagez
- * votre écran · Arrêter » chez le partageur, « Alice partage son écran » chez l'autre. Il porte aussi le
+ * Le partage d'écran sur l'écran d'appel (#13332), comme iOS `CallScreenShareBanner` : « Écran partagé
+ * · Arrêter » chez le partageur, « Écran de Alice » chez l'autre (#24123). Il porte aussi le
  * dialogue système de consentement, lancé une fois par demande — même après une rotation. Le bandeau est le
  * PREMIER de la pile sous l'en-tête ([CallTopBannerStack], P16.7), presque pleine largeur ; il arrive du haut et y
  * repart quand le partage cesse, en mouvement et en fondu (« Réduire les animations » : un fondu court, P16.6) ;
@@ -111,12 +111,16 @@ internal fun ScreenShareFoldsCall(onMinimize: () -> Unit) {
     }
 }
 
-/** Le texte de la bannière : mon partage d'abord, puis celui du pair ; `null` quand personne ne partage. */
+/**
+ * Le texte de la bannière : mon partage d'abord, puis celui du pair ; `null` quand personne ne partage. #24123 — moins de
+ * mots, comme iOS `CallScreenShareCopy` : « Écran partagé » chez moi (« Arrêter » dit le reste), « Écran de Karim » chez
+ * l'autre — la même étiquette que l'écran mis à la une.
+ */
 @Composable
 private fun bannerText(share: CallScreenShareUi, state: CallUiState): String? = when {
     share.phase == CallScreenSharePhase.Sharing -> stringResource(R.string.call_screen_share_local_banner)
     state.isPeerScreenSharing -> state.peerName.takeIf { it.isNotBlank() }
-        ?.let { stringResource(R.string.call_screen_share_remote_banner, it) }
+        ?.let { stringResource(R.string.call_screen_share_of, it) }
         ?: stringResource(R.string.call_screen_share_remote_banner_generic)
     else -> null
 }

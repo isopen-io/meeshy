@@ -94,8 +94,7 @@ extension ConversationSyncEngine {
             )
             let removedSet = Set(removedIds)
             for removedId in removedIds {
-                await cache.messages.invalidate(for: removedId)
-                await cache.invalidateConversationMedia(conversationId: removedId)
+                await cache.forgetAnnouncedRemoval(of: removedId, listed: existing)
                 await SearchIndex.shared.removeConversation(id: removedId)
             }
             guard await saveSorted(merged, to: "list", baseline: existing) else {

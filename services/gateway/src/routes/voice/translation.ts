@@ -78,8 +78,17 @@ function errorResponse(reply: FastifyReply, error: unknown) {
     return sendError(reply, isTranslatorNotFound(error) ? 404 : 500, error.code, { message: error.message });
   }
 
-  const message = error instanceof Error ? error.message : 'Internal server error';
-  return sendError(reply, 500, 'INTERNAL_ERROR', { message });
+  // #24770 — la JUMELLE d'`errorResponse` de `routes/voice/analysis.ts`, même
+  // nom, même rôle, même branche « exception inattendue », répertoire voisin.
+  // Elle servait le texte de l'exception à CINQ routes authentifiées, et le
+  // premier jet du lot ne l'a pas vue : il a corrigé une moitié sans demander
+  // si l'autre existait.
+  //
+  // Aucune ligne de journal ici : les cinq appelants en posent une, avec le nom
+  // de LEUR route, et elle porte le détail depuis que `formatMessage` rend une
+  // Error au lieu de « {} ». En ajouter une seconde, moins précise, est ce que
+  // le commentaire jumeau de `routes/voice/analysis.ts` interdit.
+  return sendError(reply, 500, 'INTERNAL_ERROR', { message: 'Internal server error' });
 }
 
 export function registerTranslationRoutes(

@@ -1,8 +1,10 @@
 package me.meeshy.app.contacts.circles
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,6 +44,7 @@ data class OwnLocationSharingState(
     val isBusy: Boolean = false,
     val problem: SharedLocationShareProblem? = null,
     val replacing: OwnLocationPendingShare? = null,
+    val recents: List<String> = emptyList(),
 ) {
     /** Qui la feuille propose : qui me voit déjà, sinon mes cercles d'Ami au Sang. */
     fun candidates(someone: String): List<OwnLocationCandidate> =
@@ -58,24 +61,30 @@ data class OwnLocationSharingState(
 class OwnLocationSharingViewModel internal constructor(
     private val sharing: SharedLocationSharing,
     private val circles: CirclesGateway,
+    private val recentsStore: OwnLocationRecentsStore,
     private val clock: () -> Long,
 ) : ViewModel() {
 
     @Inject
-    constructor(sharing: SharedLocationSharing, circles: CirclesGateway) : this(sharing, circles, System::currentTimeMillis)
+    constructor(
+        sharing: SharedLocationSharing,
+        circles: CirclesGateway,
+        @ApplicationContext context: Context,
+    ) : this(sharing, circles, OwnLocationRecentsStore.of(context), System::currentTimeMillis)
 
     private val links = MutableStateFlow<List<RelationLink>>(emptyList())
     private val directory = MutableStateFlow<Map<String, CirclePerson>>(emptyMap())
     private val problem = MutableStateFlow<SharedLocationShareProblem?>(null)
     private val replacing = MutableStateFlow<OwnLocationPendingShare?>(null)
+    private val recents = MutableStateFlow(recentsStore.ids)
 
     val state: StateFlow<OwnLocationSharingState> = combine(
-        combine(sharing.roster, sharing.isBusy, ::Pair),
+        combine(sharing.roster, sharing.isBusy, recents, ::Triple),
         links,
         directory,
         problem,
         replacing,
-    ) { (roster, busy), known, people, notice, pending ->
+    ) { (roster, busy, recent), known, people, notice, pending ->
         OwnLocationSharingState(
             roster = roster,
             viewers = OwnLocationViewers.of(roster, clock(), people, known),
@@ -84,6 +93,7 @@ class OwnLocationSharingViewModel internal constructor(
             isBusy = busy,
             problem = notice,
             replacing = pending,
+            recents = recent,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, OwnLocationSharingState())
 
@@ -140,7 +150,9 @@ class OwnLocationSharingViewModel internal constructor(
     ) {
         userIds.forEachIndexed { index, id ->
             when (val answer = sharing.share(id, precision, duration, replacing)) {
-                null -> Unit
+                null -> {
+                    recents.value = recentsStore.remember(listOf(id))
+                }
                 is SharedLocationShareProblem.ReplacesChosenPoint -> {
                     this.replacing.value = OwnLocationPendingShare(userIds.drop(index), precision, duration, answer.asked)
                     return

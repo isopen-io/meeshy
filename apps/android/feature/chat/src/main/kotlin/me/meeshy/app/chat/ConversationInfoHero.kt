@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -27,15 +26,15 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.ShareLinkDateFormat
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.model.conversationinfo.ConversationInfoHero
 import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
+import me.meeshy.ui.component.banner.entityBanner
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
-
-private val BANNER_HEIGHT = 140.dp
 
 internal fun ConversationTypeKind.labelRes(): Int = when (this) {
     ConversationTypeKind.DIRECT -> R.string.conversation_type_direct
@@ -57,14 +56,17 @@ internal fun ConversationTypeKind.icon(): ImageVector = when (this) {
     ConversationTypeKind.BOT -> MeeshyIcons.Memory
 }
 
-/** La bannière des fils qui en ont une (iOS `heroBannerImage`) : l'image, sinon le dégradé de l'accent. Décorative. */
+/**
+ * La bannière des fils qui en ont une (iOS `heroBannerImage`) : l'image, sinon le dégradé de l'accent, à la hauteur
+ * que la loi donne à une carte (`card`). Décorative.
+ */
 @Composable
 internal fun ConversationInfoBanner(bannerUrl: String?, accentColor: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(MeeshyRadius.xl)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(BANNER_HEIGHT)
+            .entityBanner(EntityBannerSurface.CARD)
             .clip(shape)
             .background(Brush.linearGradient(listOf(accentColor.copy(alpha = 0.4f), accentColor.copy(alpha = 0.1f), accentColor.copy(alpha = 0.2f))))
             .clearAndSetSemantics { },

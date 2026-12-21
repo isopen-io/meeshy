@@ -55,6 +55,17 @@ class MentionableScopeVectorsTest {
     }
 
     @Test
+    fun `an open community widens a group to the directory, exactly like the TypeScript law (#24377)`() {
+        val vectors = root.getValue("openCommunity").jsonArray.map { it.jsonObject }
+        assertThat(vectors.size).isAtLeast(6)
+        vectors.forEach { vector ->
+            assertWithMessage(vector.stringOrNull("_label"))
+                .that(wire(MentionableScope.of(vector.stringOrNull("type"), openCommunity = vector.getValue("openCommunity").jsonPrimitive.boolean)))
+                .isEqualTo(vector.stringOrNull("expected"))
+        }
+    }
+
+    @Test
     fun `every reader admits exactly what the gateway would keep`() {
         root.getValue("admits").jsonArray.map { it.jsonObject }.forEach { vector ->
             val candidateId = vector.getValue("candidateId").jsonPrimitive.content

@@ -362,7 +362,7 @@ final class ComposerLiveLookTests: XCTestCase {
     // MARK: - Le câblage : les pièces de l'appel, un seul viseur
 
     func test_lAperçuPartage_poseLeLookEnDirect() throws {
-        let vues = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let vues = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(vues.contains("ComposerLiveLookSurface("), "l'aperçu des DEUX montages montre le look")
         let bas = try Self.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("ComposerLookRail("), "le rail des DEUX montages ouvre les filtres et les cadres")

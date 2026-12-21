@@ -102,7 +102,7 @@ class RealtimeAppliersTest {
     private val events = mockk<ConversationEventApplier>(relaxed = true)
     private val starred = mockk<StarredMessagesStore>(relaxed = true)
     private val messages = mockk<MessageRepository>(relaxed = true)
-    private val rows = mockk<ReactionRowStore>(relaxed = true)
+    private val rows = mockk<ReactionRowStore>(relaxed = true) { coEvery { admitsServedEcho(any(), any()) } returns true }
     private val session = mockk<SessionRepository> {
         every { currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))
     }

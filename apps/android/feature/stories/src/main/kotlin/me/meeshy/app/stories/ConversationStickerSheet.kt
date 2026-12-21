@@ -72,7 +72,7 @@ fun ConversationStickerSheet(onPick: (ComposerStickerPick) -> Unit, onDismiss: (
         containerColor = Color.Transparent,
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
-        val capabilities = rememberStoryStickerCapabilities(kit, imageModel, instants = true)
+        val capabilities = rememberStoryStickerCapabilities(kit, imageModel)
         val destination = remember(kit, locale) {
             StickerPlacementDestination { choice ->
                 val packs = kit.entryPoint.stickerPackStore().packs.value

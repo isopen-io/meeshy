@@ -330,6 +330,20 @@ class ChatReactionControllerTest {
         coVerify(exactly = 1) { r.repo.applyReactionDelta("m1", "❤️", -1) }
     }
 
+    /** #24341 — in an end-to-end thread a reaction only comes as an encrypted signal: a frame in clear is made up by the gateway. */
+    @Test
+    fun `a reaction frame in clear never reaches an end to end thread`() = runTest {
+        val r = rig(ChatUiState(conversationId = "c1", encryptionMode = "e2ee"))
+        r.controller.start()
+        advanceUntilIdle()
+
+        r.added.emit(event("other"))
+        r.removed.emit(event("other"))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { r.repo.applyReactionDelta(any(), any(), any()) }
+    }
+
     @Test
     fun `the echo of my own reaction and a frame from another conversation are ignored`() = runTest {
         val r = rig()

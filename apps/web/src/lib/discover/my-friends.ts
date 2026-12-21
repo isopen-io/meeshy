@@ -77,11 +77,11 @@ export function matchingFriends(friends: readonly MyFriend[], query: string): re
 }
 
 /** Ce que la ligne dit de la présence à la voix — le point de l'avatar la dit à l'œil. Hors ligne, rien. */
-export type PresenceWord = 'online' | 'recent';
+export type PresenceWord = 'online' | 'away';
 
 export function presenceWordOf(status: UserPresenceStatus): PresenceWord | null {
   if (status === 'online') return 'online';
-  return status === 'offline' ? null : 'recent';
+  return status === 'offline' ? null : 'away';
 }
 
 /**

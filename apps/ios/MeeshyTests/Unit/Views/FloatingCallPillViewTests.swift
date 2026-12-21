@@ -278,22 +278,21 @@ final class FloatingCallPillViewTests: XCTestCase {
                        "la route audio est lue par CallOutputMenu, pas par un second modèle dans la pastille")
     }
 
-    func test_pill_presentsTheSharedQualitySheet() throws {
+    /// #24156 — directive porteur : toucher le bandeau ouvrait la feuille Qualité,
+    /// « ce qui n'est pas une UX intéressante ». Tout toucher rend le plein écran,
+    /// où vivent les mesures de l'appel.
+    func test_pill_touch_returnsToTheCall_neverOpensTheQualitySheet() throws {
         let source = AppSourceGuard.stripComments(try pillSource())
-        XCTAssertTrue(source.contains(".callQualityDetailSheet(isPresented: $showQualityDetail)"),
-                      "#8208 — la pastille présente la feuille « Qualité » de l'écran d'appel")
-        XCTAssertEqual(AppSourceGuard.occurrences(ofIdentifier: "callQualityDetailTrigger", in: source), 1,
-                       "un seul déclencheur, sur la ligne d'état : la durée et le glyphe signal")
+        XCTAssertFalse(source.contains("callQualityDetailSheet"))
+        XCTAssertFalse(source.contains("callQualityDetailTrigger"))
+        XCTAssertTrue(source.contains(".onTapGesture {\n            expandToFullScreen()\n        }"))
     }
 
-    func test_qualityTrigger_isOfferedOnlyOnceConnected() throws {
+    /// #24156 — le bandeau tiré vers le bas redevient la vignette, par la loi élastique.
+    func test_pill_pulledDown_undocksThroughTheElasticLaw() throws {
         let source = AppSourceGuard.stripComments(try pillSource())
-        guard let body = DeclarationBodyScanner.body(containing: "private var statusEntry", in: source) else {
-            return XCTFail("FloatingCallPillView must define statusEntry")
-        }
-        XCTAssertTrue(body.contains("if pillStatus.isConnected"),
-                      "avant la connexion, rien à mesurer : toucher la ligne d'état revient au plein écran")
-        XCTAssertTrue(body.contains("callQualityDetailTrigger(isPresented: $showQualityDetail)"))
+        XCTAssertTrue(source.contains("CallReducedForm.pillPullOffset("))
+        XCTAssertTrue(source.contains("CallReducedForm.pillRelease("))
     }
 
     func test_hangupButton_hasAccessibilityLabel() throws {
@@ -388,14 +387,18 @@ final class FloatingCallPillViewTests: XCTestCase {
     // construction. Mesure de pixels de part et d'autre du joint :
     // `TopChromeBandRenderTests`. Cette garde-ci empêche seulement qu'un lot
     // futur repose un dégradé ou un voile : elle ne prouve rien à elle seule.
+    //
+    // fb17108e8c — le fond de la bannière vit dans `bandFace`, la face que
+    // `pillContent` déplace et que la forme du tirage recopie : la garde lit ce
+    // bloc-là. Une ancre qui précède l'autre rend un échec, jamais un piège.
     func test_banner_isFullIndigo_noScrimNoFade() throws {
         let source = try pillSource()
-        guard let backgroundRange = source.range(of: ".background("),
-              let offsetRange = source.range(of: ".offset(x: pillDragOffset)") else {
-            XCTFail("expected pillContent to keep its .background + .offset chain")
+        guard let faceRange = source.range(of: "private var bandFace: some View {"),
+              let endRange = source.range(of: "// MARK: - User Info", range: faceRange.upperBound..<source.endIndex) else {
+            XCTFail("expected the banner's background chain to live in bandFace, before « User Info »")
             return
         }
-        let backgroundBlock = String(source[backgroundRange.lowerBound..<offsetRange.lowerBound])
+        let backgroundBlock = String(source[faceRange.upperBound..<endRange.lowerBound])
         XCTAssertFalse(
             backgroundBlock.contains("TopBarBottomFade"),
             "No bottom fade on the call banner — the bar must end in a clean " +

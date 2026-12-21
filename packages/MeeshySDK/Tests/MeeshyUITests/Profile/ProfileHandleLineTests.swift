@@ -38,4 +38,23 @@ struct ProfileHandleLineTests {
         #expect(ProfileHandleLine.text(username: "talkieun", memberSince: november, locale: french, inBar: true)
                 == "@talkieun")
     }
+
+    @Test("#24850 — « vu il y a » suit la date d'inscription, sur la même ligne")
+    func seen_followsTheMembership() {
+        let line = ProfileHandleLine.text(username: "talkieun", memberSince: november, seen: "Vu il y a 5 min",
+                                          locale: french)
+        #expect(line == String(format: ProfileHandleLine.format, "@talkieun", "novembre 2026") + " · Vu il y a 5 min")
+    }
+
+    @Test("#24850 — sans date d'inscription, « vu il y a » suit le pseudo")
+    func seen_withoutMembership_followsTheHandle() {
+        #expect(ProfileHandleLine.text(username: "talkieun", memberSince: nil, seen: "En ligne", locale: french)
+                == "@talkieun · En ligne")
+    }
+
+    @Test("#24850 — la barre repliée garde le pseudo seul, même avec une présence")
+    func seen_inTheBar_isDropped() {
+        #expect(ProfileHandleLine.text(username: "talkieun", memberSince: november, seen: "En ligne", locale: french,
+                                       inBar: true) == "@talkieun")
+    }
 }

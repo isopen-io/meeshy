@@ -29,6 +29,8 @@ import { retirerDemande } from './friend-request-withdraw';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 
 export { INCLUDE_PARTIES, clauseHorsBlocage, filtreStatut, servirParties } from './friend-request-parties';
+// #22743 — la relance sort par le cœur, comme les quatre autres gestes : une seule famille, une seule porte.
+export { relancerDemande } from './friend-request-remind';
 export type { ClauseHorsBlocage, Refus, Resultat } from './friend-request-parties';
 
 /** Le plafond d'une page de demandes. */
@@ -355,6 +357,9 @@ function repriseDepuis(cursor: string): Reprise | null {
   return { ordre: ORDRE_HISTORIQUE, position: { createdAt: horodatage.toISOString() } };
 }
 
+const complements = (include: string | undefined): ReadonlySet<string> =>
+  new Set((include ?? '').split(',').map((mot) => mot.trim()).filter((mot) => mot !== ''));
+
 /**
  * LISTER — une route pour les trois listings et le fantôme.
  *
@@ -377,6 +382,8 @@ export async function listerDemandes(
     peerId?: string;
     cursor?: string;
     limit?: string;
+    /** Les compléments demandés, séparés par des virgules. `game` : le jeu compact des amis (#22743). Un mot inconnu est ignoré. */
+    include?: string;
   }
 ): Promise<Resultat<PageDeDemandes>> {
   const { limit: taille } = validatePagination('0', params.limit, {
@@ -475,7 +482,7 @@ export async function listerDemandes(
     limit: taille,
   });
 
-  const items = await servirParties(fastify, request, servie.page);
+  const items = await servirParties(fastify, request, servie.page, { jeu: complements(params.include).has('game') });
 
   return {
     valeur: {

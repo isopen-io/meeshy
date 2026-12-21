@@ -80,14 +80,21 @@ final class MediaSaveDeduplicationTests: XCTestCase {
 
     // MARK: - « Enregistrer » à la main : toujours possible, jamais en double
 
-    private func coordinator(_ photos: DedupPhotoSaver, branding: MediaSaveBranding = PassThroughBranding())
+    private func coordinator(_ photos: DedupPhotoSaver, branding: MediaSaveBranding = PassThroughBranding(),
+                             origins: GalleryOriginLinking? = nil,
+                             originProbe: GalleryOriginProbing = FixedOriginProbe(.unknown))
         -> (MediaSaveCoordinator, URL) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("dedup-\(UUID().uuidString).jpg")
         try? Data("la photo reçue".utf8).write(to: file)
         let resolver = FixedFileResolver(file: file)
         let sut = MediaSaveCoordinator(exitGate: .open, resolver: resolver, photoSaver: photos,
-                                       downloadReporter: SilentDownloadReporter(), branding: branding)
+                                       downloadReporter: SilentDownloadReporter(), branding: branding,
+                                       origins: origins ?? isolatedLedger(), originProbe: originProbe)
         return (sut, file)
+    }
+
+    private func isolatedLedger() -> SentMediaOriginLedger {
+        SentMediaOriginLedger(defaults: UserDefaults(suiteName: "origin-\(UUID().uuidString)")!)
     }
 
     private func request() -> MediaSaveRequest {
@@ -150,7 +157,8 @@ final class MediaSaveDeduplicationTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("dedup-\(UUID().uuidString).jpg")
         try? Data("la même photo reçue".utf8).write(to: file)
         let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FixedFileResolver(file: file), photoSaver: album,
-                                               downloadReporter: SilentDownloadReporter(), branding: PassThroughBranding())
+                                               downloadReporter: SilentDownloadReporter(), branding: PassThroughBranding(),
+                                               origins: isolatedLedger(), originProbe: FixedOriginProbe(.unknown))
         return (album, coordinator, file)
     }
 
@@ -194,6 +202,218 @@ final class MediaSaveDeduplicationTests: XCTestCase {
 
         XCTAssertEqual([first, second], [.saved, .alreadyPresent])
         XCTAssertEqual(album.assetCount, 1)
+    }
+
+    // MARK: - #25142 — la loi : enregistrer, signaler, ou doublon demandé
+
+    private static let intents: [GallerySaveIntent] = [.automatic, .explicit, .explicitCopy]
+    private static let presences: [GalleryPresence] = [.absent, .inPhone]
+
+    func test_loi_médiaAbsent_sEnregistre_quelleQueSoitLIntention() {
+        for intent in Self.intents {
+            XCTAssertEqual(GallerySaveLaw.decide(intent: intent, presence: .absent), .write, "\(intent)")
+        }
+    }
+
+    func test_loi_enregistrerSurUnMédiaDéjàLà_leSignale_sansÉcrire() {
+        let decision = GallerySaveLaw.decide(intent: .explicit, presence: .inPhone)
+
+        XCTAssertEqual(decision, .signalAlreadyInPhone)
+        XCTAssertFalse(decision.writes)
+    }
+
+    func test_loi_lAutomatiqueSurUnMédiaDéjàLà_seTait_sansÉcrireNiSignaler() {
+        let decision = GallerySaveLaw.decide(intent: .automatic, presence: .inPhone)
+
+        XCTAssertEqual(decision, .skip)
+        XCTAssertFalse(decision.writes)
+    }
+
+    func test_loi_laCopieDemandéeEstLaSeuleVoieVersUnDoublon() {
+        for intent in Self.intents {
+            for presence in Self.presences {
+                let duplicates = GallerySaveLaw.decide(intent: intent, presence: presence) == .writeCopy
+                XCTAssertEqual(duplicates, intent == .explicitCopy && presence == .inPhone, "\(intent) · \(presence)")
+            }
+        }
+    }
+
+    func test_loi_présence_lAlbumOuLAssetDOrigineSuffisent() {
+        XCTAssertEqual(GallerySaveLaw.presence(inAlbum: true, originAsset: nil), .inPhone)
+        XCTAssertEqual(GallerySaveLaw.presence(inAlbum: false, originAsset: .present), .inPhone)
+        XCTAssertEqual(GallerySaveLaw.presence(inAlbum: false, originAsset: .unknown), .inPhone,
+                       "photothèque illisible : l'absence n'y prouverait rien")
+        XCTAssertEqual(GallerySaveLaw.presence(inAlbum: false, originAsset: .absent), .absent)
+        XCTAssertEqual(GallerySaveLaw.presence(inAlbum: false, originAsset: nil), .absent)
+    }
+
+    func test_loi_lEmpreinteDUneCopie_nEstNiCelleDeLaSource_niCelleDUneAutreCopie() {
+        let source = PhotoLibraryMediaSignature(data: Data("la photo".utf8))
+
+        let first = GallerySaveLaw.copySignature(of: source, nonce: "a")
+        let second = GallerySaveLaw.copySignature(of: source, nonce: "b")
+
+        XCTAssertNotEqual(first, source)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(first, GallerySaveLaw.copySignature(of: source, nonce: "a"))
+    }
+
+    func test_loi_laFeuilleProposeVoirPuisCopier_dansCetOrdre() {
+        XCTAssertEqual(GallerySaveLaw.alreadyInPhoneActions, [.viewInPhotos, .saveCopy])
+    }
+
+    func test_loi_liensDOrigine_neRetiennentQueLesPiècesVenuesDeLaPhotothèque() {
+        let links = GallerySaveLaw.originLinks(serverIdsByLocalId: ["local-1": "att-1", "local-2": "att-2", "local-3": ""],
+                                               libraryAssetLinks: ["local-1": "asset-A", "local-3": "asset-C", "autre": "asset-Z"])
+
+        XCTAssertEqual(links, ["att-1": "asset-A"])
+    }
+
+    func test_loi_repèreDeLaTuile_seulementPourUnMédiaVisibleDéjàDansLeTéléphone() {
+        XCTAssertTrue(GallerySaveLaw.showsInPhoneMark(isRecordedInAlbum: true, hasOriginLink: false, isHiddenByProtection: false))
+        XCTAssertTrue(GallerySaveLaw.showsInPhoneMark(isRecordedInAlbum: false, hasOriginLink: true, isHiddenByProtection: false))
+        XCTAssertFalse(GallerySaveLaw.showsInPhoneMark(isRecordedInAlbum: false, hasOriginLink: false, isHiddenByProtection: false))
+        XCTAssertFalse(GallerySaveLaw.showsInPhoneMark(isRecordedInAlbum: true, hasOriginLink: true, isHiddenByProtection: true),
+                       "une pièce masquée ne dit rien d'elle")
+    }
+
+    // MARK: - #25142 — « Enregistrer » sur un média déjà là ouvre la feuille
+
+    func test_manuel_médiaDéjàDansLeTéléphone_ouvreLaFeuille_sansToast() async {
+        let photos = DedupPhotoSaver(contains: true)
+        let (sut, _) = coordinator(photos)
+        let asked = request()
+
+        await sut.pick(.photoLibrary, request: asked)
+
+        XCTAssertEqual(sut.alreadyInPhone?.request, asked)
+        XCTAssertEqual(photos.writes, 0)
+    }
+
+    func test_manuel_médiaAbsent_nOuvrePasLaFeuille() async {
+        let (sut, _) = coordinator(DedupPhotoSaver(contains: false))
+
+        await sut.pick(.photoLibrary, request: request())
+
+        XCTAssertNil(sut.alreadyInPhone)
+    }
+
+    func test_manuel_courseÀLÉcriture_ouvreAussiLaFeuille() async {
+        let (sut, _) = coordinator(DedupPhotoSaver(contains: false, writeOutcome: .alreadyPresent))
+
+        await sut.pick(.photoLibrary, request: request())
+
+        XCTAssertNotNil(sut.alreadyInPhone)
+    }
+
+    func test_copieDemandée_créeUnSecondAsset_etRienDAutreNeLePeut() async throws {
+        let (album, coordinator, _) = sharedAlbum()
+        await coordinator.pick(.photoLibrary, request: request())
+        await coordinator.pick(.photoLibrary, request: request())
+        XCTAssertEqual(album.assetCount, 1, "un second « Enregistrer » n'écrit rien")
+        let notice = try XCTUnwrap(coordinator.alreadyInPhone)
+
+        await coordinator.saveCopy(notice)
+
+        XCTAssertEqual(album.assetCount, 2)
+        XCTAssertEqual(coordinator.lastOutcome, .saved(.photoLibrary))
+        XCTAssertNil(coordinator.alreadyInPhone)
+    }
+
+    func test_aprèsUneCopie_enregistrerSignaleEncore_sansTroisièmeAsset() async throws {
+        let (album, coordinator, file) = sharedAlbum()
+        await coordinator.pick(.photoLibrary, request: request())
+        await coordinator.pick(.photoLibrary, request: request())
+        await coordinator.saveCopy(try XCTUnwrap(coordinator.alreadyInPhone))
+
+        await coordinator.pick(.photoLibrary, request: request())
+        let auto = await album.autoSave(file, attachmentId: "p1")
+
+        XCTAssertEqual(coordinator.lastOutcome, .alreadyInPhotoLibrary)
+        XCTAssertEqual(auto, .alreadyPresent)
+        XCTAssertEqual(album.assetCount, 2)
+    }
+
+    func test_copieDemandée_partSousUneEmpreinteDistincte_etNeDéplacePasLAliasDeLaPièce() async throws {
+        let photos = DedupPhotoSaver(contains: true)
+        let (sut, file) = coordinator(photos)
+        await sut.pick(.photoLibrary, request: request())
+
+        await sut.saveCopy(try XCTUnwrap(sut.alreadyInPhone))
+
+        let source = try await PhotoLibraryMediaSignature.of(fileAt: file)
+        XCTAssertEqual(photos.writes, 1)
+        XCTAssertEqual(photos.signatures.count, 1)
+        XCTAssertNotEqual(photos.signatures.first, source)
+        XCTAssertEqual(photos.writeAliases, [nil])
+    }
+
+    func test_copieDemandée_surUnMédiaDisparuDuTéléphone_lEnregistreNormalement() async throws {
+        let photos = DedupPhotoSaver(contains: false)
+        let (sut, file) = coordinator(photos)
+
+        await sut.saveCopy(AlreadyInPhoneNotice(request: request()))
+
+        let source = try await PhotoLibraryMediaSignature.of(fileAt: file)
+        XCTAssertEqual(photos.signatures, [source])
+        XCTAssertEqual(photos.writeAliases, ["p1"])
+    }
+
+    // MARK: - #25142 — mon propre média : relié à l'asset dont il vient
+
+    func test_monPropreMédia_reliéÀSonAssetDOrigine_ditDéjàDansLeTéléphone() async {
+        let photos = DedupPhotoSaver(contains: false)
+        let ledger = isolatedLedger()
+        ledger.link(["p1": "asset-origine"])
+        let probe = FixedOriginProbe(.present)
+        let (sut, _) = coordinator(photos, origins: ledger, originProbe: probe)
+
+        await sut.pick(.photoLibrary, request: request())
+
+        XCTAssertEqual(photos.writes, 0, "le fichier recompressé a une autre empreinte : c'est le lien qui répond")
+        XCTAssertNotNil(sut.alreadyInPhone)
+        XCTAssertEqual(probe.asked, ["asset-origine"])
+    }
+
+    func test_monPropreMédia_assetDOrigineSupprimé_sEnregistre_etLeLienSOublie() async {
+        let photos = DedupPhotoSaver(contains: false)
+        let ledger = isolatedLedger()
+        ledger.link(["p1": "asset-origine"])
+        let (sut, _) = coordinator(photos, origins: ledger, originProbe: FixedOriginProbe(.absent))
+
+        await sut.pick(.photoLibrary, request: request())
+
+        XCTAssertEqual(photos.writes, 1)
+        XCTAssertNil(sut.alreadyInPhone)
+        XCTAssertNil(ledger.originAssetId(forAttachment: "p1"))
+    }
+
+    func test_registreDOrigine_survitAuRelancement_etResteBorné() {
+        let defaults = UserDefaults(suiteName: "origin-\(UUID().uuidString)")!
+        let ledger = SentMediaOriginLedger(defaults: defaults, capacity: 2)
+
+        ledger.link(["a": "asset-a"])
+        ledger.link(["b": "asset-b"])
+        ledger.link(["c": "asset-c"])
+
+        let relaunched = SentMediaOriginLedger(defaults: defaults, capacity: 2)
+        XCTAssertNil(relaunched.originAssetId(forAttachment: "a"), "la plus ancienne sort")
+        XCTAssertEqual(relaunched.originAssetId(forAttachment: "b"), "asset-b")
+        XCTAssertEqual(relaunched.originAssetId(forAttachment: "c"), "asset-c")
+    }
+
+    // MARK: - #25142 — l'automatique n'a aucun chemin vers la feuille ni vers la copie
+
+    func test_lEnregistrementAutomatique_neConnaîtNiLaFeuilleNiLaCopie() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Services/ReceivedMediaAutoSaver.swift")
+        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+
+        for forbidden in ["alreadyInPhone", "saveCopy", "explicitCopy", "copySignature", "AlreadyInPhoneSheet"] {
+            XCTAssertFalse(code.contains(forbidden), forbidden)
+        }
     }
 }
 
@@ -272,6 +492,7 @@ private final class DedupPhotoSaver: PhotoLibrarySaving, @unchecked Sendable {
     private(set) var writes = 0
     private(set) var aliases: [String?] = []
     private(set) var signatures: [PhotoLibraryMediaSignature?] = []
+    private(set) var writeAliases: [String?] = []
 
     init(contains: Bool, writeOutcome: PhotoLibrarySaveOutcome = .saved) {
         self.contains = contains
@@ -289,6 +510,7 @@ private final class DedupPhotoSaver: PhotoLibrarySaving, @unchecked Sendable {
     func addToAlbum(_ file: URL, kind: AttachmentKind, moveFile: Bool,
                     signature: PhotoLibraryMediaSignature?, alias: String?) async throws -> PhotoLibrarySaveOutcome {
         signatures.append(signature)
+        writeAliases.append(alias)
         if writeOutcome == .saved { writes += 1 }
         return writeOutcome
     }
@@ -309,4 +531,18 @@ private struct FixedFileResolver: MediaSaveSourceResolving {
 
 private struct SilentDownloadReporter: MediaSaveDownloadReporting {
     func reportDownloaded(attachmentId: String) async {}
+}
+
+private final class FixedOriginProbe: GalleryOriginProbing, @unchecked Sendable {
+    private let answer: PhotoLibraryAssetPresence
+    private let lock = NSLock()
+    private var identifiers: [String] = []
+    var asked: [String] { lock.withLock { identifiers } }
+
+    init(_ answer: PhotoLibraryAssetPresence) { self.answer = answer }
+
+    func presence(ofAsset localIdentifier: String) -> PhotoLibraryAssetPresence {
+        lock.withLock { identifiers.append(localIdentifier) }
+        return answer
+    }
 }

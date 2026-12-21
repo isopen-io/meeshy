@@ -27,6 +27,11 @@ describe('le téléphone injoignable sur l’avatar', () => {
     expect(html).toContain('aria-label="Ada, téléphone injoignable depuis 14:10"');
   });
 
+  test('il prend la place de la batterie : en haut à gauche, côté début de ligne', () => {
+    const html = render({ unreachable });
+    expect(html).toContain('inset-inline-start');
+  });
+
   test('avec une batterie servie, l’injoignable l’emporte : un seul badge, une seule phrase', () => {
     const html = render({ unreachable, battery: critical });
     expect(html).toContain('data-avatar-phone-unreachable');

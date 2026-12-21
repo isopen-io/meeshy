@@ -5,7 +5,10 @@ import { bloodLocationDepsOf } from '../../services/bloodLocation/bloodLocationD
 import { bloodLocationEnabledFor } from '../../services/bloodLocation/bloodLocationFlag';
 import { bloodLocationMapFor } from '../../services/bloodLocation/bloodLocationMap';
 import { composeRelativesMap } from '../../services/sharedLocation/relativesMap';
-import { sharedLocationRelayDepsOf } from '../../services/sharedLocation/sharedLocationDeps';
+import { locationKnownReadDepsOf } from '../../services/locationAsk/locationAskDeps';
+import { knownPositionsServedTo } from '../../services/locationAsk/locationKnownServed';
+import { sharedLocationForgetDepsOf, sharedLocationRelayDepsOf } from '../../services/sharedLocation/sharedLocationDeps';
+import { sharedLocationForgottenFor } from '../../services/sharedLocation/sharedLocationForget';
 import { ownSharedLocationFor, sharedLocationEndedFor, sharedLocationSnapshotFor, type SharedLocationBbox } from '../../services/sharedLocation/sharedLocationRelay';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
@@ -15,7 +18,7 @@ import { errorResponses, relationLimiter } from './shared';
  * Une position servie, déclarée CHAMP PAR CHAMP : le sérialiseur retire tout champ non
  * déclaré, et rien de plus riche que la précision du lecteur ne peut partir à côté.
  * `circle` est le cercle d'où vient l'émetteur pour CE lecteur (#17966) ; `startedAt`, le
- * début du partage en cours (#19458) ; `motion`, le mouvement à la précision exacte (#19887).
+ * début du partage en cours (#19458) ; `motion`, le mouvement à la précision exacte (#19887) ; `arrival`, l'heure d'arrivée à la précision exacte (#24706).
  */
 export const sharedLocationItemSchema = {
   type: 'object',
@@ -30,6 +33,7 @@ export const sharedLocationItemSchema = {
     expiresAt: { type: 'string' },
     startedAt: { type: 'string' },
     motion: { type: 'string', enum: [...SHARED_LOCATION_MOTIONS] },
+    arrival: { type: 'object', properties: { arrivesAt: { type: 'string' }, remainingMeters: { type: 'number' } } },
   },
 } as const;
 
@@ -56,7 +60,25 @@ export const sharedLocationEndedItemSchema = {
   },
 } as const;
 
-/** La réponse de `GET /relations/locations` : `blood` et `ended` n'y figurent que si `include` les demande. */
+/** La dernière position connue (« Tu es où ? », #23174) : qui, où exactement, et QUAND. */
+export const locationKnownItemSchema = {
+  type: 'object',
+  properties: {
+    userId: { type: 'string' },
+    latitude: { type: 'number' },
+    longitude: { type: 'number' },
+    accuracy: { type: 'number' },
+    at: { type: 'string' },
+  },
+} as const;
+
+/** Un oubli (#24979) : qui, et jusqu'à quand oublier — aucune position, aucune raison. */
+export const sharedLocationForgottenItemSchema = {
+  type: 'object',
+  properties: { userId: { type: 'string' }, at: { type: 'string' } },
+} as const;
+
+/** La réponse de `GET /relations/locations` : `blood`, `ended` et `known` n'y figurent que si `include` les demande. */
 export const relationLocationsResponseSchema = {
   type: 'object',
   properties: {
@@ -67,6 +89,8 @@ export const relationLocationsResponseSchema = {
         items: { type: 'array', items: sharedLocationItemSchema },
         blood: { type: 'array', items: sharedLocationBloodItemSchema },
         ended: { type: 'array', items: sharedLocationEndedItemSchema },
+        known: { type: 'array', items: locationKnownItemSchema },
+        forgotten: { type: 'array', items: sharedLocationForgottenItemSchema },
       },
     },
   },
@@ -92,6 +116,7 @@ export const ownSharedLocationSchema = {
     source: { type: 'string', enum: ['device', 'manual'] },
     acceptsManualSource: { type: 'boolean' },
     acceptsExpectedStart: { type: 'boolean' },
+    acceptsArrival: { type: 'boolean' },
   },
 } as const;
 
@@ -100,10 +125,11 @@ export const ownSharedLocationSchema = {
  * choisi à la main (`source: 'manual'`, #19557). C'est le seul signal qu'un client lit pour proposer « Choisir sur
  * la carte » ; il est servi avec ou sans partage en cours, puisque le client le lit AVANT de partager. Elle annonce
  * aussi `expectedStartedAt` au démarrage (#20249) : une confirmation de remplacement n'y nomme le partage montré que
- * si la passerelle sait le refuser.
+ * si la passerelle sait le refuser. Et `position.arrival` (#24706) : l'heure d'arrivée ne part que vers une passerelle
+ * qui la sait servir.
  */
 export function servedOwnSharedLocation(own: SharedLocationOwnSnapshot): SharedLocationOwnSnapshot {
-  return { ...own, acceptsManualSource: true, acceptsExpectedStart: true };
+  return { ...own, acceptsManualSource: true, acceptsExpectedStart: true, acceptsArrival: true };
 }
 
 /** `minLongitude,minLatitude,maxLongitude,maxLatitude` ; absent = toute la carte ; illisible = `null`. */
@@ -136,6 +162,8 @@ export function relativesMapAdmitsBlood(readerId: string, headers: Parameters<ty
  * dernier point de chaque Sang qui me l'a consenti (derrière le drapeau de la position du Sang et
  * le plancher de version des routes de cercles, jugé comme l'historique — sous le plancher, le
  * champ manque au lieu de refuser toute la carte) et les partages qui me visaient, terminés depuis moins d'un jour.
+ * `include=known` (#23174) y ajoute la dernière position connue de chaque ami, datée.
+ * `include=forgotten` (#24979) y ajoute les oublis des sept derniers jours (fantôme, blocage, baisse).
  *
  * `private, no-store` (#21322) : des positions ne survivent dans aucun cache, pas même celui de l'appareil.
  */
@@ -169,6 +197,8 @@ export function registerRelationLocations(fastify: FastifyInstance): void {
           blood: () => bloodLocationMapFor(bloodLocationDepsOf({ prisma: fastify.prisma, io: undefined }), readerId),
           ended: () => sharedLocationEndedFor(relay, readerId),
           bloodEnabled: relativesMapAdmitsBlood(readerId, request.headers),
+          known: () => knownPositionsServedTo(locationKnownReadDepsOf({ prisma: fastify.prisma }), readerId),
+          forgotten: () => sharedLocationForgottenFor(sharedLocationForgetDepsOf({ prisma: fastify.prisma, io: undefined, report: (error) => logError(fastify.log, 'Shared location forgotten:', error) }), readerId),
         },
         { bbox, include: parseSharedLocationIncludes(query?.include) },
       );

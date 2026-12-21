@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -14,6 +15,9 @@ import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { HeldSwap } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { playMeeshyRebound } from '@/components/kit/meeshy-motion';
+import { impact } from '@/lib/view/haptics';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
  * **DÉCROCHER EN SACHANT CE QUI PART** (#16944, vue P17 de
@@ -79,8 +83,19 @@ function SelfTile({ stream, label, colorOf }: { readonly stream: MediaStream; re
  * Au repos, c'est le disque de verre dessiné de tout bouton posé DANS un verre (P17.13 ; la surface `drawn-disc` de `callButtonGlassTreatment('disc')`, comme `CallPillButton` d'iOS) : la barre porte le seul flou. La classe s'écrit ici, la loi vivant dans `call_overlay`, que ce chunk n'importe pas.
  */
 function Toggle({ active, label, glyph, onPress, data }: { readonly active: boolean; readonly label: string; readonly glyph: ReactNode; readonly onPress: () => void; readonly data: Readonly<Record<`data-${string}`, string>> }) {
+  const disc = useRef<HTMLButtonElement>(null);
+  const shown = useRef(active);
+  useEffect(() => {
+    if (shown.current === active) return;
+    shown.current = active;
+    playMeeshyRebound(disc.current, prefersReducedMotion());
+  }, [active]);
+  const press = () => {
+    impact('light');
+    onPress();
+  };
   return (
-    <button type="button" aria-pressed={active} aria-label={label} onClick={onPress} className={`grid size-11 shrink-0 place-items-center rounded-full transition-transform active:scale-95 motion-reduce:transition-none ${active ? '' : 'glass-call-disc'}`} style={active ? ON : { color: INK }} {...data}>
+    <button ref={disc} type="button" aria-pressed={active} aria-label={label} onClick={press} className={`call-button-press grid size-11 shrink-0 place-items-center rounded-full ${active ? '' : 'glass-call-disc'}`} style={active ? ON : { color: INK }} {...data}>
       {glyph}
     </button>
   );
@@ -169,3 +184,25 @@ export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDecl
     </div>
   );
 }
+
+/**
+ * Qui m'invite, ou qui appelle le groupe (#18528) : la ligne sous le nom d'un appel ENTRANT. Elle vit avec ses réponses,
+ * chargées avec elles : l'appel vivant n'en paie rien, et la sonnerie se montre entière.
+ */
+export function CallIncomingNote({ call, language }: { readonly call: ActiveCall; readonly language: InterfaceLanguage }) {
+  if (call.callerName === null) return null;
+  if (call.invitedBy !== null) {
+    return (
+      <p className="text-body" style={{ color: NOTE_INK }} data-call-invited-by="">
+        {translateCallControls(language, 'callControls.incomingInvite', { name: call.callerName })}
+      </p>
+    );
+  }
+  return call.isGroup ? (
+    <p className="text-body" style={{ color: NOTE_INK }}>
+      {translate(language, 'call.incoming.group', { caller: call.callerName })}
+    </p>
+  ) : null;
+}
+
+const NOTE_INK = 'var(--color-on-media-3)';

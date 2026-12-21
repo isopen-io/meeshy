@@ -119,7 +119,7 @@ internal struct _InlineRenderer: View {
                     attachment: player.attachment,
                     accentColor: player.accentColor,
                     showPlayBadge: false,
-                    showDurationBadge: player.controls.contains(.duration),
+                    showDurationBadge: Self.showsRestingDuration(controls: player.controls),
                     onTap: surfaceTapAction == .expand ? player.onExpand : nil
                 )
                 playButton
@@ -333,14 +333,12 @@ internal struct _InlineRenderer: View {
             startPlayback()
         case .needsDownload:
             player.onDownload?()
-            HapticFeedback.light()
         case .downloading:
             if playsWhileDownloading { startPlayback() }
         }
     }
 
     private func startPlayback() {
-        HapticFeedback.light()
         // `attachmentId` MUST be the `load()` argument, not set beforehand —
         // `load()` calls `cleanup()` internally, which wipes `attachmentId` to
         // `nil` before the new value could apply. Passing it as a parameter
@@ -427,6 +425,14 @@ internal struct _InlineRenderer: View {
         surfaceTapAction == .toggleControls
     }
 
+    /// La durée d'une vidéo au REPOS est une information, pas un contrôle
+    /// (#25191) : toute vignette qu'on peut lancer la dit, comme la galerie,
+    /// la citation et l'onglet Médias. `.duration` gouverne le TEMPS DE
+    /// LECTURE de la barre du bas, que le jeu `.inlineMinimal` tait (#8231).
+    nonisolated static func showsRestingDuration(controls: MeeshyVideoPlayer.ControlSet) -> Bool {
+        !controls.isDisjoint(with: [.playPause, .duration])
+    }
+
     private var surfaceTapAction: SurfaceTapAction {
         Self.surfaceTapAction(surfaceTapExpands: player.surfaceTapExpands,
                               hasExpandHandler: player.onExpand != nil)
@@ -435,7 +441,6 @@ internal struct _InlineRenderer: View {
     private func handleSurfaceTap() {
         switch surfaceTapAction {
         case .expand:
-            HapticFeedback.light()
             player.onExpand?()
         case .toggleControls:
             toggleControls()

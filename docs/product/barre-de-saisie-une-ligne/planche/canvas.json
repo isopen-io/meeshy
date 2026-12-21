@@ -1,0 +1,330 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-17T10:00:00Z"
+ },
+ "title": "Barre de saisie sur une ligne — planche",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 3850,
+   "title": "Vue d'ensemble"
+  },
+  "Ecran.dc.html": {
+   "x": 0,
+   "y": 4150,
+   "w": 390,
+   "h": 844,
+   "title": "01 · Repos : une ligne, l'icône photo à la place de FR",
+   "is_interactive": true
+  },
+  "E02-focus.dc.html": {
+   "x": 470,
+   "y": 4150,
+   "w": 390,
+   "h": 844,
+   "title": "02 · Texte court : tout tient dans le champ, FR paraît",
+   "is_interactive": true
+  },
+  "E03a-texte-moyen.dc.html": {
+   "x": 940,
+   "y": 4150,
+   "w": 390,
+   "h": 844,
+   "title": "03 · Le texte grandit : le micro part, la baguette monte au-dessus de (+), l'emoji devient le sticker à droite",
+   "is_interactive": true
+  },
+  "E03-texte-long.dc.html": {
+   "x": 1410,
+   "y": 4150,
+   "w": 390,
+   "h": 844,
+   "title": "04 · Texte très long : @ monte aussi, le champ n'a plus que du texte",
+   "is_interactive": true
+  },
+  "E04a-brouillon.dc.html": {
+   "x": 1880,
+   "y": 4150,
+   "w": 390,
+   "h": 844,
+   "title": "05 · Sans clavier : Envoyer prend la place du sticker",
+   "is_interactive": true
+  },
+  "E04b-glisse.dc.html": {
+   "x": 2350,
+   "y": 4150,
+   "w": 390,
+   "h": 844,
+   "title": "06 · Glisser vers le bas sur (+), Envoyer ou le sticker : la barre suit le doigt",
+   "is_interactive": true
+  },
+  "E04-reduite.dc.html": {
+   "x": 2820,
+   "y": 4150,
+   "w": 390,
+   "h": 844,
+   "title": "07 · Réduite : le point violet dit qu'un brouillon attend",
+   "is_interactive": true
+  },
+  "E05-baguette-menu.dc.html": {
+   "x": 0,
+   "y": 5394,
+   "w": 390,
+   "h": 844,
+   "title": "08 · Toucher la baguette : le menu, chaque item avec son icône",
+   "is_interactive": true
+  },
+  "E06-ephemere-duree.dc.html": {
+   "x": 470,
+   "y": 5394,
+   "w": 390,
+   "h": 844,
+   "title": "09 · Éphémère coché : sa barre d'options",
+   "is_interactive": true
+  },
+  "E07-sous-menu-apparition.dc.html": {
+   "x": 940,
+   "y": 5394,
+   "w": 390,
+   "h": 844,
+   "title": "10 · Sous-menu Apparition",
+   "is_interactive": true
+  },
+  "E08-recemment-ici.dc.html": {
+   "x": 1410,
+   "y": 5394,
+   "w": 390,
+   "h": 844,
+   "title": "11 · Récemment ici : les 3 dernières combinaisons",
+   "is_interactive": true
+  },
+  "E09-baguette-appui-long.dc.html": {
+   "x": 1880,
+   "y": 5394,
+   "w": 390,
+   "h": 844,
+   "title": "12 · Appui long : la dernière combinaison revient",
+   "is_interactive": true
+  },
+  "E10-effets-armes.dc.html": {
+   "x": 2350,
+   "y": 5394,
+   "w": 390,
+   "h": 844,
+   "title": "13 · Puis le détail disparaît : couleur et compte",
+   "is_interactive": true
+  },
+  "E11-emojis.dc.html": {
+   "x": 0,
+   "y": 6638,
+   "w": 390,
+   "h": 844,
+   "title": "14 · « anniversaire » ouvre la rangée seul ; le sticker suggéré est à droite",
+   "is_interactive": true
+  },
+  "E12-emoji-appui-long.dc.html": {
+   "x": 470,
+   "y": 6638,
+   "w": 390,
+   "h": 844,
+   "title": "15 · Appui long sur le sticker : le panneau en grand, Envoyer prend sa place",
+   "is_interactive": true
+  },
+  "E13-mentions.dc.html": {
+   "x": 940,
+   "y": 6638,
+   "w": 390,
+   "h": 844,
+   "title": "16 · Toucher @ : membres, puis amis, puis le reste si c'est public",
+   "is_interactive": true
+  },
+  "E14-mentions-appui-long.dc.html": {
+   "x": 1410,
+   "y": 6638,
+   "w": 390,
+   "h": 844,
+   "title": "17 · Appui long sur @ : les 10 plus actifs",
+   "is_interactive": true
+  },
+  "E15-langue.dc.html": {
+   "x": 0,
+   "y": 7882,
+   "w": 390,
+   "h": 844,
+   "title": "18 · FR : les 7 langues",
+   "is_interactive": true
+  },
+  "E16-ajout.dc.html": {
+   "x": 470,
+   "y": 7882,
+   "w": 390,
+   "h": 844,
+   "title": "19 · Toucher (+) : le panneau sous le champ, avec sa poignée",
+   "is_interactive": true
+  },
+  "E17-camera.dc.html": {
+   "x": 1880,
+   "y": 7882,
+   "w": 390,
+   "h": 844,
+   "title": "22 · Appui long sur (+) ou toucher la photo : la caméra",
+   "is_interactive": true
+  },
+  "E18-phototheque.dc.html": {
+   "x": 2350,
+   "y": 7882,
+   "w": 390,
+   "h": 844,
+   "title": "23 · Appui long sur la photo : la photothèque",
+   "is_interactive": true
+  },
+  "E19-vocal-mains-libres.dc.html": {
+   "x": 0,
+   "y": 9126,
+   "w": 390,
+   "h": 844,
+   "title": "25 · Toucher le micro : l’onde dans la bande, ■ dans le compteur, (+) devient ×",
+   "is_interactive": true
+  },
+  "E20-vocal-appui-long.dc.html": {
+   "x": 1880,
+   "y": 9126,
+   "w": 390,
+   "h": 844,
+   "title": "29 · Maintenir le micro : l’onde dans la bande, relâcher envoie",
+   "is_interactive": true
+  },
+  "E19a-vocal-ecrire.dc.html": {
+   "x": 470,
+   "y": 9126,
+   "w": 390,
+   "h": 844,
+   "title": "26 · Pendant l’enregistrement, on écrit : le champ est libre, Envoyer paraît",
+   "is_interactive": true
+  },
+  "E19b-vocal-photo.dc.html": {
+   "x": 940,
+   "y": 9126,
+   "w": 390,
+   "h": 844,
+   "title": "27 · Une photo rejoint l’enregistrement",
+   "is_interactive": true
+  },
+  "E19c-vocal-joint.dc.html": {
+   "x": 1410,
+   "y": 9126,
+   "w": 390,
+   "h": 844,
+   "title": "28 · ■ : l’audio devient une pièce jointe ; avec un texte, le micro ne revient pas",
+   "is_interactive": true
+  },
+  "E16a-ajout-agrandi.dc.html": {
+   "x": 940,
+   "y": 7882,
+   "w": 390,
+   "h": 844,
+   "title": "20 · Glisser la poignée vers le haut : le panneau grandit, la galerie suit",
+   "is_interactive": true
+  },
+  "E16b-galerie.dc.html": {
+   "x": 1410,
+   "y": 7882,
+   "w": 390,
+   "h": 844,
+   "title": "21 · Glisser encore : toute la galerie, sans bandeau ; vers le bas, elle revient sous le champ",
+   "is_interactive": true
+  },
+  "E16c-astuce.dc.html": {
+   "x": 2820,
+   "y": 7882,
+   "w": 390,
+   "h": 844,
+   "title": "24 · Première ouverture d’une conversation : une astuce dit les appuis longs",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Ecran.dc.html",
+  "E02-focus.dc.html",
+  "E03a-texte-moyen.dc.html",
+  "E03-texte-long.dc.html",
+  "E04a-brouillon.dc.html",
+  "E04b-glisse.dc.html",
+  "E04-reduite.dc.html",
+  "E05-baguette-menu.dc.html",
+  "E06-ephemere-duree.dc.html",
+  "E07-sous-menu-apparition.dc.html",
+  "E08-recemment-ici.dc.html",
+  "E09-baguette-appui-long.dc.html",
+  "E10-effets-armes.dc.html",
+  "E11-emojis.dc.html",
+  "E12-emoji-appui-long.dc.html",
+  "E13-mentions.dc.html",
+  "E14-mentions-appui-long.dc.html",
+  "E15-langue.dc.html",
+  "E16-ajout.dc.html",
+  "E16a-ajout-agrandi.dc.html",
+  "E16b-galerie.dc.html",
+  "E17-camera.dc.html",
+  "E18-phototheque.dc.html",
+  "E16c-astuce.dc.html",
+  "E19-vocal-mains-libres.dc.html",
+  "E19a-vocal-ecrire.dc.html",
+  "E19b-vocal-photo.dc.html",
+  "E19c-vocal-joint.dc.html",
+  "E20-vocal-appui-long.dc.html"
+ ],
+ "notes": {
+  "rowA": {
+   "x": 0,
+   "y": 3890,
+   "text": "Saisie : la ligne se libère à mesure que le texte grandit",
+   "kind": "title1",
+   "maxW": 3200
+  },
+  "rowB": {
+   "x": 0,
+   "y": 5134,
+   "text": "La baguette : un menu, des sous-menus, et la mémoire de la conversation",
+   "kind": "title1",
+   "maxW": 3200
+  },
+  "rowC": {
+   "x": 0,
+   "y": 6378,
+   "text": "Emojis, stickers et mentions",
+   "kind": "title1",
+   "maxW": 3200
+  },
+  "rowD": {
+   "x": 0,
+   "y": 7622,
+   "text": "Langue, photo, ajout, et l’astuce de la première fois",
+   "kind": "title1",
+   "maxW": 3200
+  },
+  "rowE": {
+   "x": 0,
+   "y": 8866,
+   "text": "Le vocal",
+   "kind": "title1",
+   "maxW": 3200
+  },
+  "jouer": {
+   "x": 3400,
+   "y": 4150,
+   "w": 340,
+   "text": "Chaque écran se joue. En mode Lecture, touche un bouton, ou MAINTIENS-le pour son appui long : (+) → caméra, photo → photothèque, @ → les plus actifs, emoji → emojis en grand, baguette → derniers effets, micro → dicter puis relâcher pour envoyer.",
+   "fill": "blue"
+  }
+ },
+ "designSystems": []
+}

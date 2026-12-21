@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
+import { ARRIVAL_MOTION_MS } from './arrival-motion';
 import { markProgrammaticScroll } from './programmatic-scroll';
 import { prefersReducedMotion } from './reduced-motion';
 import { ROW_EXIT_CURVE, ROW_EXIT_MS } from './row-exit-motion';
@@ -23,7 +24,7 @@ import { ROW_EXIT_CURVE, ROW_EXIT_MS } from './row-exit-motion';
  * place — un écart nul ne joue rien, ce qui est exactement le cas des rangées
  * qui ne bougent pas à l'écran.
  *
- * Il ne joue que pendant une sortie ou un retour (`settling`), jamais sous
+ * Il ne joue que pendant une sortie, un retour (`settling`) ou une entrée (#25131, plus bas), jamais sous
  * « Réduire les animations », et jamais pour un simple défilement : seul un
  * rendu dont les places ou la hauteur totale changent se rejoue
  * (`layoutMoved`). Un défilement entre deux rendus remet la position de la
@@ -88,7 +89,7 @@ const atEndOf = (scroller: HTMLElement | null): boolean =>
 
 const playing = new WeakMap<Element, Animation>();
 
-function replay(li: HTMLElement, params: { readonly previous: SettleFrame; readonly next: SettleFrame }): void {
+function replay(li: HTMLElement, params: { readonly previous: SettleFrame; readonly next: SettleFrame; readonly duration: number }): void {
   const key = li.dataset.rowKey ?? '';
   const start = params.next.starts.get(key);
   const before = params.previous.starts.get(key);
@@ -103,31 +104,61 @@ function replay(li: HTMLElement, params: { readonly previous: SettleFrame; reado
   const offset = settleOffset({ previousFrameTop: params.previous.frameTop, previousTop, frameTop: params.next.frameTop, start });
   if (Math.abs(offset) < 0.5) return;
   const animation = li.animate([{ transform: `translateY(${start + offset}px)` }, { transform: `translateY(${start}px)` }], {
-    duration: ROW_EXIT_MS,
+    duration: params.duration,
     easing: ROW_EXIT_CURVE,
   });
   playing.set(li, animation);
 }
 
+/**
+ * **L'ENTRÉE EST LE SYMÉTRIQUE DE LA SORTIE** (#25131). Un message qui s'insère
+ * en queue (`entering`, la rangée que `arrival-motion.ts` élit : temps réel,
+ * jamais premier rendu ni pagination) pousse le fil de sa hauteur : les
+ * voisines, qui sautaient, repartent de là où elles étaient PEINTES — la même
+ * mécanique, la même durée, la même courbe. La disposition précédente se
+ * retient donc à CHAQUE rendu (sans « Réduire les animations »), mais ne se
+ * rejoue que pour une entrée ou, comme avant, pour un cadre mémorisé PENDANT
+ * une sortie ou un retour (`settling`) : une sortie ne rejoue jamais depuis un
+ * cadre de repos.
+ *
+ * Le fil se recale en bas dans CE rendu quand l'ancrage va le faire — fil
+ * calé en bas, ou mon propre envoi (`followEnd`, la même loi que
+ * `use-thread-open-scroll.ts`) — sinon le recalage de l'image suivante,
+ * lui, sauterait. Un lecteur remonté dans son historique ne bouge pas.
+ *
+ * **UNE ARRIVÉE SE POSE D'UN SEUL MOUVEMENT** (#25180). Les voisines d'une
+ * rangée qui entre glissent sur la durée de SON arrivée (`ARRIVAL_MOTION_MS`),
+ * plus sur celle d'une sortie : le fil monte avec le message, il ne le devance
+ * pas. Le passage des drapeaux d'une suite (`shifting`, `use-flag-handoff.ts`)
+ * décale lui aussi des rangées, parfois sans aucune arrivée (une traduction
+ * qui atterrit) : il se rejoue depuis le cadre retenu, sur la même durée.
+ */
+type Remembered = { readonly frame: SettleFrame; readonly settling: boolean };
+
 export function useRowSettle(params: {
   readonly list: RefObject<HTMLElement | null>;
   readonly scroller: () => HTMLElement | null;
   readonly settling: boolean;
+  readonly entering?: boolean;
+  readonly followEnd?: boolean;
+  readonly shifting?: boolean;
   readonly rows: readonly SettleRow[];
   readonly total: number;
 }): void {
-  const { list, scroller, settling, rows, total } = params;
-  const memory = useRef<SettleFrame | null>(null);
+  const { list, scroller, settling, entering = false, followEnd = false, shifting = false, rows, total } = params;
+  const memory = useRef<Remembered | null>(null);
 
   useLayoutEffect(() => {
     const element = list.current;
-    if (!settling || element === null || prefersReducedMotion()) {
+    if (element === null || prefersReducedMotion()) {
       memory.current = null;
       return;
     }
-    const previous = memory.current;
+    const last = memory.current;
+    const posed = entering || shifting;
+    const previous = last !== null && (posed || (settling && last.settling)) ? last.frame : null;
     const scrollElement = scroller();
-    if (previous !== null && scrollElement !== null && holdsEnd(previous, total)) {
+    if (previous !== null && scrollElement !== null && (holdsEnd(previous, total) || (entering && followEnd && total > previous.total))) {
       scrollElement.scrollTop = scrollElement.scrollHeight;
       markProgrammaticScroll(scrollElement, scrollElement.scrollTop);
     }
@@ -137,19 +168,19 @@ export function useRowSettle(params: {
       total,
       atEnd: atEndOf(scrollElement),
     };
-    memory.current = next;
+    memory.current = { frame: next, settling };
     if (previous === null || !layoutMoved(previous, next)) return;
-    element.querySelectorAll<HTMLElement>(':scope > li[data-row-key]').forEach((li) => replay(li, { previous, next }));
+    element.querySelectorAll<HTMLElement>(':scope > li[data-row-key]').forEach((li) => replay(li, { previous, next, duration: posed ? ARRIVAL_MOTION_MS : ROW_EXIT_MS }));
   });
 
   useEffect(() => {
     const element = list.current;
-    if (!settling || element === null) return undefined;
+    if (element === null) return undefined;
     const onScroll = () => {
       const current = memory.current;
-      if (current !== null) memory.current = { ...current, frameTop: element.getBoundingClientRect().top, atEnd: atEndOf(scroller()) };
+      if (current !== null) memory.current = { ...current, frame: { ...current.frame, frameTop: element.getBoundingClientRect().top, atEnd: atEndOf(scroller()) } };
     };
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     return () => window.removeEventListener('scroll', onScroll, { capture: true });
-  }, [list, scroller, settling]);
+  }, [list, scroller]);
 }

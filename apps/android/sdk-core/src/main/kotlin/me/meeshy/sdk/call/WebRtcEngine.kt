@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.sdk.call.screen.CallScreenFeeds
 import me.meeshy.sdk.call.screen.CallScreenShareRoute
 import me.meeshy.sdk.call.screen.ScreenFeedFactory
+import me.meeshy.sdk.model.call.CallIceTransport
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.IceCandidateLine
@@ -58,6 +59,8 @@ class WebRtcEngine internal constructor(
     stackProvider: () -> WebRtcStack,
     private val activityGate: CallActivityGate,
     screenFeeds: ScreenFeedFactory? = null,
+    /** Le transport que les pairs ouverts à partir de maintenant prennent (#22325) : « masquer mon adresse IP ». */
+    private val iceTransport: () -> CallIceTransport = { CallIceTransport.All },
 ) {
     @Inject
     constructor(
@@ -65,7 +68,13 @@ class WebRtcEngine internal constructor(
         activityGate: CallActivityGate,
         microphoneSamples: CallMicrophoneSamples,
         remoteSamples: CallRemoteAudioSamples,
-    ) : this(appContext, { buildStack(appContext, microphoneSamples, remoteSamples) }, activityGate)
+        addressPrivacy: CallAddressPrivacyStoring,
+    ) : this(
+        appContext,
+        { buildStack(appContext, microphoneSamples, remoteSamples) },
+        activityGate,
+        iceTransport = addressPrivacy::transport,
+    )
 
     private val stack = lazy(stackProvider)
     private val media = CallMediaSources(appContext, stack)
@@ -103,15 +112,25 @@ class WebRtcEngine internal constructor(
      * n'en part. `null` : elle tourne ; sinon la raison pour laquelle il n'y a pas d'aperçu (accès refusé, aucune caméra).
      * [createConnection] referme cet aperçu et le rouvre si la réponse garde la vidéo ; sans effet une fois le pair ouvert.
      */
-    fun startSelfPreview(): CallVideoFallback? = if (peerConnection != null) null else media.prepareVideo()
+    fun startSelfPreview(): CallVideoFallback? = if (peerConnection != null && !warmPeer) null else media.prepareVideo()
 
     /** Ma caméra d'aperçu s'éteint (Caméra coupée dans la barre, écran quitté) : sans effet une fois le pair ouvert. */
     fun stopSelfPreview() {
-        if (peerConnection == null) media.releaseVideo()
+        if (peerConnection == null || warmPeer) media.releaseVideo()
     }
+
+    /**
+     * Vrai tant que le pair a été ouvert à la SONNERIE ([createWarmConnection]) et n'a pas encore été pris par l'appel
+     * ([commitWarmConnection]) : il collecte ses candidats, mais aucune piste n'y est posée et rien n'en part. L'aperçu de
+     * ma caméra reste donc libre de s'ouvrir et de se fermer, comme avant l'ouverture du pair.
+     */
+    @Volatile
+    var warmPeer: Boolean = false
+        private set
 
     val localIceCandidates: SharedFlow<IceCandidate> = engineEvents.localIceCandidates
     val iceConnectionState: StateFlow<PeerConnection.IceConnectionState> = engineEvents.iceConnectionState
+    val peerConnectionState: StateFlow<PeerConnection.PeerConnectionState> = engineEvents.peerConnectionState
     val remoteVideoTracks: SharedFlow<VideoTrack> = engineEvents.remoteTracks.video
 
     /** Canal de données, renégociation, état de connexion complet. */
@@ -138,16 +157,41 @@ class WebRtcEngine internal constructor(
      * locales naissent ici mais ne sont attachées qu'à [createOffer] (offreur) ou après
      * [setRemoteDescription] (répondeur). Rend `true` quand la vidéo demandée n'a pas pu démarrer ([videoFallback]).
      * @throws WebRtcError.ConfigureFailed si la fabrique ne rend pas de pair.
+     * @throws WebRtcError.RelayRequired adresse masquée et aucun relais TURN servi (#22325) : aucun pair n'est ouvert.
      */
     fun createConnection(iceServers: List<SocketIceServer>, enableVideo: Boolean = false): Boolean {
         close()
-        val config = rtcConfiguration(iceServers, ICE_CANDIDATE_POOL_SIZE)
+        val config = rtcConfiguration(iceServers, ICE_CANDIDATE_POOL_SIZE, iceTransport())
         val peer = stack.value.factory.createPeerConnection(config, engineEvents.observer)
             ?: throw WebRtcError.ConfigureFailed("PeerConnectionFactory returned no peer connection")
         peerConnection = peer
         configuration = config
         activityGate.setActive(true)
         media.prepareAudio()
+        videoFallback = if (enableVideo) media.prepareVideo() else null
+        return videoFallback != null
+    }
+
+    /**
+     * Pair de SONNERIE (iOS : pair configuré dès la sonnerie, `CallIncomingRing.startRingingPipeline`) : ouvert avec les
+     * serveurs servis pour que la collecte ICE et le pool de candidats courent pendant que ça sonne. Ni caméra ni piste
+     * posée : le décroché décide ([commitWarmConnection]). Même erreurs que [createConnection] ; hors appel décroché,
+     * [close] le referme.
+     */
+    fun createWarmConnection(iceServers: List<SocketIceServer>) {
+        createConnection(iceServers, enableVideo = false)
+        warmPeer = true
+    }
+
+    /**
+     * Le décroché prend le pair de sonnerie : la caméra demandée s'ouvre (déjà ouverte par l'aperçu : gardée), ou se ferme
+     * si l'appel se décroche « sans vidéo ». Rend `true` quand la vidéo demandée n'a pas pu démarrer ([videoFallback]).
+     * Sans effet sur un pair qui n'est pas de sonnerie.
+     */
+    fun commitWarmConnection(enableVideo: Boolean): Boolean {
+        if (!warmPeer) return videoFallback != null
+        warmPeer = false
+        if (!enableVideo) media.releaseVideo()
         videoFallback = if (enableVideo) media.prepareVideo() else null
         return videoFallback != null
     }
@@ -160,9 +204,10 @@ class WebRtcEngine internal constructor(
         private set
 
     /**
-     * Audio vers vidéo en plein appel : la caméra est acquise, sa piste prend l'émetteur vidéo du pair et une offre
-     * est demandée au négociateur ([renegotiationRequests]). `null` : c'est fait (ou rien à faire pendant un partage
-     * d'écran, qui tient l'émetteur) ; sinon la raison pour laquelle l'appel reste en audio.
+     * Audio vers vidéo en plein appel : la caméra est acquise, sa piste prend l'émetteur vidéo du pair et, quand la
+     * ligne ne portait pas déjà notre envoi, une offre est demandée au négociateur ([renegotiationRequests]). `null` :
+     * c'est fait (ou rien à faire pendant un partage d'écran, qui tient l'émetteur) ; sinon la raison pour laquelle
+     * l'appel reste en audio.
      */
     fun upgradeToVideo(): CallVideoFallback? {
         val peer = peerConnection ?: return CallVideoFallback.NoCamera
@@ -171,6 +216,10 @@ class WebRtcEngine internal constructor(
             VideoUpgrade.Attached -> {
                 applyCameraEncoding()
                 renegotiations.tryEmit(Unit)
+                null
+            }
+            VideoUpgrade.Replaced -> {
+                applyCameraEncoding()
                 null
             }
             VideoUpgrade.AlreadyAttached -> null
@@ -194,8 +243,7 @@ class WebRtcEngine internal constructor(
     fun updateIceServers(iceServers: List<SocketIceServer>): Boolean {
         val peer = peerConnection ?: return false
         val config = configuration ?: return false
-        config.iceServers = iceServers.map { it.toIceServer() }
-        return peer.setConfiguration(config)
+        return peer.refreshIceServers(config, iceServers)
     }
 
     /**
@@ -395,11 +443,13 @@ class WebRtcEngine internal constructor(
      * l'appelant, ses pistes sont tirées des sources de l'appel en cours ; un lien en réception seule
      * n'en tire aucune et survit à [close] (au décroché, il tient jusqu'à la connexion du vrai lien).
      * @throws WebRtcError.ConfigureFailed si la fabrique ne rend pas de pair.
+     * @throws WebRtcError.RelayRequired adresse masquée et aucun relais TURN servi (#22325), avant toute piste.
      */
     fun openPreviewPeer(config: CallPreviewPeerConfig, listener: CallPreviewPeerListener): CallPreviewPeer {
         val peer = CallPreviewPeer(
             factory = stack.value.factory,
             config = config,
+            transport = peerTransport(),
             listener = listener,
             audioSource = media.sharedAudioSource,
             videoSource = media.sharedVideoSource,
@@ -413,11 +463,13 @@ class WebRtcEngine internal constructor(
      * Ouvre une connexion du maillage d'un appel de groupe (#13740), À CÔTÉ du pair de l'appel : ses pistes
      * sont tirées des sources de l'appel en cours (micro, caméra s'il y en a une, l'écran s'il est partagé —
      * #13755), et [close] la ferme avant elles. @throws WebRtcError.ConfigureFailed si la fabrique ne rend pas de pair.
+     * @throws WebRtcError.RelayRequired adresse masquée et aucun relais TURN servi (#22325), avant toute piste.
      */
     fun openMeshPeer(config: CallMeshPeerConfig, listener: CallMeshPeerListener): CallMeshPeer {
         val peer = CallMeshPeer(
             factory = stack.value.factory,
             config = config,
+            transport = peerTransport(),
             listener = listener,
             audioSource = media.sharedAudioSource,
             videoSource = media.sharedVideoSource,
@@ -428,7 +480,11 @@ class WebRtcEngine internal constructor(
         return peer
     }
 
+    /** Un lien d'un appel en cours suit le transport de cet appel ; sans appel (aperçu de l'appelé), le réglage du moment. */
+    private fun peerTransport(): CallIceTransport = configuration?.callTransport ?: iceTransport()
+
     fun close() {
+        warmPeer = false
         // Les liens du maillage tirent leurs pistes des sources de l'appel : ils meurent AVANT elles.
         meshPeers.forEach { it.close() }
         // Un aperçu qui émet tire ses pistes des sources de l'appel : il meurt AVANT elles.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="publisher_shop_stickers">Stickers</string>
+    <string name="publisher_shop_decorations">Décorations</string>
+    <string name="publisher_shop_achievements">Succès</string>
+    <string name="publisher_shop_open_a11y">Ouvre cette boutique</string>
+    <string name="publisher_sample_title">Un aperçu de ses créations</string>
+    <string name="publisher_sample_banner">Décorations de bannière</string>
+    <string name="publisher_sample_avatar">Décorations d’avatar</string>
+    <string name="publisher_sample_achievement">Décorations de succès</string>
+    <string name="publisher_pack_download">Télécharger</string>
+    <string name="publisher_pack_delete">Supprimer</string>
+    <string name="publisher_creators_title">Créateurs</string>
+</resources>

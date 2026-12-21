@@ -78,7 +78,7 @@ struct VitrineSeenAsView: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             ProfileNoveltyReader(feature: .vitrinePreview, accountId: user.id) { badge in
                 HStack(spacing: MeeshySpacing.sm) {
-                    MeeshyGlassButton(systemImage: "xmark", label: VitrineSeenAsCopy.close, action: { dismiss() })
+                    MeeshyGlassButton(systemImage: "xmark", label: VitrineSeenAsCopy.close, tone: .theme, action: { dismiss() })
                     Text(VitrineSeenAsCopy.title)
                         .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .bold))
                         .foregroundStyle(theme.textPrimary)
@@ -96,7 +96,7 @@ struct VitrineSeenAsView: View {
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
-        .meeshyGlass(in: Rectangle(), density: .dense)
+        .meeshyGlass(in: Rectangle(), tone: .theme, density: .dense)
     }
 
     /// Les six cercles d'une rangée (K33 `dots`), jamais des noms écrasés.
@@ -123,23 +123,28 @@ struct VitrineSeenAsView: View {
 
     // MARK: - La Vitrine rendue
 
+    private static let heroSpacing: CGFloat = MeeshySpacing.sm
+    private static let heroAvatar: AvatarContext = .profileBanner
+    /// De combien l'avatar remonte : sa morsure sur la bannière, dite par la loi, plus l'espace de la pile qui l'en sépare.
+    private static let heroAvatarLift: CGFloat = EntityBannerLayout.avatarOverlap(footprint: heroAvatar.size) + heroSpacing
+
     private var hero: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+        VStack(alignment: .leading, spacing: Self.heroSpacing) {
             MeeshyLivingBanner(tint: accent, height: MeeshyLivingBannerHeight.card)
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
                 .accessibilityHidden(true)
                 .overlay(alignment: .bottomTrailing) { whatSeesBadge }
             MeeshyAvatar(
                 name: shown.displayName ?? shown.username,
-                context: .profileBanner,
+                context: Self.heroAvatar,
                 accentColor: accentColor,
                 secondaryColor: MeeshyColors.indigo300Hex,
                 avatarURL: shown.avatar,
                 presenceState: model.preview.isOnline ? .online : nil,
                 ring: shown.profileDecor?.avatarRing
             )
-            .offset(y: -MeeshySpacing.xxxl)
-            .padding(.bottom, -MeeshySpacing.xxxl)
+            .offset(y: -Self.heroAvatarLift)
+            .padding(.bottom, -Self.heroAvatarLift)
             .padding(.leading, MeeshySpacing.md)
             identity
             contactButton

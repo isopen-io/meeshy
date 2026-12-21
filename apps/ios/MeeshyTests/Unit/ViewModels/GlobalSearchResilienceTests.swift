@@ -51,7 +51,8 @@ final class GlobalSearchResilienceTests: XCTestCase {
             authManager: mockAuthManager,
             searchService: MessageSearchService(reader: pool),
             messageSocket: MockMessageSocket(),
-            socialSocket: MockSocialSocket()
+            socialSocket: MockSocialSocket(),
+            communities: GlobalSearchCommunitySource(service: MockCommunityService(), mine: { [] })
         )
         return (sut, mockAPI, mockUserService, mockAuthManager)
     }

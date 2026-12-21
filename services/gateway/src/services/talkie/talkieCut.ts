@@ -92,10 +92,8 @@ export async function cutTalkiesOnBlock(
  * s'arrête À L'INSTANT, dans les deux sens, par la même coupure partagée qu'un blocage —
  * sans attendre le rejugement d'arrière-plan. Une voix scellée n'est en principe pas ouverte
  * à cet instant (un sceau sans paire chiffrée est refusé, et une paire n'a qu'un seul
- * tête-à-tête chiffré, #12966) ; la porte et la règle de la paire ne jugent toutefois pas
- * « chiffrée » de la même façon (un tête-à-tête obsolète, #14643), et une voix scellée peut
- * alors être coupée une fois à tort — fail-closed, elle se rouvre. Rien n'est posé hors
- * d'un tête-à-tête de deux comptes distincts.
+ * tête-à-tête chiffré, #12966, jugé par la même définition que la porte, #18036). Rien
+ * n'est posé hors d'un tête-à-tête de deux comptes distincts.
  */
 export async function cutTalkiesOnEndToEnd(
   deps: TalkieCutDeps,

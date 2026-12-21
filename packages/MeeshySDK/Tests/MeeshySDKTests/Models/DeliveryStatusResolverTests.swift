@@ -253,6 +253,71 @@ final class DeliveryStatusResolverTests: XCTestCase {
             .read)
     }
 
+    // MARK: - Réciprocité de la remise (#25120)
+    //
+    // Qui retient ses accusés de REMISE ne voit ni la remise ni la lecture des
+    // autres : lire révèle qu'on a reçu. Le booléen reste opaque, comme celui
+    // de la lecture — l'app lit `privacy.sharesTrace(.delivery)` et le transmet.
+
+    func test_resolve_withholdingDelivery_degradesGroupDeliveredToSent() {
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .sent, deliveredCount: 3, readCount: 0, recipientCount: 3,
+                showDeliveryReceipts: false),
+            .sent)
+    }
+
+    func test_resolve_withholdingDelivery_degradesGroupReadToSent() {
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .sent, deliveredCount: 3, readCount: 3, recipientCount: 3,
+                showDeliveryReceipts: false),
+            .sent)
+    }
+
+    func test_resolve_withholdingDelivery_degradesDirectStoredStatusToSent() {
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .read, deliveredCount: 1, readCount: 1, recipientCount: 1,
+                showDeliveryReceipts: false),
+            .sent)
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .delivered, deliveredCount: 1, readCount: 0, recipientCount: 1,
+                showDeliveryReceipts: false),
+            .sent)
+    }
+
+    func test_resolve_withholdingDelivery_degradesTheAllMarkers() {
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .sent, deliveredCount: 0, readCount: 0, recipientCount: 3,
+                deliveredToAllAt: Date(), readByAllAt: Date(),
+                showDeliveryReceipts: false),
+            .sent)
+    }
+
+    func test_resolve_withholdingDelivery_leavesSendLifecycleUntouched() {
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .failed, deliveredCount: 0, readCount: 0, recipientCount: 3,
+                showDeliveryReceipts: false),
+            .failed)
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .sending, deliveredCount: 0, readCount: 0, recipientCount: 1,
+                showDeliveryReceipts: false),
+            .sending)
+    }
+
+    func test_resolve_sharingDelivery_withholdingRead_stillShowsDelivered() {
+        XCTAssertEqual(
+            DeliveryStatusResolver.resolve(
+                status: .sent, deliveredCount: 3, readCount: 3, recipientCount: 3,
+                showReadReceipts: false, showDeliveryReceipts: true),
+            .delivered)
+    }
+
     // MARK: - « On ne lit pas ce qu'on n'a pas reçu » (2026-08-24)
 
     /// Le gateway servait `deliveredCount` et `readCount` par des chemins

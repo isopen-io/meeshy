@@ -2,6 +2,7 @@ import '@/styles/kit-labeled-action.css';
 import { Children, cloneElement, Fragment, isValidElement, memo, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 
 import { MEESHY_GLASS_BUTTON_LONG_PRESS, MEESHY_GLASS_BUTTON_LONG_PRESS_SHORTCUTS, MeeshyGlassButtonFace, type MeeshyGlassButtonKind } from './meeshy-glass-button';
+import type { MeeshyGlassTone } from './meeshy-glass-recipe';
 import {
   MEESHY_LABELED_ACTION_MEASURE,
   meeshyActionGridRecipe,
@@ -38,10 +39,12 @@ export type MeeshyLabeledActionProps = {
   readonly disabled?: boolean | undefined;
   readonly hint?: string | undefined;
   readonly tint?: string | undefined;
+  readonly tone?: MeeshyGlassTone | undefined;
   readonly words?: MeeshyLabeledActionWords | undefined;
   readonly menu?: ReactNode;
   readonly menuLabel?: string | undefined;
   readonly className?: string | undefined;
+  readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
 };
 
 const MENU_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -144,10 +147,12 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
   disabled,
   hint,
   tint,
+  tone,
   words,
   menu,
   menuLabel,
   className,
+  data,
 }: MeeshyLabeledActionProps) {
   if (title === '') throw new Error('MeeshyLabeledAction : le libellé est obligatoire — aucune action n’est un glyphe seul.');
   const hintId = useId();
@@ -188,6 +193,7 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
       data-pending={isPending === true ? '' : undefined}
       data-featured={isFeatured === true ? '' : undefined}
       data-pressed={isPressed && recipe.isActionable ? '' : undefined}
+      {...data}
       ref={rootRef}
     >
       <button
@@ -217,7 +223,16 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
         onKeyDown={actionMenu.handlers.onKeyDown}
       >
         <span className="kit-action__disc">
-          <MeeshyGlassButtonFace glyph={glyph} kind={recipe.kind} size={recipe.size} pressed={isPressed && recipe.isActionable} disabled={disabled === true} badge={badge} />
+          <MeeshyGlassButtonFace
+            glyph={glyph}
+            kind={recipe.kind}
+            size={recipe.size}
+            tone={tone}
+            glyphTint={tone === 'theme' ? tint : undefined}
+            pressed={isPressed && recipe.isActionable}
+            disabled={disabled === true}
+            badge={badge}
+          />
           {isPending === true ? <span className="kit-action__ring" aria-hidden="true" data-kit-action-ring="" /> : null}
         </span>
         <span className="kit-action__title" data-kit-action-title="">

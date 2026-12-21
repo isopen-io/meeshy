@@ -24,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,12 +37,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import me.meeshy.feature.calls.R
+import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyControlSize
@@ -53,31 +49,14 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** Le champ « Rechercher un appel » (iOS `ContactsSearchField`) : filtre à chaque frappe, croix pour effacer. */
+/** Le champ « Rechercher un appel » : celui des écrans Personnes (iOS `ContactsSearchField`), croix « Effacer la recherche ». */
 @Composable
 internal fun CallHistorySearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val clear = stringResource(R.string.call_journal_close)
-    OutlinedTextField(
-        value = query,
-        onValueChange = onChange,
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-        singleLine = true,
-        shape = RoundedCornerShape(MeeshyRadius.lg),
-        placeholder = { Text(stringResource(R.string.call_journal_search_placeholder)) },
-        leadingIcon = { Icon(MeeshyIcons.Search, contentDescription = null, tint = MeeshyTheme.tokens.textMuted) },
-        trailingIcon = {
-            AnimatedVisibility(visible = query.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
-                IconButton(onClick = { onChange("") }) {
-                    Icon(
-                        MeeshyIcons.Close,
-                        contentDescription = clear,
-                        tint = MeeshyTheme.tokens.textMuted,
-                    )
-                }
-            }
-        },
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { }),
+    PeopleSearchField(
+        query = query,
+        onQueryChange = onChange,
+        placeholder = stringResource(R.string.call_journal_search_placeholder),
+        modifier = modifier,
     )
 }
 
@@ -230,19 +209,4 @@ internal fun CallHistoryClearAllDialog(onConfirm: () -> Unit, onDismiss: () -> U
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.call_journal_cancel)) }
         },
     )
-}
-
-@Composable
-internal fun CallHistorySearchEmpty(query: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxWidth().padding(MeeshySpacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-    ) {
-        Text(
-            text = stringResource(R.string.call_journal_search_empty, query.trim()),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MeeshyTheme.tokens.textSecondary,
-        )
-    }
 }

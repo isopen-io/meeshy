@@ -26,7 +26,16 @@ struct ConversationComposerState {
     static let maxMediaSelection = 199
 
     var showOptions = false
-    var actionAlert: String? = nil
+    /// Le refus d'un fichier choisi (#22103) : l'alerte le nomme et rouvre le sélecteur.
+    var fileImportIssue: FileImportIssue? = nil
+    /// « Choisir un autre fichier » touché : la porte Fichier attend que
+    /// l'alerte ait quitté l'écran (`alertHasLeft`).
+    var fileDoorAfterAlert = false
+    /// Les imports de fichiers en file, copiés un à un hors du fil principal (#22103).
+    var pendingFileImports: [FileImportRequest] = []
+    /// Vrai de l'apparition d'une feuille d'attachement (Sources, invité) à la
+    /// FIN de sa fermeture : l'alerte d'un refus ne se présente pas dessous.
+    var attachmentSheetOnScreen = false
     @Indirect var forwardMessage: Message? = nil
     /// **Transfert groupé (#4005).** Vide pour les DEUX sites d'ouverture
     /// historiques (longpress simple, swipe) — `forwardMessage` seul porte
@@ -55,6 +64,25 @@ struct ConversationComposerState {
     @Indirect var pendingComposeTarget: ComposerSeedTarget? = nil
     var showConversationInfo = false
 
+    /// Un geste du plein écran attend d'être repris par le FIL (#25189).
+    var hasDeferredHandoff: Bool { pendingComposeTarget != nil || pendingForward != nil }
+
+    /// Le plein écran est DÉMONTÉ : le meuble et l'écran de partage peuvent
+    /// prendre sa place. Appelé par la fermeture de la galerie du fil, ou par
+    /// celle de la fiche quand la galerie s'ouvrait par-dessus elle.
+    mutating func promoteDeferredHandoffs() {
+        if let attendue = pendingComposeTarget {
+            pendingComposeTarget = nil
+            composeMediaTarget = attendue
+        }
+        if let attendu = pendingForward {
+            pendingForward = nil
+            forwardAdditionalMessages = []
+            forwardPieceId = attendu.pieceId
+            forwardMessage = attendu.message
+        }
+    }
+
     // Popup consentement vocal à l'envoi d'audio: proposé UNE
     // fois par session de conversation ; quelle que soit la décision, l'envoi
     // repart — le refus envoie l'audio sans transcription/traduction.
@@ -64,7 +92,13 @@ struct ConversationComposerState {
     // Attachment state
     var pendingAttachments: [MessageAttachment] = []
     var pendingMediaFiles: [String: URL] = [:]
+    /// Les pièces sorties du Kernel (#22449) : leur seule copie vit dans tmp,
+    /// jamais dans le brouillon durable, et part avec la conversation.
+    var kernelPieceIds: Set<String> = []
     var pendingThumbnails: [String: UIImage] = [:]
+    /// Les stickers choisis dans le tiroir (#21962) : chacun part comme son
+    /// propre message-sticker quand on envoie, jamais comme une photo.
+    var pendingStickers: [PendingSticker] = []
     var isLoadingMedia = false
 
     /// In-flight attachment preparations (decompression → compression →
@@ -94,6 +128,9 @@ struct ConversationComposerState {
     /// Les assets JOINTS que le sélecteur système a reçus cochés à son
     /// ouverture (#9697) : ceux qui n'en reviennent pas ont été décochés.
     var pickerPreselectedAttached: [String] = []
+    /// Pièce de la zone → média Meeshy dont elle vient (`SourcePieceKey`, #22448) : l'onglet Meeshy numérote ses
+    /// tuiles jointes et les retire au second toucher. Hors de `libraryAssetLinks`, que lit le sélecteur système.
+    var sourcePieceLinks: [String: String] = [:]
     
     // Location & Upload
     var isLoadingLocation = false
@@ -121,6 +158,9 @@ struct ConversationComposerState {
     /// `UniversalComposerBar.focusTrigger`. Levée par `requestReplyFocus`,
     /// remise à `false` par la barre dès qu'elle a pris le focus.
     var focusRequested = false
+    /// **La porte du plateau des pièces jointes**, liée à `UniversalComposerBar.attachmentsTrigger`.
+    /// Levée par l'appui long sur la caméra d'une ligne d'ami, remise à `false` par la barre.
+    var attachmentsRequested = false
     var editingMessageId: String? = nil
     var editingOriginalContent: String? = nil
     /// **Le brouillon en cours au moment d'entrer en édition (#4003).** Sans
@@ -129,16 +169,18 @@ struct ConversationComposerState {
     /// Posé UNE fois par `beginEdit` (jamais réécrit tant qu'une édition est
     /// en cours), consommé et effacé par `cancelEdit`.
     var draftBeforeEdit: String? = nil
+    /// #24359 (H2) — la langue sur laquelle l'édition s'est ouverte (celle du
+    /// message), et celle du brouillon, rendue quand l'édition se termine.
+    var editingOpenedLanguage: String? = nil
+    var languageBeforeEdit: String? = nil
 
     // Reply attachment preview
     var previewMedia: PreviewMedia? = nil
 
     // Misc Pickers
     var showContactPicker = false
-    /// Feuille « Sources » : Scènes, Pellicule, Conversations et My Kernel.
-    var showSourcesSheet = false
-    var showTextEmojiPicker = false
-    var emojiToInject = ""
+    /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
+    var showPollComposer = false
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile
     /// « Sticker » du carrousel ; ce qu'elle rend part comme un MESSAGE (voir
     /// `ConversationView+Sticker.swift`), jamais dans le champ de texte.
@@ -146,6 +188,14 @@ struct ConversationComposerState {
 }
 
 extension ConversationComposerState {
+    /// Ouvre une porte du composeur demandée de l'extérieur de la conversation.
+    mutating func open(_ door: ConversationComposerDoor) {
+        switch door {
+        case .camera: showCamera = true
+        case .attachments: attachmentsRequested = true
+        }
+    }
+
     /// Délai avant de lever le clavier pour une réponse (#6003). Nul pour un
     /// geste sur la conversation déjà à l'écran ; à l'ouverture d'une
     /// conversation poussée pour répondre, il laisse la transition de
@@ -162,9 +212,72 @@ extension ConversationComposerState {
         editingMessageId == nil ? text : (draftBeforeEdit ?? "")
     }
 
+    /// **Le point d'entrée UNIQUE en mode édition (#4003).** Le brouillon en
+    /// cours et sa langue sont sauvegardés une seule fois, même quand on passe
+    /// d'un message édité à un autre ; la pastille s'ouvre sur la langue du
+    /// MESSAGE (#24359, H2).
+    mutating func beginEdit(_ messageId: String, content: String, language: String?, draft: String) {
+        if editingMessageId == nil {
+            draftBeforeEdit = draft
+            languageBeforeEdit = selectedLanguage
+        }
+        let opened = ComposerEditLanguage.opening(messageLanguage: language, current: selectedLanguage)
+        editingMessageId = messageId
+        editingOriginalContent = content
+        editingOpenedLanguage = opened
+        selectedLanguage = opened
+    }
+
+    /// Termine l'édition et rend le brouillon d'avant (#4003) ; la langue du
+    /// brouillon revient avec lui (#24359).
+    mutating func endEdit() -> String {
+        let draft = draftBeforeEdit ?? ""
+        if let languageBeforeEdit { selectedLanguage = languageBeforeEdit }
+        editingMessageId = nil
+        editingOriginalContent = nil
+        draftBeforeEdit = nil
+        languageBeforeEdit = nil
+        editingOpenedLanguage = nil
+        return draft
+    }
+
+    /// La langue que l'édition déclare : celle choisie, si elle a changé.
+    var declaredEditLanguage: String? {
+        ComposerEditLanguage.declared(chosen: selectedLanguage, opened: editingOpenedLanguage)
+    }
+
+    /// L'édition part si le texte OU la langue a changé.
+    func editSubmits(_ content: String) -> Bool {
+        ComposerEditLanguage.submits(content: content, originalContent: editingOriginalContent,
+                                     declaredLanguage: declaredEditLanguage)
+    }
+
     /// Les pièces de la zone d'attachement, prêtes puis en préparation.
     var liveAttachmentIds: [String] {
         pendingAttachments.map(\.id) + preparingAttachments.map(\.id)
+    }
+
+    /// Ce que porte la zone et que le (+) compte : les pièces, et les stickers
+    /// choisis dans le tiroir.
+    var zonePieceCount: Int {
+        liveAttachmentIds.count + pendingStickers.count
+    }
+
+    /// Les stickers de la zone, dans l'ordre du choix, remis à l'envoi : la
+    /// zone se vide dans le même geste.
+    /// Retire des pièces de la zone, prêtes ou en préparation, avec leurs vignettes et leur marque de Kernel ;
+    /// rend leurs fichiers, que l'hôte efface.
+    mutating func detach(_ gone: Set<String>) -> [URL] {
+        pendingAttachments.removeAll { gone.contains($0.id) }
+        preparingAttachments.removeAll { gone.contains($0.id) }
+        gone.forEach { pendingThumbnails.removeValue(forKey: $0) }
+        kernelPieceIds.subtract(gone)
+        return gone.compactMap { pendingMediaFiles.removeValue(forKey: $0) }
+    }
+
+    mutating func takePendingStickers() -> [PendingSticker] {
+        defer { pendingStickers = [] }
+        return pendingStickers
     }
 
     /// Les assets de la photothèque déjà dans la zone (#9683), DÉRIVÉS d'elle :
@@ -251,5 +364,19 @@ extension ConversationComposerState {
         pendingMediaFiles = issue.files
         pendingAttachments = issue.attachments
         return issue.staleURL
+    }
+
+    /// **L'écran de partage reçoit ces messages, dans l'ordre du fil** : le
+    /// premier ouvre la feuille, les autres l'accompagnent. Le site unique de la
+    /// barre de sélection et de la ligne de l'auteur d'un bloc (#24913). Rien ne
+    /// s'ouvre quand aucun ne sort (#9573) ; une pièce d'un transfert précédent
+    /// ne survit pas.
+    @discardableResult
+    mutating func forward(_ messages: [Message]) -> Bool {
+        guard let first = messages.first, MessageExitOffer.selectionOffersForward(messages) else { return false }
+        forwardPieceId = nil
+        forwardAdditionalMessages = Array(messages.dropFirst())
+        forwardMessage = first
+        return true
     }
 }

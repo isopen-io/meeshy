@@ -91,6 +91,7 @@ describe('une bannière réécrite reste en place (#19244)', () => {
     act(() => retractInAppBanner('n1'));
     act(() => offerInAppBanner(record('Rendez-vous à 18h'), location));
     act(() => void jest.advanceTimersByTime(2_500));
+    act(() => void jest.advanceTimersByTime(800));
 
     expect(inAppBannerStore.getState().current).toBeNull();
     expect(card()).toBeNull();

@@ -80,9 +80,9 @@ struct ReachMetricLabel: View {
 }
 
 /// **La portée d'une publication, écrite d'UNE façon** (#21859) : les compteurs
-/// dans l'ordre de `PostReachFormatter.metricOrder`, séparés par le point du
-/// fil. Le fil, le réel, le détail et son en-tête flottant la montent tous :
-/// trois sites l'écrivaient, dans deux ordres.
+/// dans l'ordre de `PostReachMetric.displayOrder`, séparés par le point du
+/// fil. Le fil et le réel la montent tous deux : trois sites l'écrivaient,
+/// dans deux ordres.
 struct PostReachMetrics: View {
     let impressions: Int
     let views: Int
@@ -94,7 +94,7 @@ struct PostReachMetrics: View {
 
     var body: some View {
         HStack(spacing: spacing) {
-            ForEach(Array(PostReachFormatter.metricOrder.enumerated()), id: \.offset) { index, metric in
+            ForEach(Array(PostReachMetric.displayOrder.enumerated()), id: \.offset) { index, metric in
                 if index > 0 {
                     MetaSeparator().font(separatorFont).foregroundStyle(separatorColor ?? tint)
                 }
@@ -120,6 +120,24 @@ struct PostReachMetrics: View {
         switch metric {
         case .impressions: return String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main)
         case .views: return String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main)
+        }
+    }
+}
+
+/// Un compteur de portée : son icône. Le libellé se localise à l'affichage
+/// (`PostReachMetrics`).
+enum PostReachMetric: Equatable {
+    case impressions
+    case views
+
+    /// L'ordre UNIQUE des compteurs de portée, celui du fil et des réels :
+    /// « Impressions · Vues » (#21859).
+    static let displayOrder: [PostReachMetric] = [.impressions, .views]
+
+    var icon: String {
+        switch self {
+        case .impressions: return "chart.bar.fill"
+        case .views: return "eye.fill"
         }
     }
 }

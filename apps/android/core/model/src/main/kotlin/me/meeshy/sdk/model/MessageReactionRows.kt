@@ -15,6 +15,12 @@ object MessageReactionRows {
             currentUserId = currentUserId,
         )
 
+    /** Les emojis que [currentUserId] a posés sur le message, d'où qu'il les ait posés (cet appareil, un autre, avant). */
+    fun mine(message: ApiMessage, currentUserId: String?): Set<String> {
+        if (currentUserId.isNullOrEmpty()) return emptySet()
+        return seeded(message, currentUserId).filter { it.participantId == currentUserId }.mapTo(linkedSetOf()) { it.emoji }
+    }
+
     /**
      * MA réaction sur [emoji] est posée ([present]) ou reprise, sous [currentUserId]. Sans identité, rien n'est écrit
      * (une ligne sans clé ne se retirerait plus). Le résumé n'est pas touché : il a son propre décalage.

@@ -1,0 +1,61 @@
+{
+  "description": "Les vecteurs de la table d'alias des stickers (#23999) : ce que la passerelle, le web, le SDK iOS et Android rendent pour un ancien id de pack ou de sticker. Écrits à la main, rejoués par les quatre lecteurs.",
+  "table": {
+    "version": 1,
+    "publisher": "meeshy",
+    "packs": {
+      "mee": { "dir": "mee", "successors": ["mee-emotions", "mee-moments"] },
+      "meo": { "dir": "meo", "successors": ["meo-emotions", "meo-moments"] },
+      "mee-et-meo": { "dir": "mee-et-meo", "successors": ["mee-et-meo"] },
+      "meeshy-fait-main": { "dir": "fait-main", "successors": ["amour", "humour"] },
+      "meeshy-instants-heure": { "dir": "instants", "successors": ["instants-heure"] }
+    },
+    "items": {
+      "fait-main.combo-fiche-0": "humour/combo-fiche-0",
+      "fait-main.coeur-plume": "amour/coeur-plume",
+      "instants.horloge": "instants-heure/horloge",
+      "mee-et-meo.calin": "mee-et-meo/calin",
+      "mee.mee-coucou": "mee-emotions/coucou",
+      "mee.mee-ici": "mee-moments/ici",
+      "meo.meo-salut": "meo-emotions/salut"
+    }
+  },
+  "identities": [
+    { "input": "fait-main.combo-fiche-0", "expected": { "pack": "humour", "key": "combo-fiche-0" } },
+    { "input": "cat.fait-main.coeur-plume", "expected": { "pack": "amour", "key": "coeur-plume" } },
+    { "input": "meeshy-fait-main/combo-fiche-0", "expected": { "pack": "humour", "key": "combo-fiche-0" } },
+    { "input": "pack.meeshy-fait-main.coeur-plume", "expected": { "pack": "amour", "key": "coeur-plume" } },
+    { "input": "meeshy-instants-heure/horloge", "expected": { "pack": "instants-heure", "key": "horloge" } },
+    { "input": "mee/mee-coucou", "expected": { "pack": "mee-emotions", "key": "coucou" } },
+    { "input": "mee.mee-coucou", "expected": { "pack": "mee-emotions", "key": "coucou" } },
+    { "input": "mee.meo-salut", "expected": { "pack": "meo-emotions", "key": "salut" } },
+    { "input": "mee.calin", "expected": { "pack": "mee-et-meo", "key": "calin" } },
+    { "input": "meo/meo-salut", "expected": { "pack": "meo-emotions", "key": "salut" } },
+    { "input": "meeshy.humour.combo-fiche-0", "expected": { "pack": "humour", "key": "combo-fiche-0" } },
+    { "input": "humour/combo-fiche-0", "expected": { "pack": "humour", "key": "combo-fiche-0" } },
+    { "input": "mee-emotions/coucou", "expected": { "pack": "mee-emotions", "key": "coucou" } },
+    { "input": "createur.pack-tiers.chat", "expected": { "pack": "pack-tiers", "key": "chat" } },
+    { "input": "meeshy-fait-main/inconnu", "expected": null },
+    { "input": "fait-main.inconnu", "expected": null },
+    { "input": "mee.inconnu", "expected": null },
+    { "input": "", "expected": null },
+    { "input": "pas d'identité", "expected": null },
+    { "input": "Humour/Combo", "expected": null },
+    { "input": "a/b/c", "expected": null }
+  ],
+  "packs": [
+    { "slug": "mee", "expected": ["mee-emotions", "mee-moments"] },
+    { "slug": "meeshy-fait-main", "expected": ["amour", "humour"] },
+    { "slug": "humour", "expected": ["humour"] },
+    { "slug": "pack-tiers", "expected": ["pack-tiers"] },
+    { "slug": "Pas Un Slug", "expected": [] }
+  ],
+  "canonical": [
+    { "input": "meeshy.humour.fou-rire", "expected": { "publisher": "meeshy", "pack": "humour", "key": "fou-rire" } },
+    { "input": "meeshy.mee-moments.ici", "expected": { "publisher": "meeshy", "pack": "mee-moments", "key": "ici" } },
+    { "input": "meeshy.h.fou-rire", "expected": null },
+    { "input": "meeshy.humour", "expected": null },
+    { "input": "meeshy.humour.fou_rire", "expected": null },
+    { "input": "fait-main.combo-fiche-0", "expected": null }
+  ]
+}

@@ -2,6 +2,7 @@ import type { CanvasV3 } from '@meeshy/shared/types/canvas-v3';
 import type { PostVisibility } from '@meeshy/shared/types/post';
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
+import { publicationOrigin, type OriginResolver } from '@/lib/location/publication-origin';
 import type { PublicationKind } from '@/lib/stories/publication-kind';
 import { unclaimedStoryMediaIds } from '@/lib/stories/story-document';
 
@@ -108,6 +109,8 @@ export type PublishStoryParams = ConversationsDeps & {
    */
   readonly clientMutationId?: string;
   readonly signal?: AbortSignal;
+  /** **LA VILLE D'ORIGINE** (spec 2026-12-06 § 1) — `originPosition` arrondie à la ville, ou rien. */
+  readonly origin?: OriginResolver;
 };
 
 export type PublishStoryResult = { readonly id: string };
@@ -151,6 +154,7 @@ export async function publishStory(params: PublishStoryParams): Promise<ApiResul
     return { ok: true, data: { id } };
   }
 
+  const origin = await (params.origin ?? publicationOrigin)();
   return params.transport.request<PublishStoryResult>({
     method: 'POST',
     path: postsEndpoints.root,
@@ -167,6 +171,7 @@ export async function publishStory(params: PublishStoryParams): Promise<ApiResul
       ...(params.communityId !== undefined ? { communityId: params.communityId } : {}),
       storyEffects: params.storyEffects,
       mediaIds: params.mediaIds,
+      ...origin,
     },
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });

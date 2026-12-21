@@ -52,7 +52,6 @@ struct ComposerMediaLookPanel: View {
                 let actif = famille == family
                 Button {
                     picked = famille
-                    HapticFeedback.light()
                 } label: {
                     Label(ComposerCaptureCopy.familyName(famille), systemImage: ComposerCaptureCopy.familySymbol(famille))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -71,7 +70,6 @@ struct ComposerMediaLookPanel: View {
     private func cell(_ item: ComposerLookStripItem, chosen: Bool, current: StoryMediaLook) -> some View {
         Button {
             StoryMediaLookEditing.apply(Self.choosing(item, in: current), toMedia: mediaId, in: viewModel)
-            HapticFeedback.light()
         } label: {
             Label(ComposerCaptureCopy.itemName(item), systemImage: ComposerCaptureCopy.itemSymbol(item))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))

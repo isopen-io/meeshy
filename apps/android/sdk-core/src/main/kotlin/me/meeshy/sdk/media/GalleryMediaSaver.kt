@@ -14,12 +14,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.model.GallerySaveReport
+import me.meeshy.sdk.model.GallerySaveRequest
 import me.meeshy.sdk.model.GallerySaveTarget
 import me.meeshy.sdk.model.GallerySaveTargetResolver
 import me.meeshy.sdk.model.MediaFingerprint
 import me.meeshy.sdk.model.MediaSaveLedger
 import me.meeshy.sdk.model.MediaSaveOutcome
 import me.meeshy.sdk.model.MediaStoreWrite
+
+/** Copie dans [target] le média de [url] s'il est déjà dans un cache local ; `false` : il n'y est pas, rien n'est écrit. */
+public fun interface CachedMediaSource {
+    public fun copyInto(url: String, mimeHint: String?, target: File): Boolean
+}
 
 /**
  * Écrit un média distant dans la galerie (album « Meeshy ») — UNE fois (#14642).
@@ -38,29 +45,52 @@ public class GalleryMediaSaver(
 ) {
     private val appContext = context.applicationContext
 
-    public suspend fun saveRemote(url: String, mimeHint: String? = null): MediaSaveOutcome = withContext(io) {
-        if (!isSupported) return@withContext MediaSaveOutcome.FAILED
+    public suspend fun saveRemote(url: String, mimeHint: String? = null): MediaSaveOutcome =
+        saveRemoteReport(url, mimeHint).outcome
+
+    /**
+     * Comme [saveRemote], et dit où le média déjà présent se trouve (la feuille « déjà dans votre téléphone »). Avec
+     * [GallerySaveRequest.COPY], le doublon est écrit sur demande explicite, sous le nom que MediaStore donne.
+     */
+    public suspend fun saveRemoteReport(
+        url: String,
+        mimeHint: String? = null,
+        request: GallerySaveRequest = GallerySaveRequest.IF_ABSENT,
+    ): GallerySaveReport = withContext(io) {
+        if (!isSupported) return@withContext GallerySaveReport(MediaSaveOutcome.FAILED)
         val target = GallerySaveTargetResolver.resolve(url = url, mimeHint = mimeHint)
         val staging = File(File(appContext.cacheDir, STAGING_DIR).apply { mkdirs() }, UUID.randomUUID().toString())
         try {
-            download(url, staging)
+            fetch(url, mimeHint, staging)
             val fingerprint = staging.inputStream().use(MediaFingerprint::of)
             val named = GallerySaveTargetResolver.byContent(target, fingerprint)
-            ledger.saveOnce(fingerprint, named.entryName) { insert(staging, named) }
+            val copy = request == GallerySaveRequest.COPY
+            val outcome = ledger.saveOnce(fingerprint, named.entryName, request) { insert(staging, named, copy) }
+            val existing = if (outcome == MediaSaveOutcome.ALREADY_PRESENT) ledger.existingUri(fingerprint) else null
+            GallerySaveReport(outcome, existing)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            MediaSaveOutcome.FAILED
+            GallerySaveReport(MediaSaveOutcome.FAILED)
         } finally {
             staging.delete()
         }
+    }
+
+    private fun fetch(url: String, mimeHint: String?, into: File) {
+        val cached = try {
+            cachedSource?.copyInto(url, mimeHint, into) == true
+        } catch (_: Exception) {
+            false
+        }
+        if (!cached) download(url, into)
     }
 
     /**
      * Écrit [file] sous le nom dérivé de son contenu. Si MediaStore a dû le renommer, un fichier de ce nom — donc ce
      * média — occupait déjà l'album, peut-être d'une installation précédente : la copie est retirée (#14651).
      */
-    private fun insert(file: File, target: GallerySaveTarget): MediaStoreWrite {
+    private fun insert(file: File, target: GallerySaveTarget, copy: Boolean): MediaStoreWrite {
         val collection = if (target.mimeType.startsWith("video/")) {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         } else {
@@ -74,7 +104,7 @@ public class GalleryMediaSaver(
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val item = resolver.insert(collection, pending) ?: return MediaStoreWrite.Failed
-        if (nameOf(item, target) == MediaStoreWrite.NameTaken) {
+        if (!copy && nameOf(item, target) == MediaStoreWrite.NameTaken) {
             resolver.delete(item, null, null)
             return MediaStoreWrite.NameTaken
         }
@@ -82,6 +112,7 @@ public class GalleryMediaSaver(
             resolver.openOutputStream(item)?.use { output -> file.inputStream().use { it.copyTo(output) } }
                 ?: error("MediaStore output stream unavailable")
             resolver.update(item, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            if (copy) return MediaStoreWrite.Written(item.toString())
             val written = nameOf(item, target)
             if (written == MediaStoreWrite.NameTaken) resolver.delete(item, null, null)
             written
@@ -120,6 +151,13 @@ public class GalleryMediaSaver(
     }
 
     public companion object {
+        /**
+         * Le cache du processus (Coil pour les images, Media3 pour les vidéos), lu AVANT le réseau : installé au
+         * démarrage par l'app, qui seule connaît ces caches. `null` : tout vient du réseau.
+         */
+        @Volatile
+        public var cachedSource: CachedMediaSource? = null
+
         public val isSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
         private const val STAGING_DIR = "gallery-save"

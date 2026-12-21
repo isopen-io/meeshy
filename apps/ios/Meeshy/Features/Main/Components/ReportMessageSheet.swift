@@ -118,7 +118,6 @@ struct ReportMessageSheet: View {
         let accent = Color(hex: accentColor)
 
         return Button {
-            HapticFeedback.light()
             selectedType = type
         } label: {
             HStack(spacing: MeeshySpacing.md) {

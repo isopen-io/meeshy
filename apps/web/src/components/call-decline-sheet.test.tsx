@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { DeclineReplyDeps } from '@/lib/calls/decline-reply';
 
@@ -145,5 +146,44 @@ describe('CallDeclineSheet — conversation chiffrée de bout en bout', () => {
     act(() => buttonNamed('Annuler').click());
     expect(events).toEqual([]);
     expect(closed()).toBe(1);
+  });
+});
+
+describe('la feuille de refus monte et repart en mouvement (#21935)', () => {
+  const show = (leaving: boolean) => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const deps: DeclineReplyDeps = { decline: () => undefined, send: () => undefined };
+    act(() => root.render(<CallDeclineSheet call={{ conversationId: 'c-1', phase: { kind: 'incoming' } }} language="fr" deps={deps} onClose={() => undefined} leaving={leaving} />));
+  };
+
+  test('le panneau monte du bas et le voile se fond, sur la mécanique des couches', () => {
+    show(false);
+    const panel = container.querySelector<HTMLElement>('[role="dialog"]');
+    const scrim = container.querySelector<HTMLElement>('[data-call-decline] > button[tabindex="-1"]');
+    expect(panel?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(panel?.style.getPropertyValue('--layer-shift')).toBe('0 100%');
+    expect(scrim?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(scrim?.style.getPropertyValue('--layer-scale')).toBe('1');
+    expect(panel?.hasAttribute('data-leaving')).toBe(false);
+  });
+
+  test('en partant, elle ne prend plus aucun toucher', () => {
+    show(true);
+    const panel = container.querySelector<HTMLElement>('[role="dialog"]');
+    expect(panel?.hasAttribute('data-leaving')).toBe(true);
+    expect(panel?.hasAttribute('inert')).toBe(true);
+  });
+
+  test('une réponse toute prête s’enfonce et vibre légèrement', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    show(false);
+    const row = container.querySelector<HTMLButtonElement>('[data-call-decline-reply]');
+    expect(row?.className.split(' ')).toContain('call-press');
+    act(() => row?.click());
+    expect(cues).toEqual(['light']);
+    installHapticsDriver(null);
   });
 });

@@ -2,7 +2,6 @@ package me.meeshy.app.chat
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +41,6 @@ import me.meeshy.ui.component.motion.MotionHeadline
 import me.meeshy.ui.component.blooddistance.BloodDistanceHeadline
 import me.meeshy.ui.component.talkie.TalkieHeaderLive
 import me.meeshy.ui.component.talkie.TalkieHeaderLiveBar
-import me.meeshy.ui.component.reading.ReadingModeChip
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.unwell.UnwellHeadline
@@ -50,6 +49,13 @@ import me.meeshy.ui.component.dailyactivity.DailyActivityHeadline
 import androidx.compose.foundation.background
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.profile.LocalPeerMoodDirectory
 import me.meeshy.ui.profile.LocalPeerMoodOpener
@@ -135,15 +141,18 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
         )
     }
 
-    // Le talkie d'un direct (#17315) : dès Proche, jamais chiffré, jamais pour un invité.
+    // Pendant un appel ICI, l'en-tête ne garde que retour, recherche et avatar (#24155) : ni appel, ni Bring, ni talkie.
+    val hostsCall = navigation.localCall.snapshot.hostsCall(state.conversationId)
+    // Le talkie d'un direct (#17315) : dès Proche, jamais chiffré, jamais pour un invité, jamais pendant l'appel d'ici.
     val talkiePeer = state.directPeerUserId?.takeIf {
-        !state.isGroup && !isGuest && TalkieOfferRule.mayShowInHeader(state.encryptionMode)
+        !state.isGroup && !isGuest && !hostsCall && TalkieOfferRule.mayShowInHeader(state.encryptionMode)
     }
     val talkie = talkiePeer?.let { peer ->
         rememberChatHeaderTalkie(peerUserId = peer, peerName = header.peerDisplayName ?: title, accent = accentColor)
     }
     val talkieLive = talkie?.live ?: TalkieHeaderLive.Rest
 
+    val reduce = LocalReduceMotion.current
     Column(Modifier.statusBarsPadding()) {
         if (isGuest) {
             ChatGuestHeaderBar(
@@ -156,8 +165,11 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
         } else AnimatedContent(
             targetState = expanded,
             transitionSpec = {
-                fadeIn(spring(dampingRatio = HEADER_SPRING_DAMPING, stiffness = HEADER_SPRING_STIFFNESS)) togetherWith
-                    fadeOut(spring(dampingRatio = HEADER_SPRING_DAMPING, stiffness = HEADER_SPRING_STIFFNESS))
+                meeshyContentTransform(
+                    reduce,
+                    fadeIn(MeeshyMotion.springFor(HEADER_TOGGLE_RESPONSE, HEADER_TOGGLE_DAMPING)) togetherWith
+                        fadeOut(MeeshyMotion.springFor(HEADER_TOGGLE_RESPONSE, HEADER_TOGGLE_DAMPING)),
+                )
             },
             label = "headerBand",
         ) { isExpanded ->
@@ -241,11 +253,15 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                         InactivityIndicator(userId = batteryPeer, name = header.peerDisplayName ?: title)
                         PhoneCallIndicator(userId = batteryPeer, name = header.peerDisplayName ?: title)
                         // Le Bring (#17442) : tout direct ouvert, dès Ami — la passerelle décide, même chiffré.
-                        state.directPeerUserId?.takeIf { !state.isGroup }?.let { peer ->
-                            ChatHeaderBringButton(peerUserId = peer, peerName = header.peerDisplayName ?: title)
+                        state.directPeerUserId?.takeIf { !state.isGroup && !hostsCall }?.let { peer ->
+                            ChatHeaderBringButton(
+                                peerUserId = peer,
+                                peerName = header.peerDisplayName ?: title,
+                                onNotice = { host.chrome.headerNotice = it },
+                            )
                         }
                         talkie?.button?.invoke()
-                        ChatHeaderCallSlot(
+                        if (!hostsCall) ChatHeaderCallSlot(
                             conversationId = state.conversationId,
                             entry = navigation.callEntry.takeIf { !isGuest },
                             serverActiveCall = state.activeCall,
@@ -272,26 +288,18 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             onOpenProgression = navigation.onOpenProgression,
                         ) { headerAvatar(AvatarContext.ConversationHeaderCollapsed) }
                     },
-                    readingModeSlot = {
-                        val readingMode = host.readingMode
-                        if (readingMode != null && readingMode.state.showsChip) {
-                            ReadingModeChip(
-                                mode = readingMode.state.mode,
-                                isAuto = readingMode.state.isAuto,
-                                entries = readingMode.state.menuEntries,
-                                nextInCycle = readingMode.state.nextInCycle,
-                                accentColor = accentColor,
-                                onSelect = readingMode.select,
-                                onAuto = readingMode.resetToAuto,
-                            )
-                        }
-                    },
                 )
-                if (talkieLive.chrome.talkieSpansBar) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = talkieLive.chrome.talkieSpansBar,
+                    modifier = Modifier.matchParentSize(),
+                    enter = meeshyPopIn(reduce),
+                    exit = meeshyPopOut(reduce),
+                    label = "talkieLiveBar",
+                ) {
                     TalkieHeaderLiveBar(
                         live = talkieLive,
                         modifier = Modifier
-                            .matchParentSize()
+                            .fillMaxSize()
                             .padding(top = MeeshySpacing.sm, start = MeeshySpacing.lg, end = MeeshySpacing.lg + MeeshySpacing.sm),
                     )
                 }
@@ -299,8 +307,8 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
         }
         AnimatedVisibility(
             visible = state.search.isActive,
-            enter = slideInVertically { -it } + fadeIn(),
-            exit = slideOutVertically { -it } + fadeOut(),
+            enter = meeshyEnter(reduce, slideInVertically(MeeshyMotion.springDefault()) { -it } + fadeIn(MeeshyMotion.springDefault())),
+            exit = meeshyExit(reduce, slideOutVertically(MeeshyMotion.springDefault()) { -it } + fadeOut(MeeshyMotion.springDefault())),
         ) {
             ChatSearchBar(
                 search = state.search,
@@ -328,6 +336,6 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
 private val NO_SERVER_SEARCH: kotlinx.coroutines.flow.StateFlow<ChatServerSearchState> =
     kotlinx.coroutines.flow.MutableStateFlow(ChatServerSearchState())
 
-/** Le ressort de bascule de l'en-tête (iOS `spring(response: 0.35, dampingFraction: 0.8)`) : raideur = (2π / 0,35)². */
-private const val HEADER_SPRING_DAMPING = 0.8f
-private const val HEADER_SPRING_STIFFNESS = 322f
+/** Le ressort de bascule de l'en-tête (iOS `spring(response: 0.35, dampingFraction: 0.8)`), converti par la table Meeshy. */
+private const val HEADER_TOGGLE_RESPONSE = 0.35f
+private const val HEADER_TOGGLE_DAMPING = 0.8f

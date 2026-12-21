@@ -227,7 +227,7 @@ describe('la fiche d’un concept : même gabarit partout', () => {
 
   for (const concept of PROGRESSION_CONCEPTS) {
     test(`${concept} : « C’est quoi ? » mène au carnet des règles, ouvert à l’entrée de ce concept`, () => {
-      const link = fiche(concept, playing).querySelector<HTMLAnchorElement>('[data-fiche-section="what"] a[data-fiche-rule-link]');
+      const link = fiche(concept, playing).querySelector<HTMLAnchorElement>('[data-fiche-section="what"] a[data-rules-door]');
       expect(link?.textContent).toBe('Comment ça marche');
       expect(link?.getAttribute('href')).toBe(`/me/progression/regles?section=concept-${concept}`);
       expect(link?.style.minHeight).toBe('44px');

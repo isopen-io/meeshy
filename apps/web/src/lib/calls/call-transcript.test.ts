@@ -62,6 +62,12 @@ describe('la transcription d’après l’appel (#8048)', () => {
     ]);
   });
 
+  test('#24130 — les sept gestes servis depuis le 2026-12-16 entrent au journal d’après l’appel ; une sorte inconnue s’ignore toujours', () => {
+    const kinds = ['recording-stopped', 'screen-share-started', 'screen-share-stopped', 'audio-off', 'audio-on', 'video-off', 'video-on'] as const;
+    const captures = [...kinds.map((kind, index) => ({ id: kind, userId: 'u-peer', displayName: 'Kwame', kind, offsetMs: index * 1_000 })), { id: 'x', kind: 'hand-raised', offsetMs: 9_999 }];
+    expect(transcriptNotes(decodeCallTranscript({ ...wire, captures }) as CallTranscript).map((note) => note.kind)).toEqual([...kinds]);
+  });
+
   test('P6.13 — phrases et captures se rangent à la MILLISECONDE ; à heure égale, la phrase d’abord, comme le journal vivant', () => {
     const transcript = decodeCallTranscript({ ...wire, segments: [{ id: 'a', speakerId: 'u-peer', text: 'A', language: 'en', capturedAtMs: Date.parse('2026-09-26T09:00:10.500Z') }, { id: 'b', speakerId: 'u-peer', text: 'B', language: 'en', capturedAtMs: Date.parse('2026-09-26T09:00:10.100Z') }], captures: [{ id: 'same', kind: 'screenshot', offsetMs: 10_500 }, { id: 'early', kind: 'screenshot', offsetMs: 10_900 }, { id: 'first', kind: 'screenshot', offsetMs: 10_050 }] }) as CallTranscript;
     const entries = transcriptEntries(transcriptLines(transcript, reader), transcriptNotes(transcript));

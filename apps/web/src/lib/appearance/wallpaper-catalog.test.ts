@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 
 import { findWallpaperDesign, loadWallpaperNames, visibleWallpaperPacks, WALLPAPER_PACKS } from './wallpaper-catalog';
 
-describe('les 17 modèles embarqués', () => {
-  test('onze packs et quarante et un modèles que le contrat lit tous — les fonds de Noël (#15553), les deux collections Meeshy (#15158), puis les fonds du Nouvel An (#16271)', () => {
+describe('les modèles de fond embarqués', () => {
+  test('onze packs et cinquante-deux modèles que le contrat lit tous — les fonds de Noël (#15553), les deux collections Meeshy (#15158), les fonds du Nouvel An (#16271), puis les onze fonds signature d’Essentiels (#24350)', () => {
     expect(WALLPAPER_PACKS.map((pack) => pack.slug)).toEqual(['essentiels', 'heritages', 'nature-et-ciel', 'illustrations', 'animes', 'fonds-noel', 'fonds-noel-vivants', 'meeshy-fonds', 'meeshy-fonds-vivants', 'nouvel-an-fonds', 'nouvel-an-fonds-vifs']);
-    expect(WALLPAPER_PACKS.flatMap((pack) => pack.designs)).toHaveLength(41);
+    expect(WALLPAPER_PACKS.flatMap((pack) => pack.designs)).toHaveLength(52);
   });
 
   test('les fonds de Noël, un par thème, se trouvent par leur pack ; les animés portent leur film (#15553)', () => {

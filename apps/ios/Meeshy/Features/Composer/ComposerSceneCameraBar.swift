@@ -92,6 +92,7 @@ struct ComposerSceneCameraBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.captureCountsDown) private var countsDown
+    @Environment(\.captureExit) private var captureExit
 
     @AppStorage(ComposerCaptureGrid.storageKey) private var gridEnabled = false
     @AppStorage(ComposerCaptureSelfTimerDelay.storageKey) private var selfTimerDelay = 0
@@ -214,7 +215,7 @@ struct ComposerSceneCameraBar: View {
         switch item {
         case .close:
             textControl(editing ? ComposerCaptureCopy.cancelEdit : ComposerCameraCopy.quit,
-                        spoken: editing ? ComposerCaptureCopy.cancelEdit : ComposerSceneCameraCopy.disarmLabel,
+                        spoken: editing ? ComposerCaptureCopy.cancelEdit : ComposerSceneCameraCopy.disarmLabel(captureExit),
                         action: onDisarm)
         case .chrono:
             chronoChip
@@ -264,7 +265,6 @@ struct ComposerSceneCameraBar: View {
         let delai = ComposerCaptureSelfTimerDelay(stored: selfTimerDelay)
         return Button {
             selfTimerDelay = delai.next.rawValue
-            HapticFeedback.light()
         } label: {
             ZStack(alignment: .topTrailing) {
                 capsuleGlyph(symbol: "timer", tint: delai == .off ? .white.opacity(0.75) : .yellow)
@@ -288,7 +288,6 @@ struct ComposerSceneCameraBar: View {
     /// bouton plein de l'en-tête. Il pose les segments, ou rend la scène.
     private var validateButton: some View {
         Button {
-            HapticFeedback.light()
             onValidateSegments()
         } label: {
             Image(systemName: "checkmark")
@@ -308,7 +307,6 @@ struct ComposerSceneCameraBar: View {
     private func textControl(_ title: String, spoken: String, action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
@@ -330,7 +328,6 @@ struct ComposerSceneCameraBar: View {
                                 action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             capsuleGlyph(symbol: symbol, tint: tint)
         }
@@ -351,7 +348,6 @@ struct ComposerSceneCameraBar: View {
     /// Pendant le rendu il attend : un second toucher ne remet rien.
     private var doneButton: some View {
         Button {
-            HapticFeedback.light()
             onDone()
         } label: {
             Label(ComposerCaptureCopy.done, systemImage: "checkmark")
@@ -374,7 +370,6 @@ struct ComposerSceneCameraBar: View {
     /// Pendant « Terminé », elle attend.
     private func saveButton(_ action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             ZStack {
@@ -444,7 +439,6 @@ struct ComposerSceneCameraBar: View {
                               action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             glassGlyph(symbol: symbol, tint: tint)
         }

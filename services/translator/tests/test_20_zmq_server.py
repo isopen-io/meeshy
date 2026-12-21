@@ -510,7 +510,7 @@ class TestTranslationPoolManager:
     async def test_translate_single_language_service_exception(self):
         """Test handling when translation service raises exception"""
         from services.zmq_server import TranslationTask
-        from services.zmq_pool.translation_processor import _translate_single_language
+        from services.zmq_pool.translation_processor import TRANSLATION_FAILED_ERROR, _translate_single_language
 
         # Create a service that raises an exception
         bad_service = MagicMock()
@@ -536,7 +536,7 @@ class TestTranslationPoolManager:
         # Should fall back gracefully
         assert result['modelType'] == "fallback"
         assert 'error' in result
-        assert "Service error" in result['error']
+        assert result['error'] == TRANSLATION_FAILED_ERROR
 
 
 # ============================================================================

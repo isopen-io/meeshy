@@ -258,7 +258,6 @@ struct ComposerSceneDescriptionPanel: View {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
                 isCollapsed.toggle()
             }
-            HapticFeedback.light()
         } label: {
             Image(systemName: Self.chevronSymbol(isCollapsed: isCollapsed))
                 // **À l'échelle de la scène, sans pastille** (#5008). Le dessin

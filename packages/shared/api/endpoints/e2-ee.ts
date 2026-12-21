@@ -12,6 +12,9 @@
  * Les paramètres sont encodés ICI (encodeURIComponent) : passer la valeur brute.
  */
 
+/** POST /api/v1/e2ee/conversations/:conversationId/live-location/points */
+export const conversationsByConversationIdLiveLocationPoints = (conversationId: string): string => `/api/v1/e2ee/conversations/${encodeURIComponent(conversationId)}/live-location/points`;
+
 /** POST /api/v1/e2ee/conversations/:conversationId/signals */
 export const conversationsByConversationIdSignals = (conversationId: string): string => `/api/v1/e2ee/conversations/${encodeURIComponent(conversationId)}/signals`;
 
@@ -44,3 +47,6 @@ export const keysByUserId = (userId: string): string => `/api/v1/e2ee/keys/${enc
 
 /** GET /api/v1/e2ee/keys/:userId/devices */
 export const keysByUserIdDevices = (userId: string): string => `/api/v1/e2ee/keys/${encodeURIComponent(userId)}/devices`;
+
+/** GET /api/v1/e2ee/relay-features */
+export const relayFeatures = '/api/v1/e2ee/relay-features';

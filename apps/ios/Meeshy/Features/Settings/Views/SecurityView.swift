@@ -22,6 +22,7 @@ struct SecurityView: View {
     @State private var showTwoFactorSetupSheet = false
     @State private var showTwoFactorDisableSheet = false
     @State private var showBackupCodesSheet = false
+    @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
 
     // Conversation lock PIN
     @ObservedObject private var lockManager: ConversationLockManager
@@ -112,6 +113,7 @@ struct SecurityView: View {
             .environmentObject(theme)
         }
         .onAppear { Task { await twoFactorViewModel.checkStatus() } }
+        .task { kernelVerdict = await KernelEntryAvailability.resolve() }
     }
 
     private func masterPinSheet(_ mode: ConversationLockSheet.Mode) -> some View {
@@ -152,7 +154,7 @@ struct SecurityView: View {
             .modifier(SettingsFocusHighlight(isActive: landing == .masterPin))
             activeSessionsSection
             EncryptedDevicesEntry()
-            KernelSettingsEntry()
+            if KernelEntryAvailability.isShown(kernelVerdict, hasClient: KernelOpaqueProvider.isEmbedded) { KernelSettingsEntry() }
             Spacer().frame(height: 40)
         }
         .padding(.horizontal, MeeshySpacing.lg)
@@ -178,7 +180,6 @@ struct SecurityView: View {
             SecuritySectionHeader(title: String(localized: "settings.security.password", defaultValue: "Mot de passe", bundle: .main), icon: "lock.fill", color: MeeshyColors.brandPrimaryHex)
 
             Button {
-                HapticFeedback.light()
                 showChangePassword = true
             } label: {
                 HStack(spacing: MeeshySpacing.md) {
@@ -209,7 +210,6 @@ struct SecurityView: View {
             SettingsSentence(text: String(localized: "security_sessions_summary", defaultValue: "Les appareils connectés à votre compte."))
 
             Button {
-                HapticFeedback.light()
                 showActiveSessions = true
             } label: {
                 HStack(spacing: MeeshySpacing.md) {

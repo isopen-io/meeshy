@@ -57,7 +57,6 @@ struct PackMeeshShortfallLine: View {
             .accessibilityIdentifier("shop.short.\(slug)")
         if let onEarn {
             Button {
-                HapticFeedback.light()
                 onEarn()
             } label: {
                 Text(PackMeeshShortfall.earnLabel)

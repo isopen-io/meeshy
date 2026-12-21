@@ -582,7 +582,7 @@ final class OnboardingViewModel: ObservableObject {
         // la détection du pipeline qui la trouve.
         let declaredLanguage = greetingDraft == composedGreeting ? OnboardingGreeting.contentLanguage : nil
         do {
-            let delivered = try await greetingComposition.submit(text) { clientMessageId in
+            let delivered: Void? = try await greetingComposition.submit(text) { clientMessageId in
                 _ = try await messages.send(
                     conversationId: conversationId,
                     request: SendMessageRequest(content: text, originalLanguage: declaredLanguage, clientMessageId: clientMessageId)

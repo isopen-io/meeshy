@@ -392,7 +392,19 @@ final class Router: ObservableObject {
     /// elle monte une fois leur départ fini — jamais deux présentations qui se
     /// croisent, ce qui ferait tomber la seconde en silence.
     private func presentPost(_ post: PostDetailSheetTarget) {
-        present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedPost = post })
+        guard replacesPostInPlace else {
+            present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedPost = post })
+            return
+        }
+        presentationAwaitingSurfaces = nil
+        surfaces.clearForConversation(in: surfaceScope) { [weak self] _ in self?.presentedPost = post }
+    }
+
+    /// Un post ouvert depuis la feuille d'un post en REMPLACE le contenu sur place (#24213) : une seule
+    /// feuille, donc rien ne se croise, sans attendre son départ. Toute autre feuille racine passe d'abord.
+    private var replacesPostInPlace: Bool {
+        presentedPost != nil && deepLinkProfileUser == nil && participantProfileTarget == nil
+            && presentedPersonMap == nil && presentedUnifiedMap == nil && leavingSurfaces == 0
     }
 
     // MARK: - Présenter une fois la surface partie (#18443)
@@ -413,6 +425,7 @@ final class Router: ObservableObject {
     /// réel, l'expéditeur d'une notification : elle monte une fois la surface
     /// partie, jamais dessous.
     func presentProfileSheet(_ user: ProfileSheetUser) {
+        ContentOpenTrace.shared.noteLink(.profile)
         present(afterPresentedSurfacesLeave: { [weak self] in self?.deepLinkProfileUser = user })
     }
 
@@ -424,6 +437,7 @@ final class Router: ObservableObject {
 
     /// La carte unifiée demandée par-dessus une surface (#21326) : elle monte une fois la surface partie.
     func presentUnifiedMap(_ opening: UnifiedMapOpening) {
+        ContentOpenTrace.shared.noteLink(.map)
         present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedUnifiedMap = opening })
     }
 
@@ -498,6 +512,24 @@ final class Router: ObservableObject {
     /// vue recherche (bouton Recherche de l'aperçu long-press). Consommé + remis
     /// à false par `ConversationView` à l'ouverture.
     @Published var pendingOpenSearch: Bool = false
+
+    /// « Envoyer un fichier » depuis la fiche d'un autre (#21910) : la directe avec CETTE personne, une fois montée,
+    /// présente son sélecteur de fichiers. Scopée par interlocuteur — une autre conversation ne la consomme pas —,
+    /// et consommée une seule fois (`ProfileFilePickerIntent`).
+    @Published var pendingFilePicker: ProfileFilePickerRequest?
+
+    /// La porte du composeur que la prochaine conversation ouverte doit ouvrir (caméra, pièces jointes),
+    /// demandée depuis une ligne d'ami. Ramassée UNE fois, par la conversation qu'elle vise
+    /// (`consumePendingComposerDoor(for:)`).
+    @Published var pendingComposerDoor: ConversationComposerDoorRequest?
+
+    /// Ramasse la porte demandée pour CETTE conversation, une fois. Une demande pour une autre
+    /// conversation reste en place.
+    func consumePendingComposerDoor(for conversationId: String) -> ConversationComposerDoor? {
+        guard let request = pendingComposerDoor, request.conversationId == conversationId else { return nil }
+        pendingComposerDoor = nil
+        return request.door
+    }
 
     /// Demande d'ouverture du COMPOSEUR de post du flux depuis ailleurs (accès
     /// rapides de la liste de conversations, tableau de bord — 2026-08-21).
@@ -671,6 +703,8 @@ final class Router: ObservableObject {
         guard let opening = pendingLockedOpening else { return }
         pendingLockedOpening = nil
         pendingReplyContext = nil
+        pendingFilePicker = nil
+        _ = consumePendingComposerDoor(for: opening.conversation.id)
         guard landsOnMessage(in: opening.conversation.id) else { return }
         pendingHighlightMessageId = nil
         pendingHighlightConversationId = nil
@@ -742,6 +776,7 @@ final class Router: ObservableObject {
     /// `User.id` ; un visiteur entré par lien n'en a aucun, et son identité
     /// vit dans la conversation, demandée par `(conversationId, participantId)`.
     func openProfile(_ user: ProfileSheetUser, inConversation conversationId: String?) {
+        ContentOpenTrace.shared.noteLink(.profile)
         if user.isAnonymous, let participantId = user.participantId, let conversationId {
             participantProfileTarget = ParticipantProfileTarget(
                 conversationId: conversationId,

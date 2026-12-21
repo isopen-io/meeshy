@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_face_address_new_title">New address</string>
+    <string name="links_face_address_edit_title">Edit address</string>
+    <string name="links_face_address_field_title">Title</string>
+    <string name="links_face_address_field_title_placeholder">My music</string>
+    <string name="links_face_address_field_url">Address</string>
+    <string name="links_face_address_field_url_placeholder">your-site.com</string>
+    <string name="links_face_address_url_invalid">A public web address, http or https</string>
+    <string name="links_face_address_title_invalid">1 to 24 characters, no markup</string>
+    <string name="links_face_address_glyph">Icon</string>
+    <string name="links_face_address_circle">Who sees it</string>
+    <string name="links_face_address_shown">Show on my profile</string>
+    <string name="links_face_address_save">Save</string>
+    <string name="links_face_address_add">Add an address</string>
+    <string name="links_face_address_manage">Edit my addresses</string>
+    <string name="links_face_address_done">Done</string>
+    <string name="links_face_address_empty">Add your site, your music, your photos</string>
+    <string name="links_face_address_pending">sending…</string>
+    <string name="links_face_address_hide_a11y">Hide %1$s on my profile</string>
+    <string name="links_face_address_show_a11y">Show %1$s on my profile</string>
+    <string name="links_face_address_edit_a11y">Edit %1$s</string>
+    <string name="links_face_address_delete_a11y">Delete %1$s</string>
+    <string name="links_face_address_delete">Delete</string>
+    <string name="links_face_address_delete_confirm">Remove “%1$s” from your profile?</string>
+    <string name="links_face_address_move_up">Move up</string>
+    <string name="links_face_address_move_down">Move down</string>
+    <string name="links_face_address_move_to_start">Move to the top</string>
+    <string name="links_face_address_move_to_end">Move to the bottom</string>
+    <string name="links_face_address_moved">%1$s, position %2$d of %3$d</string>
+    <string name="links_face_address_error_invalid">This address or title is not valid.</string>
+    <string name="links_face_address_error_still_sending">This address is still being sent. Try again in a moment.</string>
+    <string name="links_face_address_error_limit">You can have 12 addresses at most.</string>
+    <string name="links_face_address_error_rejected">That didn\'t work. Your addresses are back as before.</string>
+    <string name="links_face_glyph_site">Website</string>
+    <string name="links_face_glyph_music">Music</string>
+    <string name="links_face_glyph_photos">Photos</string>
+    <string name="links_face_glyph_videos">Videos</string>
+    <string name="links_face_glyph_shop">Shop</string>
+    <string name="links_face_glyph_contact">Contact</string>
+    <string name="links_face_glyph_agenda">Agenda</string>
+    <string name="links_face_glyph_favorite">Favorite</string>
+</resources>

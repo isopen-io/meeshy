@@ -12,7 +12,7 @@ package me.meeshy.sdk.model
  */
 object MessageMenuEntries {
 
-    enum class Entry { OPEN_LINK, COPY_LINK, THREAD, TRANSLATE, SAVE_MEDIA, SHARE, TRANSCRIPTION, REACTIONS }
+    enum class Entry { OPEN_LINK, COPY_LINK, VIEW_RESULTS, THREAD, TRANSLATE, SAVE_MEDIA, KEEP_IN_KERNEL, SHARE, TRANSCRIPTION, REACTIONS }
 
     /** La forme d'une pièce, telle que le menu la compte (un lieu n'en est pas une). */
     enum class Piece { IMAGE, VIDEO, AUDIO, FILE }
@@ -42,6 +42,11 @@ object MessageMenuEntries {
         val hasThread: Boolean = false,
         val pieces: List<Piece> = emptyList(),
         val exits: MessageExitOffer = MessageExitOffer.Unrestricted,
+        /**
+         * Le Kernel est disponible ET la seule pièce a une adresse en clair sur cet appareil (#24445, iOS `offersKernel`) :
+         * sans lui, « Ajouter au Kernel » n'existe pas. Une pièce scellée n'a pas d'adresse, donc pas de verbe.
+         */
+        val offersKernel: Boolean = false,
     ) {
         private val showsNothing: Boolean get() = isGone || isViewOnce
 
@@ -54,9 +59,11 @@ object MessageMenuEntries {
     fun offers(facts: Facts): Set<Entry> = buildSet {
         if (facts.offersOpenLink()) add(Entry.OPEN_LINK)
         if (facts.offersCopyLink()) add(Entry.COPY_LINK)
+        if (facts.offersViewResults()) add(Entry.VIEW_RESULTS)
         if (facts.offersThread()) add(Entry.THREAD)
         if (facts.offersTranslate()) add(Entry.TRANSLATE)
         if (facts.offersSaveMedia()) add(Entry.SAVE_MEDIA)
+        if (facts.offersKeepInKernel()) add(Entry.KEEP_IN_KERNEL)
         if (shareTarget(facts) != null) add(Entry.SHARE)
         if (facts.offersTranscription()) add(Entry.TRANSCRIPTION)
         if (facts.offersReactions()) add(Entry.REACTIONS)
@@ -86,6 +93,10 @@ object MessageMenuEntries {
     private fun Facts.offersCopyLink(): Boolean =
         showsContent && link != null && MessageActionPolicy.Action.COPY_LINK in kindActions && exits.offers(MessageExit.COPY)
 
+    /** « Voir les résultats » d'un sondage (#21277) : son décompte se lit au serveur, donc sur un message qu'il connaît. */
+    private fun Facts.offersViewResults(): Boolean =
+        showsContent && isLive && MessageActionPolicy.Action.VIEW_RESULTS in kindActions
+
     /** La feuille du fil ne s'ouvre que sur un fil vivant : un contrôle existe s'il a un effet. */
     private fun Facts.offersThread(): Boolean = !isGone && !isViewOnce && isLive && hasThread
 
@@ -98,6 +109,13 @@ object MessageMenuEntries {
         val only = pieces.singleOrNull() ?: return false
         return showsContent && isLive && (only == Piece.IMAGE || only == Piece.VIDEO) && exits.offers(MessageExit.SAVE)
     }
+
+    /**
+     * « Ajouter au Kernel » (G1 à G3, loi 9) : la MÊME garde qu'« Enregistrer » — contenu montré, message accusé, sortie
+     * `SAVE` permise — pour EXACTEMENT une pièce, photo, vidéo, document ou son, et seulement si le Kernel est là.
+     */
+    private fun Facts.offersKeepInKernel(): Boolean =
+        offersKernel && pieces.size == 1 && showsContent && isLive && exits.offers(MessageExit.SAVE)
 
     private fun Facts.offersTranscription(): Boolean = showsContent && hasTimebasedMedia && !conversationIsEndToEnd
 

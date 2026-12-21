@@ -1,5 +1,5 @@
 import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
-import type { ConversationAppearance } from '@meeshy/shared/types/conversation-appearance';
+import { SIGNATURE_WALLPAPER_PACK, type ConversationAppearance } from '@meeshy/shared/types/conversation-appearance';
 import { APPEARANCE_GAMUT } from '@meeshy/shared/utils/appearance-gamut';
 import { designTileSvg, designToSvg, type AppearanceScheme } from '@meeshy/shared/utils/appearance-svg';
 
@@ -9,7 +9,8 @@ import { designTileSvg, designToSvg, type AppearanceScheme } from '@meeshy/share
  * Le dessin vient de `designToSvg` / `designTileSvg` (`@meeshy/shared`), jamais
  * d'un second peintre ; ce module n'écrit aucun balisage.
  *
- * - `signature` : le fond d'origine, que le CSS peint — rien à ajouter ;
+ * - `signature` : le fond signature du TYPE de la conversation (#24350), et la
+ *   couche CSS d'origine tant que son dessin n'est pas chargé ;
  * - `solid` / `design` : un `background` posé en ligne sur la couche ;
  * - `photo` : l'image, son flou et son voile, que le composant pose en couches.
  */
@@ -24,7 +25,8 @@ export type BackdropStyle = {
 export type BackdropView =
   | { readonly kind: 'signature' }
   | { readonly kind: 'solid'; readonly style: BackdropStyle }
-  | { readonly kind: 'design'; readonly style: BackdropStyle; readonly flipInRtl: boolean }
+  /** `driftPeriod` : la hauteur d'une tuile droite, en px CSS ; la couche dérive sous le fil d'une période toutes les quatre défilées (#24363). */
+  | { readonly kind: 'design'; readonly style: BackdropStyle; readonly flipInRtl: boolean; readonly driftPeriod?: number }
   | { readonly kind: 'photo'; readonly src: string; readonly blur: number; readonly veil: number; readonly veilColor: string };
 
 const SCENE_WIDTH = 360;
@@ -78,6 +80,12 @@ export function designStyle(args: { readonly pack: string; readonly design: Appe
 
 export const designStyleCacheSize = (): number => cache.size;
 
+function designView(args: { readonly pack: string; readonly design: AppearanceDesign; readonly scheme: AppearanceScheme; readonly accent: string }): BackdropView {
+  const { design } = args;
+  const view = { kind: 'design', style: designStyle(args), flipInRtl: design.scene?.anchor === 'bottom-end' } as const;
+  return design.tile !== undefined && design.tile.rotation === 0 ? { ...view, driftPeriod: design.tile.height * design.tile.scale } : view;
+}
+
 export function backdropViewOf(args: {
   readonly appearance: ConversationAppearance;
   readonly scheme: AppearanceScheme;
@@ -87,21 +95,27 @@ export function backdropViewOf(args: {
   /** L'image de la pièce jointe, ou `undefined` si elle n'est plus lisible : Signature (§ 11). */
   readonly photoSrc: string | undefined;
   readonly reducedTransparency?: boolean;
+  /** Le fond signature du type de la conversation (`defaultWallpaperFor`), ou `undefined` tant qu'il n'est pas chargé (#24350). */
+  readonly signature?: AppearanceDesign | undefined;
 }): BackdropView {
   const { appearance, scheme, accent, design, photoSrc } = args;
   const { background } = appearance;
+  const signature: BackdropView =
+    args.signature === undefined
+      ? { kind: 'signature' }
+      : designView({ pack: SIGNATURE_WALLPAPER_PACK, design: args.signature, scheme, accent });
   switch (background.kind) {
     case 'signature':
-      return { kind: 'signature' };
+      return signature;
     case 'solid':
       return { kind: 'solid', style: { backgroundColor: APPEARANCE_GAMUT[background.color][scheme].surface } };
     case 'design':
       return design === undefined
-        ? { kind: 'signature' }
-        : { kind: 'design', style: designStyle({ pack: background.pack, design, scheme, accent }), flipInRtl: design.scene?.anchor === 'bottom-end' };
+        ? signature
+        : designView({ pack: background.pack, design, scheme, accent });
     case 'photo':
       return photoSrc === undefined
-        ? { kind: 'signature' }
+        ? signature
         : {
             kind: 'photo',
             src: photoSrc,

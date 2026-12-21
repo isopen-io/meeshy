@@ -12,6 +12,7 @@
 package me.meeshy.sdk.net.routes
 
 public object ApiRoutesE2Ee {
+    public const val CONVERSATIONS_BY_CONVERSATION_ID_LIVE_LOCATION_POINTS: String = "e2ee/conversations/{conversationId}/live-location/points"
     public const val CONVERSATIONS_BY_CONVERSATION_ID_SIGNALS: String = "e2ee/conversations/{conversationId}/signals"
     public const val DEVICES: String = "e2ee/devices"
     public const val DEVICES_BY_DEVICE_ID: String = "e2ee/devices/{deviceId}"
@@ -23,4 +24,5 @@ public object ApiRoutesE2Ee {
     public const val ENVELOPES_ACK: String = "e2ee/envelopes/ack"
     public const val KEYS_BY_USER_ID: String = "e2ee/keys/{userId}"
     public const val KEYS_BY_USER_ID_DEVICES: String = "e2ee/keys/{userId}/devices"
+    public const val RELAY_FEATURES: String = "e2ee/relay-features"
 }

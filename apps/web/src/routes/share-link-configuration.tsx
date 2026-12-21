@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { Sheet } from '@/components/sheet';
 import type { ShareLinkUpdateOutcome } from '@/lib/api/link-actions';
@@ -10,10 +10,9 @@ import { EditLinkForm } from '@/routes/share-link-edit';
 
 /**
  * **LA CONFIGURATION EN LECTURE, LE FORMULAIRE DERRIÈRE « MODIFIER »** (épure
- * #17584, règle 6 ; #17595) — la carte en lecture et le formulaire redisaient
- * les mêmes huit réglages l'un sous l'autre. Au repos, la fiche porte la
- * configuration ; « Modifier » ouvre le formulaire dans une fiche, avec ses
- * gestes (Désactiver, Supprimer) — rien n'est retiré, tout reste atteignable.
+ * #17584, règle 6 ; #17595) — au repos, la fiche porte la configuration ;
+ * « Modifier », action du billet comme sur iOS (`ShareLinkDetailView`), ouvre
+ * le formulaire dans une fiche, avec ses gestes (Désactiver, Supprimer).
  *
  * L'ancre `#link-edit` ouvre la fiche d'emblée (adresse partagée, retour
  * arrière du navigateur) ; enregistrer avec succès la referme.
@@ -23,11 +22,28 @@ const EDIT_ANCHOR = '#link-edit';
 
 const opensFromAddress = (): boolean => typeof window !== 'undefined' && window.location.hash === EDIT_ANCHOR;
 
+export function useShareLinkEditing() {
+  const [editing, setEditing] = useState(opensFromAddress);
+  useEffect(() => {
+    const follow = (): void => setEditing(opensFromAddress());
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  const open = useCallback((): void => setEditing(true), []);
+  const close = useCallback((): void => {
+    setEditing(false);
+    if (opensFromAddress()) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  }, []);
+  return { editing, open, close };
+}
+
 export function LinkConfiguration({
   language,
   link,
   policy,
   now,
+  editing,
+  onClose,
   onSave,
   onToggleActive,
   onDelete,
@@ -36,25 +52,17 @@ export function LinkConfiguration({
   readonly link: MyShareLink;
   readonly policy: ShareLinkPolicy | null;
   readonly now: () => Date;
+  readonly editing: boolean;
+  readonly onClose: () => void;
   readonly onSave: (patch: ShareLinkPatch) => Promise<ShareLinkUpdateOutcome>;
   readonly onToggleActive: () => void;
   readonly onDelete: () => void;
 }) {
-  const [editing, setEditing] = useState(opensFromAddress);
-  useEffect(() => {
-    const follow = (): void => setEditing(opensFromAddress());
-    window.addEventListener('hashchange', follow);
-    return () => window.removeEventListener('hashchange', follow);
-  }, []);
-  const close = (): void => {
-    setEditing(false);
-    if (opensFromAddress()) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-  };
   return (
     <>
-      <ConfigurationCard language={language} link={link} policy={policy} onEdit={policy === null ? () => undefined : () => setEditing(true)} />
+      <ConfigurationCard language={language} policy={policy} />
       {editing && policy !== null ? (
-        <Sheet title={translateInvite(language, 'linkDetail.edit.title')} presentation="centered" bodyAs="div" onClose={close}>
+        <Sheet title={translateInvite(language, 'linkDetail.edit.title')} presentation="centered" bodyAs="div" onClose={onClose}>
           <EditLinkForm
             language={language}
             link={link}
@@ -63,7 +71,7 @@ export function LinkConfiguration({
             bare
             onSave={async (patch) => {
               const outcome = await onSave(patch);
-              if (outcome === 'done') close();
+              if (outcome === 'done') onClose();
               return outcome;
             }}
             onToggleActive={onToggleActive}

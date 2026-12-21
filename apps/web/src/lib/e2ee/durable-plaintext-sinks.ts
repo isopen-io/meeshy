@@ -45,6 +45,12 @@ export const DURABLE_PLAINTEXT_SINKS = [
     guardCall: 'else if (mayPersist(conversationId)) write(',
   },
   {
+    id: 'draft-pieces',
+    where: 'IndexedDB `composer-draft-pieces:<lecteur>:<conversation>` — les fichiers en attente du brouillon (#24425)',
+    guardFile: 'lib/send/draft-pieces.ts',
+    guardCall: 'isEndToEndMode(servedMode) || !mayPersist(conversationId)',
+  },
+  {
     id: 'outbox',
     where: "IndexedDB `thread-outbox:<lecteur>` — la file d'envoi durable, texte et fichiers",
     guardFile: 'lib/send/outbox-durability.ts',

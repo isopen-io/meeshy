@@ -394,7 +394,7 @@ extension StoryViewModel {
                                                      slideCount: upload.slides.count,
                                                      isRepost: upload.repostOfId != nil),
                 // #10321 — même item, même slide ⇒ même clé : un rejeu après un succès perdu ne republie pas.
-                clientMutationId: ClientMutationId.storySlide(queueItemId: upload.queueId ?? upload.id, slideId: slide.id)
+                clientMutationId: ClientMutationId.storySlide(queueItemId: upload.queueId ?? upload.id, slideId: slide.id), originPosition: await PublicationOriginLocator.live.origin()
             )
 
             newPostIds.append(post.id)

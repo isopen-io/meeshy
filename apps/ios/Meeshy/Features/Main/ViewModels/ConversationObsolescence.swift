@@ -57,11 +57,14 @@ struct ConversationObsolescence {
         list.conversationLeavesDetail.send(conversationId)
         list.schedulePersist()
         await list.store.applyConversationDeleted(ConversationDeletedEvent(conversationId: conversationId))
+        await CacheCoordinator.shared.noteLocalRemoval(of: conversationId)
         do {
             _ = try await list.conversationService.obsolete(conversationId: conversationId)
             await CacheCoordinator.shared.messages.invalidate(for: conversationId)
+            await CacheCoordinator.shared.invalidateConversationMedia(conversationId: conversationId)
             return .obsoleted
         } catch {
+            await CacheCoordinator.shared.withdrawLocalRemoval(of: conversationId)
             await list.store.applyConversationRestored(removed)
             if list.convIndex(for: conversationId) == nil {
                 list.conversations.insert(removed, at: min(index, list.conversations.count))
@@ -106,13 +109,26 @@ struct ConversationObsoleteConfirmation: ViewModifier {
                 let obsolescence = ConversationObsolescence(list: list)
                 Task {
                     guard case .refused(let refusal) = await obsolescence.perform(conversationId: conversation.id) else { return }
-                    HapticFeedback.error()
                     FeedbackToastManager.shared.showError(refusal.message)
                 }
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
         } message: { conversation in
             Text(ConversationObsolescence.confirmationMessage(conversationName: conversation.name))
+        }
+    }
+}
+
+/// Le retrait d'une conversation demandé par CET appareil (#24493) : l'annonce
+/// `conversation:deleted` qui lui répond efface comme avant, même d'une
+/// conversation chiffrée de bout en bout. Un retrait refusé retire la marque.
+enum LocalConversationRemoval {
+    static func perform(of conversationId: String, _ removal: () async throws -> Void) async {
+        await CacheCoordinator.shared.noteLocalRemoval(of: conversationId)
+        do {
+            try await removal()
+        } catch {
+            await CacheCoordinator.shared.withdrawLocalRemoval(of: conversationId)
         }
     }
 }

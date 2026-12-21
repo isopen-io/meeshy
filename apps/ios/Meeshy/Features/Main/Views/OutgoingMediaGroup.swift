@@ -13,6 +13,9 @@ struct OutgoingMediaGroup {
     let group: MultiAttachmentSendPlanner.PlannedMessage
     let tempId: String
     let locals: [MeeshyMessageAttachment]   // non-empty; already cache-seeded
+    /// Le groupe porte une pièce sortie du Kernel (#22449) : elle ne part
+    /// qu'en ligne, jamais recopiée dans l'outbox durable sous Documents.
+    var carriesKernelPiece = false
 
     /// Construit la liste des groupes envoyables. Les effets de bord (amorçage
     /// du cache d'images) ont lieu ICI, une seule fois.
@@ -21,7 +24,8 @@ struct OutgoingMediaGroup {
         mediaFiles: [String: URL],
         thumbnails: [String: UIImage],
         currentUserId: String,
-        senderColor: String
+        senderColor: String,
+        kernelPieceIds: Set<String> = []
     ) -> [OutgoingMediaGroup] {
         plan.filter { $0.kind != .text }.compactMap { group in
             let locals: [MeeshyMessageAttachment] = group.attachments.compactMap { att in
@@ -31,11 +35,15 @@ struct OutgoingMediaGroup {
                     // Seed in-memory NSCache + on-disk image cache so the
                     // optimistic bubble keeps the picture across navigation
                     // until the server `message:new` reconciliation lands.
-                    // The read hops off the MainActor (readAttachmentFileBytes)
-                    // — this compactMap runs synchronously on the tap-Send
-                    // call stack, so a raw `Data(contentsOf:)` here froze the
-                    // UI for the whole read of every selected photo/video.
+                    // L'aperçu du plateau est posé SYNCHRONE dans le cache décodé : la
+                    // bulle, rendue dans le tour qui suit le tap, le trouve au premier
+                    // rendu. La relecture plein format, elle, quitte le MainActor
+                    // (readAttachmentFileBytes) — un `Data(contentsOf:)` ici gelait l'UI
+                    // pendant toute la lecture de chaque photo.
                     let persistKey = fileURL.absoluteString
+                    if let preview = thumbnails[att.id] {
+                        DiskCacheStore.cacheImageForPreview(preview, key: persistKey)
+                    }
                     Task {
                         guard let data = await OutgoingAttachmentRules.readAttachmentFileBytes(fileURL),
                               let image = UIImage(data: data) else { return }
@@ -43,10 +51,13 @@ struct OutgoingMediaGroup {
                         await CacheCoordinator.shared.images.save(data, for: persistKey)
                     }
                 }
-                // A video/audio file:// URL cannot be decoded as a still — seed
-                // a ThumbHash from the generated thumbnail so the bubble shows a
-                // recognisable preview instantly. Images render from the cache.
-                let optimisticThumbHash = isImage ? nil : thumbnails[att.id]?.toThumbHash()
+                // Une vidéo ne se décode pas comme une image fixe : sa vignette devient un
+                // petit FICHIER local (clé du cache amorcée en synchrone) que la bulle lit
+                // comme celle d'une photo, et le ThumbHash vient de la préparation.
+                let optimisticThumbHash = att.thumbHash ?? (isImage ? nil : thumbnails[att.id]?.toThumbHash())
+                let optimisticThumbnailUrl = isImage
+                    ? fileURL.absoluteString
+                    : thumbnails[att.id].flatMap { OptimisticVideoThumbnail.writeFile($0, attachmentId: att.id) }
                 return MeeshyMessageAttachment(
                     id: att.id,
                     // Le NOM et le POIDS voyagent avec la bulle optimiste. Sans
@@ -63,7 +74,7 @@ struct OutgoingMediaGroup {
                     fileUrl: fileURL.absoluteString,
                     width: att.width,
                     height: att.height,
-                    thumbnailUrl: isImage ? fileURL.absoluteString : nil,
+                    thumbnailUrl: optimisticThumbnailUrl,
                     thumbHash: optimisticThumbHash,
                     duration: att.duration,
                     uploadedBy: currentUserId,
@@ -74,7 +85,24 @@ struct OutgoingMediaGroup {
             // Phase 4 §6.2 — `cid_<uuid v4 lowercase>` so the gateway accepts
             // the value as `clientMessageId` (the legacy `temp_<UUID>` prefix
             // fails the strict wire regex).
-            return OutgoingMediaGroup(group: group, tempId: ClientMessageId.generate(), locals: locals)
+            return OutgoingMediaGroup(
+                group: group, tempId: ClientMessageId.generate(), locals: locals,
+                carriesKernelPiece: group.attachments.contains { kernelPieceIds.contains($0.id) }
+            )
         }
+    }
+}
+
+/// La vignette d'une vidéo qui part : un petit JPEG sous `tmp`, adressé `file://`, que la bulle
+/// optimiste lit comme `thumbnailUrl` jusqu'à l'écho. Le cache décodé est amorcé sous la même
+/// clé, de sorte que le premier rendu n'attend aucune lecture disque.
+enum OptimisticVideoThumbnail {
+    static func writeFile(_ image: UIImage, attachmentId: String) -> String? {
+        guard let data = image.jpegData(compressionQuality: 0.8) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("optimistic-thumb-\(attachmentId).jpg")
+        do { try data.write(to: url, options: .atomic) } catch { return nil }
+        let key = url.absoluteString
+        DiskCacheStore.cacheImageForPreview(image, key: key)
+        return key
     }
 }

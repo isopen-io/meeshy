@@ -35,11 +35,14 @@ import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPersonRules
 import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPresentation
 import me.meeshy.sdk.model.phonereachability.PhoneReachabilityState
 import me.meeshy.sdk.model.phonereachability.PhoneUnreachableCause
+import me.meeshy.sdk.model.relation.RelationSettingsScope
+import me.meeshy.sdk.model.relation.rereadOnChange
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
 import me.meeshy.sdk.phonereachability.PhoneReachabilityPersonSettings
 import me.meeshy.sdk.phonereachability.PhoneReachabilitySettingsGateway
 import me.meeshy.ui.R
 import me.meeshy.ui.component.battery.BatterySwitchRow
+import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
 
 /** Les réglages du téléphone injoignable de la session, fournis à la racine (`MainActivity`) ; absents, rien ne s'affiche. */
 val LocalPhoneReachabilitySettings = staticCompositionLocalOf<PhoneReachabilitySettingsGateway?> { null }
@@ -119,6 +122,10 @@ private fun SharePart(userId: String, name: String, gateway: PhoneReachabilitySe
     LaunchedEffect(gateway, userId) {
         settings = gateway.personSettings(userId)
         if (gateway.sharingEnabled.value == null) gateway.loadSharing()
+    }
+    val changes = LocalRelationSettingsChanges.current
+    LaunchedEffect(gateway, userId, changes) {
+        changes?.rereadOnChange(userId, RelationSettingsScope.PHONE_REACHABILITY) { gateway.personSettings(userId)?.let { settings = it } }
     }
     val loaded = settings ?: return
     if (!PhoneReachabilityPersonRules.mayShare(loaded.level)) return

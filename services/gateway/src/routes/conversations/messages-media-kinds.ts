@@ -19,8 +19,17 @@
  * La vue unique est exclue aux DEUX niveaux qui la déclarent : le message (pour
  * tous les genres) et la pièce (pour les genres de pièce), par `NOT: { isViewOnce:
  * true }`. Sur MongoDB, cette négation écarte AUSSI le document sans la clé
- * (mesuré, #8309) — comme `isViewOnce: false` : la migration 022 pose `false`
- * sur les messages et les pièces écrits avant le champ.
+ * (mesuré, #8309) — ce qui n'est PAS comme `isViewOnce: false` : un média écrit
+ * avant le champ est **absent de la galerie**.
+ *
+ * Cette ligne invoquait la migration 022 comme si la reprise était faite. La
+ * migration existe ; **elle ne s'exécute pas** — sa première instruction est
+ * `const db = db.getSiblingDB(...)`, qui ombre le global et jette avant toute
+ * écriture, et le lanceur ne la liste même pas (mesuré, #23683). Aucune clause
+ * ne peut rattraper la ligne (`isViewOnce` est un `Boolean` NON optionnel, donc
+ * sans `isSet`) : le remède est la reprise, et elle reste à faire. Témoin :
+ * `__tests__/unit/routes/messages-collection-view-parity.test.ts`, « un média
+ * d'AVANT le champ `isViewOnce` n'est PAS servi ».
  *
  * Les recherches de sous-chaîne (`contains`) sont traduites par Prisma en une
  * expression Mongo ÉCHAPPÉE : aucun motif fourni par l'appelant n'est
