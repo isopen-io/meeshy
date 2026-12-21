@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -64,6 +65,7 @@ const field = (el: ParentNode) => el.querySelector<HTMLTextAreaElement>('textare
 const capsule = (el: ParentNode) => el.querySelector<HTMLElement>('[data-composer-field]')!;
 const aboveAdd = (el: ParentNode) => el.querySelector<HTMLElement>('[data-composer-above-add]');
 const raised = (el: ParentNode, name: string): boolean => el.querySelector(`[data-composer-above-add] [data-composer-door="${name}"]`) !== null;
+const beside = (el: ParentNode) => el.querySelector<HTMLElement>('[data-composer-beside]');
 const door = (el: ParentNode, name: string) => el.querySelector<HTMLButtonElement>(`[data-composer-${name}]`);
 const type = (el: ParentNode, value: string) =>
   act(() => {
@@ -133,24 +135,25 @@ describe('A — la ligne au repos', () => {
     expect(door(el, 'send')).toBeNull();
   });
 
-  test('le champ porte baguette, @ et photo, dans cet ordre — aucune porte emoji, comme iOS (#24592)', () => {
+  test('le champ porte baguette et @, dans cet ordre — ni photo ni micro, qui sont À CÔTÉ de lui (#25394)', () => {
     const el = mount();
     const names = Array.from(capsule(el).querySelectorAll<HTMLElement>('[data-composer-door]')).map((node) => node.dataset.composerDoor);
-    expect(names).toEqual(['wand', 'mention', 'photo']);
+    expect(names).toEqual(['wand', 'mention']);
   });
 
-  test('le focus remplace la photo par la langue d’écriture', () => {
+  test('le focus pose la langue d’écriture au bout du champ ; la caméra reste à côté', () => {
     const el = mount();
     focus(el);
     expect(capsule(el).querySelector('[data-composer-language]')).not.toBeNull();
-    expect(door(el, 'photo')).toBeNull();
+    expect(capsule(el).querySelector('[data-composer-photo]')).toBeNull();
+    expect(beside(el)?.querySelector('[data-composer-photo]')).not.toBeNull();
   });
 
-  test('au focus, le champ ne porte que la langue : ni micro, ni baguette, ni emoji, ni @ (retour porteur #24546)', () => {
+  test('au focus, le champ ne porte que la langue : ni baguette, ni emoji, ni @ (retour porteur #24546)', () => {
     microphoneSupported();
     const el = mount();
     focus(el);
-    expect(Array.from(el.querySelectorAll<HTMLElement>('[data-composer-door]')).map((node) => node.dataset.composerDoor)).toEqual([]);
+    expect(Array.from(capsule(el).querySelectorAll<HTMLElement>('[data-composer-door]')).map((node) => node.dataset.composerDoor)).toEqual([]);
     expect(capsule(el).querySelector('[data-composer-language]')).not.toBeNull();
     expect(aboveAdd(el)).toBeNull();
   });
@@ -167,7 +170,7 @@ describe('A — la ligne au repos', () => {
   test('chaque porte du champ est une cible de 44 px nommée', () => {
     const el = mount();
     const doors = Array.from(capsule(el).querySelectorAll<HTMLButtonElement>('[data-composer-door]'));
-    expect(doors.length).toBe(3);
+    expect(doors.length).toBe(2);
     for (const node of doors) {
       expect({ door: node.dataset.composerDoor, label: (node.getAttribute('aria-label') ?? '').length > 0 }).toEqual({ door: node.dataset.composerDoor, label: true });
       expect(node.className).toContain('size-11');
@@ -575,6 +578,62 @@ describe('G5 — l’appui long du (+) ouvre la caméra, seulement si une image 
     expect(plusButton(el)?.hasAttribute('data-long-press-action')).toBe(false);
     focus(el);
     expect(plusButton(el)?.hasAttribute('data-long-press-action')).toBe(false);
+  });
+});
+
+describe('la barre est petite au repos, la caméra et le micro à côté du champ (#25394, iOS #25386)', () => {
+  test('au repos : la ligne se dit au repos, le champ prend au plus la moitié de la rangée, centré', () => {
+    const el = mount();
+    const line = el.querySelector<HTMLElement>('[data-composer-line]')!;
+    expect(line.getAttribute('data-at-rest')).toBe('true');
+    expect(line.className).toContain('justify-center');
+    expect(capsule(el).style.flex).toBe('0 1 50%');
+  });
+
+  test('au repos, (+) à gauche et le sticker à droite flottent autour du champ', () => {
+    const el = mount();
+    expect(el.querySelector('[data-composer-reduce], [data-composer-attach-glyph]')).not.toBeNull();
+    expect(door(el, 'sticker')).not.toBeNull();
+  });
+
+  test('au focus, la ligne devient UN composant sur toute la largeur', () => {
+    const el = mount();
+    focus(el);
+    const line = el.querySelector<HTMLElement>('[data-composer-line]')!;
+    expect(line.getAttribute('data-at-rest')).toBe('false');
+    expect(capsule(el).style.flex).toBe('1 1 0%');
+  });
+
+  test('la caméra et le micro sont des portes rondes de 44 px, nommées, HORS de la capsule — au repos comme au focus', () => {
+    microphoneSupported();
+    const el = mount();
+    for (const step of ['repos', 'focus'] as const) {
+      if (step === 'focus') focus(el);
+      const group = beside(el)!;
+      expect(capsule(el).contains(group)).toBe(false);
+      for (const name of ['photo', 'mic'] as const) {
+        const node = group.querySelector<HTMLElement>(`[data-composer-${name}]`);
+        expect({ step, name, label: (node?.getAttribute('aria-label') ?? '').length > 0, size: node?.className.includes('size-11') ?? false }).toEqual({ step, name, label: true, size: true });
+      }
+      expect(group.querySelectorAll('[data-composer-beside-door]')).toHaveLength(2);
+    }
+  });
+
+  test('la capsule s’ouvre en découpe sur le ressort morph, jamais en largeur animée, et plus du tout sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\[data-composer-line\]\[data-at-rest='false'\] \.composer-capsule\s*\{\s*animation: composer-capsule-open var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(/@keyframes composer-capsule-open\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '').toContain('clip-path: inset(0 25% round 22px)');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\[data-composer-line\]\[data-at-rest='false'\] \.composer-capsule\s*\{\s*animation: none/);
+  });
+
+  test('toucher une porte de côté ne retire pas le focus au champ : la barre ne se replie pas sous le doigt', () => {
+    const el = mount();
+    const group = beside(el)!;
+    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => {
+      group.querySelector('[data-composer-photo]')?.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
   });
 });
 

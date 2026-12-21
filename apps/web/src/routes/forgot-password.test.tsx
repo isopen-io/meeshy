@@ -100,10 +100,17 @@ async function sendFrom(el: HTMLDivElement) {
 const text = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/gu, ' ');
 
 describe('/forgot-password prend la forme de /login', () => {
+  test('le pied de marque ferme la colonne, comme sur les autres portes, au lieu de flotter sous le bouton', () => {
+    const el = mount();
+    const credit = [...el.querySelectorAll('a')].find((a) => (a.textContent ?? '').includes('services.ceo'));
+    expect(credit?.parentElement?.parentElement).toBe(authColumnIn(el));
+    expect(authColumnIn(el)?.lastElementChild).toBe(credit?.parentElement ?? null);
+  });
+
   test('l’écran porte son titre « Mot de passe oublié » au-dessus de la phrase (épure #17584, règle 7)', () => {
     const el = mount();
-    expect(el.querySelector('h1')).toBeNull();
-    const title = el.querySelector('h2');
+    expect(el.querySelectorAll('h1').length).toBe(1);
+    const title = el.querySelector('h1');
     expect(title?.textContent).toBe('Mot de passe oublié');
     const lead = [...el.querySelectorAll('p')].find((p) => (p.textContent ?? '').startsWith('Recevez un lien'));
     expect(title && lead && (title.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
@@ -207,19 +214,44 @@ describe('« Mot de passe oublié » sert aussi à créer un premier mot de pass
  * fait, et un mot faux pour qui n'a jamais eu de mot de passe.
  */
 describe('l’écran d’envoi est celui de la connexion par e-mail', () => {
-  test('« E-mail envoyé », « Ouvrez le lien reçu à … », « Rien reçu ? » et le retour — dans la colonne', async () => {
+  test('« E-mail envoyé », « Ouvrez le lien reçu à … », « Rien reçu ? » — dans la colonne, le chevron pour seule sortie', async () => {
     const request = acceptedRequest();
     const el = mount(request.deps);
     await sendFrom(el);
 
     expect(request.calls).toEqual([EMAIL]);
-    expect(el.querySelector('h2')?.textContent).toBe('E-mail envoyé');
+    expect([...el.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['E-mail envoyé']);
     expect(text(el)).toContain(`Ouvrez le lien reçu à ${EMAIL}`);
     // Dit EN CLAIR (#16452), plus derrière le (i) de #6626.
     expect(el.querySelector('[data-spam-hint]')?.textContent).toBe(SPAM_HINT_TEXT);
-    const retour = [...el.querySelectorAll('a')].find((a) => text(a).trim() === 'Retour à la connexion');
-    expect(retour?.getAttribute('href')).toBe('/login');
+    expect([...el.querySelectorAll('a')].filter((a) => a.getAttribute('href') === '/login').map((a) => a.hasAttribute('data-auth-back'))).toEqual([true]);
     expect(strayFromAuthColumn(el)).toEqual([]);
+  });
+
+  test('l’écran envoyé paraît en fondu et prend le focus sur son titre', async () => {
+    const el = mount(acceptedRequest().deps);
+    await sendFrom(el);
+    const heading = el.querySelector('h1');
+    expect(heading?.closest('[data-layer-motion]')).not.toBeNull();
+    expect(document.activeElement).toBe(heading);
+  });
+
+  test('l’enveloppe ouverte pulse pendant l’attente, comme symbolEffect(.pulse)', async () => {
+    const el = mount(acceptedRequest().deps);
+    await sendFrom(el);
+    expect(el.querySelector('svg.auth-wait-pulse')).not.toBeNull();
+  });
+
+  test('le formulaire n’a pas de seconde sortie : le chevron de l’en-tête suffit', () => {
+    const el = mount();
+    expect([...el.querySelectorAll('a[href="/login"]')].map((a) => a.hasAttribute('data-auth-back'))).toEqual([true]);
+  });
+
+  test('le bandeau d’échec glisse depuis le haut', async () => {
+    const el = mount(rejectedRequest(500).deps);
+    await sendFrom(el);
+    const alert = el.querySelector<HTMLElement>('[role="alert"]');
+    expect(alert?.hasAttribute('data-layer-motion')).toBe(true);
   });
 });
 
@@ -234,7 +266,6 @@ describe('/forgot-password parle la langue d’interface', () => {
     expect(text(el)).toContain('Get a link by email.');
     expect(text(el)).toContain('Never had a password?');
     expect(el.querySelector('button[type="submit"]')?.textContent).toBe('Get the link');
-    expect(text(el)).toContain('Back to sign in');
     expect(text(el)).not.toMatch(/Recevez|Jamais eu|Recevoir le lien|Retour à la connexion/u);
   });
 
@@ -242,7 +273,7 @@ describe('/forgot-password parle la langue d’interface', () => {
     document.documentElement.lang = 'en';
     const el = mount(acceptedRequest().deps);
     await sendFrom(el);
-    expect(el.querySelector('h2')?.textContent).toBe('Email sent');
+    expect(el.querySelector('h1')?.textContent).toBe('Email sent');
     expect(text(el)).toContain(`Open the link sent to ${EMAIL}`);
     expect(el.querySelector('[data-spam-hint]')?.textContent).toBe('Nothing yet? Also check your spam or junk folder.');
     expect(text(el)).not.toMatch(/E-mail envoyé|Ouvrez|Rien reçu/u);

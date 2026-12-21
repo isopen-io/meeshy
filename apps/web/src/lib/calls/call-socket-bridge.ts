@@ -31,6 +31,9 @@ export const CALL_SERVER_EVENTS: readonly string[] = [
   SERVER_EVENTS.CALL_TRANSCRIPTION_ACTIVE,
   SERVER_EVENTS.CALL_ALREADY_ANSWERED,
   SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT,
+  /* L'autre se reconnecte, et celui qui est resté le lit (#24471, #25359). */
+  SERVER_EVENTS.CALL_PEER_RECONNECTING,
+  SERVER_EVENTS.CALL_PEER_RECONNECTED,
   /* Aussi lus par `callRecording` : le moteur n'en tire que la note du journal (#16665). */
   SERVER_EVENTS.CALL_RECORDING_STARTED,
   SERVER_EVENTS.CALL_RECORDING_STOPPED,

@@ -2,6 +2,7 @@ import type { ConversationMember } from '@/lib/api/conversation-members';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 import { initialsOf } from '@/lib/view/conversation';
 import { useIsHere, useIsHereActive, useIsHereFocused } from '@/lib/view/use-conversation-viewing';
+import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { usePresenceOfUser } from '@/lib/view/use-presence';
 
 import { Avatar } from './avatar';
@@ -36,8 +37,11 @@ export function MemberAvatar({
   const here = useIsHere(conversationId, key);
   const hereActive = useIsHereActive(conversationId, key);
   const hereFocused = useIsHereFocused(conversationId, key);
+  /* CE QU'IL PORTE (#25388) : cercle, batterie, humeur servis à ce lecteur. */
+  const wears = usePersonAvatarSignals(member.userId ?? undefined);
   return (
     <Avatar
+      {...wears}
       initials={initialsOf(member.displayName)}
       color={accent}
       size={size}

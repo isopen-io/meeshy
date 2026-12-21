@@ -17,8 +17,9 @@ import { needsServedPreview } from '@/lib/media/heif';
 import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
 import { useEntityImageEdit, type EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
 import { initialsOf } from '@/lib/view/conversation';
+import { layerMotion } from '@/lib/view/layer-presence';
 
-import { CardFrame, type CardHost } from './onboarding-cards';
+import { CardFrame, NOTE_SHIFT, type CardHost } from './onboarding-cards';
 import { PrimaryButton, SecondaryButton } from './onboarding-visuals';
 
 /**
@@ -234,7 +235,7 @@ export function ProfileCard({
       </p>
 
       {failedKind === undefined ? null : (
-        <div role="alert" className="onb-profile-error">
+        <div role="alert" className="onb-profile-error" {...layerMotion(false, NOTE_SHIFT)}>
           <span className="onb-error">{translateOnboardingProfile(lang, 'onboarding.profile.failed')}</span>
           <button
             type="button"

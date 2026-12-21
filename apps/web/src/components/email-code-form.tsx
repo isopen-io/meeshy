@@ -15,6 +15,7 @@ import { href, navigate } from '@/routes/route-table';
 
 import { AccountReplacementPrompt } from './account-replacement-prompt';
 import { AuthSubmitButton } from './auth-chrome';
+import { SpamFolderHint } from './email-sent-notice';
 import { Field } from './field';
 
 /**
@@ -178,13 +179,17 @@ export function EmailCodeForm({
     if (keepsSession !== undefined) keepChoice(keepsSession);
   }
 
-  async function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!isComplete || verifying || !online) return;
+    void verify(code);
+  }
+
+  async function verify(candidate: string) {
+    if (candidate.length !== 6 || verifying || !online) return;
     setVerifying(true);
     setError(null);
     const password = pendingVerificationFor(email)?.password;
-    const result = await verifyEmail({ email, code, ...(password !== undefined ? { password } : {}) });
+    const result = await verifyEmail({ email, code: candidate, ...(password !== undefined ? { password } : {}) });
     setVerifying(false);
     const pending = result.ok ? accountReplacementOf(sessionStore.getState().session, provenSessionOf(result.data)) : null;
     if (pending !== null) {
@@ -264,7 +269,11 @@ export function EmailCodeForm({
             /* `onInput`, jamais `onChange` (motif `magic-link-flow.tsx#magic-link-email`) —
                un témoin qui pose `.value` puis redispatche un `input` natif n'est vu QUE par
                `onInput` sous ce harnais. */
-            onInput={(e) => setCode(onlyDigits(e.currentTarget.value))}
+            onInput={(e) => {
+              const typed = onlyDigits(e.currentTarget.value);
+              setCode(typed);
+              if (typed.length === 6 && code.length !== 6) void verify(typed);
+            }}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder="000000"
@@ -274,6 +283,8 @@ export function EmailCodeForm({
           />
         )}
       </Field>
+
+      <SpamFolderHint language={language} />
 
       <AuthSubmitButton
         disabled={!isComplete || !online}
