@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const it = {
   'game.progression.title': 'La mia Leggenda',
-  'game.concept.why_label': 'A cosa serve',
   'game.concept.how_label': 'Come funziona',
   'game.fiche.what': 'Che cos’è?',
   'game.fiche.where': 'A che punto sono',
@@ -114,6 +113,7 @@ const it = {
   'game.concept.chip.can_mint': 'Puoi coniare',
   'game.concept.chip.mint_covered': 'Basta per coniare una Meesh',
   'game.concept.chip.week': 'Settimana {week} / {total}',
+  'game.concept.section.act': 'Tocca a te',
   'game.concept.chip.no_elan': 'Nessuno slancio attivo',
   'game.concept.chip.factor': 'Scintille ×{factor}',
   'game.concept.chip.seen_by': 'Vista da: {who}',
@@ -274,7 +274,6 @@ const it = {
   'game.constellation.next.other': '{count} frammenti di stella fino alla prossima stella',
   'game.constellation.how': 'Dieci frammenti accendono una stella e offrono un ornamento del profilo, senza vantaggi di gioco.',
   'game.constellation.visibility': 'Il tuo cielo e i suoi ornamenti si mostrano secondo l’impostazione dei tuoi trofei.',
-  'game.concept.what_label': 'Che cos’è',
   'game.fiche.use': 'Come usarlo',
   'game.concept.fact.held': 'La tua luce',
   'game.concept.fact.convertible': 'Scintille',

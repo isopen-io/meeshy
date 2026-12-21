@@ -706,3 +706,12 @@ describe('la carte Saison du sommaire', () => {
     expect(shown.line).toBeNull();
   });
 });
+
+describe('la section des gestes a son titre, comme iOS (#25400)', () => {
+  test('« À toi de jouer » titre les gestes, et ?section=gestures y mène toujours', () => {
+    const gestures = fiche('missions', playing).querySelector('[data-fiche-section="gestures"]');
+    expect(gestures?.querySelector('h2')?.textContent).toBe('À toi de jouer');
+    expect(gestures?.getAttribute('aria-labelledby')).toBe(gestures?.querySelector('h2')?.id ?? 'absent');
+    expect(gestures?.className).toContain('scroll-mt-20');
+  });
+});

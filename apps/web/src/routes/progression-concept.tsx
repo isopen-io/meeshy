@@ -13,6 +13,8 @@ import { RulesDoor } from '@/components/game-rules-door';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { GameTouch } from '@/components/game-touch';
+import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { InfoNoted } from '@/components/info-hint';
 import { ConceptEmblem, ConceptFacts, ConceptGauge, factAttributes, ProgressionRow, RowEmblem } from '@/components/progression-concept';
 import { shownLevelOf, sparksReading } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
@@ -120,17 +122,6 @@ function Hero({ concept, view }: { readonly concept: ConceptView; readonly view:
       )}
       {concept.gauge === null ? null : <ConceptGauge gaugeKey={`fiche:${concept.key}`} progress={concept.gauge} label={`${concept.name} — ${concept.value}`} />}
     </section>
-  );
-}
-
-function Explained({ label, text }: { readonly label: string; readonly text: string }) {
-  return (
-    <p className="text-body" style={{ color: GAME_INK }}>
-      <span data-fiche-question="" className="block text-caption font-semibold" style={{ color: GAME_INK_2 }}>
-        {label}
-      </span>
-      {text}
-    </p>
   );
 }
 
@@ -309,14 +300,22 @@ export function ConceptFiche({
         </FicheSection>
       )}
       {gestures === null ? null : (
-        <div data-fiche-section="gestures" className="flex scroll-mt-20 flex-col gap-4">
+        <section data-fiche-section="gestures" aria-labelledby="fiche-gestures" className="flex scroll-mt-20 flex-col gap-4">
+          <h2 id="fiche-gestures" className="px-1 text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
+            {gameText('game.concept.section.act')}
+          </h2>
           {gestures}
-        </div>
+        </section>
       )}
       <FicheSection id="what" title={gameText('game.fiche.what')}>
-        <Explained label={gameText('game.concept.what_label')} text={shown.what} />
-        <Explained label={gameText('game.concept.why_label')} text={shown.why} />
-        <Explained label={gameText('game.concept.how_label')} text={shown.how} />
+        <p data-fiche-what="" className="text-body" style={{ color: GAME_INK }}>
+          {shown.what}
+        </p>
+        <InfoNoted note={{ label: gameText('game.concept.how_label'), text: shown.how, glyph: SETTINGS_GLYPHS.info }}>
+          <p data-fiche-why="" className="text-body font-bold" style={{ color: GAME_INK }}>
+            {shown.why}
+          </p>
+        </InfoNoted>
         <RulesDoor target={{ kind: 'concept', key: concept }} />
       </FicheSection>
       <FicheSection id="earn" title={gameText('game.fiche.earn')}>

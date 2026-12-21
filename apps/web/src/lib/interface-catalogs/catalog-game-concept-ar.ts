@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const ar = {
   'game.progression.title': 'أسطورتي',
-  'game.concept.why_label': 'ما فائدته',
   'game.concept.how_label': 'كيف يعمل',
   'game.fiche.what': 'ما هو؟',
   'game.fiche.where': 'أين وصلتُ',
@@ -114,6 +113,7 @@ const ar = {
   'game.concept.chip.can_mint': 'السكّ ممكن',
   'game.concept.chip.mint_covered': 'يكفي لسكّ Meesh',
   'game.concept.chip.week': 'الأسبوع \u2066{week}\u2069 / \u2066{total}\u2069',
+  'game.concept.section.act': 'دورك',
   'game.concept.chip.no_elan': 'لا زخم الآن',
   'game.concept.chip.factor': 'الشرارات ⁦×{factor}⁩',
   'game.concept.chip.seen_by': 'يراها: {who}',
@@ -274,7 +274,6 @@ const ar = {
   'game.constellation.next.other': '{count} شظايا نجم حتى النجمة التالية',
   'game.constellation.how': 'عشر شظايا تُضيء نجمة وتهديك زينة للملف الشخصي، دون أي أفضلية في اللعب.',
   'game.constellation.visibility': 'تظهر سماؤك وزيناتها حسب إعداد كؤوسك.',
-  'game.concept.what_label': 'ما هو',
   'game.fiche.use': 'كيف أستعمله',
   'game.concept.fact.held': 'نورك',
   'game.concept.fact.convertible': 'الشرارات',
