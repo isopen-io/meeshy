@@ -315,6 +315,38 @@ describe('l’aperçu consenti : ce que l’appelant laisse voir et entendre ava
     expect(link.sent.every((sent) => sent === null)).toBe(true);
   });
 
+  test('correspondant encore inconnu : le bouton agit tout de suite, et le choix est retenu dès que l’appelé se fait connaître', async () => {
+    const consents = createCallPreviewConsentStore(null);
+    const h = harness({ previewConsents: consents });
+    await h.engine.start({ ...DIRECT, media: 'video' });
+    h.engine.setPreviewAudio(true);
+    expect(h.call()?.previewConsent).toEqual({ sendsAudio: true, sendsVideo: true });
+    h.engine.handle(SERVER_EVENTS.CALL_PREVIEW_REQUESTED, requested);
+    await flush();
+    expect((h.links[0] as FakeLink).deps.localStream.getAudioTracks()).toHaveLength(1);
+    expect(consents.consent(ME, PEER)).toEqual({ sendsAudio: true, sendsVideo: true });
+  });
+
+  test('rallumer la caméra de l’aperçu y remet la caméra VIVANTE de cet appel, jamais celle d’un appel précédent', async () => {
+    const h = harness();
+    await start(h);
+    await h.engine.toggleCamera();
+    await h.engine.toggleCamera();
+    h.engine.hangup();
+    await flush();
+    const link = await (async () => {
+      await h.engine.start({ ...DIRECT, media: 'video', peerKey: PEER });
+      h.engine.handle(SERVER_EVENTS.CALL_PREVIEW_REQUESTED, requested);
+      await flush();
+      return h.links[h.links.length - 1] as FakeLink;
+    })();
+    h.engine.setPreviewVideo(false);
+    h.engine.setPreviewVideo(true);
+    const live = h.call()?.localStream?.getVideoTracks()[0];
+    expect(live?.readyState).toBe('live');
+    expect(link.sent[link.sent.length - 1]).toBe(live);
+  });
+
   test('le choix est relu au second appel, et un autre compte retrouve le défaut', async () => {
     const consents = createCallPreviewConsentStore(null);
     const first = harness({ previewConsents: consents });

@@ -75,12 +75,12 @@ function decodeRequested(payload: unknown): { readonly callId: string; readonly 
   return callId === null || userId === null ? null : { callId, userId };
 }
 
-type Adopted = { readonly callId: string | null; readonly peer: string; readonly consent: CallPreviewConsent };
+/** `peer` nul : le choix a été fait avant que le correspondant soit connu — il lui sera retenu dès qu'il le sera. */
+type Adopted = { readonly callId: string | null; readonly peer: string | null; readonly consent: CallPreviewConsent };
 
 export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
   let open: Open | null = null;
   let adopted: Adopted | null = null;
-  let camera: MediaStreamTrack | null = null;
   let control: { readonly channel: RTCDataChannel; readonly callee: boolean } | null = null;
   let audible = false;
 
@@ -105,12 +105,14 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
 
   const publish = (consent: CallPreviewConsent): void => deps.update((call) => (call.previewConsent?.sendsAudio === consent.sendsAudio && call.previewConsent?.sendsVideo === consent.sendsVideo ? call : { ...call, previewConsent: consent }));
 
-  /** Le choix retenu pour CE correspondant, lu une fois par appel. */
+  /** Le choix retenu pour CE correspondant, lu une fois par appel ; un choix fait à l'aveugle lui est retenu. */
   const adopt = (peer: string): CallPreviewConsent => {
     const callId = deps.read()?.callId ?? null;
-    if (adopted !== null && adopted.peer === peer && (adopted.callId === callId || adopted.callId === null)) {
-      if (adopted.callId === null && callId !== null) adopted = { ...adopted, callId };
-      return adopted.consent;
+    const current = adopted;
+    if (current !== null && (current.callId === callId || current.callId === null) && (current.peer === peer || current.peer === null)) {
+      adopted = { callId: callId ?? current.callId, peer, consent: current.consent };
+      if (current.peer === null) deps.consents.remember(current.consent, deps.viewerId(), peer);
+      return current.consent;
     }
     const consent = deps.consents.consent(deps.viewerId(), peer);
     adopted = { callId, peer, consent };
@@ -120,15 +122,20 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
 
   const currentConsent = (): CallPreviewConsent => adopted?.consent ?? INITIAL_PREVIEW_CONSENT;
 
+  /** Le bouton agit toujours : sans correspondant connu, le choix vaut pour l'appel et se retient à son arrivée. */
   const choose = (change: Partial<CallPreviewConsent>): void => {
     const call = deps.read();
     if (call === null || call.isGroup || call.phase.kind !== 'outgoing') return;
     const peer = open?.peer ?? call.peerKey ?? null;
-    if (peer === null) return;
-    const next = { ...adopt(peer), ...change };
+    const next = { ...(peer === null ? currentConsent() : adopt(peer)), ...change };
     adopted = { callId: call.callId, peer, consent: next };
-    deps.consents.remember(next, deps.viewerId(), peer);
+    if (peer !== null) deps.consents.remember(next, deps.viewerId(), peer);
     publish(next);
+  };
+
+  const liveTrack = (kind: 'audio' | 'video'): MediaStreamTrack | null => {
+    const stream = deps.localStream();
+    return (kind === 'audio' ? stream?.getAudioTracks()[0] : stream?.getVideoTracks()[0]) ?? null;
   };
 
   /** Les pistes que le consentement laisse partir : les autres ne sont jamais attachées au lien. */
@@ -213,23 +220,19 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
       else if (event === SERVER_EVENTS.CALL_PREVIEW_SIGNAL) void onSignal(payload);
     },
     begin: () => {
+      adopted = null;
       const call = deps.read();
       if (call !== null && !call.isGroup && call.phase.kind === 'outgoing' && call.peerKey != null) adopt(call.peerKey);
     },
     setAudio: (sends) => {
       choose({ sendsAudio: sends });
-      const track = sends ? (deps.localStream()?.getAudioTracks()[0] ?? null) : null;
-      void open?.link.setAudioTrack(track).catch(() => undefined);
+      void open?.link.setAudioTrack(sends ? liveTrack('audio') : null).catch(() => undefined);
     },
     setVideo: (sends) => {
       choose({ sendsVideo: sends });
-      const track = sends ? (camera ?? deps.localStream()?.getVideoTracks()[0] ?? null) : null;
-      void open?.link.setVideoTrack(track).catch(() => undefined);
+      void open?.link.setVideoTrack(sends ? liveTrack('video') : null).catch(() => undefined);
     },
-    setVideoTrack: (track) => {
-      camera = track;
-      void open?.link.setVideoTrack(currentConsent().sendsVideo ? track : null).catch(() => undefined);
-    },
+    setVideoTrack: (track) => void open?.link.setVideoTrack(currentConsent().sendsVideo ? track : null).catch(() => undefined),
     hear: (next) => {
       audible = next;
       if (next && deps.read()?.phase.kind === 'incoming') deps.silenceRing();
