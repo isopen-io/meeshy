@@ -12,8 +12,11 @@ package me.meeshy.sdk.model.call
  */
 object CallStateMachine {
 
-    /** iOS caps reconnection at 3 ICE-restart attempts before giving up. */
-    const val DEFAULT_MAX_RECONNECT_ATTEMPTS = 3
+    /**
+     * iOS `QualityThresholds.maxReconnectAttempts` (#9111) : 8 tentatives de 10 s, soit 80 s, jamais moins que la
+     * grâce de reprise du serveur (60 s) — le client ne raccroche pas un appel que la passerelle tient encore.
+     */
+    const val DEFAULT_MAX_RECONNECT_ATTEMPTS = 8
 
     fun reduce(
         state: CallState,
