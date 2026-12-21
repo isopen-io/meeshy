@@ -13,7 +13,7 @@ nonisolated enum CloseOneToastDestination: Equatable, Sendable {
     case conversation
 }
 
-/// L'annonce d'un proche (#22045) : un toast bref, et non une ligne de la SyncPill. Un ÉVÉNEMENT, pas un état : il
+/// L'annonce d'un proche (#22045, #25336) : une ligne passagère de la SyncPill, plus un toast. Un ÉVÉNEMENT, pas un état : il
 /// passe, ne revient qu'avec un nouvel événement, et n'est jamais un message de conversation.
 nonisolated struct CloseOneToast: Equatable, Sendable {
     let userId: String
@@ -76,26 +76,37 @@ struct CloseOneToastOpener {
     }
 }
 
-/// Le câblage de production : le toast de l'app, et la destination de l'annonce au toucher.
+/// Le câblage de production : la pastille de synchronisation (#25336), et la destination de l'annonce au toucher. Une
+/// alerte (chute, malaise, inactivité) y entre en tête et ne se règle pas muette ; le reste suit le réglage « Mes
+/// proches ». Une annonce du même proche et de la même nature remplace la précédente.
 @MainActor
 final class LiveCloseOneAnnouncer: CloseOneAnnouncing {
 
     static let shared = LiveCloseOneAnnouncer()
 
     private let opener: CloseOneToastOpener
+    private let pill: SyncPillAnnouncing
 
     nonisolated deinit {}
 
-    init(opener: CloseOneToastOpener = CloseOneToastOpener()) {
+    init(opener: CloseOneToastOpener = CloseOneToastOpener(), pill: SyncPillAnnouncing = SyncPillAnnouncements.shared) {
         self.opener = opener
+        self.pill = pill
     }
 
     func announce(_ toast: CloseOneToast) {
         let opener = opener
-        if toast.isAlert {
-            FeedbackToastManager.shared.showError(toast.label) { opener.open(toast) }
-        } else {
-            FeedbackToastManager.shared.show(toast.label, type: .info) { opener.open(toast) }
-        }
+        pill.post(Self.announcement(for: toast)) { opener.open(toast) }
+    }
+
+    nonisolated static func announcement(for toast: CloseOneToast) -> SyncPillAnnouncement {
+        let category: SyncPillCategory = toast.isAlert ? .safety : .closeOnes
+        return SyncPillAnnouncement(
+            id: "closeOne.\(toast.userId).\(category.rawValue).\(toast.destination)",
+            category: category,
+            label: toast.label,
+            iconName: toast.isAlert ? "exclamationmark.triangle.fill" : nil,
+            dotStyle: toast.isAlert ? .error : .brand
+        )
     }
 }

@@ -15,6 +15,7 @@ public object ApiRoutesRelations {
     public const val ACTIVITY: String = "relations/activity"
     public const val BATTERY: String = "relations/battery"
     public const val BATTERY_ASKS_BY_ASK_ID_ANSWER: String = "relations/battery/asks/{askId}/answer"
+    public const val BLOOD_BUNDLE: String = "relations/blood-bundle"
     public const val BY_USER_ID: String = "relations/{userId}"
     public const val BY_USER_ID_ACTIVITY_SETTINGS: String = "relations/{userId}/activity/settings"
     public const val BY_USER_ID_BATTERY: String = "relations/{userId}/battery"

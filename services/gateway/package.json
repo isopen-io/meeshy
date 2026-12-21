@@ -99,7 +99,7 @@
     "@types/uuid": "^10.0.0",
     "@types/ws": "^8.18.2",
     "@types/zxcvbn": "^4.4.5",
-    "fast-json-stringify": "^7.3.12",
+    "fast-json-stringify": "^7.4.2",
     "glob": "^13.0.7",
     "grpc-tools": "^1.13.1",
     "jest": "^30.5.2",
@@ -109,7 +109,7 @@
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsc-alias": "^1.9.12",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }
