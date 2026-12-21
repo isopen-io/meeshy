@@ -65,25 +65,37 @@ export async function sendMissedCallNotifications(
   logger.info('📢 Missed call notifications created', { callId, recipientCount: recipients.length });
 }
 
+type CancellationLine = {
+  readonly role?: string | null;
+  readonly ringJoinedAt?: Date | null;
+  readonly answeredAt?: Date | null;
+  readonly participant?: { readonly userId?: string | null } | null;
+};
+
 /**
- * Un appelé qui REFUSE sur l'appareil A est `endedBy`, donc exclu du
- * call_cancel : son appareil B, réveillé par la seule push et sans socket,
- * sonnerait jusqu'à son délai. Seul l'INITIATEUR qui raccroche reste exclu.
- * Doute (lecture impossible, initiateur inconnu) ⇒ exclu, comme avant.
+ * L'appelé qui REFUSE sur l'appareil A est `endedBy` : l'exclure laissait son
+ * appareil B, réveillé par la seule push et sans socket, sonner jusqu'à son
+ * délai (#25502). Seul l'INITIATEUR qui raccroche reste exclu. L'initiateur se
+ * lit sur le rôle de sa ligne, la source que `reporterIsCallInitiator` consulte
+ * déjà pour graver `rejected` ; inconnu ⇒ doute ⇒ `endedBy` reste exclu.
  */
-async function calleeRefusedTheCall(
-  prisma: Pick<PrismaClient, 'callSession'>,
-  call: { readonly callId: string; readonly endedBy?: string; readonly reason?: string }
-): Promise<boolean> {
-  if (call.reason !== 'rejected' || !call.endedBy) return false;
-  try {
-    const session = await prisma.callSession.findUnique({ where: { id: call.callId }, select: { initiatorId: true } });
-    return !!session?.initiatorId && session.initiatorId !== call.endedBy;
-  } catch (error) {
-    logger.error('call_cancel initiator lookup failed — endedBy stays excluded', { callId: call.callId, error });
-    return false;
-  }
-}
+const calleeWhoRefused = (
+  lines: ReadonlyArray<CancellationLine>,
+  call: { readonly endedBy?: string; readonly reason?: string }
+): string | undefined => {
+  if (call.reason !== 'rejected' || !call.endedBy) return undefined;
+  const initiator = lines.find((line) => line.role === 'initiator')?.participant?.userId;
+  return initiator && initiator !== call.endedBy ? call.endedBy : undefined;
+};
+
+/**
+ * Une ligne tient son titulaire hors de l'annulation quand elle prouve le
+ * décroché. Celle de l'appelé qui refuse ne le prouve que si elle porte
+ * `answeredAt` : un refus n'est pas un décroché, même depuis une ligne sans
+ * marqueur (iOS rejoint à la sonnerie sans `onRing`, #24484).
+ */
+const lineKeepsHolderOut = (line: CancellationLine, refuser: string | undefined): boolean =>
+  !isRingJoinOnly(line) && (line.participant?.userId !== refuser || !!line.answeredAt);
 
 /**
  * Sonnerie fantôme (app suspendue) — le fanout socket `call:ended` n'atteint
@@ -96,7 +108,8 @@ async function calleeRefusedTheCall(
  * compte dont les lignes ne sont que des sonneries (`isRingJoinOnly`) reçoit
  * l'annulation, car son appareil A a rejoint la room mais son appareil B,
  * réveillé par la seule push VoIP, sonne encore ; A l'ignore par garde FSM.
- * Une ligne sans marqueur (ancien client, décroché) garde le sens d'avant.
+ * Une ligne sans marqueur (ancien client, décroché) garde le sens d'avant,
+ * sauf celle de l'appelé qui REFUSE (#25502, `calleeWhoRefused`).
  * JAMAIS en type voip : chaque push VoIP exige un
  * reportNewIncomingCall (sinon kill) — c'est précisément pourquoi la
  * cancellation passe par une push standard silencieuse. Best-effort : aucun
@@ -105,7 +118,7 @@ async function calleeRefusedTheCall(
  */
 export async function sendNeverJoinedCancellationPushes(
   deps: {
-    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant' | 'callSession'>;
+    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant'>;
     readonly pushService: Pick<PushNotificationService, 'sendToUser'>;
   },
   call: { readonly callId: string; readonly conversationId: string; readonly endedBy?: string; readonly reason?: string }
@@ -119,17 +132,18 @@ export async function sendNeverJoinedCancellationPushes(
       }),
       deps.prisma.callParticipant.findMany({
         where: { callSessionId: callId },
-        select: { ringJoinedAt: true, answeredAt: true, participant: { select: { userId: true } } },
+        select: { role: true, ringJoinedAt: true, answeredAt: true, participant: { select: { userId: true } } },
       }),
     ]);
 
+    const refuser = calleeWhoRefused(joined, call);
     const excluded = new Set<string>(
       joined
-        .filter((line) => !isRingJoinOnly(line))
+        .filter((line) => lineKeepsHolderOut(line, refuser))
         .map((line) => line.participant?.userId)
         .filter((uid): uid is string => !!uid)
     );
-    if (call.endedBy && !(await calleeRefusedTheCall(deps.prisma, call))) excluded.add(call.endedBy);
+    if (call.endedBy && call.endedBy !== refuser) excluded.add(call.endedBy);
 
     const targets = members
       .map((m) => m.userId)
