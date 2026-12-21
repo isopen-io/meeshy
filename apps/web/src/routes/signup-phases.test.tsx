@@ -11,6 +11,7 @@ import { forgetPendingVerification, pendingVerificationFor } from '@/lib/pending
 import { emptySignupForm } from '@/lib/signup-form';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal } from '@/test-support/global-patch';
 
 /**
  * L'INSCRIPTION EN PHASES VIVANTES, JUSQU'AU PIXEL (#8288), ÉPURÉE (#23998).
@@ -633,11 +634,17 @@ describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
 });
 
 describe('« Créer mon compte » inactif n’est jamais muet (#25365)', () => {
-  function setOnline(value: boolean) {
-    Object.defineProperty(window.navigator, 'onLine', { value, configurable: true });
+  function goOffline(): () => void {
+    const rendre = stubGlobal(window.navigator, 'onLine', false);
     act(() => {
-      window.dispatchEvent(new Event(value ? 'online' : 'offline'));
+      window.dispatchEvent(new Event('offline'));
     });
+    return () => {
+      rendre();
+      act(() => {
+        window.dispatchEvent(new Event('online'));
+      });
+    };
   }
 
   test('numéro valide, adresse vide : l’appui va à l’adresse et y dit son refus', () => {
@@ -664,14 +671,14 @@ describe('« Créer mon compte » inactif n’est jamais muet (#25365)', () => {
   test('hors ligne, le bouton est éteint pour de bon : le bandeau répond', () => {
     const { el } = mount();
     toChips(el);
-    setOnline(false);
+    const backOnline = goOffline();
     try {
       expect(primaryButton(el).disabled).toBe(true);
       const banner = el.querySelector('[data-signup-offline]');
       expect(banner?.getAttribute('role')).toBe('status');
       expect(banner?.hasAttribute('data-layer-motion')).toBe(true);
     } finally {
-      setOnline(true);
+      backOnline();
     }
   });
 });

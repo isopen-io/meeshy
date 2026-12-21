@@ -71,15 +71,20 @@ class CommunityAccessTest {
     fun `la rangee d'actions suit l'ordre de l'ecran`() {
         assertThat(CommunityAccess.resolve("me", false, "me", emptyList()).detailActions)
             .containsExactly(
-                CommunityDetailAction.MEMBERS,
                 CommunityDetailAction.INVITE,
                 CommunityDetailAction.CHANNEL,
                 CommunityDetailAction.SETTINGS,
             ).inOrder()
-        assertThat(access(null).detailActions)
-            .containsExactly(CommunityDetailAction.MEMBERS, CommunityDetailAction.JOIN).inOrder()
-        assertThat(access("member").detailActions)
-            .containsExactly(CommunityDetailAction.MEMBERS, CommunityDetailAction.INVITE).inOrder()
+        assertThat(access(null).detailActions).containsExactly(CommunityDetailAction.JOIN)
+        assertThat(access("member").detailActions).containsExactly(CommunityDetailAction.INVITE)
+    }
+
+    @Test
+    fun `les membres n'ont qu'une entree, la statistique (iOS #21859)`() {
+        assertThat(CommunityDetailAction.entries.map { it.name }).doesNotContain("MEMBERS")
+        assertThat(access(null).statOpensMembers).isTrue()
+        assertThat(access("member", isPrivate = true).statOpensMembers).isTrue()
+        assertThat(access(null, isPrivate = true).statOpensMembers).isFalse()
     }
 
     @Test

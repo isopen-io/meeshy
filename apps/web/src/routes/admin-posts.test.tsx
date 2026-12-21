@@ -6,6 +6,7 @@ import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
+import { stubGlobal } from '@/test-support/global-patch';
 import { resultatServi } from '@/test-support/served-pagination';
 
 import { adminPostsQueryKey, adminPostsStatsQueryKey, decodeAdminPostRow, decodeAdminPostsStats } from '@/lib/api/admin-posts';
@@ -406,12 +407,12 @@ describe('AdminPostsPanel — la même géographie que les autres listes (#25402
   });
 
   test('hors ligne, l’écran le dit sous l’en-tête', async () => {
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const rendre = stubGlobal(navigator, 'onLine', false);
     try {
       const { host } = await ouvrir();
       expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
     } finally {
-      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      rendre();
     }
   });
 });
