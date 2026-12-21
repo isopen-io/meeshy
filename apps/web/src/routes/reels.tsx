@@ -11,7 +11,9 @@ import { CommentsSheetPortal } from '@/components/publication-comments-sheet-laz
 import { ReelPage } from '@/components/reel-page';
 import { isContentRefusal, useVisitorInvitation } from '@/components/visitor-invitation';
 import { BUTTON, GLYPH_SIZE } from '@/components/ui-chrome';
-import { ViewerTopBar } from '@/components/viewer-chrome';
+import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
+import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
+import { ViewerDisc, ViewerTopBar } from '@/components/viewer-chrome';
 import { cachedCardSeed } from '@/lib/api/card-caches';
 import { apiDeps } from '@/lib/api/deps';
 import { feedQuery } from '@/lib/api/feed';
@@ -167,8 +169,11 @@ export function ReelsMoreMenu({
   readonly onShare: (postId: string) => void;
   readonly onGesture: (postId: string, kind: PostToggleKind) => void;
 }) {
-  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} bookmarkInRail />;
+  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} bookmarkInRail face={REELS_MENU_FACE} />;
 }
+
+/** Le « ⋯ » de la barre a le disque de son voisin « Retour » (#21863, `ReelFeedCard.swift:297`) : même cible, même verre. */
+const REELS_MENU_FACE = { className: `${CHROME_ACTION_HIT_CLASS} pointer-events-auto`, disc: <ViewerDisc glyph={<GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={20} />} /> } as const;
 
 /** Le démarrage à froid SEUL — jamais sur un rafraîchissement de fond. */
 export function ReelsSkeleton({ language }: { readonly language: InterfaceLanguage }) {
