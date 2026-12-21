@@ -33,12 +33,14 @@ final class ImagerAccessTests: XCTestCase {
                        "un document seul n'a rien à peindre")
     }
 
-    func test_moreSections_offersImagerNextToShare() {
+    /// « Partager » a quitté « Plus… » pour la feuille d'envoi (#25346) :
+    /// « Imager » suit désormais « Copier », son voisin de sortie.
+    func test_moreSections_offersImagerNextToCopy() {
         let items = actionItems(MessageActionResolver.moreSections(ctx()))
-        guard let share = items.firstIndex(of: .share), let imager = items.firstIndex(of: .imager) else {
+        guard let copy = items.firstIndex(of: .copy), let imager = items.firstIndex(of: .imager) else {
             return XCTFail("« Imager » doit figurer dans « Plus… »")
         }
-        XCTAssertEqual(imager, share + 1)
+        XCTAssertEqual(imager, copy + 1)
     }
 
     func test_moreSections_aProtectedMessageNeverOffersImager() {

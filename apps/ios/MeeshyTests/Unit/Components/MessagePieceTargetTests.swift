@@ -551,9 +551,9 @@ final class MessagePieceTargetTests: XCTestCase {
     }
 
     func test_shareSheets_shareThePayload_neverTheBareText() throws {
-        let sheets = try source("Meeshy/Features/Main/Views/ConversationView+MessageSheets.swift")
+        let sheets = try source("Meeshy/Features/Main/Views/ConversationView+Forward.swift")
         XCTAssertTrue(sheets.contains("MessageExitTransport.shareOutPayload("),
-                      "« Partager » passe par la loi qui emporte le média (#25184)")
+                      "« Partager », dans la feuille d'envoi, passe par la loi qui emporte le média (#25184, #25346)")
         XCTAssertFalse(sheets.contains("translatedContent ?? msg.content])"),
                        "la feuille système ne reçoit plus la seule légende")
     }
@@ -609,5 +609,34 @@ final class MessagePieceTargetTests: XCTestCase {
         XCTAssertTrue(hub.contains("MessageActionVerb.goToMessage.symbol"),
                       "« Aller au message » porte le glyphe du menu du message")
         XCTAssertFalse(hub.contains("\"arrow.turn.up.left\""))
+    }
+
+    // MARK: - #25346 — « Envoyer » ouvre la feuille d'envoi, où vit « Partager »
+
+    func test_mediaPieceSend_saysSendWithThePostGlyph() {
+        XCTAssertEqual(MediaPieceAction.forward.label,
+                       String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main))
+        XCTAssertEqual(MediaPieceAction.forward.symbol, "paperplane")
+    }
+
+    func test_pieceMenu_forwardRefusedButShareAllowed_stillOffersSend() {
+        let ctx = MessagePieceMenu.Context(isProtected: false, exits: .unrestricted, canDelete: false, canForward: false)
+        XCTAssertTrue(MessagePieceMenu.actions(ctx).contains(.forwardPiece),
+                      "la pièce sortait par « Partager » : « Envoyer » mène à la feuille qui le porte")
+    }
+
+    func test_pieceMenu_protectedPiece_offersNoSend() {
+        let ctx = MessagePieceMenu.Context(isProtected: true, exits: .unrestricted, canDelete: false, canForward: false)
+        XCTAssertFalse(MessagePieceMenu.actions(ctx).contains(.forwardPiece), "un média protégé ne part ni dans Meeshy ni dehors")
+    }
+
+    func test_galleryMenu_sharesAtTheTopLevelOnlyWithoutASendSheet() throws {
+        let menu = try source("Meeshy/Features/Main/Views/ConversationMediaGalleryView+Menu.swift")
+        XCTAssertTrue(menu.contains("if subject.offersExternalShare && offersShareWithoutSendSheet {"),
+                      "dans une conversation, « Partager » vit dans la feuille d'envoi, pas dans le ⋯")
+        XCTAssertTrue(menu.contains("guard onForwardMedia == nil, let att = currentAttachment else { return false }"),
+                      "le ⋯ ne garde « Partager » que si l'hôte n'a pas de feuille d'envoi")
+        XCTAssertTrue(menu.contains("return !ComposableAttachment.isProtected(att)"), "jamais sur un média protégé")
+        XCTAssertTrue(menu.contains("MessageActionVerb.forward"), "le ⋯ garde « Envoyer », le verbe de la table")
     }
 }
