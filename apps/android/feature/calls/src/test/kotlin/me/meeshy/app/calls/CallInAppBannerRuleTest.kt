@@ -81,7 +81,7 @@ class CallInAppBannerRuleTest {
 
     @Test fun `a decline with nowhere to write drops the message control`() {
         assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = false)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Decline, CallBannerControl.Answer,
+            CallBannerControl.Microphone, CallBannerControl.Filter, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
     }
 

@@ -1,5 +1,6 @@
 package me.meeshy.app.calls
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.meeshy.sdk.model.call.IncomingPreAnswer
+import me.meeshy.sdk.model.call.effects.CallEffectsModeRule
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.permission.PermissionFlowHost
@@ -45,6 +47,15 @@ fun IncomingCallBanner(
     var choice by remember(config.callId) { mutableStateOf(IncomingPreAnswer()) }
     var replying by remember(config.callId) { mutableStateOf(false) }
     val replyTarget = CallDeclineReplyTarget.of(config)
+    // Le filtre est un choix d'avant le décroché : il règle MON image et ne part qu'avec la réponse (iOS `videoFilterConfig`).
+    val effects = hiltViewModel<CallEffectsViewModel>().effects
+    val filterConfig by effects.config.collectAsStateWithLifecycle()
+    // L'aperçu de l'appelant : sa vidéo n'existe que si lui l'a consentie (CallPreviewConsentStore), sinon l'avatar reste.
+    val preview by viewModel.previewUi.collectAsStateWithLifecycle()
+    val previewTrack = preview.video
+    val callerPreview: (@Composable () -> Unit)? = remember(previewTrack, viewModel) {
+        previewTrack?.let { track -> { VideoRenderer(track = track, eglContext = viewModel.eglBaseContext, modifier = Modifier.fillMaxSize()) } }
+    }
 
     val answer: (then: (CallBannerReduction) -> Unit) -> Unit = { then ->
         val asked = choice
@@ -73,7 +84,13 @@ fun IncomingCallBanner(
             onToggleMicrophone = { choice = choice.togglingMicrophone() },
             onToggleCamera = { choice = choice.togglingCamera() },
             onMessage = replyTarget?.let { { replying = true } },
+            onApplyFilter = { preset -> effects.apply(CallEffectsModeRule.applying(preset, filterConfig)) },
+            onToggleSound = viewModel::togglePreviewSound,
         ),
+        selectedFilter = CallEffectsModeRule.colorSelection(filterConfig),
+        callerPreview = callerPreview,
+        soundOffered = preview.offersSound,
+        soundAudible = preview.isAudible,
         modifier = modifier.statusBarsPadding(),
     )
 

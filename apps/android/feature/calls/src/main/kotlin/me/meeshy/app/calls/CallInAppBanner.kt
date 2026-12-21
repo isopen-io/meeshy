@@ -13,15 +13,18 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -30,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -46,12 +51,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.IncomingPreAnswer
+import me.meeshy.sdk.model.call.VideoFilterPreset
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.icons.MeeshyIcons
@@ -67,6 +74,12 @@ private val CALL_BANNER_UP_LIMIT = 140.dp
 private val CALL_BANNER_DOWN_LIMIT = 56.dp
 private const val CALL_BANNER_DOWN_RESISTANCE = 0.35f
 
+/** L'aperçu de l'appelant garde le cadre portrait d'iOS (`CallInAppBannerMetrics.previewSize`, 76 × 104). */
+private val CALL_BANNER_PREVIEW_WIDTH = 76.dp
+private val CALL_BANNER_PREVIEW_HEIGHT = 104.dp
+internal const val CALL_BANNER_AVATAR_TAG = "call-banner-avatar"
+internal const val CALL_BANNER_PREVIEW_TAG = "call-banner-preview"
+
 /** Ce que la bannière remonte à son hôte. [onMessage] nul : le refus n'a nulle part où écrire, « Message » disparaît. */
 internal class CallInAppBannerActions(
     val onAnswer: () -> Unit,
@@ -76,6 +89,10 @@ internal class CallInAppBannerActions(
     val onToggleMicrophone: () -> Unit,
     val onToggleCamera: () -> Unit,
     val onMessage: (() -> Unit)?,
+    /** Un look du tiroir du filtre (iOS `applyFilter`) ; sans effet sur l'autre bout avant le décroché. */
+    val onApplyFilter: (VideoFilterPreset) -> Unit = {},
+    /** Le son de l'aperçu de l'appelant (iOS `CallPreviewSoundButton`, style glyphe). */
+    val onToggleSound: () -> Unit = {},
 )
 
 /**
@@ -95,6 +112,10 @@ internal fun CallInAppBanner(
     choice: IncomingPreAnswer,
     actions: CallInAppBannerActions,
     modifier: Modifier = Modifier,
+    selectedFilter: VideoFilterPreset = VideoFilterPreset.Natural,
+    callerPreview: (@Composable () -> Unit)? = null,
+    soundOffered: Boolean = false,
+    soundAudible: Boolean = false,
 ) {
     val reduceMotion = LocalReduceMotion.current
     MeeshyTheme(darkTheme = true) {
@@ -104,7 +125,7 @@ internal fun CallInAppBanner(
             enter = if (reduceMotion) fadeIn() else slideInVertically { -it } + fadeIn(),
             exit = if (reduceMotion) fadeOut() else slideOutVertically { -it } + fadeOut(),
         ) {
-            CallInAppBannerCard(callerName, peerAvatarUrl, isVideo, choice, actions)
+            CallInAppBannerCard(callerName, peerAvatarUrl, isVideo, choice, actions, selectedFilter, callerPreview, soundOffered, soundAudible)
         }
     }
 }
@@ -116,7 +137,12 @@ private fun CallInAppBannerCard(
     isVideo: Boolean,
     choice: IncomingPreAnswer,
     actions: CallInAppBannerActions,
+    selectedFilter: VideoFilterPreset,
+    callerPreview: (@Composable () -> Unit)?,
+    soundOffered: Boolean,
+    soundAudible: Boolean,
 ) {
+    var filterTrayOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current.density
     var travelled by remember { mutableFloatStateOf(0f) }
     val upLimit = CALL_BANNER_UP_LIMIT.value * density
@@ -164,50 +190,112 @@ private fun CallInAppBannerCard(
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BannerHeader(callerName, peerAvatarUrl, typeLabel)
-            BannerControls(isVideo, choice, actions)
+            BannerHeader(callerName, peerAvatarUrl, typeLabel, callerPreview, soundOffered, soundAudible, actions.onToggleSound)
+            if (filterTrayOpen) {
+                BannerFilterTray(isVideo, selectedFilter, actions.onApplyFilter, onClose = { filterTrayOpen = false })
+            } else {
+                BannerControls(isVideo, choice, selectedFilter, actions, onOpenFilters = { filterTrayOpen = true })
+            }
             BannerGrabber(stowLabel = stowLabel, hint = stringResource(R.string.call_banner_stow_hint), onStow = actions.onStow)
         }
     }
 }
 
+/**
+ * L'appelant : sa vidéo d'aperçu REMPLACE l'avatar dès qu'elle joue ([callerPreview] non nul, iOS `CallParticipantVisual`
+ * derrière la carte), le nom et le type, puis le bouton de son de l'aperçu quand il est offert. L'aperçu n'arrive que
+ * sous le consentement de l'appelant : sans lui, [callerPreview] est nul et rien d'autre que l'avatar ne se montre.
+ */
 @Composable
-private fun BannerHeader(callerName: String, peerAvatarUrl: String?, typeLabel: String) {
+private fun BannerHeader(
+    callerName: String,
+    peerAvatarUrl: String?,
+    typeLabel: String,
+    callerPreview: (@Composable () -> Unit)?,
+    soundOffered: Boolean,
+    soundAudible: Boolean,
+    onToggleSound: () -> Unit,
+) {
     val tokens = MeeshyTheme.tokens
     Row(
-        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MeeshyAvatar(name = callerName, size = 48.dp, containerColor = tokens.warning, imageUrl = peerAvatarUrl)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = callerName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = tokens.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(text = typeLabel, style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary, maxLines = 1)
+        Row(
+            modifier = Modifier.weight(1f).clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (CallInAppBannerRule.showsAvatar(previewPlaysVideo = callerPreview != null)) {
+                Box(Modifier.testTag(CALL_BANNER_AVATAR_TAG)) {
+                    MeeshyAvatar(name = callerName, size = 48.dp, containerColor = tokens.warning, imageUrl = peerAvatarUrl)
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(width = CALL_BANNER_PREVIEW_WIDTH, height = CALL_BANNER_PREVIEW_HEIGHT)
+                        .clip(RoundedCornerShape(MeeshyRadius.lg))
+                        .testTag(CALL_BANNER_PREVIEW_TAG),
+                ) { callerPreview?.invoke() }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = callerName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(text = typeLabel, style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary, maxLines = 1)
+            }
         }
+        if (soundOffered) BannerSoundButton(isAudible = soundAudible, onToggle = onToggleSound)
     }
+}
+
+/** Le son de l'aperçu, en glyphe (iOS `CallPreviewSoundButton(style: .glyph)`) : l'état se lit, le geste suivant se dit. */
+@Composable
+private fun BannerSoundButton(isAudible: Boolean, onToggle: () -> Unit) {
+    CallPillButton(
+        icon = if (isAudible) MeeshyIcons.VolumeUp else MeeshyIcons.VolumeOff,
+        kind = if (isAudible) CallPillKind.Active else CallPillKind.Normal,
+        label = stringResource(if (isAudible) R.string.call_preview_sound_off else R.string.call_preview_sound_on),
+        hint = stringResource(R.string.call_preview_sound_hint),
+        toggleState = isAudible,
+        diameter = CALL_BANNER_TARGET,
+        onClick = onToggle,
+    )
 }
 
 /** La rangée des contrôles, de gauche à droite comme iOS, chacun dans une part égale de la largeur. */
 @Composable
-private fun BannerControls(isVideo: Boolean, choice: IncomingPreAnswer, actions: CallInAppBannerActions) {
+private fun BannerControls(
+    isVideo: Boolean,
+    choice: IncomingPreAnswer,
+    selectedFilter: VideoFilterPreset,
+    actions: CallInAppBannerActions,
+    onOpenFilters: () -> Unit,
+) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         CallInAppBannerRule.shown(isVideo, canReply = actions.onMessage != null).forEach { control ->
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                BannerControl(control, isVideo, choice, actions)
+                BannerControl(control, isVideo, choice, selectedFilter, actions, onOpenFilters)
             }
         }
     }
 }
 
 @Composable
-private fun BannerControl(control: CallBannerControl, isVideo: Boolean, choice: IncomingPreAnswer, actions: CallInAppBannerActions) {
+private fun BannerControl(
+    control: CallBannerControl,
+    isVideo: Boolean,
+    choice: IncomingPreAnswer,
+    selectedFilter: VideoFilterPreset,
+    actions: CallInAppBannerActions,
+    onOpenFilters: () -> Unit,
+) {
     when (control) {
         CallBannerControl.Microphone -> CallPillButton(
             icon = if (choice.microphoneOn) MeeshyIcons.Mic else MeeshyIcons.MicOff,
@@ -244,7 +332,17 @@ private fun BannerControl(control: CallBannerControl, isVideo: Boolean, choice: 
             onClick = actions.onDecline,
         )
         CallBannerControl.Answer -> AnswerDisc(answersInVideo = CallInAppBannerRule.asksCamera(choice, isVideo), onClick = actions.onAnswer)
-        CallBannerControl.Filter -> Unit
+        CallBannerControl.Filter -> {
+            val name = stringResource(presetName(selectedFilter))
+            val label = stringResource(R.string.call_banner_filter)
+            CallPillButton(
+                icon = if (isVideo) MeeshyIcons.PhotoFilter else MeeshyIcons.Waveform,
+                kind = if (CallInAppBannerRule.filterIsLit(selectedFilter)) CallPillKind.Active else CallPillKind.Normal,
+                label = if (CallInAppBannerRule.filterIsLit(selectedFilter)) "$label, $name" else label,
+                diameter = CALL_BANNER_TARGET,
+                onClick = onOpenFilters,
+            )
+        }
     }
 }
 
@@ -291,6 +389,62 @@ private fun BannerGrabber(stowLabel: String, hint: String, onStow: () -> Unit) {
                 .height(5.dp)
                 .clip(CircleShape)
                 .background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.6f)),
+        )
+    }
+}
+
+/**
+ * Le tiroir du filtre (iOS `filters` + `trayRow`) : « Annuler » le referme, puis la voix d'abord et les looks de
+ * l'image en vidéo, dans [CallInAppBannerRule.filterTray]. Sur Android l'isolation de la voix n'a pas de sélecteur
+ * système : la chaîne audio de l'appel la porte toujours (bruit, écho, gain), donc sa puce se lit « activée » et ne se
+ * touche pas — un contrôle qui ne ferait rien n'existerait pas.
+ */
+@Composable
+private fun BannerFilterTray(
+    isVideo: Boolean,
+    selected: VideoFilterPreset,
+    onApply: (VideoFilterPreset) -> Unit,
+    onClose: () -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+        CallPillButton(
+            icon = MeeshyIcons.Close,
+            kind = CallPillKind.Normal,
+            label = stringResource(R.string.call_decline_cancel),
+            diameter = CALL_BANNER_TARGET,
+            onClick = onClose,
+        )
+        Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+            CallInAppBannerRule.filterTray(isVideo).forEach { entry ->
+                when (entry) {
+                    CallBannerFilterEntry.VoiceIsolation ->
+                        BannerChip(stringResource(R.string.call_banner_voice_isolation_on), isSelected = true, onClick = null)
+                    is CallBannerFilterEntry.Look ->
+                        BannerChip(stringResource(presetName(entry.preset)), isSelected = entry.preset == selected, onClick = { onApply(entry.preset) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BannerChip(text: String, isSelected: Boolean, onClick: (() -> Unit)?) {
+    val base = Modifier
+        .defaultMinSize(minHeight = CALL_BANNER_TARGET)
+        .clip(CircleShape)
+        .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.12f))
+    Box(
+        modifier = (if (onClick != null) base.clickable(role = Role.Button, onClick = onClick) else base)
+            .semantics(mergeDescendants = true) { selected = isSelected }
+            .padding(horizontal = MeeshySpacing.lg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = if (isSelected) CallPalette.BrandDeep else Color.White,
+            maxLines = 1,
         )
     }
 }

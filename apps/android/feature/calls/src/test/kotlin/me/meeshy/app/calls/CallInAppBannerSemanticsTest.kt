@@ -1,6 +1,12 @@
 package me.meeshy.app.calls
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
@@ -10,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.call.IncomingPreAnswer
+import me.meeshy.sdk.model.call.VideoFilterPreset
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +41,8 @@ class CallInAppBannerSemanticsTest {
         var microphone = 0
         var camera = 0
         var message = 0
+        var sound = 0
+        val filters = mutableListOf<VideoFilterPreset>()
     }
 
     private fun show(
@@ -41,6 +50,9 @@ class CallInAppBannerSemanticsTest {
         isVideo: Boolean = false,
         choice: IncomingPreAnswer = IncomingPreAnswer(),
         canReply: Boolean = true,
+        selectedFilter: VideoFilterPreset = VideoFilterPreset.Natural,
+        callerPreview: (@androidx.compose.runtime.Composable () -> Unit)? = null,
+        soundOffered: Boolean = false,
     ) {
         rule.setContent {
             MeeshyTheme {
@@ -58,7 +70,12 @@ class CallInAppBannerSemanticsTest {
                         onToggleMicrophone = { spy.microphone++ },
                         onToggleCamera = { spy.camera++ },
                         onMessage = if (canReply) { { spy.message++ } } else null,
+                        onApplyFilter = { spy.filters += it },
+                        onToggleSound = { spy.sound++ },
                     ),
+                    selectedFilter = selectedFilter,
+                    callerPreview = callerPreview,
+                    soundOffered = soundOffered,
                 )
             }
         }
@@ -130,5 +147,66 @@ class CallInAppBannerSemanticsTest {
         assertThat(spy.stowed).isEqualTo(1)
         assertThat(spy.declined).isEqualTo(0)
         assertThat(spy.answered).isEqualTo(0)
+    }
+
+    @Test fun `the filter control opens a tray with the voice first then the looks on a video call`() {
+        show(Spy(), isVideo = true)
+        rule.onNodeWithContentDescription("Filter").performClick()
+
+        rule.onNodeWithText("Voice Isolation on").assertIsDisplayed()
+        rule.onNodeWithText("Warm").assertExists()
+        rule.onNodeWithContentDescription("Answer the call").assertDoesNotExist()
+    }
+
+    @Test fun `on an audio call the tray holds the voice alone, with no look`() {
+        show(Spy(), isVideo = false)
+        rule.onNodeWithContentDescription("Filter").performClick()
+
+        rule.onNodeWithText("Voice Isolation on").assertIsDisplayed()
+        rule.onNodeWithText("Warm").assertDoesNotExist()
+    }
+
+    @Test fun `choosing a look applies it and cancel brings the controls back`() {
+        val spy = Spy()
+        show(spy, isVideo = true)
+        rule.onNodeWithContentDescription("Filter").performClick()
+        rule.onNodeWithText("Warm").performClick()
+        rule.onNodeWithContentDescription("Cancel").performClick()
+
+        assertThat(spy.filters).containsExactly(VideoFilterPreset.Warm)
+        rule.onNodeWithContentDescription("Answer the call").assertExists()
+        assertThat(spy.answered).isEqualTo(0)
+    }
+
+    @Test fun `a look already chosen is named on the filter control`() {
+        show(Spy(), isVideo = true, selectedFilter = VideoFilterPreset.Warm)
+        rule.onNodeWithContentDescription("Filter, Warm").assertExists()
+    }
+
+    @Test fun `without a caller preview only the avatar shows`() {
+        show(Spy(), isVideo = true)
+        rule.onNodeWithTag(CALL_BANNER_AVATAR_TAG).assertExists()
+        rule.onNodeWithTag(CALL_BANNER_PREVIEW_TAG).assertDoesNotExist()
+    }
+
+    @Test fun `a playing caller preview replaces the avatar`() {
+        show(Spy(), isVideo = true, callerPreview = { Box(Modifier.testTag("caller-video")) })
+        rule.onNodeWithTag(CALL_BANNER_PREVIEW_TAG).assertExists()
+        rule.onNodeWithTag("caller-video").assertExists()
+        rule.onNodeWithTag(CALL_BANNER_AVATAR_TAG).assertDoesNotExist()
+    }
+
+    @Test fun `the preview sound button is offered with the preview and toggles only the sound`() {
+        val spy = Spy()
+        show(spy, isVideo = true, soundOffered = true)
+        rule.onNodeWithContentDescription("Turn sound on").performClick()
+
+        assertThat(spy.sound).isEqualTo(1)
+        assertThat(spy.answered).isEqualTo(0)
+    }
+
+    @Test fun `no sound button without a preview to hear`() {
+        show(Spy(), isVideo = true)
+        rule.onNodeWithContentDescription("Turn sound on").assertDoesNotExist()
     }
 }
