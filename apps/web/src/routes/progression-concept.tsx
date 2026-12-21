@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import type { ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 
@@ -11,6 +11,7 @@ import { GameMintPreview } from '@/components/game-mint-preview';
 import { GameMissions, type MissionPhotoRef } from '@/components/game-missions';
 import { RulesDoor } from '@/components/game-rules-door';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
+import { GamePhotoOffer } from '@/components/game-photo-offer';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { GameTouch } from '@/components/game-touch';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
@@ -19,7 +20,8 @@ import { ConceptEmblem, ConceptFacts, ConceptGauge, factAttributes, ProgressionR
 import { shownLevelOf, sparksReading } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import { appPhotoEnv } from '@/lib/game-photo/app-env';
-import { missionMoment, type PhotoMoment } from '@/lib/game-photo/moments';
+import { deferLater } from '@/lib/game-photo/alerts';
+import { missionMoment, photoMomentConcept, type PhotoMoment } from '@/lib/game-photo/moments';
 import { usePersonalOutsideWindowAt } from '@/lib/game/personal-outside-window-store';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
@@ -35,6 +37,7 @@ import { conceptView, ficheView, isProgressionConcept, shownConcepts, shownProgr
 import { useMinute } from '@/lib/view/use-minute';
 import { useGameActions, type GameActions } from '@/routes/progression-game-actions';
 import { ElansHero, LastAchievementHero, LevelHero, MeeshDetail } from '@/routes/progression-heroes';
+import { usePhotoMoments } from '@/routes/progression-photo';
 import { ProgressionPage } from '@/routes/progression-page';
 
 /**
@@ -78,6 +81,12 @@ export type FicheHost = {
   readonly onPhotoMission?: (mission: MissionPhotoRef) => void;
   /** Le dernier geste arrivé hors de la plage de « Pour toi » (#21268), ou `null`. */
   readonly personalOutsideAt?: number | null;
+  /** Les propositions de photo en attente : la fiche montre celles de SON concept, sous le héros. */
+  readonly photo?: {
+    readonly offers: readonly PhotoMoment[];
+    readonly onStart: (moment: PhotoMoment) => void;
+    readonly onLater: (moment: PhotoMoment) => void;
+  };
 };
 
 function FicheSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
@@ -280,6 +289,7 @@ export function ConceptFiche({
   const where = ficheView(concept, view, clock);
   const piece = pieceOf(concept, view, host, clock);
   const gestures = gesturesOf(concept, view, host);
+  const offers = prefs.celebrations ? (host.photo?.offers ?? []).filter((offer) => photoMomentConcept(offer.emblem) === concept) : [];
   return (
     <article ref={article} data-concept-fiche={concept} className="flex flex-col gap-4">
       {piece === null ? (
@@ -289,6 +299,9 @@ export function ConceptFiche({
           {piece}
         </div>
       )}
+      {offers.map((offer) => (
+        <GamePhotoOffer key={offer.id} moment={offer} onStart={host.photo?.onStart ?? (() => undefined)} onLater={host.photo?.onLater ?? (() => undefined)} />
+      ))}
       {where.state === null && where.facts.length === 0 ? null : (
         <FicheSection id="where" title={gameText('game.fiche.where')}>
           {where.state === null ? null : (
@@ -359,10 +372,31 @@ function FicheScreenBody({ concept, progress }: { readonly concept: ProgressionC
   const [taking, setTaking] = useState<PhotoMoment | null>(null);
   const atmosphere = useAtmosphereGate(progress.game);
   const personalOutsideAt = usePersonalOutsideWindowAt();
+  const prefs = useGamePrefs();
+  const photo = usePhotoMoments({ view: undefined });
+  const offers = prefs.celebrations && !prefs.hidden ? photo.offers.filter((offer) => photoMomentConcept(offer.emblem) === concept) : [];
+  const painted = offers.length > 0;
+  const shown = photo.shown;
+  useEffect(() => {
+    if (painted) shown();
+  }, [painted, shown]);
+  const later = (moment: PhotoMoment): void => {
+    photo.dismiss(moment.id);
+    void deferLater(appPhotoEnv().notebook, moment);
+  };
+  const flow = taking ?? photo.active;
+  const close = (): void => {
+    setTaking(null);
+    photo.close();
+  };
   return (
     <>
-      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, personalOutsideAt, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
-      {taking === null ? null : <GamePhotoFlow moment={taking} env={appPhotoEnv()} flameDays={progress.game?.flame.days ?? null} atmosphere={atmosphere} onClose={() => setTaking(null)} />}
+      <ConceptFiche
+        concept={concept}
+        progress={progress}
+        host={{ actions, online, personalOutsideAt, onPhotoMission: (mission) => setTaking(missionMoment(mission)), photo: { offers, onStart: photo.start, onLater: later } }}
+      />
+      {flow === null ? null : <GamePhotoFlow moment={flow} env={appPhotoEnv()} flameDays={progress.game?.flame.days ?? null} atmosphere={atmosphere} onClose={close} />}
     </>
   );
 }

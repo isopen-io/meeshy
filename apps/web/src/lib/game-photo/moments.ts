@@ -8,6 +8,7 @@ import type { GuideMomentKey } from '@meeshy/shared/utils/game/guide';
 import { photoAchievementMomentId, photoDayMomentId, photoMomentId, photoMomentOfGuideEvent, type PhotoMomentEmblemV2 } from '@meeshy/shared/utils/game/photo-moments';
 import { catchUpStandingOf, levelReachCount, photoTierStepId, type PhotoCatchUpEntry, type PhotoStepEmblem, type PhotoTrack } from '@meeshy/shared/utils/game/photo-catch-up';
 import type { LeagueKey } from '@meeshy/shared/utils/game/league';
+import type { ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 import { LEVEL_TIER_KEYS, levelTierStart, type LevelTierKey } from '@meeshy/shared/utils/game/levels';
 import { levelReading } from '@/lib/game/ladder';
 import { meeshDisplayEdition, type MeeshEdition } from '@meeshy/shared/utils/game/mint';
@@ -358,3 +359,23 @@ export type CatchUpMoment = {
 
 export const catchUpMoments = (entries: readonly PhotoCatchUpEntry[]): CatchUpMoment[] =>
   entries.map((entry) => ({ track: entry.track, moment: momentOfStep(entry.emblem), state: entry.state, blockedBy: entry.blockedBy }));
+
+const PHOTO_CONCEPT: Readonly<Record<PhotoEmblem['kind'], ProgressionConcept>> = {
+  start: 'level',
+  tier: 'level',
+  'level-hundred': 'level',
+  rank: 'glory',
+  meesh: 'meesh',
+  treasury: 'meesh',
+  flame: 'flame',
+  achievement: 'succes',
+  mission: 'missions',
+  day: 'missions',
+  trophy: 'showcase',
+  'league-up': 'league',
+  season: 'season',
+  prestige: 'prestige',
+};
+
+/** La fiche où une proposition de photo se pose : celle du concept que son emblème célèbre (iOS `ProgressionConceptModel.concept(for:)`). */
+export const photoMomentConcept = (emblem: PhotoEmblem): ProgressionConcept => PHOTO_CONCEPT[emblem.kind];
