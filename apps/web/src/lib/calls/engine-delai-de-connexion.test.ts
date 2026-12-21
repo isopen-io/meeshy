@@ -4,6 +4,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import { DIRECT, flush, harness, ME, PEER, type FakeLink } from '@/test-support/call-engine-harness';
 
 import { CONNECT_TIMEOUT } from './call-connect-watch';
+import type { JoinCallRequest } from './engine';
 import { callStatusKey, canRetry } from './call-view';
 import { resetCallTransportForTests } from './call-transport';
 
@@ -20,7 +21,12 @@ const ANSWER = { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME,
 const INITIATED = { callId: 'call-9', conversationId: 'c-1', mode: 'p2p', type: 'audio', initiator: { userId: PEER, username: 'amina', displayName: 'Amina', avatar: null }, participants: [], iceServers: [{ urls: 'turn:turn.example' }] };
 const OFFER = { callId: 'call-9', signal: { type: 'offer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } };
 
-/** Le guet bat toutes les 2 s : `seconds` secondes de pas de 2 s. Son horloge naît au PREMIER pas qui voit « Connexion… » (iOS : au premier tour du moniteur), que `callerConnecting` / `calleeAnswered` jouent déjà : les durées des témoins se comptent depuis lui. */
+/**
+ * Le guet bat toutes les 2 s : `seconds` secondes de pas de 2 s. L'horloge ICE naît au PREMIER pas
+ * qui voit « Connexion… » (iOS : au premier tour du moniteur), que `callerConnecting` joue déjà. Le
+ * guet prend aussi un pas à son armement (l'accusé de `call:join`) : l'attente de l'offre se compte
+ * depuis le décroché, comme le minuteur d'offre d'iOS (`scheduleSdpOfferTimeout`).
+ */
 const tick = async (h: ReturnType<typeof harness>, seconds: number): Promise<void> => {
   for (let elapsed = 0; elapsed < seconds; elapsed += 2) {
     h.advance(2_000);
@@ -44,7 +50,13 @@ const calleeAnswered = async () => {
   await flush();
   await h.engine.accept();
   expect(h.call()?.phase.kind).toBe('connecting');
-  await tick(h, 2);
+  return h;
+};
+
+const joiner = async (request: Partial<JoinCallRequest> = {}) => {
+  const h = harness();
+  await h.engine.join({ ...DIRECT, callId: 'call-1', ...request });
+  expect(h.call()?.phase.kind).toBe('connecting');
   return h;
 };
 
@@ -95,7 +107,7 @@ describe('appelé qui a décroché', () => {
     expect(h.names(h.requested)).toContain(CLIENT_EVENTS.CALL_END);
   });
 
-  test('l\'offre vient à 20 s : l\'horloge de connexion repart de là (relance à 32 s, échec à 45 s)', async () => {
+  test('l\'offre vient à 20 s : l\'horloge de connexion naît au pas qui la voit (22 s) — relance à 34 s, échec à 48 s', async () => {
     const h = await calleeAnswered();
     await tick(h, 20);
     h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
@@ -115,5 +127,24 @@ describe('appelé qui a décroché', () => {
     await flush();
     await tick(h, 40);
     expect(h.call()?.phase.kind).toBe('incoming');
+  });
+});
+
+describe('rejoignant d\'un appel en cours (iOS `rejoinActiveCall` : `.connecting`, moniteur armé, aucune attente d\'offre)', () => {
+  test('aucun membre ne lui offre : l\'échec est dit à 25 s, pas avant', async () => {
+    const h = await joiner();
+    await tick(h, 24);
+    expect(h.call()?.phase.kind).toBe('connecting');
+    await tick(h, 2);
+    expect(h.call()?.phase).toEqual({ kind: 'ended', reason: 'failed', detail: CONNECT_TIMEOUT });
+    expect(h.names(h.requested)).toContain(CLIENT_EVENTS.CALL_END);
+  });
+
+  test('une REPRISE attend la grâce du serveur plus un battement (iOS `connectingFailBudget`) : 70 s, pas 25', async () => {
+    const h = await joiner({ resuming: true });
+    await tick(h, 68);
+    expect(h.call()?.phase.kind).toBe('connecting');
+    await tick(h, 2);
+    expect(h.call()?.phase).toEqual({ kind: 'ended', reason: 'failed', detail: CONNECT_TIMEOUT });
   });
 });

@@ -4,6 +4,7 @@ import {
   CONNECTING_FAIL_MS,
   CONNECTING_RESTART_MS,
   initialConnectWatch,
+  RESUMING_CONNECTING_FAIL_MS,
   OFFER_TIMEOUT_MS,
   stepConnectWatch,
   type ConnectVerdict,
@@ -12,11 +13,11 @@ import {
 } from './call-connect-watch';
 
 /** Rejoue le guet toutes les 2 s, de `from` à `to` (ms depuis l'entrée), et rend les verdicts non muets. */
-const run = (options: { readonly phase?: ConnectWatchPhase; readonly awaitingOffer?: boolean; readonly until: number; readonly state?: ConnectWatchState }) => {
+const run = (options: { readonly phase?: ConnectWatchPhase; readonly awaitingOffer?: boolean; readonly failAfterMs?: number; readonly until: number; readonly state?: ConnectWatchState }) => {
   let state = options.state ?? initialConnectWatch();
   const verdicts: Array<{ at: number; verdict: ConnectVerdict }> = [];
   for (let at = 0; at <= options.until; at += 2_000) {
-    const step = stepConnectWatch(state, { at, phase: options.phase ?? 'connecting', awaitingOffer: options.awaitingOffer ?? false });
+    const step = stepConnectWatch(state, { at, phase: options.phase ?? 'connecting', awaitingOffer: options.awaitingOffer ?? false, ...(options.failAfterMs === undefined ? {} : { failAfterMs: options.failAfterMs }) });
     state = step.state;
     if (step.verdict !== 'wait') verdicts.push({ at, verdict: step.verdict });
   }
@@ -48,6 +49,12 @@ describe('le guet de « Connexion… » (#24459, CallReliabilityPolicy.evaluateC
   test('l\'échec prime la relance quand les deux seuils sont dépassés d\'un coup', () => {
     const step = stepConnectWatch({ connectingSince: 0, offerSince: null, restarted: false }, { at: 26_000, phase: 'connecting', awaitingOffer: false });
     expect(step.verdict).toBe('fail-connect');
+  });
+
+  test('une reprise attend la grâce du serveur plus un battement (iOS `connectingFailBudget`) : relance à 12 s, échec à 70 s', () => {
+    expect(RESUMING_CONNECTING_FAIL_MS).toBe(70_000);
+    expect(run({ failAfterMs: RESUMING_CONNECTING_FAIL_MS, until: 68_000 }).verdicts).toEqual([{ at: 12_000, verdict: 'restart-ice' }]);
+    expect(run({ failAfterMs: RESUMING_CONNECTING_FAIL_MS, until: 70_000 }).verdicts.at(-1)).toEqual({ at: 70_000, verdict: 'fail-connect' });
   });
 
   test('offre jamais venue : fin à 30 s, l\'horloge ICE ne court pas', () => {

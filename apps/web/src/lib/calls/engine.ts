@@ -106,7 +106,8 @@ export type StartCallRequest = {
   readonly peerKey?: string | null;
 };
 
-export type JoinCallRequest = StartCallRequest & { readonly callId: string | null };
+/** `resuming` : la bannière « Reprendre l'appel » — un appel que la passerelle tient encore pour le lecteur (#24459). */
+export type JoinCallRequest = StartCallRequest & { readonly callId: string | null; readonly resuming?: boolean };
 
 /**
  * Un pair revenu (rechargé, relancé, reconnecté) offre depuis un lien NEUF,
@@ -525,6 +526,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     stopRepeat: deps.stopRepeat,
     read,
     answered: () => session.answeredBy.size > 0,
+    resuming: () => session.resuming,
     restartIce: () => {
       refreshTurn();
       for (const link of session.links.values()) link.restartIce({ firstNegotiation: true });
@@ -710,6 +712,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     generation += 1;
     const token = generation;
     session.retry = joinRequest;
+    session.resuming = joinRequest.resuming === true;
     session.telemetry = createTelemetry(deps.now());
     write(baseCall(joinRequest, 'outgoing', { kind: 'connecting' }));
     const callId = joinRequest.callId ?? (await deps.fetchActiveCallId(joinRequest.conversationId).catch(() => null));

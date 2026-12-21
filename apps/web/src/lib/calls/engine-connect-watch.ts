@@ -1,4 +1,4 @@
-import { CONNECT_WATCH_TICK_MS, initialConnectWatch, stepConnectWatch, type ConnectWatchPhase, type ConnectWatchState } from './call-connect-watch';
+import { CONNECT_WATCH_TICK_MS, CONNECTING_FAIL_MS, initialConnectWatch, RESUMING_CONNECTING_FAIL_MS, stepConnectWatch, type ConnectWatchPhase, type ConnectWatchState } from './call-connect-watch';
 import type { ActiveCall } from './call-store';
 
 /**
@@ -14,6 +14,8 @@ export type EngineConnectWatchDeps = {
   readonly read: () => ActiveCall | null;
   /** Une description du pair est arrivée (offre ou réponse) : l'ICE a de quoi négocier. */
   readonly answered: () => boolean;
+  /** L'appel est une REPRISE (« Reprendre l'appel ») : son budget est la grâce du serveur, pas 25 s. */
+  readonly resuming: () => boolean;
   /** UNE relance ICE de chaque lien, avant la première connexion. */
   readonly restartIce: () => void;
   /** Le délai est dépassé : on quitte côté serveur et l'appel finit `failed`. */
@@ -21,22 +23,22 @@ export type EngineConnectWatchDeps = {
 };
 
 export type EngineConnectWatch = {
-  /** Idempotent : un seul guet par appel. */
+  /** Idempotent : un seul guet par appel. Son premier pas est pris tout de suite : l'offre attendue se compte depuis le décroché. */
   readonly start: () => void;
   readonly stop: () => void;
 };
 
 /**
- * `outgoing` et `connected` remettent tout à zéro. `connecting` est guetté — l'appelé qui a
- * décroché avant l'offre attend l'offre ; l'appelant ou le rejoignant sans description encore ne
- * l'est pas (rien à négocier, la sonnerie de 45 s tient `outgoing`). Le reste est inerte.
+ * `outgoing` et `connected` remettent tout à zéro. `connecting` est guetté : l'appelé qui a décroché
+ * avant l'offre attend l'offre ; tout autre — l'appelant qu'on a répondu, le rejoignant d'un appel en
+ * cours qui attend les offres des membres (iOS `rejoinActiveCall`, sans minuteur d'offre) — court
+ * l'horloge ICE. L'appelant qui sonne est `outgoing` (sa sonnerie de 45 s le tient). Le reste est inerte.
  */
 export function phaseOf(call: ActiveCall | null, answered: boolean): { readonly phase: ConnectWatchPhase; readonly awaitingOffer: boolean } {
   const kind = call?.phase.kind;
   if (kind === 'outgoing' || kind === 'connected') return { phase: 'reset', awaitingOffer: false };
   if (kind !== 'connecting') return { phase: 'idle', awaitingOffer: false };
-  if (answered) return { phase: 'connecting', awaitingOffer: false };
-  return call?.direction === 'incoming' ? { phase: 'connecting', awaitingOffer: true } : { phase: 'idle', awaitingOffer: false };
+  return { phase: 'connecting', awaitingOffer: !answered && call?.direction === 'incoming' };
 }
 
 export function createEngineConnectWatch(deps: EngineConnectWatchDeps): EngineConnectWatch {
@@ -50,7 +52,8 @@ export function createEngineConnectWatch(deps: EngineConnectWatchDeps): EngineCo
   };
 
   const tick = (): void => {
-    const step = stepConnectWatch(state, { at: deps.now(), ...phaseOf(deps.read(), deps.answered()) });
+    const failAfterMs = deps.resuming() ? RESUMING_CONNECTING_FAIL_MS : CONNECTING_FAIL_MS;
+    const step = stepConnectWatch(state, { at: deps.now(), failAfterMs, ...phaseOf(deps.read(), deps.answered()) });
     state = step.state;
     if (step.verdict === 'restart-ice') deps.restartIce();
     else if (step.verdict === 'fail-connect' || step.verdict === 'fail-offer') deps.fail();
@@ -61,6 +64,7 @@ export function createEngineConnectWatch(deps: EngineConnectWatchDeps): EngineCo
       if (handle !== null) return;
       state = initialConnectWatch();
       handle = deps.repeat(tick, CONNECT_WATCH_TICK_MS);
+      tick();
     },
     stop,
   };

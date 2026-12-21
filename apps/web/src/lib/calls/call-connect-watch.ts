@@ -1,4 +1,4 @@
-import { CALL_OFFER_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
+import { CALL_HEARTBEAT_INTERVAL_MS, CALL_OFFER_TIMEOUT_MS, CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 
 /**
  * **LE GUET DE « CONNEXION… »** (#24459) — la loi pure de `CallReliabilityPolicy.evaluateConnecting`
@@ -9,8 +9,9 @@ import { CALL_OFFER_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
  * de 45 s s'efface à la bascule `connecting`, et le lien ne relance que sur `disconnected` ou
  * `failed` — jamais sur un ICE qui ne s'établit pas.
  *
- * - **ICE** (`connecting`, une description du pair en main) : l'horloge court ; UNE relance ICE à
- *   `CONNECTING_RESTART_MS`, l'échec à `CONNECTING_FAIL_MS` ;
+ * - **ICE** (`connecting`, une description du pair en main, ou un rejoignant qui attend celles des
+ *   membres) : l'horloge court ; UNE relance ICE à `CONNECTING_RESTART_MS`, l'échec à
+ *   `CONNECTING_FAIL_MS` — `RESUMING_CONNECTING_FAIL_MS` pour une reprise (iOS `connectingFailBudget`) ;
  * - **offre attendue** (l'appelé a décroché, l'offre n'est pas venue) : l'horloge ICE ne court pas,
  *   celle de l'offre prend la main (`CALL_OFFER_TIMEOUT_MS`, `CallRules.offerTimeout` iOS) ;
  * - `outgoing` et `connected` remettent tout à zéro ; tout autre état n'abandonne que les horloges
@@ -20,6 +21,8 @@ import { CALL_OFFER_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 export const CONNECTING_RESTART_MS = 12_000;
 export const CONNECTING_FAIL_MS = 25_000;
 export const OFFER_TIMEOUT_MS = CALL_OFFER_TIMEOUT_MS;
+/** Une reprise attend la grâce du serveur plus un battement, sinon elle raccroche un appel que la passerelle lui tient encore (iOS `CallResumePolicy.minimumReconnectWindow`). */
+export const RESUMING_CONNECTING_FAIL_MS = CALL_REJOIN_GRACE_MS + CALL_HEARTBEAT_INTERVAL_MS;
 /** Le pas du guet : il suffit à dater les seuils à 2 s près, comme la boucle de qualité. */
 export const CONNECT_WATCH_TICK_MS = 2_000;
 /** Le motif porté par la fin `failed` : le libellé « Délai d'appel dépassé » (`call.error.timeout`, iOS). */
@@ -39,6 +42,8 @@ export type ConnectWatchSample = {
   readonly phase: ConnectWatchPhase;
   /** Aucune description du pair n'est arrivée : l'appelé a décroché avant l'offre. */
   readonly awaitingOffer: boolean;
+  /** Le budget de l'horloge ICE ; `CONNECTING_FAIL_MS` par défaut. */
+  readonly failAfterMs?: number;
 };
 
 export type ConnectVerdict = 'wait' | 'restart-ice' | 'fail-connect' | 'fail-offer';
@@ -60,7 +65,7 @@ export function stepConnectWatch(state: ConnectWatchState, sample: ConnectWatchS
   const connectingSince = state.connectingSince ?? sample.at;
   const elapsed = sample.at - connectingSince;
   const next = { ...state, connectingSince, offerSince: null };
-  if (elapsed >= CONNECTING_FAIL_MS) return { state: next, verdict: 'fail-connect' };
+  if (elapsed >= (sample.failAfterMs ?? CONNECTING_FAIL_MS)) return { state: next, verdict: 'fail-connect' };
   if (elapsed >= CONNECTING_RESTART_MS && !state.restarted) return { state: { ...next, restarted: true }, verdict: 'restart-ice' };
   return waiting(next);
 }
