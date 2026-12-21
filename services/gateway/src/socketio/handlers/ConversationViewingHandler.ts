@@ -9,7 +9,8 @@
  * Signal d'ACTIVITÉ, sur le modèle de `typing:start` : il voyage dans la room
  * de la conversation, n'expose ni `isOnline` ni `lastActiveAt`, et exclut les
  * pairs bloqués dans les deux sens. Un utilisateur qui a coupé
- * `showOnlineStatus` n'est jamais annoncé — il voit les autres, on ne le voit
+ * `showOnlineStatus` n'est annoncé qu'à ses Sangs (#25217,
+ * `conversationViewingBlood.ts`) — il voit les autres, les autres ne le voient
  * pas.
  *
  * Tout vit en mémoire : aucune écriture en base, un registre borné par le
@@ -55,6 +56,9 @@ import {
   type ViewingDeviceIO,
   type ViewingPeerDevices,
 } from '../viewingDeviceRegistry';
+import { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS } from './conversationViewingLimits';
+import { BloodViewings } from './conversationViewingBlood';
+import { conversationBloodReaders } from '../../services/traces/conversationBloodReaders';
 
 const logger = enhancedLogger.child({ module: 'ConversationViewingHandler' });
 
@@ -126,36 +130,7 @@ type SocketViewing = {
   readonly blockRelatedAt: number;
 };
 
-/** Ouvertures retenues au plus par socket en attente d'authentification (#9047). */
-export const MAX_PENDING_OPENINGS = 3;
-
-/**
- * **CONVERSATIONS QU'UNE SOCKET PEUT TENIR OUVERTES À LA FOIS** (#23700).
- *
- * Le registre n'avait AUCUN plafond, dans ni l'un ni l'autre de ses deux
- * exemplaires. Un client qui émet `viewing:start` et jamais `viewing:stop` —
- * version ancienne, plantage, défaut — accumulait jusqu'à 60 identifiants par
- * minute (`CONVERSATION_VIEWING`) pour toute la vie de sa socket. La part
- * MÉMOIRE de cette accumulation est antérieure à #23599 ; ce qui est NEUF est
- * que la liste, contrôlée par le client, est désormais sérialisée et publiée
- * sur le pub/sub Redis à chaque lecture de grappe touchant une room de cette
- * socket — mille identifiants de 24 hex font ~27 Ko par socket et par réponse.
- *
- * **3 est DÉRIVÉ de ce que les clients annoncent, pas emprunté à son voisin**
- * (bien que `MAX_PENDING_OPENINGS` vaille la même chose, pour une raison
- * voisine). Mesuré sur les deux clients qui émettent ce verbe :
- *
- * | client | ce qui annonce | combien à la fois |
- * |---|---|---|
- * | iOS | `ConversationViewingReporter.viewingConversationId`, un `String?` | **UNE** — les scènes multiples partagent le singleton |
- * | web | `holders`, alimenté par le seul `useConversationViewing` de `routes/thread.tsx` | **UNE**, DEUX le temps d'une transition de fil |
- *
- * Le nominal est donc 1, la transition 2, et le troisième cran est la marge.
- * Dépasser n'est pas une panne : l'éviction se RÉTRACTE (voir
- * `evictViewedBeyondCap`), donc un client légitime perdrait au pire un point
- * « ici » qu'un instantané rétablit.
- */
-export const MAX_VIEWED_CONVERSATIONS = 3;
+export { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS };
 
 export class ConversationViewingHandler {
   private readonly io: ViewingIO;
@@ -228,6 +203,7 @@ export class ConversationViewingHandler {
    */
   private readonly queueBySocket = new SerialQueue();
   private readonly rateLimiter = getSocketRateLimiter();
+  private readonly blood: BloodViewings;
 
   constructor(deps: ConversationViewingHandlerDependencies) {
     this.io = deps.io;
@@ -238,6 +214,13 @@ export class ConversationViewingHandler {
     this.now = deps.now ?? (() => Date.now());
     // #14147 — la batterie des Proches demande « a-t-il la conversation ouverte ? ».
     setConversationViewingProbe((userId, conversationIds) => this.isViewingAny(userId, conversationIds));
+    this.blood = new BloodViewings({
+      io: this.io, now: this.now, refreshMs: BLOCK_SET_REFRESH_MS,
+      readersOf: (userId, conversationId) => conversationBloodReaders(this.prisma, {
+        subjectUserId: userId, conversationId, onError: error => logger.warn('viewing blood read failed', { conversationId, cause: String(error) }),
+      }),
+      onEmitError: (error, event, conversationId) => logger.error('viewing broadcast failed', { error, event, conversationId }),
+    });
   }
 
   /**
@@ -328,6 +311,7 @@ export class ConversationViewingHandler {
    */
   async retractViewingForDepartedMember(conversationId: string, userId: string): Promise<void> {
     try {
+      this.blood.closeDeparted(conversationId, userId);
       const socketIds = [...(this.byConversation.get(conversationId)?.get(userId) ?? [])];
       if (socketIds.length === 0) return;
 
@@ -426,11 +410,11 @@ export class ConversationViewingHandler {
     // Les poser séparément en coûterait deux pour un savoir identique, pris au
     // même instant.
     const viewers = await this.viewersOf(conversationId);
-    const alreadyHere = viewers.filter(id => id !== userId && !blockRelated.has(id));
+    const alreadyHere = [...new Set([...viewers, ...this.blood.visibleTo(userId, conversationId)])].filter(id => id !== userId && !blockRelated.has(id));
     socket.emit(SERVER_EVENTS.VIEWING_SNAPSHOT, { conversationId, userIds: alreadyHere });
 
     const announces = await this.privacyPreferencesService.shouldShowOnlineStatus(userId, user.isAnonymous);
-    if (!announces) return;
+    if (!announces) return this.blood.open(socket.id, userId, conversationId);
 
     // `wasHere` RESTE LOCAL, et la lecture de grappe qu'on vient de faire ne
     // l'alimente PAS (#23599, constat d'audit).
@@ -470,10 +454,10 @@ export class ConversationViewingHandler {
     if (!validation.success) return;
     const viewing = this.bySocket.get(socket.id);
     const userIdOrToken = this.socketToUser.get(socket.id);
-    if (!viewing || !userIdOrToken) return;
+    if ((!viewing && !this.blood.holds(socket.id)) || !userIdOrToken) return;
 
     const conversationId = await this.normalize(validation.data.conversationId);
-    if (!viewing.conversationIds.has(conversationId)) return;
+    if (!viewing?.conversationIds.has(conversationId) && !this.blood.holds(socket.id, conversationId)) return;
     const allowed = await this.rateLimiter.checkLimit(userIdOrToken, SOCKET_RATE_LIMITS.CONVERSATION_ACTIVITY);
     if (!allowed) return;
 
@@ -526,11 +510,15 @@ export class ConversationViewingHandler {
         await socket.leave(ROOMS.conversation(conversationId));
       } catch (error) {
         logger.error('viewing:activity — expiration de la room échouée, la rétractation a eu lieu', {
-          error, userId: viewing.userId, conversationId,
+          error, userId: viewing?.userId, conversationId,
         });
       }
       return;
     }
+
+    const focus = validation.data.focus === true ? { focus: true as const } : {};
+    // Un regard tenu par le registre des Sangs (#25217) pulse vers eux seuls.
+    if (!viewing?.conversationIds.has(conversationId)) return this.blood.activity(socket.id, conversationId, focus);
 
     // LE FILTRE D'ANNONCE SE RAFRAÎCHIT (#16752). Il était écrit une fois par
     // `viewing:start` et jamais relu, alors que ce pouls revient toutes les deux
@@ -553,7 +541,6 @@ export class ConversationViewingHandler {
       if (current) this.bySocket.set(socket.id, { ...current, blockRelated: hidden, blockRelatedAt: this.now() });
     }
 
-    const focus = validation.data.focus === true ? { focus: true } : {};
     this.broadcast(SERVER_EVENTS.VIEWING_ACTIVITY, { userId: viewing.userId, conversationId, ...focus }, hidden);
   }
 
@@ -584,7 +571,7 @@ export class ConversationViewingHandler {
     // `conversationRoomOccupants`. Une conversation regardée uniquement depuis
     // un autre nœud n'est donc pas candidate ; dès qu'elle a UN lecteur local,
     // les lecteurs distants sont nommés par `viewersOf`.
-    const occupied = [...this.byConversation.keys()].filter(id => socket.rooms.has(ROOMS.conversation(id)));
+    const occupied = [...new Set([...this.byConversation.keys(), ...this.blood.conversations()])].filter(id => socket.rooms.has(ROOMS.conversation(id)));
     if (occupied.length === 0) return;
 
     // FAIL-CLOSED (#16752) : sans exclusion PROUVÉE, aucun instantané ne part.
@@ -608,7 +595,8 @@ export class ConversationViewingHandler {
     const perConversation = await Promise.all(
       occupied.map(async conversationId => ({
         conversationId,
-        userIds: (await this.viewersOf(conversationId)).filter(id => id !== userId && !blockRelated.has(id)),
+        userIds: [...new Set([...(await this.viewersOf(conversationId)), ...this.blood.visibleTo(userId, conversationId)])]
+          .filter(id => id !== userId && !blockRelated.has(id)),
       })),
     );
     for (const { conversationId, userIds } of perConversation) {
@@ -638,6 +626,7 @@ export class ConversationViewingHandler {
   }
 
   private async retractAll(socketId: string): Promise<void> {
+    this.blood.close(socketId);
     const viewing = this.bySocket.get(socketId);
     if (!viewing) return;
     await this.retract(socketId, [...viewing.conversationIds]);
@@ -686,6 +675,7 @@ export class ConversationViewingHandler {
    * répond pour l'instant où elle part. Suivi : #23687.
    */
   private async retract(socketId: string, conversationIds: readonly string[]): Promise<void> {
+    this.blood.close(socketId, conversationIds);
     const viewing = this.bySocket.get(socketId);
     if (!viewing) return;
     const leaving = conversationIds.filter(id => viewing.conversationIds.has(id));
