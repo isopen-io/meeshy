@@ -58,10 +58,14 @@ class StickerTemplateCatalogTest {
     }
 
     @Test
-    fun `les vingt familles ont dix gabarits chacune`() {
-        assertThat(StickerTemplateFamily.entries).hasSize(20)
-        StickerTemplateFamily.entries.forEach { assertThat(StickerTemplateCatalog.templates(it)).hasSize(10) }
-        assertThat(StickerTemplateCatalog.all).hasSize(200)
+    fun `les vingt familles ont dix gabarits, la carte de lieu et le lien s'y ajoutent`() {
+        assertThat(StickerTemplateFamily.entries).hasSize(21)
+        StickerTemplateFamily.entries
+            .filter { it != StickerTemplateFamily.LOCATION && it != StickerTemplateFamily.LINK }
+            .forEach { assertThat(StickerTemplateCatalog.templates(it)).hasSize(10) }
+        assertThat(StickerTemplateCatalog.templates(StickerTemplateFamily.LOCATION).map { it.id }).contains("location.card")
+        assertThat(StickerTemplateCatalog.templates(StickerTemplateFamily.LINK).map { it.id }).containsExactly("link.card", "link.pill").inOrder()
+        assertThat(StickerTemplateCatalog.all).hasSize(203)
         assertThat(StickerTemplateCatalog.all.map { it.family }.distinct()).containsExactlyElementsIn(StickerTemplateFamily.entries).inOrder()
     }
 
@@ -94,7 +98,7 @@ class StickerTemplateCatalogTest {
     @Test
     fun `l'index est la position dans la palette`() {
         assertThat(StickerTemplateCatalog.index("location.pill")).isEqualTo(0)
-        assertThat(StickerTemplateCatalog.index("music.note")).isEqualTo(190)
+        assertThat(StickerTemplateCatalog.index("music.note")).isEqualTo(193)
         assertThat(StickerTemplateCatalog.index("inconnu")).isNull()
     }
 

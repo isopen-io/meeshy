@@ -28,9 +28,14 @@ internal object StickerTemplateFamilyTable {
             StickerTemplateSlot(StickerSlotFiller.MINUTE, StickerTemplateSlot.Nature.VALUE),
         )
         SlotKind.DATE -> listOf(StickerTemplateSlot(StickerSlotFiller.DATE, StickerTemplateSlot.Nature.VALUE))
+        SlotKind.LINK -> listOf(
+            StickerTemplateSlot("linkUrl", StickerTemplateSlot.Nature.VALUE),
+            StickerTemplateSlot("linkTitle", StickerTemplateSlot.Nature.VALUE),
+            StickerTemplateSlot("linkHost", StickerTemplateSlot.Nature.VALUE),
+        )
     }
 
-    private enum class SlotKind { NONE, PROSE, PLACE, TIME, CLOCK, HOUR_MINUTE, DATE }
+    private enum class SlotKind { NONE, PROSE, PLACE, TIME, CLOCK, HOUR_MINUTE, DATE, LINK }
 
     private fun tpl(
         id: String,
@@ -47,6 +52,7 @@ internal object StickerTemplateFamilyTable {
         StickerTemplateFamily.LOVE -> love
         StickerTemplateFamily.WEATHER -> weather
         StickerTemplateFamily.TEXT -> text
+        StickerTemplateFamily.LINK -> link
         StickerTemplateFamily.JOY -> joy
         StickerTemplateFamily.SURPRISE -> surprise
         StickerTemplateFamily.MOOD -> mood
@@ -75,6 +81,12 @@ internal object StickerTemplateFamilyTable {
         tpl("location.roadSign", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "🪧", 1.0, StickerAnimation.SWING),
         tpl("location.luggageTag", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "🧳", 1.0, StickerAnimation.WOBBLE),
         tpl("location.globe", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "🌍", 1.0, StickerAnimation.PULSE),
+        tpl("location.card", StickerTemplateFamily.LOCATION, SlotKind.PLACE, "📍", 1.0, null),
+    )
+
+    private val link: List<StickerTemplate> = listOf(
+        tpl("link.card", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
+        tpl("link.pill", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
     )
 
     private val time: List<StickerTemplate> = listOf(
