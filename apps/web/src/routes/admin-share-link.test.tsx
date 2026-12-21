@@ -10,6 +10,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRouter, navigate } from '@/lib/router';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { clearActions, offeredActions, openOverflow, overflowTrigger, reachAction } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -91,8 +92,6 @@ async function open(fake: Fake, identity = BIGBOSS, section?: string) {
   return host;
 }
 
-const action = (host: ParentNode, name: string) => host.querySelector<HTMLButtonElement>(`[data-admin-identity] [data-admin-action="${name}"]`);
-const offered = (host: ParentNode) => [...host.querySelectorAll('[data-admin-identity] [data-admin-action]')].map((button) => button.getAttribute('data-admin-action'));
 const confirm = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]');
 const writes = (fake: Fake) => fake.calls.filter((call) => call.method !== 'GET');
 const reads = (fake: Fake) => fake.calls.filter((call) => call.method === 'GET');
@@ -283,23 +282,33 @@ describe('quels gestes, pour qui', () => {
   test('un lien ouvert se ferme ; le créateur de la plateforme peut en plus révéler le secret', async () => {
     const host = await open(fakeServer());
 
-    expect(offered(host)).toEqual(['close-link', 'reveal-secret']);
-    expect(action(host, 'close-link')?.textContent).toBe('Fermer le lien');
-    expect(action(host, 'reveal-secret')?.textContent).toBe('Révéler le secret');
-    expect(action(host, 'close-link')?.style.minHeight).toBe('44px');
+    expect((await offeredActions(host))).toEqual(['reveal-secret', 'close-link']);
+    expect((await reachAction(host, 'close-link'))?.textContent).toBe('Fermer le lien');
+    expect((await reachAction(host, 'reveal-secret'))?.textContent).toBe('Révéler le secret');
+    expect((await reachAction(host, 'close-link'))?.style.minHeight).toBe('52px');
+  });
+
+  test('au repos, rien de destructif en clair : « Fermer le lien » et « Révéler » vivent derrière ⋯, la fermeture en dernier (#25402)', async () => {
+    const host = await open(fakeServer());
+
+    expect(clearActions(host)).toHaveLength(0);
+    expect(overflowTrigger(host)).not.toBeNull();
+    const items = await openOverflow(host);
+    expect(items.at(-1)?.getAttribute('data-admin-action')).toBe('close-link');
+    expect(items.at(-1)?.style.color).toBe('var(--color-danger)');
   });
 
   test('un lien fermé se rouvre', async () => {
     const host = await open(fakeServer({ link: servedShareLinkFiche({ isActive: false }) }));
 
-    expect(offered(host)).toEqual(['reopen-link', 'reveal-secret']);
-    expect(action(host, 'reopen-link')?.textContent).toBe('Rouvrir le lien');
+    expect((await offeredActions(host))).toEqual(['reopen-link', 'reveal-secret']);
+    expect((await reachAction(host, 'reopen-link'))?.textContent).toBe('Rouvrir le lien');
   });
 
   test('un administrateur ordinaire ferme, mais NE RÉVÈLE PAS : le geste n’est pas dessiné (la route exige le rang souverain)', async () => {
     const host = await open(fakeServer(), ADMIN);
 
-    expect(offered(host)).toEqual(['close-link']);
+    expect((await offeredActions(host))).toEqual(['close-link']);
     expect(host.querySelector('[data-admin-action="reveal-secret"]')).toBeNull();
   });
 
@@ -313,7 +322,8 @@ describe('quels gestes, pour qui', () => {
       await mounter.settle();
 
       expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
-      expect(offered(host).every((name) => action(host, name ?? '')?.disabled === true)).toBe(true);
+      expect(clearActions(host).every((button) => button.disabled)).toBe(true);
+      expect(overflowTrigger(host)?.disabled).toBe(true);
       expect(host.querySelector('[data-admin-fiche="shareLink"]')).not.toBeNull();
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
@@ -329,7 +339,7 @@ describe('fermer le lien', () => {
     const fake = fakeServer();
     const host = await open(fake);
 
-    await mounter.click(action(host, 'close-link'));
+    await mounter.click((await reachAction(host, 'close-link')));
 
     expect(writes(fake)).toEqual([]);
     const body = host.querySelector('[data-admin-confirm]')?.textContent ?? '';
@@ -343,14 +353,14 @@ describe('fermer le lien', () => {
     const host = await open(fake);
     const readsBefore = reads(fake).length;
 
-    await mounter.click(action(host, 'close-link'));
+    await mounter.click((await reachAction(host, 'close-link')));
     await mounter.click(confirm(host));
 
     expect(writes(fake)).toEqual([{ method: 'DELETE', path: adminEndpoints.shareLinksById(LINK_ID) }]);
     expect(announcement(host)).toBe('Lien fermé');
     expect(reads(fake).length).toBeGreaterThan(readsBefore);
     expect(badge(host)).toBe('Fermé');
-    expect(offered(host)).toEqual(['reopen-link', 'reveal-secret']);
+    expect((await offeredActions(host))).toEqual(['reopen-link', 'reveal-secret']);
     expect(host.querySelector('[data-admin-confirm]')).toBeNull();
   });
 
@@ -361,7 +371,7 @@ describe('fermer le lien', () => {
     });
     const fake = fakeServer({ hold: { DELETE: gate }, fail: { DELETE: { ok: false, status: 500, error: 'boom' } } });
     const host = await open(fake);
-    await mounter.click(action(host, 'close-link'));
+    await mounter.click((await reachAction(host, 'close-link')));
 
     await act(async () => {
       confirm(host)?.click();
@@ -384,7 +394,7 @@ describe('fermer le lien', () => {
   test('un refus de droit (403) se dit en mots, sans fermer la fiche', async () => {
     const fake = fakeServer({ fail: { DELETE: { ok: false, status: 403, error: 'Forbidden' } } });
     const host = await open(fake);
-    await mounter.click(action(host, 'close-link'));
+    await mounter.click((await reachAction(host, 'close-link')));
     await mounter.click(confirm(host));
 
     expect(host.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Vous n’avez pas le droit d’effectuer ce geste.');
@@ -398,14 +408,14 @@ describe('rouvrir le lien', () => {
     const fake = fakeServer({ link: servedShareLinkFiche({ isActive: false }) });
     const host = await open(fake);
 
-    await mounter.click(action(host, 'reopen-link'));
+    await mounter.click((await reachAction(host, 'reopen-link')));
     expect(host.querySelector('[data-admin-confirm]')?.textContent).toContain('ne sont pas rétablis');
     await mounter.click(confirm(host));
 
     expect(writes(fake)).toEqual([{ method: 'PATCH', path: adminEndpoints.shareLinksById(LINK_ID), body: { active: true } }]);
     expect(announcement(host)).toBe('Lien rouvert');
     expect(badge(host)).toBe('Actif');
-    expect(offered(host)).toEqual(['close-link', 'reveal-secret']);
+    expect((await offeredActions(host))).toEqual(['reveal-secret', 'close-link']);
   });
 });
 
@@ -413,7 +423,7 @@ describe('rouvrir le lien', () => {
    confirmation n'a plus de champ, et la révélation part sans `reason` (toujours consignée). */
 describe('révéler le secret — rang souverain, sans motif, affiché UNE fois, jamais en cache', () => {
   const reveal = async (host: HTMLDivElement) => {
-    await mounter.click(action(host, 'reveal-secret'));
+    await mounter.click((await reachAction(host, 'reveal-secret')));
     await mounter.settle();
     await mounter.click(confirm(host));
   };
@@ -421,7 +431,7 @@ describe('révéler le secret — rang souverain, sans motif, affiché UNE fois,
   test('la confirmation DIT le geste et n’a pas de champ de motif ; rien ne part avant de confirmer', async () => {
     const fake = fakeServer();
     const host = await open(fake);
-    await mounter.click(action(host, 'reveal-secret'));
+    await mounter.click((await reachAction(host, 'reveal-secret')));
 
     expect(host.querySelector('[data-admin-confirm]')?.textContent).toContain('Ce geste est réservé au créateur de la plateforme');
     expect(host.querySelector('[data-admin-motive]')).toBeNull();
@@ -467,11 +477,18 @@ describe('révéler le secret — rang souverain, sans motif, affiché UNE fois,
     expect(queries.every((query) => query.queryKey[0] === 'admin')).toBe(true);
   });
 
+  test('la feuille du secret se ferme par sa seule croix : aucun second bouton « Fermer » (#25402)', async () => {
+    const host = await open(fakeServer());
+    await reveal(host);
+
+    expect(host.querySelector('[data-admin-secret] [data-admin-action="close-secret"]')).toBeNull();
+  });
+
   test('fermer la feuille EFFACE le secret : il ne reste nulle part dans l’écran', async () => {
     const host = await open(fakeServer());
     await reveal(host);
 
-    await mounter.click(host.querySelector<HTMLElement>('[data-admin-secret] [data-admin-action="close-secret"]'));
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-secret]')?.closest('dialog')?.querySelector<HTMLElement>('[data-sheet-close]') ?? null);
 
     expect(host.querySelector('[data-admin-secret]')).toBeNull();
     expect(host.textContent).not.toContain(SECRET.linkId);

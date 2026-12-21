@@ -147,7 +147,6 @@ const f = {
   'admin.shareLink.secret.identifier': 'Link identifier',
   'admin.shareLink.secret.copy': 'Copy',
   'admin.shareLink.secret.copied': 'Key copied',
-  'admin.shareLink.secret.close': 'Close',
 
   // ── Tracking links ─────────────────────────────────────────────────────────
   'admin.tracking.subtitle': 'Tracked links and the clicks they bring.',
