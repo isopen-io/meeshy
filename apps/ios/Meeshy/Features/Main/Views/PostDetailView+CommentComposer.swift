@@ -253,9 +253,7 @@ extension PostDetailView {
                     }
                     Spacer()
                     Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                            cancelEditComment()
-                        }
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { cancelEditComment() }
                     } label: {
                         Image(systemName: "xmark")
                             .font(.caption2.bold())
@@ -299,9 +297,7 @@ extension PostDetailView {
                 Spacer()
 
                 Button {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                        viewModel.clearReply()
-                    }
+                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) { viewModel.clearReply() }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption2.bold())

@@ -54,7 +54,7 @@ struct FeedPostLocationStickerFace: View {
         }
         .padding(.horizontal, MeeshySpacing.smPlus)
         .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(Capsule().fill(MeeshyColors.indigo50.opacity(0.94)))
+        .meeshyGlass(in: Capsule(), tone: .onLight, tint: MeeshyColors.indigo50)
     }
 
     static func label(of place: SharedPlace) -> String {
