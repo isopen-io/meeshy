@@ -32,17 +32,20 @@ const CallPill = lazy(() => import('./call-floating-pill').then((module) => ({ d
 /** Ce que l'écran d'un appel sortant attend au plus la rangée des icônes d'état : au-delà, il se peint sans elle (#25500). */
 export const STATE_ICONS_BUDGET_MS = 150;
 
+/** Ce que l'attente bornée de la rangée reçoit : son plafond, et le chargeur du chunk (injectable pour le témoin du chunk qui ne vient pas). */
+export type FirstRenderWait = { readonly budgetMs?: number; readonly loadIcons?: () => Promise<void> };
+
 /**
  * Ce que l'overlay attend avant son premier rendu (#24632) : la rangée des icônes d'état, quand l'appel VIT déjà — un appel sortant se peint
  * « live » dès son premier rendu, sa rangée y compris. L'attente est BORNÉE (#25500) : sur un réseau lent, ou une requête pendue, l'écran
  * et Raccrocher se peignent au plus `budgetMs` plus tard, la rangée suit dans son `OptionalChunk` quand elle arrive. Chunk déjà là : aucun délai.
  * La sonnerie ne l'attend pas : elle ne la peint pas, et l'écran monté la précharge.
  */
-export const readyForFirstRender = (call: ActiveCall | null, budgetMs: number = STATE_ICONS_BUDGET_MS): Promise<void> => {
+export const readyForFirstRender = (call: ActiveCall | null, { budgetMs = STATE_ICONS_BUDGET_MS, loadIcons = loadStateIcons }: FirstRenderWait = {}): Promise<void> => {
   if (call === null || !isLivePhase(call.phase.kind)) return Promise.resolve();
   return new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, budgetMs);
-    void loadStateIcons().then(() => {
+    void loadIcons().then(() => {
       clearTimeout(timer);
       resolve();
     });
@@ -51,7 +54,7 @@ export const readyForFirstRender = (call: ActiveCall | null, budgetMs: number = 
 
 /** Ce que la couche montre pour cet appel : la sonnerie et la fin reprennent toujours l'écran plein ; la bulle est un chunk frère (`call-layer.tsx`), elle ne montre ni l'un ni l'autre. */
 const viewOf = (call: ActiveCall): CallView | null => {
-  const reduced = call.phase.kind !== 'incoming' && call.phase.kind !== 'ended';
+  const reduced = isLivePhase(call.phase.kind);
   if (reduced && call.display === 'pill') return 'pill';
   return reduced && call.display === 'bubble' ? null : 'screen';
 };
