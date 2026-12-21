@@ -257,7 +257,7 @@
       "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
-      "total": 154,
+      "total": 155,
       "firstScreen": 100
     },
     "me-progression-vitrine": {
@@ -984,6 +984,18 @@
       },
       "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
       "issue": 25271
+    },
+    "me-progression-tableau-de-bord": {
+      "de": {
+        "total": 154,
+        "firstScreen": 100
+      },
+      "a": {
+        "total": 155,
+        "firstScreen": 100
+      },
+      "motif": "L'en-tête porte déjà le rang : la carte du Rang dit la gloire tenue (« 620 de gloire ») et le rang suivant, au lieu de redire le rang de l'en-tête",
+      "issue": 25400
     }
   }
 }
