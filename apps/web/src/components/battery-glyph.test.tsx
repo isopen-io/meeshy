@@ -15,12 +15,13 @@ describe('le chiffre dans la batterie', () => {
   test('le niveau s’écrit dans l’icône, sans signe pour cent', () => {
     const html = glyph();
     expect(html).toContain('data-battery-level="64"');
-    expect(html).toMatch(/<text[^>]*>64<\/text>/);
-    expect(html).not.toContain('%');
+    expect(html).toContain('data-drawn-glyph="64"');
+    expect(html).not.toContain('<text');
+    expect(html).not.toMatch(/data-drawn-glyph="[^"]*%/);
   });
 
   test('le chiffre reste dans le corps de la batterie, jamais à côté', () => {
-    const x = Number(/<text[^>]* x="([\d.]+)"/.exec(glyph())?.[1]);
+    const x = (Number(/data-battery-level="64"[^>]*left:([\d.]+)%/.exec(glyph())?.[1]) * 24) / 100;
     expect(x).toBeGreaterThan(2.5);
     expect(x).toBeLessThan(18.5);
   });
@@ -35,8 +36,8 @@ describe('le chiffre dans la batterie', () => {
 
   test('le chiffre porte un contour qui le détache du remplissage, et ne se mire pas en RTL', () => {
     const html = glyph();
-    expect(html).toMatch(/<text[^>]*paint-order="stroke"/);
-    expect(html).toMatch(/<text[^>]*direction="ltr"/);
+    expect(html).toMatch(/data-battery-level="64"[^>]*paint-order:stroke/);
+    expect(html).toMatch(/data-battery-level="64"[^>]*dir="ltr"/);
   });
 
   test('sous la largeur minimale, le remplissage seul', () => {
@@ -46,7 +47,7 @@ describe('le chiffre dans la batterie', () => {
   });
 
   test('sans demande du chiffre, l’icône reste muette (pastille, réglages)', () => {
-    expect(glyph({ showLevel: false })).not.toContain('<text');
+    expect(glyph({ showLevel: false })).not.toContain('data-battery-level');
   });
 
   test('un téléphone présumé éteint ne dit aucun chiffre', () => {
