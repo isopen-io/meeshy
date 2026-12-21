@@ -52,7 +52,7 @@ describe('les pastilles n’ajoutent aucun mot', () => {
 
   test('chaque glyphe voyage par data-drawn-glyph', () => {
     const drawn = [...mount().querySelectorAll('[data-drawn-glyph]')].map((node) => node.getAttribute('data-drawn-glyph'));
-    expect(drawn).toEqual(expect.arrayContaining(['🎉', '🔥', '18']));
+    for (const glyph of ['🎉', '🔥', '18']) expect(drawn).toContain(glyph);
   });
 
   test('la feuille de l’avatar peint le glyphe, muet pour le lecteur d’écran', () => {
