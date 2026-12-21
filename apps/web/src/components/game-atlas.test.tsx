@@ -45,9 +45,10 @@ const props = (patch: Partial<GameAtlasProps> = {}): GameAtlasProps => ({
 describe('un passeport', () => {
   const html = renderToStaticMarkup(<GameAtlas {...props()} />);
 
-  test('le compte et la barre — la jauge dit le reste, aucune ligne « à découvrir » ne le répète', () => {
+  test('le compte se lit une fois, sur la carte, au-dessus de la barre ; aucune ligne « à découvrir » ne le répète', () => {
     const t = text(html);
-    expect(t).not.toMatch(/4 langues sur \d+/);
+    expect(t.match(/4 langues sur \d+/g)).toHaveLength(1);
+    expect(html).toMatch(/data-game-atlas-count[^>]*>4 langues sur \d+</);
     expect(html).toMatch(/aria-label="4 langues sur \d+"/);
     expect(t).not.toMatch(/à découvrir/);
     expect(html).toContain('role="progressbar"');
