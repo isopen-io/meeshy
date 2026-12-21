@@ -7,7 +7,6 @@
 const frStudioChrome = {
   'story.studio.more': 'Plus d’options',
   'story.studio.preview': 'Aperçu',
-  'story.studio.page.remove.current': 'Supprimer cette scène',
   'story.studio.postText': 'Texte du post',
   'story.studio.postText.placeholder': 'Écrivez le texte du post…',
   'story.studio.postText.done': 'Terminé',

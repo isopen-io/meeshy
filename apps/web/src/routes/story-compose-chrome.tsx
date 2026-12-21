@@ -145,7 +145,8 @@ export type StudioMenuItem = { readonly id: string; readonly label: string; read
 
 /**
  * **LE MENU ⋯ DE LA BARRE HAUTE** — les entrées qui ne décident ni de la
- * scène ni de l'envoi (l'Aperçu, supprimer la scène courante). Aucune entrée
+ * scène ni de l'envoi (l'Aperçu ; supprimer une scène vit sur sa vignette,
+ * jamais ici, comme iOS `ComposerMoreMenuPolicy`). Aucune entrée
  * ⇒ aucun bouton : un menu vide ne mène à rien (loi 4).
  */
 export function StudioMoreMenu({

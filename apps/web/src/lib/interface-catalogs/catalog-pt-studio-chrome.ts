@@ -4,7 +4,6 @@ import type { StudioChromeCatalogSlice } from './catalog-fr-studio-chrome';
 const ptStudioChrome = {
   'story.studio.more': 'Mais opções',
   'story.studio.preview': 'Pré-visualização',
-  'story.studio.page.remove.current': 'Eliminar esta cena',
   'story.studio.postText': 'Texto da publicação',
   'story.studio.postText.placeholder': 'Escreva o texto da publicação…',
   'story.studio.postText.done': 'Concluído',

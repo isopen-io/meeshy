@@ -4,7 +4,6 @@ import type { StudioChromeCatalogSlice } from './catalog-fr-studio-chrome';
 const arStudioChrome = {
   'story.studio.more': 'خيارات أخرى',
   'story.studio.preview': 'معاينة',
-  'story.studio.page.remove.current': 'حذف هذا المشهد',
   'story.studio.postText': 'نص المنشور',
   'story.studio.postText.placeholder': 'اكتب نص المنشور…',
   'story.studio.postText.done': 'تم',

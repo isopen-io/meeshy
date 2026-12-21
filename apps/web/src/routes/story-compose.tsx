@@ -886,9 +886,6 @@ function StoryStudio({
     track.kind === 'overlay' ? translate(lang, 'story.studio.timeline.overlay') : (page.texts.find((layer) => layer.id === track.id)?.text.trim() ?? '');
   const menuItems: readonly StudioMenuItem[] = [
     ...(previewDocument !== null ? [{ id: 'preview', label: translate(lang, 'story.studio.preview'), onSelect: () => setPreviewOpen(true) }] : []),
-    ...(draft.pages.length > 1
-      ? [{ id: 'remove-page', label: translate(lang, 'story.studio.page.remove.current'), onSelect: () => deletePage(page.id) }]
-      : []),
   ];
 
   return (

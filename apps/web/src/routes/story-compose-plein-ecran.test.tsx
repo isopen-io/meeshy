@@ -48,12 +48,14 @@ describe('le menu ⋯ de la barre haute porte l’Aperçu', () => {
     expect(document.querySelector('[data-story-studio-preview] [data-scene-text]')?.textContent).toBe('Bonjour');
   });
 
-  test('à deux scènes, ⋯ › Supprimer cette scène retire la scène courante', () => {
+  test('à deux scènes, la croix de la vignette courante retire la scène, et le ⋯ ne le redit pas (#25401)', async () => {
     const el = mount(harness({}).deps);
     click(el.querySelector('[data-story-option="add-page"]'));
     expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-2');
-    click(el.querySelector('[data-story-studio-more]'));
-    click(el.querySelector('[data-story-menu-item="remove-page"]'));
+    expect(el.querySelector('[data-story-studio-more]')).toBeNull();
+    await flush(() => el.querySelector('[data-story-studio-page-delete]') !== null);
+    click(el.querySelector('[data-story-studio-page-delete]'));
+    await flush(() => el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page') === 'page-1');
     expect(el.querySelector('[data-scene-stage]')?.getAttribute('data-story-studio-current-page')).toBe('page-1');
   });
 });
