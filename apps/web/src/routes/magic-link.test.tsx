@@ -226,6 +226,20 @@ describe('MagicLinkFlow — la note sur les indésirables', () => {
     expect(note?.textContent).toBe('Rien reçu ? Regardez aussi dans vos spams ou courriers indésirables.');
     expect(note?.closest('.sr-only')).toBeNull();
   });
+
+  test('dite UNE fois, sous le champ du code, avant « Vérifier »', async () => {
+    const { clock, now } = fakeClock();
+    const stub = requestStub([{ ok: true, data: { expiresInSeconds: 600 }, status: 200 }]);
+    const el = mount({ request: stub.request, clock, now });
+    fill(el, 'ada@meeshy.example');
+    await act(async () => {
+      submit(el);
+      await Promise.resolve();
+    });
+    const notes = el.querySelectorAll('[data-spam-hint]');
+    expect(notes.length).toBe(1);
+    expect(notes[0]?.closest('form')?.querySelector('#verify-email-code')).not.toBeNull();
+  });
 });
 
 describe('MagicLinkFlow — le vocabulaire dit « e-mail », jamais « magique » (#6626)', () => {

@@ -241,6 +241,7 @@ export function MagicLinkPanel({
       <div className="flex flex-1 flex-col" {...stepMotion}>
         <EmailSentNotice
           email={email}
+          spamHint={false}
           lead={withStrongEmail(translate(language, 'emailSent.codeOrLink', { email }), email, 'var(--ios-indigo-400)')}
           status={
             <>

@@ -59,6 +59,7 @@ export function EmailSentNotice({
   children,
   focusOnMount = false,
   headingLevel: Heading = 'h2',
+  spamHint = true,
 }: {
   readonly email: string;
   /** La phrase sous le titre, quand l'e-mail envoyé porte AUTRE CHOSE qu'un
@@ -70,6 +71,7 @@ export function EmailSentNotice({
    * vient de partir, et un lecteur d'écran entend ce que le geste a donné. */
   readonly focusOnMount?: boolean;
   readonly headingLevel?: 'h1' | 'h2';
+  readonly spamHint?: boolean;
 }) {
   const language = currentInterfaceLanguage();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -93,7 +95,7 @@ export function EmailSentNotice({
 
       {status}
 
-      <SpamFolderHint language={language} />
+      {spamHint ? <SpamFolderHint language={language} /> : null}
 
       {children}
     </div>

@@ -160,16 +160,20 @@ describe('VerifyEmailFlow — `?email=` absent', () => {
 });
 
 describe('VerifyEmailFlow — saisie', () => {
-  test('bouton désactivé sous 6 chiffres, actif à 6 chiffres', () => {
+  test('bouton désactivé sous 6 chiffres, actif pour retenter un code refusé', async () => {
     const { clock, now } = fakeClock();
-    const stub = verifyStub([]);
+    const stub = verifyStub([{ ok: false, status: 400, error: 'Invalid or expired verification code' }]);
     const el = mount('ada@meeshy.example', { verifyEmail: stub.verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
     const button = el.querySelector('button[type="submit"]') as HTMLButtonElement;
 
     fillCode(el, '12345');
     expect(button.disabled).toBe(true);
 
-    fillCode(el, '123456');
+    await act(async () => {
+      fillCode(el, '123456');
+      await Promise.resolve();
+    });
+    expect(stub.calls.length).toBe(1);
     expect(button.disabled).toBe(false);
   });
 
@@ -248,7 +252,7 @@ describe('VerifyEmailFlow — hors-ligne', () => {
     fillCode(el, '123456');
 
     const button = el.querySelector('button[type="submit"]') as HTMLButtonElement;
-    const resendButton = el.querySelector('[aria-label="Renvoyer le code"]') as HTMLButtonElement;
+    const resendButton = el.querySelector('[data-verify-resend]') as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(resendButton.disabled).toBe(true);
   });
@@ -260,7 +264,7 @@ describe('VerifyEmailFlow — renvoi', () => {
     const stub = verifyStub([]);
     const resend = resendStub();
     const el = mount('ada@meeshy.example', { verifyEmail: stub.verifyEmail, resendVerification: resend.resendVerification, clock, now });
-    const resendButton = () => el.querySelector('[aria-label="Renvoyer le code"]') as HTMLButtonElement;
+    const resendButton = () => el.querySelector('[data-verify-resend]') as HTMLButtonElement;
 
     await act(async () => {
       resendButton().click();
@@ -508,8 +512,7 @@ describe('VerifyEmailFlow — une sortie, et des boutons qui répondent au doigt
   test('« Renvoyer le code » s’estompe sous le doigt', () => {
     const { clock, now } = fakeClock();
     const el = mount('ada@meeshy.example', { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
-    const resend = el.querySelector<HTMLButtonElement>('button[aria-label]:not([type="submit"])');
-    expect([...el.querySelectorAll('button')].some((button) => button.className.includes('btn-press-fade'))).toBe(true);
-    expect(resend).not.toBeNull();
+    const resend = el.querySelector<HTMLButtonElement>('[data-verify-resend]');
+    expect(resend?.className).toContain('btn-press-fade');
   });
 });
