@@ -18,6 +18,7 @@ import me.meeshy.sdk.model.call.CallParticipantLeftPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
 import me.meeshy.sdk.model.call.CallQualityAlertPayload
+import me.meeshy.sdk.model.call.CallRules
 import me.meeshy.sdk.model.call.CallSignalMapper
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.socket.SocketEventNames
@@ -27,7 +28,8 @@ import org.junit.Test
 /**
  * #25359 — celui qui est resté dans l'appel lit que l'autre se reconnecte. Le pair se retrouve par `userId` (le
  * `participantId` relayé n'est pas l'identifiant de ligne de `call:participant-left`), l'état se lève à `peer-reconnected`,
- * au départ du pair et à la fin de l'appel, jamais sur une minuterie locale, et une passerelle d'avant #24471 ne change rien.
+ * au départ du pair, à la fin de l'appel, et seul au bout de la grâce serveur si rien ne vient ; une passerelle d'avant #24471
+ * ne change rien.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallPeerReconnectionControllerTest {
@@ -148,14 +150,107 @@ class CallPeerReconnectionControllerTest {
     }
 
     @Test
-    fun `nothing lifts the mark by itself, however long the grace lasts`() = runTest(StandardTestDispatcher()) {
+    fun `the server grace is the rejoin grace fully extended, the heartbeat silence`() {
+        assertThat(CallPeerReconnectionGrace.GRACE_MS).isEqualTo(CallRules.HEARTBEAT_TIMEOUT_MS)
+    }
+
+    @Test
+    fun `the mark lifts by itself at the end of the server grace when nothing comes`() = runTest(StandardTestDispatcher()) {
         val r = Rig(this)
         runCurrent()
         r.reconnecting.emit(reconnecting()); runCurrent()
+        val before = r.host.publishes
 
-        testScheduler.advanceTimeBy(10 * 60_000L); runCurrent()
+        testScheduler.advanceTimeBy(CallPeerReconnectionGrace.GRACE_MS - 1); runCurrent()
+        assertThat(r.isReconnecting).isTrue()
+
+        testScheduler.advanceTimeBy(1); runCurrent()
+        assertThat(r.isReconnecting).isFalse()
+        assertThat(r.host.publishes).isGreaterThan(before)
+    }
+
+    @Test
+    fun `a new attempt re-arms the grace of that peer`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(100_000L); runCurrent()
+
+        r.reconnecting.emit(reconnecting().copy(attempt = 2)); runCurrent()
+        testScheduler.advanceTimeBy(CallPeerReconnectionGrace.GRACE_MS - 1); runCurrent()
+        assertThat(r.isReconnecting).isTrue()
+
+        testScheduler.advanceTimeBy(1); runCurrent()
+        assertThat(r.isReconnecting).isFalse()
+    }
+
+    @Test
+    fun `the grace of one peer never lifts another`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting("u2")); runCurrent()
+        testScheduler.advanceTimeBy(60_000L); runCurrent()
+        r.reconnecting.emit(reconnecting("u3")); runCurrent()
+
+        testScheduler.advanceTimeBy(CallPeerReconnectionGrace.GRACE_MS - 60_000L); runCurrent()
+
+        assertThat(r.controller.indicators.peerReconnection.reconnecting).containsExactly("u3")
+    }
+
+    @Test
+    fun `a peer back then lost again is not lifted by the grace of their first loss`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(10_000L); runCurrent()
+        r.reconnected.emit(CallPeerReconnectedPayload("call-9", "cp-9", "u2")); runCurrent()
+        testScheduler.advanceTimeBy(90_000L); runCurrent()
+
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(30_000L); runCurrent()
 
         assertThat(r.isReconnecting).isTrue()
+    }
+
+    @Test
+    fun `a departure disarms the grace, which never lifts the peer's next loss`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(10_000L); runCurrent()
+        r.left.emit(CallParticipantLeftPayload(callId = "call-9", participantId = "row-77", userId = "u2")); runCurrent()
+        testScheduler.advanceTimeBy(90_000L); runCurrent()
+
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(30_000L); runCurrent()
+
+        assertThat(r.isReconnecting).isTrue()
+    }
+
+    @Test
+    fun `the end of the call disarms the grace`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(10_000L); runCurrent()
+        r.controller.onTransition(CallState.Idle)
+        r.controller.onTransition(CallState.Connected)
+        testScheduler.advanceTimeBy(90_000L); runCurrent()
+
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(30_000L); runCurrent()
+
+        assertThat(r.isReconnecting).isTrue()
+    }
+
+    @Test
+    fun `a frame that names me marks nobody`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+
+        r.reconnecting.emit(reconnecting(user = "me")); runCurrent()
+
+        assertThat(r.isReconnecting).isFalse()
     }
 
     @Test

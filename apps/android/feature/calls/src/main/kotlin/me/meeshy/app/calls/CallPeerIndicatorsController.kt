@@ -1,6 +1,7 @@
 package me.meeshy.app.calls
 
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallCaptureKind
 import me.meeshy.sdk.model.call.CallDuration
@@ -74,6 +75,7 @@ class CallPeerIndicatorsController @Inject constructor(
     private val recordingMoments: CallRecordingMoments = CallRecordingMoments.None,
     private val myScreenShare: CallMyScreenShareSignals = CallMyScreenShareSignals.None,
     private val peerReconnection: CallPeerReconnectionSignals = CallPeerReconnectionSignals.None,
+    private val reconnectionGrace: CallPeerReconnectionGrace = CallPeerReconnectionGrace.Default,
 ) {
     /** The latest snapshot — republished by the host after every change. */
     var indicators: PeerIndicators = PeerIndicators()
@@ -86,6 +88,9 @@ class CallPeerIndicatorsController @Inject constructor(
 
     /** The short window that clears a peer screenshot's capsule; restarted per screenshot. */
     private var screenshotResetJob: Job? = null
+
+    /** #25359 — per reconnecting peer, the server's grace past which their mark lifts by itself; re-armed per attempt. */
+    private var reconnectionGraceJobs: Map<String, Job> = emptyMap()
 
     /** Relays local screen-recording edges to the gateway; alive only while media is flowing. */
     private var screenCaptureReportJob: Job? = null
@@ -133,6 +138,8 @@ class CallPeerIndicatorsController @Inject constructor(
         qualityResetJob = null
         screenshotResetJob?.cancel()
         screenshotResetJob = null
+        reconnectionGraceJobs.values.forEach { it.cancel() }
+        reconnectionGraceJobs = emptyMap()
         mediaLedger = CallMediaJournalLedger()
         indicators = PeerIndicators()
     }
@@ -183,25 +190,29 @@ class CallPeerIndicatorsController @Inject constructor(
         val before = indicators.screenCapture
         indicators = indicators.copy(screenCapture = before.participantLeft(leaver))
         val reconnection = indicators.peerReconnection
+        left.userId?.let(::disarmReconnectionGrace)
         indicators = indicators.copy(peerReconnection = reconnection.participantLeft(left.userId))
         if (indicators.screenCapture != before || indicators.peerReconnection != reconnection) host.publish()
     }
 
     /**
      * #25359 — a participant lost their network and comes back: marked by USER id (the relayed `participantId` is
-     * `CallParticipant.participantId`, not the row id of `call:participant-left`). Gated on the active call's id. No
-     * timer: the mark lifts at `call:peer-reconnected`, at their departure, or when the call ends — the grace is the
-     * server's, which ends the call or sends the peer away.
+     * `CallParticipant.participantId`, not the row id of `call:participant-left`). Gated on the active call's id; a frame
+     * naming me marks nobody. The mark lifts at `call:peer-reconnected`, at their departure, when the call ends, or by
+     * itself at the end of the server's grace if nothing comes ([CallPeerReconnectionGrace]) — each attempt re-arms it.
      */
     private fun onPeerReconnecting(peer: CallPeerReconnectingPayload) {
         val host = host ?: return
         if (host.callId.isBlank() || peer.callId != host.callId) return
-        updateReconnection(host) { it.reconnecting(peer.userId) }
+        val who = peer.userId?.takeIf { it.isNotBlank() && it != host.selfId } ?: return
+        updateReconnection(host) { it.reconnecting(who) }
+        armReconnectionGrace(host, who)
     }
 
     private fun onPeerReconnected(peer: CallPeerReconnectedPayload) {
         val host = host ?: return
         if (host.callId.isBlank() || peer.callId != host.callId) return
+        peer.userId?.let(::disarmReconnectionGrace)
         updateReconnection(host) { it.reconnected(peer.userId) }
     }
 
@@ -211,6 +222,22 @@ class CallPeerIndicatorsController @Inject constructor(
         if (after == before) return
         indicators = indicators.copy(peerReconnection = after)
         host.publish()
+    }
+
+    private fun armReconnectionGrace(host: CallSessionHost, who: String) {
+        disarmReconnectionGrace(who)
+        val job = host.scope.launch {
+            reconnectionGrace.countdown().take(1).collect {
+                reconnectionGraceJobs = reconnectionGraceJobs - who
+                updateReconnection(host) { it.reconnected(who) }
+            }
+        }
+        if (job.isActive) reconnectionGraceJobs = reconnectionGraceJobs + (who to job)
+    }
+
+    private fun disarmReconnectionGrace(who: String) {
+        reconnectionGraceJobs[who]?.cancel()
+        reconnectionGraceJobs = reconnectionGraceJobs - who
     }
 
     /** #16665 — the bounds of the consented call recording enter the live journal. */

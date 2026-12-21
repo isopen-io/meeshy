@@ -144,8 +144,8 @@ data class CallUiState(
     /**
      * #25359 — `true` while another participant lost their network and comes back (`call:peer-reconnecting`, relayed by
      * the gateway since #24471): the one who stayed reads « X se reconnecte… » instead of waiting in silence. Distinct
-     * from [CallStatus.RECONNECTING], which is MY link. Lifts at `call:peer-reconnected`, at their departure or at the
-     * end of the call — never on a local timer. Media phases only.
+     * from [CallStatus.RECONNECTING], which is MY link. Lifts at `call:peer-reconnected`, at their departure, at the
+     * end of the call, or by itself at the end of the server's grace ([CallPeerReconnectionGrace]). Media phases only.
      */
     val isPeerReconnecting: Boolean = false,
     /** #25359 — who comes back: their roster name, the call's peer name when unknown. */

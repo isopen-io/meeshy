@@ -4,10 +4,13 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
+import me.meeshy.sdk.model.call.CallRules
 import me.meeshy.sdk.socket.CallSignalManager
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,6 +32,28 @@ interface CallPeerReconnectionSignals {
     }
 }
 
+/**
+ * #25359 — how long the one who stayed keeps reading « X se reconnecte… » when nothing comes: the SERVER's grace. The
+ * gateway keeps a lost participant `CALL_REJOIN_GRACE_MS`, extended by 15 s slices up to the heartbeat silence
+ * (`services/gateway/src/socketio/call-rejoin.ts` `DISCONNECT_GRACE_MS` / `MAX_GRACE_EXTENSIONS`), then sends them away
+ * (`call:participant-left`) or ends the call. A mark still up past it means its end was lost on the wire: it lifts by
+ * itself. Re-armed by each attempt of the same peer.
+ */
+fun interface CallPeerReconnectionGrace {
+    fun countdown(): Flow<Unit>
+
+    companion object {
+        const val GRACE_MS: Long = CallRules.HEARTBEAT_TIMEOUT_MS
+
+        val Default = CallPeerReconnectionGrace { flow { delay(GRACE_MS); emit(Unit) } }
+    }
+}
+
+@Singleton
+class RealCallPeerReconnectionGrace @Inject constructor() : CallPeerReconnectionGrace {
+    override fun countdown(): Flow<Unit> = CallPeerReconnectionGrace.Default.countdown()
+}
+
 @Singleton
 class SocketCallPeerReconnectionSignals @Inject constructor(signals: CallSignalManager) : CallPeerReconnectionSignals {
     override val reconnecting: Flow<CallPeerReconnectingPayload> = signals.peerReconnecting
@@ -40,4 +65,7 @@ class SocketCallPeerReconnectionSignals @Inject constructor(signals: CallSignalM
 interface CallPeerReconnectionSignalsModule {
     @Binds
     fun bindCallPeerReconnectionSignals(impl: SocketCallPeerReconnectionSignals): CallPeerReconnectionSignals
+
+    @Binds
+    fun bindCallPeerReconnectionGrace(impl: RealCallPeerReconnectionGrace): CallPeerReconnectionGrace
 }
