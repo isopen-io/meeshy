@@ -3,4 +3,5 @@
 <resources>
     <string name="chat_offline">Offline</string>
     <string name="composer_emoji_door">Emojis</string>
+    <string name="location_recenter">Centralizar na minha localização</string>
 </resources>

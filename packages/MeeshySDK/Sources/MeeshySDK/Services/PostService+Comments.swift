@@ -134,9 +134,16 @@ extension PostService {
         )
     }
 
-    public func likeComment(postId: String, commentId: String) async throws {
-        let _: APIResponse<DiscardedResponseBody> = try await api.request(
-            PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId), method: "POST"
+    /// `POST …/comments/:commentId/like` — l'emoji VOYAGE (#24722).
+    ///
+    /// Sans corps, la passerelle applique le défaut `'❤️'` de `LikeSchema` : le
+    /// repli REST d'une réaction 🤣 écrivait donc un cœur, ou — avant ce lot —
+    /// n'était même pas tenté. La réaction nommée est la seule qui parte.
+    public func likeComment(postId: String, commentId: String, emoji: String) async throws {
+        struct LikeCommentRequest: Encodable { let emoji: String }
+        let _: APIResponse<DiscardedResponseBody> = try await api.post(
+            PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId),
+            body: LikeCommentRequest(emoji: emoji)
         )
     }
 
@@ -144,8 +151,20 @@ extension PostService {
         try await identities.comments { try await api.paginatedRequest(PostsEndpoint.byPostIdComments(postId: postId), cursor: cursor, limit: limit) }
     }
 
-    public func unlikeComment(postId: String, commentId: String) async throws {
-        let _: APIResponse<[String: Bool]> = try await api.delete(PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId))
+    /// `DELETE …/comments/:commentId/like` — l'emoji VOYAGE, et ici il est
+    /// INDISPENSABLE (#24722).
+    ///
+    /// `UnlikeSchema` est délibérément SANS défaut : une absence de désignation
+    /// fait retirer à la passerelle la réaction la PLUS RÉCENTE de l'appelant.
+    /// Un retrait sans emoji n'est donc pas « retire le cœur », c'est « retire
+    /// n'importe laquelle » — le geste à l'aveugle que la route existe pour
+    /// supprimer. Le corps nomme donc toujours la réaction à retirer.
+    public func unlikeComment(postId: String, commentId: String, emoji: String) async throws {
+        struct UnlikeCommentRequest: Encodable { let emoji: String }
+        let _: APIResponse<DiscardedResponseBody> = try await api.delete(
+            PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId),
+            body: UnlikeCommentRequest(emoji: emoji)
+        )
     }
 
     public func deleteComment(postId: String, commentId: String) async throws {

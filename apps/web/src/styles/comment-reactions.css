@@ -1,0 +1,42 @@
+/* LES QUATRE RÉACTIONS D'UN COMMENTAIRE (#24720, #24746) — miroir de
+   `CommentReactionBar` (iOS) : la capsule teintée de l'accent quand la réaction
+   est la mienne, la réaction ni posée ni comptée en retrait, et un REBOND bref
+   quand ma réaction bascule. Le rebond n'anime que `transform` (loi 3,
+   `check-animated-properties.mjs`) et n'existe pas sous « Réduire les
+   animations ». */
+.comment-reaction-chip {
+  border-radius: 9999px;
+}
+
+.comment-reaction-chip[data-idle] {
+  opacity: 0.55;
+}
+
+.comment-reaction-chip[data-mine] {
+  background: color-mix(in srgb, var(--comment-reaction-tint) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--comment-reaction-tint) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .comment-reaction-bounce {
+    animation: comment-reaction-bounce var(--motion-morph-duration) var(--motion-morph);
+  }
+}
+
+@keyframes comment-reaction-bounce {
+  0% {
+    transform: scale(1);
+  }
+
+  35% {
+    transform: scale(1.4) translateY(-2px);
+  }
+
+  65% {
+    transform: scale(0.9);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}

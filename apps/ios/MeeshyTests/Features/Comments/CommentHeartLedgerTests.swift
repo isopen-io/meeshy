@@ -271,4 +271,58 @@ final class CommentHeartLedgerTests: XCTestCase {
         XCTAssertEqual(comment.reactionSummary, [Self.thumbsUp: 2])
         XCTAssertEqual(comment.likes, 2)
     }
+
+    // MARK: - Les réactions se dessinent en glyphes (#24746)
+
+    func test_glyph_drawsEachOfTheFourReactions_neverAnEmoji() {
+        for emoji in CommentQuickReactions.all {
+            XCTAssertNotNil(CommentReactionGlyph.symbol(for: emoji, isMine: false), "\(emoji) n'a pas de glyphe")
+            XCTAssertNotNil(CommentReactionGlyph.symbol(for: emoji, isMine: true), "\(emoji) n'a pas de glyphe plein")
+        }
+        XCTAssertEqual(CommentReactionGlyph.symbol(for: "❤️", isMine: false), "heart")
+        XCTAssertEqual(CommentReactionGlyph.symbol(for: "❤️", isMine: true), "heart.fill")
+        XCTAssertEqual(CommentReactionGlyph.symbol(for: "👍", isMine: true), "hand.thumbsup.fill")
+        XCTAssertEqual(CommentReactionGlyph.symbol(for: "👎", isMine: false), "hand.thumbsdown")
+    }
+
+    func test_glyph_mineIsFilled_othersAreOutlined() {
+        for emoji in CommentQuickReactions.all {
+            let outline = CommentReactionGlyph.symbol(for: emoji, isMine: false)
+            let filled = CommentReactionGlyph.symbol(for: emoji, isMine: true)
+            XCTAssertNotEqual(outline, filled, "\(emoji) : la mienne doit changer de FORME, pas seulement de couleur")
+        }
+    }
+
+    func test_glyph_onlyTheThumbsDown_isDiscreet() {
+        XCTAssertEqual(CommentQuickReactions.all.filter(CommentReactionGlyph.isDiscreet), ["👎"],
+                       "❤️ 🤣 👍 se dessinent aussi appuyés que le cœur ; seul 👎 reste discret (#24827)")
+    }
+
+    func test_glyph_anUnknownReaction_hasNoGlyph_andKeepsItsEmoji() {
+        XCTAssertNil(CommentReactionGlyph.symbol(for: "🦄", isMine: false))
+    }
+
+    // MARK: - La taille d'un commentaire (#24744, #24745)
+
+    private let base: CGFloat = 13.5
+
+    @MainActor func test_textSize_withoutStep_isTheBase() {
+        XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "Salut", effectFlags: 0), base, accuracy: 0.001)
+    }
+
+    @MainActor func test_textSize_followsTheStep_atHalfTheMessageDistance() {
+        XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "Grand", effectFlags: 6 << 20), base * 1.75, accuracy: 0.001)
+        XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "Petit", effectFlags: 1 << 20), base * 0.9, accuracy: 0.001)
+    }
+
+    @MainActor func test_textSize_emojisAlone_areEnlarged_halfAsMuchAsInABubble() {
+        XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "😂", effectFlags: 0), 34, accuracy: 0.001)
+        XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "🔥🔥🔥", effectFlags: 0), 25.5, accuracy: 0.001)
+        XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "🎉🥳🎊💃🕺🎈🍾✨", effectFlags: 0), base, accuracy: 0.001,
+                       "au-delà de quatre, les emojis se lisent comme du texte")
+    }
+
+    @MainActor func test_textSize_emojisAlone_alsoFollowTheStep() {
+        XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "😂", effectFlags: 6 << 20), 34 * 1.75, accuracy: 0.001)
+    }
 }

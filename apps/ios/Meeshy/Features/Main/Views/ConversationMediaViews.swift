@@ -358,7 +358,7 @@ struct AudioMediaView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            audioPlayer
+            audioPlayer.modifier(PieceUploadOverlay(attachment: attachment, accentColor: contactColor, deliveryStatus: message.deliveryStatus))
 
             // Legacy caption rendering OUTSIDE the playerBackground (faded,
             // visually disconnected from the audio widget). Conservée pour le
@@ -578,7 +578,7 @@ struct AudioMediaView: View, Equatable {
                 onQuotedMediaTap: onQuotedMediaTap
             )
             .contentShape(Rectangle())
-            .onTapGesture { openQuotedTarget(ref) }
+            .modifier(OpensCard(isEnabled: ref.opensQuotedTarget) { openQuotedTarget(ref) })
             .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(ref) }
         }
     }

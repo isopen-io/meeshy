@@ -11,6 +11,7 @@ import logging
 import asyncio
 
 # Import du health router
+from api.fixed_500 import FixedServerErrorMiddleware
 from api.health import health_router, set_services
 from api.service_auth import require_service_token, warn_if_service_token_unusable
 from config.message_limits import can_translate_message, MessageLimits
@@ -27,6 +28,8 @@ except ImportError:
     AUDIO_API_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+TRANSLATION_FAILED_DETAIL = "Translation failed"
 
 # ===== MODÈLES PYDANTIC =====
 
@@ -100,6 +103,9 @@ class TranslationAPI:
         )
 
         warn_if_service_token_unusable()
+
+        # #25045 — ajouté AVANT CORS, donc à l'intérieur : la 500 fixe garde les en-têtes CORS.
+        self.app.add_middleware(FixedServerErrorMiddleware)
 
         # Configuration CORS
         self.app.add_middleware(
@@ -176,15 +182,14 @@ class TranslationAPI:
         @self.app.post("/translate", response_model=TranslationResponse)
         async def translate_text(request: TranslationRequest):
             """Traduit un texte vers la langue cible"""
+            if not request.text.strip():
+                raise HTTPException(status_code=400, detail="Text cannot be empty")
+
             try:
                 import time
                 start_time = time.time()
                 
                 logger.info(f"🌐 [TRANSLATOR-API] Requête REST reçue: texte='{shown(request.text, 50)}...', source={request.source_language}, target={request.target_language}, modèle={request.model_type}")
-                
-                # Validation des paramètres
-                if not request.text.strip():
-                    raise HTTPException(status_code=400, detail="Text cannot be empty")
                 
                 # Vérification de la longueur pour la traduction
                 if not can_translate_message(request.text):
@@ -240,15 +245,10 @@ class TranslationAPI:
                     processing_time_ms=processing_time,
                     from_cache=result.get('from_cache', False)
                 )
-                
+
             except Exception as e:
-                logger.error(f"[TRANSLATOR] ❌ Erreur traduction API: {e}")
-                import traceback
-                traceback.print_exc()
-                raise HTTPException(
-                    status_code=500, 
-                    detail=f"Translation failed: {str(e)}"
-                )
+                logger.error(f"[TRANSLATOR] ❌ Erreur traduction API: {type(e).__name__}")
+                raise HTTPException(status_code=500, detail=TRANSLATION_FAILED_DETAIL)
         
         @self.app.post("/translate/batch")
         async def translate_batch(requests: List[TranslationRequest]):
@@ -262,9 +262,9 @@ class TranslationAPI:
                     # Réutiliser la route individuelle
                     result = await translate_text(req)
                     results.append(result)
-                except Exception as e:
+                except Exception:
                     results.append({
-                        "error": str(e),
+                        "error": TRANSLATION_FAILED_DETAIL,
                         "original_text": req.text
                     })
             

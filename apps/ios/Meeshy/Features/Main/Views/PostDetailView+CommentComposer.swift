@@ -195,7 +195,6 @@ extension PostDetailView {
 
     private func startCommentRecording() {
         audioRecorder.startRecording()
-        HapticFeedback.medium()
     }
 
     @discardableResult

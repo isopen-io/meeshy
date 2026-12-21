@@ -277,7 +277,7 @@ private struct ComposerRecentAssetTiles: View {
     let onTap: (PHAsset) -> Void
 
     var body: some View {
-        ForEach(limit.map { Array(model.assets.prefix($0)) } ?? model.assets, id: \.localIdentifier) { asset in
+        ForEach(Array(model.assets.prefix(limit ?? RecentMediaStrip.headSampleCount)), id: \.localIdentifier) { asset in
             ComposerRecentAssetTile(asset: asset, model: model, side: side, tint: tint,
                                     rank: attached.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
                                     isBusy: busy == asset.localIdentifier) { onTap(asset) }
@@ -300,7 +300,7 @@ private struct ComposerRecentAssetTile: View {
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Button(action: onTap) {
+        CardBounceButton(action: onTap) {
             ZStack {
                 Color.secondary.opacity(0.18)
                 if let thumbnail {
@@ -323,6 +323,7 @@ private struct ComposerRecentAssetTile: View {
             .opacity(isBusy ? 0.5 : 1)
         }
         .buttonStyle(.plain)
+        .modifier(ElasticPress())
         .accessibilityLabel(asset.mediaType == .video
             ? String(localized: "composer.a11y.recentVideo", defaultValue: "Vidéo récente", bundle: .main)
             : String(localized: "composer.a11y.recentPhoto", defaultValue: "Photo récente", bundle: .main))

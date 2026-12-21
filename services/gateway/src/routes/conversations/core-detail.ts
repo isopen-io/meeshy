@@ -36,6 +36,7 @@ import { participantRowWithServedRights } from '../../services/participantRights
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import { viewerWriteRestrictionOf } from '@meeshy/shared/utils/global-minor-restriction';
+import { isOpenCommunity, SALON_COMMUNITY_SELECT } from '../../services/mentions/mentionableScope';
 import {
   parseStrictFieldList,
   selectForFields,
@@ -164,6 +165,7 @@ const conversationDetailColumns = {
   encryptionEnabledBy: true,
   serverEncryptionKeyId: true,
   autoTranslateEnabled: true,
+  community: SALON_COMMUNITY_SELECT.community,
   participants: conversationDetailInclude.participants,
   _count: conversationDetailInclude._count,
 } as const;
@@ -222,6 +224,9 @@ export const CONVERSATION_DETAIL_SERVED_FIELDS = [
   'messageRequest',
   // Ce que le lecteur peut faire de la conversation (#14690) — composé, aucune colonne.
   'viewerCapabilities',
+  // Le salon appartient-il à une communauté ouverte (#24603) ? L'option que la
+  // loi de portée de mention lit (#24377) — composée, la communauté ne part pas.
+  'openCommunity',
   // Le fond et l'accent PERSONNELS du lecteur (#10736) — un fil ouvert par son
   // adresse (`/c/:id`) n'a que cette route : sans eux il se peint en Signature.
   'userPreferences',
@@ -261,6 +266,7 @@ export const conversationDetailPlan: ColumnPlan<typeof conversationDetailColumns
     messageRequest: [],
     viewerCapabilities: [],
     userPreferences: [],
+    openCommunity: ['community'],
   },
 };
 
@@ -570,7 +576,7 @@ export function registerConversationDetailRoute(
             });
           })();
 
-      const { _count, participants: _rawParticipants, userPreferences: rawPreferences, ...conversationData } = conversation;
+      const { _count, participants: _rawParticipants, userPreferences: rawPreferences, community, ...conversationData } = conversation;
 
       /**
        * La charge est COMPOSÉE de ce qui a été calculé, puis RESTREINTE par la
@@ -586,6 +592,7 @@ export function registerConversationDetailRoute(
       const charge: Record<string, unknown> = { ...conversationData };
       if (gatedParticipants !== undefined) charge.participants = membersServedToViewer(gatedParticipants, authRequest.authContext);
       if (sertTitre) charge.title = displayTitle;
+      if (isFieldServed(champs, 'openCommunity')) charge.openCommunity = isOpenCommunity(community);
       // `readingMode` ne sort pas d'ici (sa surface est `GET /user-preferences/conversations/:id`) ;
       // `clearHistoryBefore` sort depuis #18925, comme sur la ligne de liste : même lecteur, même enveloppe.
       if (sertPreferences) {

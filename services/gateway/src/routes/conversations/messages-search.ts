@@ -47,6 +47,7 @@ import { servePostReplyCitations } from '../../services/messaging/servedPostRepl
 import { keepAliveForReader, withInheritedExpiry } from '../../services/messaging/quoteCascade';
 import { readerParticipantIdOf } from './readerParticipant';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
 
 /**
@@ -167,12 +168,8 @@ export function registerMessageSearchRoute(
 
       const queryLower = q.toLowerCase().trim();
 
-      // Build where clause for content search
-      const whereClause: any = {
-        conversationId,
-        deletedAt: null,
-        content: { contains: queryLower, mode: 'insensitive' }
-      };
+      // #25192 — le texte OU le nom d'une pièce jointe (`searchTermMatch`).
+      const whereClause: any = withSearchTerm({ conversationId, deletedAt: null }, queryLower);
 
       if (cursor) {
         // Oracle d'horodatage fermé (#4177) — même défaut, même correctif que

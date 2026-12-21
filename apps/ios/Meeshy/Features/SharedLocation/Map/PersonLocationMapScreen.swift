@@ -26,7 +26,8 @@ struct PersonLocationMapScreen: View {
     @State private var isOffline = NetworkMonitor.shared.isOffline
     @State private var viewport: LocationMapViewport?
     @State private var focus: LocationMapFocus?
-    @State private var style: LocationMapStyle = .standard
+    @State private var style = LocationMapStyleMemory.load()
+    @State private var isLocationRefused = false
     @State private var northToken = 0
     @State private var hasArrived = false
     @State private var me: SharedLocationFix?
@@ -201,30 +202,17 @@ struct PersonLocationMapScreen: View {
                 LocationTravelPill(me: me, places: places)
             }
             Spacer()
-            VStack(spacing: MeeshySpacing.sm) {
-                MeeshyGlassButton(systemImage: "square.3.layers.3d", label: LocationMapCopy.layers,
-                                  kind: style == .hybrid ? .active : nil, size: .s44, action: { style = style.toggled })
-                MeeshyGlassButton(systemImage: "scope", label: LocationMapCopy.recenter, size: .s44,
-                                  action: { refocus(animated: true) })
-                compass
-            }
-            .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: viewport?.isNorthUp ?? true)
+            LocationMapControls(style: style, locate: locateState, viewport: viewport,
+                                onCycleStyle: { style = LocationMapStyleMemory.cycled(from: style) },
+                                onLocate: { locateMe() }, onNorth: { northToken += 1 })
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
     }
 
-    /// LA BOUSSOLE (#19622, planche Carte-Personne) : absente tant que la carte est au nord ; dès qu'elle tourne, son
-    /// aiguille suit le cap, et la toucher remet le nord en haut (sans voyage sous Réduire les animations).
-    @ViewBuilder
-    private var compass: some View {
-        if let viewport, !viewport.isNorthUp {
-            MeeshyGlassButton(label: LocationMapCopy.northUp, size: .s44, action: { northToken += 1 }) {
-                Image(systemName: "location.north.line")
-                    .rotationEffect(.degrees(viewport.compassNeedleDegrees))
-            }
-            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-        }
+    private var locateState: LocationMapLocateState {
+        LocationMapLocateState.make(isRefused: isLocationRefused, viewport: viewport,
+                                    me: me.map { ($0.latitude, $0.longitude) })
     }
 
     // MARK: - La feuille
@@ -313,41 +301,24 @@ struct PersonLocationMapScreen: View {
         withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) { hasArrived = true }
     }
 
+    /// « Ma position » : la carte vient sur moi, comme sur toutes les cartes (#24908).
+    private func locateMe() {
+        Task {
+            let outcome = await LocationMapOwnPosition.locate()
+            isLocationRefused = outcome.isRefused
+            guard let fix = outcome.fix else { return }
+            me = fix
+            guard let region = LocationMapRegion.fitting([(latitude: fix.latitude, longitude: fix.longitude, radiusMeters: 0)]) else { return }
+            focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1, animated: !reduceMotion)
+        }
+    }
+
     private func refocus(animated: Bool) {
         let target: LocationMapSpot? = pin.map { (latitude: $0.latitude, longitude: $0.longitude, radiusMeters: $0.radiusMeters) }
         let mine: LocationMapSpot? = me.map { (latitude: $0.latitude, longitude: $0.longitude, radiusMeters: 0.0) }
         let spots: [LocationMapSpot] = [target, mine].compactMap { $0 }
         guard let region = LocationMapRegion.fitting(spots, margin: 1.8) else { return }
         focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1, animated: animated)
-    }
-}
-
-/// Ma position, telle que l'appareil la connaît DÉJÀ : jamais de demande d'autorisation depuis la carte (seul
-/// « Partager ma position » la demande), jamais un relevé de plus d'une heure.
-enum LocationMapOwnPosition {
-    /// La permission est DÉJÀ accordée : la carte ne la demande jamais.
-    static var isAuthorized: Bool {
-        switch CLLocationManager().authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways: return true
-        default: return false
-        }
-    }
-
-    /// La DERNIÈRE position que l'appareil connaît, quel que soit son âge, et son instant (#20242) : le bloc héros de ma
-    /// fiche la montre avec son heure plutôt que rien.
-    static func lastKnownAnyAge() -> (fix: SharedLocationFix, at: Date)? {
-        guard isAuthorized, let location = CLLocationManager().location,
-              let fix = SharedLocationFix(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
-                                          accuracy: location.horizontalAccuracy) else { return nil }
-        return (fix, location.timestamp)
-    }
-
-    static func lastKnown(now: Date = Date()) -> SharedLocationFix? {
-        guard isAuthorized else { return nil }
-        let manager = CLLocationManager()
-        guard let location = manager.location, now.timeIntervalSince(location.timestamp) < 3_600 else { return nil }
-        return SharedLocationFix(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
-                                 accuracy: location.horizontalAccuracy)
     }
 }
 

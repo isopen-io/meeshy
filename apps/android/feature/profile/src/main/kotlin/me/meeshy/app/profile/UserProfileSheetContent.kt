@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -105,6 +108,14 @@ internal fun ProfileSheetLoadedContent(
     val now by rememberPresenceClock()
     val plan = actionsState.plan?.takeIf { actionsState.userId == profile.id }
     val isBlockedByMe = plan?.layout == ProfileLayout.BLOCKED_BY_ME
+    val isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget
+    val conversations = rememberConversationsTab(
+        state = state,
+        plan = plan,
+        isInteractionDisabled = isInteractionDisabled,
+        sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
+        inCommon = inCommon.takeIf { it.userId == profile.id },
+    )
     val signs = ProfileHeaderSigns.of(live, profile, isBlockedByMe, state.isBlockedByTarget, now)
     val showsTabs = plan?.showsTabs ?: true
     val faces = ProfileFaceRule.offered(state.isSelf, plan)
@@ -226,26 +237,27 @@ internal fun ProfileSheetLoadedContent(
                                 Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
                                     ProfileSheetTabContent(
                                         tab = tab,
-                                        state = state,
                                         profile = profile,
-                                        header = header,
                                         details = details,
                                         accent = accent,
-                                        plan = plan,
-                                        isOpeningConversation = actionsState.isOpeningConversation,
-                                        isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget,
                                         environment = environment,
-                                        actions = actions,
-                                        sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
-                                        inCommon = inCommon.takeIf { it.userId == profile.id },
-                                        accentHex = state.accentHex,
-                                        onSelectInCommonFilter = onSelectInCommonFilter,
-                                        onOpenImage = { url -> fullscreen = ProfileFullscreenImage.opening(url, header.displayName) },
+                                        conversations = conversations,
                                     )
                                 }
                             }
                         }
                     }
+                }
+                if (tabs.selected == ProfileTab.CONVERSATIONS) {
+                    conversationsTabItems(
+                        model = conversations,
+                        isOpeningConversation = actionsState.isOpeningConversation,
+                        onOpenConversation = environment.onOpenConversation,
+                        onSendMessage = actions.onSendMessage,
+                        accentHex = state.accentHex,
+                        onSelectInCommonFilter = onSelectInCommonFilter,
+                        onOpenImage = { url -> fullscreen = ProfileFullscreenImage.opening(url, header.displayName) },
+                    )
                 }
             } else {
                 item(key = "blocked", contentType = "blocked") {
@@ -314,50 +326,82 @@ private fun rememberPresenceClock(): State<Long> = produceState(System.currentTi
     }
 }
 
-/** Le contenu de l'onglet choisi (miroir de `tabContent` iOS). */
+/** Le contenu de l'onglet choisi (miroir de `tabContent` iOS) ; les rangées de Conversations sont émises à part. */
 @Composable
 private fun ProfileSheetTabContent(
     tab: ProfileTab,
-    state: UserProfileSheetUiState,
     profile: MeeshyUser,
-    header: ProfileHeaderPresentation,
     details: ProfileDetailsPresentation,
     accent: Color,
-    plan: ProfileActionPlan?,
-    isOpeningConversation: Boolean,
-    isInteractionDisabled: Boolean,
     environment: ProfileSheetEnvironment,
-    actions: ProfileActionCallbacks,
-    sharedConversations: ProfileSharedConversationsState?,
-    inCommon: ProfileInCommonState?,
-    accentHex: String,
-    onSelectInCommonFilter: (InCommonMediaKind) -> Unit,
-    onOpenImage: (String) -> Unit,
+    conversations: ProfileConversationsTabModel,
 ) {
     when (tab) {
         ProfileTab.POSTS -> environment.postsContent?.invoke(profile.id)
             ?: ProfilePostsRow(onClick = { environment.onViewPosts(profile.id) })
-        ProfileTab.CONVERSATIONS -> {
-            val rows = sharedConversations?.rows.orEmpty()
-            val served = inCommon?.takeIf { !state.isSelf && !isInteractionDisabled }
-            val digest = remember(rows.size, served?.inCommon) {
-                served?.let { InCommonDigest.resolve(conversations = rows.size, inCommon = it.inCommon) }
-            }
-            digest?.let { ProfileInCommonHeader(it) }
-            ProfileConversationsTab(
-                view = ProfileConversationsView.of(
-                    hasRows = rows.isNotEmpty(),
-                    interactionsDisabled = isInteractionDisabled,
-                    canMessage = !state.isSelf && plan?.canMessage == true,
-                    isNothingInCommon = digest?.isNothingInCommon == true && sharedConversations?.isLoaded == true,
-                ),
-                rows = rows,
-                isOpeningConversation = isOpeningConversation,
-                onOpen = environment.onOpenConversation,
-                onSendMessage = actions.onSendMessage,
-            )
-            if (served != null && digest != null) {
-                val shownFilter = served.shownFilter(digest)
+        ProfileTab.CONVERSATIONS -> conversations.digest?.let { ProfileInCommonHeader(it) }
+        ProfileTab.DETAILS -> ProfileDetailsTab(details = details, accent = accent)
+    }
+}
+
+/** L'onglet Conversations, résolu UNE fois pour son en-tête animé et pour ses éléments paresseux. */
+@Immutable
+private class ProfileConversationsTabModel(
+    val rows: List<SharedConversationRow>,
+    val view: ProfileConversationsView,
+    val digest: InCommonDigest?,
+    val served: ProfileInCommonState?,
+)
+
+@Composable
+private fun rememberConversationsTab(
+    state: UserProfileSheetUiState,
+    plan: ProfileActionPlan?,
+    isInteractionDisabled: Boolean,
+    sharedConversations: ProfileSharedConversationsState?,
+    inCommon: ProfileInCommonState?,
+): ProfileConversationsTabModel {
+    val rows = sharedConversations?.rows.orEmpty()
+    val served = inCommon?.takeIf { !state.isSelf && !isInteractionDisabled }
+    val digest = remember(rows.size, served?.inCommon) {
+        served?.let { InCommonDigest.resolve(conversations = rows.size, inCommon = it.inCommon) }
+    }
+    val view = ProfileConversationsView.of(
+        hasRows = rows.isNotEmpty(),
+        interactionsDisabled = isInteractionDisabled,
+        canMessage = !state.isSelf && plan?.canMessage == true,
+        isNothingInCommon = digest?.isNothingInCommon == true && sharedConversations?.isLoaded == true,
+    )
+    return ProfileConversationsTabModel(rows = rows, view = view, digest = digest, served = served)
+}
+
+/** Les rangées de l'onglet Conversations puis ce que l'on partage d'autre, chacun dans le défilement de la fiche. */
+private fun LazyListScope.conversationsTabItems(
+    model: ProfileConversationsTabModel,
+    isOpeningConversation: Boolean,
+    onOpenConversation: (String) -> Unit,
+    onSendMessage: () -> Unit,
+    accentHex: String,
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit,
+    onOpenImage: (String) -> Unit,
+) {
+    if (model.digest != null) {
+        item(key = "conversations-gap", contentType = "gap") { Spacer(Modifier.height(MeeshySpacing.lg)) }
+    }
+    profileConversationsTab(
+        view = model.view,
+        rows = model.rows,
+        isOpeningConversation = isOpeningConversation,
+        onOpen = onOpenConversation,
+        onSendMessage = onSendMessage,
+        horizontalPadding = MeeshySpacing.xl,
+    )
+    val served = model.served ?: return
+    val digest = model.digest ?: return
+    item(key = "in-common-parts", contentType = "in-common-parts") {
+        ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+            val shownFilter = served.shownFilter(digest)
+            Column(Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.xl).padding(top = MeeshySpacing.lg)) {
                 ProfileInCommonParts(
                     digest = digest,
                     shownFilter = shownFilter,
@@ -365,11 +409,10 @@ private fun ProfileSheetTabContent(
                     accentHex = accentHex,
                     onSelectFilter = onSelectInCommonFilter,
                     onOpenImage = onOpenImage,
-                    onOpenConversation = environment.onOpenConversation,
+                    onOpenConversation = onOpenConversation,
                 )
             }
         }
-        ProfileTab.DETAILS -> ProfileDetailsTab(details = details, accent = accent)
     }
 }
 

@@ -143,7 +143,8 @@ enum FriendPreviewPlace {
             avatarURL: friend.avatar,
             circle: entry.circle,
             updatedAt: entry.updatedAt,
-            motion: entry.motion
+            motion: entry.motion,
+            arrival: entry.arrival
         )
     }
 

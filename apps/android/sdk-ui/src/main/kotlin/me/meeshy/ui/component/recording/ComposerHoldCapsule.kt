@@ -36,12 +36,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.composer.ComposerHoldCapsuleLaw
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
@@ -66,9 +68,10 @@ private val PlateShape = RoundedCornerShape(MeeshyRadius.xxl)
 /**
  * **Le doigt tient le micro : la bande d'onde et la rangée deviennent UNE plaque de verre** (iOS `ComposerHoldCapsule`,
  * #24624, #24717 ; Android #24433). En haut, le spectre d'un seul tenant, peint du grave à l'aigu comme le talkie, et
- * « ● 0:04 » posé PAR-DESSUS en son centre ; en bas, « ↑ 🔒 » à gauche, qui se montre à mesure que le doigt monte, et
- * « Glisser pour annuler » à droite, qui s'allume à mesure qu'il approche du bord puis passe à la corbeille rouge au seuil
- * armé. Un reflet scintille sous le doigt (fixe sous « Réduire les animations ») et la plaque rougit vers le bord
+ * « ● 0:04 » posé PAR-DESSUS en son centre ; en bas, « ↑ 🔒 » au début, qui se montre à mesure que le doigt monte, et
+ * « Glisser pour annuler » à la fin (à droite en LTR, à gauche en RTL : le bord où le geste annule), qui s'allume à
+ * mesure qu'il approche du bord puis passe à la corbeille rouge au seuil armé. [hold] est lu dans le sens de la lecture ;
+ * le reflet et le point de naissance se rendent à l'écran ([ComposerHoldCapsuleLaw.onScreen]). Un reflet scintille sous le doigt (fixe sous « Réduire les animations ») et la plaque rougit vers le bord
  * d'annulation. Elle est posée PAR-DESSUS la bande et la rangée, qui restent dans l'arbre : le champ garde son focus.
  *
  * Elle naît en s'étirant depuis le point où le doigt s'est posé jusqu'aux deux bords (ressort `morph`) ; sous « Réduire
@@ -85,7 +88,8 @@ public fun ComposerHoldCapsule(
     val tokens = MeeshyTheme.tokens
     val reduceMotion = LocalReduceMotion.current
     val progress = hold.cancelProgress
-    val anchor = remember { ComposerHoldCapsuleLaw.anchor(hold) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val anchor = remember { ComposerHoldCapsuleLaw.onScreen(ComposerHoldCapsuleLaw.anchor(hold), rtl) }
     val stretch = remember { Animatable(if (reduceMotion) 1f else STRETCH_FROM) }
     LaunchedEffect(Unit) { stretch.animateTo(1f, MeeshyMotion.spec(MeeshyMotionToken.Morph)) }
     Box(
@@ -100,7 +104,10 @@ public fun ComposerHoldCapsule(
             .testTag(COMPOSER_HOLD_CAPSULE_TAG),
     ) {
         HoldGlow(
-            centre = ComposerHoldCapsuleLaw.glowCentre(fingerX = hold.fingerX, start = hold.rowStart, end = hold.rowEnd),
+            centre = ComposerHoldCapsuleLaw.onScreen(
+                ComposerHoldCapsuleLaw.glowCentre(fingerX = hold.fingerX, start = hold.rowStart, end = hold.rowEnd),
+                rtl,
+            ),
             progress = progress,
             accentColor = accentColor,
             errorColor = tokens.error,
@@ -114,7 +121,9 @@ public fun ComposerHoldCapsule(
                 contentAlignment = Alignment.Center,
             ) {
                 ComposerVoiceSpectrum(levels = session.levels, modifier = Modifier.fillMaxSize())
-                ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) { ComposerRecordingDot() }
+                ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) {
+                    ComposerRecordingDot(alpha = session.recordingDotOpacity(reduceMotion = LocalReduceMotion.current))
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(start = MeeshySpacing.md, end = MeeshySpacing.sm),

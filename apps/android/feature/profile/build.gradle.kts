@@ -47,6 +47,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    implementation(project(":core:common"))
     implementation(project(":sdk-core"))
     implementation(project(":sdk-ui"))
     implementation(project(":feature:contacts"))

@@ -80,6 +80,11 @@ const enCall = {
   'call.preview.soundOff': 'Turn sound off',
   'call.preview.seenBy': '{name} can see you before answering',
   'call.preview.heardBy': '{name} can hear you before answering',
+  'call.preview.heardAndSeenBy': '{name} can hear and see you before answering',
+  'call.preview.mic.a11y': 'Microphone before answering',
+  'call.preview.camera.a11y': 'Camera before answering',
+  'call.preview.mic.hint': 'Decides whether {name} hears you before answering',
+  'call.preview.camera.hint': 'Decides whether {name} sees you before answering',
 } as const;
 
 export default enCall;

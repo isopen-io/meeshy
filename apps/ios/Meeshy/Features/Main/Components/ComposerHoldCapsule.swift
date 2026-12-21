@@ -128,6 +128,7 @@ struct ComposerHoldCapsule: View {
                 ComposerVoiceSpectrum(levels: levels, reduceMotion: reduceMotion)
                 ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor) { ComposerRecordingDot() }
             }
+            .overlay(alignment: .bottom) { ComposerVoiceProgress(duration: duration, limit: limit, textColor: textColor) }
             .frame(height: ComposerVoiceBandLaw.height)
             .padding(.horizontal, MeeshySpacing.md)
             HStack(spacing: MeeshySpacing.sm) {

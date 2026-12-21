@@ -63,6 +63,7 @@ object DeepLinkParser {
 
     private fun parseCustomScheme(url: DeepLinkUrl): DeepLinkDestination? {
         val path = url.segments
+        if (url.userInfo == "" && path.isEmpty()) return shortProfileHandle(listOf("@${url.host}"))
         val components = if (url.host.isEmpty()) path else listOf(url.host) + path
         return destination(components, url, customScheme = true)
     }
@@ -108,9 +109,16 @@ object DeepLinkParser {
             head == "community" || head == "communities" ->
                 id?.let(::communityIdentifier)?.let { DeepLinkDestination.Community(it, viaLink = url.queryValue("via") == "link") }
             head == "feeds" -> feedsPost(components, id)
+            head.startsWith("@") -> shortProfileHandle(components)
             customScheme -> customOnly(head, id, components, url)
             else -> sharedSegments(head, id)
         }
+    }
+
+    /** L'adresse courte d'une fiche, `meeshy.me/@pseudo` : seule dans le chemin, avec un pseudo. */
+    private fun shortProfileHandle(components: List<String>): DeepLinkDestination? {
+        if (components.size != 1) return null
+        return components.first().removePrefix("@").trim().takeIf { it.isNotEmpty() }?.let { DeepLinkDestination.UserProfile(it) }
     }
 
     private fun feedsPost(components: List<String>, keyword: String?): DeepLinkDestination? {

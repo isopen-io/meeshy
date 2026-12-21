@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { estimateCallMos } from '@meeshy/shared/utils/call-mos';
 
 import { socketCallAnalyticsSchema } from '../../../../../services/gateway/src/validation/call-schemas';
-import { createTelemetry, markCaptions, markConnected, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample } from './call-analytics';
+import { createTelemetry, markCaptions, markConnected, markNegotiating, markReconnecting } from './call-analytics';
+import { markNetworkChange, withCodec, withMedia, withSample } from './call-analytics-samples';
 import { analyticsPayload, deviceLabel } from './call-analytics-report';
 import type { MediaQuality } from './call-analytics-stats';
 

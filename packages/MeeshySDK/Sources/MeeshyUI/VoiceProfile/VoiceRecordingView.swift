@@ -100,6 +100,7 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
                 recorder.cancelRecording()
             }
         }
+        .recordingHaptics(isRecording: recorder.isRecording)
     }
 
     // MARK: - Sample Text

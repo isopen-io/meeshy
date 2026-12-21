@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.card.vital.unwellSince",
+          "androidName": "unified_map_card_vital_unwell_since",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.card.vital.callUntil",
+          "androidName": "unified_map_card_vital_call_until",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.card.vital.steps",
+          "androidName": "unified_map_card_vital_steps",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.wellbeing.action",
+          "androidName": "relation_check_wellbeing_action",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "relation.check.call.action",
+          "androidName": "relation_check_call_action",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

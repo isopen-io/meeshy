@@ -61,6 +61,9 @@ struct FocalMetaRow: View, Equatable {
     /// L'accusé passe SOUS l'heure : le repli de `FocalMetaColumn` quand la ligne
     /// déborderait de sa réserve (l'anneau d'envoi, #16672).
     var stacksDelivery: Bool = false
+    /// L'appareil est hors ligne : un envoi en cours s'affiche en sablier, comme dans le pied de la
+    /// bulle classique (`BubbleFooter`). Sans cette entrée, Focal/Script disaient « horloge » hors ligne.
+    var isOffline: Bool = false
 
     /// `==` MANUEL : `onShowReadStatus` est une closure, donc la synthèse
     /// automatique d'`Equatable` ne s'applique plus. Elle est volontairement
@@ -82,6 +85,7 @@ struct FocalMetaRow: View, Equatable {
             && lhs.pinsPendingDelivery == rhs.pinsPendingDelivery
             && lhs.sendStartedAt == rhs.sendStartedAt
             && lhs.stacksDelivery == rhs.stacksDelivery
+            && lhs.isOffline == rhs.isOffline
     }
 
     /// L'accusé échappe au révélé tant qu'il dit « pas encore parti ». Les coches d'un
@@ -145,7 +149,7 @@ struct FocalMetaRow: View, Equatable {
     /// lecture (zone de toucher élargie, le glyphe reste au gabarit méta).
     @ViewBuilder
     private func deliveryChecks(_ status: Message.DeliveryStatus) -> some View {
-        let check = BubbleDeliveryCheck(status: status, isOffline: false, tint: metaTint, readTint: readTint, sendStartedAt: sendStartedAt)
+        let check = BubbleDeliveryCheck(status: status, isOffline: isOffline, tint: metaTint, readTint: readTint, sendStartedAt: sendStartedAt)
         if let onShowReadStatus {
             Button(action: onShowReadStatus) {
                 check

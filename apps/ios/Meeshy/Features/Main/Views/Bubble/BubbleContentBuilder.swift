@@ -392,7 +392,8 @@ extension BubbleContent {
                     // des chemins de persistance — les gater corromprait l'état
                     // stocké, qui doit rester vrai quelle que soit la préférence.
                     // @see docs/superpowers/specs/2026-07-24-read-exactness-design.md
-                    showReadReceipts: UserPreferencesManager.shared.privacy.showReadReceipts)
+                    showReadReceipts: BloodConversationDirectory.shared.isTraceOpen(.read, in: message.conversationId, privacy: UserPreferencesManager.shared.privacy),
+                    showDeliveryReceipts: BloodConversationDirectory.shared.isTraceOpen(.delivery, in: message.conversationId, privacy: UserPreferencesManager.shared.privacy))
                 : nil,
             sendStartedAt: message.isMe ? message.createdAt : nil
         )

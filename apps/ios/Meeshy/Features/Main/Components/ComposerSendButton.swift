@@ -96,6 +96,8 @@ private struct ComposerSendScaleActions: ViewModifier {
 /// sticker suggéré, la coche d'une édition, ou Envoyer dès qu'il y a du contenu.
 struct ComposerTrailingActions: View {
     let items: [ComposerTrailingSlot.Item]
+    /// Une prise est en cours : Envoyer reste au-dessus du clavier (#24927).
+    var isRecording = false
     /// Le clavier que la barre observe déjà : Envoyer ne paraît que sans clavier logiciel (#23181).
     @ObservedObject var keyboard: KeyboardObserver = .idle
     let sticker: ComposerStickerSuggestion.Pick?
@@ -117,7 +119,7 @@ struct ComposerTrailingActions: View {
     var body: some View {
         let shown = ComposerSendVisibility.visible(
             items, softwareKeyboardShown: ComposerSendVisibility.softwareKeyboardShown(keyboardHeight: keyboard.height),
-            hasSticker: sticker != nil || stickerDoor, emojiKeyboard: keyboard.isEmojiKeyboard)
+            hasSticker: sticker != nil || stickerDoor, emojiKeyboard: keyboard.isEmojiKeyboard, recording: isRecording)
         Group { actions(shown) }
             .meeshyMotion(.rise, value: shown)
     }

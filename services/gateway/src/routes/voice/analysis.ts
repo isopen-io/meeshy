@@ -30,11 +30,20 @@ function errorResponse(reply: FastifyReply, error: unknown, statusCode: number =
     });
   }
 
-  const message = error instanceof Error ? error.message : 'Internal server error';
+  // #24770 — le texte de l'exception ne part plus dans la charge, et le détail
+  // est gardé par les SIX appelants, qui journalisent chacun avec le nom de
+  // leur route (« [VoiceRoutes] Compare voices error », …). Ne pas en rajouter
+  // une ici : ce serait une seconde ligne, moins précise, pour chaque exception.
+  //
+  // Cette phrase a été FAUSSE pendant deux commits : leurs lignes écrivaient
+  // « {} », `JSON.stringify` d'une Error ne rendant ni `message` ni `stack`. La
+  // réparation est allée à la RACINE (`MeeshyLogger.formatMessage`), donc la
+  // phrase est de nouveau vraie — et elle l'est pour les ~495 appels de cette
+  // forme dans le paquet, pas seulement pour ces six-ci.
   return reply.status(statusCode).send({
     success: false,
     error: 'INTERNAL_ERROR',
-    message: message
+    message: 'Internal server error'
   });
 }
 

@@ -30,6 +30,7 @@ const memCache = () => {
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     setnxStrict: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     swapStrict: async (k: string, v: string) => { const old = m.get(k) ?? null; m.set(k, v); return old; },
+    swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => { const old = m.get(k) ?? null; if (old !== null && keep.includes(old)) return old; m.set(k, v); return old; },
     advanceStrict: async (k: string, from: string, to: string) => { if (m.get(k) !== from) return false; m.set(k, to); return true; },
     del: async (k: string) => { m.delete(k); },
   };
@@ -202,7 +203,7 @@ describe('#23346 — l’arrêt ne dépend ni d’un effacement ni d’une lectu
     const { deps, emits, cache } = world();
     await sendBring(deps, MOI, AUTRE);
     emits.length = 0;
-    const mute = { ...cache, swapStrict: async () => { throw new Error('redis'); } };
+    const mute = { ...cache, swapUnlessStrict: async () => { throw new Error('redis'); } };
 
     await expect(stopBringsOnBlock({ ...deps, cache: mute }, { blockerId: MOI, blockedId: AUTRE, scope: 'user' })).rejects.toThrow('redis');
     expect(emits).toContain(`user:${AUTRE}:bring:stopped`);
@@ -211,9 +212,9 @@ describe('#23346 — l’arrêt ne dépend ni d’un effacement ni d’une lectu
   it('un raté passager du scellement se rejoue : l’envoi en cours ne peut plus sonner', async () => {
     const { deps, emits, cache } = world();
     let failures = 1;
-    const flaky = { ...cache, swapStrict: async (k: string, v: string) => {
+    const flaky = { ...cache, swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => {
       if (failures-- > 0) throw new Error('redis');
-      return cache.swapStrict(k, v);
+      return cache.swapUnlessStrict(k, v, keep);
     } };
     const hooked = { ...cache, setStrict: async (k: string, v: string) => {
       if (k.startsWith('bring:rang:')) await stopBringsOnBlock({ ...deps, cache: flaky }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });

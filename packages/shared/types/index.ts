@@ -65,6 +65,8 @@ export * from './message-sticker.js';
 export * from './sticker-definition.js';
 export * from './sticker-pack.js';
 export * from './sticker-ref.js';
+// Partage en direct attaché à un message de lieu (#24830) — `metadata.liveLocation`, échéance posée par le serveur
+export * from './message-live-location.js';
 export * from './sticker-pack-asset.js';
 export * from './sticker-zone-fonts.js';
 
@@ -674,10 +676,8 @@ export interface LanguageCode {
   translateText: string;
 }
 
-
 // TranslationModel is now exported from message-types.ts (via conversation.ts)
 // MessageType is now exported from socketio-events.ts
-
 
 // ===== TYPES POUR MISE À JOUR UTILISATEUR =====
 
@@ -983,7 +983,7 @@ export type {
   SharedLocationAck,
   SharedLocationStopAck,
   SharedLocationChangedEventData,
-  SharedLocationEndedEventData,
+  SharedLocationEndedEventData, SharedLocationForgottenEventData,
   SharedLocationSnapshot,
 } from './shared-location.js';
 export type * from './location-ask.js';

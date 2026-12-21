@@ -260,18 +260,15 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
 
     // MARK: - Fenêtre de pré-chargement
 
-    func test_cachingWindow_coversTwoRowsBeforeAndFourAfter() {
-        let ids = (0..<40).map { "a\($0)" }
-        let window = RecentMediaCachingWindow.ids(around: "a20", in: ids, columns: 4)
-        XCTAssertEqual(window.first, "a12")
-        XCTAssertEqual(window.last, "a39")
-        XCTAssertEqual(window.count, 28)
+    func test_cachingWindow_coversTwoRowsBeforeAndFourAfter_inRanks() {
+        XCTAssertEqual(RecentMediaCachingWindow.ranks(around: 20, count: 30_000, columns: 4), 12..<40)
+        XCTAssertEqual(RecentMediaCachingWindow.ranks(around: 20, count: 30_000, columns: 1), 18..<25,
+                       "la fenêtre suit la densité")
     }
 
-    func test_cachingWindow_isClampedToTheSample() {
-        let ids = (0..<6).map { "a\($0)" }
-        XCTAssertEqual(RecentMediaCachingWindow.ids(around: "a0", in: ids, columns: 4), ids)
-        XCTAssertEqual(RecentMediaCachingWindow.ids(around: "missing", in: ids, columns: 4), [])
+    func test_cachingWindow_isClampedToTheRoll() {
+        XCTAssertEqual(RecentMediaCachingWindow.ranks(around: 0, count: 6, columns: 4), 0..<6)
+        XCTAssertEqual(RecentMediaCachingWindow.ranks(around: 9, count: 6, columns: 4), 0..<0)
     }
 
     func test_cachingDelta_startsWhatEntersAndStopsWhatLeaves() {

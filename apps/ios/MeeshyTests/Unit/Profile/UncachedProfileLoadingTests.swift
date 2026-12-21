@@ -72,6 +72,27 @@ final class LiveProfileLoadingTests: XCTestCase {
             return XCTFail("la première lecture ne doit pas rendre le profil frais à la seconde, reçu \(second)")
         }
     }
+
+    /// #24850 — nos conversations en commun survivent à la fermeture de la fiche : la prochaine ouverture les peint
+    /// depuis le magasin chiffré, avant le réseau.
+    func test_storeSharedConversations_isReadBackByTheNextOpening() async {
+        let userId = "u-carla-\(UUID().uuidString)"
+        let conversations = [MeeshyConversation(id: "c-1", identifier: "c-1", type: .direct),
+                             MeeshyConversation(id: "c-2", identifier: "c-2", type: .group)]
+
+        await LiveProfileLoading().storeSharedConversations(conversations, with: userId)
+        let read = await LiveProfileLoading().cachedSharedConversations(with: userId)
+
+        await CacheCoordinator.shared.profileSharedConversations.invalidate(for: userId)
+        guard case .fresh(let cached, _) = read else { return XCTFail("attendu .fresh, reçu \(read)") }
+        XCTAssertEqual(cached.map(\.id), ["c-1", "c-2"])
+    }
+
+    func test_cachedSharedConversations_neverStored_isEmpty() async {
+        let read = await LiveProfileLoading().cachedSharedConversations(with: "u-inconnu-\(UUID().uuidString)")
+
+        guard case .empty = read else { return XCTFail("attendu .empty, reçu \(read)") }
+    }
 }
 
 /// « Faire connaissance » (#19456) : le verdict « écrire part en demande » se lit du lien servi. L'envoi vit dans

@@ -386,6 +386,7 @@ export class MessageHandler {
         // validés et écrits dans `metadata.location` / `metadata.sticker` par
         // `MessageProcessor.saveMessage`.
         location: validated.location,
+        liveLocation: validated.liveLocation,
         sticker: validated.sticker,
         // Mentionnés nommés par l'ÉMETTEUR — parité avec POST /messages, qui
         // les honore depuis toujours. Sans cette propagation, la résolution
@@ -588,6 +589,7 @@ export class MessageHandler {
         // Lieu partagé et sticker — même contrat que handleMessageSend ci-dessus.
         // Ce chemin est le NOMINAL du sticker : PNG rendu joint + descripteur.
         location: validated.location,
+        liveLocation: validated.liveLocation,
         sticker: validated.sticker,
         // Mentionnés nommés par l'émetteur — même contrat que handleMessageSend.
         // Ce path porte TOUT l'audio : la légende d'un média y est souvent le

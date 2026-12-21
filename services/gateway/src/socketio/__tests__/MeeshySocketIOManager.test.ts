@@ -7147,6 +7147,7 @@ describe('MeeshySocketIOManager', () => {
         getPreferences: jest.fn().mockResolvedValue({ showReadReceipts }),
         getPreferencesForUsers: jest.fn().mockResolvedValue(prefMap),
         shouldShowReadReceipts: jest.fn().mockResolvedValue(showReadReceipts),
+        readersWithholdingTrace: async () => new Set<string>(),
       };
     }
 

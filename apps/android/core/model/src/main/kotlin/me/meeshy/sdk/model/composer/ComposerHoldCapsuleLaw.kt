@@ -6,8 +6,8 @@ package me.meeshy.sdk.model.composer
  *
  * Tant que le doigt maintient le micro et que la prise tourne, la bande d'onde, le (+), le champ et le bouton de droite
  * s'effacent sous une plaque translucide de toute la largeur : en haut le spectre et « ● 0:04 » par-dessus, en bas
- * « ↑ 🔒 » à gauche et « Glisser pour annuler » à droite, qui s'allume à mesure que le doigt s'en approche, et un reflet
- * qui suit le doigt. Verrouillée, envoyée ou annulée, la prise rend la bande et la rangée. La loi décide, les vues lisent.
+ * « ↑ 🔒 » au début et « Glisser pour annuler » à la fin (à droite en LTR, à gauche en RTL), qui s'allume à mesure que le
+ * doigt s'en approche, et un reflet qui suit le doigt. Verrouillée, envoyée ou annulée, la prise rend la bande et la rangée. La loi décide, les vues lisent.
  */
 public object ComposerHoldCapsuleLaw {
 
@@ -27,6 +27,12 @@ public object ComposerHoldCapsuleLaw {
         if (width <= 0f) return 0.5f
         return ((fingerX - start) / width).coerceIn(0f, 1f)
     }
+
+    /**
+     * Une fraction de la rangée lue dans le sens de la LECTURE ([glowCentre], [anchor]), rendue à l'écran, qui se dessine
+     * toujours de gauche à droite.
+     */
+    public fun onScreen(fraction: Float, rtl: Boolean): Float = if (rtl) 1f - fraction else fraction
 
     /** La capsule naît du point où le doigt s'est posé, et y retourne (fraction horizontale de la rangée). */
     public fun anchor(hold: RecordingGestureTrack): Float =

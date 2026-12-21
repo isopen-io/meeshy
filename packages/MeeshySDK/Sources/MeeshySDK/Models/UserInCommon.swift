@@ -156,11 +156,15 @@ public struct InCommonMedia: Codable, Sendable, Equatable, Identifiable {
     public let height: Double?
     public let uploadedBy: String?
     public let createdAt: String?
+    /// Les variantes WebP d'une image, celles-là mêmes que la bulle charge et met en cache (#25225) : la fiche les lit
+    /// pour peindre la copie déjà sur l'appareil. Absentes d'une passerelle plus ancienne, comme d'un média non image.
+    @LossyImageVariants public var imageVariants: [MeeshyImageVariant]?
 
     public init(id: String, kind: InCommonMediaKind, messageId: String? = nil, conversationId: String? = nil,
                 originalName: String? = nil, mimeType: String? = nil, fileSize: Double? = nil, fileUrl: String? = nil,
                 thumbnailUrl: String? = nil, thumbHash: String? = nil, duration: Double? = nil,
-                width: Double? = nil, height: Double? = nil, uploadedBy: String? = nil, createdAt: String? = nil) {
+                width: Double? = nil, height: Double? = nil, uploadedBy: String? = nil, createdAt: String? = nil,
+                imageVariants: [MeeshyImageVariant]? = nil) {
         self.id = id
         self.kind = kind.rawValue
         self.messageId = messageId
@@ -176,6 +180,7 @@ public struct InCommonMedia: Codable, Sendable, Equatable, Identifiable {
         self.height = height
         self.uploadedBy = uploadedBy
         self.createdAt = createdAt
+        self._imageVariants = LossyImageVariants(wrappedValue: imageVariants)
     }
 
     /// `nil` pour un type que ce client ne connaît pas : il ne se montre pas.

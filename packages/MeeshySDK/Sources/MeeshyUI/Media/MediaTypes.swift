@@ -104,6 +104,15 @@ public enum ComposerMode: Equatable {
         }
     }
 
+    /// Le geste de taille du texte sur Envoyer (#23152) : un message, et un
+    /// commentaire, qui le lit à demi-écart (#24745).
+    public var scalesText: Bool {
+        switch self {
+        case .message, .comment: return true
+        default: return false
+        }
+    }
+
     public var showPermanentEffects: Bool {
         switch self {
         case .comment: return true

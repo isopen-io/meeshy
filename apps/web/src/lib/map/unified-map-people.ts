@@ -98,9 +98,10 @@ export const cardSignalsOpen = (circle: RelationLevel | undefined): { readonly b
 /**
  * Ce qui vit derrière ⋯, dans l'ordre du menu. L'historique d'un Sang n'y est pas : le web n'a pas l'écran qui le
  * montre, et un geste n'existe que s'il a un effet sur ce client. L'itinéraire n'y est plus (#24044) : c'est le lien
- * de la distance, sur la fiche.
+ * de la distance, sur la fiche. « Tu vas bien ? » suit le Bring et « Dispo pour un appel ? » la dispo d'appel (#25271,
+ * iso `UnifiedMapCardOverflow.askWellbeing` / `.askCall`), jamais hors ligne.
  */
-export const CARD_OVERFLOW = ['shareMine', 'askExtend', 'pullBattery'] as const;
+export const CARD_OVERFLOW = ['shareMine', 'askExtend', 'pullBattery', 'askWellbeing', 'askCall'] as const;
 export type CardOverflow = (typeof CARD_OVERFLOW)[number];
 
 export function cardOverflow({
@@ -119,6 +120,8 @@ export function cardOverflow({
     shareMine: !sharesMineByDefault,
     askExtend: canAskExtend && !offline,
     pullBattery: circleOpens(circle, 'device.battery.pull') && !offline,
+    askWellbeing: circleOpens(circle, 'bring') && !offline,
+    askCall: circleOpens(circle, 'presence.callAvailability') && !offline,
   };
   return CARD_OVERFLOW.filter((item) => offers[item]);
 }

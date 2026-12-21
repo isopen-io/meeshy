@@ -17,14 +17,12 @@
  * libsignal authentifierait, ni en lire le contenu.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { E2EE_ERROR_CODES, LIBSIGNAL_PROTOCOL } from '@meeshy/shared/types/e2ee-directory';
+import { LIBSIGNAL_PROTOCOL } from '@meeshy/shared/types/e2ee-directory';
 import type { E2EESignalRelayRequest, E2EESignalRelayResponse } from '@meeshy/shared/types/e2ee-signals';
 import { ObjectId } from 'mongodb';
 import { createE2EEEnvelopeRelay, type EnvelopeDelivery, type RelayPrisma } from './E2EEEnvelopeRelay';
-import { E2eeRelayRefusedError } from './e2ee-relay-errors';
 import { deliverEnvelopes } from './envelope-delivery';
-import { isEndToEndMode } from '../messaging/e2eePlaintextAdmission';
-import { isConversationClosed } from '../messaging/conversationWriteAdmission';
+import { admitSignalWriter } from './signal-conversation-admission';
 import { isBlockedBetween } from '../../utils/blocking';
 
 /** Le type du push de réveil : le même pour tout signal, il ne nomme ni le signal ni la conversation. */
@@ -52,27 +50,6 @@ export type SignalRelayInput = {
 /** Un ObjectId neuf : croissant comme ceux des messages, il ne désigne aucune ligne `Message`. */
 const objectIdHex = (): string => new ObjectId().toHexString();
 
-const regimeChanged = () =>
-  new E2eeRelayRefusedError(E2EE_ERROR_CODES.REGIME_CHANGED, 409, 'Cette conversation n’est pas chiffrée de bout en bout');
-
-const notAMember = () =>
-  new E2eeRelayRefusedError(E2EE_ERROR_CODES.SIGNAL_FORBIDDEN, 403, 'Seul un membre de la conversation y envoie un signal chiffré');
-
-const closedConversation = () =>
-  new E2eeRelayRefusedError(E2EE_ERROR_CODES.SIGNAL_FORBIDDEN, 403, 'Cette conversation est fermée : plus personne n’y écrit');
-
-const blockedPeer = () =>
-  new E2eeRelayRefusedError(E2EE_ERROR_CODES.SIGNAL_FORBIDDEN, 403, 'Ce tête-à-tête est bloqué : aucun signal n’y passe');
-
-const DIRECT_TYPES: ReadonlySet<string> = new Set(['direct', 'dm']);
-
-type SignalConversation = {
-  readonly encryptionMode: string | null;
-  readonly type: string | null;
-  readonly isActive: boolean | null;
-  readonly closedAt: Date | null;
-};
-
 export class E2EESignalRelay {
   private readonly prisma: SignalRelayPrisma;
   private readonly deliver: (deliveries: readonly EnvelopeDelivery[]) => void;
@@ -97,10 +74,7 @@ export class E2EESignalRelay {
    */
   async relay(input: SignalRelayInput): Promise<E2EESignalRelayResponse> {
     const { conversationId, senderUserId, request } = input;
-    await this.assertMember(conversationId, senderUserId);
-    const conversation = await this.assertEndToEnd(conversationId);
-    if (isConversationClosed(conversation)) throw closedConversation();
-    await this.assertNotBlocked(conversationId, senderUserId, conversation);
+    await admitSignalWriter({ prisma: this.prisma, blockedBetween: this.blockedBetween }, { conversationId, senderUserId });
     const envelopes = createE2EEEnvelopeRelay({ prisma: this.prisma });
     const admitted = await envelopes.admit({
       conversationId,
@@ -118,34 +92,6 @@ export class E2EESignalRelay {
     this.deliver(deliveries);
     if (request.wake) await this.wakeRecipients(deliveries);
     return { signalId, envelopes: deliveries.length };
-  }
-
-  private async assertEndToEnd(conversationId: string): Promise<SignalConversation> {
-    const conversation = await this.prisma.conversation.findUnique({
-      where: { id: conversationId },
-      select: { encryptionMode: true, type: true, isActive: true, closedAt: true },
-    });
-    if (!conversation || !isEndToEndMode(conversation.encryptionMode)) throw regimeChanged();
-    return conversation;
-  }
-
-  private async assertNotBlocked(conversationId: string, senderUserId: string, conversation: SignalConversation): Promise<void> {
-    if (!DIRECT_TYPES.has(conversation.type ?? '')) return;
-    const members = await this.prisma.participant.findMany({
-      where: { conversationId, isActive: true },
-      select: { userId: true },
-    });
-    const peers = members.map((member) => member.userId).filter((userId): userId is string => !!userId && userId !== senderUserId);
-    const verdicts = await Promise.all(peers.map((peer) => this.blockedBetween(senderUserId, peer)));
-    if (verdicts.some(Boolean)) throw blockedPeer();
-  }
-
-  private async assertMember(conversationId: string, userId: string): Promise<void> {
-    const member = await this.prisma.participant.findFirst({
-      where: { conversationId, userId, isActive: true },
-      select: { id: true },
-    });
-    if (!member) throw notAMember();
   }
 
   private async wakeRecipients(deliveries: readonly EnvelopeDelivery[]): Promise<void> {

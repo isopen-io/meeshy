@@ -120,7 +120,9 @@ describe('la page Saison sous un lien (#10018)', () => {
     const upcoming = { number: 1, themeKey: 'language:fr', startDay: '2026-12-21', endDay: '2027-02-14' };
     const waiting = { ...game, season: null, seasonUpcoming: upcoming };
     expect(needsSeasonArchive(1, waiting)).toBe(false);
-    expect(seasonShown(1, waiting, none)).toEqual({ kind: 'upcoming', upcoming });
+    // #25246 — « avant » se fige, sans quoi l'horloge réelle finit par dépasser cette date et le
+    // témoin échoue sans régression du code produit (fermeture de la semaine, dimanche 20 h).
+    expect(seasonShown(1, waiting, none, { dayKey: '2026-12-01', minuteOfDay: 600 })).toEqual({ kind: 'upcoming', upcoming });
   });
 
   test('servie « en cours » par la passerelle, et le bloc la porte : la page d’avant', () => {

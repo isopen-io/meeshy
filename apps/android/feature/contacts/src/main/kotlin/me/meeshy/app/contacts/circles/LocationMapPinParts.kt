@@ -62,7 +62,7 @@ internal fun LocationMapGroupPin(count: Int, onTap: () -> Unit, modifier: Modifi
     }
 }
 
-/** L'âge d'une position, posé sous l'épingle hors ligne (#22682, iso `LocationMapPinStamp`) ; la voix le lit sur l'épingle. */
+/** L'âge d'une position, posé sous l'épingle dès qu'elle n'est plus en direct (#22682, #25270, iso `LocationMapPinStamp`) ; la voix le lit sur l'épingle. */
 @Composable
 internal fun LocationMapPinStamp(text: String, modifier: Modifier = Modifier) {
     Box(
@@ -100,10 +100,13 @@ internal fun locationStampText(stamp: ProfileWhereStamp): String {
     }
 }
 
-/** Ce que la voix dit d'une épingle hors ligne : « Awa…, dernière position connue · il y a 7 min » ; en ligne, le nom seul. */
+/**
+ * Ce que la voix dit d'une épingle : hors ligne, « Awa…, dernière position connue · il y a 7 min » ; en ligne, le nom, puis
+ * l'âge d'une position posée (#25270, iso `spokenLabel`) — une position en direct ne dit aucun âge.
+ */
 @Composable
 internal fun offlinePinLabel(base: String, isOffline: Boolean, stamp: String?): String {
-    if (!isOffline) return base
+    if (!isOffline) return stamp?.let { "$base · $it" } ?: base
     val lastKnown = "$base, ${stringResource(R.string.map_pin_last_known)}"
     return stamp?.let { "$lastKnown · $it" } ?: lastKnown
 }

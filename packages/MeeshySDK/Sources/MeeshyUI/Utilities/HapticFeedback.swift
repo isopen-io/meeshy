@@ -37,68 +37,82 @@ import UIKit
 /// allocate and tear down a fresh `UIImpactFeedbackGenerator` on every
 /// call. `prepare()` is invoked before each event so the engine stays
 /// warm — without it the very first tap feels missing.
+/// **Quatre voix** (directives porteur, #25178 puis #25289) : l'impact DOUX, celui qui valide le code du Kernel, pour
+/// tout ce qui réussit, se déclenche ou franchit un seuil — envoi et réception compris ; la vibration d'ÉCHEC du système
+/// pour une erreur ou un refus ; et deux voix propres à l'enregistrement vocal, l'impact RIGIDE quand la prise commence
+/// et la notification de SUCCÈS quand elle finit. Les noms d'appel (`light`, `medium`, `success`…) restent, ils disent
+/// l'intention du site ; ce qu'ils jouent se lit ici, dans `HapticSignature.of(_:)`, et nulle part ailleurs.
+public nonisolated enum HapticSignature: Equatable, Sendable {
+    case soft
+    case failure
+    case recordingStart
+    case recordingEnd
+
+    public enum Intent: CaseIterable, Sendable {
+        case light, medium, heavy, rigid, soft, success, warning, error
+        case recordingStarted, recordingEnded
+    }
+
+    public static func of(_ intent: Intent) -> HapticSignature {
+        switch intent {
+        case .error, .warning: return .failure
+        case .recordingStarted: return .recordingStart
+        case .recordingEnded: return .recordingEnd
+        case .light, .medium, .heavy, .rigid, .soft, .success: return .soft
+        }
+    }
+
+    /// La prise vocale vibre à son BASCULEMENT, et seulement là : l'interface qui observe `isRecording` la joue, aucun
+    /// site d'appel n'y ajoute la sienne. Un « en cours » publié deux fois ne revibre pas.
+    public static func recordingTransition(wasRecording: Bool, isRecording: Bool) -> Intent? {
+        guard wasRecording != isRecording else { return nil }
+        return isRecording ? .recordingStarted : .recordingEnded
+    }
+}
+
 public struct HapticFeedback {
 
     #if canImport(UIKit) && os(iOS)
-    @MainActor private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
-    @MainActor private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
-    @MainActor private static let heavyGenerator = UIImpactFeedbackGenerator(style: .heavy)
-    @MainActor private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
     @MainActor private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     @MainActor private static let notificationGenerator = UINotificationFeedbackGenerator()
+    @MainActor private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
     #endif
 
     @MainActor
-    public static func light() {
+    public static func play(_ intent: HapticSignature.Intent) {
         #if canImport(UIKit) && os(iOS)
-        lightGenerator.prepare()
-        lightGenerator.impactOccurred()
+        switch HapticSignature.of(intent) {
+        case .soft:
+            softGenerator.prepare()
+            softGenerator.impactOccurred()
+        case .failure:
+            notificationGenerator.prepare()
+            notificationGenerator.notificationOccurred(.error)
+        case .recordingStart:
+            rigidGenerator.prepare()
+            rigidGenerator.impactOccurred()
+        case .recordingEnd:
+            notificationGenerator.prepare()
+            notificationGenerator.notificationOccurred(.success)
+        }
         #endif
     }
 
-    @MainActor
-    public static func medium() {
-        #if canImport(UIKit) && os(iOS)
-        mediumGenerator.prepare()
-        mediumGenerator.impactOccurred()
-        #endif
-    }
-
-    @MainActor
-    public static func heavy() {
-        #if canImport(UIKit) && os(iOS)
-        heavyGenerator.prepare()
-        heavyGenerator.impactOccurred()
-        #endif
-    }
-
-    @MainActor
-    public static func rigid() {
-        #if canImport(UIKit) && os(iOS)
-        rigidGenerator.prepare()
-        rigidGenerator.impactOccurred()
-        #endif
-    }
-
-    @MainActor
-    public static func soft() {
-        #if canImport(UIKit) && os(iOS)
-        softGenerator.prepare()
-        softGenerator.impactOccurred()
-        #endif
-    }
+    @MainActor public static func light() { play(.light) }
+    @MainActor public static func medium() { play(.medium) }
+    @MainActor public static func heavy() { play(.heavy) }
+    @MainActor public static func rigid() { play(.rigid) }
+    @MainActor public static func soft() { play(.soft) }
+    @MainActor public static func success() { play(.success) }
+    @MainActor public static func warning() { play(.warning) }
+    @MainActor public static func error() { play(.error) }
+    @MainActor public static func recordingStarted() { play(.recordingStarted) }
+    @MainActor public static func recordingEnded() { play(.recordingEnded) }
 
     #if canImport(UIKit) && os(iOS)
     @MainActor
     public static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        switch style {
-        case .light: light()
-        case .medium: medium()
-        case .heavy: heavy()
-        case .rigid: rigid()
-        case .soft: soft()
-        @unknown default: medium()
-        }
+        play(.soft)
     }
 
     @MainActor
@@ -111,28 +125,29 @@ public struct HapticFeedback {
         }
     }
     #endif
+}
 
-    @MainActor
-    public static func success() {
-        #if canImport(UIKit) && os(iOS)
-        notificationGenerator.prepare()
-        notificationGenerator.notificationOccurred(.success)
-        #endif
+/// **La prise vocale vibre où elle se VOIT** (#25289) : posé sur l'interface d'un enregistreur, il joue
+/// `recordingStarted` quand `isRecording` passe à vrai et `recordingEnded` quand il retombe — quel que soit le chemin
+/// (bouton, appui long, envoi, annulation, plafond atteint, îlot). Le montage ne vibre pas.
+public struct RecordingHaptics: ViewModifier {
+    let isRecording: Bool
+
+    public init(isRecording: Bool) {
+        self.isRecording = isRecording
     }
 
-    @MainActor
-    public static func warning() {
-        #if canImport(UIKit) && os(iOS)
-        notificationGenerator.prepare()
-        notificationGenerator.notificationOccurred(.warning)
-        #endif
+    public func body(content: Content) -> some View {
+        content.adaptiveOnChange(of: isRecording) { was, now in
+            guard let intent = HapticSignature.recordingTransition(wasRecording: was, isRecording: now) else { return }
+            HapticFeedback.play(intent)
+        }
     }
+}
 
-    @MainActor
-    public static func error() {
-        #if canImport(UIKit) && os(iOS)
-        notificationGenerator.prepare()
-        notificationGenerator.notificationOccurred(.error)
-        #endif
+extension View {
+    /// Les deux voix de la prise vocale, jouées à son basculement (`RecordingHaptics`).
+    public func recordingHaptics(isRecording: Bool) -> some View {
+        modifier(RecordingHaptics(isRecording: isRecording))
     }
 }

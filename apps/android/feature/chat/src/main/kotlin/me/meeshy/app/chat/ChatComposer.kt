@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +34,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
+import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
@@ -187,10 +190,15 @@ internal fun ChatComposer(
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
     val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
+    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) montre l'avis à la place de la rangée.
+    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly
+    // Fermé, ou ouvert sans le vocal (texte seul d'un tête-à-tête chiffré) : la prise ne partirait pas, la messagerie
+    // n'en démarre aucune. Ne pas offrir le vocal ne ferme pas la barre.
+    val voiceStartable = composerOpen && affordances.canSendAudios && configuration.offers(ComposerCapability.VOICE)
     LaunchedEffect(voiceAutoStart) {
         if (!voiceAutoStart) return@LaunchedEffect
         reportVoiceAutoStarted()
-        if (!voice.isRecording) voice.request()
+        if (!voice.isRecording && voiceStartable) voice.request()
     }
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
@@ -223,7 +231,7 @@ internal fun ChatComposer(
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
     val stickerSheet = LocalComposerStickerSheet.current
-    // La feuille de stickers a UNE porte, à tout palier : sa tuile dans le panneau de (+) (iOS : l'onglet Stickers du tiroir).
+    // La feuille de stickers a UNE porte, à tout palier : l'onglet Stickers du panneau de (+) (iOS : l'onglet Stickers du tiroir).
     val offersStickers = stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
     val canCapture = affordances.canSendImages || affordances.canSendVideos
     // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
@@ -231,8 +239,8 @@ internal fun ChatComposer(
     val joinsPieces = !isEditing
     val offersCamera = joinsPieces && canCapture && configuration.offers(ComposerCapability.CAMERA)
     val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
-    // La caméra garde un chemin VISIBLE (G5, loi 1) : sa tuile dans le panneau, quand l'icône photo du champ a cédé sa
-    // place au texte d'une ligne étroite ou à la langue du champ en focus.
+    // La caméra garde un chemin VISIBLE (G5, loi 1) : la puce « Caméra » de la Galerie du panneau, quand l'icône photo du
+    // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
     val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, offersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
@@ -245,13 +253,15 @@ internal fun ChatComposer(
             showCamera = offersCamera,
         )
     }
-    val drawerTabs = remember(ladderTiles, affordances, configuration) {
-        ComposerDrawerTabs.tabs(
-            recentMedia = (affordances.canSendImages || affordances.canSendVideos) && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
+    // Chaque tuile de l'échelle est la porte d'un onglet du panneau d'ajout (#24434) : l'offre s'en DÉRIVE.
+    val attachmentOffer = remember(ladderTiles, canCapture, affordances, configuration) {
+        ComposerAttachmentOffer.of(
+            tiles = ladderTiles,
+            recentMediaStrip = canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
             emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
-            plusTiles = ladderTiles,
         )
     }
+    val drawerTabs = remember(attachmentOffer) { ComposerDrawerTabs.tabs(attachmentOffer) }
     val pickContactCard = rememberContactCardPicker(onCard = onPickFile)
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
@@ -417,17 +427,19 @@ internal fun ChatComposer(
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
         sendNow()
     }
-    // L'envoi du vocal passe par la porte AVANT de clore la prise : refusé, la prise continue (iOS `handleSend`).
+    // L'envoi du vocal passe par la porte AVANT de clore la prise : refusé, la prise continue (iOS `handleSend`). Admis, il
+    // prévient l'hôte et vibre d'un coup moyen, comme iOS `sendRecording`, qu'il vienne du relâcher, d'Envoyer ou de Retour.
     fun sendVoice() {
         if (refusedOverLimit()) return
+        interact()
         pendingCountAtVoiceSend = pendingAttachmentCount
-        voice.finish()
+        voice.finishForSend()
         sendVoiceWhenStaged = true
     }
     // En prise, Envoyer et Retour emportent la prise, le texte et les pièces ENSEMBLE (I8, iOS `handleSend`) ; sous la
     // durée minimale rien ne part et l'appareil vibre (I11).
     fun sendRecording() {
-        if (!ComposerVoiceBandLaw.outlasts(voice.session.elapsedSeconds)) return haptics.error()
+        if (!ComposerVoiceBandLaw.outlasts(voice.session().elapsedSeconds)) return haptics.error()
         sendVoice()
     }
     fun sendFromLine() = if (voice.isRecording) sendRecording() else sendFromKeyboard()
@@ -628,149 +640,139 @@ internal fun ChatComposer(
                         }
                     }
                 }
-                // Une prise en cours garde la ligne, quoi qu'il arrive à la conversation : ×, ■ et Envoyer restent à portée.
-                val lineShown = voice.isRecording || (closure == null && !isEndToEnd && !affordances.isReadOnly)
-                when {
-                    !lineShown && closure != null -> ComposerClosureNotice(
-                        closure = closure,
-                        accentColor = accentColor,
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    !lineShown && isEndToEnd -> ComposerEndToEndNotice(
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    !lineShown -> ComposerReadOnlyNotice(
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    else -> {
-                        if (!isEditing && slowMode.isActive && !slowMode.canSend) {
-                            ComposerSlowModeNotice(
-                                remainingSeconds = slowMode.remainingSeconds,
-                                modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
-                            )
-                        }
-                        ComposerVoiceLine(
-                            voice = voice,
-                            hold = hold,
-                            accentColor = accentColor,
-                            onHoldEffect = onHoldEffect,
-                            formatBar = {
-                                if (fieldFocused && !fieldValue.selection.collapsed) {
-                                    ComposerFormatBar(
-                                        accentColor = accentColor,
-                                        onFormat = { style ->
-                                            interact()
-                                            haptics.light()
-                                            applyEmphasis(style)
-                                        },
-                                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
-                                    )
-                                }
-                            },
-                        ) {
-                            // C1 : le sticker ne paraît à droite qu'au palier long, où l'emoji du champ y est monté.
-                            val hasSticker = line.placement.stickerOnRight
-                            ComposerInputRow(
-                                fieldValue = fieldValue,
-                                placement = line.placement,
-                                trailing = ComposerTrailingSlot.visible(
-                                    items = ComposerTrailingSlot.items(
-                                        isRecording = voice.isRecording,
-                                        hasSticker = hasSticker,
-                                        isEditing = isEditing,
-                                        canSend = if (voice.isRecording) {
-                                            ComposerVoiceBandLaw.sendsWhileRecording(fieldValue.text.isNotBlank(), pendingAttachmentCount)
-                                        } else {
-                                            hasContent
-                                        },
-                                    ),
-                                    softwareKeyboardShown = imeVisible,
-                                    hasSticker = hasSticker,
-                                    emojiKeyboard = emojiPickerOpen,
-                                ),
-                                showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
-                                attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
-                                attachmentTrayOpen = attachmentTrayOpen,
-                                sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
-                                accentColor = accentColor,
-                                secondaryColor = secondaryColor,
-                                iconTint = iconTint,
-                                protectionTint = protectionTint,
-                                languageCode = languageCode,
-                                wandCount = ComposerWandMenu.count(effects),
-                                wandOpen = wandPage != null,
-                                counter = configuration.counter(fieldValue.text),
-                                actions = ComposerLineActions(
-                                    onToggleTray = {
-                                        interact()
-                                        if (attachmentTrayOpen) {
-                                            dock.closePanels()
-                                            runCatching { focusRequester.requestFocus() }
-                                        } else {
-                                            focusManager.clearFocus()
-                                            dock.toggleAttachmentPanel()
-                                        }
-                                    },
-                                    onRequestVoice = {
-                                        interact()
-                                        voice.request()
-                                    },
-                                    onWand = {
-                                        interact()
-                                        haptics.light()
-                                        emojiRailOpen = false
-                                        wandPage = if (wandPage == null) ComposerWandMenu.Page.ROOT else null
-                                    },
-                                    onMention = {
-                                        interact()
-                                        haptics.light()
-                                        val opened = MentionComposer.opening(fieldValue.text)
-                                        fieldValue = TextFieldValue(opened, TextRange(opened.length))
-                                        onDraftChange(opened)
-                                        runCatching { focusRequester.requestFocus() }
-                                    },
-                                    onEmojiRail = toggleEmojiRail,
-                                    onLargeEmojis = openLargeEmojis,
-                                    onPickLanguage = onPickLanguage,
-                                    onSend = { if (voice.isRecording) sendRecording() else sendNow() },
-                                    onCamera = openCamera,
-                                    onLibrary = if (offersLibrary) {
-                                        { interact(); openPhotos() }
-                                    } else {
-                                        null
-                                    },
-                                    reduce = reduce,
-                                    onReturn = { sendFromLine() },
-                                    onCancelRecording = voice.cancel,
-                                ),
-                                focusRequester = focusRequester,
-                                placeholder = placeholder,
-                                recording = voice.isRecording,
-                                holdState = hold,
-                                onFocusChange = { focused ->
-                                    fieldFocused = focused
-                                    if (focused) {
-                                        interact()
-                                        dock.fieldFocused()
-                                    }
-                                },
-                                onFieldChange = { typed ->
-                                    val resolved = returnKey.resolve(fieldValue, typed)
-                                    val newValue = resolved.value
-                                    if (newValue.text != fieldValue.text) {
-                                        if (dock.state.isPanelOpen) dock.fieldFocused()
-                                        awaitingHostEmpty = false
-                                    }
-                                    fieldValue = newValue
-                                    onDraftChange(newValue.text)
-                                    if (resolved.sends) sendFromLine()
-                                },
-                                fieldModifier = returnKey.hardwareKeys { sendFromLine() },
-                            )
+                if (!composerOpen) {
+                    // Fermé pendant une prise (une fermeture qui arrive) : seuls la bande (compteur, ■) et × restent, au-dessus
+                    // de l'avis — rien de ce que l'avis dit fermé (champ, @, baguette, photothèque, Envoyer) n'est rouvert.
+                    if (voice.isRecording) {
+                        ComposerVoiceLine(voice = voice, hold = hold, accentColor = accentColor, onHoldEffect = onHoldEffect, formatBar = {}) {
+                            ComposerClosedRecordingRow(onCancel = voice.cancel)
                         }
                     }
+                    ComposerClosedNotice(closure = closure, isEndToEnd = isEndToEnd, accentColor = accentColor)
+                } else {
+                    if (!isEditing && slowMode.isActive && !slowMode.canSend) {
+                        ComposerSlowModeNotice(
+                            remainingSeconds = slowMode.remainingSeconds,
+                            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
+                        )
+                    }
+                    ComposerVoiceLine(
+                        voice = voice,
+                        hold = hold,
+                        accentColor = accentColor,
+                        onHoldEffect = onHoldEffect,
+                        formatBar = {
+                            if (fieldFocused && !fieldValue.selection.collapsed) {
+                                ComposerFormatBar(
+                                    accentColor = accentColor,
+                                    onFormat = { style ->
+                                        interact()
+                                        haptics.light()
+                                        applyEmphasis(style)
+                                    },
+                                    modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
+                                )
+                            }
+                        },
+                    ) {
+                        // C1 : le sticker ne paraît à droite qu'au palier long, où l'emoji du champ y est monté.
+                        val hasSticker = line.placement.stickerOnRight
+                        ComposerInputRow(
+                            fieldValue = fieldValue,
+                            placement = line.placement,
+                            trailing = ComposerTrailingSlot.visible(
+                                items = ComposerTrailingSlot.items(
+                                    isRecording = voice.isRecording,
+                                    hasSticker = hasSticker,
+                                    isEditing = isEditing,
+                                    canSend = ComposerVoiceBandLaw.sendsWhileRecording(voice.isRecording) || hasContent,
+                                ),
+                                softwareKeyboardShown = imeVisible,
+                                hasSticker = hasSticker,
+                                emojiKeyboard = emojiPickerOpen,
+                                recording = voice.isRecording,
+                            ),
+                            showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
+                            attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
+                            attachmentTrayOpen = attachmentTrayOpen,
+                            sendEnabled = (voice.isRecording || canSend) && !overLimit && (isEditing || slowMode.canSend),
+                            accentColor = accentColor,
+                            secondaryColor = secondaryColor,
+                            iconTint = iconTint,
+                            protectionTint = protectionTint,
+                            languageCode = languageCode,
+                            wandCount = ComposerWandMenu.count(effects),
+                            wandOpen = wandPage != null,
+                            counter = configuration.counter(fieldValue.text),
+                            actions = ComposerLineActions(
+                                onToggleTray = {
+                                    interact()
+                                    if (attachmentTrayOpen) {
+                                        dock.closePanels()
+                                        runCatching { focusRequester.requestFocus() }
+                                    } else {
+                                        focusManager.clearFocus()
+                                        dock.toggleAttachmentPanel()
+                                    }
+                                },
+                                onRequestVoice = {
+                                    interact()
+                                    voice.request()
+                                },
+                                onWand = {
+                                    interact()
+                                    haptics.light()
+                                    emojiRailOpen = false
+                                    wandPage = if (wandPage == null) ComposerWandMenu.Page.ROOT else null
+                                },
+                                onMention = {
+                                    interact()
+                                    haptics.light()
+                                    val opened = MentionComposer.opening(fieldValue.text)
+                                    fieldValue = TextFieldValue(opened, TextRange(opened.length))
+                                    onDraftChange(opened)
+                                    runCatching { focusRequester.requestFocus() }
+                                },
+                                onEmojiRail = toggleEmojiRail,
+                                onLargeEmojis = openLargeEmojis,
+                                onPickLanguage = onPickLanguage,
+                                onSend = { if (voice.isRecording) sendRecording() else sendNow() },
+                                onCamera = openCamera,
+                                onLibrary = if (offersLibrary) {
+                                    { interact(); openPhotos() }
+                                } else {
+                                    null
+                                },
+                                reduce = reduce,
+                                onReturn = { sendFromLine() },
+                            ),
+                            focusRequester = focusRequester,
+                            placeholder = placeholder,
+                            recording = voice.isRecording,
+                            holdState = hold,
+                            onFocusChange = { focused ->
+                                fieldFocused = focused
+                                if (focused) {
+                                    interact()
+                                    dock.fieldFocused()
+                                }
+                            },
+                            onFieldChange = { typed ->
+                                val resolved = returnKey.resolve(fieldValue, typed)
+                                val newValue = resolved.value
+                                if (newValue.text != fieldValue.text) {
+                                    if (dock.state.isPanelOpen) dock.fieldFocused()
+                                    awaitingHostEmpty = false
+                                }
+                                fieldValue = newValue
+                                onDraftChange(newValue.text)
+                                if (resolved.sends) sendFromLine()
+                            },
+                            fieldModifier = returnKey.hardwareKeys { sendFromLine() },
+                        )
+                    }
                 }
-                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
+                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly) {
                     val recentStrip: @Composable () -> Unit = {
                         ComposerRecentMedia(
                             canCapture = canCapture,
@@ -792,12 +794,15 @@ internal fun ChatComposer(
                             },
                         )
                     }
-                    ComposerPanelSlot(minHeight = dock.attachmentPanelHeight()) {
-                    // Le tiroir reste ouvert pendant qu'on choisit (#22110) : chaque tuile rend sa pièce au tiroir ouvert,
+                    val panelHeight = dock.attachmentPanelHeight()
+                    ComposerPanelSlot(minHeight = panelHeight) {
+                    // Le panneau reste ouvert pendant qu'on choisit (#22110) : chaque porte rend sa pièce au panneau ouvert,
                     // la poignée aussi ; seuls la poignée tirée vers le bas et le clavier le referment.
                     ComposerAttachmentTray(
                         tabs = drawerTabs,
-                        tiles = ladderTiles,
+                        offer = attachmentOffer,
+                        modifier = Modifier.fillMaxWidth().height(panelHeight),
+                        tint = accentColor,
                         recentMedia = recentStrip,
                         emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         handle = {
@@ -806,7 +811,7 @@ internal fun ChatComposer(
                                 onClose = { dock.closePanels() },
                             )
                         },
-                        onTileClick = { kind ->
+                        onDoor = { kind ->
                             interact()
                             when (kind) {
                                 AttachmentTileKind.Photo -> openPhotos()

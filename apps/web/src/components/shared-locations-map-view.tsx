@@ -14,17 +14,21 @@ import { ESRI_ATTRIBUTION, tileUrlOf } from '@/lib/map/tiles';
 import { CHROME_FADE_IN_MS, CHROME_FADE_OUT_MS, MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import type { MapStyle } from '@/lib/map/unified-map-rules';
 import { groupPins, type PinGroup } from '@/lib/map/unified-map-grouping';
-import { lastKnownStamp, spokenPin } from '@/lib/map/unified-map-pins';
+import { ageStamp, spokenPin } from '@/lib/map/unified-map-pins';
+import { circleOpens } from '@/lib/map/unified-map-rules';
 import { appQueryClient } from '@/lib/api/query-client';
+import { arrivalWords, shownArrival } from '@/lib/shared-locations/arrival';
 import { pinLifeLabel, usePinLife } from '@/lib/shared-locations/pin-life';
 import { whereStampText } from '@/lib/shared-locations/where-stamp';
 import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
+import { useUnwellState } from '@/lib/unwell/use-unwell';
 import { createLongHold, type HoldSchedule, type LongHold } from '@/lib/talkie/talkie-long-hold';
 import type { TalkiePressMode } from '@/lib/talkie/talkie-sender';
 import { talkieOfferedAt } from '@/routes/user-profile-talkie';
 
 import { Avatar } from './avatar';
 import { GlyphSvg, type GlyphShape } from './glyph';
+import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { CALL_VIEW_GLYPHS } from './glyphs-call-view';
 import { MeeshyAvatarMorph } from './kit/meeshy-avatar-morph';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
@@ -64,7 +68,10 @@ import { PhoneCallGlyph } from './phone-call-glyph';
  * - **Au-delà de 30 personnes à l'écran, les voisines se regroupent** (#22713, `unified-map-grouping.ts`) : une pastille
  *   comptée par case de 72 px ; la personne choisie reste une épingle ; l'hôte décide de ce que fait le toucher.
  * - **Hors ligne, chaque épingle se date** (#22712, iso `LocationMapPinsLayer.lastKnownStamp` d'iOS) : elle n'est
- *   plus que la dernière position connue, grisée, son âge sous elle (« il y a 12 min »), et son nom le dit.
+ *   plus que la dernière position connue, grisée, son âge sous elle (« il y a 12 min »), et son nom le dit. En ligne,
+ *   une position qui n'est plus en direct porte aussi son âge (#25271, `ageStamp`).
+ * - **Le malaise d'un Sang coiffe son avatar** (#25271, iso `LocationMapPinUnwellMark`) : le cœur d'alerte, seulement
+ *   servi, seulement sous un cercle qui l'ouvre, seulement tant qu'il vit ; muet, la plaque le dit en entier.
  * - **Pure** : l'état (vue, positions, noms) est tenu par `shared-locations-map.tsx` ; la vie des personnes, par
  *   les caches de leurs signaux, que la carte observe sans jamais rien demander.
  */
@@ -77,6 +84,8 @@ export type SharedLocationPerson = {
   readonly handle?: string;
   /** Servie ou absente : jamais déduite d'ici. */
   readonly presence: UserPresenceStatus | undefined;
+  /** La date de sa dernière activité, telle que servie (#25271) ; absente quand le serveur la retient (#13928). */
+  readonly lastActiveAt?: string;
 };
 
 export type SharedLocationsMapViewProps = {
@@ -192,6 +201,21 @@ function PinLifeMarks({ call, inactivity }: { readonly call: boolean; readonly i
   );
 }
 
+const UNWELL_GLYPH = 10;
+
+/** Le cœur d'alerte au-dessus de l'avatar d'une personne qui ne se sent pas bien (#25271) ; muet, la plaque le dit. */
+function PinUnwellMark({ userId, circle, now, client }: { readonly userId: string; readonly circle: SharedLocation['circle']; readonly now: number; readonly client: QueryClient }) {
+  const unwell = useUnwellState(userId, now, client);
+  if (unwell === null || !circleOpens(circle, 'health.unwell')) return null;
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2" style={{ zIndex: 2 }}>
+      <span data-pin-unwell="" className="grid place-items-center rounded-full p-0.5" style={{ backgroundColor: 'var(--color-warn)', color: 'var(--color-on-status)' }}>
+        <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.heartFill} size={UNWELL_GLYPH} />
+      </span>
+    </span>
+  );
+}
+
 const HOLD_KEY = ' ';
 
 /** L'appui long de l'épingle : un minuteur par épingle, fermé quand elle s'en va. */
@@ -277,9 +301,14 @@ function Pin({
   const at = screenPoint(location, view);
   if (!isOnMap(at, view)) return null;
   const blur = Math.round(metersToPixels(location.radiusMeters, location.latitude, view.zoom) * 2);
-  const stamp = lastKnownStamp({ offline, updatedAt: location.updatedAt, now });
+  const stamp = ageStamp({ offline, updatedAt: location.updatedAt, now });
   const stampText = stamp === null ? null : whereStampText(language, stamp, now);
-  const label = spokenPin({ label: pinLifeLabel(text, life), lastKnown: offline ? translateCircles(language, 'map.pin.lastKnown') : null, stamp: stampText });
+  /* Hors ligne, la position n'est plus que la dernière connue : son heure d'arrivée ne se dit plus. */
+  const arriving = offline ? null : shownArrival({ arrival: location.arrival, updatedAt: location.updatedAt, now });
+  const arrival = arriving === null ? null : arrivalWords(language, arriving);
+  /* L'heure d'arrivée prime sur l'âge d'une position posée ; hors ligne, l'âge seul. */
+  const caption = (offline ? stampText : (arrival?.caption ?? stampText)) ?? null;
+  const label = spokenPin({ label: pinLifeLabel(arrival === null ? text : `${text} · ${arrival.text}`, life), lastKnown: offline ? translateCircles(language, 'map.pin.lastKnown') : null, stamp: stampText });
   return (
     <>
       {blur >= MIN_VISIBLE_BLUR ? (
@@ -321,10 +350,11 @@ function Pin({
         }}
       >
         <PinLifeMarks call={life.call !== undefined} inactivity={life.inactivity !== undefined} />
+        <PinUnwellMark userId={location.userId} circle={location.circle} now={now} client={client} />
         <MeeshyMapPin
           label={label}
           isStale={offline}
-          {...(stampText === null ? {} : { caption: stampText })}
+          {...(caption === null ? {} : { caption })}
           {...(talks
             ? { hint: translateCircles(language, mode === 'voice-message' ? 'talkie.send.leaveVoice.a11y' : 'talkie.send.hold.a11y', { name: person.name ?? translateCircles(language, 'positions.someone') }) }
             : {})}

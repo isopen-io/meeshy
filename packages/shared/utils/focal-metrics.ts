@@ -21,7 +21,7 @@ export const FOCAL_METRICS = {
   /** Débord horizontal du verre au-delà du bloc de contenu, de chaque côté. */
   glassHorizontalInset: 6,
   /** Débord vertical du verre au-delà du bloc de contenu (= rembourrage vertical de la rangée). */
-  glassVerticalInset: 3,
+  glassVerticalInset: 2,
   /**
    * Marge verticale qui écrête la loupe d'un message DÉPLIÉ, dont le verre
    * reste à sa taille (`fixedGlass`). Le cadre de l'élu, lui, grandit avec

@@ -72,6 +72,10 @@ export const notificationTypeEnum = z.enum([
   'location_share_requested', // Un destinataire demande de prolonger ou de refaire mon partage (#19204)
   'location_ask',             // « Tu es où ? » : un ami demande ma position, Oui l'envoie une fois (#23174)
   'location_ask_answered',    // La réponse à « Tu es où ? », au demandeur (#23174)
+  'wellbeing_ask',            // « Tu vas bien ? » : un ami demande, « Je vais bien » répond (#25268)
+  'wellbeing_answered',       // « Je vais bien », au demandeur ou à qui a sonné un Bring arrêté (#25268)
+  'call_ask',                 // « Dispo pour un appel ? » : Oui, Appeler ou Pas maintenant (#25268)
+  'call_ask_answered',        // La réponse à « Dispo pour un appel ? », au demandeur (#25268)
   'blood_proximity',          // Un Sang s'approche : son nom et une distance arrondie, jamais une coordonnée (#20540)
 
   // ===== INTERACTION EVENTS =====

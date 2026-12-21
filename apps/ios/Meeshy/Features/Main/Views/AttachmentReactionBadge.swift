@@ -45,7 +45,8 @@ nonisolated struct AttachmentReactionBadgeModel: Equatable {
 
     /// « J'ai réagi à CETTE pièce » — le renfort visuel, jamais un simple
     /// comptage. Il emprunte le langage des réactions de bulle
-    /// (`BubbleReactionsOverlay`) : contour épais à l'accent.
+    /// (`BubbleReactionsOverlay`) : la seule teinte de l'accent, sans cercle
+    /// autour (#24943).
     let mine: Bool
 
     /// - Parameters:
@@ -113,10 +114,6 @@ struct AttachmentReactionBadge: View {
         .background(
             Capsule().fill(model.mine ? accent.opacity(MeeshyOpacity.strong) : MeeshyColors.mediaScrim)
         )
-        .overlay(
-            Capsule().strokeBorder(model.mine ? accent : .clear, lineWidth: model.mine ? 2 : 0)
-        )
-        .shadow(color: model.mine ? accent.opacity(0.4) : .clear, radius: model.mine ? 4 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.a11yLabel)
         .accessibilityValue(model.total.formatted())

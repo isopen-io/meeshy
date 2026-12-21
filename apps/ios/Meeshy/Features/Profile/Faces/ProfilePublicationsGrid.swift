@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import MeeshySDK
 import MeeshyUI
 
@@ -88,6 +89,28 @@ enum ProfilePublicationsGrid {
     static func endMessage(authorName: String, firstPublished: Date, locale: Locale = .current) -> String {
         let firstName = authorName.split(separator: " ").first.map(String.init) ?? authorName
         return String(format: ProfilePublicationsGridCopy.endFormat, firstName, sinceText(firstPublished, locale: locale))
+    }
+}
+
+/// **Deux rangées qui défilent de côté** (#24854) : les vignettes carrées d'une publication se rangent en colonnes de
+/// deux, et la fiche ne s'allonge plus d'une ligne par paire. Deux colonnes et demie se voient à la fois : la moitié qui
+/// dépasse dit qu'il y en a d'autres à droite.
+enum ProfilePublicationsStrip {
+    static let rows = 2
+    static let visibleColumns = 2.5
+    /// Avant toute mesure de largeur, la vignette d'un iPhone courant.
+    static let estimatedSide: CGFloat = 128
+
+    /// Le côté d'une vignette pour la largeur offerte, écarts entre colonnes visibles compris.
+    static func tileSide(width: CGFloat, spacing: CGFloat) -> CGFloat {
+        guard width > 0 else { return estimatedSide }
+        let gaps = CGFloat(Int(visibleColumns.rounded(.down))) * spacing
+        return max((width - gaps) / CGFloat(visibleColumns), 44)
+    }
+
+    /// La hauteur du bandeau : deux rangées et leur écart.
+    static func height(side: CGFloat, spacing: CGFloat) -> CGFloat {
+        CGFloat(rows) * side + CGFloat(rows - 1) * spacing
     }
 }
 

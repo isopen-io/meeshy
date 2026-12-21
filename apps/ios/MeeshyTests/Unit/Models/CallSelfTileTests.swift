@@ -405,7 +405,7 @@ final class CallSelfViewPresenceTests: XCTestCase {
     }
 
     func test_duoSelfView_appearsLeavesAndChangesFace_byAFade() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let root = try XCTUnwrap(DeclarationBodyScanner.body(containing: "var connectedView: some View", in: connected))
         XCTAssertTrue(root.contains("duoSelfView"))
         XCTAssertFalse(

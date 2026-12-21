@@ -143,10 +143,6 @@ enum UnifiedMapSelfCopy {
         String(localized: "unifiedMap.self.open", defaultValue: "Ouvrir ma fiche", bundle: .main)
     }
 
-    static var viewers: String {
-        String(localized: "unifiedMap.self.viewers", defaultValue: "Qui me voit", bundle: .main)
-    }
-
     static var shown: String {
         String(localized: "unifiedMap.self.shown", defaultValue: "Ce que je montre", bundle: .main)
     }
@@ -218,11 +214,6 @@ enum UnifiedMapSelfCopy {
         return headline(model, given: given, locale: locale)
     }
 
-    static func viewerDetail(_ viewer: UnifiedMapSelfViewer, locale: Locale) -> String {
-        let end = viewer.until.map { until($0, locale: locale) } ?? untilStopped
-        return "\(LocationMapCopy.precisionWord(viewer.precision)) · \(end)"
-    }
-
     /// La goutte du Sang, celle de mes Sangs qui me voient en direct.
     static let bloodSymbol = "drop.fill"
 
@@ -283,8 +274,6 @@ enum UnifiedMapSelfCopy {
 struct UnifiedMapSelfHandlers {
     /// Partager, ou régler le partage en cours (précision, durée, arrêt) : la feuille de partage.
     let onManage: () -> Void
-    /// Régler le partage avec UNE personne.
-    let onViewer: (String) -> Void
     let onStopAll: () -> Void
     let onSettings: () -> Void
     /// Replier la carte en sa poignée (VoiceOver ; au doigt, la rangée se tire vers le bas).
@@ -395,11 +384,10 @@ struct UnifiedMapSelfCard: View {
         switch signal {
         case .precision(let precision):
             HStack(spacing: MeeshySpacing.xxs) {
-                Image(systemName: "scope")
-                Text(verbatim: LocationMapCopy.precisionPill(precision))
+                Image(systemName: "scope").foregroundStyle(tint)
+                LocationPrecisionGlyph(precision: precision, tint: tint)
             }
-            .foregroundStyle(tint)
-            .lineLimit(1)
+            .fixedSize()
         case .fixedPoint:
             Image(systemName: MeeshySymbol.pin).foregroundStyle(tint)
         case .battery:
@@ -414,22 +402,10 @@ struct UnifiedMapSelfCard: View {
         }
     }
 
-    /// ⋯ : qui me voit, une personne à la fois (la toucher règle le partage avec elle), les réglages de ce qui part
-    /// avec ma position, et « Tout arrêter ».
+    /// ⋯ : les réglages de ce qui part avec ma position, et « Tout arrêter ». Qui me voit se lit et se règle dans la
+    /// feuille de partage, onglet « Me voient » (#24948) : un seul endroit.
     private var overflowMenu: some View {
         Menu {
-            if model.isShared {
-                Menu {
-                    ForEach(model.viewers) { viewer in
-                        Button(action: { handlers.onViewer(viewer.id) }) {
-                            Text(verbatim: viewer.name)
-                            Text(verbatim: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale))
-                        }
-                    }
-                } label: {
-                    Label(UnifiedMapSelfCopy.viewers, systemImage: "eye")
-                }
-            }
             Button(action: handlers.onSettings) {
                 Label(UnifiedMapSelfCopy.settings, systemImage: "gearshape")
             }

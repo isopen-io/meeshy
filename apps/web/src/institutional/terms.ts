@@ -17,7 +17,7 @@ import type { ContentPage } from './type';
 export const PAGE_TERMS: ContentPage = {
   title: "Conditions d'utilisation",
   hero: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
-  mention: 'Dernière mise à jour : 15 décembre 2026',
+  mention: 'Dernière mise à jour : 20 décembre 2026',
   description: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mee: { sticker: 'meo-ok', caption: 'Meo a tout lu. L’essentiel tient en quelques règles claires, juste en dessous.' },
   sections: [
@@ -138,6 +138,33 @@ export const PAGE_TERMS: ContentPage = {
             "Par défaut, chaque publication (post, réel, story, statut) est accompagnée de la ville d'où vous la publiez, lorsque votre appareil donne accès à sa position. Seule la ville est enregistrée : la position est ramenée à une zone d'environ 10 km avant d'être conservée, et votre position précise n'est jamais enregistrée.",
             "Cette ville place la publication sur la carte des publications lorsque vous ne lui donnez pas de lieu. Si vous ajoutez une adresse ou un lieu à une publication, c'est ce lieu, exact, qui apparaît sur la carte ; la ville d'origine reste attachée à la publication.",
             "Vous pouvez à tout moment couper « Joindre ma ville à mes publications » dans vos réglages de confidentialité : vos publications suivantes partent alors sans ville.",
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Position partagée avec vos amis',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Quand vous arrêtez de partager votre position en direct avec un ami, il garde sur sa carte la dernière position qu'il a reçue de vous, à la précision que vous lui aviez donnée : sur son appareil seulement, pendant la durée de son cache local, soit 7 jours. Meeshy ne la garde pas sur ses serveurs.",
+            "Rien n'est gardé si vous retirez la personne du partage. Cette position est effacée de sa carte si vous passez en mode fantôme, si vous la bloquez, si vous n'êtes plus amis ou si vous la faites descendre de cercle, de Proche à Ami par exemple ; elle ne revient qu'avec un nouveau partage, même après la fin du mode fantôme.",
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Cercle de Sang',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Le Sang est le cercle le plus proche de Meeshy. Vous y entrez à deux, par un accord que chacun donne. Entrer dans un cercle de Sang implique d'accepter toute ouverture et tout partage avec les personnes de ce cercle. Les paragraphes ci-dessous disent ce que cela change, et chaque partage que Meeshy ajoute au Sang est nommé dans ces conditions avant de s'appliquer.",
+            "Le mode fantôme ne retient aucune de vos traces dans votre cercle de Sang. Même si vous les avez coupées, une personne de votre Sang reçoit vos accusés de remise, vos accusés de lecture, vos vues de stories, votre présence dans la conversation, votre indicateur de frappe et les médias que vous avez consultés, et vous recevez les siens. Cela vaut quel que soit votre âge.",
+            "Si vous masquez votre position, elle est coupée pour tout le monde. Une personne de votre cercle de Sang ne continue de la recevoir que si vous avez accepté, pour elle, tout ce que le Sang ouvre.",
+            "Si vous ne voulez pas de ce partage avec une personne, ne rejoignez pas de cercle de Sang avec elle, ou faites-la redescendre de cercle, de Sang à Proche par exemple : vos réglages s'appliquent de nouveau à elle. La bloquer ferme tout.",
+            "Personne ne doit vous obliger à entrer dans un cercle de Sang ni à y rester. Si quelqu'un vous y pousse, ou se sert de ce partage pour vous surveiller, faites-le redescendre de cercle et signalez-le. Le Sang n'est pas un lien de parenté : Meeshy ne vérifie ni l'identité des personnes ni le lien entre elles.",
           ],
         },
       ],

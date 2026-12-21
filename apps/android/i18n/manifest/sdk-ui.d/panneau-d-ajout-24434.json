@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.a11y.attachCarousel", "androidName": "composer_add_panel_label", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.viewfinder.gallery", "androidName": "composer_drawer_tab_gallery", "status": "candidate" },
+        { "catalog": "app", "iosKey": "about.app_name", "androidName": "composer_drawer_tab_meeshy", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.drawer.tab.stickers", "androidName": "composer_drawer_tab_stickers", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.drawer.tab.myKernel", "androidName": "composer_drawer_tab_kernel", "status": "candidate" },
+        { "catalog": "app", "iosKey": "settings.media.opening.library.title", "androidName": "composer_drawer_door_library", "status": "candidate" },
+        { "catalog": "app", "iosKey": "sources.browseFiles", "androidName": "composer_drawer_door_files", "status": "candidate" },
+        { "catalog": "app", "iosKey": "poll.compose.title", "androidName": "composer_drawer_door_poll", "status": "candidate" },
+        { "catalog": "app", "iosKey": "location.title", "androidName": "composer_drawer_door_location", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.drawer.door.contact", "androidName": "composer_drawer_door_contact", "status": "candidate" },
+        { "androidName": "composer_drawer_door_sticker", "status": "android-only" },
+        { "catalog": "app", "iosKey": "composer.recent.filter.label", "androidName": "composer_recent_filter_label", "status": "candidate" }
+      ]
+    }
+  }
+}

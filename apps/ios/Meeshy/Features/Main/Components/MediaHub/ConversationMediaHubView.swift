@@ -202,10 +202,11 @@ struct ConversationMediaHubView: View {
     private func visualTile(_ item: ConversationMediaHubItem) -> some View {
         let isVideo = item.attachment?.type == .video
         let label = ConversationMediaHubCopy.tile(isVideo: isVideo, sender: senderName(item), date: dateLabel(item.sentAt))
-        return Button { open(item) } label: {
+        return CardBounceButton(action: { open(item) }) {
             MediaHubVisualTile(item: item, accessibilityText: label).equatable()
         }
         .buttonStyle(MeeshyPointerButtonStyle(shape: .rectangle))
+        .modifier(ElasticPress())
         .modifier(GoToMessageAffordance(messageId: item.messageId, goToMessage: actions.goToMessage))
     }
 
@@ -221,7 +222,7 @@ struct ConversationMediaHubView: View {
                 Spacer(minLength: 0)
                 if let goToMessage = actions.goToMessage {
                     Button { goToMessage(item.messageId) } label: {
-                        Image(systemName: "arrow.turn.up.left")
+                        Image(systemName: MessageActionVerb.goToMessage.symbol)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Color(hex: accentColor))
                             .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
@@ -259,8 +260,12 @@ struct ConversationMediaHubView: View {
                                 scope: model.carrier(item.messageId).map(ContactCardResolutionScope.of(message:)) ?? .unknown)
                     .equatable()
             } else {
-                DocumentViewerView(attachment: attachment, context: .messageBubble,
-                                   accentColor: accentColor, isMe: item.isMe)
+                CardBounceReader { bounce in
+                    DocumentViewerView(attachment: attachment, context: .messageBubble,
+                                       accentColor: accentColor, isMe: item.isMe,
+                                       openGate: { CardBounceAction.perform($0, through: bounce) })
+                }
+                .modifier(ElasticPress())
             }
         case .link(let url, _, let target):
             if let target {
@@ -314,7 +319,7 @@ private struct GoToMessageAffordance: ViewModifier {
             content
                 .contextMenu {
                     Button { goToMessage(messageId) } label: {
-                        Label(ConversationMediaHubCopy.goToMessage, systemImage: "arrow.turn.up.left")
+                        Label(ConversationMediaHubCopy.goToMessage, systemImage: MessageActionVerb.goToMessage.symbol)
                     }
                 }
                 .accessibilityAction(named: ConversationMediaHubCopy.goToMessage) { goToMessage(messageId) }

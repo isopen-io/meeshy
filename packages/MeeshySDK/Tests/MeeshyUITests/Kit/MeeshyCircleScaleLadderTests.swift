@@ -42,6 +42,16 @@ struct MeeshyCircleScaleLadderTests {
         }
     }
 
+    @Test("le trait de l'échelle relie le bord d'un nœud au bord du suivant, sans passer par un centre")
+    func ladder_linkJoinsTheEdges() {
+        let read = MeeshyCircleScaleRecipe.ladderLink(rowHeight: 26)
+        #expect(read.firstOffset == 26)
+        #expect(read.length == 5)
+        let chosen = MeeshyCircleScaleRecipe.ladderLink(rowHeight: 44)
+        #expect(chosen.firstOffset == 35)
+        #expect(chosen.length == 23)
+    }
+
     @Test("l'échelle est dessinée dans le fichier de K33, sans couleur en dur ni geste propre")
     func source_ladderStaysInTheScale() throws {
         let code = try KitEvolutionVectors.code("MeeshyCircleScale.swift")

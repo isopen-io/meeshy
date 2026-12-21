@@ -9,6 +9,8 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -42,7 +44,7 @@ class ProfileInCommonViewModelTest {
 
     private val repository: UserInCommonRepository = mockk()
 
-    private fun viewModel() = ProfileInCommonViewModel(repository)
+    private fun viewModel() = ProfileInCommonViewModel(repository, work = Dispatchers.Main)
 
     private fun inCommon(id: String, communities: Int) = UserInCommon(
         id = id,
@@ -235,5 +237,35 @@ class ProfileInCommonViewModelTest {
         val digest = checkNotNull(InCommonDigest.resolve(0, vm.state.value.inCommon))
         assertThat(vm.state.value.userId).isEqualTo("u3")
         assertThat(vm.state.value.media(InCommonMediaKind.VIDEO, digest)).isEmpty()
+    }
+
+    @Test
+    fun `la lecture servie et sa page de medias se decodent hors du fil principal`() = runTest {
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "profil-travail") }
+        val readOn = mutableListOf<String>()
+        every { repository.cached("u2") } returns null
+        coEvery { repository.fetch("u2") } coAnswers {
+            readOn += Thread.currentThread().name.substringBefore(" @")
+            NetworkResult.Success(
+                UserInCommon(
+                    id = "u2",
+                    media = InCommonMediaPart(InCommonAccess.Open, mapOf(InCommonMediaKind.VIDEO to 2), emptyList()),
+                ),
+            )
+        }
+        coEvery { repository.fetchMediaPage("u2", InCommonMediaKind.VIDEO) } coAnswers {
+            readOn += Thread.currentThread().name.substringBefore(" @")
+            NetworkResult.Success(emptyList())
+        }
+        val vm = ProfileInCommonViewModel(repository, work = worker.asCoroutineDispatcher())
+        try {
+            vm.load("u2")
+            vm.state.first { it.inCommon != null }
+            vm.select(InCommonMediaKind.VIDEO)
+            vm.state.first { InCommonMediaKind.VIDEO in it.pages }
+            assertThat(readOn).containsExactly("profil-travail", "profil-travail")
+        } finally {
+            worker.shutdownNow()
+        }
     }
 }

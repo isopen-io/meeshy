@@ -101,11 +101,27 @@ final class ComposerGalleryTests: XCTestCase {
 
     // MARK: - Le saut vise une date, jamais un rang
 
-    func test_jump_landing_firstMediaOfTheMonth_orNilWhenTheGridDoesNotCarryIt() {
+    func test_rollLanding_findsTheFirstMediaOfTheMonth_byBisection_inTheWholeRoll() {
         let mark = ComposerGalleryDateMarks.marks(dates: [date(2026, 7, 9)], calendar: paris, locale: Locale(identifier: "fr_FR"))[0]
         let jump = mark.jump(token: 1)
-        XCTAssertEqual(jump.landing(in: [date(2026, 8, 3), nil, date(2026, 7, 20), date(2026, 7, 2)]), 2)
-        XCTAssertNil(jump.landing(in: [date(2026, 8, 3), date(2026, 8, 1)]), "le mois est au-delà : la grille relit une fenêtre")
+        let dates: [Date?] = [date(2026, 8, 3), date(2026, 8, 1), date(2026, 7, 20), date(2026, 7, 2), date(2010, 1, 1), nil]
+        var reads = 0
+        let landing = RecentMediaRollLaw.landing(count: dates.count, before: jump.end) { reads += 1; return dates[$0] }
+        XCTAssertEqual(landing, 2, "le premier média de juillet, rangé du plus récent au plus ancien")
+        XCTAssertLessThanOrEqual(reads, 3, "une dichotomie, jamais un parcours")
+        XCTAssertEqual(RecentMediaRollLaw.landing(count: dates.count, before: date(2010, 1, 1)) { dates[$0] }, 5,
+                       "le plus ancien d'abord daté, puis les médias sans date, tout au bout")
+        XCTAssertNil(RecentMediaRollLaw.landing(count: 2, before: date(2000, 1, 1)) { [date(2026, 8, 3), date(2026, 8, 1)][$0] })
+    }
+
+    func test_rollLanding_reachesTheFirstPhotoOfA30000MediaRoll() {
+        let start = date(2010, 1, 1)
+        let count = 30_000
+        let dateAt: (Int) -> Date? = { start.addingTimeInterval(Double(count - $0) * 3_600) }
+        var reads = 0
+        let landing = RecentMediaRollLaw.landing(count: count, before: start.addingTimeInterval(3_601)) { reads += 1; return dateAt($0) }
+        XCTAssertEqual(landing, count - 1, "la première photo de la pellicule se rejoint par la poignée")
+        XCTAssertLessThanOrEqual(reads, 16)
     }
 
     // MARK: - Le curseur suit la première rangée visible
@@ -349,72 +365,40 @@ final class ComposerGalleryTests: XCTestCase {
         XCTAssertEqual(ComposerDrawerSelection().reconciledGallery(with: fresh), ComposerDrawerSelection())
     }
 
-    // MARK: - La grille lit une fenêtre bornée, jamais toute la photothèque
+    // MARK: - La grille porte toute la pellicule, en une lecture
 
-    private final class WindowFetcher: RecentMediaHeadFetching, @unchecked Sendable {
-        struct Read: Equatable { let limit: Int; let scope: RecentMediaScope; let before: Date? }
+    private final class RollFetcher: RecentMediaHeadFetching, @unchecked Sendable {
         private let lock = NSLock()
-        private var log: [Read] = []
-        let pageFull: Bool
-        init(pageFull: Bool = false) { self.pageFull = pageFull }
+        private var log: [RecentMediaScope] = []
+        let total: Int
+        init(total: Int = 0) { self.total = total }
         var observesLibraryChanges: Bool { false }
-        var reads: [Read] { lock.withLock { log } }
+        var reads: [RecentMediaScope] { lock.withLock { log } }
         func fetchHead(limit: Int) -> [PHAsset] { [] }
-        func fetchHead(limit: Int, scope: RecentMediaScope, before: Date?) -> [PHAsset] {
-            lock.withLock { log.append(Read(limit: limit, scope: scope, before: before)) }
-            return pageFull ? (0..<limit).map { _ in PHAsset() } : []
+        func roll(scope: RecentMediaScope) -> RecentMediaRoll {
+            lock.withLock { log.append(scope) }
+            return RecentMediaRoll((0..<total).map { _ in PHAsset() })
         }
     }
 
     @MainActor
     func test_model_loadCollection_readsThatCollection() async {
-        let fetcher = WindowFetcher()
+        let fetcher = RollFetcher()
         let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
         let vacances = ComposerGalleryCollection.merge([album("a", "Vacances")])[0]
         model.load(scope: .collection(vacances))
         await waitUntil { !fetcher.reads.isEmpty }
-        XCTAssertEqual(fetcher.reads.first?.scope, .collection(vacances))
+        XCTAssertEqual(fetcher.reads.first, .collection(vacances))
     }
 
     @MainActor
-    func test_model_anchor_readsOnePageStartingAtTheMonth_notTheWholeLibraryAboveIt() async {
-        let fetcher = WindowFetcher()
+    func test_model_carriesTheWholeRoll_soAJumpNeverRereadsAWindow() async {
+        let fetcher = RollFetcher(total: 5_000)
         let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
         model.load()
-        await waitUntil { fetcher.reads.count == 1 }
-        let month2015 = date(2015, 5, 1)
-        model.anchor(before: month2015)
-        await waitUntil { fetcher.reads.count == 2 }
-        XCTAssertEqual(fetcher.reads.last, .init(limit: RecentMediaStrip.headSampleCount, scope: .filter(.all), before: month2015),
-                       "tirer vers 2015 lit 40 médias à partir de mai 2015, pas les 25 000 d'avant")
-    }
-
-    @MainActor
-    func test_model_dragAcrossManyMonths_neverReadsBeyondTheCeiling() async {
-        let fetcher = WindowFetcher(pageFull: true)
-        let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
-        model.load()
-        await waitUntil { model.assets.count == RecentMediaStrip.headSampleCount }
-        for year in stride(from: 2026, through: 2010, by: -1) { model.anchor(before: date(year, 1, 1)) }
-        await waitUntil { fetcher.reads.last?.before == self.date(2010, 1, 1) }
-        XCTAssertEqual(fetcher.reads.count, 3, "un glissé de dix-sept mois : une lecture en vol, une seule relecture coalescée")
-        for _ in 0..<20 {
-            let count = model.assets.count
-            model.extendIfNeeded()
-            await waitUntil { model.assets.count != count || count >= RecentMediaPaging.ceiling }
-        }
-        XCTAssertLessThanOrEqual(fetcher.reads.map(\.limit).max() ?? 0, RecentMediaPaging.ceiling, "le plafond tient")
-        XCTAssertLessThanOrEqual(model.assets.count, RecentMediaPaging.ceiling)
-    }
-
-    @MainActor
-    func test_model_closingThePanel_returnsToTheHead() async {
-        let fetcher = WindowFetcher()
-        let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
-        model.load()
-        model.anchor(before: date(2015, 5, 1))
-        model.suspend()
-        XCTAssertNil(model.anchor, "rouvert, le panneau repart de la tête")
+        await waitUntil { model.assets.count == 5_000 }
+        XCTAssertEqual(model.assets.count, 5_000, "aucun plafond : le dernier rang est dans la grille")
+        XCTAssertEqual(fetcher.reads, [.filter(.all)], "une lecture ; un saut ne relit rien")
     }
 
     // MARK: - Le choix gardé par la barre

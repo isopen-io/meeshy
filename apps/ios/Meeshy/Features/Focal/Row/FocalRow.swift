@@ -84,10 +84,12 @@ struct FocalRow: View {
         // contenu n'en prend : le contenu reste collé en HAUT, ses espaces
         // internes intacts — jamais centré ni étiré dans le vide.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // Envoi optimiste (matrice §5) : 0,7 d'opacité tant que le gateway
-        // n'a pas accusé. La rangée possède son opacité — `cell.alpha` n'a
-        // pas d'autre écrivain.
+        // 0,7 d'opacité tant que le message ATTEND de partir (`MessageSendLanding.dimsRow`,
+        // #25133) ; en vol, la ligne méta le dit. La rangée possède son opacité —
+        // `cell.alpha` n'a pas d'autre écrivain.
         .opacity(input.isOptimistic ? 0.7 : 1)
+        // L'accusé du serveur se fond, il ne claque pas (#24827).
+        .meeshyMotion(.morph, value: input.isOptimistic)
         .environment(\.layoutDirection, input.isRightToLeft ? .rightToLeft : .leftToRight)
         // « 1 rangée = 1 élément VoiceOver » (critère §7) : combine tous les
         // enfants + libellé composé par le composeur partagé WS-1 (aucune
@@ -206,7 +208,8 @@ struct FocalRow: View {
                 hasEditHistory: content.hasEditHistory,
                 onShowReadStatus: actions.onShowReadStatus.map { show in { show(content.messageId) } },
                 pinsPendingDelivery: content.pinsPendingDelivery,
-                sendStartedAt: content.meta.sendStartedAt
+                sendStartedAt: content.meta.sendStartedAt,
+                isOffline: !NetworkMonitor.shared.isOnline
             )
             .equatable()
             .opacity(input.isFocused ? 0 : 1)
@@ -230,6 +233,21 @@ struct FocalRow: View {
         FocalFocusChrome(input: input, actions: actions, focusLift: focusLift)
     }
 
+    /// #25179 — les drapeaux qu'un groupe cède à CE message y paraissent sur
+    /// place, à la fin du geste (`GroupFlagArrival`).
+    private var bottomLine: some View {
+        Group {
+            if mountsBottomLine {
+                flagAndReactionsRow
+                    // En focus, la bande du cadre remplace visuellement cette
+                    // ligne — qui garde sa place (hauteur stable).
+                    .opacity(input.isFocused ? 0 : 1)
+                    .transition(GroupFlagArrival.transition)
+            }
+        }
+        .modifier(GroupFlagArrival(messageId: content.messageId, carriesFlags: input.carriesGroupLanguageFlags))
+    }
+
     /// La PREMIÈRE colonne — la bulle elle-même. La méta vit dans l'autre
     /// colonne, et la ligne basse est conditionnelle.
     @ViewBuilder
@@ -247,36 +265,8 @@ struct FocalRow: View {
             // place et s'efface, la hauteur de la rangée ne dépend jamais du
             // focus (instantané, zéro relayout).
             if input.isFirstInGroup {
-                FocalIdentityHeader(
-                    isMe: content.isMe,
-                    senderDisplayName: input.senderDisplayName,
-                    senderUsername: input.senderUsername,
-                    senderAvatarURL: input.senderAvatarURL,
-                    senderThumbHash: input.senderThumbHash,
-                    senderColorHex: input.senderColorHex,
-                    senderPresence: input.senderPresence,
-                    senderIsHere: input.senderIsHere,
-                    senderStoryRing: input.senderStoryRing,
-                    senderMoodEmoji: input.senderMoodEmoji,
-                    senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
-                    profileUser: input.profileSheetUser,
-                    isDark: input.isDark,
-                    // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
-                    // décision finale (précalculée par le mux qui construit
-                    // `FocalRowInput`, contrat §3.6) — cette rangée ne relit
-                    // JAMAIS `MeeshyFeatureFlags.isAgentGrammarEnabled`
-                    // elle-même (garde « vue pure », même règle que
-                    // `input.density`). `AgentAuthoredStyle.resolve` re-gate
-                    // quand même sur ce booléen : `.human` tant qu'il reste
-                    // `false` (défaut de ce chantier).
-                    agentStyle: AgentAuthoredStyle.resolve(
-                        isAgentAuthored: input.isAgentAuthored,
-                        isAgentGrammarEnabled: input.showsAgentGrammar
-                    ),
-                    onOpenProfile: actions.onOpenProfile,
-                    onMoodTap: actions.onMoodTap
-                )
-                .opacity(input.isFocused ? 0 : 1)
+                identityHeader
+                    .opacity(input.isFocused ? 0 : 1)
             }
 
             // Matrice §5 « Éphémère / flou / vue unique » : le flou de
@@ -336,12 +326,7 @@ struct FocalRow: View {
             // Pas de réserve sous le texte d'un élu sans ligne basse : la bande ne
             // chevauche pas la dernière ligne, elle se pose ENTIÈRE sous le contenu.
             // La rangée ne change donc pas du tout de hauteur à l'élection.
-            if mountsBottomLine {
-                flagAndReactionsRow
-                    // En focus, la bande du cadre remplace visuellement cette
-                    // ligne — qui garde sa place (hauteur stable).
-                    .opacity(input.isFocused ? 0 : 1)
-            }
+            bottomLine
         }
         // L'effet se pose ICI : AVANT l'étirement ci-dessous, donc sur la
         // largeur NATURELLE du contenu. Posé après, il épouserait la laisse et
@@ -354,6 +339,45 @@ struct FocalRow: View {
         // une rangée courte se rétracterait sur son texte et sa date viendrait
         // se coller au mot, au lieu de tenir la marge droite comme les autres.
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// L'en-tête d'identité d'une tête de groupe, baguette comprise (#24725).
+    private var identityHeader: FocalIdentityHeader {
+        FocalIdentityHeader(
+            isMe: content.isMe,
+            senderDisplayName: input.senderDisplayName,
+            senderUsername: input.senderUsername,
+            senderAvatarURL: input.senderAvatarURL,
+            senderThumbHash: input.senderThumbHash,
+            senderColorHex: input.senderColorHex,
+            senderPresence: input.senderPresence,
+            senderIsHere: input.senderIsHere,
+            senderStoryRing: input.senderStoryRing,
+            senderMoodEmoji: input.senderMoodEmoji,
+            senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
+            circleUserId: input.senderCircleUserId,
+            profileUser: input.profileSheetUser,
+            isDark: input.isDark,
+            // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
+            // décision finale (précalculée par le mux qui construit
+            // `FocalRowInput`, contrat §3.6) — cette rangée ne relit
+            // JAMAIS `MeeshyFeatureFlags.isAgentGrammarEnabled`
+            // elle-même (garde « vue pure », même règle que
+            // `input.density`). `AgentAuthoredStyle.resolve` re-gate
+            // quand même sur ce booléen : `.human` tant qu'il reste
+            // `false` (défaut de ce chantier).
+            agentStyle: AgentAuthoredStyle.resolve(
+                isAgentAuthored: input.isAgentAuthored,
+                isAgentGrammarEnabled: input.showsAgentGrammar
+            ),
+            onOpenProfile: actions.onOpenProfile,
+            onMoodTap: actions.onMoodTap,
+            onViewStory: actions.viewStory(of: input.senderId),
+            avatarDiameter: input.authorAvatarDiameter(FocalMetrics.Avatar.size),
+            wandActions: actions.wandActions,
+            authorBlock: actions.authorBlock,
+            wandAccentColor: input.accentHex
+        )
     }
 
     /// **La ligne basse se monte-t-elle ?** La règle est éprouvée dans
@@ -617,7 +641,12 @@ struct FocalRow: View {
                 isMe: content.isMe,
                 contactCardScope: content.contactCardScope,
                 onTapLocation: actions.onTapLocation,
-                onShareFile: actions.onShareFile
+                locationSender: BubbleLocationSender(userId: input.senderId, name: input.senderDisplayName,
+                                                     avatarURL: input.senderAvatarURL, accentColor: input.senderColorHex,
+                                                     ring: input.senderRing),
+                sentAt: input.sentAt,
+                onShareFile: actions.onShareFile,
+                messageDeliveryStatus: content.meta.deliveryStatus ?? .sent
             )
         }
     }

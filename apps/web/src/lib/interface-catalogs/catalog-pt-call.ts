@@ -79,7 +79,12 @@ const ptCall = {
   'call.preview.soundOn': 'Ativar o som',
   'call.preview.soundOff': 'Desativar o som',
   'call.preview.seenBy': '{name} vê você antes de atender',
-  'call.preview.heardBy': '{name} pode ouvir você antes de atender',
+  'call.preview.heardBy': '{name} ouve você antes de atender',
+  'call.preview.heardAndSeenBy': '{name} ouve e vê você antes de atender',
+  'call.preview.mic.a11y': 'Microfone antes de atender',
+  'call.preview.camera.a11y': 'Câmera antes de atender',
+  'call.preview.mic.hint': 'Define se {name} ouve você antes de atender',
+  'call.preview.camera.hint': 'Define se {name} vê você antes de atender',
 } as const;
 
 export default ptCall;

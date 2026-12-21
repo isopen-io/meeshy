@@ -43,8 +43,8 @@ describe('« Tu es où ? » — les notifications et la carte (#23174)', () => {
 
   it('`include=known` ajoute la dernière position connue ; un ancien client sans le mot ne reçoit rien de plus', () => {
     expect(SHARED_LOCATION_SNAPSHOT_INCLUDES).toContain('known');
-    expect(parseSharedLocationIncludes('known')).toEqual({ blood: false, ended: false, known: true });
-    expect(parseSharedLocationIncludes('blood,ended')).toEqual({ blood: true, ended: true, known: false });
-    expect(parseSharedLocationIncludes(undefined)).toEqual({ blood: false, ended: false, known: false });
+    expect(parseSharedLocationIncludes('known')).toEqual({ blood: false, ended: false, known: true, forgotten: false });
+    expect(parseSharedLocationIncludes('blood,ended')).toEqual({ blood: true, ended: true, known: false, forgotten: false });
+    expect(parseSharedLocationIncludes(undefined)).toEqual({ blood: false, ended: false, known: false, forgotten: false });
   });
 });

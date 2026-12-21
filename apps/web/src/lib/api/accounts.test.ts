@@ -224,11 +224,46 @@ describe('le coffre', () => {
     expect(device.vault.list().map((a) => a.user.username)).toEqual(['bob', 'alice']);
   });
 
-  test('une entrée corrompue rend un coffre vide, jamais une exception', () => {
+  test('un coffre dont la seule entrée est corrompue rend vide, jamais une exception', () => {
     const storage = memoryStorage({ 'meeshy.accounts': '{"accounts":[{"user":{"id":1}}]}' });
     expect(createAccountVault({ storage, now: () => NOW }).list()).toEqual([]);
     const garbage = memoryStorage({ 'meeshy.accounts': 'pas du json' });
     expect(createAccountVault({ storage: garbage, now: () => NOW }).list()).toEqual([]);
+  });
+
+  /* #25110 — une entrée illisible ne coûte QU'ELLE. Le parse était par LOT :
+     une seule entrée abîmée rendait `[]`, et comme toute écriture relit
+     d'abord, la connexion suivante gravait un coffre qui ne contenait plus
+     qu'elle — les autres comptes et leurs sessions gardées partaient du
+     disque. */
+  const vaultWith = (...entries: readonly unknown[]) => memoryStorage({ 'meeshy.accounts': JSON.stringify({ accounts: entries }) });
+  const entryOf = (user: SessionUser, session: PreservedSession | null = null) => ({
+    user,
+    keepsSession: true,
+    lastActiveAt: NOW,
+    session,
+    origin: 'http://localhost:3000',
+  });
+
+  test('une entrée illisible parmi d’autres ne fait tomber qu’elle', () => {
+    const storage = vaultWith(entryOf(alice), { user: { id: 1 } }, entryOf(bob));
+
+    const listed = createAccountVault({ storage, now: () => NOW, origin: 'http://localhost:3000' }).list();
+
+    expect(listed.map((account) => account.user.username)).toEqual(['alice', 'bob']);
+  });
+
+  test('et la connexion qui suit n’efface pas les comptes qu’elle masquait', () => {
+    const kept: PreservedSession = { token: 'tA', sessionToken: 's-tA', expiresAt: NOW + DAY_S * 1000 };
+    const storage = vaultWith(entryOf(alice, kept), { lastActiveAt: 'hier' });
+    const vault = createAccountVault({ storage, now: () => NOW, origin: 'http://localhost:3000' });
+
+    vault.noteActive(bob);
+
+    // Même instant pour les deux entrées : le tri retombe sur l'identifiant (`a1` < `b2`).
+    expect(vault.list().map((account) => account.user.username)).toEqual(['alice', 'bob']);
+    expect(vault.preserved('a1')).toEqual(kept);
+    expect(storage.raw.get('meeshy.accounts') ?? '').toContain('alice');
   });
 
   test('ne retient de l’utilisateur que les champs de la session', () => {

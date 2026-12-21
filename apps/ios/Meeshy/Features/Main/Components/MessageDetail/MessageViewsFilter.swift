@@ -65,13 +65,14 @@ enum MessageViewsFilter: String, CaseIterable, Identifiable {
     /// (`DeliveryStatusResolver`) : 1 lecteur sur 10 laisse la coche à ✓, et
     /// c'est précisément ce lecteur que l'on vient chercher.
     ///
-    /// Qui cache ses accusés (`showReadReceipts == false`) ne voit « Lu » nulle
-    /// part : la fiche ne s'ouvre donc jamais sur cet onglet pour lui.
+    /// Qui retient ses accusés de lecture ne reçoit aucun compteur (#25170) :
+    /// la fiche s'ouvre alors sur « Lu », qui lui dit POURQUOI — c'est la
+    /// réponse à la question qu'il vient de poser en ouvrant « Qui a vu ».
     static func initial(
-        readCount: Int, deliveredCount: Int, showReadReceipts: Bool
+        readCount: Int, deliveredCount: Int, withholding: MessageViewsWithholding
     ) -> MessageViewsFilter {
-        if showReadReceipts, readCount > 0 { return .read }
-        if deliveredCount > 0 || readCount > 0 { return .delivered }
+        if withholding.cause(of: .read) != nil || readCount > 0 { return .read }
+        if deliveredCount > 0 { return .delivered }
         return .sent
     }
 }

@@ -11,12 +11,13 @@ extension MeeshyApp {
         await bootCaches()
         let bootSession = dependencies.storeRouter.current
         await bootOutbox(session: bootSession)
-        await wireSettingsReplay()
+        await migrateSettingsQueue()
         sweepLegacyOutboxFiles()
         sweepOrphanPendingCopies(session: bootSession)
         drainOutboxAtBoot(session: bootSession)
         bootEngagementAndLiveActivities()
         SharedLocationSharingHolder.followAccounts()
+        OwnProfileCacheFollower.followAccounts()
         await resolveStoredSession()
         if AuthManager.shared.isAuthenticated {
             await bootAuthenticatedSession()
@@ -108,24 +109,44 @@ extension MeeshyApp {
         }
     }
 
-    func wireSettingsReplay() async {
+    /// **Les éditions de profil gravées par les versions antérieures entrent
+    /// dans la file unique** (#24933).
+    ///
+    /// `SettingsActionQueue` est partie : son fichier, lui, survit sur les
+    /// appareils qui ont enregistré un profil hors ligne avant ce lot. Chaque
+    /// ligne reconnue — un `PATCH` vers la route du profil, la seule qu'un site
+    /// de production ait jamais enfilée — se traduit en ligne d'outbox et part
+    /// comme une édition faite aujourd'hui ; une ligne d'adresse inconnue RESTE
+    /// sur le disque, ni rejouée ni jetée.
+    ///
+    /// Posée ICI, avant la résolution de la session, et c'est sûr : la sortie
+    /// de session efface le reliquat (`discardEngravedActions`), et une session
+    /// qui ne se résout pas fait purger l'outbox entier par le crochet de fin
+    /// de session. Une ligne ne peut donc pas partir sous le jeton d'un autre
+    /// compte que celui qui l'a composée.
+    ///
+    /// L'enfilage passe par le site UNIQUE (`ProfileSaveTransport`) : deux
+    /// appels écrits côte à côte divergeraient au premier champ ajouté.
+    func migrateSettingsQueue() async {
         launchSplash.reach(.settingsQueue)
-        await SettingsActionQueue.shared.setFlushHandler { @Sendable action in
-            do {
-                let _: SimpleAPIResponse = try await APIClient.shared.replayPersistedRequest(
-                    persistedPath: action.endpoint,
-                    method: action.httpMethod,
-                    body: action.payload
-                )
-                return true
-            } catch MeeshyError.server(let code, _) where [400, 404, 413, 422].contains(code) {
-                return true
-            } catch MeeshyError.forbidden {
-                return true
-            } catch {
-                return false
-            }
+        let engraved = SettingsQueueMigration.engravedActions()
+        guard !engraved.isEmpty else { return }
+
+        let plan = SettingsQueueMigration.plan(for: engraved)
+        let transport = ProfileSaveTransport()
+        var refused: Set<String> = []
+        for translated in plan.translated {
+            if await transport.queue(translated.payload) { continue }
+            refused.insert(translated.source.id)
         }
+
+        // Le fichier ne se range qu'APRÈS, et ligne par ligne : une édition que
+        // la file a refusée reste gravée — donc retentée au prochain démarrage
+        // — au lieu d'être perdue entre les deux magasins.
+        SettingsQueueMigration.keepOnDisk(
+            SettingsQueueMigration.remaining(after: plan, refusing: refused)
+        )
+        Logger.settings.info("Migration de la file des réglages : \(plan.translated.count - refused.count, privacy: .public) enfilée(s), \(refused.count, privacy: .public) refusée(s), \(plan.unmigrated.count, privacy: .public) d'adresse inconnue")
     }
 
     func sweepLegacyOutboxFiles() {
@@ -186,6 +207,7 @@ extension MeeshyApp {
         OutboxLiveActivityCoordinator.shared.start()
         LiveActivityCommandBinding.shared.install()
         LocationShareLiveActivityCoordinator.shared.followAccounts()
+        SharedLocationArrivalLiveActivityCoordinator.shared.followAccounts()
     }
 
     func resolveStoredSession() async {

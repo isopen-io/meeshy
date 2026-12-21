@@ -6,6 +6,7 @@ import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline'
 import { checkStatusOf, isMineOf, servedRowLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import type { LocalDelivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
+import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { badgesOf, editedByModeratorOf, editedOf, systemRowOf } from '@/lib/view/message-badges';
 import { bodyKindOf, moodCitationOf, placeOf, storyCitationOf } from '@/lib/view/message-body';
 import { initialsOf } from '@/lib/view/conversation';
@@ -58,6 +59,7 @@ import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
 import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, RowQuote } from './message-blocks';
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
+import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import { FailedSendBand } from './failed-send-band';
 
 const defaultNow = (): number => Date.now();
@@ -145,6 +147,7 @@ export const FocalRow = memo(function FocalRow({
   displayLanguage,
   onPickLanguage,
   onPickGroupLanguage,
+  flagMotion,
   myReactions,
   onReact,
   onOpenDetail,
@@ -176,6 +179,8 @@ export const FocalRow = memo(function FocalRow({
   /** LE PIED DU PORTEUR CHOISIT POUR SA SUITE (#24663, iOS `onSetActiveDisplayLanguageForGroup`) —
    * la loupe (`FocusStrip`) et le menu restent à CE message. Absent ⇒ `onPickLanguage`. */
   onPickGroupLanguage?: (code: string) => void;
+  /** Le passage des drapeaux de la suite (#25180, `lib/view/flag-handoff.ts`). */
+  flagMotion?: FlagMotionKind;
   /** Les emojis que CE lecteur a posés sur CE message (`reaction-store.ts`)
    * — marque `ReactionChip mine` (#5814, T12). */
   myReactions?: readonly string[];
@@ -569,7 +574,7 @@ export const FocalRow = memo(function FocalRow({
               text={text}
               lang={rendered.language}
               className="text-bubble leading-[1.35] whitespace-pre-wrap"
-              style={{ color: 'var(--color-ios-ink)' }}
+              style={{ color: 'var(--color-ios-ink)', ...messageTextScaleStyle(message.effectFlags) }}
               mentions={message.validatedMentions}
               trackingLinks={message.trackingLinks}
               links={links}
@@ -859,6 +864,7 @@ export const FocalRow = memo(function FocalRow({
               reactions={reactions}
               {...(myReactions === undefined ? {} : { myReactions })}
               {...(onPickLanguage === undefined ? {} : { onPickLanguage: onPickGroupLanguage ?? onPickLanguage })}
+              {...(flagMotion === undefined ? {} : { flagMotion })}
               {...(onReact === undefined ? {} : { onReact, reactorsFor: message.id })}
             />
           </div>

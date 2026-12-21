@@ -40,6 +40,7 @@ import { join, normalize } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 /** Les deux gabarits que #5561 nomme. 360 est le plus étroit des téléphones
  * courants ; 390 celui de la planche. */
@@ -141,8 +142,14 @@ const ouvre = async (etat, viewport) => {
     pret && etat.fin !== undefined
       ? await page.waitForSelector(etat.fin, { timeout: 8_000 }).then(() => true, () => false)
       : pret;
-  /* La géométrie se lit une fois posée — les états d'accès s'animent. */
+  /* LE DÉLAI RESTE, ET `auRepos` S'AJOUTE (#24609). Le remplacer par la seule mise au repos a
+     rendu la tranche 3 ROUGE en CI — « l'action primaire fait au moins 44 px (obtenu 43) » sur le
+     bandeau de lien expiré — alors que le gate est vert en local (54 invariants) : ce délai ne
+     couvrait donc pas que l'animation, et une machine de CI est plus lente que la nôtre. Même
+     mesure et même remède que `check-feed-disc` : on AJOUTE avant de remplacer, et on ne retire
+     un délai que si l'on sait ce qu'il attend. */
   await page.waitForTimeout(350);
+  await auRepos(page);
   return { page, context, pret, atteint, erreurs };
 };
 

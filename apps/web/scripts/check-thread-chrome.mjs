@@ -75,6 +75,7 @@ import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { contrastOf } from './lib/contrast.mjs';
 import { awaitCondition } from './lib/await-fact.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(APP, 'dist');
@@ -533,6 +534,7 @@ for (const scheme of ['light', 'dark']) {
       return { scrollTop: m.scrollTop, max: m.scrollHeight - m.clientHeight };
     });
     await page.waitForTimeout(500);
+    await auRepos(page);
 
     const button = await page.evaluate(() => {
       const b = document.querySelector('.thread-scroll-to-bottom');
@@ -670,6 +672,7 @@ for (const scheme of ['light', 'dark']) {
     const PILL = '[data-composer] button[aria-label^="Langue d’écriture"]';
     /* La pastille vit au bout du champ, au focus (#24424, § A3) : on écrit comme la personne. */
     await page.locator('[data-composer] textarea').focus();
+    await auRepos(page);
 
     const pillBox = await page.evaluate((sel) => {
       const pill = document.querySelector(sel);
@@ -832,13 +835,15 @@ for (const scheme of ['light', 'dark']) {
 
     await page.locator('[data-composer-door="wand"]').click();
     await page.waitForSelector('[data-composer-wand-menu="root"]');
-    const rowsOf = () =>
-      page.evaluate(() =>
+    const rowsOf = async () => {
+      await auRepos(page);
+      return page.evaluate(() =>
         [...document.querySelectorAll('[data-composer-wand-menu] button')].map((b) => {
           const r = b.getBoundingClientRect();
           return { label: b.textContent?.trim() ?? '', height: Math.round(r.height) };
         }),
       );
+    };
     const rows = await rowsOf();
     const shortRows = rows.filter((row) => row.height < 44);
     expect(rows.length >= 5 && shortRows.length === 0, `${scheme} · les ${rows.length} lignes du menu de la baguette tiennent 44 px (${shortRows.map((r) => `${r.label} ${r.height}`).join(', ') || 'toutes'})`);
@@ -846,7 +851,7 @@ for (const scheme of ['light', 'dark']) {
 
     await page.locator('[data-composer-ephemeral]').click();
     await page.waitForSelector('[data-composer-ephemeral-picker]');
-    await page.waitForFunction(() => document.querySelector('[data-composer-ephemeral-picker]')?.getAnimations().every((a) => a.playState !== 'running') ?? false);
+    await auRepos(page);
     const picker = await page.evaluate(() => {
       const rail = document.querySelector('[data-composer-ephemeral-picker]');
       const glass = document.querySelector('[data-composer]');
@@ -883,6 +888,7 @@ for (const scheme of ['light', 'dark']) {
     expect(chipRatio !== null && chipRatio >= 4.5, `${scheme} · un effet COCHÉ tient la barre AA (${chipRatio}:1)`);
     await page.screenshot({ path: join(CAPTURES, `thread-composer-wand-menu.${scheme}.png`) });
     await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-composer-wand-menu]', { state: 'detached', timeout: 2000 }).catch(() => {});
     expect((await page.locator('[data-composer-wand-menu]').count()) === 0, `${scheme} · Échap referme le menu de la baguette`);
 
     await context.close();
@@ -915,8 +921,9 @@ for (const scheme of ['light', 'dark']) {
     await page.waitForSelector('[data-composer-line]');
     await page.waitForSelector('[data-message]');
 
-    const measure = () =>
-      page.evaluate(() => {
+    const measure = async () => {
+      await auRepos(page);
+      return page.evaluate(() => {
         const line = document.querySelector('[data-composer-line]');
         const field = line.querySelector('[data-composer-field]');
         const fr = field.getBoundingClientRect();
@@ -945,6 +952,7 @@ for (const scheme of ['light', 'dark']) {
           emojiDoor: line.querySelector('[data-composer-door="emoji"]') !== null,
         };
       });
+    };
 
     for (const state of ['repos', 'focus']) {
       if (state === 'focus') await page.locator('[aria-label="Écrire un message"]').focus();

@@ -505,24 +505,109 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
     }
 }
 
+/// La suppression d'un commentaire rejouée depuis la file durable
+/// (`DELETE /posts/:postId/comments/:commentId`).
+///
+/// **Le MOTIF est un champ, et son absence ne dégrade pas le retrait — elle
+/// le PERD** (#24930, qui porte à ce genre ce que #24817 a trouvé sur la
+/// réaction : un dispatcher déclaré, jamais enfilé, et ARMÉ).
+///
+/// La passerelle lit deux gestes sur la même route. L'AUTEUR qui retire son
+/// propre commentaire envoie un DELETE sans corps. Un TIERS admis à modérer
+/// doit joindre son motif : `decideContentRemoval` rend alors `moderation`,
+/// `recordContentRemoval` grave la ligne d'audit et `notifyContentRemoved`
+/// prévient l'auteur. **Sans le motif, le même tiers reçoit
+/// `400 MODERATION_REASON_REQUIRED`** — un refus TERMINAL, donc une ligne qui
+/// s'épuise, un commentaire retiré sous les yeux du modérateur et jamais
+/// retiré en base, sans audit ni avis à l'auteur.
+///
+/// Les trois sites de production passent tous un `reason`, et le genre ne le
+/// portait pas : l'enfiler tel quel aurait échangé un geste PERDU contre un
+/// geste perdu PLUS TARD, en silence.
 public struct DeleteCommentPayload: Codable, Sendable, Equatable {
     public let clientMutationId: String
     public let commentId: String
+    /// Le motif d'un retrait par la MODÉRATION — `nil` quand l'auteur retire
+    /// son propre commentaire, et c'est alors un DELETE sans corps, à l'octet
+    /// près celui d'avant ce lot (`deleteRemovingContent`, #11151).
+    ///
+    /// Optionnel À LA LECTURE aussi, pour la raison de `ToggleLikeCommentPayload.postId` :
+    /// c'est une charge DURABLE sur disque. Une ligne gravée avant ce champ
+    /// n'en porte aucun, et les lignes de cette sorte ne pouvaient naître que
+    /// d'un témoin — aucun site de production n'en enfilait. Elle se décode en
+    /// retrait d'auteur, ce qui est la seule lecture qu'un tel enregistrement
+    /// autorise.
+    public let reason: String?
 
-    public init(clientMutationId: String, commentId: String) {
+    public init(clientMutationId: String, commentId: String, reason: String? = nil) {
         self.clientMutationId = clientMutationId
         self.commentId = commentId
+        self.reason = reason
     }
 }
 
+/// La réaction d'un commentaire rejouée depuis la file durable
+/// (`POST|DELETE /posts/:postId/comments/:commentId/like`). L'état VOULU
+/// voyage explicitement, jamais une bascule : un rejeu ne peut que le poser.
+///
+/// **L'emoji est un PARAMÈTRE, et le défaut va dans l'autre sens** (#24817,
+/// qui porte à cette couche ce que #24722 a fermé sur le chemin REST direct).
+/// Sans lui, la passerelle applique le défaut `'❤️'` de `LikeSchema` à la pose
+/// — un 🤣 rejoué s'écrirait en cœur — et `UnlikeSchema`, délibérément SANS
+/// défaut, retire au retrait la réaction la PLUS RÉCENTE de l'appelant, donc
+/// peut-être une autre que celle touchée. Les deux défauts sont SILENCIEUX :
+/// rien ne rougit, la réaction s'écrit, elle n'est simplement pas la bonne.
 public struct ToggleLikeCommentPayload: Codable, Sendable, Equatable {
     public let clientMutationId: String
     public let commentId: String
     public let liked: Bool
+    /// La publication qui porte le commentaire — la route en a besoin.
+    ///
+    /// Optionnel À LA LECTURE seule : c'est une charge DURABLE sur disque, et
+    /// les lignes gravées avant ce champ ne portaient le `postId` que dans
+    /// `OutboxRecord.conversationId` (l'ancre). Un rejeu de ces lignes-là doit
+    /// se décoder, sinon la mise à jour perdrait des mutations en attente.
+    /// Le dispatcher résout l'un puis l'autre (`OutboxDispatcher`).
+    public let postId: String?
+    /// L'emoji de la réaction. Optionnel À LA LECTURE pour la même raison que
+    /// `postId` ; `servedEmoji` en donne le repli, et ce repli est ÉCRIT sur le
+    /// fil, jamais laissé au défaut de la passerelle.
+    public let emoji: String?
 
-    public init(clientMutationId: String, commentId: String, liked: Bool) {
+    /// **Le repli d'une ligne gravée avant l'emoji** — et sa seule lecture
+    /// légitime.
+    ///
+    /// Une telle ligne a été enfilée quand le seul geste possible était le
+    /// cœur : le cœur est donc son état connu, pas une devinette. Il est
+    /// RENDU ici pour que l'appelant l'écrive dans le corps de la requête —
+    /// ce qui le distingue d'une absence de clé, que la passerelle
+    /// interpréterait à la pose (défaut `'❤️'`) et à l'aveugle au retrait
+    /// (réaction la plus récente).
+    ///
+    /// La valeur est celle de `MeeshyQuickReactions.heart`, qui vit dans
+    /// `MeeshyUI` — une cible qui DÉPEND de celle-ci, donc inatteignable
+    /// d'ici. Le littéral est un jumeau, et un jumeau divergent ne se voit
+    /// depuis aucun des deux : leur parité est gardée par un témoin de la
+    /// seule cible qui voit les deux
+    /// (`MeeshyUITests/Guards/ToggleLikeCommentLegacyEmojiParityTests`),
+    /// jamais par la relecture.
+    public static let legacyEmoji = "❤️"
+
+    /// L'emoji à ÉCRIRE sur le fil pour cette ligne.
+    public var servedEmoji: String { emoji ?? Self.legacyEmoji }
+
+    /// Le `postId` de cette ligne : le payload d'abord, l'ANCRE de la ligne
+    /// (`OutboxRecord.conversationId`) ensuite, les lignes gravées avant le
+    /// champ ne l'ayant que là. `nil` quand aucune des deux ne le nomme — la
+    /// ligne ne désigne alors aucune route, et son rejeu n'a rien à poser.
+    public func resolvedPostId(anchor: String?) -> String? { postId ?? anchor }
+
+    public init(clientMutationId: String, commentId: String, liked: Bool,
+                postId: String, emoji: String) {
         self.clientMutationId = clientMutationId
         self.commentId = commentId
         self.liked = liked
+        self.postId = postId
+        self.emoji = emoji
     }
 }

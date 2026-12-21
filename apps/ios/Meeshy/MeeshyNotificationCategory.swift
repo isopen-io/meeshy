@@ -36,6 +36,10 @@ enum MeeshyNotificationCategory: String {
     case batteryAsk = "MEESHY_BATTERY_ASK"
     /// « Tu es où ? » (#23175) : Non répond sans ouvrir l'app, Oui l'ouvre pour lire la position au premier plan.
     case locationAsk = "MEESHY_LOCATION_ASK"
+    /// « Tu vas bien ? » (#25269) : « Je vais bien » répond sans ouvrir l'app.
+    case wellbeingAsk = "MEESHY_WELLBEING_ASK"
+    /// « Dispo pour un appel ? » (#25269) : « Oui, dispo » · « Appeler » · « Pas maintenant ».
+    case callAsk = "MEESHY_CALL_ASK"
     /// #24226 — la demande d'enregistrement d'un appel, app en arrière-plan : Refuser / Accepter répondent sur place.
     case callRecordingConsent = "MEESHY_CALL_RECORDING_CONSENT"
 }
@@ -63,6 +67,12 @@ enum MeeshyNotificationAction: String {
     /// « Oui » / « Non » sur « Tu es où ? » (#23175).
     case locationAskYes = "MEESHY_ACTION_LOCATION_ASK_YES"
     case locationAskNo = "MEESHY_ACTION_LOCATION_ASK_NO"
+    /// « Je vais bien » sur « Tu vas bien ? » (#25269).
+    case wellbeingFine = "MEESHY_ACTION_WELLBEING_FINE"
+    /// « Oui, dispo » · « Appeler » · « Pas maintenant » sur « Dispo pour un appel ? » (#25269).
+    case callAskAvailable = "MEESHY_ACTION_CALL_ASK_AVAILABLE"
+    case callAskCallBack = "MEESHY_ACTION_CALL_ASK_CALL_BACK"
+    case callAskNotNow = "MEESHY_ACTION_CALL_ASK_NOT_NOW"
     /// #24226 — Accepter / Refuser l'enregistrement d'un appel depuis la notification.
     case callRecordingAccept = "MEESHY_ACTION_CALL_RECORDING_ACCEPT"
     case callRecordingRefuse = "MEESHY_ACTION_CALL_RECORDING_REFUSE"

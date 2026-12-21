@@ -23,6 +23,12 @@ export const SHARED_LOCATION_SERVER_EVENTS = {
   /** À un destinataire : le partage est arrêté, ou ne lui est plus servi. */
   SHARED_LOCATION_ENDED: 'location:share-ended',
   /**
+   * À un lecteur : tout ce qu'il connaît de la position d'un émetteur jusqu'à `at` s'oublie —
+   * partage en direct, dernière position d'un partage arrêté, réponse « Tu es où ? » (#24979).
+   * Part à l'entrée en fantôme, au blocage et à la baisse de cercle, AVANT tout nouveau service.
+   */
+  SHARED_LOCATION_FORGOTTEN: 'location:share-forgotten',
+  /**
    * À TOUS les appareils de l'émetteur (sa room `user:<id>`), sans charge : son partage a
    * changé (démarré, remplacé, arrêté). Chaque appareil relit alors `GET /relations/locations/mine`
    * et se recale : un retrait fait sur un appareil vaut pour les autres (#18389).

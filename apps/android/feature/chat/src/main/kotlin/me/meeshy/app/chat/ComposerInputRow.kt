@@ -81,8 +81,6 @@ internal class ComposerLineActions(
      * d'envoyer ou de vibrer au-delà de la limite (#24432). La ligne ne la filtre pas.
      */
     val onReturn: () -> Unit = onSend,
-    /** Le × qui remplace (+) pendant une prise vocale (I3) : il annule la prise. */
-    val onCancelRecording: () -> Unit = {},
 )
 
 /**
@@ -115,20 +113,20 @@ internal fun ComposerInputRow(
     placeholder: String? = null,
     fieldModifier: Modifier = Modifier,
     attachmentCount: Int = 0,
-    /** Une prise vocale est en cours : (+) devient ×, la photo vient de la photothèque (I3, I5, #24433). */
+    /** Une prise vocale est en cours : (+) reste (+), la photo vient de la photothèque (I5, #24433, #24927). */
     recording: Boolean = false,
     /** La zone de maintien qui tient le micro ; `null` : le micro se touche comme un bouton. */
     holdState: ComposerHoldState? = null,
 ) {
     val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
-    val hasPhotoDoor = photoDoorAction(recording, actions) != null
-    val cancels = ComposerVoiceBandLaw.plusCancels(recording)
+    val photoDoor = photoDoorAction(recording, actions)
+    val hasPhotoDoor = photoDoor != null
     val languagePillDp = rememberComposerLanguagePillWidthDp(languageCode)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = ComposerOneLineLayout.Room(
             rowWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else 0f,
-            plus = showsPlus || cancels,
+            plus = showsPlus,
             trailing = trailing.isNotEmpty() || counter is ComposerCounterState.Visible,
             languagePillDp = languagePillDp,
         )
@@ -147,7 +145,7 @@ internal fun ComposerInputRow(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.GAP_DP.dp),
         ) {
-            if (showsPlus || cancels || drawn.aboveAdd.isNotEmpty()) {
+            if (showsPlus || drawn.aboveAdd.isNotEmpty()) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -158,16 +156,14 @@ internal fun ComposerInputRow(
                             ComposerOneLineLayout.AboveAdd.WAND -> wand()
                         }
                     }
-                    if (cancels) {
-                        ComposerRecordingCancelDoor(onCancel = actions.onCancelRecording, onLibrary = actions.onLibrary)
-                    } else if (showsPlus) {
+                    if (showsPlus) {
                         ComposerAttachButton(
                             trayOpen = attachmentTrayOpen,
                             tint = iconTint,
                             count = attachmentCount,
                             accentColor = accentColor,
                             onClick = actions.onToggleTray,
-                            onCamera = actions.onCamera,
+                            onCamera = photoDoor,
                             reduce = actions.reduce,
                         )
                     }

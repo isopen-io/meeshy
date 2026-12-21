@@ -175,6 +175,13 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main)
     }
 
+    /// Le libellé du sticker suggéré jusqu'à son emoji : `ComposerSuggestedStickerButton` ouvre les stickers.
+    private static var suggestedStickerPrefix: String {
+        String(localized: "composer.suggestedSticker.open",
+               defaultValue: "Sticker suggéré, %@. Ouvrir les stickers", bundle: .main)
+            .components(separatedBy: "%@")[0]
+    }
+
     private struct Harness: View {
         let width: CGFloat
         let protectionsActive: Bool
@@ -305,14 +312,18 @@ final class ComposerLanguagePillReachTests: XCTestCase {
     /// existe que si cet autre chemin est atteignable sur l'hôte. L'aperçu de
     /// conversation cache le (+) mais confie une destination sticker : le champ
     /// n'a plus de porte emoji (#24592), la porte Sticker du bout de ligne reste
-    /// le chemin des stickers (F2, loi 1).
+    /// le chemin des stickers (F2, loi 1). Depuis que le sticker suggéré se
+    /// replie sur le catalogue (`ComposerStickerSuggestion.pick`), c'est lui qui
+    /// tient cette place et ouvre les stickers ; la porte générique ne paraît
+    /// qu'à défaut de suggestion (#24768). L'un ou l'autre, jamais aucun.
     func test_rowWithoutTheDrawer_keepsTheStickerDoorLeadingToStickers() throws {
         let screen = RenderedScreen(Harness(width: 402, protectionsActive: false,
                                             servesStickerTab: true, hidesAttachment: true, focused: false),
                                     size: CGSize(width: 402, height: 874))
         screens.append(screen)
-        XCTAssertNotNil(posed(Self.stickerLabel, in: screen),
-                        "Le (+) caché, la porte Sticker reste le chemin des stickers — libellés : \(screen.labels)")
+        let path = posed(Self.suggestedStickerPrefix, in: screen) ?? screen.frame(labeledPrefix: Self.stickerLabel)
+        XCTAssertNotNil(path,
+                        "Le (+) caché, le sticker suggéré ou la porte Sticker reste le chemin des stickers — libellés : \(screen.labels)")
     }
 }
 

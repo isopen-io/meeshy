@@ -229,6 +229,21 @@ const staticImportEdges = new Map(
 const staticImportersOf = (file) =>
   [...staticImportEdges.entries()].filter(([, targets]) => targets.includes(file)).map(([importer]) => importer);
 
+/**
+ * LA LISTE DE PRÉCHARGEMENT D'UN CHUNK (#24828) — chaque `import()` laisse
+ * dans le chunk qui l'écrit la liste de TOUT ce que sa cible atteint
+ * (`__vite__mapDeps`). Un écran qui importe à la demande un module partagé
+ * grossit donc de chaque découpage de ce module, sans une ligne changée chez
+ * lui. `preload_entries` borne le nombre d'entrées de cette liste ; une liste
+ * présente mais illisible est un échec, jamais un zéro.
+ */
+const preloadEntriesOf = (file) => {
+  const source = readFileSync(join(dist, file), 'utf8');
+  if (!source.includes('__vite__mapDeps')) return 0;
+  const list = /m\.f=\[([^\]]*)\]/.exec(source);
+  return list === null ? null : list[1].split(',').filter((entry) => entry.trim() !== '').length;
+};
+
 const onDemandChunks = {};
 const onDemandChunkFailures = [];
 for (const [name, spec] of onDemandChunkEntries) {
@@ -241,6 +256,19 @@ for (const [name, spec] of onDemandChunkEntries) {
     onDemandChunkFailures.push(`  AUCUN FICHIER : « ${name} » (motif ${spec.pattern}) — le lazy() est-il cassé ?`);
   } else if (typeof cap === 'number' && onDemandChunks[name].kb > cap) {
     onDemandChunkFailures.push(`  DEPASSEMENT : « ${name} » ${onDemandChunks[name].kb} Ko > plafond ${cap} Ko`);
+  }
+  const preloadCap = spec.preload_entries?.value;
+  if (typeof preloadCap === 'number' && matches.length > 0) {
+    const counts = matches.map((m) => preloadEntriesOf(m.file));
+    onDemandChunks[name].preload_entries = counts.includes(null) ? null : counts.reduce((s, n) => s + n, 0);
+    if (onDemandChunks[name].preload_entries === null) {
+      onDemandChunkFailures.push(`  LISTE DE PRECHARGEMENT ILLISIBLE : « ${name} » porte __vite__mapDeps sans liste reconnue`);
+    } else if (onDemandChunks[name].preload_entries > preloadCap) {
+      onDemandChunkFailures.push(
+        `  LISTE DE PRECHARGEMENT : « ${name} » ${onDemandChunks[name].preload_entries} entrees > plafond ${preloadCap}` +
+          ` (budgets.json › on_demand_chunks.${name}.preload_entries) — un import() de ce chunk vise un module qui atteint du code partage : le faire passer par un relais`,
+      );
+    }
   }
   /** `dynamic_only: true` — AUCUN autre fichier produit ne doit l'importer
    * statiquement : la seule voie d'accès est un `import()`. */
@@ -289,7 +317,8 @@ if (asJson) {
   console.log(`  ${String(measure.download_3g_s).padStart(8)} s   de telechargement seul sur ${profile.name}`);
   console.log(`  ${String(kb(measure.on_demand_gzip_9_bytes)).padStart(8)} Ko  a la demande (hors premiere peinture)\n`);
   for (const [name, detail] of Object.entries(onDemandChunks)) {
-    console.log(`    ${String(detail.kb).padStart(6)} Ko  chunk « ${name} » (${detail.files.length} fichier(s))`);
+    const preload = detail.preload_entries === undefined ? '' : `, ${detail.preload_entries} entrees prechargees`;
+    console.log(`    ${String(detail.kb).padStart(6)} Ko  chunk « ${name} » (${detail.files.length} fichier(s)${preload})`);
   }
   console.log(
     `\n  ${String(kb(storyFontsBytes)).padStart(6)} Ko  polices de story (${storyFonts.length} familles, octets BRUTS)` +

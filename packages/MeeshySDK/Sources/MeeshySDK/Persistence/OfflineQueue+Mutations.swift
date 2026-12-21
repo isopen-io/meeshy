@@ -78,14 +78,14 @@ extension OfflineQueue {
         let outboxId = "ofqm_\(cmid)"
         let anchor = conversationId ?? Self.globalConversationSentinel
         let now = Date()
-        let shouldCoalesce = OutboxMutationRules.coalescesByAnchor(kind: kind)
+        let scope = OutboxMutationRules.coalescingScope(kind: kind)
 
         let superseded: [String]
         do {
             superseded = try await pool.write { db -> [String] in
-                let coalesced = try shouldCoalesce
-                    ? OutboxCoalescing.supersedeStaleRows(in: db, kind: kind, anchor: anchor, newest: encoded, cmid: cmid)
-                    : OutboxCoalescing.Outcome(payload: encoded, superseded: [])
+                let coalesced = try scope == .none
+                    ? OutboxCoalescing.Outcome(payload: encoded, superseded: [])
+                    : OutboxCoalescing.supersedeStaleRows(in: db, kind: kind, anchor: anchor, newest: encoded, cmid: cmid, scope: scope)
                 try OutboxRecord(
                     id: outboxId,
                     kind: kind,

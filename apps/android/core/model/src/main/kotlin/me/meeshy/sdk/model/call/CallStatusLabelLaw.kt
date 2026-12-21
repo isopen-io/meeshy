@@ -3,6 +3,9 @@ package me.meeshy.sdk.model.call
 /** La ligne d'état d'une sonnerie sortante. Miroir de iOS `CallView+States` (`sdpOfferSlow`). */
 enum class OutgoingRingingLabel { Placing, WaitingForPeer }
 
+/** La ligne d'état de l'appelé qui a décroché : « Connexion… », puis l'attente d'une offre qui tarde (iOS : 6 s). */
+enum class ConnectingLabel { Connecting, WaitingForPeer }
+
 /** Les six motifs de fin que le panneau de fin sait dire (iOS `CallView+Copy.endReasonText`). */
 enum class CallEndMotive { Local, Remote, Rejected, Missed, ConnectionLost, Failed }
 
@@ -17,6 +20,10 @@ object CallStatusLabelLaw {
 
     fun outgoing(secondsRinging: Long): OutgoingRingingLabel =
         if (secondsRinging >= SLOW_THRESHOLD_SECONDS) OutgoingRingingLabel.WaitingForPeer else OutgoingRingingLabel.Placing
+
+    /** Un appelé qui a décroché sans avoir l'offre dit l'attente passé le seuil des 6 s ; l'offre appliquée l'efface. */
+    fun connecting(awaitingOffer: Boolean, secondsWaiting: Long): ConnectingLabel =
+        if (awaitingOffer && secondsWaiting >= SLOW_THRESHOLD_SECONDS) ConnectingLabel.WaitingForPeer else ConnectingLabel.Connecting
 
     fun showsHint(label: OutgoingRingingLabel): Boolean = label == OutgoingRingingLabel.WaitingForPeer
 

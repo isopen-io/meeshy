@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>La version de test</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:13px 16px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:14px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1100px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:36px">
+  <div style="display:flex;flex-direction:column;gap:14px;max-width:1120px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Version de test · un interrupteur, deux défauts</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:44px;line-height:1.1;font-weight:700">Allumée d'office en Debug, éteinte en Release, et toujours dans les Réglages.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">Les nouveaux gestes vivent derrière un seul drapeau. L'équipe les a dès sa première build Debug ; un testeur TestFlight ou un utilisateur de l'App Store ne les voit que s'il les allume lui-même. L'éteindre rend, sans relancer, les gestes d'aujourd'hui.</p>
+  </div>
+
+  <div style="display:flex;gap:56px;align-items:flex-start">
+    <div style="flex:none;display:flex;flex-direction:column;gap:12px;align-items:center">
+      <div style="width:320px;height:600px;border-radius:46px;background:#111827;padding:10px;box-sizing:border-box">
+        <div style="width:100%;height:100%;border-radius:38px;background:#F2F2F7;overflow:hidden;display:flex;flex-direction:column;gap:8px;padding:54px 16px 16px;box-sizing:border-box">
+          <div style="font-size:26px;font-weight:700;padding:0 4px 8px">Réglages</div>
+          <div style="font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#6B7280;padding:0 8px">Apparence</div>
+          <div style="background:#FFFFFF;border-radius:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 12px;border-bottom:1px solid #F3F4F6;font-size:13px">Liste Lentille<span style="width:40px;height:24px;border-radius:12px;background:#34C759;display:flex;justify-content:flex-end;padding:2px;box-sizing:border-box"><span style="width:20px;height:20px;border-radius:50%;background:#FFFFFF"></span></span></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 12px;font-size:13px">Modes de lecture<span style="width:40px;height:24px;border-radius:12px;background:#34C759;display:flex;justify-content:flex-end;padding:2px;box-sizing:border-box"><span style="width:20px;height:20px;border-radius:50%;background:#FFFFFF"></span></span></div>
+          </div>
+          <div style="font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#4F46E5;font-weight:600;padding:10px 8px 0">Bêta</div>
+          <div style="background:#FFFFFF;border-radius:12px;box-shadow:0 0 0 2px #A5B4FC">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;font-size:13px"><span>Nouveaux gestes des messages</span><span style="flex:none;width:40px;height:24px;border-radius:12px;background:#34C759;display:flex;justify-content:flex-end;padding:2px;box-sizing:border-box"><span style="width:20px;height:20px;border-radius:50%;background:#FFFFFF"></span></span></div>
+          </div>
+          <div style="font-size:11px;line-height:1.45;color:#6B7280;padding:0 8px">Tenir un message pour y répondre, toucher deux fois pour ouvrir toutes ses actions. Fonction en test.</div>
+        </div>
+      </div>
+      <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563;text-align:center;max-width:320px">Build Debug : l'interrupteur est déjà allumé. Une section « Bêta » qui pourra recevoir les prochains essais.</p>
+    </div>
+
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:18px">
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:24px;font-weight:600">Comment le drapeau se résout</h2>
+      <table class="t">
+        <thead>
+          <tr><th scope="col" style="width:8%">Rang</th><th scope="col" style="width:40%">Source</th><th scope="col" style="width:52%">Effet</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row" style="font-weight:600">1</th><td>Variable d'environnement <code>MEESHY_FLAG_MESSAGE_GESTURES</code></td><td><code>"1"</code> force allumé, <code>"0"</code> force éteint. Pour les tests UI et les recettes, quelle que soit la build.</td></tr>
+          <tr><th scope="row" style="font-weight:600">2</th><td>Clé <code>meeshy.flag.message_gestures</code>, si l'interrupteur des Réglages l'a écrite</td><td>Le choix de la personne, dans les deux sens. Il survit à un changement de défaut.</td></tr>
+          <tr><th scope="row" style="font-weight:600">3</th><td>Défaut de la build</td><td><code>#if DEBUG</code> : allumé. Staging, TestFlight et App Store (builds Release) : éteint.</td></tr>
+        </tbody>
+      </table>
+      <p style="margin:0;font-size:15px;line-height:1.55;color:#374151">C'est la cascade de <code>LentilleFeatureFlag</code> (environnement, clé écrite, défaut), à un détail près : son défaut dépend de la build. Le drapeau est injectable (<code>defaults:</code>, <code>environment:</code>), donc ses tests ne touchent jamais <code>UserDefaults.standard</code>, et son défaut se teste en passant la build en paramètre.</p>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+        <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:15px;font-weight:600">Lu au geste, pas au rendu</div>
+          <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Chaque cellule ne lit pas le drapeau à chaque passe : il se lit une fois à l'ouverture de la conversation, puis à chaque bascule de l'interrupteur. Aucun coût par rangée.</p>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #C7D2FE;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:15px;font-weight:600">Retour arrière immédiat</div>
+          <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563">Éteint, chaque geste reprend son chemin d'aujourd'hui, inchangé : l'ancien code n'est pas retiré tant que la bêta n'est pas devenue le comportement par défaut.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

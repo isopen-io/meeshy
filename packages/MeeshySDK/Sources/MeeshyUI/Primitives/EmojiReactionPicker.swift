@@ -103,6 +103,9 @@ public struct EmojiReactionPicker: View {
     /// passe a `true` dans `onAppear` ce qui declenche, tuile par tuile et
     /// avec un decalage croissant, la montee de chaque emoji.
     @State private var hasEntered = false
+    /// La largeur du défilement, mesurée par `onGeometryChange` : un `GeometryReader` à fermeture dans le masque
+    /// serait atteignable depuis un candidat de `ViewThatFits`, qu'iOS 26 appelle sur le rendu asynchrone.
+    @State private var stripViewportWidth: CGFloat = 0
 
     public init(
         quickEmojis: [String] = ["❤️", "😂", "😮", "🔥", "😢", "👏"],
@@ -255,24 +258,22 @@ public struct EmojiReactionPicker: View {
     private var scrollableQuickEmojiStrip: some View {
         // Layout : emojis dans un ScrollView horizontal qui occupe toute
         // la place restante, bouton "+" fige a droite hors du ScrollView
-        // pour qu'il reste accessible meme apres avoir scrolle. Un fade
-        // mask sur le bord droit du ScrollView indique visuellement qu'il
-        // y a plus de contenu apres.
-        chromed(
+        // pour qu'il reste accessible meme apres avoir scrolle. Le fondu
+        // se pose aux DEUX bords (#25182) : les emojis restent DANS la
+        // pilule, ils s'effacent avant son bord arrondi des deux côtés.
+        let fade = ReactionStripEdgeFade.fadeWidth(scale: scale)
+        return chromed(
             HStack(spacing: 6 * scale) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     emojiList
                         .padding(.vertical, 6 * scale)
-                        .padding(.leading, 10 * scale)
-                        .padding(.trailing, 4 * scale)
+                        .padding(.horizontal, fade)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripViewportWidth = $0 }
                 .mask(
                     LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.92),
-                            .init(color: .black.opacity(0.0), location: 1.0)
-                        ],
+                        stops: ReactionStripEdgeFade.stops(viewportWidth: stripViewportWidth, fadeWidth: fade)
+                            .map { Gradient.Stop(color: .black.opacity($0.opacity), location: $0.location) },
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -303,6 +304,32 @@ public struct EmojiReactionPicker: View {
             GeometryReader(content: FramePreferenceProbe(ScrubTileFramesKey.self,
                                                          in: .named(scrubFrameSpace)) { [index: $0] }.content)
         }
+    }
+}
+
+// MARK: - Le fondu des deux bords de la rangée défilante (#25182)
+
+/// **Le fondu de la rangée défilante, aux DEUX bords.** Une largeur en POINTS —
+/// le rembourrage de la rangée —, jamais une fraction : au repos, le premier
+/// emoji commence où le fondu s'arrête et n'est pas atténué ; en défilant, les
+/// emojis s'effacent avant le bord arrondi de la pilule, à gauche comme à droite.
+public nonisolated enum ReactionStripEdgeFade {
+    public struct Stop: Equatable, Sendable {
+        public let location: CGFloat
+        public let opacity: Double
+    }
+
+    public static func fadeWidth(scale: CGFloat) -> CGFloat { 10 * scale }
+
+    public static func stops(viewportWidth: CGFloat, fadeWidth: CGFloat) -> [Stop] {
+        guard viewportWidth > 0 else { return [Stop(location: 0, opacity: 1), Stop(location: 1, opacity: 1)] }
+        let inner = min(max(0, fadeWidth), viewportWidth / 2)
+        return [
+            Stop(location: 0, opacity: 0),
+            Stop(location: inner / viewportWidth, opacity: 1),
+            Stop(location: (viewportWidth - inner) / viewportWidth, opacity: 1),
+            Stop(location: 1, opacity: 0),
+        ]
     }
 }
 

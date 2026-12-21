@@ -661,7 +661,8 @@ final class KernelKeepTests: XCTestCase {
         let end = try XCTUnwrap(strip.range(of: "private func edit(", range: start.upperBound..<strip.endIndex))
         let body = String(strip[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(body.contains("RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb,"))
-        XCTAssertTrue(body.contains("selection = exit.applied(to: selection)"))
+        XCTAssertTrue(body.contains("session.selection = exit.applied(to: session.selection)"),
+                      "la sélection vit dans la session de la Galerie (#25154)")
         XCTAssertFalse(body.contains("exitSelection()"))
         XCTAssertFalse(body.contains("selection.clear()"))
         XCTAssertTrue(body.contains("RecentMediaKernelKeepDelivery.after("))

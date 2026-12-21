@@ -58,6 +58,9 @@ struct BubbleSwipeContainer<Content: View>: View {
     /// reactions, copy, delete, …). The container fires the haptic so each
     /// caller doesn't have to.
     let onLongPress: () -> Void
+    /// Le MENU Meeshy du message (#25118) : bêta allumée, l'appui long répond
+    /// et c'est le double toucher qui ouvre ce menu, à la place du menu système.
+    var onMenu: (() -> Void)? = nil
     /// `false` (iOS 26+) désactive le `LongPressGesture` custom : le cell
     /// attache alors un `.contextMenu` NATIF (Liquid Glass) qui possède la
     /// pression. `true` (< iOS 26) garde le long-press → overlay custom.
@@ -224,7 +227,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                 // profil) — le captent avant ce conteneur : SwiftUI donne la
                 // main à la vue la plus profonde.
                 .modifier(NativeMessageEditMenu(isEnabled: !isSelectionModeActive,
-                                                actions: editMenuActions))
+                                                actions: editMenuActions, meeshyMenu: MessageGestureBetaFlag.isOn ? onMenu : nil))
             // **Capteur de sélection.** Par-dessus TOUT — fonctionne
             // quel que soit ce que fait la bulle en dessous (traduction,
             // carrousel média…). Un tap qui aurait ouvert une action dans la
@@ -265,7 +268,7 @@ struct BubbleSwipeContainer<Content: View>: View {
         ForEach(offer.accessibilityActions, id: \.self) { action in
             Button(action.accessibilityName) { perform(action) }
         }
-        Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) { onLongPress() }
+        Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) { (onMenu ?? onLongPress)() }
     }
 
     private func perform(_ action: MessageRowOffer.Action) {
@@ -417,7 +420,9 @@ private struct ConditionalBubbleLongPress: ViewModifier {
                         // pas au DÉBUT de l'appui, pour ne jamais baisser le
                         // clavier sur un appui annulé — ce geste-ci a atteint
                         // sa durée, le menu s'ouvre à coup sûr.
-                        MessageMenuKeyboard.dismiss()
+                        // Bêta des gestes (#25117) : l'appui long répond et lève
+                        // le clavier ; il ne le baisse donc pas d'abord.
+                        if MessageLongPressRoute.keyboardYields(betaEnabled: MessageGestureBetaFlag.isOn) { MessageMenuKeyboard.dismiss() }
                         action()
                     }
             )

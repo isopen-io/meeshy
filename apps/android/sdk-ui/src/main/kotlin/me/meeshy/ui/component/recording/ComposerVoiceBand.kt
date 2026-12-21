@@ -1,5 +1,9 @@
 package me.meeshy.ui.component.recording
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +48,11 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.message.meeshyComposerGlass
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.QuietAnimatedContent
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionRecipe
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.VoiceSpectrumPalette
@@ -51,13 +60,17 @@ import me.meeshy.ui.theme.VoiceSpectrumPalette
 /** Le repère de test de la bande d'une prise vocale. */
 public const val COMPOSER_VOICE_BAND_TAG: String = "composer-voice-band"
 
+/** Le repère de test du point rouge du maintien. */
+internal const val COMPOSER_RECORDING_DOT_TAG: String = "composer-recording-dot"
+
 /**
  * **Le vocal vit dans la bande, et la ligne reste vivante** (iOS `ComposerVoiceBand`, section I de
  * `docs/product/barre-de-saisie-une-ligne/README.md` ; Android #24433). Pendant une prise, la bande au-dessus du champ
  * porte le spectre d'un bord à l'autre, peint du grave à l'aigu comme le talkie, et le compteur posé PAR-DESSUS en son
  * centre (#24717) : un point rouge tant que le doigt tient le micro (I1), un ■ qui arrête et joint l'audio quand la prise
- * est mains libres (I2, I7). Sous la durée minimale, le ■ vibre et rien ne se joint (I11) ; sous « Réduire les
- * animations », le spectre est le profil fixe.
+ * est mains libres (I2, I7). Le ■ prend la place du point par un fondu sur le ressort `rise` (iOS `.meeshyMotion(.rise,
+ * value: mark)`), le seul signal visuel du passage en mains libres. Sous la durée minimale, le ■ vibre et rien ne se
+ * joint (I11) ; sous « Réduire les animations », le spectre est le profil fixe et la marque passe par le fondu court.
  */
 @Composable
 public fun ComposerVoiceBand(
@@ -78,9 +91,19 @@ public fun ComposerVoiceBand(
     ) {
         ComposerVoiceSpectrum(levels = session.levels, modifier = Modifier.fillMaxSize())
         ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) {
-            when (mark) {
-                ComposerVoiceBandLaw.Mark.DOT -> ComposerRecordingDot()
-                ComposerVoiceBandLaw.Mark.STOP -> RecordingStopButton(elapsedSeconds = session.elapsedSeconds, onStop = onStop)
+            val reduce = LocalReduceMotion.current
+            QuietAnimatedContent(
+                targetState = mark,
+                transitionSpec = { meeshyContentTransform(reduce, riseCrossfade()) },
+                contentAlignment = Alignment.Center,
+                label = "composer-voice-band-mark",
+            ) { shown ->
+                when (shown) {
+                    ComposerVoiceBandLaw.Mark.DOT -> ComposerRecordingDot(
+                        alpha = session.recordingDotOpacity(reduceMotion = reduce),
+                    )
+                    ComposerVoiceBandLaw.Mark.STOP -> RecordingStopButton(elapsedSeconds = session.elapsedSeconds, onStop = onStop)
+                }
             }
         }
     }
@@ -112,14 +135,24 @@ internal fun ComposerVoiceCounter(session: VoiceRecordingSession, limitSeconds: 
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
         mark()
-        ComposerRecordingTimer(session = session, limitSeconds = limitSeconds)
+        ComposerRecordingTimer(session = session, limitSeconds = limitSeconds, showsDot = false)
     }
 }
 
-/** Le point rouge du maintien : relâcher envoie (I1). */
+/** Le point rouge du maintien : relâcher envoie (I1). C'est LUI qui clignote — pas un second point à côté. */
 @Composable
-internal fun ComposerRecordingDot() {
-    Box(Modifier.size(10.dp).clip(CircleShape).background(MeeshyTheme.tokens.error))
+internal fun ComposerRecordingDot(alpha: Float = 1f) {
+    Box(
+        Modifier.size(10.dp).clip(CircleShape).background(MeeshyTheme.tokens.error.copy(alpha = alpha))
+            .testTag(COMPOSER_RECORDING_DOT_TAG),
+    )
+}
+
+/** Le fondu enchaîné sur le ressort `rise` de la table, jamais un littéral. */
+private fun riseCrossfade(): ContentTransform {
+    val rise = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Rise, reduce = false)
+    val spring = MeeshyMotion.springFor<Float>(requireNotNull(rise.response), requireNotNull(rise.damping))
+    return fadeIn(spring) togetherWith fadeOut(spring)
 }
 
 private val CounterShape = RoundedCornerShape(percent = 50)
@@ -155,18 +188,20 @@ private fun RecordingStopButton(elapsedSeconds: Double, onStop: () -> Unit) {
  * rebours sous le plafond, annoncé en région vivante. Extrait de l'ancienne plaque (#21961).
  */
 @Composable
-internal fun ComposerRecordingTimer(session: VoiceRecordingSession, limitSeconds: Double?) {
+internal fun ComposerRecordingTimer(session: VoiceRecordingSession, limitSeconds: Double?, showsDot: Boolean = true) {
     val tokens = MeeshyTheme.tokens
     val reduceMotion = LocalReduceMotion.current
     val remaining = limitSeconds?.let { CaptureLimitLaw.remainingSeconds(session.elapsedSeconds, it) }
     val inProgress = stringResource(R.string.composer_recording_in_progress)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(tokens.error.copy(alpha = session.recordingDotOpacity(reduceMotion = reduceMotion))),
-        )
+        if (showsDot) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(tokens.error.copy(alpha = session.recordingDotOpacity(reduceMotion = reduceMotion))),
+            )
+        }
         Column {
             Text(
                 text = session.formattedElapsed,

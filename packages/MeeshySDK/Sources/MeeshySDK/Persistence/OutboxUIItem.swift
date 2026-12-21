@@ -152,7 +152,7 @@ extension OutboxUIItem {
             return mapDeleteMessage(record: record)
         case .sendReaction:
             return mapSendReaction(record: record)
-        case .publishStory, .repostStory:
+        case .publishStory:
             return mapStory(record: record)
         case .createComment, .deleteComment:
             return mapComment(record: record)
@@ -173,7 +173,6 @@ extension OutboxUIItem {
              .respondFriendRequest,
              .blockUser,
              .unblockUser,
-             .createConversation,
              .updateConversation,
              .updateProfile,
              .updateSettings:

@@ -365,7 +365,8 @@ describe('ConversationHandler', () => {
 
       await handler.handleConversationJoin(socket as any, JOIN_PAYLOAD);
 
-      expect(readStatusService.getLatestMessageSummary).toHaveBeenCalledWith(CONV_ID);
+      // Mode fantôme (#25121) : le rattrapage est résolu POUR le lecteur qui rejoint.
+      expect(readStatusService.getLatestMessageSummary).toHaveBeenCalledWith(CONV_ID, { viewerUserId: USER_ID });
       expect(socket.emit).toHaveBeenCalledWith('read-status:updated', expect.objectContaining({
         conversationId: CONV_ID,
         type: 'received',

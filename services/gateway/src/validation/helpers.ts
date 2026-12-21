@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { logError } from '../utils/logger';
+
 /**
  * Creates a Fastify pre-handler for validating request data
  *
@@ -31,11 +33,20 @@ export function createValidator(
         });
       }
 
-      // Unexpected error
+      // Ni une `ZodError`, ni rien que cette porte sache nommer : une
+      // exception INTERNE levée pendant la validation.
+      //
+      // #24770 — son texte ne part plus dans la charge (ce valideur est monté
+      // en `preHandler` par des dizaines de routes), donc il DOIT partir ici.
+      // Sans cette ligne, le lot échangerait une fuite contre une exception
+      // invisible, ce qui coûte plus cher à l'exploitation que la fuite ne
+      // coûtait à la confidentialité.
+      logError(request.log, `[Validation] Unexpected error while validating ${source}`, error);
+
       return reply.status(500).send({
         success: false,
         message: 'Validation error',
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: 'Validation error'
       });
     }
   };

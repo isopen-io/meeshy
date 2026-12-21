@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.composer
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.accessibility.ReadingDirection
 import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import org.junit.Test
 
@@ -20,7 +21,7 @@ class RecordingGestureTrackTest {
     }
 
     @Test
-    fun `le seuil d'annulation se lit jusqu'au bord droit de la rangee, moins une marge`() {
+    fun `le seuil d'annulation se lit jusqu'au bord de fin de la rangee, moins une marge`() {
         assertThat(RecordingGestureTrack.cancelDistance(startX = 100f, trailingEdge = 400f)).isEqualTo(276f)
     }
 
@@ -54,6 +55,36 @@ class RecordingGestureTrackTest {
     @Test
     fun `glisser vers la gauche n'allume pas l'indice d'annulation`() {
         assertThat(held().drag(dx = -60f, dy = 0f).track.cancelProgress).isEqualTo(0f)
+    }
+
+    @Test
+    fun `de gauche a droite, le doigt se lit tel qu'a l'ecran`() {
+        assertThat(RecordingGestureTrack.readingX(screenX = 100f, rowStart = 0f, rowEnd = 400f, rtl = false)).isEqualTo(100f)
+    }
+
+    @Test
+    fun `de droite a gauche, le doigt se lit depuis le bord droit de la rangee`() {
+        assertThat(RecordingGestureTrack.readingX(screenX = 360f, rowStart = 0f, rowEnd = 400f, rtl = true)).isEqualTo(40f)
+        assertThat(RecordingGestureTrack.readingX(screenX = 150f, rowStart = 50f, rowEnd = 450f, rtl = true)).isEqualTo(350f)
+    }
+
+    @Test
+    fun `de droite a gauche, glisser jusqu'au bord gauche, celui de fin, annule`() {
+        val track = held(startX = RecordingGestureTrack.readingX(screenX = 360f, rowStart = 0f, rowEnd = 400f, rtl = true))
+
+        val step = track.drag(dx = ReadingDirection.readingDelta(-336f, isRtl = true), dy = 0f)
+
+        assertThat(step.effect).isEqualTo(RecordingGestureEffect.CANCEL)
+    }
+
+    @Test
+    fun `de droite a gauche, glisser vers la droite n'annule rien et n'allume pas l'indice`() {
+        val track = held(startX = RecordingGestureTrack.readingX(screenX = 300f, rowStart = 0f, rowEnd = 400f, rtl = true))
+
+        val step = track.drag(dx = ReadingDirection.readingDelta(400f, isRtl = true), dy = 0f)
+
+        assertThat(step.effect).isNull()
+        assertThat(step.track.cancelProgress).isEqualTo(0f)
     }
 
     @Test

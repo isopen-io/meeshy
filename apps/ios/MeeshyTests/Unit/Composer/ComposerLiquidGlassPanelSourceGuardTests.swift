@@ -46,12 +46,11 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
         XCTAssertTrue(plus.contains("adaptiveLiquidGlass(in: Circle()"), "le (+) porte du verre liquide (#7884)")
     }
 
-    /// #24360 — la plaque d'enregistrement a disparu (I10) : l'onde vit dans la bande, et le × qui
-    /// remplace (+) pendant la prise porte le verre du KIT, sans appel de verre brut.
-    func test_recordingCancelDoor_isKitGlass_andNoPlateRemains() throws {
+    /// #24360 — la plaque d'enregistrement a disparu (I10) : l'onde vit dans la bande ; #24927 — aucun ×
+    /// ne remplace plus (+) pendant la prise.
+    func test_noCancelDoor_andNoPlateRemains() throws {
         let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.voiceBandPath))
-        let door = try Self.block(named: "struct ComposerRecordingCancelDoor: View {", in: band)
-        XCTAssertTrue(door.contains("meeshyGlass(in: Circle())"), "le × est du verre du kit (#7884)")
+        XCTAssertFalse(band.contains("struct ComposerRecordingCancelDoor"), "le ■ du spectre suffit, (+) reste (+)")
         XCTAssertFalse(band.contains("struct ComposerRecordingPlate"), "l'ancien bloc « Garder · corbeille » ne revient pas")
         XCTAssertFalse(band.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
         XCTAssertFalse(band.contains(".easeInOut("))

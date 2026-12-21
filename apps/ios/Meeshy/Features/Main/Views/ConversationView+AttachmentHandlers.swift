@@ -36,7 +36,6 @@ extension ConversationView {
         let recorder = audioRecorder
         recorder.configure(settings: .voiceMessage, onMaxDurationReached: { _ = stopRecordingToAttachment() })
         recorder.startRecording()
-        HapticFeedback.medium()
         // #9784 — la prise se suit dans l'îlot quand on quitte l'app, et s'y arrête par les MÊMES gestes que le composeur.
         VoiceRecordingLiveActivityCoordinator.shared.track(
             recorder: recorder,
@@ -234,6 +233,7 @@ extension ConversationView {
             storyReplyToId: carriesReply ? intent.route.storyReplyToId : nil,
             replyReference: carriesReply ? intent.route.storyReference : nil,
             originalLanguage: intent.language,
+            location: intent.place,
             protection: intent.protection
         )
     }
@@ -243,11 +243,11 @@ extension ConversationView {
     private func launchAttachmentSend(_ batch: AttachmentSendBatch) {
         let upload = UUID()
         let bubbles = batch.mediaGroupSends.map(\.tempId)
-        let progress = viewModel.collaborators.uploadProgress
         composerState.uploads.begin(upload, mediaIds: Set(batch.mediaFiles.keys))
-        let runner = AttachmentSendRunner(host: viewModel, callbacks: AttachmentSendCallbacks(
+        let runner = AttachmentSendRunner(host: viewModel, callbacks: .reporting(
+            to: viewModel.collaborators.uploadProgress,
+            libraryAssetLinks: composerState.libraryAssetLinks,
             restorePlace: { place, sent in restorePlaceTile(place, sent: sent) },
-            setProgress: { tempId, sent, total in progress.report(sent: sent, total: total, for: tempId) },
             abortUpload: { settleUpload(upload, bubbles: bubbles) }
         ))
         Task {

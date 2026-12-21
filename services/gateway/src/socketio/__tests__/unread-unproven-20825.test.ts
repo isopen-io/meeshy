@@ -102,7 +102,7 @@ function readStatusDeps(measured: { count: number; complete: boolean }) {
         getLatestMessageSummary: jest.fn<any>().mockResolvedValue({ lastMessageId: 'm1' }),
         measureUnreadCount: jest.fn<any>().mockResolvedValue(measured),
       },
-      privacyPreferencesService: { shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false) },
+      privacyPreferencesService: { readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false) },
     } as any,
     args: {
       conversationId: CONVERSATION_ID,
@@ -230,7 +230,7 @@ function readStatusDepsWithReceipts(measured: { count: number; complete: boolean
       // anticipé et ce médium n'existe pas — c'est la seule différence entre
       // ce harnais et celui d'au-dessus, et c'est elle qui rendait le défaut
       // invisible au premier jet du lot.
-      privacyPreferencesService: { shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(true) },
+      privacyPreferencesService: { readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(true) },
     } as any,
     args: {
       conversationId: CONVERSATION_ID,

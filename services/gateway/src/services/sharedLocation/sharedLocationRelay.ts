@@ -39,7 +39,9 @@ import {
   type SharedLocationAck,
   type SharedLocationChangedEventData,
   type SharedLocationCircle,
+  type SharedLocationEndedEventData,
   type SharedLocationEndedItem,
+  type SharedLocationEndReason,
   type SharedLocationErrorCode,
   type SharedLocationOwnSnapshot,
   type SharedLocationPrecision,
@@ -51,7 +53,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { comptesAuMoins } from '../friendship';
-import { pairAccessAmong, type PairAccessDb } from '../relations/pairAccess';
+import { pairAccessAmong } from '../relations/pairAccess';
 import { teamPeerCandidates } from '../relations/teamPeers';
 import {
   advanceSharedLocationGeneration,
@@ -74,15 +76,19 @@ import {
   type SharedLocationCell,
   type SharedLocationState,
 } from './sharedLocationStore';
+import { accountStates, emittingTo, ghostSparedPairs, type SharedLocationAccountsDb } from './sharedLocationAccounts';
 import { claimListOnly, claimPositionStart, type StartRefusal } from './sharedLocationStartClaim';
 import { deadlineOf, liveRecipients, recipientOf } from './sharedLocationRecipients';
+import { noteSharedLocationHeld, purgeSharedLocationForgetKeys } from './sharedLocationForget';
+import { signalSharedLocationArrival, type SharedLocationArrivalSignal } from './sharedLocationArrivalSignal';
 import { forgetSharedLocationEnds, noteSharedLocationReaderServed, noteSharedLocationReadersServed, noteSharedLocationServed, noteSharedLocationStopped, sharedLocationEndsFor } from './sharedLocationEnds';
 
-export type SharedLocationDb = PairAccessDb;
+export type SharedLocationDb = SharedLocationAccountsDb;
 
 export type SharedLocationIo = ServerEmitIO;
 
 /** Une fin servie (#19463) : qui ne voit plus, de qui, depuis quand — jamais rien de la position. */
+export type { SharedLocationArrivalSignal } from './sharedLocationArrivalSignal';
 export type SharedLocationEndSignal = { readonly readerId: string; readonly emitterId: string; readonly endedAt: string };
 /** « Prévenir » (#19204) : à qui, de qui, pour combien de temps — jamais une position. */
 export type SharedLocationStartedNotice = {
@@ -106,7 +112,25 @@ export type SharedLocationRelayDeps = {
    * du partage (#19204) ; absent, la batterie se recale au relevé suivant. Un échec n'arrête rien.
    */
   readonly refreshBattery?: (emitterId: string, readerIds: readonly string[]) => Promise<void>;
+  /**
+   * Porte l'arrivée SERVIE à un lecteur hors de l'app (#24881) : après chaque envoi qui lui est parti,
+   * l'arrivée qu'il vient de recevoir et celle d'avant (`undefined` : inconnue). Jamais appelé pour un
+   * lecteur flouté avec une arrivée : la projection ne lui en donne aucune.
+   */
+  readonly arrivalServed?: (signal: SharedLocationArrivalSignal) => void;
+  /** Un geste secondaire raté (noter qui détient une trace, #24988) est rapporté ; il n'arrête jamais le partage. */
+  readonly report?: (error: unknown) => void;
 };
+
+/**
+ * Les positions qui viennent de PARTIR (#24988) : chaque lecteur détient désormais une trace, datée de
+ * l'heure qu'il a reçue. Noté APRÈS l'envoi, jamais avant : qui n'a rien reçu ne détient rien. Un échec
+ * est rapporté et n'arrête pas le partage — la position est déjà chez le lecteur.
+ */
+async function holdServed(deps: SharedLocationRelayDeps, emitterId: string, served: readonly { readonly readerId: string; readonly projection: SharedLocationChangedEventData }[]): Promise<void> {
+  const traces = served.map(({ readerId, projection }) => ({ readerId, servedAt: projection.updatedAt }));
+  await noteSharedLocationHeld(deps.cache, emitterId, traces, deps.now()).catch((error: unknown) => deps.report?.(error));
+}
 
 /**
  * Ce qu'UN lecteur reçoit du partage : rien, ou la précision que l'émetteur lui a donnée
@@ -213,28 +237,11 @@ export function projectSharedLocation(
   };
 }
 
-type AccountStates = {
-  /** Le compte peut-il encore émettre ou recevoir ? Un compte désactivé ou supprimé, non. */
-  readonly usable: ReadonlySet<string>;
-  /** Le compte est-il en fantôme global (#19203) ? Il ne sert alors sa position à personne, et lit toujours. */
-  readonly ghost: ReadonlySet<string>;
-};
-
-async function accountStates(prisma: SharedLocationDb, ids: readonly string[]): Promise<AccountStates> {
-  const rows = await prisma.user.findMany({
-    where: { id: { in: [...new Set(ids)] } },
-    select: { id: true, isActive: true, deactivatedAt: true, deletedAt: true, locationGhostAt: true },
-  });
-  return {
-    usable: new Set(rows.filter((row) => row.isActive !== false && !row.deactivatedAt && !row.deletedAt).map((row) => row.id)),
-    ghost: new Set(rows.filter((row) => row.locationGhostAt != null).map((row) => row.id)),
-  };
-}
-
-/** L'émetteur sert-il sa position ? Utilisable et hors fantôme. */
-const emitting = (accounts: AccountStates, emitterId: string): boolean => accounts.usable.has(emitterId) && !accounts.ghost.has(emitterId);
-
-/** L'accès de chaque destinataire `readerIds` au partage de `emitterId`, relu maintenant. */
+/**
+ * L'accès de chaque destinataire `readerIds` au partage de `emitterId`, relu maintenant. Le juge du
+ * verrou (#25222) n'est lu que si l'émetteur est en fantôme : c'est l'émetteur qui déclenche ce relevé,
+ * et son propre état ne lui apprend rien ; hors fantôme, chaque position partagée ne paie aucune lecture de plus.
+ */
 async function accessOf(
   deps: SharedLocationRelayDeps,
   emitterId: string,
@@ -255,11 +262,12 @@ async function accessOf(
     }),
     accountStates(deps.prisma, [emitterId, ...candidates]),
   ]);
+  const spared = accounts.ghost.has(emitterId) ? await ghostSparedPairs(deps.prisma, { subjectId: emitterId, subjectIs: 'owner', otherIds: candidates }) : new Set<string>();
   return new Map(
     readerIds.map((id): [string, SharedLocationReaderAccess] => {
       const verdict = law.get(id);
       const precision = chosen.get(id.toLowerCase());
-      const opened = emitting(accounts, emitterId) && accounts.usable.has(id) && verdict?.allowed === true && precision !== undefined;
+      const opened = emittingTo(accounts, emitterId, spared.has(id.toLowerCase())) && accounts.usable.has(id) && verdict?.allowed === true && precision !== undefined;
       return [id, opened ? { precision, circle: circleOf(verdict.effectiveLevel) } : 'none'];
     }),
   );
@@ -277,8 +285,9 @@ const safely = (send: () => void): void => {
 const serve = (io: SharedLocationIo | undefined, readerId: string, data: SharedLocationChangedEventData): void =>
   safely(() => io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.SHARED_LOCATION_CHANGED, data));
 
-const unserve = (deps: SharedLocationRelayDeps, readerId: string, emitterId: string): void => {
-  safely(() => deps.io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.SHARED_LOCATION_ENDED, { userId: emitterId }));
+const unserve = (deps: SharedLocationRelayDeps, readerId: string, emitterId: string, reason?: SharedLocationEndReason): void => {
+  const data: SharedLocationEndedEventData = reason ? { userId: emitterId, reason } : { userId: emitterId };
+  safely(() => deps.io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.SHARED_LOCATION_ENDED, data));
   safely(() => deps.ended?.({ readerId, emitterId, endedAt: new Date(deps.now()).toISOString() }));
 };
 
@@ -343,7 +352,7 @@ async function fanOut(
     const unchanged =
       replaced !== undefined && wasChosen !== undefined && readerAccess !== 'none' && sawReplaced.has(readerId) &&
       sameProjection(projection, projectSharedLocation(emitterId, replaced, { ...readerAccess, precision: wasChosen }, readerId));
-    return [{ readerId, projection, fresh: previous !== undefined && before === null, unchanged }];
+    return [{ readerId, projection, before, fresh: previous !== undefined && before === null, unchanged }];
   });
   const sent = deliveries.map((delivery) => delivery.readerId);
   await markSharedLocationSeen(deps.cache, emitterId, state, sent, deps.now());
@@ -354,10 +363,13 @@ async function fanOut(
     return { access, served: behind, fresh: [] };
   }
   await markSharedLocationDelivered(deps.cache, emitterId, state, sent, deps.now());
-  deliveries.filter((delivery) => !delivery.unchanged).forEach((delivery) => serve(deps.io, delivery.readerId, delivery.projection));
+  const departed = deliveries.filter((delivery) => !delivery.unchanged);
+  departed.forEach((delivery) => serve(deps.io, delivery.readerId, delivery.projection));
+  await holdServed(deps, emitterId, departed);
   await closeStaleReaders(deps, emitterId, state, access);
   const revoked = await revokedSince(deps, emitterId, state, sent);
   const served = sent.filter((readerId) => !revoked.includes(readerId));
+  departed.filter((delivery) => served.includes(delivery.readerId)).forEach((delivery) => safely(() => signalSharedLocationArrival(deps.arrivalServed, emitterId, delivery)));
   return { access, served, fresh: deliveries.filter((delivery) => delivery.fresh && served.includes(delivery.readerId)).map((delivery) => delivery.readerId) };
 }
 
@@ -418,7 +430,9 @@ async function reconcile(deps: SharedLocationRelayDeps, emitterId: string, reade
   const reached = deliveries.filter((delivery) => delivery.projection !== null).map((delivery) => delivery.readerId);
   if (current) await markSharedLocationSeen(deps.cache, emitterId, current, reached, now);
   if (current) await markSharedLocationDelivered(deps.cache, emitterId, current, reached, now);
-  deliveries.forEach((delivery) => (delivery.projection ? serve(deps.io, delivery.readerId, delivery.projection) : unserve(deps, delivery.readerId, emitterId)));
+  const reason: SharedLocationEndReason | undefined = current ? undefined : 'stopped';
+  deliveries.forEach((delivery) => (delivery.projection ? serve(deps.io, delivery.readerId, delivery.projection) : unserve(deps, delivery.readerId, emitterId, reason)));
+  await holdServed(deps, emitterId, deliveries.flatMap(({ readerId, projection }) => (projection ? [{ readerId, projection }] : [])));
   if (current && ended.length > 0) await unmarkSharedLocationSeen(deps.cache, emitterId, current.sessionId, ended);
   if (current) await revokedSince(deps, emitterId, current, deliveries.filter((delivery) => delivery.projection !== null).map((delivery) => delivery.readerId));
 }
@@ -714,6 +728,7 @@ export async function refreshSharedLocationBetween(
     if (served && !sameAccess(after, before)) {
       await markSharedLocationSeen(deps.cache, emitterId, state, [readerId], now);
       serve(deps.io, readerId, served);
+      await holdServed(deps, emitterId, [{ readerId, projection: served }]);
       const revoked = await revokedSince(deps, emitterId, state, [readerId]);
       if (revoked.length === 0) await noteReaderServedEnd(deps, emitterId, state, readerId);
     }
@@ -730,8 +745,9 @@ export type LocationGhostChange = 'entered' | 'left' | 'unchanged';
 
 /**
  * Le partage en cours suit le fantôme global (#19203), comme un partage en pause. À l'ENTRÉE,
- * ceux que la session servait reçoivent la fin, eux seuls (l'accès relu est fermé pour tous),
- * et leur fin se range parmi les partages terminés comme à un arrêt : rien ne distingue le
+ * ceux que la session servait reçoivent la fin, eux seuls (l'accès relu est fermé pour tous, sauf
+ * pour le Sang qui tient le verrou, #25222, que le partage continue de servir), et leur fin se range
+ * parmi les partages terminés comme à un arrêt : rien ne distingue le
  * fantôme d'un arrêt (#13937). Le partage reste rangé et les positions suivantes s'y écrivent sans partir. À la SORTIE, rien
  * ne part : la session est marquée, et seule une position postérieure se sert de nouveau — au
  * direct comme au rattrapage. Un point CHOISI (#19557) n'a pas de position suivante : il se sert
@@ -743,8 +759,10 @@ export async function reflectSharedLocationGhost(deps: SharedLocationRelayDeps, 
   const state = await readSharedLocation(deps.cache, emitterId, now);
   if (!state) return;
   if (change === 'entered') {
-    await closeStaleReaders(deps, emitterId, state, await accessOf(deps, emitterId, state, recipientIdsOf(state)));
-    await noteSharedLocationStopped(deps.cache, emitterId, now).catch(() => undefined);
+    const access = await accessOf(deps, emitterId, state, recipientIdsOf(state));
+    await closeStaleReaders(deps, emitterId, state, access);
+    const stillServed = new Set([...access].filter(([, readerAccess]) => readerAccess !== 'none').map(([readerId]) => readerId));
+    await noteSharedLocationStopped(deps.cache, emitterId, now, { except: stillServed }).catch(() => undefined);
     return;
   }
   await resumeAfterGhost(deps, emitterId, state, now);
@@ -815,6 +833,7 @@ export async function endSharedLocationOfAccount(
   try {
     await purgeSharedLocationKeys(deps.cache, accountId);
     await forgetSharedLocationEnds(deps.cache, accountId);
+    await purgeSharedLocationForgetKeys(deps.cache, accountId);
   } catch {
     return UNAVAILABLE;
   }
@@ -839,15 +858,21 @@ export async function ownSharedLocationFor(deps: SharedLocationRelayDeps, emitte
 }
 
 /**
- * L'échéance de `readerId` dans le partage COURANT de `emitterId`, s'il en est un lecteur SERVI
- * (noté avant l'envoi, retiré à sa fin) ; sinon `null` (#19463). Ce que le lecteur sait déjà.
+ * L'échéance et la précision de `readerId` dans le partage COURANT de `emitterId`, s'il en est un
+ * lecteur SERVI (noté avant l'envoi, retiré à sa fin) ; sinon `null` (#19463, #24881). Ce que le
+ * lecteur sait déjà.
  */
-export async function servedSharedLocationDeadline(deps: SharedLocationRelayDeps, emitterId: string, readerId: string): Promise<string | null> {
+export async function servedSharedLocationReader(
+  deps: SharedLocationRelayDeps,
+  emitterId: string,
+  readerId: string,
+): Promise<{ readonly expiresAt: string; readonly precision: SharedLocationPrecision } | null> {
   const now = deps.now();
   const state = await readSharedLocation(deps.cache, emitterId, now);
-  if (!state || !liveRecipients(state, now).some((recipient) => recipient.userId.toLowerCase() === readerId.toLowerCase())) return null;
+  const recipient = state ? liveRecipients(state, now).find((entry) => entry.userId.toLowerCase() === readerId.toLowerCase()) : undefined;
+  if (!state || !recipient) return null;
   const served = await sharedLocationSeenAmong(deps.cache, emitterId, state.sessionId, [readerId.toLowerCase()]);
-  return served.length > 0 ? deadlineOf(state, readerId) : null;
+  return served.length > 0 ? { expiresAt: deadlineOf(state, readerId), precision: recipient.precision } : null;
 }
 
 /** Les émetteurs à lire : les liens du lecteur dès Ami, et les collègues de l'équipe (la loi les ouvre sans lien). */
@@ -890,8 +915,9 @@ export async function sharedLocationSnapshotFor(
   await Promise.all(lost.map(({ emitterId, state }) => unmarkSharedLocationSeen(deps.cache, emitterId, state.sessionId, [readerId])));
   const kept = opened.filter(({ emitterId }) => confirmed.has(emitterId));
   const current = await currentSharedLocationSessions(deps.cache, kept.map(({ emitterId }) => emitterId));
-  const items = kept.filter(({ emitterId, state }) => current.get(emitterId) === state.sessionId).map(({ projection }) => projection);
-  return { items: items.filter((item) => withinBbox(item, options.bbox)) };
+  const items = kept.filter(({ emitterId, state }) => current.get(emitterId) === state.sessionId).map(({ projection }) => projection).filter((item) => withinBbox(item, options.bbox));
+  await Promise.all(items.map((projection) => holdServed(deps, projection.userId, [{ readerId, projection }])));
+  return { items };
 }
 
 /**
@@ -933,13 +959,15 @@ async function snapshotAllowed(
   now: number,
   options: { readonly ghostHides: boolean } = { ghostHides: true },
 ): Promise<ReadonlyMap<string, SharedLocationCircle | null>> {
-  const [law, accounts] = await Promise.all([
+  const [law, accounts, spared] = await Promise.all([
     pairAccessAmong(deps.prisma, { feature: 'location.temporary', subjectId: readerId, otherIds: emitterIds, subjectIs: 'viewer', now: new Date(now), consentOf: () => 'granted' }),
     accountStates(deps.prisma, [readerId, ...emitterIds]),
+    options.ghostHides ? ghostSparedPairs(deps.prisma, { subjectId: readerId, subjectIs: 'reader', otherIds: emitterIds }) : new Set<string>(),
   ]);
+  const served = (emitterId: string): boolean => (options.ghostHides ? emittingTo(accounts, emitterId, spared.has(emitterId.toLowerCase())) : accounts.usable.has(emitterId));
   return new Map(
     emitterIds
-      .filter((emitterId) => accounts.usable.has(readerId) && (options.ghostHides ? emitting(accounts, emitterId) : accounts.usable.has(emitterId)) && law.get(emitterId)?.allowed === true)
+      .filter((emitterId) => accounts.usable.has(readerId) && served(emitterId) && law.get(emitterId)?.allowed === true)
       .map((emitterId) => [emitterId, circleOf(law.get(emitterId)?.effectiveLevel)] as const),
   );
 }

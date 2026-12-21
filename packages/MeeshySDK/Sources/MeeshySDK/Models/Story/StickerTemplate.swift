@@ -112,6 +112,9 @@ public enum StickerTemplateFamily: String, CaseIterable, Sendable {
     case travel
     case work
     case music
+    /// Un LIEN posé sur la scène (#25072) : l'adresse dans `SceneLink.urlSlot`,
+    /// ouverte à la lecture par le chemin sûr de l'app, web seulement.
+    case link
 }
 
 // MARK: - Sticker Template Slot

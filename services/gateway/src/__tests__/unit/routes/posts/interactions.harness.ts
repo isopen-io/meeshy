@@ -198,6 +198,9 @@ export async function buildApp(opts: {
     },
     // #14242 — le partage lit le blocage entre le partageur et l'auteur : aucun ici.
     user: { findFirst: async () => null },
+    // #25120 — le viewer d'une story annonce sa vue s'il la partage : préférences par défaut.
+    userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    userPreference: { findMany: jest.fn<any>().mockResolvedValue([]) },
     post: {
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 2 }),

@@ -219,10 +219,7 @@ struct BubbleCarouselView: View {
         .frame(height: Self.pagerHeight(items: items, width: containerWidth))
         .clipped()
         .contentShape(Rectangle())
-        .onTapGesture {
-            guard presentation.opensFullscreen else { return }
-            fullscreenAttachment = attachment
-        }
+        .modifier(CardFrankTap(onOpen: { fullscreenAttachment = attachment }, isEnabled: presentation.opensFullscreen))
         .modifier(CarouselOpenAction(enabled: presentation.opensFullscreen) { fullscreenAttachment = attachment })
         .overlay(alignment: .bottom) {
             DownloadBadgeView(
@@ -234,6 +231,17 @@ struct BubbleCarouselView: View {
             )
             .padding(.bottom, MeeshySpacing.sm)
         }
+        // #25138 — l'anneau d'ENVOI de cette page ; au coin d'une vidéo, dont le bas
+        // porte les contrôles du lecteur.
+        .overlay(alignment: attachment.type == .video ? .topTrailing : .bottom) {
+            PieceUploadBadge(
+                attachment: attachment,
+                accentColor: contactColor,
+                messageDeliveryStatus: messageDeliveryStatus
+            )
+            .padding(.bottom, MeeshySpacing.sm)
+        }
+        .modifier(ElasticPress(isEnabled: presentation.opensFullscreen))
     }
 
     // MARK: - Image Cell

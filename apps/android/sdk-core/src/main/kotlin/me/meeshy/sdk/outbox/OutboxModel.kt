@@ -114,6 +114,19 @@ public enum class OutboxState {
     PENDING,
     INFLIGHT,
     EXHAUSTED,
+    ;
+
+    public companion object {
+        /**
+         * The state persisted as [diskValue], or `null` for a state a NEWER build wrote.
+         *
+         * Reading never rewrites the column, so the value stays on disk verbatim: reinstalling the build that
+         * knows it finds it intact (ADR 2026-12-20, « une valeur d'enum persistée inconnue se replie à la
+         * lecture, elle ne purge pas »).
+         */
+        public fun fromDiskValue(diskValue: String): OutboxState? =
+            OutboxState.entries.firstOrNull { it.name == diskValue }
+    }
 }
 
 /**
@@ -126,8 +139,24 @@ public val OutboxEntity.kindEnum: OutboxKind?
         null
     }
 
+/**
+ * The row's lifecycle state, or [OutboxState.EXHAUSTED] when a NEWER build wrote a state this one does not
+ * know. Never `OutboxState.valueOf`, which throws — and this one would not have cost a bubble but a LANE:
+ * [OutboxDrainer.drainLane] filters `deliverable(lane)` on `stateEnum`, so a single undecodable row stopped
+ * every pending mutation of that lane, message sends included (#25089).
+ *
+ * `EXHAUSTED` is the only state that takes NO initiative, which is what an unknown state must do
+ * (ADR 2026-12-20, « le repli neutre d'un enum qui gouverne une action n'est pas celui d'un enum qui
+ * décore ») : `PENDING` would have the drainer dispatch a row under semantics it cannot read, and
+ * `INFLIGHT` would have the stale sweeper reset it to `PENDING` — both re-send blind. Exhausted, the row
+ * stays, the user sees it failed and may retry it by hand. The SQL side still reads the raw string, so
+ * `state != 'EXHAUSTED'` keeps the row out of every purge: nothing erases what this build cannot read.
+ */
 public val OutboxEntity.stateEnum: OutboxState
-    get() = OutboxState.valueOf(state)
+    get() = OutboxState.fromDiskValue(state) ?: run {
+        Timber.w("Outbox row %s has unknown state %s: read as EXHAUSTED", cmid, state)
+        OutboxState.EXHAUSTED
+    }
 
 /**
  * Lane assignment (ARCHITECTURE.md §5): messages are strict FIFO per

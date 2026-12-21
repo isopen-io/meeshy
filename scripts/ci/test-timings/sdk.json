@@ -394,7 +394,6 @@
   "MeeshySDKTests/SenderEphemeralClockTests": 0.1,
   "MeeshySDKTests/SessionServiceTests": 0,
   "MeeshySDKTests/SessionSnapshotStoreTests": 0,
-  "MeeshySDKTests/SettingsActionQueueTests": 0.1,
   "MeeshySDKTests/ShareLinkArrivalsPageTests": 0,
   "MeeshySDKTests/ShareLinkEntryPolicyTests": 0,
   "MeeshySDKTests/ShareLinkInvitationModelsTests": 0.1,

@@ -118,7 +118,8 @@ enum LocationShareActivityLaw {
         }?.key
     }
 
-    private static func identity(of person: CirclePerson, userId: String) -> Identity {
+    /// L'identité fixée à l'ouverture, partagée avec l'Activité d'arrivée (`SharedLocationArrivalActivityLaw`).
+    static func identity(of person: CirclePerson, userId: String) -> Identity {
         Identity(
             userId: userId,
             name: person.name,

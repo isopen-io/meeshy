@@ -296,7 +296,7 @@ final class GroupCallSpotlightTests: XCTestCase {
     }
 
     func test_duoVideoLayout_zoomsTheReceivedScreen_withoutDelayingTheTapThatStowsTheChrome() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         let layout = try XCTUnwrap(DeclarationBodyScanner.body(containing: "var videoCallLayout: some View", in: connected))
         XCTAssertTrue(layout.contains(".modifier(CallReceivedScreenZoom(isReceivingScreen: callManager.screenShare.isRemoteSharing))"))
         let zoom = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallReceivedScreenZoom.swift"))
@@ -486,7 +486,7 @@ final class GroupCallSpotlightTests: XCTestCase {
         XCTAssertTrue(zoom.contains("DragGesture(minimumDistance: GroupCallSpotlight.panSlop"))
         XCTAssertTrue(zoom.contains("including: isZoomed ? .all : .subviews"), "à 1×, aucun glissé n'est posé : le toucher et le balayage vers le bas restent")
         XCTAssertTrue(zoom.contains("CallReceivedScreenZoomedKey"), "zoomé, l'écran garde le doigt : le balayage qui réduit l'appel n'en part pas")
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertTrue(connected.contains(".modifier(CallSwipeDownGate(gesture: swipeDownToLeaveGesture))"))
         XCTAssertTrue(zoom.contains(".simultaneousGesture(gesture, including: isScreenZoomed ? .subviews : .all)"))
     }
@@ -505,7 +505,7 @@ final class GroupCallSpotlightTests: XCTestCase {
         let root = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView.swift"))
         XCTAssertTrue(root.contains("CallGlassTone.resolve(showsReceivedScreen: GroupCallSpotlight.showsReceivedScreen("), "le groupe n'est plus exclu du verre sombre")
         XCTAssertFalse(root.contains("showsReceivedScreen: !isGroupStage &&"))
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertTrue(connected.contains("onFocusChange: { groupStageFocus = $0 }"), "la scène dit à la racine ce qui est à la une")
     }
 

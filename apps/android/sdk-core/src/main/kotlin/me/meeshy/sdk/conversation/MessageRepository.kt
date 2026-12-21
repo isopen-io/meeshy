@@ -191,6 +191,9 @@ class MessageRepository internal constructor(
      * Optimistic send: the message appears instantly as a `SENDING` bubble and a `SEND_MESSAGE`
      * mutation is queued on the conversation's FIFO outbox lane. Returns the bubble's `cid_`
      * id (never a `cmid_`, #4624 — see [MessageSendCoordinator.sendOptimistic]).
+     *
+     * [beforeQueueing] runs after the bubble is shown and before its send row exists: the heavy write of a piece's octets
+     * goes behind the bubble. If it throws, the bubble stays, failed and retryable.
      */
     suspend fun sendOptimistic(
         conversationId: String,
@@ -212,6 +215,7 @@ class MessageRepository internal constructor(
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
         origin: ContentOrigin? = null,
+        beforeQueueing: (suspend () -> Unit)? = null,
     ): String = history.returnToPresent(conversationId).let { sends.sendOptimistic(
         conversationId = conversationId,
         content = content,
@@ -232,6 +236,7 @@ class MessageRepository internal constructor(
         attachmentReplyToId = attachmentReplyToId,
         copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
         origin = origin,
+        beforeQueueing = beforeQueueing,
     ) }
 
     /** Un texte optimiste qui dit s'il est EN FILE (#20182) : la redirection chiffré → lisible n'annonce que ce qui partira. */

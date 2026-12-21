@@ -90,6 +90,14 @@ public nonisolated enum ProfileHeroPlan {
         return lastActiveAt.map { .seen($0, state) }
     }
 
+    /// Le texte de cette présence, posé après l'ancienneté sur la ligne du pseudo (#24850).
+    public static func seenText(_ line: PresenceLine, now: Date) -> String {
+        switch line {
+        case .online: return RelativeTimeFormatter.lastSeenString(for: now, now: now)
+        case let .seen(date, _): return RelativeTimeFormatter.lastSeenString(for: date, now: now)
+        }
+    }
+
     public static func storyRing(_ state: StoryRingState, avatarSize: Double) -> StoryRingState {
         avatarSize >= storyRingMinimumAvatar ? state : .none
     }

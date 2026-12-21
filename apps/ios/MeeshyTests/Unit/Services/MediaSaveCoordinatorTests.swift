@@ -338,6 +338,61 @@ final class MediaSaveCoordinatorTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: staged), payload)
     }
 
+    // MARK: « Partager » d'un message média (#25184)
+
+    func test_stageForShare_returnsANamedCopy_withoutPresentingTheSaveFlow() async throws {
+        let (sut, resolver, photos, _) = makeSUT()
+        let payload = Data("photo-bytes".utf8)
+        resolver.result = .success(try makeTempSourceFile(named: "cachehash", contents: payload))
+
+        let staged = try await sut.stageForShare(makeRequest(kind: .image))
+
+        XCTAssertEqual(staged.lastPathComponent, "Vacances.jpg")
+        XCTAssertEqual(try Data(contentsOf: staged), payload)
+        XCTAssertNil(sut.shareURL, "la feuille de partage du message se présente elle-même, jamais en double")
+        XCTAssertNil(sut.pendingRequest)
+        XCTAssertTrue(photos.savedImageData.isEmpty)
+    }
+
+    func test_stageForShare_closedGate_neverResolvesTheFile() async {
+        let resolver = MockMediaSaveResolver()
+        let sut = MediaSaveCoordinator(exitGate: nil, resolver: resolver, photoSaver: MockPhotoLibrarySaver(),
+                                       downloadReporter: MockDownloadReporter(), branding: StubMediaSaveBranding())
+
+        do {
+            _ = try await sut.stageForShare(makeRequest(kind: .image))
+            XCTFail("un portillon fermé ne laisse rien partir")
+        } catch {
+            XCTAssertEqual(resolver.callCount, 0)
+        }
+    }
+
+    func test_shareOutItems_media_postsTheMessageGate_andCarriesTheFileThenTheCaption() async throws {
+        let resolver = MockMediaSaveResolver()
+        resolver.result = .success(try makeTempSourceFile(named: "cachehash"))
+        let sut = MediaSaveCoordinator(exitGate: nil, resolver: resolver, photoSaver: MockPhotoLibrarySaver(),
+                                       downloadReporter: MockDownloadReporter(), branding: StubMediaSaveBranding())
+        let message = Message(id: "m1", conversationId: "c1", content: "Légende")
+
+        let shared = await MessageExitTransport.shareOutItems(
+            .media(makeRequest(kind: .image), caption: "Légende"), of: message, through: sut)
+        let items = try XCTUnwrap(shared)
+
+        XCTAssertEqual(items.count, 2, "le fichier PUIS la légende")
+        XCTAssertEqual((items.first as? URL)?.lastPathComponent, "Vacances.jpg")
+        XCTAssertEqual(items.last as? String, "Légende")
+    }
+
+    func test_shareOutItems_unresolvableFile_sharesNothing() async {
+        let (sut, resolver, _, _) = makeSUT()
+        resolver.result = .failure(MediaSaveError.sourceUnavailable)
+        let message = Message(id: "m1", conversationId: "c1", content: "Légende")
+
+        let items = await MessageExitTransport.shareOutItems(.media(makeRequest(kind: .image), caption: "Légende"), of: message, through: sut)
+
+        XCTAssertNil(items, "jamais la légende seule à la place du média")
+    }
+
     func test_pick_files_twoRequests_stageInDistinctDirectories() async throws {
         let (sut, resolver, _, _) = makeSUT()
         resolver.result = .success(try makeTempSourceFile(named: "a"))

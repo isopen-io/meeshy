@@ -9,10 +9,15 @@
  *    priorité 10, `event: end`, l'état final `{ endedAt }` et une disparition immédiate de l'écran
  *    verrouillé — sur le modèle de `talkie/pushToTalkApns.ts`. Un jeton d'Activité n'est pas un
  *    `PushToken` : son échec ne désactive rien, il est seulement rendu.
+ * 3. `sendViaLiveActivityUpdate` (#24881) : même canal, `event: update`, l'état d'ARRIVÉE seul
+ *    (`{ arrivesAtUnix, remainingMeters }`), sa péremption (`stale-date`, l'échéance du lecteur) et
+ *    l'heure du RELEVÉ en `timestamp` ; priorité 10 quand l'heure change assez, 5 sinon. Ni alerte, ni son : l'Activité se met à jour en silence.
  */
 import type {
   LocationShareEndedPushData,
+  SharedLocationArrivalLiveActivityState,
   SharedLocationLiveActivityEndState,
+  SharedLocationLiveActivityUpdateOptions,
 } from '@meeshy/shared/types/shared-location-live-activity';
 import type { PushResult, SendPushOptions } from '../PushNotificationService';
 import { apnsFailureOutcome } from '../pushFailureClassification';
@@ -41,11 +46,29 @@ export type LiveActivityEndState = SharedLocationLiveActivityEndState;
 
 const LIVE_ACTIVITY_TOKEN_ID = 'live-activity';
 
-export async function sendViaLiveActivity(
+type LiveActivityEvent = { readonly priority: 5 | 10; readonly timestamp?: number; readonly aps: (nowSeconds: number) => Record<string, unknown> };
+
+export function sendViaLiveActivity(transport: LiveActivityTransport, target: LiveActivityTarget, state: SharedLocationLiveActivityEndState): Promise<PushResult> {
+  return sendLiveActivityEvent(transport, target, {
+    priority: 10,
+    aps: (nowSeconds) => ({ event: 'end', 'content-state': { endedAt: state.endedAt }, 'dismissal-date': nowSeconds }),
+  });
+}
+
+export function sendViaLiveActivityUpdate(
   transport: LiveActivityTransport,
   target: LiveActivityTarget,
-  state: SharedLocationLiveActivityEndState,
+  state: SharedLocationArrivalLiveActivityState,
+  options: SharedLocationLiveActivityUpdateOptions,
 ): Promise<PushResult> {
+  return sendLiveActivityEvent(transport, target, {
+    priority: options.urgent ? 10 : 5,
+    timestamp: options.timestampUnix,
+    aps: () => ({ event: 'update', 'content-state': { arrivesAtUnix: state.arrivesAtUnix, remainingMeters: state.remainingMeters }, 'stale-date': options.staleAtUnix }),
+  });
+}
+
+async function sendLiveActivityEvent(transport: LiveActivityTransport, target: LiveActivityTarget, event: LiveActivityEvent): Promise<PushResult> {
   const env: ApnsEnvironment = target.apnsEnvironment === 'development' ? 'sandbox' : 'production';
   if (!transport.hasClient(env)) {
     return { success: false, tokenId: LIVE_ACTIVITY_TOKEN_ID, error: `APNS ${env} client not initialized` };
@@ -56,11 +79,11 @@ export async function sendViaLiveActivity(
     const nowSeconds = Math.floor(Date.now() / 1000);
     notification.topic = `${transport.defaultBundleId}.push-type.liveactivity`;
     notification.pushType = 'liveactivity';
-    notification.priority = 10;
+    notification.priority = event.priority;
     notification.alert = undefined as never;
     notification.sound = undefined as never;
     notification.badge = undefined as never;
-    notification.aps = { ...notification.aps, timestamp: nowSeconds, event: 'end', 'content-state': { endedAt: state.endedAt }, 'dismissal-date': nowSeconds };
+    notification.aps = { ...notification.aps, timestamp: event.timestamp ?? nowSeconds, ...event.aps(nowSeconds) };
     notification.payload = {};
     const corr = { tokenId: LIVE_ACTIVITY_TOKEN_ID, apnsEnv: env, topic: notification.topic, pushType: 'liveactivity' };
     const result = await transport.send(env, notification, target.token, corr);

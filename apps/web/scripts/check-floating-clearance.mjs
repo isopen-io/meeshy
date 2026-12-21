@@ -356,6 +356,9 @@ for (const bandeau of BANDEAUX) for (const scheme of ['light', 'dark']) {
     await capture(page, `feed-rest.${fichier}`);
 
     await defile(page, 600);
+    /* repos : ce prédicat AFFIRME que la bande s'est révélée — son résultat part dans `constate`
+       ci-dessous, et un échec est un défaut du produit, pas une mesure prise trop tôt. Ce n'est
+       donc pas une mise au repos, et il ne passe pas par `auRepos` (#24609, famille 3). */
     const bandePosee = () => {
       const band = document.querySelector('header [data-pinned-band]');
       return (

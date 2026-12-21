@@ -67,7 +67,9 @@ extension UniversalComposerBar {
             onMediaFilter: { drawerSelection.chooseMediaFilter($0) },
             recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
                 linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
-            gallery: .bar(index: gallery, selection: $drawerSelection),
+            gallery: .bar(index: gallery, selection: $drawerSelection, band: .bar(
+                session: recentMediaHolder.grid, expanded: panelDetent >= .large, sendsSelection: sendRecentSelection != nil,
+                collections: gallery.collections, selection: $drawerSelection)),
             files: .bar(offer: offer, model: recentMediaHolder.files, onIngest: onIngest, onInteraction: onAnyInteraction),
             meeshy: .bar(offer: offer, selection: $drawerSelection),
             contacts: .bar(offer: offer, selection: $drawerSelection, isGuest: addPanelSeed.isGuest)
@@ -102,10 +104,17 @@ extension UniversalComposerBar {
                 filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
                 collection: drawerSelection.galleryCollection,
                 jump: drawerSelection.galleryJump,
-                onTopDate: recentMediaHolder.gallery.topDateRelay
+                onTopDate: recentMediaHolder.gallery.topDateRelay,
+                session: recentMediaHolder.grid, inline: recentMediaHolder.inline, servesBand: true,
+                selectionDetent: attachmentPanelDetents.selectionDetent, onSendSelection: sendRecentSelection
             )
             .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed))
         }
+    }
+
+    /// « Envoyer (n) » de la Galerie : la sélection jointe, l'hôte finit ses préparations, puis le message part.
+    private var sendRecentSelection: (() -> Void)? {
+        awaitHostPreparations.map { awaitHost in { Task { await awaitHost(); handleSend(); closeAttachMenu() } } }
     }
 
     // MARK: - Grab Handle

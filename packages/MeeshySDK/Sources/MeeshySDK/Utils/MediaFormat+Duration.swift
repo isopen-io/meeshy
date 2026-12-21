@@ -28,6 +28,9 @@ extension MediaFormat {
         /// « 6 j », « 3 h », « 2 a » — how long ago, one abbreviated unit from
         /// years down to minutes (a post's age).
         case elapsedAbbreviated
+        /// « 7 h 15 min », « 2 min », « 30 s » — at most two units, hours down
+        /// to seconds (the age of a location reading).
+        case twoUnitsAbbreviated
     }
 
     /// Whole, positive, bounded seconds — `.nan`, `.infinity` and negatives are 0;
@@ -53,7 +56,7 @@ extension MediaFormat {
             let millis = seconds.isFinite ? Int((min(max(0, seconds), 86_400) * 1000).rounded()) : 0
             return Duration.milliseconds(millis).formatted(
                 clock(.minuteSecond(padMinuteToLength: 0, fractionalSecondsLength: 3), locale: locale))
-        case .approximate, .approximateAbbreviated, .elapsedAbbreviated:
+        case .approximate, .approximateAbbreviated, .elapsedAbbreviated, .twoUnitsAbbreviated:
             let bounded = seconds.isFinite ? min(max(0, seconds), Double(Int32.max)) : 0
             return componentsFormatter(style, locale: locale).string(from: bounded) ?? ""
         default:
@@ -87,7 +90,7 @@ extension MediaFormat {
             components.minute = total / 60
             components.second = total % 60
             return componentsFormatter(style, locale: locale).string(from: components) ?? "\(total)"
-        case .milliseconds, .approximate, .approximateAbbreviated, .elapsedAbbreviated:
+        case .milliseconds, .approximate, .approximateAbbreviated, .elapsedAbbreviated, .twoUnitsAbbreviated:
             return duration(TimeInterval(total), style: style, locale: locale)
         }
     }
@@ -120,6 +123,9 @@ extension MediaFormat {
         } else if style == .elapsedAbbreviated {
             formatter.allowedUnits = [.year, .month, .weekOfMonth, .day, .hour, .minute]
             formatter.maximumUnitCount = 1
+        } else if style == .twoUnitsAbbreviated {
+            formatter.allowedUnits = [.hour, .minute, .second]
+            formatter.maximumUnitCount = 2
         } else {
             formatter.allowedUnits = [.hour, .minute, .second]
             formatter.maximumUnitCount = 1

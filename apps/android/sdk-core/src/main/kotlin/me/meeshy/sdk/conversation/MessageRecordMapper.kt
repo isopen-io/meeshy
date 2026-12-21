@@ -4,6 +4,7 @@ import kotlinx.serialization.decodeFromString
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.net.MeeshyApi
+import timber.log.Timber
 
 /**
  * The single mapper from a stored row to the domain message.
@@ -41,9 +42,29 @@ internal object MessageRecordMapper {
         }
         return LocalMessage(
             message = message,
-            sendState = row.sendState?.let { LocalSendState.valueOf(it) } ?: LocalSendState.SYNCED,
+            sendState = sendStateOf(row),
             retryCount = row.retryCount,
             lastError = row.lastError,
         )
+    }
+
+    /**
+     * The row's local delivery state, or [LocalSendState.SYNCED] when the column holds a value this build does
+     * not know — a state a NEWER build wrote before a rollback. Never `LocalSendState.valueOf`, which throws:
+     * the mapper decodes a LIST, so one undecodable row made the WHOLE thread unreadable, and the screen then
+     * fell back on the network for content it already held (#25089).
+     *
+     * `SYNCED` is what `null` already means here, and it is the only neutral state (ADR 2026-12-20, « le repli
+     * neutre d'un enum qui gouverne une action n'est pas celui d'un enum qui décore ») : `SENDING` would spin
+     * the bubble forever for a send nobody will resume, and `FAILED` would show an error on a message that was
+     * probably delivered AND invite a resend — a duplicate paid for a decoration. The column is not rewritten,
+     * so the value survives for the build that knows it.
+     */
+    private fun sendStateOf(row: MessageEntity): LocalSendState {
+        val stored = row.sendState ?: return LocalSendState.SYNCED
+        return LocalSendState.fromDiskValue(stored) ?: run {
+            Timber.w("Message row %s has unknown sendState %s: read as SYNCED", row.id, stored)
+            LocalSendState.SYNCED
+        }
     }
 }

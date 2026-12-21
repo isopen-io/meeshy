@@ -27,10 +27,11 @@ export type BloodLockState = {
   /** Le verrou tient : accord + Sang réel + aucun blocage. */
   readonly locked: boolean;
   /**
-   * Je suis mineur déclaré ET l'écart d'âge avec cette personne dépasse 5 ans (ou son âge est
-   * inconnu) : ma position (continue, historique, proximité) et mon titre d'écoute restent HORS du
-   * verrou — je les retire par personne sans quitter le Sang (conformité C7, directive 2026-11-23).
-   * Entre pairs (deux mineurs, 5 ans d'écart au plus), la loi du Sang s'applique entière.
+   * Nos deux âges sont connus, l'un de nous deux est mineur déclaré, et notre écart dépasse 5 ans
+   * (`minorProtectedBetween`) : ma position (continue, historique, proximité) et mon titre d'écoute
+   * restent HORS du verrou — je les retire par personne sans quitter le Sang (conformité C7, directive
+   * 2026-11-23). Un âge inconnu ne protège pas. Entre pairs (5 ans d'écart au plus), la loi du Sang
+   * s'applique entière.
    */
   readonly minorProtected: boolean;
 };

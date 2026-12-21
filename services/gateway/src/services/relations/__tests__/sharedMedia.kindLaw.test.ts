@@ -21,6 +21,8 @@
  * @jest-environment node
  */
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { kindWhere, sharedMediaKindOf, SHARED_ATTACHMENT_KINDS } from '../sharedMedia';
 
 /**
@@ -81,25 +83,20 @@ describe('les deux moitiés de la loi des genres s’accordent (#19285)', () => 
   });
 
   /**
-   * LE TÉMOIN DU DÉFAUT. `mimeType` ABSENT — pas vide, absent : la colonne est
-   * `String?`, et rien n'oblige un chemin de création à l'écrire.
+   * LE TÉMOIN DU DÉFAUT DE #25225. `MessageAttachment.mimeType` est un `String`
+   * OBLIGATOIRE (le schéma le dit, ci-dessous), et Prisma refuse `isSet` sur un
+   * scalaire obligatoire : « Unknown argument `isSet` ». La clause de #19285,
+   * écrite pour un `String?` qu'il n'est pas, faisait donc PLANTER chaque demande
+   * de l'onglet « Fichiers » (mesuré au staging le 2026-12-20) : la fiche
+   * retombait sur la première page, « Fichiers · 4 » au-dessus de deux lignes.
    */
-  it('mimeType ABSENT : la pièce est un « file » pour la mémoire, et la requête l’apparie', () => {
-    const absente = {};
+  it('le schéma déclare mimeType obligatoire : aucune clause de genre ne lui demande isSet', () => {
+    const schema = readFileSync(join(__dirname, '../../../../../../packages/shared/prisma/schema.prisma'), 'utf8');
+    const model = schema.slice(schema.indexOf('model MessageAttachment {'));
+    const line = model.slice(0, model.indexOf('\n}')).split('\n').find((l) => /^\s*mimeType\s/.test(l)) ?? '';
 
-    // La mémoire tranche par son repli, et c'est ELLE qui porte la loi.
-    expect(sharedMediaKindOf('')).toBe('file');
-
-    expect(matches(kindWhere('file'), absente)).toBe(true);
-  });
-
-  it('mimeType ABSENT : elle n’est apparue dans AUCUN autre genre', () => {
-    const absente = {};
-    const genres = SHARED_ATTACHMENT_KINDS.filter((k) => matches(kindWhere(k), absente));
-
-    // Exactement un genre, et c'est `file`. Avant #19285 la liste était VIDE —
-    // la pièce n'existait pour aucun filtre.
-    expect(genres).toEqual(['file']);
+    expect(line).toMatch(/^\s*mimeType\s+String(\s|$)/);
+    SHARED_ATTACHMENT_KINDS.forEach((kind) => expect(JSON.stringify(kindWhere(kind))).not.toContain('isSet'));
   });
 
   it('sans genre demandé, la clause n’exclut rien', () => {
