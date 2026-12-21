@@ -831,6 +831,43 @@ class CallSignalManagerTest {
     }
 
     @Test
+    fun `a peer-reconnecting frame republishes the peer by user id on peerReconnecting`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.peerReconnecting.test {
+            deliver(handlers, "call:peer-reconnecting", """{"callId":"c1","participantId":"cp-9","userId":"u2","attempt":2}""")
+            val peer = awaitItem()
+            assertThat(peer.callId).isEqualTo("c1")
+            assertThat(peer.userId).isEqualTo("u2")
+            assertThat(peer.attempt).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a peer-reconnected frame republishes the peer on peerReconnected`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.peerReconnected.test {
+            deliver(handlers, "call:peer-reconnected", """{"callId":"c1","participantId":"cp-9","userId":"u2"}""")
+            assertThat(awaitItem().userId).isEqualTo("u2")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the peer reconnection frames emit nothing on the FSM events flow and an unnamed one nowhere`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.events.test {
+            deliver(handlers, "call:peer-reconnecting", """{"callId":"c1","userId":"u2","attempt":1}""")
+            deliver(handlers, "call:peer-reconnected", """{"callId":"c1","userId":"u2"}""")
+            expectNoEvents()
+        }
+        managerAndSocket.first.peerReconnecting.test {
+            deliver(handlers, "call:peer-reconnecting", """{"callId":"c1","participantId":"cp-9","attempt":1}""")
+            expectNoEvents()
+        }
+    }
+
+    @Test
     fun `a quality-alert frame republishes the flagged metric on qualityAlerts`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.qualityAlerts.test {

@@ -41,4 +41,13 @@ class CallVideoBadgeAccessibilityTest {
         assertThat(CallVideoBadgeAccessibility.label(phrases, "Signal faible", false, true, false, includesDuration = false))
             .isEqualTo("Signal faible, Réseau faible (contact)")
     }
+
+    @Test
+    fun `la reconnexion du pair se dit apres la mienne`() {
+        val peer = "Awa se reconnecte…"
+        assertThat(CallVideoBadgeAccessibility.label(phrases, null, false, false, reconnecting = false, peerReconnecting = peer))
+            .isEqualTo("Durée, Awa se reconnecte…")
+        assertThat(CallVideoBadgeAccessibility.label(phrases, null, false, false, reconnecting = true, peerReconnecting = peer))
+            .isEqualTo("Durée, Reconnexion…, Awa se reconnecte…")
+    }
 }
