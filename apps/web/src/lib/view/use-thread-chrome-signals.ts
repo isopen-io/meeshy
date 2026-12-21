@@ -9,7 +9,17 @@ import type { PlacedMessage } from '@/lib/grouping';
 import { createDayPillRevealSubscriber, useDayPillReveal } from '@/lib/view/day-pill-reveal';
 import { composerKeyboard, createScrollerGestureSubscriber, useThreadChrome } from '@/lib/view/use-thread-chrome';
 import { isNearBottom, stickyDayOf, type VirtualRowSpan } from '@/lib/view/thread-chrome';
-import { initialUnreadBelowState, reduceUnreadBelow, unreadAttachmentPreview, unreadPreviewText, type UnreadAttachmentPreview } from '@/lib/view/unread-below';
+import {
+  initialUnreadBelowState,
+  reduceUnreadBelow,
+  unreadAttachmentPreview,
+  unreadCallOf,
+  unreadPreviewText,
+  unreadVoiceOf,
+  type UnreadAttachmentPreview,
+  type UnreadCall,
+  type UnreadVoice,
+} from '@/lib/view/unread-below';
 import { useThreadSearchOpen } from '@/lib/view/thread-search-open';
 import { SCROLL_TO_BOTTOM_FRAMES, pinToBottom, type PinToBottomHandle } from '@/lib/view/pin-to-bottom';
 
@@ -50,6 +60,8 @@ export type ThreadChromeSignals = {
   readonly scrollButtonSenderName: string | null;
   readonly scrollButtonPreviewText: string | null;
   readonly scrollButtonUnreadAttachment: UnreadAttachmentPreview | null;
+  readonly scrollButtonUnreadVoice: UnreadVoice | null;
+  readonly scrollButtonUnreadCall: UnreadCall | null;
   readonly onScrollToBottom: () => void;
 };
 
@@ -223,6 +235,8 @@ export function useThreadChromeSignals(input: {
     scrollButtonSenderName: group ? (lastUnreadMessage?.sender?.displayName ?? null) : null,
     scrollButtonPreviewText: unreadPreviewText(lastUnreadMessage, lastUnreadServed?.text, Date.now()),
     scrollButtonUnreadAttachment: unreadAttachmentPreview(lastUnreadMessage, Date.now()),
+    scrollButtonUnreadVoice: unreadVoiceOf(lastUnreadMessage, { preferredLanguages: readerLanguages, now: Date.now() }),
+    scrollButtonUnreadCall: unreadCallOf(lastUnreadMessage),
     onScrollToBottom,
   };
 }
