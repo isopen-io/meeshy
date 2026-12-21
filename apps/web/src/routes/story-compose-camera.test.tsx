@@ -373,7 +373,8 @@ describe('StudioCamera — le verrou du film (#8672)', () => {
     await act(async () => holdDrag.current?.(-48, 0));
     expect(host.querySelector('[data-story-camera-lock="near"]')).not.toBeNull();
     await act(async () => holdDrag.current?.(-120, 0));
-    expect(host.querySelector('[data-story-camera-recording]')?.getAttribute('aria-label')).toBe('Enregistrement verrouillé');
+    expect(host.querySelector('[data-story-camera-recording-status]')?.getAttribute('role')).toBe('status');
+    expect(host.querySelector('[data-story-camera-recording-status]')?.textContent).toBe('Enregistrement verrouillé');
     expect(host.querySelector('[data-story-camera-lock]')).toBeNull();
 
     await mounter.rerender(host, camera({ engine, intent: 'hold', holding: false, taken, holdDrag }));
@@ -640,7 +641,8 @@ describe('StudioCamera — le viseur se tait quand il n’a plus rien à apprend
     expect(host.querySelector('[data-story-camera-hint]')).toBeNull();
     const chrono = host.querySelector<HTMLElement>('[data-story-camera-recording]')!;
     expect(chrono.getAttribute('role')).toBe('timer');
-    expect(chrono.getAttribute('aria-label')).toBe('Enregistrement en cours');
+    expect(chrono.hasAttribute('aria-label')).toBe(false);
+    expect(host.querySelector('[data-story-camera-recording-status][role="status"]')?.textContent).toBe('Enregistrement en cours');
     expect(chrono.getAttribute('data-glass-tone')).toBe('deep');
     expect(chrono.textContent).toMatch(/^\d+:\d\d$/);
   });
