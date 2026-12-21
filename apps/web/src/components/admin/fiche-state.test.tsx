@@ -34,10 +34,12 @@ describe('AdminFicheState — l’en-tête d’une fiche existe avant ses donné
     expect(host.querySelector('[data-admin-denied-inline]')).not.toBeNull();
   });
 
-  test('404 : l’état vide dit l’absence et ramène à la liste', async () => {
+  test('404 : l’état vide dit seulement l’absence ; le retour à la liste n’existe qu’une fois, dans le fil (#25535)', async () => {
     const host = await mount(state('missing'), BIGBOSS);
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Cette communauté est introuvable');
-    expect(host.querySelector('[data-admin-empty] [data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/communities');
+    expect(host.querySelector('[data-admin-empty] a, [data-admin-empty] button')).toBeNull();
+    const toList = [...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/communities');
+    expect(toList).toHaveLength(1);
   });
 
   test('panne : « Réessayer » relit', async () => {

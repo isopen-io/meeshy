@@ -432,7 +432,8 @@ describe('les états dessinés', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Ce signalement n’existe plus');
-    expect(host.querySelector('[data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/reports');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/reports').length).toBeGreaterThan(0);
   });
 
   test('403 : un bloc refusé, pas une panne', async () => {
