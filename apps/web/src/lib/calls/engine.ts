@@ -57,8 +57,8 @@ import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
 import { videoCodecProbe } from './call-codec-probe';
-import { callPreviewConsents, type CallPreviewConsentStore } from './call-preview-consent';
-import { createEnginePreview } from './engine-preview';
+import type { CallPreviewConsentStore } from './call-preview-consent';
+import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
@@ -129,7 +129,9 @@ export type CallEngineDeps = {
   /** La sonnerie rejoint la salle et garde l'offre (#24457) ; `false` rend le chemin d'avant (tout au décroché). */
   readonly ringWarmup?: boolean;
   /** Ce que l'appelant laisse voir et entendre avant le décroché (#8796) ; le navigateur par défaut, un témoin y met la mémoire. */
-  readonly previewConsents?: CallPreviewConsentStore;
+  readonly previewConsents: CallPreviewConsentStore;
+  /** L'aperçu avant décroché (#8796) — un chunk à part (`call_engine_preview`), chargé dès que le moteur se construit. */
+  readonly createPreview: (ctx: EnginePreviewDeps) => EnginePreview;
   readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
   /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
   readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;
@@ -504,7 +506,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return link;
   };
 
-  const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop, consents: deps.previewConsents ?? callPreviewConsents });
+  const preview = deps.createPreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop, consents: deps.previewConsents });
 
   const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
     if (joinFlights.abandon(event)) return;
