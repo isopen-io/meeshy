@@ -53,7 +53,6 @@ const frPublicEntry = {
   'magicLink.error.generic': 'La vérification du lien a échoué — réessayez dans un instant. ({code})',
   'magicLink.invalid.body': 'Un lien de connexion expire après 10 minutes et ne sert qu’une fois.',
   'magicLink.requestNew': 'Demander un nouveau lien',
-  'magicLink.backToLogin': 'Retour à la connexion',
   'magicLink.retry': 'Réessayer',
   'magicLink.resend': 'Renvoyer',
   'magicLink.resend.label': 'Renvoyer le lien',

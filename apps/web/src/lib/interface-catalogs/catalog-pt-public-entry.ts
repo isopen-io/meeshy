@@ -50,7 +50,6 @@ const ptPublicEntry = {
   'magicLink.error.generic': 'Falha ao verificar o link — tente novamente em instantes. ({code})',
   'magicLink.invalid.body': 'Um link de acesso expira após 10 minutos e funciona apenas uma vez.',
   'magicLink.requestNew': 'Solicitar um novo link',
-  'magicLink.backToLogin': 'Voltar para o login',
   'magicLink.retry': 'Tentar novamente',
   'magicLink.resend': 'Reenviar',
   'magicLink.resend.label': 'Reenviar o link',

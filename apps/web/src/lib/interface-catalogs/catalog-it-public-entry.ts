@@ -50,7 +50,6 @@ const itPublicEntry = {
   'magicLink.error.generic': 'Verifica del link non riuscita: riprova tra un momento. ({code})',
   'magicLink.invalid.body': 'Un link di accesso scade dopo 10 minuti e funziona una sola volta.',
   'magicLink.requestNew': 'Richiedi un nuovo link',
-  'magicLink.backToLogin': 'Torna all’accesso',
   'magicLink.retry': 'Riprova',
   'magicLink.resend': 'Invia di nuovo',
   'magicLink.resend.label': 'Invia di nuovo il link',

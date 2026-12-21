@@ -50,7 +50,6 @@ const esPublicEntry = {
   'magicLink.error.generic': 'Error al verificar el enlace: vuelve a intentarlo en un momento. ({code})',
   'magicLink.invalid.body': 'Un enlace de acceso caduca a los 10 minutos y solo sirve una vez.',
   'magicLink.requestNew': 'Solicitar un enlace nuevo',
-  'magicLink.backToLogin': 'Volver al inicio de sesión',
   'magicLink.retry': 'Reintentar',
   'magicLink.resend': 'Reenviar',
   'magicLink.resend.label': 'Reenviar el enlace',

@@ -341,7 +341,7 @@ export function MagicLinkPanel({
         ) : (
           <p data-magic-link-lead className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
             <UnbrokenLastWord text={translate(language, 'magicLink.lead')} />
-            <InfoHintButton hint={hint} state={howItWorksState} style={{ display: 'inline-grid', verticalAlign: 'middle' }} />
+            <InfoHintButton hint={hint} state={howItWorksState} style={{ display: 'inline-grid', verticalAlign: 'middle', marginBlock: -12 }} />
           </p>
         )}
         <InfoHintText hint={hint} state={howItWorksState} />

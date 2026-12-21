@@ -50,7 +50,6 @@ const arPublicEntry = {
   'magicLink.error.generic': 'فشل التحقق من الرابط — أعد المحاولة بعد لحظة. ({code})',
   'magicLink.invalid.body': 'ينتهي رابط تسجيل الدخول بعد 10 دقائق ويعمل مرة واحدة فقط.',
   'magicLink.requestNew': 'طلب رابط جديد',
-  'magicLink.backToLogin': 'العودة إلى تسجيل الدخول',
   'magicLink.retry': 'إعادة المحاولة',
   'magicLink.resend': 'إعادة الإرسال',
   'magicLink.resend.label': 'إعادة إرسال الرابط',

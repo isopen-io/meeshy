@@ -50,7 +50,6 @@ const dePublicEntry = {
   'magicLink.error.generic': 'Überprüfung des Links fehlgeschlagen – versuche es gleich erneut. ({code})',
   'magicLink.invalid.body': 'Ein Anmeldelink läuft nach 10 Minuten ab und funktioniert nur einmal.',
   'magicLink.requestNew': 'Neuen Link anfordern',
-  'magicLink.backToLogin': 'Zurück zur Anmeldung',
   'magicLink.retry': 'Erneut versuchen',
   'magicLink.resend': 'Erneut senden',
   'magicLink.resend.label': 'Link erneut senden',

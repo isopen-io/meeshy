@@ -45,7 +45,7 @@ describe('MagicLinkValidation — l’anglais, jamais le français en dur', () =
     expect(host.textContent).toContain(translate('en', 'magicLink.invalid.title'));
     expect(host.textContent).toContain(translate('en', 'magicLink.invalid.body'));
     expect(host.textContent).toContain(translate('en', 'magicLink.requestNew'));
-    expect(host.textContent).not.toContain(translate('en', 'magicLink.backToLogin'));
+    expect([...host.querySelectorAll('a[href*="/login"]')].filter((link) => link.closest('header') === null && !link.hasAttribute('data-auth-back'))).toEqual([]);
     expect(host.querySelector('a[data-auth-back]')?.getAttribute('aria-label')).toBe(translate('en', 'common.back'));
     expect(host.textContent).not.toContain('Lien invalide ou expiré');
     expect(host.textContent).not.toContain('Demander un nouveau lien');

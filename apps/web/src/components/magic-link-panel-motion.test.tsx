@@ -105,6 +105,12 @@ describe('MagicLinkPanel — l’attente montée par l’hôte, et ce qui y para
     expect(lead?.querySelector('button')).not.toBeNull();
   });
 
+  test('sans titre, le (i) garde sa cible de 44 px sans écarter les lignes de la phrase', async () => {
+    const host = await mounter.mount(<MagicLinkPanel deps={ok} titled={false} />);
+    const info = host.querySelector<HTMLElement>('[data-magic-link-lead] button');
+    expect(info?.style.marginBlock).toBe('-12px');
+  });
+
   test('avec titre (la connexion, l’inscription), le h2 reste', async () => {
     const host = await mounter.mount(<MagicLinkPanel deps={ok} />);
     expect(host.querySelector('h2')?.textContent).toContain(translate('fr', 'magicLink.title'));
