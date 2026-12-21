@@ -543,6 +543,9 @@ describe('ConversationMediaSection — l’aperçu de la feuille de détails (#7
     expect(client.getQueryData(mediaHubQueryKey('c1', 'visual', null))).toBeDefined();
     const open = $('[data-conversation-details-media-open]');
     expect(open?.textContent).toBe('Tout voir');
+    const chevron = open?.querySelector('svg:last-child');
+    expect(chevron?.getAttribute('class') ?? '').toContain('rtl:rotate-90');
+    expect(chevron?.getAttribute('style') ?? '').not.toContain('rotate');
     const name = (open?.getAttribute('aria-labelledby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent ?? '')
