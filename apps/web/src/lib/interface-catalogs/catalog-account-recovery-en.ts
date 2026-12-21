@@ -21,7 +21,6 @@ const en = {
   'recovery.reset.invalid.text': 'Request a new link to choose your password.',
   'recovery.reset.invalid.action': 'Request a new link',
   'recovery.reset.done.title': 'Password saved',
-  'recovery.reset.done.text': 'You can now sign in with your new password.',
   'recovery.reset.code': 'Verification code',
   'recovery.reset.code.lead': 'Enter the 6-digit code from your authenticator app.',
   'recovery.reset.error.codeRequired': 'This account is protected: enter the verification code from your authenticator app.',

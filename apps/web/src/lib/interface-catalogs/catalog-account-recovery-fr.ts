@@ -24,7 +24,6 @@ const fr = {
   'recovery.reset.invalid.text': 'Demandez un nouveau lien pour choisir votre mot de passe.',
   'recovery.reset.invalid.action': 'Demander un nouveau lien',
   'recovery.reset.done.title': 'Mot de passe enregistré',
-  'recovery.reset.done.text': 'Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.',
   'recovery.reset.code': 'Code de vérification',
   'recovery.reset.code.lead': 'Saisissez le code à 6 chiffres de votre application d’authentification.',
   'recovery.reset.error.codeRequired': 'Ce compte est protégé : saisissez le code de vérification de votre application d’authentification.',

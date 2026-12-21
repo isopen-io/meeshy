@@ -21,7 +21,6 @@ const de = {
   'recovery.reset.invalid.text': 'Fordere einen neuen Link an, um dein Passwort festzulegen.',
   'recovery.reset.invalid.action': 'Neuen Link anfordern',
   'recovery.reset.done.title': 'Passwort gespeichert',
-  'recovery.reset.done.text': 'Du kannst dich jetzt mit deinem neuen Passwort anmelden.',
   'recovery.reset.code': 'Bestätigungscode',
   'recovery.reset.code.lead': 'Gib den 6-stelligen Code aus deiner Authenticator-App ein.',
   'recovery.reset.error.codeRequired': 'Dieses Konto ist geschützt: Gib den Bestätigungscode aus deiner Authenticator-App ein.',

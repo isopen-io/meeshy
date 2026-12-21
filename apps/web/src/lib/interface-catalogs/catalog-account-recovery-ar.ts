@@ -21,7 +21,6 @@ const ar = {
   'recovery.reset.invalid.text': 'اطلب رابطًا جديدًا لاختيار كلمة المرور.',
   'recovery.reset.invalid.action': 'طلب رابط جديد',
   'recovery.reset.done.title': 'تم حفظ كلمة المرور',
-  'recovery.reset.done.text': 'يمكنك الآن تسجيل الدخول بكلمة المرور الجديدة.',
   'recovery.reset.code': 'رمز التحقق',
   'recovery.reset.code.lead': 'أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة.',
   'recovery.reset.error.codeRequired': 'هذا الحساب محمي: أدخل رمز التحقق من تطبيق المصادقة.',

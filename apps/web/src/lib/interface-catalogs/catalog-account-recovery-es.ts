@@ -21,7 +21,6 @@ const es = {
   'recovery.reset.invalid.text': 'Solicita un nuevo enlace para elegir tu contraseña.',
   'recovery.reset.invalid.action': 'Solicitar un nuevo enlace',
   'recovery.reset.done.title': 'Contraseña guardada',
-  'recovery.reset.done.text': 'Ya puedes iniciar sesión con tu nueva contraseña.',
   'recovery.reset.code': 'Código de verificación',
   'recovery.reset.code.lead': 'Introduce el código de 6 dígitos de tu aplicación de autenticación.',
   'recovery.reset.error.codeRequired': 'Esta cuenta está protegida: introduce el código de verificación de tu aplicación de autenticación.',

@@ -275,7 +275,7 @@ describe('ResetPasswordFlow parle la langue d’interface', () => {
       await Promise.resolve();
     });
     expect(el.querySelector('h2')?.textContent).toBe('Password saved');
-    expect(el.textContent).toContain('You can now sign in with your new password.');
+    expect(el.textContent).not.toContain('You can now sign in with your new password.');
     expect(el.textContent).not.toMatch(/Mot de passe|connecter/u);
   });
 
