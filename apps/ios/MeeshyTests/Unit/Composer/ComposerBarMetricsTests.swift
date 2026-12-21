@@ -99,9 +99,9 @@ final class ComposerBarMetricsTests: XCTestCase {
         XCTAssertTrue(field.contains("{ fieldEnd }"), "le bout du champ porte la langue")
         XCTAssertTrue(field.contains("fieldTextArea(leadingDoor: placement.wand == .field)"))
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"))
-        guard let input = layout.range(of: "textInputField"), let beside = layout.range(of: "besideDoors", range: input.upperBound..<layout.endIndex),
+        guard let input = layout.range(of: "textInputField"), let beside = layout.range(of: "besideDoor(.trailing)", range: input.upperBound..<layout.endIndex),
               let trailing = layout.range(of: "ComposerTrailingActions(", range: beside.upperBound..<layout.endIndex) else {
-            return XCTFail("les boutons à côté se posent entre le champ et le sticker")
+            return XCTFail("la caméra se pose entre le champ et le sticker")
         }
         XCTAssertLessThan(beside.lowerBound, trailing.lowerBound)
     }
