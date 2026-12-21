@@ -304,9 +304,7 @@ struct FocalQuotedReplyView: View, Equatable {
         }
         .padding(.leading, FocalMetrics.Row.contentIndent)
         .contentShape(Rectangle())
-        .onTapGesture {
-            jumpToOriginal()
-        }
+        .modifier(OpensCard(onOpen: jumpToOriginal))
         .accessibilityAction(named: Text(String(localized: "bubble.reply.go_to_quoted", defaultValue: "Aller au message cité", bundle: .main))) {
             jumpToOriginal()
         }
@@ -341,10 +339,8 @@ struct FocalQuotedReplyView: View, Equatable {
         if thumbnailURL != nil || quotedMessageMediaFace != nil {
             quotedMediaFace
                 .contentShape(Rectangle())
-                .onTapGesture { activateQuotedMedia() }
-                .accessibilityAddTraits(.isButton)
+                .modifier(CardFrankTap(onOpen: activateQuotedMedia))
                 .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reference))
-                .accessibilityAction { activateQuotedMedia() }
         }
     }
 
@@ -449,7 +445,7 @@ struct FocalQuotedReplyView: View, Equatable {
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
                     .foregroundStyle(previewColor)
                     .contentShape(Rectangle())
-                    .onTapGesture { onQuotedMediaTap?(reference) }
+                    .modifier(CardFrankTap(onOpen: { onQuotedMediaTap?(reference) }))
                     .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reference))
             } else {
                 Image(systemName: kind.sfSymbolName)

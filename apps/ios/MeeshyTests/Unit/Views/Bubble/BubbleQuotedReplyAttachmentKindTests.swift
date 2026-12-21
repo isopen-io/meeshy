@@ -114,8 +114,8 @@ final class BubbleQuotedReplyAttachmentKindTests: XCTestCase {
 ///
 /// **Répartition des zones, et pourquoi la garde regarde DEUX niveaux.** Le
 /// composant porte les zones 1 et 2 ; la zone 3 vit chez ses TROIS hôtes, qui
-/// l'enveloppent chacun d'un `.onTapGesture` vers `onReplyTap` /
-/// `onStoryReplyTap`. Une garde qui ne compterait que dans le composant
+/// l'enveloppent chacun d'un toucher de carte (`OpensCard`, #25231) vers
+/// `onReplyTap` / `onStoryReplyTap`. Une garde qui ne compterait que dans le composant
 /// laisserait un hôte poser une quatrième zone sans rougir ; une garde qui ne
 /// regarderait que les hôtes ne verrait pas le nom se réarmer.
 ///
@@ -155,7 +155,10 @@ final class BubbleQuotedReplyZoneLawTests: XCTestCase {
         ".simultaneousGesture(",
         ".highPriorityGesture(",
         ".onLongPressGesture",
-        "onTap:"
+        "onTap:",
+        "CardFrankTap(",
+        "OpensCard(",
+        "CardBounceButton("
     ]
 
     private func source(_ path: String) throws -> String {
@@ -615,17 +618,17 @@ final class BubbleQuotedReplyZoneLawTests: XCTestCase {
             (
                 "Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout.swift",
                 "struct BubbleStandardLayout", 20_000,
-                // Depuis #10628 la carte citée de la bulle et celle de l'emoji
-                // en réponse partagent UN geste (`openQuotedTarget`). Le type
-                // se lit comme son unité (#10678) : la bulle texte et l'emoji
-                // en réponse y posent chacun leur unique toucher. L'unité
-                // comprend `+Media`, d'où sa face VoiceOver en plus des deux.
-                ".onTapGesture { openQuotedTarget(reply) }", 2, 3
+                // Depuis #10628 la carte citée de la bulle, celle de l'emoji
+                // en réponse et celle du média en réponse partagent UN geste
+                // (`openQuotedTarget`), qui rebondit avant d'ouvrir (#25231).
+                // Le type se lit comme son unité (#10678), `+Media` comprise :
+                // trois toucher, trois faces VoiceOver.
+                "OpensCard(isEnabled: reply.reference.opensQuotedTarget) { openQuotedTarget(reply) }", 3, 3
             ),
             (
                 "Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift",
                 "func mediaWithReplyContainer", 5_000,
-                "onStoryReplyTap?(reply.reference.messageId)", 1, 1
+                "OpensCard(isEnabled: reply.reference.opensQuotedTarget) { openQuotedTarget(reply) }", 1, 1
             ),
             (
                 "Meeshy/Features/Main/Views/ConversationMediaViews.swift",
