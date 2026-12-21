@@ -205,9 +205,25 @@ export function AuthSubmitButton({
 
 /** Un refus d'accès entre en fondu en glissant depuis le haut, comme `.transition(.opacity.combined(with: .move(edge: .top)))`
  * de `LoginView.swift` et `MagicLinkView.swift` (#18322). */
-export function AuthRefusal({ children, className = 'text-center text-caption' }: { readonly children: ReactNode; readonly className?: string }) {
+export function AuthRefusal({
+  children,
+  className = 'text-center text-caption',
+  id,
+  marker,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly id?: string;
+  readonly marker?: Readonly<Record<`data-${string}`, string>>;
+}) {
   return (
-    <p role="alert" className={className} {...layerMotion(false, { '--layer-shift': '0 -6px', color: 'var(--ios-error)' } as CSSProperties)}>
+    <p
+      role="alert"
+      {...(id === undefined ? {} : { id })}
+      {...marker}
+      className={className}
+      {...layerMotion(false, { '--layer-shift': '0 -6px', color: 'var(--ios-error)' } as CSSProperties)}
+    >
       {children}
     </p>
   );

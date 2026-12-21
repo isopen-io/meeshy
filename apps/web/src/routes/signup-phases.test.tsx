@@ -677,3 +677,23 @@ describe('« Créer mon compte » inactif n’est jamais muet (#25365)', () => {
     }
   });
 });
+
+describe('/signup — le pays et le refus du numéro répondent (#25365)', () => {
+  test('le bouton pays presse ; le refus du numéro glisse, garde son id et son marqueur', () => {
+    const { el } = mount();
+    expect(el.querySelector('[data-signup-country]')?.className).toContain('btn-press');
+    act(() => primaryButton(el).click());
+    const refusal = el.querySelector<HTMLElement>('#signup-phone-error');
+    expect(refusal?.hasAttribute('data-signup-phone-error')).toBe(true);
+    expect(refusal?.getAttribute('role')).toBe('alert');
+    expect(refusal?.hasAttribute('data-layer-motion')).toBe(true);
+  });
+
+  test('la feuille Pays marque le pays courant', async () => {
+    const { el } = mount();
+    await click(el, '[data-signup-country]');
+    const current = document.querySelectorAll('[aria-current="true"]');
+    expect(current.length).toBe(1);
+    expect(current[0]?.querySelector('svg')).not.toBeNull();
+  });
+});

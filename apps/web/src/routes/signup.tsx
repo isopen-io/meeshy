@@ -571,6 +571,7 @@ export default function SignupScreen({
 
       {isShowingCountrySheet ? (
         <CountrySheet
+          selected={form.country.id}
           onSelect={(country: Country) => {
             patch({ country });
             setShowingCountrySheet(false);
